@@ -124,7 +124,7 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     },
   );
 
-  // w23/038: the host answers an out-of-range page or limit with its own.
+  // w23-routine/038: the host answers an out-of-range page or limit with its own.
   it.each([
     [1, 51],
     [0, 10],
@@ -158,7 +158,7 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
       {
         success: true,
         message: "Removed self from repository successfully",
-        // w23/m13/t004: commits echo the flag off with no preview.
+        // w23-routine/m13/t004: commits echo the flag off with no preview.
         dryRun: false,
       },
     );

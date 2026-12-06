@@ -15,7 +15,7 @@ const UNOPENED = [
  * "used on D but not opened until O", but only for a posting with an amount.
  * An interpolated posting, a balance, a pad, a note, a document and a close
  * before the open each read "never opened" or "unknown account" instead, which
- * sends a reader to add a second `open` (w23/067). Beancount calls all of them
+ * sends a reader to add a second `open` (w23-routine/067). Beancount calls all of them
  * a reference to an inactive account. Each such error, on a directive dated
  * before the account's first open, gets the engine's precise wording; a truly
  * unopened account keeps its own.

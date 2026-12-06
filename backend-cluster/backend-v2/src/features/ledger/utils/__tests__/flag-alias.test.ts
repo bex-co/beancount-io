@@ -5,7 +5,7 @@ import {
   resolveFlagAlias,
 } from "../flag-alias";
 
-// w23/m9/t002: the one preview-flag spelling rule.
+// w23-routine/m9/t002: the one preview-flag spelling rule.
 describe("resolveFlagAlias", () => {
   it("accepts either spelling", () => {
     expect(resolveFlagAlias({ primary: true }, DRY_RUN_NAMES)).toBe(true);
@@ -50,7 +50,7 @@ describe("resolveFlagAlias", () => {
   });
 });
 
-// w23/m9/t003: the same rule covers the commit-despite-errors flag.
+// w23-routine/m9/t003: the same rule covers the commit-despite-errors flag.
 describe("resolveFlagAlias with ALLOW_INVALID_NAMES", () => {
   it("accepts either spelling, off when both are missing", () => {
     expect(resolveFlagAlias({ primary: true }, ALLOW_INVALID_NAMES)).toBe(true);

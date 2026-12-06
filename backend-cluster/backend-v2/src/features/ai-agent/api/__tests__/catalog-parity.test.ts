@@ -358,7 +358,7 @@ describe("list pagination arguments", () => {
   );
 });
 
-// w23/019: search ignored a bad `order`, `limit=0` and negative ids, unlike
+// w23-routine/019: search ignored a bad `order`, `limit=0` and negative ids, unlike
 // the catalog's other lists.
 describe("search arguments", () => {
   it.each([

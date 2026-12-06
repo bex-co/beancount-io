@@ -6,7 +6,7 @@ const run = (main: string, extra: Record<string, string> = {}) =>
     "main.beancount",
   );
 
-describe("midCurrencyToleranceErrors (w23/197)", () => {
+describe("midCurrencyToleranceErrors (w23-routine/197)", () => {
   it("flags the stock-invalid `USD ~` spelling at its line, once per line", () => {
     const errors = run(
       [

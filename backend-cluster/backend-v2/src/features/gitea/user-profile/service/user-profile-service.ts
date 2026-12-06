@@ -372,7 +372,7 @@ export class UserProfileService implements IUserProfileService {
     limit = 20,
   ): Promise<UserListResponse> {
     assertUsernameSegment(username, "username");
-    // Outside the try: a refusal is not an upstream failure (w23/038).
+    // Outside the try: a refusal is not an upstream failure (w23-routine/038).
     assertHostPage(page, limit);
     try {
       const giteaClient = this.giteaClientFactory.getAdminApiClient();
@@ -407,7 +407,7 @@ export class UserProfileService implements IUserProfileService {
     limit = 20,
   ): Promise<UserListResponse> {
     assertUsernameSegment(username, "username");
-    // Outside the try: a refusal is not an upstream failure (w23/038).
+    // Outside the try: a refusal is not an upstream failure (w23-routine/038).
     assertHostPage(page, limit);
     try {
       const giteaClient = this.giteaClientFactory.getAdminApiClient();
@@ -443,7 +443,7 @@ export class UserProfileService implements IUserProfileService {
     viewerUserId?: string,
   ): Promise<RepositoryListResponse> {
     assertUsernameSegment(username, "username");
-    // Outside the try: a refusal is not an upstream failure (w23/038).
+    // Outside the try: a refusal is not an upstream failure (w23-routine/038).
     assertHostPage(page, limit);
     try {
       // Gitea lists private stars only to the user themselves, and the admin

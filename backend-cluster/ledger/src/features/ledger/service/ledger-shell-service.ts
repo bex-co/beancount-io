@@ -85,7 +85,7 @@ export function normalizeBqlQueryForEngine(query: string): string {
 
 /**
  * Names each unaliased expression column with its source text, as stock
- * beanquery does (w23/216), instead of the engine's re-rendering of it. Only
+ * beanquery does (w23-routine/216), instead of the engine's re-rendering of it. Only
  * when the SELECT list lines up with the engine's columns one for one: a
  * wildcard, a PIVOT (`sourceSelectHeaders` gives up on both, w31/159), or
  * anything the scan cannot place keeps the engine's names.
@@ -171,7 +171,7 @@ export class LedgerShellService implements ILedgerShellService {
 
   /**
    * Runs the query on the engine and answers `balances.discrepancy`, which the
-   * engine leaves NULL, from the validator's differences (w23/196).
+   * engine leaves NULL, from the validator's differences (w23-routine/196).
    */
   private async runQuery(
     ledgerId: string,
@@ -219,7 +219,7 @@ export class LedgerShellService implements ILedgerShellService {
     const { ledgerId, userId, query } = params;
     const result = await this.runQuery(ledgerId, userId, query);
     // Aliases extract from whitespace-folded text: the scan's gaps are ASCII
-    // (w23/162), while the full pipeline's rewrites would hide the list.
+    // (w23-routine/162), while the full pipeline's rewrites would hide the list.
     const { roots, heads } = extractSelectAliasInfo(foldBqlWhitespace(query));
     return queryResultToShellResult(result, roots, heads);
   }
@@ -264,7 +264,7 @@ function assertQuerySucceeded(result: QueryResult): void {
 
 /**
  * Documented beanquery forms the pinned engine (rustledger 0.24.0) refuses,
- * and the spelling it does accept (w23/016). The refusal is the engine's own
+ * and the spelling it does accept (w23-routine/016). The refusal is the engine's own
  * type error, which names no way forward, while the tool descriptions point
  * agents at the upstream BQL reference. Only the message carries this: the
  * error envelope has no hint field. Drop an entry when an engine bump accepts
@@ -278,13 +278,13 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
   },
   {
     // `BALANCES FROM <window>` books the window's reductions against lots
-    // opened before it and fails (w23/020).
+    // opened before it and fails (w23-routine/020).
     match: /No matching lot for /,
     supported:
       "BALANCES with a FROM window fails on this engine when the window sells a lot bought before it: sum the window's postings with SELECT account, sum(position) FROM <the same filter> GROUP BY account.",
   },
   {
-    // The strict camp (w23/m14/t004): these builtins error on a NULL argument
+    // The strict camp (w23-routine/m14/t004): these builtins error on a NULL argument
     // where `upper`, `year`, `month`, and `day` read NULL as NULL, as stock
     // does. A NULL payee, narration, or date makes the whole query fail.
     match:

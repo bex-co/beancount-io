@@ -254,7 +254,7 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
     });
   });
 
-  it("an unknown prompt argument refuses in the tools dialect (w23/117)", async () => {
+  it("an unknown prompt argument refuses in the tools dialect (w23-routine/117)", async () => {
     await withClient(async (f) => {
       const error = await f.client
         .request(
@@ -276,7 +276,7 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
     });
   });
 
-  it("a valid initialize negotiates exactly like the SDK (w23/118)", async () => {
+  it("a valid initialize negotiates exactly like the SDK (w23-routine/118)", async () => {
     await withClient(async (f) => {
       const current = await f.client.request(
         request("initialize", {

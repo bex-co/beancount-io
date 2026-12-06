@@ -1,10 +1,10 @@
 import { matchFromKeyword, matchSelectKeyword } from "./bql-scan";
 
 /**
- * Postings columns whose `FROM <name>` folds on every stock form (w23/116).
+ * Postings columns whose `FROM <name>` folds on every stock form (w23-routine/116).
  *
  * Stock beanquery 0.2.0 resolves an unquoted FROM name column-first, then
- * falls back to a table, identically in every clause form (w23/124 verified
+ * falls back to a table, identically in every clause form (w23-routine/124 verified
  * this against its source and by execution). Our engine instead resolves by
  * form: a bare `;`-terminated or `)`-terminated name folds, while bare-EOF and
  * with-clause names resolve tables only. So `FROM payee;` folds here (as on
@@ -16,11 +16,11 @@ import { matchFromKeyword, matchSelectKeyword } from "./bql-scan";
  * seven empty-shape members (`cost_currency`, `cost_date`, `cost_label`,
  * `cost_number`, `links`, `posting_flag`, `price`), where our engine counts
  * the empty fold as `[[0]]` while stock returns no rows (known [0]-vs-[]
- * shape, w23/blocked/022 class). Deliberately excluded, with what they do
+ * shape, w23-routine/blocked/022 class). Deliberately excluded, with what they do
  * instead:
  *
  * - `accounts` — the one dual (a table and a postings column). Deliberately
- *   table-first in every unquoted form, a decision of the owner (w23/124,
+ *   table-first in every unquoted form, a decision of the owner (w23-routine/124,
  *   2026-10-30): the CLI's shipped contract (w3-routine/247, w3-routine/398, w5/560) already
  *   resolves it to the table, and `bea`, MCP, REST and GraphQL stay
  *   consistent. This is a known divergence from stock 0.2.0, which folds the
@@ -32,18 +32,18 @@ import { matchFromKeyword, matchSelectKeyword } from "./bql-scan";
  *   did-you-mean); excluded, so every form errors loudly.
  * - `filename`, `lineno`, `meta` — stock folds them, but our engine yields
  *   0 natively even on the bare-`;` path (source locations and meta are not
- *   tracked through the engine, w23/blocked/022 class), so they sat in this
- *   set returning silent `[[0]]`. Excluded (w23/125), so every form errors
+ *   tracked through the engine, w23-routine/blocked/022 class), so they sat in this
+ *   set returning silent `[[0]]`. Excluded (w23-routine/125), so every form errors
  *   loudly instead of miscounting.
  * - `id`, `location` — same native-zero gap (stock folds, engine yields 0);
  *   never in the set, loud on every path already.
  * - `transaction`, keywords (`open`/`close`/`clear`), tables, and anything
  *   else — never folded here; untouched, loud on every path already.
  *
- * Case-sensitive: columns are (w23/blocked/022), so `PAYEE` is not `payee`.
+ * Case-sensitive: columns are (w23-routine/blocked/022), so `PAYEE` is not `payee`.
  * Pinned against the live engine by `verify:rustledger`, which fails loudly
  * if a set member stops folding or a table starts, and asserts every
- * member's native count against the stock oracle (w23/125).
+ * member's native count against the stock oracle (w23-routine/125).
  */
 export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
   "account",
@@ -242,7 +242,7 @@ function matchFoldFrom(
   }
   // An operator or expression keyword right after the name makes it an entry
   // filter (`FROM year = 2026`), not a column table with a clause: wrapping
-  // would yield the invalid `FROM (SELECT … FROM year) = 2026` (w23/212).
+  // would yield the invalid `FROM (SELECT … FROM year) = 2026` (w23-routine/212).
   if (EXPRESSION_START.test(restOf(chars, j))) return undefined;
   return { kind: "wrap", name, nameEnd };
 }

@@ -122,7 +122,7 @@ describe("MCP route: methods other than POST", () => {
     },
   );
 
-  // w23/229: these fell through to the router's `allowedMethods()`, which
+  // w23-routine/229: these fell through to the router's `allowedMethods()`, which
   // answers with every method registered on the path (`GET, DELETE, HEAD`),
   // so `OPTIONS` told a client a standalone stream exists and `PUT` named
   // methods that then answered 405.

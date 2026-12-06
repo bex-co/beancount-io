@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { reportPreOpenUses } from "../pre-open-uses";
 
 /**
- * w23/067: a posting dated before its account's open was reported as
+ * w23-routine/067: a posting dated before its account's open was reported as
  * "Account … was never opened" when its amount was interpolated, and a
  * balance, pad, note, document or close before the open read the same or
  * "unknown account". The errors are scripted as the engine returns them

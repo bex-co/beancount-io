@@ -207,7 +207,7 @@ export function checkTransactionBalance(
       };
     }
     const places = impliedDecimals(number);
-    // Stock's get_weight precedence (w21/647 did price; w23/163 cost and
+    // Stock's get_weight precedence (w21/647 did price; w23-routine/163 cost and
     // total): a cost posting weighs units × cost in the cost's currency, a
     // priced posting units × price. Cost wins over a co-present price, as
     // Beancount balances it. A total price is first a per-unit price, as

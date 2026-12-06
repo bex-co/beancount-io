@@ -194,11 +194,11 @@ class HoldingsArgs {
   conversion?: string;
 
   // No defaultValue: a defaulted groupBy would false-split against an
-  // explicit group_by, so the default applies after the fold (w23/144).
+  // explicit group_by, so the default applies after the fold (w23-routine/144).
   @Field(() => String, { nullable: true })
   groupBy?: string;
 
-  // Twin (w23/144): the read echoes group_by.
+  // Twin (w23-routine/144): the read echoes group_by.
   @Field(() => String, {
     nullable: true,
     description: "Alias of groupBy, as the read echoes it.",

@@ -37,7 +37,7 @@ const bgLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Избягвайте < > : " | ? *, имена като {con} или {nul}, част, завършваща с точка или интервал, и части над 255 байта',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} е файл, затова не може да съдържа други файлове",

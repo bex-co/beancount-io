@@ -191,7 +191,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(response.status).toBe(200);
     expect(committed).toHaveLength(1);
     // The baseline is read for the reported counts even when the projection
-    // is clean (w23/161).
+    // is clean (w23-routine/161).
     expect(baselineReads).toBe(1);
   });
 
@@ -220,7 +220,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(committed).toHaveLength(1);
   });
 
-  // w23/161: allowInvalid suppresses only the refusal. The projection is
+  // w23-routine/161: allowInvalid suppresses only the refusal. The projection is
   // checked and reported either way — a forced write names what it adds.
   it("reports the projection on a forced commit", async () => {
     const response = await post({

@@ -69,7 +69,7 @@ describe("toErrorResponse", () => {
     expect(res.body.error).toBe("");
   });
 
-  // w23/017: the loser of two concurrent commits got Gitea's raw 500, which
+  // w23-routine/017: the loser of two concurrent commits got Gitea's raw 500, which
   // backend-v2 reported as "dependency down".
   it("answers a commit that lost the branch-ref race with 409", () => {
     const lost = toErrorResponse({
@@ -89,7 +89,7 @@ describe("toErrorResponse", () => {
     expect(otherFailure.status).toBe(500);
   });
 
-  // w23/032: Gitea answers these with 422, which backend-v2 read as the
+  // w23-routine/032: Gitea answers these with 422, which backend-v2 read as the
   // caller's bad input instead of the documented 409 CONFLICT.
   it("answers a stale sha with 409 and a retry", () => {
     const stale = toErrorResponse({

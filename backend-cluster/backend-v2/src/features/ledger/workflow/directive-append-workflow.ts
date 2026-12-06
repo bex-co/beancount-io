@@ -166,7 +166,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     const { text, path, dryRun = false, allowInvalid = false } = input;
     // The projected bean-check cannot see engine rounding: it runs the engine
     // over the new text and the engine rounds instead of failing. Refuse an
-    // amount past its 28 digits here, before any read (w23/081).
+    // amount past its 28 digits here, before any read (w23-routine/081).
     assertAmountsFitEngineDecimal(text);
     const directives = parseDirectiveText(text);
     if (directives.length > MAX_APPENDED_DIRECTIVES) {
@@ -226,7 +226,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // per-year includes — whose directives would commit unseen by any report
     // and pass a check that never loads them. The entry point gains the
     // include in the same commit, ahead of any directive threaded into it
-    // (w23/062). A named `path` is a loaded file already (w23/035).
+    // (w23-routine/062). A named `path` is a loaded file already (w23-routine/035).
     const included =
       path === undefined
         ? await this.unloadedTargets(
@@ -263,7 +263,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // travel together, so nothing has to be re-looked-up to build the commit.
     const targets = [...byPath].map(([target, targetDirectives]) => {
       const current = existing.get(target);
-      // Inserting re-encodes the whole file (w23/030).
+      // Inserting re-encodes the whole file (w23-routine/030).
       if (current) assertWritableText(current);
       const before = current?.content ?? "";
       const includes = withIncludes(target, before);
@@ -445,7 +445,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
 
   /**
    * The routed targets the ledger would not load once written: the closure
-   * of the repository plus the files this write creates (w23/062). A ledger
+   * of the repository plus the files this write creates (w23-routine/062). A ledger
    * service that cannot answer — one deployed before the route — leaves the
    * write as it was before, rather than refusing every routed append.
    */
@@ -478,7 +478,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
 
   /**
    * The hashes the committed directives now carry, in text order, so the
-   * caller can read, edit or delete what it wrote (w23/060). Best-effort:
+   * caller can read, edit or delete what it wrote (w23-routine/060). Best-effort:
    * the commit has landed, so a failed lookup costs the hashes, not the
    * write — and a partial list would not say which hash is whose.
    */
@@ -560,7 +560,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
    */
   /**
    * A target the caller names must be a file the ledger loads: written
-   * anywhere else, the entry commits and no read ever shows it (w23/035).
+   * anywhere else, the entry commits and no read ever shows it (w23-routine/035).
    * Auto-routed targets are the ledger's own routing rules and may create
    * the file they route to.
    */

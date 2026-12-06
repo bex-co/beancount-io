@@ -2,8 +2,8 @@ import type { QueryResult } from "@rustledger/wasm";
 import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
 
 /**
- * Out-of-range integer literals and constant integer overflow (w23/133),
- * plus decimal literals past the engine's precision (w23/160).
+ * Out-of-range integer literals and constant integer overflow (w23-routine/133),
+ * plus decimal literals past the engine's precision (w23-routine/160).
  *
  * rustledger 0.24.0 computes in Decimal (max
  * 79228162514264337593543950335) with two silent edges: literals past
@@ -25,7 +25,7 @@ import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
  * - A bare integer or decimal literal whose magnitude exceeds
  *   Decimal::MAX refuses.
  * - A decimal literal the engine cannot hold exactly refuses
- *   (w23/160): the mantissa (point removed, leading zeros stripped,
+ *   (w23-routine/160): the mantissa (point removed, leading zeros stripped,
  *   then trailing zeros stripped — the engine normalizes scale
  *   before the boundary bites, verified live) exceeding Decimal::MAX
  *   silently half-up rounds, as does a nonzero fraction past 28
@@ -40,7 +40,7 @@ import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
  *   evaluate in range, so they can never fire.
  *
  * Dot-led/dot-trailing decimals (`.5`, `5.`) abstain: the engine
- * syntax-errors those loudly already (its message is w23/162's).
+ * syntax-errors those loudly already (its message is w23-routine/162's).
  * Non-constant overflow (columns, aggregates) stays silent-NULL with
  * no engine signal to catch — that half is upstream-only and tracked
  * separately. Remove once the engine reports range and overflow; the
@@ -85,7 +85,7 @@ export function integerOverflowError(query: string): QueryResult | undefined {
     ) {
       return rangeError(`decimal literal ${m[0]} exceeds the maximum`);
     }
-    // w23/160: in-range but unholdable — the mantissa rounds or the
+    // w23-routine/160: in-range but unholdable — the mantissa rounds or the
     // fraction runs past the 28-place scale, both silently.
     if (
       magnitudeExceedsMax(stripTrailingZeros(stripZeros(intPart + fracPart))) ||

@@ -8,7 +8,7 @@ import { LedgerJournalService } from "../ledger-journal-service";
  * w1/204: the account journal passed an explicit `conversion` through
  * unchecked, so `bogus`, a currency the ledger never names, `usd` and the
  * case variants `AT_COST` / `Units` all answered the units view as if they
- * had been honoured. It now holds them to the statements' rule (w23/156).
+ * had been honoured. It now holds them to the statements' rule (w23-routine/156).
  * The register reads this journal, so it inherits the refusal.
  */
 jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({

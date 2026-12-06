@@ -72,7 +72,7 @@ describe("listingOf", () => {
     ]);
     expect(await list("other")).toEqual([]);
   });
-  // w23/068: a rename lists the tree without the file it moves.
+  // w23-routine/068: a rename lists the tree without the file it moves.
   it("finds a twin folder while a kept file is under it", async () => {
     await expect(
       assertNoPortableTwin("Txns/new.bean", listingOf(files)),
@@ -143,7 +143,7 @@ describe("assertNoTwinsAmong", () => {
   });
 });
 
-describe("file versus folder (w23/204)", () => {
+describe("file versus folder (w23-routine/204)", () => {
   const kept = ["main.bean", "txns/2026.bean"];
   const rejects = (path: string) => assertNoPortableTwin(path, listingOf(kept));
 

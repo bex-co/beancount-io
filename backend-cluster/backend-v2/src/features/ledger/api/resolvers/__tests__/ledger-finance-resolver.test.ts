@@ -335,7 +335,7 @@ describe("LedgerFinanceQueryResolver", () => {
       );
     });
 
-    // w23/144: the read echoes group_by, so GraphQL accepts it as an
+    // w23-routine/144: the read echoes group_by, so GraphQL accepts it as an
     // alias of groupBy, like the REST/MCP seam.
     it("should fold the echoed group_by spelling", async () => {
       mockFinanceService.getHoldings.mockResolvedValue(holdings);

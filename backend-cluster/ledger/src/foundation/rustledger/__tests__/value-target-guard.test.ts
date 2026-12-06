@@ -1,6 +1,6 @@
 import { valueCurrencyTargets, valueTargetError } from "../value-target-guard";
 
-describe("valueCurrencyTargets (w23/184)", () => {
+describe("valueCurrencyTargets (w23-routine/184)", () => {
   it.each([
     ["SELECT value(position, 'EUR')", ["EUR"]],
     ['select VALUE ( position , "usd" ) from postings', ["usd"]],
@@ -26,7 +26,7 @@ describe("valueCurrencyTargets (w23/184)", () => {
   });
 });
 
-describe("valueTargetError (w23/184)", () => {
+describe("valueTargetError (w23-routine/184)", () => {
   const known = () => new Set(["USD", "EUR"]);
 
   it("refuses an unknown or miscased target, listing what the ledger names", () => {

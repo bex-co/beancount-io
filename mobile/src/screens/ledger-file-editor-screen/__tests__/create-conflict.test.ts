@@ -3,7 +3,7 @@ import path from "path";
 import { isConflictFailure } from "../../../common/ledger-conflict";
 
 /**
- * w21/564: since w23/032 the ledger service answers "repository file already
+ * w21/564: since w23-routine/032 the ledger service answers "repository file already
  * exists" with 409 and GraphQL returns CONFLICT; the app passed server text only
  * for three other codes, so a create over an existing file showed the generic
  * failure. Source checks (the screens need the native runtime), with the

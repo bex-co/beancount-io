@@ -15,7 +15,7 @@ import {
 import { tokenize } from "./bql-tokens";
 
 /**
- * `GROUP BY` over a value stock beanquery cannot hash (w23/129, w31/351,
+ * `GROUP BY` over a value stock beanquery cannot hash (w23-routine/129, w31/351,
  * w31/359).
  *
  * Stock beanquery 0.2.0 refuses to group by an inventory or a set (`GROUP-BY
@@ -23,7 +23,7 @@ import { tokenize } from "./bql-tokens";
  * wrongly:
  *
  * - An inventory column, postings' `balance` or the MCP-only
- *   `account_balance` sibling (w23/179), collapses every row into one group,
+ *   `account_balance` sibling (w23-routine/179), collapses every row into one group,
  *   while `SELECT DISTINCT balance` finds each value.
  * - An inventory a call computes, `units`, `cost`, `value`, `convert` or
  *   `filter_currency` of one of those columns or of another such call, keys

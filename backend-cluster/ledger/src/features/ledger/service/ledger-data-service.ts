@@ -148,7 +148,7 @@ interface ILedgerDataService {
   /**
    * Public entry ID of the directive starting in each source range of the
    * projected ledger (`null` where none parsed): the hashes the entries a
-   * write committed carry, for a caller to act on them (w23/060).
+   * write committed carry, for a caller to act on them (w23-routine/060).
    */
   projectedEntryIds(
     params: BaseParams & {
@@ -162,7 +162,7 @@ interface ILedgerDataService {
   /**
    * The files the projected ledger loads — its include closure, globs and
    * all — so a write can tell whether a file it creates would be read
-   * (w23/062). Empty when the projection has no entry point.
+   * (w23-routine/062). Empty when the projection has no entry point.
    */
   projectedSourceFiles(
     params: BaseParams & {
@@ -174,7 +174,7 @@ interface ILedgerDataService {
 
   /**
    * bean-check over a complete set of files that is not a repository yet —
-   * the ledger a guided setup would create (ADR026, w23/048). Base64 text,
+   * the ledger a guided setup would create (ADR026, w23-routine/048). Base64 text,
    * entry point `main.bean`, the same input caps as `/check`.
    */
   checkLedgerFiles(params: {
@@ -539,7 +539,7 @@ export class LedgerDataService implements ILedgerDataService {
       await this.projectFileMap(params);
     // The engine throws on a missing entry point, which reached callers as an
     // outage; a projection that removes it is a ledger that will not load,
-    // and that is an error to preview like any other (w23/031).
+    // and that is an error to preview like any other (w23-routine/031).
     if (!Object.hasOwn(projected, entryPoint)) {
       return [
         {
@@ -605,7 +605,7 @@ export class LedgerDataService implements ILedgerDataService {
   }> {
     const { ledgerId, userId, overlays, enforceInputLimits = true } = params;
     // No file-count cap here: the commit accepts any number of files, so a
-    // preview that refused more would contradict it (w23/206). What bounds the
+    // preview that refused more would contradict it (w23-routine/206). What bounds the
     // parse is the byte cap below.
     if (!Array.isArray(overlays)) {
       throw new BadUserInputError("files must be a list of paths and contents");

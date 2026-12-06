@@ -614,8 +614,8 @@ describe("AuthorizationService", () => {
     }
   });
 
-  // w23/069: "Ledger not found" told a reader that a ledger it had just read
-  // was gone. Leave keeps its own refusal (w23/063).
+  // w23-routine/069: "Ledger not found" told a reader that a ledger it had just read
+  // was gone. Leave keeps its own refusal (w23-routine/063).
   it.each(
     LEDGER_ADMIN_ACTIONS.filter(
       ([action]) => action !== AUTHORIZATION_ACTIONS.LEDGER_COLLABORATORS_LEAVE,
@@ -831,7 +831,7 @@ describe("AuthorizationService", () => {
     expect(relationships.check).not.toHaveBeenCalled();
   });
 
-  // w23/232: host usernames are case-insensitive, so the pin holds the owner's
+  // w23-routine/232: host usernames are case-insensitive, so the pin holds the owner's
   // other spellings on REST and GraphQL as it does on MCP; the name is exact.
   it.each([
     ["alice/allowed", true],
@@ -1660,7 +1660,7 @@ describe("AuthorizationService", () => {
     });
   });
 
-  // w23/143: the concealed temp-asset denial names the key re-check, not
+  // w23-routine/143: the concealed temp-asset denial names the key re-check, not
   // the ledgers/files/entries fallback — one concealment covers the
   // resource and the parse/insert tools alike.
   it("conceals a foreign temp-asset key as not found with a re-check hint", async () => {
@@ -1680,7 +1680,7 @@ describe("AuthorizationService", () => {
     });
   });
 
-  // w23/143: the concealed bank denial points at the connection listing.
+  // w23-routine/143: the concealed bank denial points at the connection listing.
   it("conceals an unknown bank connection as not found with a listing hint", async () => {
     const service = new AuthorizationService({ check: async () => false });
     const denied = service.authorizeOrThrow({

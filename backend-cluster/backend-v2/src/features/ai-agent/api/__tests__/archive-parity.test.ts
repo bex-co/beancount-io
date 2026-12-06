@@ -57,7 +57,7 @@ async function fixture(identity = readOnlyToken) {
   // What the hosted repository answers today for both formats (w6/010).
   let contentType: string | undefined;
   // Commits the repository has. Like Gitea, the origin takes an archive of an
-  // unknown full SHA on trust and never answers it (w23/003).
+  // unknown full SHA on trust and never answers it (w23-routine/003).
   const commits = new Set<string>([KNOWN_SHA]);
   const origin = http.createServer((req, res) => {
     calls.push(req.url!);

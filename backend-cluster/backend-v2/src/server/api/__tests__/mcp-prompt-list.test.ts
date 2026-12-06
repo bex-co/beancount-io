@@ -233,7 +233,7 @@ describe("MCP prompts", () => {
   it.each([
     ["close-month", { month: "banana" }, "month must be YYYY-MM"],
     // The same spelling rule, and the same refusal, every tool enforces: the
-    // slug rule the value broke, not "no ledger" (w23/m38, w1/235).
+    // slug rule the value broke, not "no ledger" (w23-routine/m38, w1/235).
     [
       "spending-report",
       { ledger: "not a ledger" },

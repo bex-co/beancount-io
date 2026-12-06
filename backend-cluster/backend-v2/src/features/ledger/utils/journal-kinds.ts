@@ -8,7 +8,7 @@ import { BadUserInputError, echoValue } from "@/shared/errors";
 
 /**
  * The directive kinds and subtypes a journal read can select, and the one
- * rule every surface applies to them (w23/006).
+ * rule every surface applies to them (w23-routine/006).
  *
  * The ledger service filters by exact match, so before this an unknown or
  * lowercase kind — `"transaction"`, the spelling `addLedgerEntries` takes —

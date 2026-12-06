@@ -15,7 +15,7 @@ const giteaError = (status: number, message: string) =>
   });
 
 describe("giteaWriteErrorFromCause", () => {
-  // w23/m1: a commit-step Gitea 500 the conflict matchers do not recognize
+  // w23-routine/m1: a commit-step Gitea 500 the conflict matchers do not recognize
   // (a ref lock with a new signature, an outage) is a retryable
   // unavailability — never "not allowed" for an authorized credential.
   it.each([500, 502, 504])(

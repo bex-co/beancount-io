@@ -1,6 +1,6 @@
 import { inventoryGroupByError } from "../inventory-group-by-guard";
 
-/** w23/129: the engine collapses GROUP BY balance into one group. */
+/** w23-routine/129: the engine collapses GROUP BY balance into one group. */
 describe("inventoryGroupByError", () => {
   it.each([
     "SELECT balance, count(*) FROM postings GROUP BY balance",
@@ -38,7 +38,7 @@ describe("inventoryGroupByError", () => {
     "SELECT p.account_balance, count(*) FROM postings p GROUP BY p.account_balance",
     "SELECT account_balance, count(*) FROM postings GROUP BY 1",
     "SELECT payee, account_balance, count(*) FROM postings GROUP BY 2",
-  ])("refuses the account_balance sibling %p (w23/179)", (query) => {
+  ])("refuses the account_balance sibling %p (w23-routine/179)", (query) => {
     expect(inventoryGroupByError(query)?.errors[0]).toMatchObject({
       severity: "error",
       message: expect.stringContaining("inventory column account_balance"),

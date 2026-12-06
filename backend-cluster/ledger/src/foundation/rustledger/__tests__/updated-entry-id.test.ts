@@ -118,7 +118,7 @@ describe("resolveEntryIdAtSource", () => {
   });
 });
 
-// w23/060: a bulk write locates every entry it added in one parse.
+// w23-routine/060: a bulk write locates every entry it added in one parse.
 describe("resolveEntryIdsAtSources", () => {
   it("resolves each range to its own block, in request order", () => {
     const coffee = txn("coffee", "4.25");

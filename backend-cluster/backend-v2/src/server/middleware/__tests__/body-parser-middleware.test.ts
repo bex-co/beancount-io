@@ -119,7 +119,7 @@ describe("bodyParserMiddleware", () => {
       JSON.stringify({ pad: "x".repeat(2 * 1024 * 1024 + 1) }),
     );
     expect(response.status).toBe(413);
-    // w23/073: it said "could not be read as a JSON-RPC request".
+    // w23-routine/073: it said "could not be read as a JSON-RPC request".
     expect(JSON.parse(response.body)).toEqual({
       jsonrpc: "2.0",
       error: {

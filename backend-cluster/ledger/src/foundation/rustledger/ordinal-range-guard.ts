@@ -4,7 +4,7 @@ import { itemSpans, type KeyList, keyLists } from "./bql-key-lists";
 
 /**
  * Out-of-range column ordinals in `GROUP BY` / `ORDER BY` / `PIVOT BY`
- * (w23/187).
+ * (w23-routine/187).
  *
  * Stock beanquery refuses a key-list ordinal that names no SELECT column
  * (`invalid ORDER-BY column index …`). rustledger 0.24.0 does the same for

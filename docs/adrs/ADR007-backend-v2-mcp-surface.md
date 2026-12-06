@@ -18,7 +18,7 @@ The independent transport, OAuth resource separation, error handling, and schema
 
 ## Amendment (2026-10-31): one streaming archive path under the MCP resource
 
-The MCP resource is no longer only the JSON-RPC endpoint. `GET /api-gateway/mcp/archive/{owner}/{name}/{archive}` streams a ledger archive of any size to a caller whose credential is accepted at the MCP resource. It exists because the `archive/{archive}` resource answers in one JSON-RPC message (capped at 8 MiB) and the REST download refuses an MCP-audience token, so a client connected only through MCP OAuth could not download a larger ledger (w23/023, w23/026). The owner chose this over documenting "use an API key" on 2026-10-31.
+The MCP resource is no longer only the JSON-RPC endpoint. `GET /api-gateway/mcp/archive/{owner}/{name}/{archive}` streams a ledger archive of any size to a caller whose credential is accepted at the MCP resource. It exists because the `archive/{archive}` resource answers in one JSON-RPC message (capped at 8 MiB) and the REST download refuses an MCP-audience token, so a client connected only through MCP OAuth could not download a larger ledger (w23-routine/023, w23-routine/026). The owner chose this over documenting "use an API key" on 2026-10-31.
 
 What an MCP-audience token can now reach is exactly one more read: the same bytes the `ledgerArchive` resource returns, streamed. The boundary it does not cross:
 

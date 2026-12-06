@@ -33,7 +33,7 @@ import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 
 /**
  * MCP keeps its file-tool snake-case spelling for the preview flag while
- * REST spells it dryRun (same split the add/append paths ship; w23/m7/t003).
+ * REST spells it dryRun (same split the add/append paths ship; w23-routine/m7/t003).
  */
 export const dryRunInput = {
   dry_run: z.boolean().optional().describe(PREVIEW_FLAG_DESCRIPTION),
@@ -66,7 +66,7 @@ export const withoutDryRun = <T extends { dryRun: unknown }>(shape: T) => {
 };
 /**
  * MCP publishes the verdict nested under `validation`, not flat as REST
- * does — strip the flat triple from the adopted REST shape (w23/161).
+ * does — strip the flat triple from the adopted REST shape (w23-routine/161).
  */
 const withoutFlatProjection = <
   T extends {
@@ -128,7 +128,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
  * a summary, the result, the touched entry hashes, and bean-check's verdict.
  * The verdict is the ledger's projection, preview or commit, as REST and
  * GraphQL relay it. A preview commits nothing, so no post-write read can see
- * what it would break (w23/161). A commit lands exactly the files its
+ * what it would break (w23-routine/161). A commit lands exactly the files its
  * projection checked, or runs again from its load (w31/131), and only the
  * ledger knows which lines moved (w31/126) and which budget a dropped `open`
  * orphans (w31/170): a read after the commit saw neither, and reported a
@@ -146,7 +146,7 @@ function validated<
   hashes: (written: T) => string[],
 ) {
   return write().then((written) => {
-    // The service spells the echo dryRun; MCP publishes dry_run (w23/m7/t003).
+    // The service spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t003).
     const { files, dryRun: echoed, validation, ...result } = written;
     return {
       ok: true as const,
@@ -154,7 +154,7 @@ function validated<
         summary: summarizeWrite(summarize(written), validation),
         ...result,
         dry_run: echoed,
-        // The files the ledger rewrote; this was always empty (w23/042).
+        // The files the ledger rewrote; this was always empty (w23-routine/042).
         wrote: [...new Set(files)].map((path) => ({ path })),
         entryHashes: hashes(written),
         validation,
@@ -190,7 +190,7 @@ export const SOURCE_SLICE_EXECUTORS = {
           dryRun,
         }),
       // The service returns the new hash in `entryHash` too, so the old one
-      // comes from the request (w23/007).
+      // comes from the request (w23-routine/007).
       (written) =>
         written.unchanged
           ? `${written.dryRun ? "Would change nothing" : "No change"}: entry ${entryHash} already holds this text`
@@ -259,7 +259,7 @@ export const SOURCE_SLICE_EXECUTORS = {
           ? `Would delete ${written.deletedCount} ${noun}`
           : `Deleted ${written.deletedCount} ${noun}`;
       },
-      // A hash sent twice deletes one entry; it is reported once (w23/042).
+      // A hash sent twice deletes one entry; it is reported once (w23-routine/042).
       () => [...new Set(resolved.map((entry) => entry.entryHash))],
     );
   },

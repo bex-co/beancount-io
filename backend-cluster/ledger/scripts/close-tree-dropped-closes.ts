@@ -108,7 +108,7 @@ export async function verifyCloseTreeDroppedCloses(): Promise<void> {
   same("auto_accounts after", [after.errors, after.attributes], [[], children]);
 
   // A posting to it after the close is still an error, on its line: stock's
-  // "Invalid reference to unknown account", in the engine's words (w23/067).
+  // "Invalid reference to unknown account", in the engine's words (w23-routine/067).
   const posted = await reads("close-tree-posted", [
     CLOSE_TREE,
     ...BROKERAGE,

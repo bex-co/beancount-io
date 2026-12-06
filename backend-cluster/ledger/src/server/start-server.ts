@@ -27,7 +27,7 @@ import { MAX_PROJECTED_BYTES } from "@/features/ledger/service/ledger-data-servi
  * The largest body backend-v2 sends: the files a check projects, at most
  * MAX_PROJECTED_BYTES decoded, as base64 (4/3 as long) in JSON, with 1 MiB
  * for the envelope. 2 MiB refused a batch backend-v2's own 2 MiB request cap
- * admits, once its files were re-encoded (w23/074).
+ * admits, once its files were re-encoded (w23-routine/074).
  */
 export const JSON_BODY_LIMIT_BYTES =
   Math.ceil((MAX_PROJECTED_BYTES * 4) / 3) + 1024 * 1024;

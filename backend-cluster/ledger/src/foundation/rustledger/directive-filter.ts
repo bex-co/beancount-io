@@ -577,7 +577,7 @@ function lex(data: string): FilterToken[] {
       continue;
     }
     // A stray quote is an unterminated or misplaced quoted value — name the
-    // fix (w23/m2/t003). The grammar has no escape sequences, so a quote is
+    // fix (w23-routine/m2/t003). The grammar has no escape sequences, so a quote is
     // only legal wrapping a whole value.
     if (char === '"' || char === "'") {
       throw new AdvancedFilterParseError(
@@ -660,7 +660,7 @@ class FilterParser {
     const expr = this.parseOr();
     if (this.pos !== this.tokens.length) {
       // An unquoted colon inside a value parses as a second lookup, leaving
-      // `:…` trailing — point at quoting (w23/m2/t003).
+      // `:…` trailing — point at quoting (w23-routine/m2/t003).
       if (this.tokens[this.pos]?.type === "EQ_OP") {
         throw new AdvancedFilterParseError(
           `Trailing tokens — a ":" starts a new lookup; quote values containing colons, e.g. account:"Assets:Bank:Checking"`,
@@ -872,8 +872,8 @@ class FilterParser {
 
   /**
    * Refuse a `key:` value that lexed as something a lookup cannot take, naming
-   * the fix: a `#tag`/`^link` after the colon (w23/m2/t002) or a value starting
-   * with a digit, which lexes as NUMBER (w23/m2/t005). The example quotes the
+   * the fix: a `#tag`/`^link` after the colon (w23-routine/m2/t002) or a value starting
+   * with a digit, which lexes as NUMBER (w23-routine/m2/t005). The example quotes the
    * whole value (w31/162): the NUMBER token is only its digits, and quoting
    * those alone (`payee:"7"eleven`) parses as a different filter. Anything
    * else falls through to the generic `expect("STRING")` refusal.
@@ -945,7 +945,7 @@ function linkPredicate(link: string): EntryPredicate {
 }
 
 /**
- * Member-match for the singular `tag:`/`link:` keys (w23/m2 deviation —
+ * Member-match for the singular `tag:`/`link:` keys (w23-routine/m2 deviation —
  * Fava has no such entry attributes, so the keys silently matched nothing).
  * The value is a per-member `Match` (case-insensitive substring regex),
  * applied to the entry's tags/links. Postings carry no tags/links on the
@@ -1154,7 +1154,7 @@ function costSearchText(posting: PostingJson): string {
  * are not plain strings are stringified the way Python's `str()` renders them
  * for the common cases.
  *
- * Deviation (w23/m2): bare `account:` also scans a transaction's postings.
+ * Deviation (w23-routine/m2): bare `account:` also scans a transaction's postings.
  * Fava-faithful directive-only matching silently misses every transaction —
  * a Transaction has no `account` attribute — while agents expect the field
  * to find postings like the top-level `account` param does. Explicit

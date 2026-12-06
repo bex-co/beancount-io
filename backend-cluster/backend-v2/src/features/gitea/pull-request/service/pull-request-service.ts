@@ -284,7 +284,7 @@ export class PullRequestService implements IPullRequestService {
         "changes",
       );
     }
-    // Every path has to be safe up front. Portability (w23/054) is held only to
+    // Every path has to be safe up front. Portability (w23-routine/054) is held only to
     // a path the change creates, once it is known to be new: a file committed
     // before the rule, such as `aux.bean`, stays editable (w21/567).
     for (const change of input.changes) assertSafeRepoPath(change.path);
@@ -389,7 +389,7 @@ export class PullRequestService implements IPullRequestService {
         }
         // A new file's name has to be portable, and not collide with another
         // path this request creates or with the base branch on macOS and
-        // Windows (w23/068, w31/084); nothing is written if it is not.
+        // Windows (w23-routine/068, w31/084); nothing is written if it is not.
         assertPortableRepoPath(change.path);
         created.push(change.path);
         operations.push({ operation: "create", path: change.path, content });

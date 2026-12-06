@@ -99,7 +99,7 @@ def test_preset_ledger_refuses_a_misspelt_account(tmp_path: Path) -> None:
     """A preset header loads no `auto_accounts` plugin, so a typo is refused (w1/247).
 
     The plugin opened `Assets:Csah` on first use instead of refusing it, unlike
-    the hosted builder's header (w23/059) and plain `bea init`.
+    the hosted builder's header (w23-routine/059) and plain `bea init`.
     """
     books = tmp_path / "books"
     made = _bea(

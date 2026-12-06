@@ -36,7 +36,7 @@ const DIRECTORY_LISTING: Record<string, string> = {
 };
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 let resolver: LedgerQueryResolver;
-// A Windows-1252 export: `E9` is "é" there and invalid UTF-8 (w23/030).
+// A Windows-1252 export: `E9` is "é" there and invalid UTF-8 (w23-routine/030).
 const LATIN1 = Buffer.concat([
   Buffer.from("; qa Caf"),
   Buffer.from([0xe9]),

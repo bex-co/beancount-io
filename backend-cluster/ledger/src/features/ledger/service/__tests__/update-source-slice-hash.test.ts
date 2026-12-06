@@ -198,7 +198,7 @@ describe("updateSourceSlice newEntryHash", () => {
 
     expect(updated.newEntryHash).toBe(NEW_ID);
     expect(files["main.bean"]).toContain('"Tea edit"');
-    // w23/042: the file the edit rewrote, for MCP's `wrote`.
+    // w23-routine/042: the file the edit rewrote, for MCP's `wrote`.
     expect(updated.files).toEqual(["main.bean"]);
   });
 
@@ -249,7 +249,7 @@ describe("updateSourceSlice directive-limit exemption", () => {
   });
 });
 
-// w23/036: newContent was spliced in unchecked, so an `option` line or a
+// w23-routine/036: newContent was spliced in unchecked, so an `option` line or a
 // second entry committed as an "update" of the entry it replaced.
 describe("updateSourceSlice newContent", () => {
   it.each([

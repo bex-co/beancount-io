@@ -13,7 +13,7 @@ import type { Identity } from "@/server/api/identity";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/031. Deleting main.bean committed, and every read of the ledger failed
+ * w23-routine/031. Deleting main.bean committed, and every read of the ledger failed
  * until it was recreated. REST and MCP delete through the repo service; the
  * GraphQL mutation's refusal is in `rename-parity.test.ts`.
  */
@@ -58,7 +58,7 @@ async function fixture() {
           ledgers: {
             getLedgerFilesContent,
             changeLedgerFiles,
-            // The delete-include guard lists the tree (w23/m4/t001); this
+            // The delete-include guard lists the tree (w23-routine/m4/t001); this
             // repository holds no includers.
             getLedgerDirContent: async () => ({
               data: { success: true, data: [] },

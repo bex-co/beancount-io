@@ -5,7 +5,7 @@ import {
 } from "../ledger-shell-mappers";
 
 /**
- * w23/075 option b1: a NULL cell stays `null` in the shell result, so REST and
+ * w23-routine/075 option b1: a NULL cell stays `null` in the shell result, so REST and
  * MCP structured rows tell a missing payee or price from an empty string.
  * GraphQL `queryShell` keeps its `""` in backend-v2's resolver; the text table
  * still prints a NULL as a blank.

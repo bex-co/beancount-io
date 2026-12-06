@@ -2,7 +2,7 @@ import { executeEditLedgerFiles } from "../edit-ledger-files-tool";
 import type { Identity } from "@/server/api/identity";
 
 /**
- * w23/m15: a file write that adds bean-check errors the ledger did not have
+ * w23-routine/m15: a file write that adds bean-check errors the ledger did not have
  * is refused like an entry write, on commit and on `dry_run` alike, unless
  * `allow_invalid` says otherwise. Errors the ledger already had never block.
  */

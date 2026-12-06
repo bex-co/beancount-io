@@ -13,18 +13,18 @@ import {
 } from "./mixed-comparison-guard";
 
 /**
- * Date arithmetic with `+`/`-` (w23/165).
+ * Date arithmetic with `+`/`-` (w23-routine/165).
  *
  * Stock beanquery shifts dates by day counts (`date + 7`, `7 + date`,
  * `date - 7`) and counts days (`date - date`), while rustledger 0.24.0
  * adds numbers only and refuses with the generic
  * `arithmetic requires numeric values`. There is no operator spelling to
- * rewrite to, so the gap is engine-upstream (w23/blocked/022) — but the
+ * rewrite to, so the gap is engine-upstream (w23-routine/blocked/022) — but the
  * refusal should name the limitation and its `date_add`/`date_diff`
  * workaround instead of the generic numeric hint. Refused before the
  * query runs, only where stock would have answered.
  *
- * Operands resolve syntactically, mirroring w23/132's classes; anything
+ * Operands resolve syntactically, mirroring w23-routine/132's classes; anything
  * unproven abstains, so the guard never steals a working query:
  *
  * - `+` fires on date/int pairs in either order; `-` fires on date−int
@@ -43,7 +43,7 @@ import {
  *   `+date` passes possign through and fires like the bare date. Signs
  *   after operand content belong to the previous pair (`7 - date + 7`)
  *   or a product (`2 * +date`), never to this operand. `++` is left for
- *   the engine's syntax error, like w23/154.
+ *   the engine's syntax error, like w23-routine/154.
  * - A name shadowed by an `AS <name>` alias anywhere in the query is
  *   skipped, since the alias may retype it (the 128 convention).
  * - Only SELECT statements are scanned; block comments are stripped and
@@ -133,7 +133,7 @@ type Side = "date" | "neg-date" | "int" | undefined;
 /** The query error for date arithmetic with `+`/`-`, or `undefined`. */
 export function dateArithmeticError(query: string): QueryResult | undefined {
   // String literals are blanked (a `+` inside one is not syntax) and block
-  // comments stripped (they may join unrelated operands) — as in w23/154.
+  // comments stripped (they may join unrelated operands) — as in w23-routine/154.
   const unquoted = blankStringLiterals(blankBlockComments(query));
   if (!SELECT_STMT.test(unquoted)) return undefined;
   const shadowed = new Set(

@@ -81,13 +81,13 @@ function renderBqlTable(
     ? countNoun(rows, "row")
     : "BQL result — row count unavailable";
   // The count is of the whole result; the text below it is not, so the lead
-  // line says so before an agent reads a partial table as complete (w23/010).
+  // line says so before an agent reads a partial table as complete (w23-routine/010).
   const summary = truncated
     ? `${count} (output truncated; the last line says where — add LIMIT or a narrower WHERE)`
     : count;
   // Strip only the final line terminator: a row of blank cells renders as a
   // whitespace-only line, so `trimEnd()` ate trailing data rows and left the
-  // count claiming rows the text never showed (w23/194).
+  // count claiming rows the text never showed (w23-routine/194).
   const readable = table.trim() === "" ? "" : table.replace(/\n$/, "");
   return readable ? `${summary}\n${readable}` : summary;
 }

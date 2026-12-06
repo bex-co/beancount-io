@@ -4,7 +4,7 @@ import { type Token, tokenize } from "./bql-tokens";
 
 /**
  * The `id` column is positional on the engine, content-addressed on stock
- * (w23/153; the upstream identity-scheme half is w23/blocked/022 it.983).
+ * (w23-routine/153; the upstream identity-scheme half is w23-routine/blocked/022 it.983).
  *
  * rustledger 0.24.0 projects small ordinals for `id` (`0`, `1`, `2`, …
  * — one per directive, shared by a transaction's postings) while stock
@@ -41,7 +41,7 @@ import { type Token, tokenize } from "./bql-tokens";
  *   fires.
  * - String literals and slash-star block comments may name `id`
  *   without meaning the column. `--` is deliberately NOT stripped: it
- *   is double negation in BQL, not a comment (w23/blocked/022
+ *   is double negation in BQL, not a comment (w23-routine/blocked/022
  *   it.1514), so `id` beside one still fires.
  * - A name shadowed by an `AS id` alias anywhere in the query is
  *   skipped, since the alias retypes it (the 128 convention) — except

@@ -256,8 +256,8 @@ describe("bank import on MCP", () => {
       expect(services.plaidItem.unlinkItem.mock.calls[0]!.at(-1)).toBe(false);
     });
 
-    // w23/m9/t002: the dryRun twin reaches the service like dry_run.
-    // w23/m9/t007: every op resolves it — each carries its own call.
+    // w23-routine/m9/t002: the dryRun twin reaches the service like dry_run.
+    // w23-routine/m9/t007: every op resolves it — each carries its own call.
     it.each([
       ["sync", "syncBankTransactions", { item_id: "pitm_1" }],
       [
@@ -382,7 +382,7 @@ describe("bank import on MCP", () => {
     });
   });
 
-  // w23/m8/t002: the bank tools took snake_case ids while REST and
+  // w23-routine/m8/t002: the bank tools took snake_case ids while REST and
   // GraphQL take camelCase, so a pasted id died in strict validation. Both
   // spellings are accepted; two different ids are refused rather than
   // guessed — the same rule m3 set for entry hashes.
@@ -558,7 +558,7 @@ describe("bank import on MCP", () => {
     }
   });
 
-  // w23/m8/t003: the nested bank spellings alias like the top-level ids —
+  // w23-routine/m8/t003: the nested bank spellings alias like the top-level ids —
   // the submit-item triple and map_account's ledger account accept
   // camelCase, with the same conflict refusal.
   describe("nested bank aliases", () => {

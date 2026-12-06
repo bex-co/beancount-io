@@ -25,7 +25,7 @@ export const parseReceiptInputSchema = z
       .describe(
         "S3 object key of the uploaded receipt file (starts with tmp/)",
       ),
-    // Twins (w23/m11/t002): every key spelling works at every input.
+    // Twins (w23-routine/m11/t002): every key spelling works at every input.
     s3ObjectKey: z
       .string()
       .optional()

@@ -1,6 +1,6 @@
 /**
  * Argument spans of every call to one BQL function, for the guards that judge
- * a function's arity or literal arguments (w23/184, w23/186).
+ * a function's arity or literal arguments (w23-routine/184, w23-routine/186).
  *
  * The scan blanks string-literal contents first (offsets kept), so a function
  * name or comma inside a literal never parses, and refuses a name preceded by

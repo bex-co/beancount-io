@@ -17,7 +17,7 @@ import {
 } from "@/features/ai-agent/api/mcp-errors";
 
 /**
- * w23/226 — every `ErrorCategory` reaches REST, GraphQL and MCP under one
+ * w23-routine/226 — every `ErrorCategory` reaches REST, GraphQL and MCP under one
  * machine code, with the status REST renders and the JSON-RPC number MCP
  * travels under written down in one table. The table is independent of the
  * code that maps (it is the contract, not a copy of the implementation), so a

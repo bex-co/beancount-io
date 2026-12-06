@@ -1,6 +1,6 @@
 import { joinstrArityError } from "../joinstr-arity-guard";
 
-describe("joinstrArityError (w23/186)", () => {
+describe("joinstrArityError (w23-routine/186)", () => {
   it.each([
     "SELECT joinstr(other_accounts, ',') FROM postings",
     "select JOINSTR ( accounts , ';' ) from postings",

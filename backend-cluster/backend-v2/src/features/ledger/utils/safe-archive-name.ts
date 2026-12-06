@@ -13,7 +13,7 @@ export function assertSafeArchiveName(
     throw new BadUserInputError("Invalid archive name", "archive");
   }
   // Without a known suffix the repository host refuses the request, and that
-  // refusal used to surface as "dependency down" (w23/003).
+  // refusal used to surface as "dependency down" (w23-routine/003).
   if (!ARCHIVE_FORMAT_PATTERN.test(archive)) {
     throw new BadUserInputError(
       "Archive name must be a branch, tag or commit followed by .zip or .tar.gz",

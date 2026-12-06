@@ -860,7 +860,7 @@ export class SliceWriteError {
 /**
  * bean-check around a write that previews by projection and commits by reading
  * the ledger back: the fields REST publishes flat and MCP under `validation`
- * (w23/233).
+ * (w23-routine/233).
  */
 @ObjectType()
 class WriteVerdict {

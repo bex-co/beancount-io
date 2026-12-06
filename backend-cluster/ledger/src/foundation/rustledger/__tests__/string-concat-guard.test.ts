@@ -1,6 +1,6 @@
 import { stringConcatError } from "../string-concat-guard";
 
-/** w23/154: stock concatenates str+str; the engine only adds numbers. */
+/** w23-routine/154: stock concatenates str+str; the engine only adds numbers. */
 describe("stringConcatError", () => {
   it.each([
     "SELECT 'a' + 'b' AS s LIMIT 1",

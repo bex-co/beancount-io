@@ -11,7 +11,7 @@ export type CreateFileNameIssue =
   | "exists"
   /** The folder holds the name in another letter case or Unicode form. */
   | "twin"
-  /** A name a Windows checkout cannot store (w23/054, w2/127). */
+  /** A name a Windows checkout cannot store (w23-routine/054, w2/127). */
   | "portable"
   /** The folder's names are not known yet, so a clash cannot be ruled out. */
   | "unchecked"

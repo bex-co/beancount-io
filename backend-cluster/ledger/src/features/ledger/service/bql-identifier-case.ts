@@ -1,6 +1,6 @@
 /**
  * Folds mixed-case BQL identifiers to the lowercase names the engine
- * resolves (w23/176).
+ * resolves (w23-routine/176).
  *
  * Stock beanquery resolves every identifier case-insensitively; rustledger
  * resolves tables and functions that way but matches column and alias names

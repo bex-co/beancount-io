@@ -12,7 +12,7 @@ import { MCP_ENDPOINT_PATH, refuseUnauthenticated } from "./mcp-route";
 
 /**
  * Streams a ledger archive of any size to a client holding only an MCP OAuth
- * token (w23/026, ADR 0007 amendment).
+ * token (w23-routine/026, ADR 0007 amendment).
  *
  * The MCP `archive/{archive}` resource answers in one JSON-RPC message and is
  * capped at `MCP_ARCHIVE_BLOB_MAX_BYTES`; the REST download refuses an MCP

@@ -37,7 +37,7 @@ const caLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Eviteu < > : " | ? *, noms com {con} o {nul}, una part acabada en punt o espai i parts de més de 255 bytes',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} és un fitxer, així que no pot contenir altres fitxers",

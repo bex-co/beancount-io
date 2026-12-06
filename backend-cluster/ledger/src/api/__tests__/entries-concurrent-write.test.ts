@@ -5,7 +5,7 @@ import bodyParser from "koa-bodyparser";
 import { setEntriesHandler } from "@/api/entries";
 import { restErrorMiddleware } from "@/server/error-middleware";
 
-// w23/072: a bulk entries commit that loses a race to a concurrent write fails
+// w23-routine/072: a bulk entries commit that loses a race to a concurrent write fails
 // with a status the conflict classifier does not know. It must read as a 409
 // the caller re-reads and retries, never as an outage, and a commit that
 // landed but lost its answer must not be reported as failed.

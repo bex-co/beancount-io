@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { MCP_TOOLS } from "../mcp-tools";
 
 /**
- * w23/m21 — the one preview rule, kept honest.
+ * w23-routine/m21 — the one preview rule, kept honest.
  *
  * A write tool that takes `dry_run` either projects the write through
  * bean-check (its preview returns the diff, `newErrors` and `valid:false`
- * instead of refusing; only the commit is refused — w1/037, w23/219), or it
+ * instead of refusing; only the commit is refused — w1/037, w23-routine/219), or it
  * previews something that is not a bean-check projection (a bank sync, an
  * access change, a destroy summary). Each tool is registered here exactly
  * once, and a projection tool names the parity tests that prove both halves
@@ -19,7 +19,7 @@ const FEATURES = join(__dirname, "..", "..", "..");
 
 type Proof = { file: string; test: string };
 /**
- * How a projection tool's preview is shown to equal its commit (w23/m39): a
+ * How a projection tool's preview is shown to equal its commit (w23-routine/m39): a
  * case in `preview-commit-differential.test.ts`, which runs the write twice
  * on identical ledgers and compares the verdicts, or the written reason the
  * differential cannot cover it.
@@ -209,10 +209,10 @@ const WRITE_PREVIEW_RULES: Record<string, Entry> = {
     ],
     differential: DIFFERENTIAL_CASE,
     exception:
-      "no surface refuses the commit for new errors (it reports them, as the preview does); REST, GraphQL and MCP all carry the verdict (w23/233)",
+      "no surface refuses the commit for new errors (it reports them, as the preview does); REST, GraphQL and MCP all carry the verdict (w23-routine/233)",
   },
   // Undoing a commit projects bean-check over the files it would leave, as a
-  // rename does, and reports it, never refusing for new errors (w23/m42).
+  // rename does, and reports it, never refusing for new errors (w23-routine/m42).
   revertCommit: {
     kind: "projection",
     proofs: [
@@ -284,7 +284,7 @@ function projectionTools(refusesCommit: boolean): string[] {
 /**
  * docs/mcp.md with every run of whitespace folded, so a claim survives
  * re-wrapping. It stated a preview-tool count the registry had outgrown twice
- * (w23/m31/t005, w31/005), so the counts and names below are read from it and
+ * (w23-routine/m31/t005, w31/005), so the counts and names below are read from it and
  * compared with this registry and the published tool inputs.
  */
 const DOC = readFileSync(
@@ -335,7 +335,7 @@ function docSentence(pattern: RegExp): RegExpMatchArray {
   return match;
 }
 
-describe("the write-preview rule matrix (w23/m21)", () => {
+describe("the write-preview rule matrix (w23-routine/m21)", () => {
   it("classifies every MCP write tool that takes dry_run, and nothing else", () => {
     expect(previewTools()).toEqual(Object.keys(WRITE_PREVIEW_RULES).sort());
   });

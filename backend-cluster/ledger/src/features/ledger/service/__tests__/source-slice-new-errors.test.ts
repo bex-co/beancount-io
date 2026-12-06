@@ -237,7 +237,7 @@ describe("source-slice writes that would break the ledger", () => {
     expect(commitMock).not.toHaveBeenCalled();
   });
 
-  // w23/087: an edit whose only new error is imbalance reads UNBALANCED
+  // w23-routine/087: an edit whose only new error is imbalance reads UNBALANCED
   // like an add, not VALIDATION_FAILED.
   it("refuses an edit that unbalances the entry as UNBALANCED", async () => {
     files = { "main.bean": ledger(FARMERS) };
@@ -278,7 +278,7 @@ describe("source-slice writes that would break the ledger", () => {
     expect(files["main.bean"]).not.toContain("FARMERS MARKET");
   });
 
-  // w23/161: allowInvalid suppresses only the refusal. The forced write
+  // w23-routine/161: allowInvalid suppresses only the refusal. The forced write
   // reports the projection it overrode.
   it("reports the projection on a forced breaking edit", async () => {
     const updated = await redateFarmers(true);
@@ -326,7 +326,7 @@ describe("source-slice writes that would break the ledger", () => {
   });
 });
 
-// A preview runs the same projection check as a commit (w23/m7/t008): the
+// A preview runs the same projection check as a commit (w23-routine/m7/t008): the
 // refusal happens before the commit is skipped, so a breaking preview
 // refuses and allowInvalid previews the breaking change instead.
 describe("source-slice previews that would break the ledger", () => {
@@ -394,7 +394,7 @@ describe("source-slice previews that would break the ledger", () => {
     expect(updated.preview).toEqual([
       { path: "main.bean", text: expect.stringContaining("2026-08-30") },
     ]);
-    // w23/161: the breaking preview names what it would add.
+    // w23-routine/161: the breaking preview names what it would add.
     expect(updated.validation.errorsBefore).toBe(0);
     expect(updated.validation.errorsAfter).toBe(1);
     expect(updated.validation.newErrors).toHaveLength(1);
@@ -462,7 +462,7 @@ describe("where a delete's new errors are reported", () => {
       const current = `main.bean:${lineOf(before, BALANCE)}`;
 
       expect(await refusedAt(remove({}))).toEqual([current]);
-      // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+      // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
       const preview = await remove({ allowInvalid: true, dryRun: true });
 
       expect(reportedAt(preview.validation)).toEqual([current]);
@@ -534,7 +534,7 @@ describe("where an edit's new errors are reported", () => {
       const current = `main.bean:${lineOf(before, BALANCE)}`;
 
       expect(await refusedAt(edit(newContent, {}))).toEqual([current]);
-      // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+      // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
       const preview = await edit(newContent, {
         allowInvalid: true,
         dryRun: true,
@@ -585,7 +585,7 @@ describe("source-slice writes on a ledger that already has errors", () => {
     });
 
     expect(files["main.bean"]).not.toContain("COFFEE");
-    // w23/042: the file the delete rewrote, for MCP's `wrote`.
+    // w23-routine/042: the file the delete rewrote, for MCP's `wrote`.
     expect(deleted.files).toEqual(["main.bean"]);
   });
 

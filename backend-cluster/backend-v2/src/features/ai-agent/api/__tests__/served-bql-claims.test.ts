@@ -5,7 +5,7 @@ import { MCP_PROMPTS } from "../mcp-prompts";
 import { MCP_TOOLS } from "../mcp-tools";
 
 /**
- * w23/m40 — the BQL the served text tells an agent to run is a checked list.
+ * w23-routine/m40 — the BQL the served text tells an agent to run is a checked list.
  *
  * `runBqlQuery` lists the columns and statement forms BQL has, and the
  * prompts name expressions ("use `sum(weight)`"). An agent acts on those

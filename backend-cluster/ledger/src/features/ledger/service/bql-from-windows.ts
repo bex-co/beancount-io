@@ -5,7 +5,7 @@ import {
 } from "@/foundation/rustledger/window-from-guard";
 
 /**
- * Drop `FROM postings` under top-level windows (w23/139).
+ * Drop `FROM postings` under top-level windows (w23-routine/139).
  *
  * The engine numbers windows only in its default postings scope: bare
  * FROM (or the scope/quoted forms, which never leave it) works, while

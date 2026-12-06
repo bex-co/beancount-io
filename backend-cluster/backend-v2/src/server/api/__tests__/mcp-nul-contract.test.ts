@@ -11,7 +11,7 @@ import type { AppConfig } from "@/config/config";
 import type { Identity } from "../identity";
 
 /**
- * w23/m22 — a NUL byte in any string argument of any MCP tool is
+ * w23-routine/m22 — a NUL byte in any string argument of any MCP tool is
  * BAD_USER_INPUT naming the argument, never a 5xx or an "unavailable" answer.
  *
  * The cases are derived from the tools' own input schemas, so a parameter
@@ -118,7 +118,7 @@ async function callWithNul(tool: string, path: string) {
   }
 }
 
-describe("a NUL byte in any MCP string argument (w23/m22)", () => {
+describe("a NUL byte in any MCP string argument (w23-routine/m22)", () => {
   it("derives its cases from the tool schemas", () => {
     // A floor, not a pin: the walk must see nested and array members.
     expect(cases.length).toBeGreaterThan(90);

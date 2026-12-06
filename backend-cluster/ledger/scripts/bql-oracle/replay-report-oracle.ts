@@ -1,5 +1,5 @@
 /**
- * Replays the reports against stock beancount (w23/m41).
+ * Replays the reports against stock beancount (w23-routine/m41).
  *
  * The trial balance, balance sheet and income statement are what a user reads
  * as "my numbers", and until now nothing compared them with what stock

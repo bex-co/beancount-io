@@ -427,7 +427,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
 ];
 
 /**
- * Query keys that make a journal read a subtype-filtered read (w23/142).
+ * Query keys that make a journal read a subtype-filtered read (w23-routine/142).
  * A template promises the subtype sentence exactly when its query takes
  * one of these; `journal` and `account-journal` do, `plaintext-journal`
  * (paging without subtypes) and `source-files` (no params) do not.
@@ -740,7 +740,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     }),
   ),
   ...JOURNAL_READS.map((read): McpResourceDescriptor => {
-    // The subtype sentence rides only reads whose query takes one (w23/142):
+    // The subtype sentence rides only reads whose query takes one (w23-routine/142):
     // source-files takes no params and plaintext-journal takes paging
     // without subtypes, so the unconditional sentence lied on both.
     const takesSubtypeFilters = SUBTYPE_QUERY_KEYS.some(

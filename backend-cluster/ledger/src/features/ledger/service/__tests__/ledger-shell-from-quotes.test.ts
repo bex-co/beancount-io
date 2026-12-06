@@ -42,7 +42,7 @@ function makeService() {
   };
 }
 
-// w23/115: the engine silently ignores a quoted FROM name and runs in default
+// w23-routine/115: the engine silently ignores a quoted FROM name and runs in default
 // postings scope, so the shell service unquotes valid-identifier FROM names
 // first — routing quoted names through the same table path as unquoted ones.
 describe("LedgerShellService quoted-FROM normalization", () => {

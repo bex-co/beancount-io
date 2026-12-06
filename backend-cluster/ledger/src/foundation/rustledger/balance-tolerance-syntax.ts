@@ -5,7 +5,7 @@ import { endsInsideString, loadedFiles } from "./source-slice";
 import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
- * The mid-currency balance tolerance (w23/197).
+ * The mid-currency balance tolerance (w23-routine/197).
  *
  * Beancount's grammar writes a tolerance as `number ~ number currency` — the
  * currency comes once, at the end (`balance Assets:Cash 49.75 ~ 0.05 USD`).

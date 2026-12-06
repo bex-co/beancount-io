@@ -295,7 +295,7 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
     }
   });
 
-  // w23/047: a stale hash read "Ledger resource not found", as if the ledger
+  // w23-routine/047: a stale hash read "Ledger resource not found", as if the ledger
   // itself were gone.
   it("names the entry a stale hash no longer resolves to", async () => {
     const f = await fixture();
@@ -321,7 +321,7 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
     }
   });
 
-  // w23/m3/t001: the note's repro — the `entry_hash` spelling list output
+  // w23-routine/m3/t001: the note's repro — the `entry_hash` spelling list output
   // uses works where `entryHash` did. (The MCP resource twin shares the
   // REST query schema and fetch, so it inherits the alias.)
   it("accepts the entry_hash spelling list output uses", async () => {
@@ -335,7 +335,7 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
     }
   });
 
-  // w23/m3/t006: two different hashes refuse before the ledger read.
+  // w23-routine/m3/t006: two different hashes refuse before the ledger read.
   it("refuses conflicting entryHash and entry_hash", async () => {
     const f = await fixture();
     try {

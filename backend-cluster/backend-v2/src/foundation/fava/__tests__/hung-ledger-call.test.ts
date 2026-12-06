@@ -10,7 +10,7 @@ import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { formatError } from "@/server/graphql/format-error";
 
 /**
- * w23/m34 — what a ledger call that never answers does, end to end.
+ * w23-routine/m34 — what a ledger call that never answers does, end to end.
  *
  * A real socket, because the question is whether the call ends and lets go:
  * a stub that rejects immediately cannot show a connection still held open.

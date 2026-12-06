@@ -700,7 +700,7 @@ it.each(["beancount-mobile", "mobile-beancount"])(
   },
 );
 
-// w23/m11/t002: every key spelling works at every input.
+// w23-routine/m11/t002: every key spelling works at every input.
 it.each(["objectKey", "receiptObjectKey"])(
   "accepts the %s twin on every surface",
   async (twin) => {

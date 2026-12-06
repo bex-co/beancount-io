@@ -1,5 +1,5 @@
 /**
- * w23/070: REST answered a bearer token it refused — issued for MCP, expired,
+ * w23-routine/070: REST answered a bearer token it refused — issued for MCP, expired,
  * malformed — with "send `Authorization: Bearer <token>`", the header the
  * caller had just sent, so an agent retried it instead of switching
  * credentials. GraphQL said "Authentication required" the same way.

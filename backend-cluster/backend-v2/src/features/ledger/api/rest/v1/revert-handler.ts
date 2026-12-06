@@ -20,7 +20,7 @@ export const revertCommitInput = z
   .object({
     sha: z.string().describe(REVERT_SHA_DESCRIPTION),
     message: z.string().nullish().describe(REVERT_MESSAGE_DESCRIPTION),
-    // w31/399: the file writes' one commit-message rule (w23/m3) covers the
+    // w31/399: the file writes' one commit-message rule (w23-routine/m3) covers the
     // revert too, so a `description` pasted from them is not refused.
     description: z
       .string()

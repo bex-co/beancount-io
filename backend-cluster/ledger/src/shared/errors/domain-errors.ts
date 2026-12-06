@@ -111,7 +111,7 @@ export class BadUserInputError extends DomainError {
  * residual detail in the envelope, so API clients can refuse without parsing
  * prose. Pass `allowInvalid` to record the imbalance deliberately. `entry` is
  * the batch index on structured adds; single-entry edits and deletes have no
- * batch, so they omit it (w23/087).
+ * batch, so they omit it (w23-routine/087).
  */
 export class UnbalancedTransactionError extends DomainError {
   constructor(message: string, details: { residual: string; entry?: number }) {
@@ -126,7 +126,7 @@ export class UnbalancedTransactionError extends DomainError {
  * A ledger name that is a renamed ledger's former name. The host keeps the
  * old name as a redirect, so a lookup by it answers the renamed ledger: the
  * name is not a ledger, but it stays reserved while links to it redirect
- * (w23/061). `LEDGER_NAME_RESERVED` with `details.redirects_to` lets a client
+ * (w23-routine/061). `LEDGER_NAME_RESERVED` with `details.redirects_to` lets a client
  * word the refusal without claiming a ledger by that name exists.
  */
 export class LedgerNameReservedError extends DomainError {

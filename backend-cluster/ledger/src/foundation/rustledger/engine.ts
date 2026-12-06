@@ -2875,7 +2875,7 @@ function splitTotalPriceSource(
 
 /**
  * Every currency the loaded ledger names, plus its operating currencies
- * (w23/184): the entry file's, which the engine read, and each included
+ * (w23-routine/184): the entry file's, which the engine read, and each included
  * file's, which it did not (w31/184).
  */
 function ledgerCommodities(

@@ -65,7 +65,7 @@ describe("renderToolText", () => {
     expect(result.result).toBe(payload);
   });
 
-  it("keeps trailing all-blank row lines so the lines match the claimed count (w23/194)", () => {
+  it("keeps trailing all-blank row lines so the lines match the claimed count (w23-routine/194)", () => {
     // Three rows of blank payees: the header said 3 rows and `trimEnd()` left none.
     const blanks = "payee\n-----\n     \n     \n     \n";
     const text = renderToolText("runBqlQuery", bqlResult(blanks, 3));

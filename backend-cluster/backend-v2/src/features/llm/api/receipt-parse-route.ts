@@ -27,7 +27,7 @@ export const receiptParseRoute = v1Route({
   body: z
     .object({
       s3ObjectKey: z.string().optional(),
-      // Twins (w23/m11/t002): every key spelling works at every input.
+      // Twins (w23-routine/m11/t002): every key spelling works at every input.
       objectKey: z
         .string()
         .optional()

@@ -476,7 +476,7 @@ describe("ledgerWriteFailureMessage with a token refusal", () => {
   });
 });
 
-// w21/620: the server's single-entry check (w23/036) put API wording ("newContent
+// w21/620: the server's single-entry check (w23-routine/036) put API wording ("newContent
 // must be one dated directive", "use updateLedgerFiles") on the Edit banner.
 describe("ledgerWriteFailureMessage with a single-entry refusal", () => {
   const keyed = { t: (key: string) => key };

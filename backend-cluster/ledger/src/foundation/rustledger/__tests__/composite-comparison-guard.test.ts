@@ -1,6 +1,6 @@
 import { compositeComparisonError } from "../composite-comparison-guard";
 
-/** w23/128: the engine answers composite `=` / `!=` constant-False/True. */
+/** w23-routine/128: the engine answers composite `=` / `!=` constant-False/True. */
 describe("compositeComparisonError", () => {
   it.each([
     "SELECT tags = tags AS e FROM postings LIMIT 1",
@@ -23,7 +23,7 @@ describe("compositeComparisonError", () => {
     // Dotted and lowercase spellings.
     "SELECT p.tags = p.tags AS e FROM postings p LIMIT 1",
     "select meta != meta from postings",
-    // w23/152: bare amount/set columns stock also refuses.
+    // w23-routine/152: bare amount/set columns stock also refuses.
     "SELECT weight = weight AS e FROM postings LIMIT 1",
     "SELECT weight != weight AS e FROM postings LIMIT 1",
     "SELECT price = price AS e FROM postings LIMIT 1",
@@ -63,7 +63,7 @@ describe("compositeComparisonError", () => {
     "SELECT tags < tags AS e FROM postings LIMIT 1",
     // Substring names are not the columns.
     "SELECT stages = stages AS e FROM postings LIMIT 1",
-    // w23/152: word boundaries hold for the new names on both sides.
+    // w23-routine/152: word boundaries hold for the new names on both sides.
     "SELECT weight_class = weight_class AS e FROM postings LIMIT 1",
     "SELECT unit_price = unit_price AS e FROM postings LIMIT 1",
     // An AS alias may retype a new name too; the guard stays out.

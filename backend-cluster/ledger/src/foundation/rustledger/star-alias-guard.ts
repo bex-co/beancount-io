@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
- * `SELECT * AS <alias>` (w23/127).
+ * `SELECT * AS <alias>` (w23-routine/127).
  *
  * rustledger 0.24.0 accepts an aliased unqualified star and answers it
  * mismatched: one declared column (the alias) over full star-width rows —

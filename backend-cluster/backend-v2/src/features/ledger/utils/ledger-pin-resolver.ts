@@ -5,7 +5,7 @@ import { canonicalLedgerId, parseLedgerId } from "@/shared/str";
 /**
  * A credential pin names a ledger by its stable repository ID, so a rename
  * moves the pin with the ledger and a recreated name never inherits it
- * (w23/065, ADR 0007 amendment). This turns a name into that ID and an ID
+ * (w23-routine/065, ADR 0007 amendment). This turns a name into that ID and an ID
  * back into the ledger's current `owner/name`.
  *
  * `undefined` means "no such ledger" (a deleted repository, or a name nothing

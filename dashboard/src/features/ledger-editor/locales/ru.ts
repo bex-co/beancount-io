@@ -37,7 +37,7 @@ const ruLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Избегайте < > : " | ? *, имён вроде {con} или {nul}, частей, оканчивающихся точкой или пробелом, и частей длиннее 255 байт',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} — файл, поэтому в нём не может быть других файлов",

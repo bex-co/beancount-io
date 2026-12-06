@@ -115,6 +115,6 @@ export function resolveMcpLedger(
     );
   }
   // The pin's spelling is canonical: a request for `PUNCSKY/x` resolves to the
-  // pin so every downstream lookup sees one owner spelling (w23/078).
+  // pin so every downstream lookup sees one owner spelling (w23-routine/078).
   return pin ?? ledger;
 }

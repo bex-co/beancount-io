@@ -26,7 +26,7 @@ import { MCP_ARCHIVE_BLOB_MAX_BYTES } from "../mcp-resources";
 import { setMcpArchiveRoute } from "../mcp-archive-route";
 
 /**
- * The streaming archive route under the MCP resource (w23/026): an MCP OAuth
+ * The streaming archive route under the MCP resource (w23-routine/026): an MCP OAuth
  * client past the 8 MiB blob cap downloads the archive with the token it
  * already holds.
  */

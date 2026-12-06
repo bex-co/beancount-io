@@ -2,7 +2,7 @@ import { ARGUMENT_LIMITS } from "@/shared/argument-limits";
 import { BadUserInputError } from "@/shared/errors/domain-errors";
 
 /**
- * The boundary guard for a whole argument tree (w23/m22, w23/m23). Run before
+ * The boundary guard for a whole argument tree (w23-routine/m22, w23-routine/m23). Run before
  * schema validation so no parameter, nested or new, reaches a service holding
  * a value the stores cannot take: U+0000, a lone surrogate (not valid UTF-8),
  * a string, array or nesting past {@link ARGUMENT_LIMITS}. Each is
@@ -74,7 +74,7 @@ function assertWellFormed(value: string, field: string) {
  * The git host cannot store U+0000 in its text columns and answers a 5xx for
  * one, which the gateway reports as an outage or an internal fault. A free-text
  * parameter forwarded to it is refused here instead, on every surface; the
- * byte is never stripped silently (w23/210).
+ * byte is never stripped silently (w23-routine/210).
  */
 export function assertNoNul(value: string | null | undefined, field: string) {
   if (value?.includes("\u0000")) {

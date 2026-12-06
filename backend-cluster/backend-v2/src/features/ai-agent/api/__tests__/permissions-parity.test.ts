@@ -118,7 +118,7 @@ async function readMetadataResource(
   return JSON.parse(content.text);
 }
 
-// w23/137: every surface reports the caller's effective permissions — repo
+// w23-routine/137: every surface reports the caller's effective permissions — repo
 // rights intersected with credential capabilities — never raw repo access.
 describe("ledger permissions parity", () => {
   it("reports read-only authority to a read-only credential on all surfaces", async () => {

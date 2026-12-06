@@ -1,6 +1,6 @@
 import { idColumnError } from "../id-column-guard";
 
-/** w23/153: the engine projects ordinals where stock projects hashes. */
+/** w23-routine/153: the engine projects ordinals where stock projects hashes. */
 describe("idColumnError", () => {
   it.each([
     "SELECT id FROM postings LIMIT 1",

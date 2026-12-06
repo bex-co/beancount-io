@@ -63,7 +63,7 @@ export function toFileContentPublic(
 /**
  * The most paths the repository host answers in one batched file-contents
  * request. It returns at most this many entries and says nothing about the
- * rest, which read as missing files (w23/205), so a longer list goes out in
+ * rest, which read as missing files (w23-routine/205), so a longer list goes out in
  * chunks.
  */
 const FILE_CONTENTS_BATCH = 30;
@@ -166,7 +166,7 @@ function isUnexplainedServerError(err: unknown): boolean {
 /**
  * After a failed write that is not a recognized lost race: read the files it
  * touched. One that is gone is the answer (NOT_FOUND, w21/468). Otherwise the
- * content decides (w23/072): the intended bytes mean the write landed and only
+ * content decides (w23-routine/072): the intended bytes mean the write landed and only
  * its answer was lost (`"landed"`, never rewritten); a file that moved on
  * without them means another commit won, which is the 409 a caller re-reads
  * and retries; anything else leaves the original error standing.
@@ -295,7 +295,7 @@ export async function changeExistingFiles(
       branch: body.branch ?? undefined,
       new_branch: body.new_branch ?? undefined,
     });
-    // The sha of the commit this made (w23/m42). A write that landed and lost
+    // The sha of the commit this made (w23-routine/m42). A write that landed and lost
     // its answer, settled below, has none to report.
     return { commit: commitShaOf(response) };
   } catch (err) {
@@ -406,7 +406,7 @@ export function setFilesHandler(router: Router): void {
     async (ctx) => {
       const { owner, repo_name: repoName } = ctx.params;
       const body = (ctx.request.body ?? {}) as CreateFileBody;
-      // A new file's name has to work on every checkout (w23/054).
+      // A new file's name has to work on every checkout (w23-routine/054).
       assertPortableRepoPath(body.path);
       const safeUrlPath = toSafeRepoUrlPath(body.path);
       const client = giteaClientForRequest(ctx);

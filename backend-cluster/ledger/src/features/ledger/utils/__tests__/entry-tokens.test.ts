@@ -425,7 +425,7 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // w23/237: the lexer's key is `[a-z][A-Za-z0-9_-]+`, so a lone `k:` is an
+  // w23-routine/237: the lexer's key is `[a-z][A-Za-z0-9_-]+`, so a lone `k:` is an
   // `Invalid token`. It used to pass this guard and fail after the write as an
   // unnamed parse error citing a line of the would-be file; now it is refused
   // up front, by field, with the reason.
@@ -458,7 +458,7 @@ describe("assertEntryTokens", () => {
     expect(message).toBe('entry 0: meta.K "K" is not a valid metadata key');
   });
 
-  // w23/m43: a directive's own metadata keys are held to the same rule.
+  // w23-routine/m43: a directive's own metadata keys are held to the same rule.
   it.each([
     ["open", { account: "Assets:Cash" }],
     ["close", { account: "Assets:Cash" }],

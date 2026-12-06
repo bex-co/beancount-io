@@ -4,7 +4,7 @@ import { MCP_PROMPTS } from "../mcp-prompts";
 import { ForbiddenError } from "@/shared/errors";
 
 /**
- * w23/078. Host usernames are case-insensitive, so a credential pinned to
+ * w23-routine/078. Host usernames are case-insensitive, so a credential pinned to
  * `puncsky/x` holds `PUNCSKY/x` too — but ledger names are lowercase-only, so
  * the name still compares exactly.
  */

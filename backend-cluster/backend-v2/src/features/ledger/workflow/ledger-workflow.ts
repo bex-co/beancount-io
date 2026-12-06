@@ -214,7 +214,7 @@ function assertDescriptionLength(description: string | null | undefined) {
 
 /**
  * Render an updateLedger preview from the current settings and the caller's
- * input (w23/m13/t002). Only provided (non-null) fields appear — nulls pass
+ * input (w23-routine/m13/t002). Only provided (non-null) fields appear — nulls pass
  * through to the commit path unchanged — and a name equal to the current one
  * is no rename, so it renders no change and no URL warning (w31/006). A
  * privacy flip to public is called out in `warnings`, because that is the one
@@ -271,7 +271,7 @@ async function findLedgerByName(
  * `nameTakenError` in `backend-cluster/ledger/src/api/ledgers.ts`; packages
  * share no code, so this restates them). The host answers a renamed ledger's
  * former name with the ledger it now names, so an answer under another full
- * name is a reserved name rather than a ledger's (w23/061). An answer that is
+ * name is a reserved name rather than a ledger's (w23-routine/061). An answer that is
  * this ledger itself — renaming back to its own former name — leaves the name
  * free, identified as there by the stable numeric id rather than by names.
  */
@@ -396,7 +396,7 @@ export interface ILedgerWorkflow {
   }): Promise<RenameAccountResult>;
   /**
    * Undo one commit as a new commit: each file it touched is set back to its
-   * parent's contents, or refused when a later commit changed it (w23/m42).
+   * parent's contents, or refused when a later commit changed it (w23-routine/m42).
    */
   revertLedgerCommit(params: {
     identity: Identity;
@@ -552,7 +552,7 @@ interface CreateRequestRecord {
 }
 
 /**
- * Search's own arguments, held to the catalog's other lists (w23/019).
+ * Search's own arguments, held to the catalog's other lists (w23-routine/019).
  *
  * The repository host refuses a bad `sort` or `mode` itself, but ignores a
  * bad `order`, a `limit` of 0 (returning every match) and a negative id
@@ -581,7 +581,7 @@ function assertSearchArgs(args: SearchLedgersParams): void {
 }
 
 /**
- * Refuse file text holding an amount past the engine's 28 digits (w23/081).
+ * Refuse file text holding an amount past the engine's 28 digits (w23-routine/081).
  * These mutations also carry binary uploads (receipt PDFs from the file
  * uploader), which never reach the engine as amounts and skip the scan.
  */
@@ -748,7 +748,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       resource: userResource(identity.userId),
     });
     // A created ledger lands outside the pin, so a pinned credential could
-    // never see, use, or delete what it created — refuse instead (w23/086).
+    // never see, use, or delete what it created — refuse instead (w23-routine/086).
     if (identity.ledgerScope !== undefined) {
       throw new ForbiddenError(
         `Ledger creation is not allowed for a credential pinned to ${identity.ledgerScope}`,
@@ -794,7 +794,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           ? starterLedgerTemplate(input.currency)
           : defaultLedgerTemplate;
     // ADR026: a setup's files are validated before the ledger service is
-    // called, so a new ledger never starts with a bean-check error (w23/048).
+    // called, so a new ledger never starts with a bean-check error (w23-routine/048).
     if (input.setup) {
       const validation = await this.checkSetupFiles(userId, files);
       if (!validation.ok) {
@@ -896,7 +896,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       } catch (error) {
         // A refused or failed attempt is finished, not in progress: release
         // the requestId so the documented retry runs again and returns its
-        // real outcome instead of CONFLICT for 24 hours (w23/008). Still
+        // real outcome instead of CONFLICT for 24 hours (w23-routine/008). Still
         // inside the per-user lock, so no concurrent attempt can slip in.
         // The attempt's own error is what the caller needs; a failed release
         // is logged by the strict store and must not replace it.
@@ -945,7 +945,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
   /**
    * bean-check over the files a setup would create, through the ledger
    * service's repository-free check: the preview reports it and creation
-   * refuses on it, as ADR026 requires (w23/048).
+   * refuses on it, as ADR026 requires (w23-routine/048).
    */
   private async checkSetupFiles(
     userId: string,
@@ -992,7 +992,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const dryRun = input.dryRun === true;
     if (dryRun) {
       // The preview reads the current settings through the same getter the
-      // reads use and renders the diff; the PUT below never runs (w23/m13/t002).
+      // reads use and renders the diff; the PUT below never runs (w23-routine/m13/t002).
       // Authorization stays the commit's: previewing admin changes requires
       // admin, exactly as committing them does, and the name check runs under
       // the caller's ledger credentials, as the commit's does (w31/006).
@@ -1055,7 +1055,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     });
     // The preview reads the ledger that would be destroyed and renders the
     // summary; nothing below the preview branch runs — no revocation, no
-    // Plaid cleanup, no delete (w23/m13/t003). Authorization stays the
+    // Plaid cleanup, no delete (w23-routine/m13/t003). Authorization stays the
     // commit's: previewing a destroy requires destroy authority.
     if (input?.dryRun === true) {
       const current = await this.getLedger({ ledgerId, identity });
@@ -1170,7 +1170,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       resource: ledgerResource(ledgerId),
     });
     const userId = identity.userId;
-    // A new file: its name has to work on every checkout (w23/054).
+    // A new file: its name has to work on every checkout (w23-routine/054).
     assertPortableRepoPath(input.path);
     assertExplicitFileContentSize(input.content, "base64");
     assertFileTextFitsEngineDecimal(input.content);
@@ -1375,7 +1375,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         };
       }
     }
-    // The same guard as the repo-service path (w23/m4/t002): deleting a
+    // The same guard as the repo-service path (w23-routine/m4/t002): deleting a
     // still-included file refuses naming the includers and this mutation's
     // `removeIncludes` (w31/398).
     refuseDanglingDeletes(
@@ -1625,11 +1625,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         ),
     );
     const keptFiles = allFiles.filter((path) => path !== input.oldPath);
-    // Nor be one a kept file's on macOS and Windows (w23/068). The file
+    // Nor be one a kept file's on macOS and Windows (w23-routine/068). The file
     // renamed is gone, so changing only its own letter case is not a twin.
     await assertNoPortableTwin(input.newPath, listingOf(keptFiles));
     // An include names a file relative to the file that declares it, so it
-    // is matched on what it resolves to, not on its text (w23/029).
+    // is matched on what it resolves to, not on its text (w23-routine/029).
     const namesOldPath = (
       includingPath: string,
       include: IncludeLine | null,
@@ -1738,7 +1738,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         ? [{ path: input.newPath, text: moved.lines.join("\n") }]
         : [];
     for (const including of includingFiles) {
-      // A rewrite re-encodes the whole including file (w23/030).
+      // A rewrite re-encodes the whole including file (w23-routine/030).
       assertWritableText(including, "updateIncludes");
       const newLines: string[] = [];
       const rewritten = scanIncludeLines(including.content)
@@ -2074,7 +2074,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
 
   /**
    * The moved file's own relative includes resolve from its new folder, so a
-   * move to another one pointed them at files that are not there (w23/056).
+   * move to another one pointed them at files that are not there (w23-routine/056).
    * Its relative `document` filenames resolve from its folder as well, so they
    * are rewritten under the same rule to keep naming the same file (w31/133).
    * The caller passes only an includer, which a `.txt` the ledger loads is
@@ -2158,7 +2158,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           : "Pass `updateIncludes: true` so the rename rewrites the `include` lines in the same commit.",
       );
     }
-    // A rewrite re-encodes the whole file (w23/030).
+    // A rewrite re-encodes the whole file (w23-routine/030).
     assertWritableText(
       { path: oldPath, lossy: decoded.lossy },
       "updateIncludes",
@@ -2792,7 +2792,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const ledger = await this.getLedger({ ledgerId, identity });
     // GraphQL's isStarred is a field only an authenticated caller sees; REST
     // and MCP serialize this object, so they carried no star state at all
-    // and could set a star but never read it back (w23/009).
+    // and could set a star but never read it back (w23-routine/009).
     if (!identity) return ledger;
     try {
       const isStarred = await this.isLedgerStarred({ ledgerId, identity });

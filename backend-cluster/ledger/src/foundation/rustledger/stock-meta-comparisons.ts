@@ -33,7 +33,7 @@ import { classifyOperand } from "./mixed-comparison-guard";
  *
  * The comparison runs with the conversion written out, in every clause and
  * in `JOURNAL` and `BALANCES`, when one operand is a metadata read (or a
- * subquery column that is one) and the other resolves through w23/132's
+ * subquery column that is one) and the other resolves through w23-routine/132's
  * classifier (`classifyOperand`) to:
  *
  * - **a string** (any of the eight operators): `str(m)`. The engine's

@@ -3,11 +3,11 @@ import { matchFromKeyword } from "./bql-scan";
 
 /**
  * Rescues inner bare-`FROM <name>` tables from the engine's column-first
- * `)` resolution (w23/130).
+ * `)` resolution (w23-routine/130).
  *
  * The engine resolves a FROM name by what terminates it: bare-EOF and
  * with-clause names resolve tables, while `;`-terminated names fold
- * columns (w23/109, w23/116) and `)`-terminated inner names resolve
+ * columns (w23-routine/109, w23-routine/116) and `)`-terminated inner names resolve
  * column-first with no table fallback — real tables error with
  * `column '<table>' not found` and unknown names misdiagnose the same
  * way. Rewriting the inner form onto the working one: a bare `FROM <name>`
@@ -20,12 +20,12 @@ import { matchFromKeyword } from "./bql-scan";
  * `)` path already resolves correctly:
  *
  * - Fold columns pass through: the engine's `)`-fold is the native fold
- *   the whole w23/116 wrap relies on.
+ *   the whole w23-routine/116 wrap relies on.
  * - Stock's `#` table spelling (`FROM #postings)`) is rescued like the
  *   bare name (w31/329): raw, the engine refuses it with a syntax error at
  *   the subquery's `(`. A `#` name is never a fold column.
  * - The dual `accounts` is rescued like any table: the owner chose
- *   table-first everywhere (w23/124, 2026-10-30), so inner `FROM accounts)`
+ *   table-first everywhere (w23-routine/124, 2026-10-30), so inner `FROM accounts)`
  *   agrees with the outer forms and with `bea`. This deliberately differs from
  *   released beanquery 0.2.0, which folds the unquoted name to postings.
  * - Quoted names pass through here: the unquote stage (which runs first

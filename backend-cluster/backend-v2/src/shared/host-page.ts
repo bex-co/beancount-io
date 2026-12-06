@@ -4,7 +4,7 @@ import { BadUserInputError } from "@/shared/errors";
  * The most items the repository host returns in one page (Gitea's
  * `MAX_RESPONSE_ITEMS`). It answers a larger `limit` with this many, which a
  * caller reads as the last page, and an out-of-range page or limit with its
- * own defaults (w21/314, w23/038).
+ * own defaults (w21/314, w23-routine/038).
  */
 export const HOST_PAGE_MAX = 50;
 

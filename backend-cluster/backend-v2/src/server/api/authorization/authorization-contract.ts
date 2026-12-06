@@ -255,7 +255,7 @@ export type AuthorizationDenyReason =
   | "unknown_resource"
   | "credential_not_permitted"
   | "relationship_denied"
-  /** Denied, to a caller who can read the ledger: nothing to conceal (w23/069). */
+  /** Denied, to a caller who can read the ledger: nothing to conceal (w23-routine/069). */
   | "insufficient_relationship";
 
 export type AuthorizationDecision =

@@ -22,7 +22,7 @@ const SUCCESS: QueryResult = {
   errors: [],
 } as unknown as QueryResult;
 
-// w23/153: `id` stays out of the wrap's inner list (the id guard would
+// w23-routine/153: `id` stays out of the wrap's inner list (the id guard would
 // trip on every wrapped query, and outer `id` refuses before running).
 // w31/163: `cost` stays out for the same reason (the cost column guard).
 const INNER =
@@ -48,7 +48,7 @@ function makeService() {
   };
 }
 
-// w23/116: the full normalizer pipeline runs comments → unquote → terminator
+// w23-routine/116: the full normalizer pipeline runs comments → unquote → terminator
 // → fold, in that order. The fold must see the unquoted, unterminated query:
 // unquoting first lets quoted columns classify, and the terminator first
 // lets bare columns re-earn their folding `;` — the other order would strip

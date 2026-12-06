@@ -107,12 +107,12 @@ const SAMPLE_QUERY: Record<string, string> = {
   payee: "Whole Foods",
   narration: "groceries",
   entryHash: "abc123",
-  // The entry_hash alias (w23/m3/t001) agrees with entryHash here: the
+  // The entry_hash alias (w23-routine/m3/t001) agrees with entryHash here: the
   // harness sends every schema key, and two different hashes refuse.
   entry_hash: "abc123",
   accountName: "Expenses:Groceries",
   groupBy: "commodity",
-  // The group_by alias (w23/144) agrees with groupBy here: the harness
+  // The group_by alias (w23-routine/144) agrees with groupBy here: the harness
   // sends every schema key, and two different groupings refuse.
   group_by: "commodity",
   fromDate: "2024-01-01",
@@ -154,7 +154,7 @@ describe("ledger analysis reads", () => {
     expect(ANALYSIS_READS).toHaveLength(16);
   });
 
-  // w23/148: entryCount counts postings, so the shared REST/MCP
+  // w23-routine/148: entryCount counts postings, so the shared REST/MCP
   // description says so — the bare "open and close directives" text
   // misled readers into a directive count.
   it("account-directives describes entryCount as postings", () => {
@@ -321,7 +321,7 @@ describe("report reads wire their queries", () => {
     });
   });
 
-  // w23/144: the holdings read echoes group_by, so the shared REST/MCP
+  // w23-routine/144: the holdings read echoes group_by, so the shared REST/MCP
   // seam accepts it as an alias of groupBy.
   it("holdings folds the echoed group_by spelling", async () => {
     const services = fakeServices();

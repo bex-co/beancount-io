@@ -270,7 +270,7 @@ describe("splitIntoBlocks — multiline strings", () => {
       "",
     ].join("\n");
     const block = splitIntoBlocks(source)[1];
-    // One separator goes with the entry (w23/055).
+    // One separator goes with the entry (w23-routine/055).
     expect(deleteSliceFromFile(source, block.startLine, block.endLine)).toBe(
       [
         '2024-03-01 note Assets:Cash "keep before"',
@@ -1347,7 +1347,7 @@ describe("findEntrySliceBySourceSha — inventory-independent CAS relocation", (
 
 describe("deleteSliceFromFile — Fava parity, minus one separator", () => {
   // Fava kept the blank lines on both sides of the deleted block; one of
-  // them now goes with it, so its two adjacent blanks become one (w23/055).
+  // them now goes with it, so its two adjacent blanks become one (w23-routine/055).
   it("removes the block and the separator it leaves doubled", () => {
     const found = findEntrySlice(
       data.files,
@@ -1555,7 +1555,7 @@ describe("replacing a slice keeps the file's line endings", () => {
   });
 });
 
-// w23/055: deleting what an append wrote left its blank separators, so every
+// w23-routine/055: deleting what an append wrote left its blank separators, so every
 // add → delete cycle grew the file. These rebuild what the append writes.
 describe("deleteSliceFromFile — add then delete restores the file", () => {
   const ORIGINAL =

@@ -116,7 +116,7 @@ describe("plaintextExportDirectives", () => {
     ]);
   });
 
-  // w23/239: the published descriptions of the plaintext journal say it holds
+  // w23-routine/239: the published descriptions of the plaintext journal say it holds
   // transactions, balance assertions and pads only
   // (`backend-v2/.../plaintext-journal-scope.ts`, `docs/mcp.md`). This pins the
   // scope they describe: every other directive type is left out, so widening

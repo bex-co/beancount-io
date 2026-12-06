@@ -3,12 +3,12 @@ import { logger } from "@/shared/logger";
 
 const raceLogger = logger.child({ module: "entry-write-race" });
 
-/** Commits an entry write attempts before a lost race is the caller's: the file edit's bound (w23/017). */
+/** Commits an entry write attempts before a lost race is the caller's: the file edit's bound (w23-routine/017). */
 export const ENTRY_WRITE_ATTEMPTS = 3;
 
 /**
  * What a caller is told once every attempt lost. These writes take no `sha`,
- * so the file-version hint the ledger's conflict maps to (w23/178) names an
+ * so the file-version hint the ledger's conflict maps to (w23-routine/178) names an
  * argument the caller cannot send.
  */
 const ENTRY_WRITE_RACE_HINT =
@@ -26,10 +26,10 @@ const ENTRY_WRITE_RACE_HINT =
  * again, re-reading the files and re-running bean-check and the balance check
  * against what landed. Two appends both commit, and a refusal still applies
  * to the fresh content, which is what the file edit's re-apply loop does for
- * exact-text edits (w23/017).
+ * exact-text edits (w23-routine/017).
  *
  * Only a `ConflictError` is retried. A commit that landed never reaches here as
- * one: the ledger settles a commit that lost its answer as landed (w23/072).
+ * one: the ledger settles a commit that lost its answer as landed (w23-routine/072).
  */
 export async function retryLostEntryWriteRace<T>(
   write: () => Promise<T>,

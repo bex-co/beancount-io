@@ -52,7 +52,7 @@ class DeleteSourceSliceInput {
   })
   allowInvalid?: boolean;
 
-  // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+  // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
   @Field(() => Boolean, {
     nullable: true,
     description: "Alias of allowInvalid.",
@@ -149,7 +149,7 @@ class DeleteMultiSourceSlicesInput {
   })
   allowInvalid?: boolean;
 
-  // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+  // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
   @Field(() => Boolean, {
     nullable: true,
     description: "Alias of allowInvalid.",
@@ -324,7 +324,7 @@ class UpdateSourceSliceInput {
   })
   allowInvalid?: boolean;
 
-  // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+  // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
   @Field(() => Boolean, {
     nullable: true,
     description: "Alias of allowInvalid.",

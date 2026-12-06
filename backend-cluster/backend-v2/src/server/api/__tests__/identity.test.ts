@@ -232,7 +232,7 @@ describe("resolveIdentity — OAuth credential", () => {
     expect(identity?.ledgerScope).toBe("alice/main");
   });
 
-  describe("a pinned token follows its ledger's repository (w23/065)", () => {
+  describe("a pinned token follows its ledger's repository (w23-routine/065)", () => {
     // Repository 42 was alice/p1 and is now alice/p2; alice/p1 is now repo 99.
     const names = new Map<number, string | undefined>([
       [42, "alice/p2"],

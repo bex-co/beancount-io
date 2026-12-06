@@ -9,9 +9,9 @@ import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import type { AppConfig } from "@/config/config";
 
 /**
- * w23/m33 — every tool and parameter the surface names must exist.
+ * w23-routine/m33 — every tool and parameter the surface names must exist.
  *
- * w23/217 shipped a hint that told an agent to overwrite a file "with
+ * w23-routine/217 shipped a hint that told an agent to overwrite a file "with
  * `replace`", a spelling no published tool has, and nothing noticed: the
  * existing guards check that the docs' tool table, resource URIs and prompt
  * playbooks name real things, and that retired names are gone. This closes the
@@ -70,9 +70,9 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
 /** Docs that name GraphQL operations next to their MCP counterparts. */
 const ALLOWED_DOC_NAMES: Record<string, string> = {
   createLedgerFile:
-    "the GraphQL mutation, cited as a twin whose result carries `commit` (w23/m42)",
+    "the GraphQL mutation, cited as a twin whose result carries `commit` (w23-routine/m42)",
   updateLedgerFile:
-    "the GraphQL mutation, cited as a twin whose result carries `commit` (w23/m42)",
+    "the GraphQL mutation, cited as a twin whose result carries `commit` (w23-routine/m42)",
   deleteLedgerFile: "the GraphQL mutation, cited beside REST DELETE",
   getLedgerFile: "the GraphQL query, cited for its exact-bytes behavior",
   queryShell: "the GraphQL query that shares the BQL producer",
@@ -184,7 +184,7 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe("names the MCP surface cites resolve to something it publishes (w23/m33)", () => {
+describe("names the MCP surface cites resolve to something it publishes (w23-routine/m33)", () => {
   let corpus: Corpus;
   beforeAll(async () => {
     corpus = await load();

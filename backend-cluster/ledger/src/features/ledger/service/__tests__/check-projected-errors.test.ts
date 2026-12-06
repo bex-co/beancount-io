@@ -410,7 +410,7 @@ describe("checkProjectedErrors", () => {
     expect(overlayMock).not.toHaveBeenCalled();
   });
 
-  // w23/031: the engine threw on the missing entry point, so a preview of
+  // w23-routine/031: the engine threw on the missing entry point, so a preview of
   // deleting main.bean answered SERVICE_UNAVAILABLE.
   it("reports a projection without the entry point as an error, not a throw", async () => {
     const errors = await service().checkProjectedErrors({
@@ -481,7 +481,7 @@ describe("checkProjectedErrors", () => {
       }),
     ).rejects.toThrow();
     expect(parseMock).not.toHaveBeenCalled();
-    // The byte cap bounds the parse; the file count is not capped (w23/206).
+    // The byte cap bounds the parse; the file count is not capped (w23-routine/206).
     await expect(
       service().checkProjectedErrors({
         ledgerId: "alice/main",
@@ -590,7 +590,7 @@ describe("a file that starts with a byte-order mark", () => {
   });
 });
 
-// w23/048: a guided setup's files have no repository to project onto yet.
+// w23-routine/048: a guided setup's files have no repository to project onto yet.
 describe("checkLedgerFiles", () => {
   it("parses exactly the given files from main.bean", async () => {
     parseMock.mockResolvedValue({
@@ -625,7 +625,7 @@ describe("checkLedgerFiles", () => {
   });
 });
 
-// w23/060: a write locates the entries it committed in the projected ledger.
+// w23-routine/060: a write locates the entries it committed in the projected ledger.
 describe("projectedEntryIds", () => {
   const extra =
     '2026-09-01 * "lunch"\n  Expenses:Food 1.00 USD\n  Assets:Cash -1.00 USD\n';
@@ -677,7 +677,7 @@ describe("projectedEntryIds", () => {
   });
 });
 
-// w23/062: whether a file a write routes to would be loaded at all.
+// w23-routine/062: whether a file a write routes to would be loaded at all.
 describe("projectedSourceFiles", () => {
   const withMain = (main: string) =>
     loadMock.mockResolvedValue({

@@ -14,7 +14,7 @@ import golden from "./entry-build.golden.json";
  * fava-slim + beancount venv. Each case asserts `entryInputToText` is
  * byte-identical to what Python emits for that single directive.
  *
- * `document_tags_links` was re-captured from beancount 3.2.3 (w23/238): the
+ * `document_tags_links` was re-captured from beancount 3.2.3 (w23-routine/238): the
  * original capture came from a beancount 2 venv, whose printer writes a
  * document's tags and links with no separator (`#taga#tagb^link1`), where
  * beancount 3 writes `#taga #tagb ^link1` like a transaction's header. Beancount
@@ -264,7 +264,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(covered.size).toBe(goldenKeys.length);
   });
 
-  // w23/106: omitted currencies render exactly like an explicit empty
+  // w23-routine/106: omitted currencies render exactly like an explicit empty
   // list — a bare `open` line, byte-identical to the open_none golden.
   it("renders an omitted open currencies like an explicit empty list", () => {
     const omitted = entryInputToText({
@@ -322,7 +322,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     );
   });
 
-  // w23/033: the type and text values were quoted without escaping, so a
+  // w23-routine/033: the type and text values were quoted without escaping, so a
   // quote in either ended the string and the rest was written as source.
   it("escapes quotes and backslashes in a custom type and text value", () => {
     const out = entryInputToText({
@@ -338,7 +338,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     );
   });
 
-  // w23/053: the caller's meta values are strings; read as numbers or dates
+  // w23-routine/053: the caller's meta values are strings; read as numbers or dates
   // they lost leading zeros and changed type.
   it("quotes every caller meta value, number- and date-shaped ones included", () => {
     const out = entryInputToText({
@@ -370,7 +370,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
       expect(out).toContain(line);
   });
 
-  // w23/m43: every typed directive carries its own metadata, quoted as given.
+  // w23-routine/m43: every typed directive carries its own metadata, quoted as given.
   // Removing the metadata mapping for any one type turns its row red.
   it.each([
     ["open", { date: "2026-01-01", account: "Assets:Cash" }],
@@ -592,7 +592,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(budget).toContain("0.00000001 USD");
   });
 
-  // w23/043: the decimal check accepts `.5`, which Beancount cannot read.
+  // w23-routine/043: the decimal check accepts `.5`, which Beancount cannot read.
   it.each([
     [".5", "0.5"],
     ["-.5", "-0.5"],
@@ -624,7 +624,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain("1.2300 USD");
   });
 
-  // w23/m6/t002: a typed cost renders as the lot beancount parses.
+  // w23-routine/m6/t002: a typed cost renders as the lot beancount parses.
   it.each([
     [
       "dated and labelled",
@@ -654,7 +654,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain(`10 HOOLI ${rendered}`);
   });
 
-  // w23/m6/t008: a cost label escapes like every other quoted string.
+  // w23-routine/m6/t008: a cost label escapes like every other quoted string.
   it("escapes quotes and backslashes in a cost label", () => {
     const out = entryInputToText({
       type: "transaction",
@@ -677,7 +677,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain('{100 USD, "a\\"b\\\\c"}');
   });
 
-  // w23/171: posting tags/links have no beancount slot — the m6 suffix
+  // w23-routine/171: posting tags/links have no beancount slot — the m6 suffix
   // rendered stock-invalid bytes the checker waved through, so typed
   // inputs refuse them instead of rendering.
   it.each([
@@ -755,7 +755,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).not.toContain("^");
   });
 
-  // w23/m6/t003: posting metadata renders beneath its posting.
+  // w23-routine/m6/t003: posting metadata renders beneath its posting.
   it("renders posting metadata beneath the posting", () => {
     const out = entryInputToText({
       type: "transaction",
@@ -778,7 +778,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain('receipt: "r-1"');
   });
 
-  // w23/m6/t009: booking renders quoted on the open line, as beancount parses.
+  // w23-routine/m6/t009: booking renders quoted on the open line, as beancount parses.
   it("renders booking on an open directive", () => {
     const out = entryInputToText({
       type: "open",
@@ -812,7 +812,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     },
   );
 
-  // w23/m6/t009: tolerance renders number-first, the spelling beancount
+  // w23-routine/m6/t009: tolerance renders number-first, the spelling beancount
   // parses (currency-first is a syntax error). The double space after `~`
   // is fava's align output, byte-verified against to_string above.
   it("renders tolerance on a balance directive", () => {
@@ -828,7 +828,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain("100 ~  0.01 USD");
   });
 
-  // w23/m6/t010: a total price renders `@@`, never divided per unit.
+  // w23-routine/m6/t010: a total price renders `@@`, never divided per unit.
   it("renders a total price on a posting", () => {
     const out = entryInputToText({
       type: "transaction",
@@ -851,7 +851,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain("10 HOOLI @@ 1000 USD");
   });
 
-  // w23/m6/t010: pad renders the source account.
+  // w23-routine/m6/t010: pad renders the source account.
   it("renders a pad directive", () => {
     const out = entryInputToText({
       type: "pad",

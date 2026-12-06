@@ -3,7 +3,7 @@ import { queryResultToShellResult } from "../ledger-shell-mappers";
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/146: expression-typed string dtypes on full input. The engine names
+ * w23-routine/146: expression-typed string dtypes on full input. The engine names
  * a column for its expression, so a string literal or string-function call
  * reports `str` whatever the values look like — value sniffing mistyped
  * `'3000.00'` and `str(number)` as Decimal and `str(date)` as date. An
@@ -39,7 +39,7 @@ describe("expression string dtypes on full input", () => {
     ).toEqual(["str", "str", "str", "str"]);
   });
 
-  it("reports str for string literals behind an alias (w23/177)", () => {
+  it("reports str for string literals behind an alias (w23-routine/177)", () => {
     expect(
       dtypes(
         "SELECT '3000.00' AS x, '2024-01-15' AS d, 'abc' AS s LIMIT 1",
@@ -143,7 +143,7 @@ describe("expression string dtypes on full input", () => {
 });
 
 /**
- * w23/164: static expression dtypes on empty and all-NULL input. The engine
+ * w23-routine/164: static expression dtypes on empty and all-NULL input. The engine
  * names a column for its expression, so with no values to sniff, the typer
  * reports the static type — literals, calls, and operators — while bare
  * columns keep the name rule, aliases keep `unknown`, and anything

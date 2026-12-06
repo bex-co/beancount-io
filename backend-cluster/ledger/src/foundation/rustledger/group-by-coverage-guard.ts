@@ -4,7 +4,7 @@ import { itemSpans, keyLists } from "./bql-key-lists";
 import { splitTopLevel } from "./mixed-comparison-guard";
 
 /**
- * Bare non-grouped columns under `GROUP BY` (w23/131).
+ * Bare non-grouped columns under `GROUP BY` (w23-routine/131).
  *
  * rustledger 0.24.0 answers `SELECT account, date … GROUP BY account` with
  * each group's first-row date — silently arbitrary (the group's postings
@@ -112,7 +112,7 @@ export function groupByCoverageError(query: string): QueryResult | undefined {
  * The GROUP BY key list starting at `from`: up to the first clause word
  * (HAVING/ORDER BY/PIVOT BY/LIMIT/OFFSET), `;`, or unbalanced `)` at paren
  * depth 0. Parens inside a key (`month(date)`) belong to the key, so a
- * function key never truncates the keys after it (w23/189).
+ * function key never truncates the keys after it (w23-routine/189).
  */
 const isSpace = (ch: string | undefined): boolean =>
   ch !== undefined && /\s/.test(ch);

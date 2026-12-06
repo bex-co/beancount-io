@@ -19,11 +19,11 @@ import {
   MOVE_TO_PATH_DESCRIPTION,
   moveEntriesParams,
 } from "@/features/ledger/utils/move-entries";
-// Both spellings accepted (w23/m3/t001); handlers resolve to `entryHash`
+// Both spellings accepted (w23-routine/m3/t001); handlers resolve to `entryHash`
 // before the service so the wire contract never sees the alias. The
 // description (not `required`) carries the one-identifier rule:
 // requiring `entryHash` itself would break the snake-case alias the
-// m3 contract guarantees on every surface (w23/172, blocked).
+// m3 contract guarantees on every surface (w23-routine/172, blocked).
 const sliceRef = z
   .object({
     entryHash: z
@@ -43,11 +43,11 @@ const allowInvalid = z
   .describe(
     "Commit even when the write would add bean-check errors (VALIDATION_FAILED with newLedgerErrors), instead of refusing it.",
   );
-// Twin (w23/m9/t003): no surface spells it `allow_invalid` yet — the
+// Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet — the
 // twin exists so snake_case callers need not memorize the exception.
 const allow_invalid = z.boolean().optional().describe("Alias of allowInvalid.");
 const dryRun = z.boolean().optional().describe(PREVIEW_FLAG_DESCRIPTION);
-// Twin (w23/m9/t002): MCP spells it `dry_run`.
+// Twin (w23-routine/m9/t002): MCP spells it `dry_run`.
 const dry_run = z
   .boolean()
   .optional()
@@ -80,7 +80,7 @@ export const moveSlicesInput = deleteSlicesInput.extend({
 /**
  * `files` is MCP's write outcome (`wrote`); REST keeps its documented shape.
  * The service's nested projection flattens onto the response, as the append
- * result publishes it (w23/161).
+ * result publishes it (w23-routine/161).
  */
 const forRest = <
   T extends { files: string[]; validation: ReportedProjection },

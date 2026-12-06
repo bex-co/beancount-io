@@ -180,7 +180,7 @@ describe("structured BQL across actual adapters", () => {
     },
   );
 
-  // w23/075 option b1: a NULL cell is `null` on REST and MCP structured rows,
+  // w23-routine/075 option b1: a NULL cell is `null` on REST and MCP structured rows,
   // while GraphQL keeps the empty string its generated clients were built on.
   it("carries a NULL cell as null on REST and MCP and as an empty string on GraphQL", async () => {
     const result = {
@@ -226,7 +226,7 @@ describe("structured BQL across actual adapters", () => {
     }
   });
 
-  // w23/m5/t003: a 60 KB query — past the GET parser cliff that 431'd as a
+  // w23-routine/m5/t003: a 60 KB query — past the GET parser cliff that 431'd as a
   // 500 — travels intact to the POST hop on every surface, with identical
   // results.
   it("runs a 60 KB structured query identically on REST, GraphQL, and MCP", async () => {
@@ -616,7 +616,7 @@ describe("canonical BQL text counts through the actual service and adapters", ()
     },
   );
 
-  // w23/m5/t003: the text twin travels the same POST hop with the full
+  // w23-routine/m5/t003: the text twin travels the same POST hop with the full
   // query, past the GET parser cliff.
   it("runs a 60 KB text query identically on REST, GraphQL, and MCP", async () => {
     const longQuery = `SELECT '${"B".repeat(60_000)}'`;
@@ -644,7 +644,7 @@ describe("canonical BQL text counts through the actual service and adapters", ()
     }
   });
 
-  // w23/168: a zero-row result is a bare `""` on the shared renderer, so
+  // w23-routine/168: a zero-row result is a bare `""` on the shared renderer, so
   // GraphQL text carries the whole result's row count beside it — the
   // same count MCP leads its text block with.
   it("exposes rowCount beside empty GraphQL text", async () => {
@@ -662,7 +662,7 @@ describe("canonical BQL text counts through the actual service and adapters", ()
     }
   });
 
-  // w23/010: MCP's text is cut at the same 1,000-row ceiling (plus header
+  // w23-routine/010: MCP's text is cut at the same 1,000-row ceiling (plus header
   // lines) and says so; REST and GraphQL text keep every row.
   it("counts 1005 rows while both MCP results stop at the 1000-row ceiling", async () => {
     const bql = "SELECT date, 9007199254740993.12 AS number";

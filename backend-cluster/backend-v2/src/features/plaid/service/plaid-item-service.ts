@@ -307,7 +307,7 @@ export class PlaidItemService implements IPlaidItemService {
   ): Promise<{ ledgerRepoId: number }> {
     // The id reaches the policy evaluator and Postgres, neither of which can
     // hold U+0000, and an empty one would authorize as the whole ledger's bank
-    // resource; refuse both as the caller's mistake (w23/218, w1/189).
+    // resource; refuse both as the caller's mistake (w23-routine/218, w1/189).
     assertBankIds([plaidItemIds].flat(), "itemId");
     await this.authorization.authorizeOrThrow({
       principal: identity,
@@ -353,7 +353,7 @@ export class PlaidItemService implements IPlaidItemService {
   }
 
   /**
-   * One bank account, under the ledger the route names (w23/024).
+   * One bank account, under the ledger the route names (w23-routine/024).
    *
    * The action is authorized against the ledger before any lookup, so a
    * credential without bank authority is FORBIDDEN whether or not the id
@@ -426,7 +426,7 @@ export class PlaidItemService implements IPlaidItemService {
   ): Promise<PlaidItemResult> {
     // Authorization runs before any lookup when the path names the ledger, so
     // a credential without bank authority is refused the same way whether or
-    // not the id exists (w23/004).
+    // not the id exists (w23-routine/004).
     assertBankId(id, "itemId");
     let targetLedgerId = ledgerId;
     if (targetLedgerId === undefined) {

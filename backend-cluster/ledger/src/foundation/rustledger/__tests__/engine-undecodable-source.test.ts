@@ -1,5 +1,5 @@
 /**
- * w23/011: a source file that is not UTF-8 text is parsed as an empty file,
+ * w23-routine/011: a source file that is not UTF-8 text is parsed as an empty file,
  * and reported, naming it, only when the entry point's includes reach it. The
  * live WASM parse needs `--experimental-vm-modules` (see `loader.ts`), so the
  * engine is stubbed and records the FileMap it was handed.

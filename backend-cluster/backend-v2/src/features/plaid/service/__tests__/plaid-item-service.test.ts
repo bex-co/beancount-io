@@ -1156,7 +1156,7 @@ describe("PlaidItemService", () => {
           "pacc_1",
         ),
       ).rejects.toThrow("source unavailable");
-      // Authority is decided before the account is even looked up (w23/024).
+      // Authority is decided before the account is even looked up (w23-routine/024).
       expect(mockPlaidAccountModel.getById).not.toHaveBeenCalled();
       expect(
         mockPlaidTransactionModel.getUnsyncedByAccountId,

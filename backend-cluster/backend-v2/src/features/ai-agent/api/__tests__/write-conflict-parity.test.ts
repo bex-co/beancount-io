@@ -23,7 +23,7 @@ import type { Identity } from "@/server/api/identity";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/032. The ledger service now answers a stale sha and a create over an
+ * w23-routine/032. The ledger service now answers a stale sha and a create over an
  * existing file with 409, as it already did for a lost ref race; every
  * surface must carry that as CONFLICT rather than the caller's bad input.
  */

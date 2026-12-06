@@ -25,7 +25,7 @@ type PostingInput = {
   tags?: string[];
   links?: string[];
   meta?: Record<string, string>;
-  /** Total price (`@@`); exclusive with per-unit `price` (w23/m6/t010). */
+  /** Total price (`@@`); exclusive with per-unit `price` (w23-routine/m6/t010). */
   totalPrice?: AmountInput;
 };
 
@@ -43,7 +43,7 @@ type TransactionInput = {
 type CommodityInput = {
   date: string;
   currency: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -51,7 +51,7 @@ type PriceInput = {
   date: string;
   currency: string;
   amount: AmountInput;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -59,7 +59,7 @@ type NoteInput = {
   date: string;
   content: string;
   account: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -68,12 +68,12 @@ type BalanceInput = {
   account: string;
   amount: AmountInput;
   tolerance?: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
 /**
- * The booking methods an `open` may name (w23/m6/t009): the six beancount
+ * The booking methods an `open` may name (w23-routine/m6/t009): the six beancount
  * books with. `AVERAGE` parses but stock refuses it on a reduction (w31/146).
  */
 type BookingMethod =
@@ -82,17 +82,17 @@ type BookingMethod =
 type OpenInput = {
   date: string;
   account: string;
-  // Optional (w23/106): stock beancount accepts a currency-less open.
+  // Optional (w23-routine/106): stock beancount accepts a currency-less open.
   currencies?: string[];
   booking?: BookingMethod;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
 type CloseInput = {
   date: string;
   account: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -100,7 +100,7 @@ type PadInput = {
   date: string;
   account: string;
   sourceAccount: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -110,7 +110,7 @@ type DocumentInput = {
   filename: string;
   tags?: string[];
   links?: string[];
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -118,7 +118,7 @@ type EventInput = {
   date: string;
   type: string;
   description: string;
-  /** String-valued metadata written under the directive (w23/m43). */
+  /** String-valued metadata written under the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 

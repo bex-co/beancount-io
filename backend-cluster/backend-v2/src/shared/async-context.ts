@@ -32,7 +32,7 @@ export interface RequestContext {
   sessionToken?: string;
 
   /**
-   * Why the credential this request sent resolved no identity (w23/070), for
+   * Why the credential this request sent resolved no identity (w23-routine/070), for
    * a refusal raised below the transport: a public-capable read refusing its
    * anonymous principal on a private ledger (w31/025). Set by the surface that
    * resolved the identity. Response text only, never an authorization input.

@@ -167,7 +167,7 @@ describe("LedgerJournalResolver", () => {
       ).rejects.toThrow(InternalServerError);
     });
 
-    // w23/m3/t001: the snake spelling list output uses works too; two
+    // w23-routine/m3/t001: the snake spelling list output uses works too; two
     // different hashes refuse instead of guessing.
     it("should accept entry_hash and refuse conflicting duplicates", async () => {
       mockJournalService.getContext.mockResolvedValue({});
@@ -305,7 +305,7 @@ describe("LedgerJournalResolver", () => {
       ).rejects.toThrow(InternalServerError);
     });
 
-    // w23/m10/t007: explicit nulls read as missing, and a null native
+    // w23-routine/m10/t007: explicit nulls read as missing, and a null native
     // never conflicts with a set twin.
     it("treats explicit null params as missing", async () => {
       mockJournalService.getAccountJournal.mockResolvedValue({ total: 0 });
@@ -510,7 +510,7 @@ describe("LedgerJournalResolver", () => {
     });
   });
 
-  // w23/150: subtype filters narrow only their own family — the args say
+  // w23-routine/150: subtype filters narrow only their own family — the args say
   // so, matching the REST/MCP descriptions.
   it("documents family-scoping on every subtype arg", () => {
     const metadata = getMetadataStorage();

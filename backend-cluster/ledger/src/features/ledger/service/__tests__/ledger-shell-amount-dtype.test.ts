@@ -3,12 +3,12 @@ import { queryResultToShellResult } from "../ledger-shell-mappers";
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/167: Amount-typed bare columns keep their schema dtype without
+ * w23-routine/167: Amount-typed bare columns keep their schema dtype without
  * values — `price` (postings), `amount` (prices/balances), and
  * `discrepancy` (balances) report `Amount` on zero rows and on
  * all-NULL cells, like every other stored column keeps its family.
  * `tolerance` (balances) keeps `Decimal`. Aliased lookalikes still
- * report `unknown` through the w23/134 layer.
+ * report `unknown` through the w23-routine/134 layer.
  */
 describe("amount column dtypes without values", () => {
   function shellResult(names: string[], rows: unknown[][]): QueryResult {
@@ -79,7 +79,7 @@ describe("amount column dtypes without values", () => {
 });
 
 /**
- * w23/169: `weight` was the wrong family (Decimal, contradicting its
+ * w23-routine/169: `weight` was the wrong family (Decimal, contradicting its
  * Amount values and stock's registry) and MCP-only `cost` /
  * `account_balance` had no rule at all (str, contradicting Amount /
  * Inventory values). All three now match their valued endpoints.

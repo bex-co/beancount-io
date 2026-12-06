@@ -615,7 +615,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
       const entries = Array.from({ length: 1001 }, () => ENTRIES[0]);
       const refused = await env.call(surface, { ...MOVE, entries });
       // REST refuses a body its schema rejects as VALIDATION_FAILED, as the
-      // batch delete's cap does (w23/103); the others read the service's cap.
+      // batch delete's cap does (w23-routine/103); the others read the service's cap.
       expect(refused).toMatchObject({
         success: false,
         code: surface === "rest" ? "VALIDATION_FAILED" : "BAD_USER_INPUT",

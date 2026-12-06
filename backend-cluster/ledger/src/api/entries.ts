@@ -88,7 +88,7 @@ function lineOffset(text: string, line: number): number {
 
 /**
  * The hashes the committed entries now carry, in request order, so a caller
- * can read, edit or delete what it just wrote (w23/060). Best-effort: the
+ * can read, edit or delete what it just wrote (w23-routine/060). Best-effort: the
  * commit has landed, so a failed parse costs the hashes, not the write — and
  * a partial list would not say which hash is which entry's.
  */
@@ -235,7 +235,7 @@ function rowNumbers(row: BulkEntryWire): Array<[string, unknown]> {
     });
   }
   add("amount.number", item.amount);
-  // A balance tolerance is a bare decimal, not an amount object (w23/m6/t009).
+  // A balance tolerance is a bare decimal, not an amount object (w23-routine/m6/t009).
   if (item.tolerance !== undefined) {
     numbers.push(["tolerance", item.tolerance]);
   }
@@ -332,7 +332,7 @@ export function setEntriesHandler(router: Router): void {
         entries?: BulkEntryWire[];
         filename?: string | null;
         allowInvalid?: boolean | null;
-        /** Run every check, commit nothing (w23/058). */
+        /** Run every check, commit nothing (w23-routine/058). */
         dryRun?: boolean | null;
       };
       const defaultFilename = body.filename || "main.bean";
@@ -467,7 +467,7 @@ export function setEntriesHandler(router: Router): void {
       // Routing can reach a file nothing includes — a new year's file under
       // per-year includes — whose entries would commit unseen by any report.
       // The entry point gains the include in the same commit, ahead of any
-      // entry text, so the check below loads it too (w23/062).
+      // entry text, so the check below loads it too (w23-routine/062).
       const { data } = servicesForRequest(ctx);
       const ledgerId = ledgerIdOf(ctx);
       const loaded = new Set(
@@ -520,7 +520,7 @@ export function setEntriesHandler(router: Router): void {
       const updates: Array<{ path: string; content: string; sha: string }> = [];
       // Where each row's text lands, to find its hash once committed.
       const ranges: ReplacedSourceRange[] = [];
-      // Per-file appended text for a dry run's preview (w23/m7/t002).
+      // Per-file appended text for a dry run's preview (w23-routine/m7/t002).
       const preview: Array<{ path: string; text: string }> = [];
       for (const [path, written] of byFile) {
         const cached = currentContents.get(path);
@@ -574,7 +574,7 @@ export function setEntriesHandler(router: Router): void {
       // an unopened one, used to be committed and only surfaced later as a
       // ledger error. `allowInvalid` records such entries deliberately.
       // The check always runs: the flag suppresses only the refusal, and
-      // the projection is reported on the response either way (w23/161).
+      // the projection is reported on the response either way (w23-routine/161).
       const after = await data.checkProjectedErrors({
         ledgerId,
         userId: undefined,
@@ -605,7 +605,7 @@ export function setEntriesHandler(router: Router): void {
       );
       // A caller that has to do something irreversible first — store a
       // receipt — asks whether the entries would be accepted, so a refusal
-      // leaves nothing behind (w23/058).
+      // leaves nothing behind (w23-routine/058).
       if (dryRun) {
         ctx.body = successResponse({
           entry_hashes: [],
@@ -620,7 +620,7 @@ export function setEntriesHandler(router: Router): void {
       // A commit that lost a race to a concurrent write fails with a status
       // the classifier may not know: settle it from the files' content, so
       // the loser reads as 409 CONFLICT (re-read and retry), never as an
-      // outage, and a commit that landed is never reported as failed (w23/072).
+      // outage, and a commit that landed is never reported as failed (w23-routine/072).
       const { commit } = await changeExistingFiles(
         client,
         owner,

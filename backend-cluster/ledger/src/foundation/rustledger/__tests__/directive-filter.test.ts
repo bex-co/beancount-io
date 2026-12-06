@@ -996,7 +996,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ).toEqual([]);
   });
 
-  // w23/m2: a deliberate deviation from Fava, where bare `account:` sees
+  // w23-routine/m2: a deliberate deviation from Fava, where bare `account:` sees
   // only directives that HAVE an account attribute and silently misses
   // every transaction. Here it also scans posting accounts, like the
   // top-level `account` param agents already use.
@@ -1034,7 +1034,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     );
   });
 
-  // w23/m2/t002: Fava has no `tag`/`link` attribute on entries, so the
+  // w23-routine/m2/t002: Fava has no `tag`/`link` attribute on entries, so the
   // singular keys silently matched nothing; here they member-match each
   // entry's tags/links (case-insensitive, per member). Posting shapes carry
   // no tags/links, so matching is entry-level only.
@@ -1072,7 +1072,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives(entries, { filter: "link:missing" })).toEqual([]);
   });
 
-  // w23/m2/t007: `tag:`/`link:` see the tags/links the parse restored on
+  // w23-routine/m2/t007: `tag:`/`link:` see the tags/links the parse restored on
   // notes, like `#tag`/`^link` do (w21/655).
   it("matches tag: and link: against a note's restored tags and links", () => {
     const note = {
@@ -1090,7 +1090,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives([note], { filter: "tag:other" })).toEqual([]);
   });
 
-  // w23/m2/t007: the singular keys apply a per-member Match
+  // w23-routine/m2/t007: the singular keys apply a per-member Match
   // (case-insensitive substring regex), so anchors bind to one tag — unlike
   // the plural `tags:`, which sees the joined "a, b" list (w21/640).
   it("matches tag: per member, so anchors bind to one tag", () => {
@@ -1108,7 +1108,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives([txn], { filter: 'tag:"^rip$"' })).toEqual([]);
   });
 
-  // w23/m2/t002: a sigil after the colon is a syntax slip, not a bare
+  // w23-routine/m2/t002: a sigil after the colon is a syntax slip, not a bare
   // "Expected STRING, got TAG" lexer error.
   it("hints at the bare name when a sigil follows tag: or link:", () => {
     expect(() =>
@@ -1119,7 +1119,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ).toThrow(/link:qal1nk/);
   });
 
-  // w23/m2/t003: a full a:b:c path is expressible quoted; the grammar has
+  // w23-routine/m2/t003: a full a:b:c path is expressible quoted; the grammar has
   // no escape sequences, so quoting is the only way to carry a colon.
   it("matches a quoted full account path", () => {
     const txn = {
@@ -1148,7 +1148,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ).toEqual([]);
   });
 
-  // w23/m2/t003: an unquoted colon is a second lookup, not part of the
+  // w23-routine/m2/t003: an unquoted colon is a second lookup, not part of the
   // value — the refusal must say so and point at quoting.
   it("hints at quoting when an unquoted value carries a colon", () => {
     expect(() =>
@@ -1156,7 +1156,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ).toThrow(/quote/);
   });
 
-  // w23/m2/t003: malformed quotes refuse with a quote-specific error.
+  // w23-routine/m2/t003: malformed quotes refuse with a quote-specific error.
   it("refuses malformed quotes with a quote-specific error", () => {
     for (const bad of ['account:"Checking', "account:'Checking", 'tag:"a']) {
       expect(() => filterDirectives(DIRECTIVES, { filter: bad })).toThrow(
@@ -1165,7 +1165,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     }
   });
 
-  // w23/m2/t005: a value starting with a digit lexes as NUMBER, which a
+  // w23-routine/m2/t005: a value starting with a digit lexes as NUMBER, which a
   // `key:` lookup cannot take — the refusal must point at quoting.
   // Quoted, the same value matches (dates, numeric names).
   it("hints at quoting when a colon value starts with a digit", () => {

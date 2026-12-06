@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one bank-id spelling rule every bank tool applies (w23/m8/t002):
+ * The one bank-id spelling rule every bank tool applies (w23-routine/m8/t002):
  * the tools historically took snake_case (`item_id`) while REST and GraphQL
  * take camelCase (`itemId`), so a pasted id died in strict validation. Both
  * spellings are accepted; two different ids are refused rather than guessed.

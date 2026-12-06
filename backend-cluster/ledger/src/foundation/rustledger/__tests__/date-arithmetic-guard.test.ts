@@ -1,7 +1,7 @@
 import { dateArithmeticError } from "../date-arithmetic-guard";
 
 /**
- * w23/165: stock shifts dates by day counts; the engine adds numbers only.
+ * w23-routine/165: stock shifts dates by day counts; the engine adds numbers only.
  * Every fire/skip rule below was probed against stock beanquery 0.2.0 (see
  * the module header); the live script pins the engine side.
  */
@@ -84,7 +84,7 @@ describe("dateArithmeticError", () => {
     // The workarounds themselves pass.
     "SELECT date_add(date, 7) LIMIT 1",
     "SELECT date_diff(date, date) LIMIT 1",
-    // `++` is left for the engine's syntax error, like w23/154.
+    // `++` is left for the engine's syntax error, like w23-routine/154.
     "SELECT date ++ 7 LIMIT 1",
     // `sum` may widen; unproven names and calls abstain.
     "SELECT sum(year) + date FROM postings LIMIT 1",

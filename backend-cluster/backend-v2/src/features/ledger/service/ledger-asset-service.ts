@@ -56,7 +56,7 @@ function assertSafeAssetFilename(filename: string): void {
  * The refusal for a repository ID this caller cannot use, whether a ledger has
  * that ID or not. The ID is opaque and enumerable, so a lookup miss and a
  * denial on another user's ledger must read the same, and neither may echo the
- * `owner/name` the lookup resolved (w23/066). It depends on the caller alone,
+ * `owner/name` the lookup resolved (w23-routine/066). It depends on the caller alone,
  * checked in the PDP's order: what a path-addressed read answers for a ledger
  * outside the caller's reach.
  */
@@ -161,7 +161,7 @@ export class LedgerAssetService
    * their personal API key or application-API bearer token directly to it.
    * An MCP OAuth token is scoped to the MCP endpoint (ADR 0007) and is refused
    * there, so an MCP caller (`options.mcp`) gets the streaming route under
-   * the MCP resource instead (w23/026). No credential is embedded in the URL.
+   * the MCP resource instead (w23-routine/026). No credential is embedded in the URL.
    *
    * Anonymous callers can only be reading a public ledger (authorizeLedger
    * refuses everything else), so they get the credential-free legacy URL,
@@ -190,7 +190,7 @@ export class LedgerAssetService
 
     // The public origin MCP tokens are minted for, not the backend's own
     // host, so a client sees one host across every URL this server names
-    // (w23/023). Production serves the v1 routes under it too.
+    // (w23-routine/023). Production serves the v1 routes under it too.
     const baseUrl = this.config.oauth.issuer.replace(/\/$/, "");
 
     if (identity?.userId && options.mcp) {

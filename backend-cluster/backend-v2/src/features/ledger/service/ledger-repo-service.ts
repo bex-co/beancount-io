@@ -127,7 +127,7 @@ export interface ILedgerGeneratedFileWriter {
 }
 
 /**
- * What a file commit answers: the sha of the commit it made (w23/m42). A
+ * What a file commit answers: the sha of the commit it made (w23-routine/m42). A
  * preview, or a write that landed and lost its answer, has none.
  */
 export type FileChangesResult = { commit?: string };
@@ -179,7 +179,7 @@ export interface ILedgerRepoService {
   /**
    * The files the projected ledger loads — its include closure, globs and
    * all — so a write can tell whether a file it routes to would be read
-   * (w23/062). Gated like `checkProjectedFiles`.
+   * (w23-routine/062). Gated like `checkProjectedFiles`.
    */
   projectedSourceFiles(params: {
     ledgerId: string;
@@ -190,7 +190,7 @@ export interface ILedgerRepoService {
   /**
    * The entry hash of the directive starting on each 1-based `line` of the
    * projected files, `null` where none does: how a write that committed them
-   * reports what it created (w23/060). Gated like `checkProjectedFiles`.
+   * reports what it created (w23-routine/060). Gated like `checkProjectedFiles`.
    */
   projectedEntryHashes(params: {
     ledgerId: string;
@@ -243,7 +243,7 @@ export class LedgerRepoService
       }),
       "get latest commit",
       // The ledger was authorized just above, so a 404 here is the branch
-      // the caller named, not its ledger (w23/047).
+      // the caller named, not its ledger (w23-routine/047).
       (cause) =>
         cause instanceof FavaApiError
           ? cause.status === 404
@@ -421,7 +421,7 @@ export class LedgerRepoService
       ledgerId,
       identity.userId,
     );
-    // One lookup per folder, however many new files share it (w23/206).
+    // One lookup per folder, however many new files share it (w23-routine/206).
     const listings = new Map<string, ReturnType<typeof listFolder>>();
     const listFolder = async (dir: string | undefined) =>
       (
@@ -449,8 +449,8 @@ export class LedgerRepoService
 
   /**
    * Refuse to delete a file still `include`d by a surviving file, naming the
-   * includers — the delete half of the rename guard (w23/m4/t001). Includes
-   * match on resolved paths like rename's (w23/029); the check runs over the
+   * includers — the delete half of the rename guard (w23-routine/m4/t001). Includes
+   * match on resolved paths like rename's (w23-routine/029); the check runs over the
    * projected tree, so a batch that drops the include lines and deletes the
    * file in one commit passes. Glob includes are ignored: a file leaving a
    * glob's match breaks no load. Batches with no surviving delete skip the
@@ -572,7 +572,7 @@ export class LedgerRepoService
     operations.forEach((operation, index) => {
       assertSafeRepoPath(operation.path, `operations[${index}].path`);
       // A new file's name has to work on every checkout; an existing one
-      // keeps whatever name it has (w23/054).
+      // keeps whatever name it has (w23-routine/054).
       if (operation.operation === "create")
         assertPortableRepoPath(operation.path, `operations[${index}].path`);
       // A batch that creates the path again keeps the entry point.
@@ -617,7 +617,7 @@ export class LedgerRepoService
       identity.userId,
     );
     // Before the dry-run branch, so a preview refuses exactly what the
-    // commit would (w23/m4/t001).
+    // commit would (w23-routine/m4/t001).
     await this.assertDeletesKeepIncludes(
       favaApiClient,
       ledgerOwner,

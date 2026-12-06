@@ -88,7 +88,7 @@ export function buildServiceLayer(input: {
     input.database.db,
     authorization,
   );
-  // Credential pins identify a ledger by repository ID (w23/065).
+  // Credential pins identify a ledger by repository ID (w23-routine/065).
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
   configureLedgerPinResolver(pins);
   const apiKey = new ApiKeyService({

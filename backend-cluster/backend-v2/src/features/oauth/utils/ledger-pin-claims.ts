@@ -4,7 +4,7 @@
  *
  * `ledger_id` is the name the grant was approved with; `ledger_repo_id` is the
  * repository that name is, so verification can follow a rename and refuse a
- * recreated name (w23/065). A ledger that no longer exists gets no ID: the
+ * recreated name (w23-routine/065). A ledger that no longer exists gets no ID: the
  * token then matches nothing, as a pin to a missing name always has.
  */
 export async function ledgerPinClaims(

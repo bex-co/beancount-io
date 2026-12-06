@@ -230,7 +230,7 @@ async function fixture(caller = identity, runtimeConfig = config) {
 }
 
 /**
- * w23/009. GraphQL resolved `isStarred` as a field; REST `getLedger` and the
+ * w23-routine/009. GraphQL resolved `isStarred` as a field; REST `getLedger` and the
  * MCP `metadata` resource serialized the workflow's ledger without it, so a
  * star set through them could never be read back there.
  */

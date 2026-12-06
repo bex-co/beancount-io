@@ -20,7 +20,7 @@ export function setShellHandler(router: Router): void {
     });
   });
 
-  // operationId: queryShellPost — the POST twin of queryShell (w23/m5/t002).
+  // operationId: queryShellPost — the POST twin of queryShell (w23-routine/m5/t002).
   // A query in a GET query parameter dies as a bare 431 once the encoded URL
   // passes the HTTP parser's 16 KiB header cap; the same text in a JSON body
   // has no such ceiling, so long queries come this way.

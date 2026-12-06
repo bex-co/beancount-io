@@ -294,7 +294,7 @@ describe("gateFileWrite", () => {
     });
   });
 
-  // w23/233: an unreadable baseline read as "no errors", so each error the
+  // w23-routine/233: an unreadable baseline read as "no errors", so each error the
   // ledger already had counted as new.
   it("says it was not checked, and refuses nothing, when the baseline cannot be read", async () => {
     const result = await gateFileWrite(

@@ -7,7 +7,7 @@ import {
 
 /**
  * A directory listing that cannot be mistaken for an empty directory
- * (w23/014). Shared by the repo service (REST `files`, MCP `listLedgerFiles`)
+ * (w23-routine/014). Shared by the repo service (REST `files`, MCP `listLedgerFiles`)
  * and the workflow (GraphQL `getLedgerDirContent`).
  *
  * Git stores no empty directories, so below the repository root an empty

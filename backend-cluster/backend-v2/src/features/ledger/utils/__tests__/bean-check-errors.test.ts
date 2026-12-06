@@ -12,7 +12,7 @@ const error = (message: string, source?: string) => ({
 });
 
 describe("diffBeanCheckErrors", () => {
-  // w23/034: a write that shifts lines moves every error below it.
+  // w23-routine/034: a write that shifts lines moves every error below it.
   it("does not count an existing error that moved to another line", () => {
     expect(
       diffBeanCheckErrors(

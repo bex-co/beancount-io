@@ -37,7 +37,7 @@ const sameBytes = (a: string, b: string): boolean =>
 
 /**
  * Decides what a commit that failed with an unrecognized server error did, by
- * reading the files it touched (w23/072).
+ * reading the files it touched (w23-routine/072).
  *
  * Production loses concurrent commits with a status or text the conflict
  * classifier does not know. Guessing from "the head moved" would retry a

@@ -219,7 +219,7 @@ describe("SSH public keys through actual adapters and exact-self authorization",
       }
     },
   );
-  // w23/038: the host caps a page at 50 and answers more with 50.
+  // w23-routine/038: the host caps a page at 50 and answers more with 50.
   it("refuses a limit above the host's page size on REST and GraphQL", async () => {
     const f = await fixture();
     try {

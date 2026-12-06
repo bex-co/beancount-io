@@ -4,7 +4,7 @@ import {
   unresolvedNameError,
 } from "../unresolved-name-guard";
 
-/** w23/135: empty input masks unknown names; an OR-TRUE probe unmasks. */
+/** w23-routine/135: empty input masks unknown names; an OR-TRUE probe unmasks. */
 describe("buildResolutionProbe", () => {
   it.each([
     [

@@ -5,7 +5,7 @@ import {
   resolveWithChildren,
 } from "../query-param-alias";
 
-// w23/m10/t002: the one filter-param spelling rule.
+// w23-routine/m10/t002: the one filter-param spelling rule.
 describe("resolveFilterAccount", () => {
   it("accepts either spelling", () => {
     expect(resolveFilterAccount({ primary: "Assets:Cash" })).toBe(
@@ -43,7 +43,7 @@ describe("resolveFilterAccount", () => {
   });
 });
 
-// w23/m10/t003: the tristate children twin — both missing stays missing.
+// w23-routine/m10/t003: the tristate children twin — both missing stays missing.
 describe("resolveWithChildren", () => {
   it("accepts either spelling", () => {
     expect(resolveWithChildren({ primary: false })).toBe(false);
@@ -71,7 +71,7 @@ describe("resolveWithChildren", () => {
   });
 });
 
-// w23/144: the holdings grouping twin — the read echoes group_by.
+// w23-routine/144: the holdings grouping twin — the read echoes group_by.
 describe("resolveGroupBy", () => {
   it("accepts either spelling", () => {
     expect(resolveGroupBy({ primary: "commodity" })).toBe("commodity");

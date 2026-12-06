@@ -249,7 +249,7 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         scope: "repo_42",
       });
       // Each surface checks the entry (a dry run) before promoting, then
-      // writes it (w23/058).
+      // writes it (w23-routine/058).
       expect(f.write).toHaveBeenCalledTimes(6);
       const checks = f.write.mock.calls.filter(
         (call) => (call as unknown[])[6] === true,
@@ -294,7 +294,7 @@ it("stores the receipt in git with a linked document when configured", async () 
     expect((await f.gql()).errors).toBeUndefined();
     expect((await f.mcp()).isError).not.toBe(true);
     expect(f.createFile).toHaveBeenCalledTimes(3);
-    // A dry run of the transaction precedes each stored receipt (w23/058).
+    // A dry run of the transaction precedes each stored receipt (w23-routine/058).
     expect(f.write).toHaveBeenCalledTimes(6);
     const writes = f.write.mock.calls.filter(
       (call) => (call as unknown[])[6] !== true,
@@ -540,7 +540,7 @@ describe("receipt_base_folder written with ./ or a trailing /", () => {
   );
 });
 
-// w23/083: the result named neither the file nor the hash, so an agent had
+// w23-routine/083: the result named neither the file nor the hash, so an agent had
 // to list-and-guess its own entry. The bulk write already resolves both;
 // the surfaces below must carry them.
 describe("written file and entry hashes", () => {
@@ -591,7 +591,7 @@ describe("written file and entry hashes", () => {
     }
   });
 
-  // w23/m42: the sha the entries' commit made, to undo the insert.
+  // w23-routine/m42: the sha the entries' commit made, to undo the insert.
   it("reports the commit the entries landed in on every surface", async () => {
     const f = await fixture();
     f.write.mockImplementation(
@@ -756,7 +756,7 @@ it("refuses a different credential pin before any effect", async () => {
   }
 });
 
-// w23/058: a refused entry used to be found only after the receipt had been
+// w23-routine/058: a refused entry used to be found only after the receipt had been
 // promoted or committed, leaving it behind on every retry.
 it("refuses an entry before promoting the receipt, keeping the temporary asset", async () => {
   const f = await fixture();
@@ -839,7 +839,7 @@ it("rejects malformed input before any effect", async () => {
   }
 });
 
-// w23/m11/t003: every key spelling works at every insert input.
+// w23-routine/m11/t003: every key spelling works at every insert input.
 it.each(["objectKey", "s3ObjectKey"])(
   "accepts the %s insert twin on every surface",
   async (twin) => {
@@ -1464,12 +1464,12 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
 });
 
 /**
- * w23/058 + w31/092. Wiring the real `FavaLedgerEntryWriter` verifies the
+ * w23-routine/058 + w31/092. Wiring the real `FavaLedgerEntryWriter` verifies the
  * outgoing `addBulkEntries` payload carries `dryRun: true, allowInvalid: false`
- * (not `allowInvalid: true` from w23/219), so refused receipt entries fail up
+ * (not `allowInvalid: true` from w23-routine/219), so refused receipt entries fail up
  * front with UNBALANCED / VALIDATION_FAILED before touching S3 or Git.
  */
-describe("pre-write guard through FavaLedgerEntryWriter (w23/058, w31/092)", () => {
+describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31/092)", () => {
   async function wiredFixture(opts: {
     storage: "s3" | "git";
     failure: "unbalanced" | "wouldBreak";

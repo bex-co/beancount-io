@@ -14,7 +14,7 @@ import type { Identity } from "@/server/api/identity";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/m15. A file write that adds bean-check errors the ledger did not have
+ * w23-routine/m15. A file write that adds bean-check errors the ledger did not have
  * is refused with VALIDATION_FAILED, identically on REST (PUT, DELETE) and
  * MCP (create, update, delete), on commit and on dry run; `allowInvalid` /
  * `allow_invalid` commits deliberately; errors the ledger already had never
@@ -254,7 +254,7 @@ describe("file writes refuse new bean-check errors on every surface", () => {
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     }));
 
-  // w23/219: a preview reports the would-be errors instead of refusing.
+  // w23-routine/219: a preview reports the would-be errors instead of refusing.
   it("previews a REST PUT and DELETE dryRun as invalid, committing nothing", () =>
     withFixture({ projected: [NEW_ERROR] }, async (f) => {
       for (const response of [

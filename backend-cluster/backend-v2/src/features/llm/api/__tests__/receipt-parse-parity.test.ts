@@ -640,7 +640,7 @@ it("keeps concurrent and subsequent web requests subject to quota on the same ac
   }
 });
 
-// w23/m11/t002: every key spelling works at every input.
+// w23-routine/m11/t002: every key spelling works at every input.
 it.each(["objectKey", "receiptObjectKey"])(
   "accepts the %s twin on every surface",
   async (twin) => {

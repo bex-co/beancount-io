@@ -130,7 +130,7 @@ async function findExistingRepo(
 /**
  * Why a name `findExistingRepo` resolved is not free. The host answers a
  * renamed repository's former name with the repository it now names, so a
- * different `full_name` means the name is reserved, not a ledger (w23/061).
+ * different `full_name` means the name is reserved, not a ledger (w23-routine/061).
  */
 function nameTakenError(
   owner: string,

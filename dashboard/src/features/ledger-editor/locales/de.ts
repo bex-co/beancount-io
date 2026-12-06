@@ -37,7 +37,7 @@ const deLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Vermeiden Sie < > : " | ? *, Namen wie {con} oder {nul}, Teile, die auf einen Punkt oder ein Leerzeichen enden, und Teile über 255 Byte',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} ist eine Datei und kann keine anderen Dateien enthalten",

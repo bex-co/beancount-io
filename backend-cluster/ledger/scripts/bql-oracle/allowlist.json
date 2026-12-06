@@ -35,7 +35,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/154.md"
+      ".pm/w23-routine/done/154.md"
     ],
     "note": "The engine adds numbers only; the refusal names the no-concat limitation."
   },
@@ -45,7 +45,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/154.md"
+      ".pm/w23-routine/done/154.md"
     ],
     "note": "The engine adds numbers only; the refusal names the no-concat limitation."
   },
@@ -55,7 +55,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/165.md"
+      ".pm/w23-routine/done/165.md"
     ],
     "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
   },
@@ -65,7 +65,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/165.md"
+      ".pm/w23-routine/done/165.md"
     ],
     "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
   },
@@ -75,7 +75,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/165.md"
+      ".pm/w23-routine/done/165.md"
     ],
     "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
   },
@@ -85,7 +85,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/165.md"
+      ".pm/w23-routine/done/165.md"
     ],
     "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
   },
@@ -95,7 +95,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/160.md"
+      ".pm/w23-routine/done/160.md"
     ],
     "note": "A literal past the engine's decimal precision is refused instead of rounded."
   },
@@ -105,7 +105,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/016.md"
+      ".pm/w23-routine/done/016.md"
     ],
     "note": "The engine takes an inventory, not a position; the refusal names the accepted spelling."
   },
@@ -115,7 +115,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/016.md"
+      ".pm/w23-routine/done/016.md"
     ],
     "note": "The engine takes an inventory, not a position; the refusal names the accepted spelling."
   },
@@ -125,7 +125,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/155.md"
+      ".pm/w23-routine/done/155.md"
     ],
     "note": "str() accepts a documented subset of input types."
   },
@@ -135,7 +135,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/155.md"
+      ".pm/w23-routine/done/155.md"
     ],
     "note": "str() accepts a documented subset of input types."
   },
@@ -145,7 +145,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/155.md"
+      ".pm/w23-routine/done/155.md"
     ],
     "note": "str() accepts a documented subset of input types."
   },
@@ -155,7 +155,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/157.md"
+      ".pm/w23-routine/done/157.md"
     ],
     "note": "A quoted identifier outside FROM is refused rather than read as a string literal."
   },
@@ -165,7 +165,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/157.md"
+      ".pm/w23-routine/done/157.md"
     ],
     "note": "A quoted identifier outside FROM is refused rather than read as a string literal."
   },
@@ -175,7 +175,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/151.md"
+      ".pm/w23-routine/done/151.md"
     ],
     "note": "Stock silently drops text after the first semicolon; the engine refuses it on purpose."
   },
@@ -185,7 +185,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/151.md"
+      ".pm/w23-routine/done/151.md"
     ],
     "note": "Stock silently drops text after the first semicolon; the engine refuses it on purpose."
   },
@@ -195,7 +195,7 @@
       "cells"
     ],
     "references": [
-      ".pm/w23/done/124.md"
+      ".pm/w23-routine/done/124.md"
     ],
     "note": "FROM accounts resolves table-first here; stock 0.2.0 resolves the column."
   },
@@ -205,7 +205,7 @@
       "cells"
     ],
     "references": [
-      ".pm/w23/done/124.md"
+      ".pm/w23-routine/done/124.md"
     ],
     "note": "FROM accounts resolves table-first here; stock 0.2.0 resolves the column."
   },
@@ -215,7 +215,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/124.md"
+      ".pm/w23-routine/done/124.md"
     ],
     "note": "Table-first FROM accounts has no date column to filter on."
   },
@@ -236,7 +236,7 @@
     ],
     "references": [
       ".pm/w6/blocked/022.md",
-      ".pm/w23/done/166.md"
+      ".pm/w23-routine/done/166.md"
     ],
     "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
   },
@@ -247,7 +247,7 @@
     ],
     "references": [
       ".pm/w6/blocked/022.md",
-      ".pm/w23/done/166.md"
+      ".pm/w23-routine/done/166.md"
     ],
     "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
   },
@@ -258,7 +258,7 @@
     ],
     "references": [
       ".pm/w6/blocked/022.md",
-      ".pm/w23/done/166.md"
+      ".pm/w23-routine/done/166.md"
     ],
     "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
   },
@@ -269,7 +269,7 @@
     ],
     "references": [
       ".pm/w6/blocked/022.md",
-      ".pm/w23/done/166.md"
+      ".pm/w23-routine/done/166.md"
     ],
     "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
   },
@@ -280,8 +280,8 @@
       "cells"
     ],
     "references": [
-      ".pm/w23/done/170.md",
-      ".pm/w23/done/022.md"
+      ".pm/w23-routine/done/170.md",
+      ".pm/w23-routine/done/022.md"
     ],
     "note": "meta is rendered as text by the engine; stock returns a dict."
   },
@@ -292,8 +292,8 @@
       "cells"
     ],
     "references": [
-      ".pm/w23/done/170.md",
-      ".pm/w23/done/022.md"
+      ".pm/w23-routine/done/170.md",
+      ".pm/w23-routine/done/022.md"
     ],
     "note": "meta is rendered as text by the engine; stock returns a dict."
   },
@@ -304,8 +304,8 @@
       "cells"
     ],
     "references": [
-      ".pm/w23/done/016.md",
-      ".pm/w23/done/022.md"
+      ".pm/w23-routine/done/016.md",
+      ".pm/w23-routine/done/022.md"
     ],
     "note": "The engine yields NULL for meta('lineno') until the upstream location fix."
   },
@@ -315,8 +315,8 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/022.md",
-      ".pm/w23/done/139.md"
+      ".pm/w23-routine/done/022.md",
+      ".pm/w23-routine/done/139.md"
     ],
     "note": "The engine implements window functions that stock 0.2.0 refuses."
   },
@@ -326,7 +326,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/169.md"
+      ".pm/w23-routine/done/169.md"
     ],
     "note": "Stock 0.2.0 reads FROM balances as the BALANCES keyword and refuses it."
   },
@@ -336,7 +336,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w23/done/169.md"
+      ".pm/w23-routine/done/169.md"
     ],
     "note": "Stock 0.2.0 has no account_balance column (it is balance)."
   },
@@ -346,7 +346,7 @@
       "row-count"
     ],
     "references": [
-      ".pm/w23/done/022.md"
+      ".pm/w23-routine/done/022.md"
     ],
     "note": "An aggregate over no rows answers one row here and none in stock."
   },
@@ -356,7 +356,7 @@
       "row-count"
     ],
     "references": [
-      ".pm/w23/done/022.md"
+      ".pm/w23-routine/done/022.md"
     ],
     "note": "An aggregate over no rows answers one row here and none in stock."
   },
@@ -366,9 +366,9 @@
       "dtype"
     ],
     "references": [
-      ".pm/w23/done/215.md"
+      ".pm/w23-routine/done/215.md"
     ],
-    "note": "sum(1) is typed Decimal here and int in stock; the value agrees. Deliberate: the engine does integer sums and + - * in exact decimals, so its cells are strings and the dtype stays Decimal with or without rows (w23/215)."
+    "note": "sum(1) is typed Decimal here and int in stock; the value agrees. Deliberate: the engine does integer sums and + - * in exact decimals, so its cells are strings and the dtype stays Decimal with or without rows (w23-routine/215)."
   },
   {
     "id": "header-empty-result",
@@ -376,7 +376,7 @@
       "dtype"
     ],
     "references": [
-      ".pm/w23/done/215.md"
+      ".pm/w23-routine/done/215.md"
     ],
     "note": "year+1 is typed Decimal here and int in stock, with no rows as with rows; the same deliberate integer-arithmetic rule as inner-sum1."
   },
@@ -386,7 +386,7 @@
       "dtype"
     ],
     "references": [
-      ".pm/w23/done/134.md"
+      ".pm/w23-routine/done/134.md"
     ],
     "note": "NULL is typed with the neutral str marker, not NoneType."
   },
@@ -396,7 +396,7 @@
       "dtype"
     ],
     "references": [
-      ".pm/w23/done/134.md"
+      ".pm/w23-routine/done/134.md"
     ],
     "note": "NULL is typed with the neutral str marker, not NoneType."
   },

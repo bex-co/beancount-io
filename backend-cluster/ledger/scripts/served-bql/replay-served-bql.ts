@@ -1,5 +1,5 @@
 /**
- * Replays what the hosted MCP surface tells an agent about BQL (w23/m40).
+ * Replays what the hosted MCP surface tells an agent about BQL (w23-routine/m40).
  *
  * backend-v2 serves a `runBqlQuery` description that lists columns and
  * statement forms, and prompts that name expressions ("use `sum(weight)`").

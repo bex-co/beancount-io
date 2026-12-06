@@ -15,7 +15,7 @@ import type { McpRequestContext } from "../mcp-context";
  * registry and repo service, with only the ledger client faked.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-// A Windows-1252 export: `E9` is "é" there and invalid UTF-8 (w23/030).
+// A Windows-1252 export: `E9` is "é" there and invalid UTF-8 (w23-routine/030).
 const LATIN1 = Buffer.concat([
   Buffer.from("; qa Caf"),
   Buffer.from([0xe9]),
@@ -36,9 +36,9 @@ async function fixture() {
     "accounts.bean",
     "extra.bean",
     "qa-latin1.txt",
-    // A legacy name a new file could no longer take (w23/054).
+    // A legacy name a new file could no longer take (w23-routine/054).
     "aux.bean",
-    // Holds a long literal committed before the 28-digit refusal (w23/081).
+    // Holds a long literal committed before the 28-digit refusal (w23-routine/081).
     "legacy.bean",
     // Holds a normal posting and multiline narration for fragment checks (w31/095).
     "amounts.bean",
@@ -162,7 +162,7 @@ async function fixture() {
 }
 
 describe("previewing a create under the dryRun twin", () => {
-  // w23/m9/t007: the per-kind file tools publish the twin too — a
+  // w23-routine/m9/t007: the per-kind file tools publish the twin too — a
   // preview through it diffs without committing.
   it("previews a new file without committing it", async () => {
     const f = await fixture();
@@ -201,7 +201,7 @@ describe("previewing a create over an existing file", () => {
       };
       expect(error.code).toBe("CONFLICT");
       expect(error.message).toContain("main.bean already exists");
-      // It names a remedy the MCP surface has (w23/217): `updateLedgerFiles`,
+      // It names a remedy the MCP surface has (w23-routine/217): `updateLedgerFiles`,
       // not the legacy `editLedgerFiles` word `replace` that no tool carries.
       expect(error.hint).toContain("updateLedgerFiles");
       expect(error.hint).not.toContain("replace");
@@ -215,7 +215,7 @@ describe("previewing a create over an existing file", () => {
 });
 
 /**
- * w23/027. A preview never reaches Gitea, which refuses any `.git` component,
+ * w23-routine/027. A preview never reaches Gitea, which refuses any `.git` component,
  * so it approved a create that the commit then failed as "malformed path
  * component".
  */
@@ -285,7 +285,7 @@ describe("one call to a file tool", () => {
     ],
     [
       "deleteLedgerFiles",
-      // Not main.bean: the entry point cannot be deleted (w23/031).
+      // Not main.bean: the entry point cannot be deleted (w23-routine/031).
       [{ path: "extra.bean" }, { path: "accounts.bean" }],
       [
         { operation: "delete", path: "extra.bean", text: undefined },
@@ -332,7 +332,7 @@ describe("one call to a file tool", () => {
     },
   );
 
-  // w23/m3/t006: the alias keeps the old requiredness — one of the two
+  // w23-routine/m3/t006: the alias keeps the old requiredness — one of the two
   // spellings must be present, and its absence refuses before any work.
   it("createLedgerFiles refuses without description or message", async () => {
     const f = await fixture();
@@ -351,7 +351,7 @@ describe("one call to a file tool", () => {
     }
   });
 
-  // w23/m3/t002: REST and GraphQL spell the commit message `message`, so the
+  // w23-routine/m3/t002: REST and GraphQL spell the commit message `message`, so the
   // file tools accept it where they took only `description`.
   it("deleteLedgerFiles commits under the message spelling", async () => {
     const f = await fixture();
@@ -381,7 +381,7 @@ describe("one call to a file tool", () => {
 });
 
 /**
- * w23/028. The preview chained edits to one file, but the commit built each
+ * w23-routine/028. The preview chained edits to one file, but the commit built each
  * from the original text and sent one whole-file write per edit, so only the
  * last landed — under a success that named the file twice.
  */
@@ -543,7 +543,7 @@ describe("several changes to one file in one call", () => {
 });
 
 /**
- * w23/030. The file cache decoded leniently, so an `old_string` edit to a
+ * w23-routine/030. The file cache decoded leniently, so an `old_string` edit to a
  * Latin-1 file committed U+FFFD over every byte it never touched.
  */
 describe("editing a file that is not valid UTF-8", () => {
@@ -617,7 +617,7 @@ describe("editing a file that is not valid UTF-8", () => {
 });
 
 /**
- * w23/039. A whole-file rewrite or a delete carried the sha the tool fetched
+ * w23-routine/039. A whole-file rewrite or a delete carried the sha the tool fetched
  * just before committing, so it overwrote whatever another writer committed
  * after the agent read the file. The caller's sha now names its base.
  */
@@ -696,10 +696,10 @@ describe("a whole-file write or delete with the sha the caller read", () => {
 });
 
 /**
- * w23/051. `String.replace` reads `$$`, `$&`, `` $` ``, `$'` and `$1` in its
+ * w23-routine/051. `String.replace` reads `$$`, `$&`, `` $` ``, `$'` and `$1` in its
  * replacement as patterns, so the commit wrote the matched text and its
  * surroundings where the preview showed the literal `new_string`. The fix
- * shipped with w23/028's single fold; this pins it.
+ * shipped with w23-routine/028's single fold; this pins it.
  */
 describe("a new_string holding replacement patterns", () => {
   it("commits the literal text the preview showed", async () => {
@@ -752,7 +752,7 @@ describe("a new_string holding replacement patterns", () => {
   });
 });
 
-/** w23/052: small gaps in what updateLedgerFiles accepts and reports. */
+/** w23-routine/052: small gaps in what updateLedgerFiles accepts and reports. */
 describe("updateLedgerFiles edge cases", () => {
   const update = (
     f: Awaited<ReturnType<typeof fixture>>,
@@ -819,7 +819,7 @@ describe("updateLedgerFiles edge cases", () => {
   });
 });
 
-/** w23/054: a new file's name has to work on every checkout. */
+/** w23-routine/054: a new file's name has to work on every checkout. */
 describe("creating a file whose name a checkout cannot hold", () => {
   it.each(["qa\nx.bean", "aux.bean", "a:b.bean", "qa\u202ex.bean"])(
     "refuses %j in the preview and the commit",
@@ -897,7 +897,7 @@ describe("an old_string that matches more than once", () => {
  * argument the tool does not declare, on every tool.
  */
 describe("an argument the tool does not declare", () => {
-  // w23/m9/t002: dryRun is the declared preview twin now, so only the
+  // w23-routine/m9/t002: dryRun is the declared preview twin now, so only the
   // true typos stay in this list.
   it.each(["dryrun", "bogus"])(
     "refuses %s on createLedgerFiles instead of committing",
@@ -956,7 +956,7 @@ describe("an argument the tool does not declare", () => {
 });
 
 /**
- * w23/081. Amounts past the engine's 28 digits read back rounded with no
+ * w23-routine/081. Amounts past the engine's 28 digits read back rounded with no
  * check failing, so the file tools refuse them in the new text — and only
  * the new text, so an edit elsewhere in a file holding a legacy long
  * literal still lands.

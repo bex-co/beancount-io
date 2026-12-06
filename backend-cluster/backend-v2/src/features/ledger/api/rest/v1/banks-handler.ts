@@ -47,7 +47,7 @@ export const bankAccountQuery = z
     }),
   })
   // Strict like its MCP twin and noPreviewQuery: an unknown key is a
-  // mistyped filter, not an unfiltered list (w23/112).
+  // mistyped filter, not an unfiltered list (w23-routine/112).
   .strict();
 
 /**
@@ -67,7 +67,7 @@ const dryRunQuery = z
       description:
         "Validate and report what would change, without changing anything.",
     }),
-    // Alias (w23/m9/t002): request bodies spell it `dryRun`.
+    // Alias (w23-routine/m9/t002): request bodies spell it `dryRun`.
     dryRun: booleanQuery.openapi({
       description: "Alias of dry_run, as request bodies spell it.",
     }),

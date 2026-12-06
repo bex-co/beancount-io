@@ -71,7 +71,7 @@ export const API_KEY_NOT_FOUND_HINT =
 
 /**
  * Temp-asset misses stay uniform across foreign/malformed/missing keys
- * (w23/066) — the hint re-points without distinguishing (w23/143). REST,
+ * (w23-routine/066) — the hint re-points without distinguishing (w23-routine/143). REST,
  * GraphQL and MCP all take an uploaded key, so it names each surface's
  * upload-URL request; REST has no operation called
  * `generateTempAssetUploadUrl` (w31/410).
@@ -102,7 +102,7 @@ interface ActionRequirement {
   /**
    * The refusal for a caller who can read the ledger: concealing it as "Ledger
    * not found" hides nothing from them, and says a ledger they just read is
-   * gone (w23/069).
+   * gone (w23-routine/069).
    */
   readonly deniedToReader?: (ledgerId: string) => string;
   /**
@@ -248,7 +248,7 @@ const ledgerContentReadRequirement = (): ActionRequirement => ({
  * missing, or private to others — gets the concealed "Ledger not found" its
  * reads give, not FORBIDDEN, which told an agent that mistyped a name that its
  * credential lacked authority (w1/194). A reader is told it needs write
- * access, as w23/069 did for admin operations; a credential's own scope or
+ * access, as w23-routine/069 did for admin operations; a credential's own scope or
  * pin still refuses as FORBIDDEN before any of this.
  */
 const ledgerContentWriteRequirement = (doing: string): ActionRequirement => ({

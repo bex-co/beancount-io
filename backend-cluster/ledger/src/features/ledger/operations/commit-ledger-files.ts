@@ -306,14 +306,14 @@ export async function commitLedgerFiles(
         files: operations,
         message,
       });
-      // The sha of the commit this made (w23/m42); a commit that landed and
+      // The sha of the commit this made (w23-routine/m42); a commit that landed and
       // lost its answer, settled below, has none to report.
       const commit = commitShaOf(response);
       return commit ? { commit } : {};
     } catch (error) {
       if (!isGiteaWriteConflict(error)) {
         // An unrecognized server error may be a lost race the classifier does
-        // not know, or a commit that landed and lost its answer (w23/072).
+        // not know, or a commit that landed and lost its answer (w23-routine/072).
         // Content decides which: a landed commit is done, never rewritten.
         const outcome =
           (giteaErrorStatus(error) ?? 0) >= 500

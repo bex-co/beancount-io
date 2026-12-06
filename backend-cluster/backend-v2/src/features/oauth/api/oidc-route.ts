@@ -38,7 +38,7 @@ const SUPPORTED_SCOPES: readonly string[] = [
 ];
 
 /**
- * The requested scopes this server supports, in request order (w23/021).
+ * The requested scopes this server supports, in request order (w23-routine/021).
  *
  * oidc-provider leaves a value it does not know in `params.scope`, and the
  * grant below was built from that string, so `scope=ledger.read
@@ -374,7 +374,7 @@ export function setOidcRoutes(
     // for every client — DCR registrations, CIMD documents and stored clients.
     // oidc-provider's web rules allow a plain `http` redirect to any host; the
     // MCP authorization spec, OAuth 2.1 and the security BCP allow only https
-    // or loopback, as native rules already enforce (w23/040).
+    // or loopback, as native rules already enforce (w23-routine/040).
     extraClientMetadata: {
       properties: ["redirect_uris"],
       validator: (_ctx, key, value, metadata) => {

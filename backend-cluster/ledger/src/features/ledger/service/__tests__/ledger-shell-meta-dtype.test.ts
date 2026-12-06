@@ -3,10 +3,10 @@ import { queryResultToShellResult } from "../ledger-shell-mappers";
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/170: `meta` reports `object` on both tables at every endpoint.
+ * w23-routine/170: `meta` reports `object` on both tables at every endpoint.
  * Entries serves the dict (object sample); postings serves it
  * pre-stringified (`k: "v"`), so the name — not the sample — carries
- * the type there. Aliases shadowing the name keep sniffing (w23/134).
+ * the type there. Aliases shadowing the name keep sniffing (w23-routine/134).
  * The serialization split itself (`k: "v"` vs `k=v`) is engine-side
  * and documented in README.md until the engine unifies it.
  */

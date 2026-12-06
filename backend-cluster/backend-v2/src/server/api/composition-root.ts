@@ -357,7 +357,7 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
   },
   {
     // The MCP resource's one non-JSON-RPC path: it streams a ledger archive
-    // of any size to an MCP-audience token (w23/026, ADR 0007). Outside the
+    // of any size to an MCP-audience token (w23-routine/026, ADR 0007). Outside the
     // matrix like the transport it extends: it authenticates the MCP audience
     // itself, checks the read capability and goes through the same ledger
     // archive service as the v1 route. The shared limiter spends the archive
@@ -616,7 +616,7 @@ export function assembleMcpRegistry(
     const { name } = request.params;
     // U+0000 in any argument is the caller's mistake on every tool: refuse it
     // before lookup, schema validation, or any domain work, so no parameter —
-    // nested or added later — reaches a store that cannot hold it (w23/m22).
+    // nested or added later — reaches a store that cannot hold it (w23-routine/m22).
     try {
       assertNoNulDeep(request.params.arguments, NUL_EXEMPT_PATHS);
     } catch (error) {
@@ -946,7 +946,7 @@ export function assembleMcpRegistry(
   // `prompts/get`. The SDK's own handler lets a validation failure escape as
   // `-32603` with a raw zod dump and no `data` — every other method answers
   // `-32602` with this server's envelope, and the handshake is the worst
-  // method to shape differently (w23/118). The success path reproduces the
+  // method to shape differently (w23-routine/118). The success path reproduces the
   // SDK's negotiation exactly; the client-capability side effects it drops
   // are unobserved — this server does no sampling, elicitation, or tasks —
   // and must be revisited if it ever does.
@@ -1035,7 +1035,7 @@ export function assembleMcpRegistry(
       const descriptor = MCP_PROMPTS.find((prompt) => prompt.name === name)!;
       // Strict like tools and resources: a misspelled argument must refuse
       // with the unknown key named, not render with the intent silently
-      // dropped (w23/117).
+      // dropped (w23-routine/117).
       const parsed = z
         .object(descriptor.argsSchema)
         .strict()
@@ -1119,7 +1119,7 @@ function refusingUnknownArguments(schema: ZodTypeAny): ZodTypeAny {
   // Nested objects too, through arrays, optionals, defaults and unions: a
   // misspelt `startLine` in `readLedgerFiles` items was dropped and the whole
   // file returned, and a misspelt `sourceAccount` in a bank import booked
-  // rows against the default account (w23/057). Cloning keeps each schema's
+  // rows against the default account (w23-routine/057). Cloning keeps each schema's
   // own checks and defaults.
   if (schema instanceof z.ZodObject) {
     if (schema.def.catchall !== undefined) return schema;
@@ -1242,7 +1242,7 @@ function refuseMcpRequest(
   // masked one in production (ADR 0007 D7). The meta already names which
   // primitive refused, so the fallback hint points at its catalog: a
   // resource-param refusal that named `tools/list` would send the agent
-  // to the wrong inventory (w23/099).
+  // to the wrong inventory (w23-routine/099).
   const surface: McpHintSurface =
     typeof meta.resource === "string"
       ? "resource"
@@ -1294,7 +1294,7 @@ async function gateMcpCall(
 
 /**
  * A paginated read's result with its has-more signal beside `result`
- * (w23/m28); every other tool's result passes through untouched.
+ * (w23-routine/m28); every other tool's result passes through untouched.
  */
 function withPageSignal(
   tool: string,
@@ -1343,7 +1343,7 @@ function makeMcpResourceHandler(
         // A paginated read's signal rides in `_meta`, which a host that shows
         // only content text never sees, and a bare-array body cannot say
         // whether more remains. So it also travels as a second content item;
-        // the first stays byte-identical to the REST body (w23/m44/t004).
+        // the first stays byte-identical to the REST body (w23-routine/m44/t004).
         const page = (result._meta as { page?: unknown } | undefined)?.page;
         return {
           contents: [

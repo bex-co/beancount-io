@@ -4,7 +4,7 @@ import { BadUserInputError } from "@/shared/errors";
 
 /**
  * The tokens a structured entry writes unquoted, checked against Beancount's
- * lexer rules before anything is rendered (w23/033). Written raw, a newline in
+ * lexer rules before anything is rendered (w23-routine/033). Written raw, a newline in
  * a tag ended the entry and started directives the caller never sent, and the
  * projected bean-check passed because the smuggled text was valid Beancount.
  *
@@ -57,7 +57,7 @@ const TOKEN_RULES = {
   // written, and the renderer hides them, so a caller's own committed as
   // nothing with a success (w1/217). Two characters at least: the lexer's key
   // is `[a-z][A-Za-z0-9_-]+`, so a lone `k:` is `Invalid token` and, past this
-  // guard, surfaced late as an unnamed parse error (w23/237).
+  // guard, surfaced late as an unnamed parse error (w23-routine/237).
   "metadata key": /^(?!(?:filename|lineno)$)[a-z][A-Za-z0-9_-]+$/,
   account: ACCOUNT,
 } as const;
@@ -134,7 +134,7 @@ function rowTokens(row: {
 
   add("date", item.date, "date");
   add("account", item.account, "account");
-  // Every directive may carry metadata (w23/m43); its keys are tokens too.
+  // Every directive may carry metadata (w23-routine/m43); its keys are tokens too.
   addMetaKeys("meta", item.meta);
   switch (row.type) {
     case "transaction":
@@ -351,7 +351,7 @@ export function assertNoNewControlCharacters(
  * Refuse replacement text for one entry unless it is exactly one dated
  * directive with its indented lines; comments may surround it. Spliced in
  * as-is, an `option` line or a second entry was committed and reported as
- * an update of the entry it replaced (w23/036). With `controls: false` the
+ * an update of the entry it replaced (w23-routine/036). With `controls: false` the
  * caller checks control characters itself, against the entry it replaces.
  */
 export function assertSingleEntryText(

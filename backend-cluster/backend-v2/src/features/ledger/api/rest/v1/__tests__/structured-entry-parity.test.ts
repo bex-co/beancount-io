@@ -43,7 +43,7 @@ const identity: Identity = {
   ledgerScope: "alice/main",
 };
 // Each case starts with a fresh write budget: the preview-then-commit cases
-// send two MCP writes apiece (w23/219) and would otherwise exhaust it.
+// send two MCP writes apiece (w23-routine/219) and would otherwise exhaust it.
 beforeEach(() => clearRateLimitShadows());
 let resolver: LedgerEntryMutationResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
@@ -135,7 +135,7 @@ async function fixture(
     transactionFile: null as string | null,
     /** Paths treated as missing by getLedgerFile until created (w21/683, w31/092). */
     missingFiles: new Set<string>(),
-    /** The sha of the commit the ledger reports for a write (w23/m42). */
+    /** The sha of the commit the ledger reports for a write (w23-routine/m42). */
     commit: undefined as string | undefined,
     /** Files the ledger included from the entry point for this write. */
     includedFiles: [] as string[],
@@ -155,7 +155,7 @@ async function fixture(
     hold: null as Promise<void> | null,
     /**
      * The ledger's token refusal (`assertEntryTokens`), which it sends before
-     * reading anything, a dry run included (w23/033, w31/252).
+     * reading anything, a dry run included (w23-routine/033, w31/252).
      */
     tokenRefusal: null as string | null,
   };
@@ -169,7 +169,7 @@ async function fixture(
     if (state.hold) await state.hold;
     if (state.failCommit) throw new Error("Fixture commit refused");
     // The ledger refuses an imbalance unless allowInvalid records it; a
-    // preview rides allowInvalid and reports the residual instead (w23/219).
+    // preview rides allowInvalid and reports the residual instead (w23-routine/219).
     if (state.unbalanced && body.allowInvalid !== true)
       throw new FavaApiError(
         "entry 0: Transaction does not balance: residual 5 USD",
@@ -180,7 +180,7 @@ async function fixture(
           details: { residual: "5 USD", entry: 0 },
         },
       );
-    // The ledger service's reported projection (w23/161): the triple rides
+    // The ledger service's reported projection (w23-routine/161): the triple rides
     // every write envelope, naming the would-be error when the write adds
     // one — even when allowInvalid suppresses the refusal below.
     const projected =
@@ -223,7 +223,7 @@ async function fixture(
       );
     }
     // A dry run runs the same refusals above, then answers a preview and
-    // commits nothing (w23/m7/t002). The mock cannot render beancount text —
+    // commits nothing (w23-routine/m7/t002). The mock cannot render beancount text —
     // content fidelity is proven at the ledger level — so it previews one
     // marker line per row, which is enough to prove the plumbing end to end.
     if (body.dryRun === true) {
@@ -251,7 +251,7 @@ async function fixture(
       });
     }
     committed.push(...body.entries);
-    // The ledger answers each committed entry's hash (w23/060).
+    // The ledger answers each committed entry's hash (w23-routine/060).
     return envelope({
       entry_hashes: body.entries.map(
         (_entry: unknown, index: number) => `hash-${index}`,
@@ -400,7 +400,7 @@ async function fixture(
         dryRun?: boolean;
         dry_run?: boolean;
         requestId?: string;
-        /** How the ledger is spelled on this call (w23/m38); default `alice/main`. */
+        /** How the ledger is spelled on this call (w23-routine/m38); default `alice/main`. */
         ledger?: string;
       } = {},
       // The spelling test sends the other surface's flag untouched.
@@ -429,8 +429,8 @@ async function fixture(
           [type]: type === "budget" ? { ...entry, interval: "MONTHLY" } : entry,
         }));
         // Preview selections ride a wider mutation so the shared selections
-        // every existing test pins stay untouched (w23/m7/t002). The wide
-        // mutation declares both flag spellings (w23/m9/t002); a missing
+        // every existing test pins stay untouched (w23-routine/m7/t002). The wide
+        // mutation declares both flag spellings (w23-routine/m9/t002); a missing
         // variable arrives undefined, which resolves as flag off.
         const previewing = opts.dryRun === true || opts.dry_run === true;
         const response = await graphql({
@@ -456,7 +456,7 @@ async function fixture(
         };
       }
       // MCP spells the preview flag dry_run; the camel twin rides
-      // along only when the spelling test sends it raw (w23/m9/t002).
+      // along only when the spelling test sends it raw (w23-routine/m9/t002).
       const { dryRun: _s1, allow_invalid: _s2, ...mcpOpts } = opts;
       const sent = raw ? opts : mcpOpts;
       const response = await client.callTool({
@@ -489,8 +489,8 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
       const f = await fixture(caller);
       try {
         // REST and GraphQL keep the `{success, message}` contract plus the
-        // committed entries' hashes (w23/060); REST also echoes the dryRun
-        // flag with its preview (w23/m7/t002). MCP carries the write outcome
+        // committed entries' hashes (w23-routine/060); REST also echoes the dryRun
+        // flag with its preview (w23-routine/m7/t002). MCP carries the write outcome
         // (summary first, then wrote, entryHashes, validation) around the
         // same committed batch.
         const entryHashes = Array.from(
@@ -711,7 +711,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w23/m9/t003: the allow_invalid twin records like allowInvalid.
+    // w23-routine/m9/t003: the allow_invalid twin records like allowInvalid.
     it("writes the imbalance with the allow_invalid twin", async () => {
       const f = await fixture(identity, [
         [],
@@ -763,7 +763,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/140: pad's source and posting's total price dual-accept snake_case,
+// w23-routine/140: pad's source and posting's total price dual-accept snake_case,
 // folded to camelCase by the service — one rule, every surface.
 const snakePadBatch = [
   {
@@ -922,7 +922,7 @@ describe.each(["rest", "gql", "mcp"])(
               ?.metadata,
           ).toMatchObject({ field: "entries", newLedgerErrors: named });
         } else {
-          // MCP carries the same field (w23/077), past its output schema.
+          // MCP carries the same field (w23-routine/077), past its output schema.
           expect(result.full).toMatchObject({
             ok: false,
             error: {
@@ -1052,7 +1052,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/071: a budget for an account the ledger lacks was added with "no new
+// w23-routine/071: a budget for an account the ledger lacks was added with "no new
 // bean-check errors" and never applied.
 describe.each(["rest", "gql", "mcp"])(
   "a budget's account via %s",
@@ -1367,7 +1367,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // As for an unopened account: the override records it unread (w23/071).
+    // As for an unopened account: the override records it unread (w23-routine/071).
     it("records it with allowInvalid", async () => {
       const f = await closedFood();
       try {
@@ -1444,7 +1444,7 @@ describe.each(["rest", "gql", "mcp"])("elided postings via %s", (surface) => {
     }
   });
 
-  it("refuses a price without units before committing (w23/079)", async () => {
+  it("refuses a price without units before committing (w23-routine/079)", async () => {
     const batch = [
       {
         type: "transaction",
@@ -1479,7 +1479,7 @@ describe.each(["rest", "gql", "mcp"])("elided postings via %s", (surface) => {
     }
   });
 
-  // w23/m6/t002: the note's repro — a dateless cost commits, with no date
+  // w23-routine/m6/t002: the note's repro — a dateless cost commits, with no date
   // defaulted onto the wire (a defaulted date would change booking meaning).
   it("writes a posting with a dateless cost", async () => {
     const batch = [
@@ -1605,8 +1605,8 @@ describe.each(["rest", "gql", "mcp"])("elided postings via %s", (surface) => {
 });
 
 describe.each(["rest", "gql", "mcp"])("posting meta via %s", (surface) => {
-  // w23/m6/t003: posting metadata commits on the wire row. Tags and
-  // links committed here too until w23/171 proved the render
+  // w23-routine/m6/t003: posting metadata commits on the wire row. Tags and
+  // links committed here too until w23-routine/171 proved the render
   // stock-invalid — now they refuse before committing (next tests).
   it("writes a posting with meta", async () => {
     const batch = [
@@ -1775,7 +1775,7 @@ describe.each(["rest", "gql", "mcp"])("posting meta via %s", (surface) => {
 });
 
 /**
- * w23/m43: every typed directive carries its own metadata. The wire row the
+ * w23-routine/m43: every typed directive carries its own metadata. The wire row the
  * ledger service receives holds `meta` on each type, and a value that is not a
  * string is refused before anything is written, as it is on a posting.
  */
@@ -1861,7 +1861,7 @@ describe.each(["rest", "gql", "mcp"])("directive meta via %s", (surface) => {
 describe.each(["rest", "gql", "mcp"])(
   "booking and tolerance via %s",
   (surface) => {
-    // w23/m6/t009: booking commits on the open wire row.
+    // w23-routine/m6/t009: booking commits on the open wire row.
     it("writes an open with a booking method", async () => {
       const batch = [
         {
@@ -1887,7 +1887,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w23/m6/t009: tolerance commits on the balance wire row.
+    // w23-routine/m6/t009: tolerance commits on the balance wire row.
     it("writes a balance with a tolerance", async () => {
       const batch = [
         {
@@ -1957,7 +1957,7 @@ describe.each(["rest", "gql", "mcp"])(
       },
     );
 
-    // w23/m6/t009, w31/146: the booking enum refuses any other method on every
+    // w23-routine/m6/t009, w31/146: the booking enum refuses any other method on every
     // surface, AVERAGE included (stock cannot reduce a position booked that
     // way), and the refusal names the six it takes.
     it.each(["AVERAGE", "BOGUS"])(
@@ -2025,7 +2025,7 @@ describe.each(["rest", "gql", "mcp"])(
 describe.each(["rest", "gql", "mcp"])(
   "total price and pad via %s",
   (surface) => {
-    // w23/m6/t010: a total price commits on the posting wire row.
+    // w23-routine/m6/t010: a total price commits on the posting wire row.
     it("writes a posting with a total price", async () => {
       const batch = [
         {
@@ -2064,7 +2064,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w23/m6/t010: pad commits as its own wire row.
+    // w23-routine/m6/t010: pad commits as its own wire row.
     it("writes a pad entry", async () => {
       const batch = [
         {
@@ -2093,7 +2093,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w23/m6/t010: price and totalPrice exclude each other on every surface.
+    // w23-routine/m6/t010: price and totalPrice exclude each other on every surface.
     it("refuses a posting with both price and total price", async () => {
       const batch = [
         {
@@ -2135,7 +2135,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w23/m6/t007: a total price needs units, like every other price.
+    // w23-routine/m6/t007: a total price needs units, like every other price.
     it("refuses a total price without units before committing", async () => {
       const batch = [
         {
@@ -2176,11 +2176,11 @@ describe.each(["rest", "gql", "mcp"])(
 );
 
 describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
-  // MCP spells the preview flag dry_run; REST and GraphQL dryRun (w23/m7/t002).
+  // MCP spells the preview flag dry_run; REST and GraphQL dryRun (w23-routine/m7/t002).
   const previewOpts = () =>
     surface === "mcp" ? { dry_run: true } : { dryRun: true };
 
-  // w23/m7/t002: a dry run previews without committing on every surface.
+  // w23-routine/m7/t002: a dry run previews without committing on every surface.
   it("previews a batch without committing it", async () => {
     const batch = [
       {
@@ -2240,7 +2240,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/219: a preview reports an imbalance (valid:false, newErrors) instead
+  // w23-routine/219: a preview reports an imbalance (valid:false, newErrors) instead
   // of refusing; the same request without dry run is still refused.
   it("previews an unbalanced batch as invalid and still refuses the commit", async () => {
     const f = await fixture();
@@ -2283,7 +2283,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/219: entries that would add a bean-check error preview as invalid
+  // w23-routine/219: entries that would add a bean-check error preview as invalid
   // and only the commit is refused.
   it("previews breaking entries as invalid and still refuses the commit", async () => {
     const f = await fixture();
@@ -2328,7 +2328,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/161: a forced breaking preview reports the would-be errors instead
+  // w23-routine/161: a forced breaking preview reports the would-be errors instead
   // of diffing a no-op write — the flag suppresses only the refusal.
   it("reports the would-be errors on a forced breaking dry run", async () => {
     const f = await fixture();
@@ -2365,7 +2365,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/m7/t002: the preview message says what would happen, not what did.
+  // w23-routine/m7/t002: the preview message says what would happen, not what did.
   it("says Would add on a dry run", async () => {
     const batch = [
       {
@@ -2386,7 +2386,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/m9/t002: MCP spells the flag dry_run, REST and GraphQL dryRun;
+  // w23-routine/m9/t002: MCP spells the flag dry_run, REST and GraphQL dryRun;
   // each surface accepts the other's spelling as a twin that previews
   // without writing.
   it("accepts the other surface's preview spelling", async () => {
@@ -2421,7 +2421,7 @@ describe.each(["rest", "gql", "mcp"])("typed add preview via %s", (surface) => {
     }
   });
 
-  // w23/m9/t002: one true and one false is refused before the writer runs.
+  // w23-routine/m9/t002: one true and one false is refused before the writer runs.
   it("refuses one true and one false preview flag", async () => {
     const f = await fixture();
     try {
@@ -2621,7 +2621,7 @@ describe.each(["rest", "gql", "mcp"])(
         } as unknown as LedgerEntryInput,
         'entry 0: amount.number "1.000,00" is not a decimal number',
       ],
-      // w23/m6/t007: cost numbers ride the same decimal refusal.
+      // w23-routine/m6/t007: cost numbers ride the same decimal refusal.
       [
         "a cost",
         {
@@ -2645,7 +2645,7 @@ describe.each(["rest", "gql", "mcp"])(
         } as LedgerEntryInput,
         'entry 0: postings[0].cost.number "abc" is not a decimal number',
       ],
-      // w23/m6/t010: total-price numbers ride the same decimal refusal.
+      // w23-routine/m6/t010: total-price numbers ride the same decimal refusal.
       [
         "a total price",
         {
@@ -2669,7 +2669,7 @@ describe.each(["rest", "gql", "mcp"])(
         } as unknown as LedgerEntryInput,
         'entry 0: postings[0].totalPrice.number "abc" is not a decimal number',
       ],
-      // w23/m6/t009: tolerance rides the same decimal refusal.
+      // w23-routine/m6/t009: tolerance rides the same decimal refusal.
       [
         "a balance tolerance",
         {
@@ -2785,7 +2785,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/062: the ledger includes a routed file nothing loaded; every surface
+// w23-routine/062: the ledger includes a routed file nothing loaded; every surface
 // says so, and MCP lists the entry point among the files written.
 describe.each(["rest", "gql", "mcp"])(
   "a routed file the ledger includes via %s",
@@ -2989,7 +2989,7 @@ const overCapBatch = Array.from({ length: MAX_BULK_ENTRIES + 1 }, () => ({
 describe.each(["rest", "gql", "mcp"])(
   "over-cap entry batches via %s",
   (surface) => {
-    // w23/103: one call carries at most MAX_BULK_ENTRIES entries; the
+    // w23-routine/103: one call carries at most MAX_BULK_ENTRIES entries; the
     // refusal names the cap and tells the caller to chunk.
     it("refuses 1001 entries and writes nothing", async () => {
       const f = await fixture();
@@ -3051,7 +3051,7 @@ it("commits exactly 1000 entries on REST", async () => {
   }
 });
 
-// w23/105: the four types with no typed form refuse naming the exclusion
+// w23-routine/105: the four types with no typed form refuse naming the exclusion
 // and the raw-text way out, instead of just listing the accepted set.
 it.each(["custom", "query", "option", "plugin"])(
   "refuses %s naming the deliberate exclusion on REST and MCP",
@@ -3087,7 +3087,7 @@ it.each(["custom", "query", "option", "plugin"])(
   },
 );
 
-// w23/106: stock beancount accepts a currency-less open; the typed path
+// w23-routine/106: stock beancount accepts a currency-less open; the typed path
 // used to invent the requirement. Absent renders bare (currencies []).
 it.each(["rest", "gql", "mcp"])(
   "accepts a currency-less open on %s",
@@ -3139,7 +3139,7 @@ describe.each([
   });
 });
 
-// w23/m38, w1/234: host usernames are case-insensitive, so the same write
+// w23-routine/m38, w1/234: host usernames are case-insensitive, so the same write
 // retried with the owner spelled in another case is a retry, not a second
 // write. The unpinned credential matters: a pinned one is resolved to the
 // pin's spelling before it gets here.
@@ -3179,7 +3179,7 @@ describe.each([
   },
 );
 
-// w23/m42: an agent that adds entries can name the commit it made, to undo it.
+// w23-routine/m42: an agent that adds entries can name the commit it made, to undo it.
 // GraphQL's shared selections stay untouched, so it is asked for `commit` here.
 describe.each(["rest", "gql", "mcp"])(
   "the commit of an entry write via %s",
@@ -3530,7 +3530,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w21/683 + w31/092: w23/219 set allowInvalid: true on every dryRun hop,
+// w21/683 + w31/092: w23-routine/219 set allowInvalid: true on every dryRun hop,
 // disabling the missing-routed-file pre-write guard so refused writes created
 // empty routed files and "chore: create file" commits before failing.
 describe.each(["rest", "gql", "mcp"])(
@@ -3629,7 +3629,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    it("keeps caller dry-run previews non-refusing on a missing routed file (w23/219)", async () => {
+    it("keeps caller dry-run previews non-refusing on a missing routed file (w23-routine/219)", async () => {
       const f = await fixture();
       f.state.transactionFile = "qa-route/{year}.bean";
       f.state.missingFiles.add("qa-route/2099.bean");

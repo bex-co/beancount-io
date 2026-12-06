@@ -68,7 +68,7 @@ describe("updateExistingFile", () => {
     await expect(update(client)).rejects.toMatchObject({ status: 500 });
   });
 
-  // w23/072: production's lost race arrives as a 500 no rule recognizes.
+  // w23-routine/072: production's lost race arrives as a 500 no rule recognizes.
   describe("a 500 nothing recognizes", () => {
     const failing = (current: unknown) =>
       clientAnswering(({ method }) =>
@@ -171,7 +171,7 @@ describe("changeExistingFiles", () => {
     await expect(change(fine)).resolves.toEqual({});
   });
 
-  // w23/m42: the commit a write made is the one thing an agent needs to undo it.
+  // w23-routine/m42: the commit a write made is the one thing an agent needs to undo it.
   it("returns the sha of the commit the host made", async () => {
     const client = clientAnswering(() =>
       json(201, { commit: { sha: "abc123" }, files: [] }),

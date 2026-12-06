@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
- * `=` / `!=` on composite BQL values (w23/128, extended w23/152).
+ * `=` / `!=` on composite BQL values (w23-routine/128, extended w23-routine/152).
  *
  * rustledger 0.24.0 evaluates same-type composite equality but always
  * answers it wrong: `tags = tags`, `position = position`,

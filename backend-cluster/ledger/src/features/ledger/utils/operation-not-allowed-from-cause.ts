@@ -26,7 +26,7 @@ const QUOTA_REJECTION_RE =
 /**
  * Git's own wording when a pre-receive hook declines the push — a policy
  * refusal, not an outage, so it stays an `OperationNotAllowedError` while
- * every other unclaimed 5xx becomes retryable (w23/m1).
+ * every other unclaimed 5xx becomes retryable (w23-routine/m1).
  */
 const HOOK_DECLINED_RE = /pre-receive hook declined/iu;
 
@@ -60,7 +60,7 @@ function quotaErrorFromHookMessage(
  *   - `5xx` neither matcher claims → `ServiceUnavailableError`, except a
  *     pre-receive hook decline, which stays a refusal: a Gitea-side failure
  *     (an outage, a ref lock with a new signature) is retryable, never
- *     "not allowed" (w23/m1);
+ *     "not allowed" (w23-routine/m1);
  *   - anything else → `OperationNotAllowedError` carrying the underlying
  *     reason (e.g. Gitea's pre-receive hooks rejecting the push), instead of
  *     the default `InternalServerError` which would be masked to a generic

@@ -792,7 +792,7 @@ describe("interval name case", () => {
     ).toEqual([2, 5, 14, 57, 389]);
   });
 
-  // w23/159: unknown names refuse instead of falling back to monthly
+  // w23-routine/159: unknown names refuse instead of falling back to monthly
   // (`interval=BOGUS` used to answer monthly buckets, no error).
   it.each(["BOGUS", "fortnightly", "constructor", "toString", "__proto__"])(
     "refuses the unknown name %s",

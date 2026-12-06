@@ -47,7 +47,7 @@ export function resolveEntryIdAtSource(
 /**
  * {@link resolveEntryIdAtSource} for many ranges over one parse: the ID map
  * is built once, so locating every entry a bulk write added stays linear in
- * the ledger (w23/060).
+ * the ledger (w23-routine/060).
  */
 export function resolveEntryIdsAtSources(
   snapshot: EntryIdSnapshot,

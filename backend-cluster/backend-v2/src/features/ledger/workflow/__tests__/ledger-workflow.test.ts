@@ -160,7 +160,7 @@ describe("LedgerWorkflow", () => {
         getLedgerOptions: jest.fn(),
         getLedgerFavaOptions: jest.fn(),
         getLedgerSourceFiles: jest.fn(),
-        // The ledger service's repository-free bean-check (w23/048): clean
+        // The ledger service's repository-free bean-check (w23-routine/048): clean
         // unless a test says otherwise.
         checkLedgerFiles: jest
           .fn()
@@ -368,7 +368,7 @@ describe("LedgerWorkflow", () => {
     });
   });
 
-  describe("updateLedger preview (w23/m13/t002)", () => {
+  describe("updateLedger preview (w23-routine/m13/t002)", () => {
     const ledgerId = "testuser/test-ledger";
     const currentLedger = {
       id: 1,
@@ -747,7 +747,7 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
       });
 
-      // w23/008: a refused or failed attempt used to leave its record
+      // w23-routine/008: a refused or failed attempt used to leave its record
       // "in-progress" for 24 hours, so the retry answered CONFLICT forever.
       it("lets the same requestId retry after the plan limit refused it", async () => {
         const { withStore, records } = workflowWithStore();
@@ -834,7 +834,7 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
       });
 
-      // w23/048: ADR026 has the files validated before the ledger service
+      // w23-routine/048: ADR026 has the files validated before the ledger service
       // creates anything; the preview reports the same verdict.
       it("checks the setup's files and refuses to create a ledger that would not load", async () => {
         mockFavaApiClient.reports.checkLedgerFiles.mockResolvedValue({
@@ -1172,7 +1172,7 @@ describe("LedgerWorkflow", () => {
         LEDGER_REPO_ID,
       );
       expect(result.ledgerId).toBe(ledgerId);
-      // w23/m13/t003: commits echo the flag off with no preview.
+      // w23-routine/m13/t003: commits echo the flag off with no preview.
       expect(result.dryRun).toBe(false);
       expect(result.preview).toBeUndefined();
     });
@@ -1884,7 +1884,7 @@ describe("LedgerWorkflow", () => {
       expect(result.path).toBe("accounts.bean");
     });
 
-    // w23/m42: the sha the ledger service reports for the commit it made.
+    // w23-routine/m42: the sha the ledger service reports for the commit it made.
     it("returns the commit the ledger service made", async () => {
       mockFavaApiClient.ledgers.createLedgerFile.mockResolvedValue({
         data: {
@@ -1945,7 +1945,7 @@ describe("LedgerWorkflow", () => {
       expect(mockFavaApiClient.ledgers.createLedgerFile).not.toHaveBeenCalled();
     });
 
-    // w23/081: an amount past the engine's 28 digits reads back rounded with
+    // w23-routine/081: an amount past the engine's 28 digits reads back rounded with
     // no check failing.
     it("refuses text holding an amount past 28 digits", async () => {
       const text = [
@@ -1974,7 +1974,7 @@ describe("LedgerWorkflow", () => {
     });
 
     // The same mutations carry binary uploads (receipt PDFs), which never
-    // reach the engine as amounts and skip the scan (w23/081).
+    // reach the engine as amounts and skip the scan (w23-routine/081).
     it("does not scan binary content for amounts", async () => {
       mockFavaApiClient.ledgers.createLedgerFile.mockResolvedValue({
         data: {
@@ -2085,7 +2085,7 @@ describe("LedgerWorkflow", () => {
       },
     );
 
-    // w23/081: a replacement is all new text.
+    // w23-routine/081: a replacement is all new text.
     it("refuses a replacement holding an amount past 28 digits", async () => {
       const text = [
         '2021-01-02 * "raw"',
@@ -2345,7 +2345,7 @@ describe("LedgerWorkflow", () => {
       },
     );
 
-    // w23/m4/t002: the workflow path guards includes exactly like the
+    // w23-routine/m4/t002: the workflow path guards includes exactly like the
     // repo-service path — same scan, same message.
     it("should refuse deleting a still-included file naming the includers", async () => {
       mockFavaApiClient.ledgers.getLedgerDirContent.mockResolvedValue({
@@ -3208,7 +3208,7 @@ describe("LedgerWorkflow", () => {
     });
   });
 
-  // w23/009: REST and MCP read the caller's star state through this.
+  // w23-routine/009: REST and MCP read the caller's star state through this.
   describe("getLedgerMetadata", () => {
     const ledgerId = "testuser/test-ledger";
     const starring = jest.fn();

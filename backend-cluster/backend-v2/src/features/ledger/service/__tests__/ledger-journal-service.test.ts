@@ -1082,7 +1082,7 @@ describe("LedgerJournalService", () => {
       },
     );
 
-    // w23/m43: the ledger service decides from the file bytes. A checksum that
+    // w23-routine/m43: the ledger service decides from the file bytes. A checksum that
     // equals the request's does not make an edit a no-op (a comment kept beside
     // the entry is not in it), and a ledger service that predates the field
     // reports a change.
@@ -1172,7 +1172,7 @@ describe("LedgerJournalService", () => {
       expect(mockUpdateSourceSlice).not.toHaveBeenCalled();
     });
 
-    // w23/081: the slice commits verbatim, and an amount past the engine's
+    // w23-routine/081: the slice commits verbatim, and an amount past the engine's
     // 28 digits would read back rounded with no check failing. REST,
     // GraphQL and MCP all edit through here.
     it("refuses an amount past 28 digits before the ledger sees it", async () => {

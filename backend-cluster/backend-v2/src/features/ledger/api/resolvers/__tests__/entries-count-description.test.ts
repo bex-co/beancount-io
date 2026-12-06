@@ -3,7 +3,7 @@ import { buildSchema } from "type-graphql";
 import { LedgerDataQueryResolver } from "../ledger-data-resolver.query";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 
-// w23/236: `getEntriesCountPerType` leaves out managed price feed directives
+// w23-routine/236: `getEntriesCountPerType` leaves out managed price feed directives
 // (ADR 015 §9; the plan limit reads this report) while the journal and BQL
 // count them, so Price here is lower on a ledger with a feed. The field's
 // published description has to say so, or an agent that reconciles the two

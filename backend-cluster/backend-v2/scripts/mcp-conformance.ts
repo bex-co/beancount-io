@@ -856,7 +856,7 @@ const checkCimd = metadataCheck(
  *
  * A client that validates `structuredContent` (the MCP TypeScript SDK does)
  * rejects any result with a key the published schema forbids, so the schema
- * and the handler can each look right while the pair is unusable (w23/230: a
+ * and the handler can each look right while the pair is unusable (w23-routine/230: a
  * write preview's `newErrors[].code`). The check therefore uses that SDK's own
  * client, which compiles each tool's `outputSchema` when it lists tools and
  * validates every successful call against it.
@@ -979,7 +979,7 @@ const REVERT_REFUSALS = new Set([
 ]);
 
 /**
- * 19 — undo previews the newest commit (w23/242).
+ * 19 — undo previews the newest commit (w23-routine/242).
  *
  * A deployment answered every other check while `revertCommit` failed with
  * `INTERNAL_SERVER_ERROR` for every commit that existed: the undo is the only
@@ -1053,7 +1053,7 @@ async function checkRevertPreview(o: Options): Promise<CheckResult> {
  * JavaScript sees only the response headers listed in
  * `Access-Control-Expose-Headers`, so an endpoint that sets the header without
  * exposing it works for every server-side client and fails every browser one
- * (w23/m32). Needs no credential: the probe is the anonymous 401, sent from a
+ * (w23-routine/m32). Needs no credential: the probe is the anonymous 401, sent from a
  * `localhost` origin, which every deployment trusts.
  */
 async function checkBrowserDiscovery(o: Options): Promise<CheckResult> {
@@ -1090,7 +1090,7 @@ function readEnvFile(envFile: string): NodeJS.Dict<string> {
 }
 
 /**
- * One line when a worker's credential variable is a near miss (w23/235).
+ * One line when a worker's credential variable is a near miss (w23-routine/235).
  *
  * The read-only credential has exactly one name, `QA_MCP_READ_ONLY_TOKEN`. A
  * `.env` that spells it `QA_MCP_TOKEN_READONLY` or `QA_MCP_READONLY_TOKEN` is

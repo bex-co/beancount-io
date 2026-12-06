@@ -1,5 +1,5 @@
 /**
- * One sentence per structured-entry field (w23/m6/t004). REST publishes
+ * One sentence per structured-entry field (w23-routine/m6/t004). REST publishes
  * these through the zod schemas' OpenAPI descriptions (which MCP inherits
  * with the shared schema) and GraphQL through the matching `@Field`
  * descriptions, so all three surfaces document the same contract.
@@ -22,11 +22,11 @@ export const POSTING_LINKS_DESCRIPTION =
 export const POSTING_META_DESCRIPTION =
   "Posting metadata, written beneath the posting";
 
-/** The `meta` of every directive but a posting (w23/m43); the same words on each surface. */
+/** The `meta` of every directive but a posting (w23-routine/m43); the same words on each surface. */
 export const DIRECTIVE_META_DESCRIPTION =
   "Metadata written beneath the directive; every value is a string, written quoted as given";
 
-/** The `unchanged` flag of an entry edit's result (w23/m43); the same words on each surface. */
+/** The `unchanged` flag of an entry edit's result (w23-routine/m43); the same words on each surface. */
 export const UNCHANGED_EDIT_DESCRIPTION =
   "True when the edit leaves the entry's text as it was: nothing was written and no commit was made.";
 

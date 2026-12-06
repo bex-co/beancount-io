@@ -677,7 +677,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
     }
   });
   // A clone on macOS or Windows keeps one of two paths that differ only by
-  // letter case (w23/068): one the branch has, or one this request creates.
+  // letter case (w23-routine/068): one the branch has, or one this request creates.
   it.each([
     [
       [{ path: "MAIN.bean", content: "x" }],

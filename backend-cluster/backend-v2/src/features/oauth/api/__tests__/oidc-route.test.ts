@@ -1852,7 +1852,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(reg.status).toBe(400);
   });
 
-  // w23/040: oidc-provider's web rules accepted a plain http redirect to any
+  // w23-routine/040: oidc-provider's web rules accepted a plain http redirect to any
   // host, which could carry the authorization code over cleartext.
   it.each([
     ["plain http to a remote host", "http://qa-evil.example/cb", 400],
@@ -2407,7 +2407,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(claims.preferred_username).toBeUndefined();
   });
 
-  // w23/021: a scope the server does not support was granted verbatim and
+  // w23-routine/021: a scope the server does not support was granted verbatim and
   // signed into the token, and shown to the person approving.
   it.each<[string, Record<string, string>]>([
     ["a ledger-pinned", { ledgerId: "ada/personal" }],

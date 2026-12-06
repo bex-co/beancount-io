@@ -223,83 +223,83 @@ describe("MCP tool list", () => {
     // and the setup specification on createLedger: measured at 100,992 bytes
     // across 44 tools after trimming the setup schema's descriptions.
     //
-    // 105 KB since w23/m2/t004 documented the journal filter language on the
+    // 105 KB since w23-routine/m2/t004 documented the journal filter language on the
     // `listLedgerEntries` filter property (syntax, fields, quoting rules):
     // measured at 106,896 bytes. The description is the shared
     // JOURNAL_FILTER_DESCRIPTION every surface publishes, so trimming it on
     // MCP alone would fork the contract the parity tests pin.
     //
-    // 106 KB since w23/m3/t001–t002 aliased `entry_hash` on the four entry
+    // 106 KB since w23-routine/m3/t001–t002 aliased `entry_hash` on the four entry
     // tools and `message`/`description` across the file tools: measured at
     // 107,718 bytes. Each alias carries one sentence naming the spelling's
     // home surface, which is the guidance the milestone exists to publish.
     //
-    // 107 KB since w23/m4/t003 published the delete-guard rule on
+    // 107 KB since w23-routine/m4/t003 published the delete-guard rule on
     // `deleteLedgerFiles`: measured at 108,640 bytes (baseline 108,286
     // before the shared DELETE_INCLUDE_GUARD_DESCRIPTION). The description
     // is the shared constant every surface publishes, so trimming it on
     // MCP alone would fork the contract the parity tests pin.
     //
-    // 108 KB since w23/m6/t010 added the `pad` entry variant and the
+    // 108 KB since w23-routine/m6/t010 added the `pad` entry variant and the
     // posting `totalPrice` field to the shared entry schema: measured at
     // 110,078 bytes. Both are typed-API surface the parity tests pin, so
     // trimming them on MCP alone would fork the contract.
     //
-    // 110 KB since w23/m7/t003 added the `dry_run` flag and the preview
+    // 110 KB since w23-routine/m7/t003 added the `dry_run` flag and the preview
     // sentence to the three entry-source tools: measured at 111,798 bytes.
     // The flag is typed-API surface the parity tests pin, so trimming it
     // on MCP alone would fork the contract.
     //
-    // 111 KB since w23/m8/t002-t003 aliased the bank id arguments toward
+    // 111 KB since w23-routine/m8/t002-t003 aliased the bank id arguments toward
     // camelCase: measured at 112,847 bytes. The aliases are typed-API
     // surface the parity tests pin, so trimming them on MCP alone would
     // fork the contract.
     //
-    // 112 KB since w23/m9/t002 twinned the preview flag as dryRun on the
+    // 112 KB since w23-routine/m9/t002 twinned the preview flag as dryRun on the
     // fourteen listed write tools: measured at 114,071 bytes. Each twin carries
     // one sentence naming the spelling's home surface, which is the
     // guidance the milestone exists to publish.
     //
-    // 113 KB since w23/m11/t002 twinned the object-key arguments on the
+    // 113 KB since w23-routine/m11/t002 twinned the object-key arguments on the
     // parse tools: measured at 114,778 bytes. Each twin carries one
     // sentence naming the spelling's home surface, which is the guidance
     // the milestone exists to publish.
     //
-    // 115 KB since w23/m13/t002 gave updateLedger the m7 preview dialect:
+    // 115 KB since w23-routine/m13/t002 gave updateLedger the m7 preview dialect:
     // measured at 117,221 bytes. The input twins plus updateLedger's own
     // output (the ledger shape echoing dry_run with the rendered preview)
     // are the guidance agents need to preview before committing.
     //
-    // 116 KB since w23/m13/t004 gave the three collaborator tools the same
+    // 116 KB since w23-routine/m13/t004 gave the three collaborator tools the same
     // dialect: measured at 118,721 bytes. Same guidance, three more tools,
     // plus the star exclusion rationale.
     //
-    // 117 KB since w23/140 twinned the nested entry keys: measured at
+    // 117 KB since w23-routine/140 twinned the nested entry keys: measured at
     // 118,989 bytes. The source_account/total_price aliases plus their
     // descriptions are the guidance snake_case callers need to stop dying
     // in strict validation.
     //
-    // 118 KB since w23/158 documented the time clamp's open preservation:
+    // 118 KB since w23-routine/158 documented the time clamp's open preservation:
     // measured at 119,811 bytes. The preserved-opens sentence is the
     // guidance agents need to stop reading `total` as in-window rows.
     //
-    // 119 KB since w23/173 stated the one-of rule on the eight bank tools'
+    // 119 KB since w23-routine/173 stated the one-of rule on the eight bank tools'
     // and three file tools' alias pairs: measured at 120,961 bytes. "one is
     // required" on the alias field is the guidance agents need, since the
     // schema keeps both spellings optional (the owner chose documentation
-    // over a required-ness change, w23/172).
+    // over a required-ness change, w23-routine/172).
     //
     // 120 KB since w21/587 gave deleteLedgerFiles its opt-in
     // `remove_includes` (and alias): measured at 121,990 bytes. Both flags
     // plus the guard sentence naming them are how an agent learns it can
     // drop an exact include and delete in one call.
     //
-    // 121 KB since w23/219 gave every write result a `valid` verdict, so a
+    // 121 KB since w23-routine/219 gave every write result a `valid` verdict, so a
     // preview that returns new bean-check errors cannot be misread as clean:
     // measured at 123,477 bytes. The boolean rides each write tool's
     // `validation` output schema.
     //
-    // 114 KB since w23/m25, the first decrease: measured at 116,060 bytes
+    // 114 KB since w23-routine/m25, the first decrease: measured at 116,060 bytes
     // (-7.4 KB, -6.0%). The prose that every write tool repeated moved to
     // code comments and the server instructions: the `ledger` selector
     // sentence (39 tools) and the descriptions on the shared `wrote`,
@@ -309,10 +309,10 @@ describe("MCP tool list", () => {
     // object x13, the nine directive shapes) is published contract, ~13 KB of
     // tool prose that each names a rule an agent needs, and `securitySchemes`
     // twice (ADR 019 D2). The alias sentences naming each spelling's home
-    // surface (w23/m9) stayed: they are the guidance that milestone published.
+    // surface (w23-routine/m9) stayed: they are the guidance that milestone published.
     //
-    // 115 KB since w23/m31 declared the optional `code` on the published
-    // bean-check error item (w23/230): measured at 116,813 bytes (+753). The
+    // 115 KB since w23-routine/m31 declared the optional `code` on the published
+    // bean-check error item (w23-routine/230): measured at 116,813 bytes (+753). The
     // handlers already returned it, and a schema-validating client rejected
     // the result because the item was `additionalProperties: false`, so the
     // bytes are contract, not prose.
@@ -323,7 +323,7 @@ describe("MCP tool list", () => {
     // (w1/224) had taken the list to just under 115 KB; the field, with a
     // one-line description, is the contract the note asked for.
     //
-    // 124 KB since w23/m42 added revertCommit, the undo of one commit, and a
+    // 124 KB since w23-routine/m42 added revertCommit, the undo of one commit, and a
     // `commit` sha on the write results that make one (the file tools,
     // appendLedgerText, renameLedgerFile): measured at 122,288 bytes. The new
     // tool is the larger part (its input and its write outcome); the sha is one
@@ -374,8 +374,8 @@ describe("MCP tool list", () => {
     expect(bytes).toBeLessThan(138 * 1024);
   });
 
-  // w23/173: the schema keeps both spellings of an alias pair optional (the
-  // owner chose documentation over a required-ness change, w23/172), so the
+  // w23-routine/173: the schema keeps both spellings of an alias pair optional (the
+  // owner chose documentation over a required-ness change, w23-routine/172), so the
   // listing itself has to say that one of them is required.
   it.each([
     ["syncBankTransactions", "item_id"],
@@ -399,7 +399,7 @@ describe("MCP tool list", () => {
     );
   });
 
-  // w23/m7/t006: every mutation preview flag is advertised where agents
+  // w23-routine/m7/t006: every mutation preview flag is advertised where agents
   // look — tools/list — not just accepted when sent. Both hosts read the
   // same listing, so this pins the instructions Claude Code and Codex see.
   it.each([
@@ -412,9 +412,9 @@ describe("MCP tool list", () => {
     ["renameLedgerFile", "preview"],
     // w1/m43: a rename's preview is every line it would change.
     ["renameAccount", "files"],
-    // w23/m42: the preview of an undo is the list of files it would restore.
+    // w23-routine/m42: the preview of an undo is the list of files it would restore.
     ["revertCommit", "files"],
-    // w23/m13/t002: lifecycle previews join the same dialect.
+    // w23-routine/m13/t002: lifecycle previews join the same dialect.
     ["updateLedger", "preview"],
   ])(
     "advertises the dry_run preview flag on %s",
@@ -430,7 +430,7 @@ describe("MCP tool list", () => {
       expect(input?.properties?.dry_run?.description).toBe(
         PREVIEW_FLAG_DESCRIPTION,
       );
-      // w23/m9/t002: the dryRun twin is advertised alongside, naming home.
+      // w23-routine/m9/t002: the dryRun twin is advertised alongside, naming home.
       expect(input?.properties?.dryRun?.description).toBe(
         "Alias of dry_run, as REST and GraphQL spell it.",
       );

@@ -4,7 +4,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { LedgerShellService } from "../ledger-shell-service";
 
 /**
- * w23/196. The engine leaves `balances.discrepancy` NULL, so the shell adds the
+ * w23-routine/196. The engine leaves `balances.discrepancy` NULL, so the shell adds the
  * assertion's key columns to a plain projection, fills the cell from the
  * validator's difference and drops the keys again. The engine and the parse
  * are stubbed with the shapes rustledger 0.24.0 returns; the validator

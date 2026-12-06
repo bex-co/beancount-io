@@ -71,7 +71,7 @@ describe("parseDirectiveText", () => {
     expect(directive.text.startsWith("; groceries\n")).toBe(true);
   });
 
-  // w23/041: the stack is positional, but each appended entry moves to its
+  // w23-routine/041: the stack is positional, but each appended entry moves to its
   // date position, so the statements ended up apart from the entries they
   // annotated. They are applied to those entries instead.
   it("writes a pushed tag onto each enclosed transaction, note and document and drops the statements", () => {
@@ -402,7 +402,7 @@ describe("parseDirectiveText", () => {
       "pushtag trip\n2026-01-02 open Assets:Cash",
       "line 1: `pushtag` takes one #tag",
     ],
-    // w23/237: the lexer's metadata key needs two characters.
+    // w23-routine/237: the lexer's metadata key needs two characters.
     [
       'pushmeta k: "x"\n2026-01-02 open Assets:Cash\npopmeta k:',
       'line 1: a metadata key needs at least two characters: pushmeta k: "x"',
@@ -495,7 +495,7 @@ describe("parseDirectiveText", () => {
     ).toThrow(message);
   });
 
-  // w23/018: these reconfigure the whole ledger, and were appended with "No
+  // w23-routine/018: these reconfigure the whole ledger, and were appended with "No
   // new bean-check errors".
   it.each([
     ['option "operating_currency" "EUR"', "option"],
@@ -547,7 +547,7 @@ describe("parseDirectiveText", () => {
     },
   );
 
-  // w23/240: stock Beancount reads both of these and `updateLedgerFiles` takes
+  // w23-routine/240: stock Beancount reads both of these and `updateLedgerFiles` takes
   // them; this tool's classifier does not, so the refusal names the way out.
   it.each([
     [
@@ -576,7 +576,7 @@ describe("parseDirectiveText", () => {
     },
   );
 
-  // w31/109: the w23/240 hint matched only `YYYY/MM/DD`; the lexer also reads
+  // w31/109: the w23-routine/240 hint matched only `YYYY/MM/DD`; the lexer also reads
   // an unpadded month or day, which got no hint at all.
   it.each(["2026/09/01", "2026-9-1", "2026/9/1", "2026-09-1", "2026-9/01"])(
     "refuses a %s date in new text with a hint naming its dashed, padded form",
@@ -619,7 +619,7 @@ describe("parseDirectiveText", () => {
   });
 });
 
-// w23/076: on the starter ledger the first transactions landed after the last
+// w23-routine/076: on the starter ledger the first transactions landed after the last
 // `1970-01-01 open`, inside `* Accounts`, above an empty `* Transactions`.
 describe("insertDirectives under org headings", () => {
   const template = simpleLedgerTemplate["main.bean"];
@@ -804,7 +804,7 @@ describe("insertDirectives", () => {
   });
 
   it("reports where each directive ends up when a later one lands above it", () => {
-    // w23/060: the lines locate the entries' hashes, so an earlier report
+    // w23-routine/060: the lines locate the entries' hashes, so an earlier report
     // must move down when a later directive is threaded in before it.
     const directives = parseDirectiveText(
       [txn("2026-04-01", "Apr"), "", txn("2026-02-01", "Feb")].join("\n"),

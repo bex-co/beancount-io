@@ -302,11 +302,11 @@ const EXTERNAL_DESTRUCTIVE: ToolAnnotations = {
 // One schema object per ledger-targeted tool, shared by `inputSchema` and the
 // handler's parse so the advertised and executed contracts cannot drift.
 // MCP keeps its file-tool snake-case spelling for the preview flag while
-// REST spells it dryRun (same split the append path ships; w23/m7/t002),
-// with a dryRun twin on each side (w23/m9/t002).
+// REST spells it dryRun (same split the append path ships; w23-routine/m7/t002),
+// with a dryRun twin on each side (w23-routine/m9/t002).
 /**
  * The REST result publishes a write's verdict flat; MCP nests it under
- * `validation`, so a tool's output shape drops the flat fields (w23/233).
+ * `validation`, so a tool's output shape drops the flat fields (w23-routine/233).
  */
 function withoutFlatVerdict<
   T extends {
@@ -521,7 +521,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           requestId,
         );
       // A preview commits nothing, so no post-write read can see what the
-      // write would break: its verdict is the ledger's projection (w23/161).
+      // write would break: its verdict is the ledger's projection (w23-routine/161).
       // An empty batch is refused by the service after auth, so skip the
       // pre-write error read too (w31/048). A commit is re-checked after it
       // lands, as before.
@@ -540,7 +540,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
         committed = outcome.written;
         validation = outcome.validation;
       }
-      // The service spells the echo dryRun; MCP publishes dry_run (w23/m7/t002).
+      // The service spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t002).
       const {
         includedFiles = [],
         dryRun,
@@ -550,7 +550,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       } = committed;
       const files = written.files ?? [];
       const noun = entries.length === 1 ? "entry" : "entries";
-      // The entry point gained an include for a routed file (w23/062).
+      // The entry point gained an include for a routed file (w23-routine/062).
       const included =
         includedFiles.length > 0
           ? `; ${LEDGER_ENTRY_POINT} ${dryRun ? "would include" : "now includes"} ${includedFiles.join(", ")}`
@@ -598,7 +598,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       "Promote the caller-owned temporary receipt named by receiptObjectKey (the objectKey generateTempAssetUploadUrl returned), append the confirmed transaction, then delete the temporary upload. input carries date, payee, description, postings [{account,amountNumber,amountCurrency}], and documentAccount. ledger is required unless pinned. Applies immediately.",
     inputSchema: insertReceiptTransactionInput,
     // Shaped inline, not from `receiptInsertResult`: that schema grew an
-    // `entryHashes` of its own (w23/083), which would collide with the
+    // `entryHashes` of its own (w23-routine/083), which would collide with the
     // outcome's key.
     outputSchema: mcpOutputSchema(
       toolOutputSchema(
@@ -628,7 +628,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           }),
       );
       // The files and hashes the commit reports, so an agent need not query
-      // to find the entry it just added (w23/083) — the bulk route reports
+      // to find the entry it just added (w23-routine/083) — the bulk route reports
       // files, not lines, as for bank imports (w5/942).
       const { files, entryHashes, ...rest } = written;
       return {
@@ -781,7 +781,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
         result: {
           summary: summarizeWrite(result.message, validation),
           ...result,
-          // The workflow spells the echo dryRun; MCP publishes dry_run (w23/m7/t004).
+          // The workflow spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t004).
           dry_run: dryRun,
           // Every path the commit changed: each rewritten file, then both
           // ends of each document move, as renameLedgerFile lists its own.
@@ -837,7 +837,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
             dryRun: previewing,
           },
         });
-      // The workflow spells the echo dryRun; MCP publishes dry_run (w23/m7/t004).
+      // The workflow spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t004).
       const { dryRun, ...result } = written;
       const moved =
         written.updatedIncludes.length > 0

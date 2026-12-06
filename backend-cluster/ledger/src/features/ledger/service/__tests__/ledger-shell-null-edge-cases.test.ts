@@ -6,7 +6,7 @@ import {
 import { extractSelectAliasInfo } from "../bql-select-aliases";
 
 /**
- * w23/m14/t007: the combinations the per-task pins do not cover. NULL stays
+ * w23-routine/m14/t007: the combinations the per-task pins do not cover. NULL stays
  * null whatever shares its row or column, an empty collection is not a NULL,
  * values decide the dtype whenever any cell has one, and the text table stays
  * in step with the structured rows.

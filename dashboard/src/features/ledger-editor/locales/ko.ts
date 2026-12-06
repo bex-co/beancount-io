@@ -37,7 +37,7 @@ const koLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         '< > : " | ? *, {con}이나 {nul} 같은 이름, 마침표나 공백으로 끝나는 부분, 255바이트를 넘는 부분은 피하세요',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name}은(는) 파일이므로 다른 파일을 담을 수 없습니다",

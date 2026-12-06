@@ -67,7 +67,7 @@ describe("envelopeFromThrown", () => {
     );
   });
 
-  // w23/099: the fallback hint points at the refusing surface's
+  // w23-routine/099: the fallback hint points at the refusing surface's
   // catalog — tools/list on tools, resources/templates/list on
   // resources, prompts/list on prompts.
   it.each([
@@ -219,11 +219,11 @@ describe("envelopeFromThrown", () => {
       `Validation failed for entries: adding these entries would introduce 2 new bean-check errors: ${named}`,
     );
     expect(domain).toMatchObject({ metadata: { newLedgerErrors: named } });
-    // MCP carries the field too (w23/077): it named them only in prose.
+    // MCP carries the field too (w23-routine/077): it named them only in prose.
     expect(envelopeFromThrown(domain).newLedgerErrors).toBe(named);
   });
 
-  // w23/093: the joined detail is all the wording there is to read on
+  // w23-routine/093: the joined detail is all the wording there is to read on
   // this path, so a parse error anywhere in it flips the hint.
   it("says the edit itself is invalid when the ledger's detail names a parse error", () => {
     const domain = favaApiErrorToDomainError(
@@ -266,7 +266,7 @@ describe("envelopeFromThrown", () => {
     );
   });
 
-  // w23/074: the ledger service's body refusal surfaced as SERVICE_UNAVAILABLE
+  // w23-routine/074: the ledger service's body refusal surfaced as SERVICE_UNAVAILABLE
   // "a dependency is down, retry", and the caller retried forever.
   it("tells a change too large for the ledger service to split, not to retry", () => {
     const domain = favaApiErrorToDomainError(
@@ -284,7 +284,7 @@ describe("envelopeFromThrown", () => {
     });
   });
 
-  // w23/104: a stray ledger 431 (unbounded value forwarded to a GET past
+  // w23-routine/104: a stray ledger 431 (unbounded value forwarded to a GET past
   // Node's 16 KiB header budget) fell into the default branch and read as
   // a retryable server fault.
   it("tells an overlong ledger URL to shorten, not to retry", () => {
@@ -395,7 +395,7 @@ describe("splitToolFailure", () => {
     expect(envelope.code).toBe("CONFLICT");
   });
 
-  // w23/077: a refused write's named errors survive runToolSafely into the
+  // w23-routine/077: a refused write's named errors survive runToolSafely into the
   // envelope, and do not also travel on as a loose field.
   it("carries a refused write's newLedgerErrors into the envelope", async () => {
     const named = "A (main.bean:1); B (main.bean:2)";
@@ -587,7 +587,7 @@ describe("JSON-RPC codes", () => {
       hint: "list them first",
     });
     // A host that shows only the message reads what a tool refusal's text
-    // leads with (w23/m44/t005); the client adds the one `MCP error` prefix.
+    // leads with (w23-routine/m44/t005); the client adds the one `MCP error` prefix.
     expect(failure.message).toBe(
       "NOT_FOUND: No such file in alice/main: nope.bean\nHint: list them first",
     );

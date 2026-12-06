@@ -13,7 +13,7 @@ const IDENTITY: Identity = {
 };
 
 /**
- * w23/031. The check is fail-open so a committed write never reads as
+ * w23-routine/031. The check is fail-open so a committed write never reads as
  * failed, but a check that could not run was reported as a clean ledger:
  * deleting main.bean said "No new bean-check errors".
  */
@@ -35,7 +35,7 @@ describe("withPostWriteValidation", () => {
       );
     const { written, validation } = await run(getErrors);
     expect(written).toBe("written");
-    // An unverified ledger is never reported as valid (w23/219).
+    // An unverified ledger is never reported as valid (w23-routine/219).
     expect(validation).toMatchObject({
       checked: false,
       valid: false,
@@ -61,7 +61,7 @@ describe("withPostWriteValidation", () => {
     });
   });
 
-  // w23/034: an edit that only shifts lines reported the moved error as new.
+  // w23-routine/034: an edit that only shifts lines reported the moved error as new.
   it("does not report an existing error that the write only moved", async () => {
     const moved = (line: number) => ({
       message: "Document file not found: a.pdf",

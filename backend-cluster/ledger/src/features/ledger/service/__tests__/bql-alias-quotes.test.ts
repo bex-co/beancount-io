@@ -1,6 +1,6 @@
 import { unquoteBqlAliases } from "../bql-alias-quotes";
 
-describe("unquoteBqlAliases (w23/188)", () => {
+describe("unquoteBqlAliases (w23-routine/188)", () => {
   it.each([
     ['SELECT payee AS "p" LIMIT 1', "SELECT payee AS p LIMIT 1"],
     ['select payee as "p"', "select payee as p"],

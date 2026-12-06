@@ -1,6 +1,6 @@
 import { starAliasError } from "../star-alias-guard";
 
-/** w23/127: the engine answers `SELECT * AS x` with mismatched columns/rows. */
+/** w23-routine/127: the engine answers `SELECT * AS x` with mismatched columns/rows. */
 describe("starAliasError", () => {
   it.each([
     "SELECT * AS x FROM postings LIMIT 2",

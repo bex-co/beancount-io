@@ -46,7 +46,7 @@ describe("safe repository URL paths", () => {
   });
 });
 
-// w23/054: the ledger service repeats the rule for new files.
+// w23-routine/054: the ledger service repeats the rule for new files.
 describe("portable paths for new files", () => {
   it.each([
     ["qa\nx.bean", "control character"],

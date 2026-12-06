@@ -136,7 +136,7 @@ describe("LedgerAccountQueryResolver", () => {
       expect(result).toEqual(withMeta);
     });
 
-    // w23/148: the field reads like a directive count; the schema says
+    // w23-routine/148: the field reads like a directive count; the schema says
     // postings, matching the REST/MCP description.
     it("documents entryCount as postings, not directives", () => {
       const metadata = getMetadataStorage();

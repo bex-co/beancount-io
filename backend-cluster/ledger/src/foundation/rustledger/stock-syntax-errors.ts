@@ -68,8 +68,8 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * What stock `bean-check` refuses that rustledger 0.24.0 loads without a word
- * (w23/240), reported at their line the way the mid-currency balance
- * tolerance is (w23/197), so every surface that reads the ledger's errors
+ * (w23-routine/240), reported at their line the way the mid-currency balance
+ * tolerance is (w23-routine/197), so every surface that reads the ledger's errors
  * (`checkLedger`, the post-write report, the entry-write gates) sees what
  * `bea check` or a Fava load would:
  *

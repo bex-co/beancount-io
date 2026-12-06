@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The most entries one bulk add or batch delete may carry (w23/103): a
+ * The most entries one bulk add or batch delete may carry (w23-routine/103): a
  * runaway agent loop landed 20,000 entries in a single call, bounded only
  * by the 2 MiB body cap. 1000 matches the journal read `limit` cap; the
  * Beancount-text dialect caps separately at 50 projected directives

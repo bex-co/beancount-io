@@ -10,7 +10,7 @@ import {
 } from "@/features/ledger/api/rest/v1/journal-reads";
 
 /**
- * w23/m22 — REST and GraphQL refuse U+0000 in any caller-supplied string
+ * w23-routine/m22 — REST and GraphQL refuse U+0000 in any caller-supplied string
  * before a schema, a resolver or a store sees it, and let file content
  * through verbatim. The MCP half is `mcp-nul-contract.test.ts`.
  */
@@ -62,7 +62,7 @@ describe("REST validateRequest", () => {
     },
   );
 
-  it("lets file content keep a NUL, as it commits and reads back (w23/220)", async () => {
+  it("lets file content keep a NUL, as it commits and reads back (w23-routine/220)", async () => {
     const { next } = await runRest({
       body: { content: NUL, files: [{ path: "a.bean", content: NUL }] },
     });
@@ -127,7 +127,7 @@ describe("GraphQL graphqlNulMiddleware", () => {
 });
 
 /**
- * w23/m23 — the same boundary refuses the other hostile shapes: a lone
+ * w23-routine/m23 — the same boundary refuses the other hostile shapes: a lone
  * surrogate, an oversize string, deep nesting and a huge array. The MCP half
  * derives its cases from the tool schemas (`mcp-hostile-values.test.ts`).
  */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isCurrencyToken } from "../currency-token";
 
-/** The ledger's commodity rule (w23/033), checked before a write (w2/114). */
+/** The ledger's commodity rule (w23-routine/033), checked before a write (w2/114). */
 describe("isCurrencyToken", () => {
   it.each([
     "USD",

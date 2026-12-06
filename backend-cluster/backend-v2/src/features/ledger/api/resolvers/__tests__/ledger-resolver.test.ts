@@ -84,7 +84,7 @@ describe("Ledger resolvers (delegation)", () => {
       expect(workflow.updateLedger).toHaveBeenCalledWith({
         identity: IDENTITY,
         ledgerId: "o/l",
-        // w23/m13/t002: the resolver folds the dry_run twin into dryRun,
+        // w23-routine/m13/t002: the resolver folds the dry_run twin into dryRun,
         // off when both are missing.
         input: { ...input, dryRun: false },
       });
@@ -105,7 +105,7 @@ describe("Ledger resolvers (delegation)", () => {
       expect(workflow.deleteLedger).toHaveBeenCalledWith({
         identity: IDENTITY,
         ledgerId: "o/l",
-        // w23/m13/t003: the resolver folds the dry_run twin into dryRun,
+        // w23-routine/m13/t003: the resolver folds the dry_run twin into dryRun,
         // off when both are missing.
         input: { dryRun: false },
       });
@@ -152,7 +152,7 @@ describe("Ledger resolvers (delegation)", () => {
       });
     });
 
-    // w23/m3/t002: the MCP spelling reaches the workflow as `message`, never
+    // w23-routine/m3/t002: the MCP spelling reaches the workflow as `message`, never
     // as a stray `description` key.
     it("deleteLedgerFile maps description to the workflow message", async () => {
       const input = { path: "a.bean", sha: "s", description: "prune" };
@@ -168,7 +168,7 @@ describe("Ledger resolvers (delegation)", () => {
       expect(call.input).not.toHaveProperty("description");
     });
 
-    // w23/233: the workflow's verdict reaches the response flat, as REST's.
+    // w23-routine/233: the workflow's verdict reaches the response flat, as REST's.
     const verdict = {
       errorsBefore: 1,
       errorsAfter: 1,
@@ -191,7 +191,7 @@ describe("Ledger resolvers (delegation)", () => {
       expect(workflow.renameLedgerFile).toHaveBeenCalledWith({
         identity: IDENTITY,
         ledgerId: "o/l",
-        // w23/m9/t002: the resolver folds the dry_run twin into dryRun,
+        // w23-routine/m9/t002: the resolver folds the dry_run twin into dryRun,
         // off when both are missing.
         input: { ...input, dryRun: false },
       });

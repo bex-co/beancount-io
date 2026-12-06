@@ -6,7 +6,7 @@ import { BadUserInputError } from "@/shared/errors";
  * non-UTF-8-safe bytes; anything else is sent as plain text. This is the one
  * place that distinction is resolved into a plain string. `lossy` is true when
  * the bytes are not valid UTF-8, so `content` holds U+FFFD where they could not
- * be decoded and writing it back would replace bytes nobody touched (w23/030).
+ * be decoded and writing it back would replace bytes nobody touched (w23-routine/030).
  */
 export function decodeFileContent(file: {
   content?: string | null;

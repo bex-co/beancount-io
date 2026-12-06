@@ -33,7 +33,7 @@ Commit `bql-oracle.json` with the `queries.json` or fixture change that required
 
 ## Add a query
 
-1. Append `{ "id", "ledger", "source", "query" }` to `queries.json`. The `id` is unique and kebab-case; `source` names the note or finding, for example `w23/212`.
+1. Append `{ "id", "ledger", "source", "query" }` to `queries.json`. The `id` is unique and kebab-case; `source` names the note or finding, for example `w23-routine/212`.
 2. Regenerate the oracle and run `yarn verify:rustledger`.
 3. If the engine and stock differ, either fix the engine or add an allowlist entry (next section).
 
@@ -59,7 +59,7 @@ An entry in `allowlist.json` excuses one query for the listed kinds:
 {
   "id": "concat-literals",
   "differences": ["outcome"],
-  "references": [".pm/w23/done/154.md"],
+  "references": [".pm/w23-routine/done/154.md"],
   "note": "The engine adds numbers only; the refusal names the no-concat limitation."
 }
 ```
@@ -79,13 +79,13 @@ Deviations fall into four groups. Tell them apart before adding one:
 - **Upstream engine gaps** tracked on a blocked item: `FROM <column> > …` predicates (`w6/blocked/023`) and the synthetic opening balances of `OPEN ON` (`w6/blocked/022`).
 - **Superset behavior.** The engine accepts what stock 0.2.0 refuses (window functions, a `cost` column, `FROM balances`).
 
-Open deviations that nobody has decided yet have their own inbox note, for example `w23/215`; its entry comes out when the note ships.
+Open deviations that nobody has decided yet have their own inbox note, for example `w23-routine/215`; its entry comes out when the note ships.
 
 ## Limits
 
 The oracle is stock beanquery **0.2.0**. A behavior newer stock versions add (for example `account_balance`) shows up here as a superset entry rather than a match. Regenerating on a newer beanquery is a deliberate change: update `ENGINE_BEANQUERY` in the generator, regenerate, and review every changed answer.
 
-## Report oracle (w23/m41)
+## Report oracle (w23-routine/m41)
 
 The trial balance, balance sheet and income statement are compared with stock beancount through the same corpus. `report-cases.json` names a report, a conversion mode and the `report-*` query in `queries.json` that defines the figure in stock BQL (`SELECT account, <fn>(sum(position)) … GROUP BY account`, with `units`, `cost`, `value` and `convert` for the modes `units`, `at_cost`, `at_value` and `usd`). `replay-report-oracle.ts` runs the report through `LedgerFinanceService`, flattens each account tree to the balance each account holds, and fails on a missing or extra account or a different amount (as exact decimals, so `96` and `96.00` agree). The fixtures `reports.bean` (no `price` directives: only `@` annotations) and `reports-priced.bean` (the same ledger with directives) cover the price paths.
 

@@ -192,7 +192,7 @@ describe("parseAllowlist", () => {
   const entry = {
     id: "a",
     differences: ["outcome"],
-    references: [".pm/w23/done/154.md"],
+    references: [".pm/w23-routine/done/154.md"],
   };
 
   it("accepts a well-formed entry", () => {

@@ -145,7 +145,7 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
-  // w23/047: every 404 read "Ledger resource not found", so a stale entry
+  // w23-routine/047: every 404 read "Ledger resource not found", so a stale entry
   // hash told an agent its ledger was gone.
   it.each([
     [
@@ -157,7 +157,7 @@ describe("unwrapFavaResponse", () => {
         hint: ENTRY_NOT_FOUND_HINT,
       },
     ],
-    // w23/143: branch and PR misses name their own next step instead of
+    // w23-routine/143: branch and PR misses name their own next step instead of
     // the ledgers/files/entries fallback.
     [
       "Branch with ID 'master' not found",
@@ -283,7 +283,7 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
-  it("maps a renamed ledger's former name to its own conflict (w23/061)", async () => {
+  it("maps a renamed ledger's former name to its own conflict (w23-routine/061)", async () => {
     const error =
       "'books' is the former name of alice/books-2025: links to it redirect there, so the name stays reserved. Choose a different name.";
     const response = Promise.reject(
@@ -308,7 +308,7 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
-  it("gives a stale file sha its own re-read hint, not the entry fallback (w23/178)", async () => {
+  it("gives a stale file sha its own re-read hint, not the entry fallback (w23-routine/178)", async () => {
     const error =
       "Ledger file conflict: it changed since it was loaded; refresh and retry";
     const response = Promise.reject(
@@ -442,7 +442,7 @@ describe("unwrapFavaResponse", () => {
     // `sha` to re-read (its commit-ledger-files operation).
     "Ledger conflict: the ledger changed under a concurrent write; please retry",
   ])(
-    "leaves other 409s on the category fallback: %p (w23/178)",
+    "leaves other 409s on the category fallback: %p (w23-routine/178)",
     async (error) => {
       const response = Promise.reject(
         new FavaApiError("conflict", 409, { success: false, error }),

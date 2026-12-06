@@ -10,7 +10,7 @@ import type { AppConfig } from "@/config/config";
 import type { Identity } from "../identity";
 
 /**
- * w23/m23 — a hostile value (lone surrogate, oversize string, deep nesting,
+ * w23-routine/m23 — a hostile value (lone surrogate, oversize string, deep nesting,
  * huge array) in any argument of any MCP tool is BAD_USER_INPUT naming the
  * argument, never a 5xx, a hang or a crash.
  *
@@ -134,7 +134,7 @@ afterAll(async () => {
 const call = async (tool: string, args: Record<string, unknown>) =>
   (await client.callTool({ name: tool, arguments: args })) as Outcome;
 
-describe("a hostile value in any MCP argument (w23/m23)", () => {
+describe("a hostile value in any MCP argument (w23-routine/m23)", () => {
   it("derives its cases from the tool schemas", () => {
     expect(cases.length).toBeGreaterThan(90);
   });

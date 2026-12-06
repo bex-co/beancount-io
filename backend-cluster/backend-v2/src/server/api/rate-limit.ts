@@ -116,7 +116,7 @@ export const CLASS_BUDGETS: Record<OpClass, Budget> = {
 
 /**
  * A preview draws on its own bucket, three times as wide as the write budget it
- * previews (w23/m26). The recommended agent flow is preview, then commit, so
+ * previews (w23-routine/m26). The recommended agent flow is preview, then commit, so
  * sharing one bucket halved a credential's write throughput; a preview does
  * the same authorization and bean-check projection but never commits, so it is
  * cheaper than the write it stands for, though not free.

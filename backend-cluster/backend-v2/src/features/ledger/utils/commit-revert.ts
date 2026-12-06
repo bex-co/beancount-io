@@ -2,11 +2,11 @@ import { isUtf8 } from "buffer";
 import { ConflictError } from "@/shared/errors";
 
 /**
- * Reverting one commit as a single new commit (w23/m42).
+ * Reverting one commit as a single new commit (w23-routine/m42).
  *
  * The write goes through the ledger service's `change-files` like every other
  * file write, so it lands on the default branch with one atomic commit and
- * needs no side branch (the main-only branch policy refuses one, `w23/m17`).
+ * needs no side branch (the main-only branch policy refuses one, `w23-routine/m17`).
  * The plan is the inverse of what the commit did to each file it touched:
  * an added file is deleted, a removed file is created again from the parent,
  * a modified file is set back to its parent's contents. It is refused when a

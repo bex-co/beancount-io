@@ -169,7 +169,7 @@ describe("a new file into a folder that already holds it", () => {
   });
 });
 
-// w21/565: backend-v2's portable-path rule (w23/054) refuses what Windows cannot
+// w21/565: backend-v2's portable-path rule (w23-routine/054) refuses what Windows cannot
 // store, so the dialog closed and a raw English toast followed. The client now
 // shows it inline, with Create disabled. The cases restate the server's.
 describe("checkLedgerFileName against the server's portable-path rule", () => {

@@ -2,7 +2,7 @@ import { foldBqlWhitespace } from "../bql-whitespace";
 
 // Stock beanquery separates tokens on Python `\s`; the engine only on ASCII
 // space/tab/CR/LF. Every non-ASCII member of that class folds to a space
-// outside string literals (w23/162), verified against stock beanquery 0.2.0.
+// outside string literals (w23-routine/162), verified against stock beanquery 0.2.0.
 const FOLDABLE: Array<[string, string]> = [
   ["VTAB", "\x0b"],
   ["FF", "\x0c"],

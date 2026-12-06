@@ -1,6 +1,6 @@
 import { BadUserInputError } from "@/shared/errors";
 
-/** Refuse `path` for breaking `rule`, quoting it (w23/054, w31/137). */
+/** Refuse `path` for breaking `rule`, quoting it (w23-routine/054, w31/137). */
 function refusePath(path: string, field: string, rule: string): never {
   throw new BadUserInputError(
     `File path ${JSON.stringify(path)} ${rule}`,
@@ -13,7 +13,7 @@ function refusePath(path: string, field: string, rule: string): never {
  * downstream URL parsing, and paths inside `.git`, which Gitea refuses at any
  * depth and in any case. Ledger-v2 repeats this check at its own boundary;
  * keeping it here prevents unsafe values from crossing the service boundary
- * and refuses dry runs that never reach Gitea (w23/027).
+ * and refuses dry runs that never reach Gitea (w23-routine/027).
  *
  * Each refusal quotes the path and names the rule it broke. MCP carries the
  * message but not `field`, so the quoted value is what tells an agent which of
@@ -59,7 +59,7 @@ const DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
  * portable. A committed name with a control character, a bidi override, a
  * Windows-reserved character or device name, a segment ending in `.` or a
  * space, or a segment over 255 bytes made the ledger fail to clone on Windows,
- * display under another name, or resist an `include` (w23/054). Only new paths
+ * display under another name, or resist an `include` (w23-routine/054). Only new paths
  * are held to it, so a file already named that way stays readable and
  * deletable.
  */

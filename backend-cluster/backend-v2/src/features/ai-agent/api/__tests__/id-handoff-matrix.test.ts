@@ -10,7 +10,7 @@ import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/m40 — every identifier a tool takes comes from somewhere an agent can
+ * w23-routine/m40 — every identifier a tool takes comes from somewhere an agent can
  * find, and the text says where.
  *
  * Hosts such as ChatGPT and Copilot's cloud agent call tools and never read
@@ -39,7 +39,7 @@ type Source = { from: string[]; journey?: true } | { caller: string };
 /** `tool.argument` → where an agent gets the value. */
 const HANDOFFS: Record<string, Source> = {
   "getEntryContext.entryHash": { from: ["listLedgerEntries"], journey: true },
-  // The commit field every write that makes one returns (w23/m42).
+  // The commit field every write that makes one returns (w23-routine/m42).
   "revertCommit.sha": {
     from: [
       "createLedgerFiles",

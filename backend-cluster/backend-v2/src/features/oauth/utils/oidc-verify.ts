@@ -89,7 +89,7 @@ export interface OidcIdentity {
   clientId?: string;
   /** Present only when the grant was pinned to one ledger at consent time. */
   ledgerId?: string;
-  /** The repository `ledgerId` named when the token was issued (w23/065). */
+  /** The repository `ledgerId` named when the token was issued (w23-routine/065). */
   ledgerRepoId?: number;
   /** Scopes granted, split from the space-delimited `scope` claim. */
   scopes: string[];

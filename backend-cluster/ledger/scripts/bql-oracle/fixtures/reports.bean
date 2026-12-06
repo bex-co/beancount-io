@@ -1,7 +1,7 @@
 option "title" "Report oracle: no price directives"
 option "operating_currency" "USD"
 
-; w23/m41. A ledger with no `price` directives and no implicit_prices plugin:
+; w23-routine/m41. A ledger with no `price` directives and no implicit_prices plugin:
 ; stock beancount has no price for QAX or EUR here, only the `@` annotations.
 
 2026-01-01 open Assets:Bank:Checking   USD,EUR

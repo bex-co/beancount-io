@@ -116,7 +116,7 @@ function withValueBounded(message: string): string {
 }
 
 /**
- * What a ledger-service 404 says is missing (w23/047). It names the thing —
+ * What a ledger-service 404 says is missing (w23-routine/047). It names the thing —
  * `Entry with ID 'h' not found` — and dropping that for a bare "Ledger resource
  * not found" told an agent holding a stale entry hash that its ledger was gone.
  * Gitea's generic wording names nothing and keeps the old message.
@@ -130,8 +130,8 @@ export const ENTRY_NOT_FOUND_HINT =
   "Entry hashes change when an entry is edited or an identical twin is deleted. Read fresh ones from the ledger's journal: MCP `listLedgerEntries`, GraphQL `getLedgerJournal`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`.";
 
 /**
- * Tailored next steps for upstream misses that name their resource (w23/047
- * established `Entry`; w23/143 adds `Branch` and `Pull request`). Anything
+ * Tailored next steps for upstream misses that name their resource (w23-routine/047
+ * established `Entry`; w23-routine/143 adds `Branch` and `Pull request`). Anything
  * else keeps the category fallback.
  */
 const UPSTREAM_NOT_FOUND_HINTS: Record<string, string> = {
@@ -225,7 +225,7 @@ export const FILE_EXISTS_HINT =
  * What a whole-file write or a delete is told when the file changed since the
  * caller read it, whether backend-v2's own `sha` check caught it or Gitea's at
  * commit time. Both take a file `sha`, never an entry `sha256sum`, so the
- * CONFLICT fallback about `getEntryContext` cannot help (w23/178, w31/405).
+ * CONFLICT fallback about `getEntryContext` cannot help (w23-routine/178, w31/405).
  * REST, GraphQL and MCP all reach it, so it names each surface's read.
  */
 export const FILE_SHA_CONFLICT_HINT =
@@ -253,7 +253,7 @@ export const LEDGER_NAME_RESERVED_HINT =
 
 /**
  * A renamed ledger's former name: no ledger has it, so the existing-name
- * conflict and its "existing ledgers" hint would be false (w23/061).
+ * conflict and its "existing ledgers" hint would be false (w23-routine/061).
  */
 export function ledgerNameReservedConflict(message: string): ConflictError {
   return new ConflictError("Ledger", message, {
@@ -264,7 +264,7 @@ export function ledgerNameReservedConflict(message: string): ConflictError {
 }
 
 /**
- * What an agent is told when the ledger did not answer in time (w23/m34). A
+ * What an agent is told when the ledger did not answer in time (w23-routine/m34). A
  * timeout is not "down": the request reached the engine, which may have acted
  * on it, so the remedy differs for a read (just ask again) and a write (check
  * first, or resend an entry write under its `requestId`).
@@ -320,7 +320,7 @@ export function favaApiErrorToDomainError(
       count,
       named,
       // The ledger joins the errors into one string without codes, so the
-      // wording is all there is to read (w23/093).
+      // wording is all there is to read (w23-routine/093).
       { hasParseError: /parse error/i.test(named) },
     );
   }
@@ -359,7 +359,7 @@ export function favaApiErrorToDomainError(
       if (taken) return fileExistsConflict(taken[1]);
       // A file commit another commit overtook, in either of the ledger's
       // wordings. Without a hint the category fallback names an entry
-      // `sha256sum`, which cannot satisfy it (w23/178, w31/405). The writes
+      // `sha256sum`, which cannot satisfy it (w23-routine/178, w31/405). The writes
       // with a better answer rewrite it: entry writes and exact-text edits
       // retry, renames and reverts say to resend (w31/406).
       if (LEDGER_FILE_CONFLICT.test(message)) {
@@ -377,13 +377,13 @@ export function favaApiErrorToDomainError(
     }
     // The ledger service refused the body: a batch inside this API's own caps
     // can outgrow it re-encoded. As a 5xx it read as "dependency down, retry"
-    // to a caller that only had to split it (w23/074).
+    // to a caller that only had to split it (w23-routine/074).
     case 413:
       return new BadUserInputError(
         "the change is too large to validate in one request; split it into smaller batches",
       );
     // Node's 16 KiB maxHeaderSize answers 431 when an unbounded value
-    // forwarded to a ledger GET grows the URL past it (w23/104). The value
+    // forwarded to a ledger GET grows the URL past it (w23-routine/104). The value
     // is the caller's to shorten, not a server fault to retry.
     case 431:
       return new BadUserInputError(

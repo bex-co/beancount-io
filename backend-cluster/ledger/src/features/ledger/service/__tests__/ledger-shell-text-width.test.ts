@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { queryResultToText } from "../ledger-shell-mappers";
 
 /**
- * w23/138: text columns size to the wider of header and values, so a
+ * w23-routine/138: text columns size to the wider of header and values, so a
  * header is never cut to the data width. A newline inside a column name
  * flattens to a space (values may span lines; headers stay on one).
  */

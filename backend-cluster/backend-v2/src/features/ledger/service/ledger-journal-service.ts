@@ -95,7 +95,7 @@ export type EntryContextResult = {
 
 export type PlaintextJournalResult = {
   content: string;
-  /** Entries the filters select, before `offset`/`limit` (w23/044). */
+  /** Entries the filters select, before `offset`/`limit` (w23-routine/044). */
   total: number;
   /** Whether entries remain after this page. */
   truncated: boolean;
@@ -126,11 +126,11 @@ export type AccountJournalResult = {
 
 /**
  * The files a slice write rewrote, each once, as the ledger reports them; an
- * older ledger service sends none. MCP reports them as `wrote` (w23/042).
+ * older ledger service sends none. MCP reports them as `wrote` (w23-routine/042).
  */
 type TouchedFiles = { files: string[] };
 
-/** The sha of the commit a write made; absent on a preview (w23/m42). */
+/** The sha of the commit a write made; absent on a preview (w23-routine/m42). */
 type CommitSha = { commit?: string };
 
 /** The affected block per file: stored replacement on update, removed slice on delete. */
@@ -138,7 +138,7 @@ type SlicePreview = Array<{ path: string; text: string }>;
 
 /**
  * The ledger's projection check for the write, always reported — even under
- * `allowInvalid`, which suppresses only the refusal (w23/161).
+ * `allowInvalid`, which suppresses only the refusal (w23-routine/161).
  */
 type ReportedWrite = { validation: ReportedProjection };
 
@@ -146,7 +146,7 @@ export type DeleteSliceResult = {
   message: string;
   dryRun: boolean;
   entryHash: string;
-  /** Per-file affected text; populated on dry runs only (w23/m7/t003). */
+  /** Per-file affected text; populated on dry runs only (w23-routine/m7/t003). */
   preview?: SlicePreview;
 } & TouchedFiles &
   CommitSha &
@@ -157,7 +157,7 @@ export type DeleteMultiSlicesResult = {
   dryRun: boolean;
   /** How many entries were deleted — hashes are stale the moment they are. */
   deletedCount: number;
-  /** Per-file affected text; populated on dry runs only (w23/m7/t003). */
+  /** Per-file affected text; populated on dry runs only (w23-routine/m7/t003). */
   preview?: SlicePreview;
 } & TouchedFiles &
   CommitSha &
@@ -183,14 +183,14 @@ export type UpdateSliceResult = TouchedFiles &
     message: string;
     dryRun: boolean;
     entryHash: string;
-    /** Per-file affected text; populated on dry runs only (w23/m7/t003). */
+    /** Per-file affected text; populated on dry runs only (w23-routine/m7/t003). */
     preview?: SlicePreview;
     newSha256sum: string;
     /** The entry's public ID after the commit, re-read post-commit (w2/m26). */
     newEntryHash: string;
     /**
      * The edit leaves the entry's text as it was: nothing is written, no
-     * commit is made and `files` is empty (w23/m43).
+     * commit is made and `files` is empty (w23-routine/m43).
      */
     unchanged: boolean;
   };
@@ -199,7 +199,7 @@ export type JournalQueryParams = {
   account?: string;
   filter?: string;
   time?: string;
-  /** Matched case-insensitively against `DirectiveType` (w23/006). */
+  /** Matched case-insensitively against `DirectiveType` (w23-routine/006). */
   directiveTypes?: readonly string[] | null;
   transactionSubtypes?: readonly string[] | null;
   documentSubtypes?: readonly string[] | null;
@@ -217,7 +217,7 @@ export type AccountJournalQueryParams = {
   filterAccount?: string;
   filter?: string;
   time?: string;
-  /** Matched case-insensitively against `DirectiveType` (w23/006). */
+  /** Matched case-insensitively against `DirectiveType` (w23-routine/006). */
   directiveTypes?: readonly string[] | null;
   transactionSubtypes?: readonly string[] | null;
   documentSubtypes?: readonly string[] | null;
@@ -260,7 +260,7 @@ export interface ILedgerJournalService {
     sha256sum: string;
     /** Commit even when the delete adds bean-check errors (w21/m1). */
     allowInvalid?: boolean;
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<DeleteSliceResult>;
 
@@ -270,7 +270,7 @@ export interface ILedgerJournalService {
     entries: { entryHash: string; sha256sum: string }[];
     /** Commit even when the deletes add bean-check errors (w21/m1). */
     allowInvalid?: boolean;
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<DeleteMultiSlicesResult>;
 
@@ -301,7 +301,7 @@ export interface ILedgerJournalService {
     platform?: "web" | "mobile";
     /** Commit even when the edit adds bean-check errors (w21/m1). */
     allowInvalid?: boolean;
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<UpdateSliceResult>;
 }
@@ -547,7 +547,7 @@ export class LedgerJournalService
       );
     }
     // GraphQL's entries argument arrives unchecked, so the schema maxItems
-    // alone would leave that surface uncapped (w23/103).
+    // alone would leave that surface uncapped (w23-routine/103).
     assertBulkEntriesSize(entries, "deleted");
     for (const entry of entries) {
       assertEntryHashFormat(entry.entryHash);
@@ -696,13 +696,13 @@ export class LedgerJournalService
       );
     }
     // The slice commits verbatim; an amount past the engine's 28 digits would
-    // read back rounded with no check failing (w23/081).
+    // read back rounded with no check failing (w23-routine/081).
     assertAmountsFitEngineDecimal(newContent);
 
     // bean-check ignores `custom "budget"` account tokens, so editing an entry
     // into (or modifying) a budget for an unopened account, one every account
     // under it is closed by its date, or in a currency its opens forbid, must
-    // match addLedgerEntries / appendLedgerText (w23/071, w31/094, w31/096,
+    // match addLedgerEntries / appendLedgerText (w23-routine/071, w31/094, w31/096,
     // w1/444, w1/468).
     const budget = allowInvalid ? undefined : extractSingleBudget(newContent);
     const checkBudget = () =>

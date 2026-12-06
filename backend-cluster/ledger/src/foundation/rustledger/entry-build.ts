@@ -92,7 +92,7 @@ export function decimalNumberRefusal(value: unknown): string | null {
  * Beancount source rejects scientific notation and a bare leading `.`. Keep
  * ordinary decimals (including trailing zeros) byte-identical; expand only
  * finite exponent forms, and write `.5` as `0.5`, which the decimal check
- * accepts and the lexer could not read (w23/043).
+ * accepts and the lexer could not read (w23-routine/043).
  */
 function toBeancountNumber(value: string | number): string {
   const raw = (typeof value === "number" ? String(value) : value).replace(
@@ -131,7 +131,7 @@ function toTypedValue(value: CustomValueInput): TypedValueJson {
   }
 }
 
-/** A directive's or posting's own metadata, when the caller sent any (w23/m43). */
+/** A directive's or posting's own metadata, when the caller sent any (w23-routine/m43). */
 const metaOf = (entry: { meta?: Record<string, string> }) =>
   entry.meta ? { meta: { ...entry.meta } } : {};
 
@@ -147,7 +147,7 @@ function toDirective(input: LedgerEntryInput): DirectiveJson {
       // Posting tags/links have no beancount slot: the grammar puts
       // `#tag`/`^link` on transaction headers (and note/document lines),
       // never on postings, so rendering them there commits stock-invalid
-      // bytes the backend checker waves through (w23/171). Refuse them
+      // bytes the backend checker waves through (w23-routine/171). Refuse them
       // here, at the trust boundary every typed path funnels through —
       // backend-v2 refuses earlier with the same message, on every
       // surface at once. Empty lists are a no-op and pass.
@@ -213,7 +213,7 @@ function toDirective(input: LedgerEntryInput): DirectiveJson {
           ...metaOf(posting),
           // Total price has no engine representation (price is a bare
           // per-unit AmountValue); it rides a render-side extension the
-          // sibling renderer reads back (w23/m6/t010).
+          // sibling renderer reads back (w23-routine/m6/t010).
           ...(posting.totalPrice
             ? {
                 totalPrice: {

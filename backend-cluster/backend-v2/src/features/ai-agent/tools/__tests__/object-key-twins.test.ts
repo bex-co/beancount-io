@@ -2,7 +2,7 @@ import { ErrorCategory } from "@/shared/errors";
 import { executeParseReceipt } from "../parse-receipt-tool";
 import { createInsertReceiptTransactionTool } from "../insert-receipt-transaction-tool";
 
-// w23/m11/t007: the harness chat tools take the same key twins as the
+// w23-routine/m11/t007: the harness chat tools take the same key twins as the
 // MCP/REST/GraphQL surfaces.
 describe("harness tool object-key twins", () => {
   const key = "tmp/usr_alice/receipt.pdf";

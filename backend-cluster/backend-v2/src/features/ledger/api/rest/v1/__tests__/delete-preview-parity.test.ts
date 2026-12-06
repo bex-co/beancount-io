@@ -159,7 +159,7 @@ async function fixture() {
 
 // deleteLedger previews the destroy summary on REST, GraphQL, and MCP; the
 // preview commits nothing, twins agree-or-refuse alike, and a commit echoes
-// dryRun:false with no preview (w23/m13/t003).
+// dryRun:false with no preview (w23-routine/m13/t003).
 describe.each(["rest", "gql", "mcp"])(
   "deleteLedger preview (%s)",
   (surface) => {

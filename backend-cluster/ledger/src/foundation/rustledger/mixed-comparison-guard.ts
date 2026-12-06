@@ -7,7 +7,7 @@ import {
 } from "./bql-guard-scans";
 
 /**
- * Mixed-type `=` / `!=` / `IN` without coercion (w23/132).
+ * Mixed-type `=` / `!=` / `IN` without coercion (w23-routine/132).
  *
  * rustledger 0.24.0 evaluates cross-type equality without any coercion:
  * `date = '2026-01-01'` and `number = '3000'` read constant-False even
@@ -27,7 +27,7 @@ import {
  *   coerces correctly), str (every other scalar column), and composite
  *   (sets, positions, amounts, inventories, metadata, entries,
  *   directives). `id` types as stock says (str) even though the engine
- *   projects numbers — that mistyping refuses earlier, in w23/153's
+ *   projects numbers — that mistyping refuses earlier, in w23-routine/153's
  *   `id-column-guard`, so this entry only survives as defense in depth
  *   where the id guard does not scan.
  * - Literals: quoted text is str, digits are number (one tower),
@@ -39,7 +39,7 @@ import {
  *   through one level. Unknown, overloaded, and object-typed functions
  *   abstain, as do arithmetic over columns, CASE, and nested calls.
  * - `=` / `!=` fire when both sides resolve to different scalar
- *   classes. Either side composite defers to w23/128's guard (except
+ *   classes. Either side composite defers to w23-routine/128's guard (except
  *   the amount/set columns 128's list misses — those fire here, since
  *   mixed is mixed); either side NULL abstains (the separate it.2342
  *   NULL-comparison family).
@@ -227,7 +227,7 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
   // Redundant parens group an operand without changing it; calls and
   // subqueries keep theirs, and so does a group that holds a predicate:
   // `(1 < 2) = TRUE` compares two bools, but stripping would leave the
-  // phantom `2 = TRUE` (w23/193).
+  // phantom `2 = TRUE` (w23-routine/193).
   let stripped = unquoted;
   for (let pass = 0; pass < 3; pass += 1) {
     const next = stripped.replace(

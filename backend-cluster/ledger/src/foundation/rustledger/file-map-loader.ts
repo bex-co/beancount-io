@@ -27,7 +27,7 @@ import {
 import { withStockLines } from "./stock-lines";
 
 /**
- * A ledger source file that is not UTF-8 text (w23/011).
+ * A ledger source file that is not UTF-8 text (w23-routine/011).
  *
  * The loader reads every `.bean` file in the repository, because which ones
  * the entry point reaches is only known after their includes are read. One
@@ -672,7 +672,7 @@ class RepoFileReader {
       );
     } catch (error) {
       // One undecodable file must not make the whole ledger unreadable; the
-      // parse reports it only if the entry point reaches it (w23/011).
+      // parse reports it only if the entry point reaches it (w23-routine/011).
       if (!(error instanceof UndecodableTextError)) throw error;
       this.loadedFileCount += 1;
       this.files[path] = UNDECODABLE_SOURCE;

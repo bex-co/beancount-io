@@ -17,7 +17,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/m44/t003. A first bank sync stages months of history, and since
+ * w23-routine/m44/t003. A first bank sync stages months of history, and since
  * `f58c89d64` the whole staged list also lands in the MCP text block a
  * text-only host reads. `limit` and `page` now bound the read on every
  * surface, each says whether more remain, and omitting `limit` still returns

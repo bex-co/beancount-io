@@ -85,7 +85,7 @@ registerEnumType(BookingMethod, {
   description: "Booking method for the account",
 });
 
-/** What a write created, for a follow-up read, edit or delete (w23/060). */
+/** What a write created, for a follow-up read, edit or delete (w23-routine/060). */
 const ENTRY_HASHES_DESCRIPTION =
   "The hash each committed entry now carries, in request order, for getLedgerEntryContext and the source-slice update and delete; empty on a dry run, or when it could not be resolved after the commit";
 
@@ -193,7 +193,7 @@ class LedgerPostingInput {
   })
   totalPrice?: LedgerAmountInput;
 
-  // Twin (w23/140): the service folds both spellings, refusing a split pair.
+  // Twin (w23-routine/140): the service folds both spellings, refusing a split pair.
   @Field(() => LedgerAmountInput, {
     nullable: true,
     description: "Alias of totalPrice.",
@@ -368,7 +368,7 @@ class LedgerPadInput {
   })
   sourceAccount?: string;
 
-  // Twin (w23/140): one of the two spellings is required; the service folds
+  // Twin (w23-routine/140): one of the two spellings is required; the service folds
   // both, refusing a split pair.
   @Field(() => String, {
     nullable: true,
@@ -599,7 +599,7 @@ export class LedgerEntryMutationResolver {
         "Record entries deliberately even when they are unbalanced (UNBALANCED) or would add bean-check errors such as a second open for an open account (VALIDATION_FAILED), instead of refusing them",
     })
     allowInvalid?: boolean,
-    // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+    // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
     @Arg("allow_invalid", () => Boolean, {
       nullable: true,
       description: "Alias of allowInvalid.",
@@ -678,7 +678,7 @@ export class LedgerEntryMutationResolver {
       description: "Commit even when the text introduces new bean-check errors",
     })
     allowInvalid?: boolean,
-    // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+    // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
     @Arg("allow_invalid", () => Boolean, {
       nullable: true,
       description: "Alias of allowInvalid.",

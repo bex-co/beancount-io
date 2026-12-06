@@ -1,8 +1,8 @@
 /**
  * The argument paths whose text is stored verbatim as file content, where
  * U+0000 is data and not a malformed identifier: it commits and reads back
- * (w23/220). Every other string argument is refused if it holds the byte
- * (`assertNoNulDeep`, w23/m22) on MCP, REST and GraphQL alike. `query` stays
+ * (w23-routine/220). Every other string argument is refused if it holds the byte
+ * (`assertNoNulDeep`, w23-routine/m22) on MCP, REST and GraphQL alike. `query` stays
  * verbatim too (a NUL inside a BQL string literal answers normally) and so
  * does the directive `text` appended whole.
  *

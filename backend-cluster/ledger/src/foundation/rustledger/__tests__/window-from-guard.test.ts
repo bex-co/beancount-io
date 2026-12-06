@@ -1,7 +1,7 @@
 import { windowFromError } from "../window-from-guard";
 
 /**
- * w23/139: top-level windows the stage cannot rescue refuse with the
+ * w23-routine/139: top-level windows the stage cannot rescue refuse with the
  * actual cause instead of the bogus subquery error.
  */
 describe("windowFromError", () => {

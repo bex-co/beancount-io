@@ -1,5 +1,5 @@
 /**
- * Top-level SELECT aliases for dtype attribution (w23/134).
+ * Top-level SELECT aliases for dtype attribution (w23-routine/134).
  *
  * `classifyColumnDtype` falls back to the output column *name* when every
  * value is NULL (or there are no rows) — correct when the name is the
@@ -21,7 +21,7 @@
  * `SELECT *` expansion, and the common cases are all exact.
  */
 /**
- * The root recorded for an item that opens with a string literal (w23/177):
+ * The root recorded for an item that opens with a string literal (w23-routine/177):
  * not an identifier, so it can never equal a column name, but distinct from
  * the empty root of numeric and NULL/TRUE/FALSE heads, so the mapper can
  * report such an alias `str` instead of sniffing its values.
@@ -40,7 +40,7 @@ const IDENT = /[A-Za-z_][\w$]*/y;
 export type SelectAliasInfo = {
   /** Alias → source root (the map `extractSelectAliases` returns). */
   roots: Map<string, string>;
-  /** Alias → SELECT-item head text, for typing a computed head (w23/m14/t003). */
+  /** Alias → SELECT-item head text, for typing a computed head (w23-routine/m14/t003). */
   heads: Map<string, string>;
 };
 
@@ -67,7 +67,7 @@ export function extractSelectAliasInfo(query: string): SelectAliasInfo {
 
 /**
  * The header stock beanquery gives each top-level SELECT item whose name the
- * engine rewrites (w23/216). Stock names an unaliased expression with its
+ * engine rewrites (w23-routine/216). Stock names an unaliased expression with its
  * source text, verbatim: `1+1`, `UPPER( payee )`, `not TRUE`. The engine
  * re-renders the parsed expression instead (`1 + 1`, `UPPER(payee)`,
  * `NOT true`), so a client that reads a column by the text it wrote finds
@@ -134,7 +134,7 @@ export type QueryWord = {
 
 /**
  * Where the top-level SELECT list sits in `query`, its items, and every word
- * of the query outside strings and comments (w23/m19). `end` is where the
+ * of the query outside strings and comments (w23-routine/m19). `end` is where the
  * first depth-0 clause word begins, so text can be appended to the list there.
  */
 export function selectClauses(query: string):

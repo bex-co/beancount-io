@@ -29,7 +29,7 @@ export function assertUsernameSegment(value: string, field: string): void {
  * letters, digits and underscores joined by single hyphens, with at least
  * one letter or digit. The service slugifies whatever it is sent, so `x-`
  * was created as `x` and `a--b` as `a-b`, and the next call by the sent
- * name found nothing (w23/064). Addressing an existing ledger keeps the
+ * name found nothing (w23-routine/064). Addressing an existing ledger keeps the
  * wider {@link LEDGER_NAME_PATTERN}.
  */
 export const NEW_LEDGER_NAME_PATTERN =

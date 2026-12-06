@@ -182,7 +182,7 @@ export function setJournalHandler(router: Router): void {
   });
 
   // operationId: deleteMultiSourceSlices — wire {message, deleted_hashes, files, errors_before, errors_after, new_errors}
-  // `files` names each file the write rewrote, once (w23/042).
+  // `files` names each file the write rewrote, once (w23-routine/042).
   router.delete(`${base}/source-slices`, authMiddleware, async (ctx) => {
     const { journal } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {

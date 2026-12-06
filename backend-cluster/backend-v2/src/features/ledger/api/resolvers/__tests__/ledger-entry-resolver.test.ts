@@ -93,7 +93,7 @@ describe("LedgerEntryMutationResolver", () => {
     ).rejects.toThrow("ledger write failed");
   });
 
-  // w23/m9/t007: GraphQL nullable args arrive as explicit null when set
+  // w23-routine/m9/t007: GraphQL nullable args arrive as explicit null when set
   // to null — that reads as missing, not as a conflicting false.
   it("treats explicit null flags as missing", async () => {
     await resolver.bulkEntries(

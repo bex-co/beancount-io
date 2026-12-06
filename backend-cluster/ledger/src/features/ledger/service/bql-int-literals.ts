@@ -1,5 +1,5 @@
 /**
- * Routes integer literals around the engine's magnitude gaps (w23/133).
+ * Routes integer literals around the engine's magnitude gaps (w23-routine/133).
  *
  * rustledger 0.24.0 mishandles numerals at three magnitudes: literals in
  * (2^53-1, i64::MAX] fail result serialization (`can't be represented as

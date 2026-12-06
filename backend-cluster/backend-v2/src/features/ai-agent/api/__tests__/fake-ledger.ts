@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 
 /**
- * A ledger repository for tests that run the real workflows (w23/m39, m42).
+ * A ledger repository for tests that run the real workflows (w23-routine/m39, m42).
  *
  * It is the ledger service and the git host in one: a chain of commits, each a
  * snapshot of every file, behind the calls `LedgerWorkflow` and

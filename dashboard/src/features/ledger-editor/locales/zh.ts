@@ -36,7 +36,7 @@ const zhLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         '请避免使用 < > : " | ? *、{con} 或 {nul} 之类的名称、以点或空格结尾的部分，以及超过 255 字节的部分',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} 是文件，不能包含其他文件",

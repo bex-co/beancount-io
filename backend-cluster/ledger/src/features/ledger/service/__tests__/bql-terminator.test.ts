@@ -36,7 +36,7 @@ describe("stripBqlStatementTerminator", () => {
     ["SELECT 1; /* gap */ ;", "SELECT 1" + " ".repeat(13)],
     ["SELECT 1; SELECT 2;;", "SELECT 1; SELECT 2  "],
   ])(
-    "neutralizes a run of trailing terminators, keeping length: %p (w23/199)",
+    "neutralizes a run of trailing terminators, keeping length: %p (w23-routine/199)",
     (query, expected) => {
       const out = stripBqlStatementTerminator(query);
       expect(out).toBe(expected);
@@ -74,7 +74,7 @@ describe("stripBqlStatementTerminator", () => {
     expect(stripBqlStatementTerminator(";")).toBe(" ");
   });
 
-  // w23/151: trailing comments ride along, keeping length — the tail past
+  // w23-routine/151: trailing comments ride along, keeping length — the tail past
   // the last unquoted `;` may hold `--` and `/* */` besides whitespace.
   it.each([
     ["SELECT 1; -- trailing", "SELECT 1" + " ".repeat(13)],
@@ -95,7 +95,7 @@ describe("stripBqlStatementTerminator", () => {
     },
   );
 
-  // w23/151: the load-bearing half — a second statement, garbage, or a
+  // w23-routine/151: the load-bearing half — a second statement, garbage, or a
   // bare `--x` still returns unchanged for the engine to refuse loudly.
   it.each([
     "SELECT 1; SELECT 2",
@@ -109,7 +109,7 @@ describe("stripBqlStatementTerminator", () => {
 
   it("neutralizes only the final semicolon before a trailing comment", () => {
     // The mid-query `;` still reaches the engine, so the second
-    // statement refuses loudly (w23/151).
+    // statement refuses loudly (w23-routine/151).
     expect(stripBqlStatementTerminator("SELECT 1; SELECT 2; -- trailing")).toBe(
       "SELECT 1; SELECT 2" + " ".repeat(13),
     );

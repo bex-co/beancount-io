@@ -146,7 +146,7 @@ describe("PullRequestService", () => {
       expect(result.baseBranch).toBe("main");
       expect(result.headBranch).toBe("pr-patch-123-xyz");
       // One request makes the branch and the commit; the standalone
-      // branch-create and per-file calls (w23/082) are never made.
+      // branch-create and per-file calls (w23-routine/082) are never made.
       expect(mockClient.repos.repoChangeFiles).toHaveBeenCalledTimes(1);
       expect(mockClient.repos.repoChangeFiles).toHaveBeenCalledWith(
         owner,

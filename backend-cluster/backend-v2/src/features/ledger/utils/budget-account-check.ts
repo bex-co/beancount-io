@@ -466,7 +466,7 @@ export function closedBudgetAccount(
 /**
  * A budget is a `custom "budget"` directive, whose account bean-check never
  * reads: one for an account the ledger lacks was committed with "no new
- * bean-check errors", and no report ever matched it (w23/071, w31/094,
+ * bean-check errors", and no report ever matched it (w23-routine/071, w31/094,
  * w31/096). Its account must be opened, or be a parent of an opened one
  * (w21/396), in the ledger or by an `open` in the same call, and one of those
  * must still be open on the budget's date, counting a `close` in the same
@@ -634,7 +634,7 @@ export function fileBudgetAccounts(text: string): {
   return { budgets, opens, closes };
 }
 
-/** A preview's projection with the budget findings added as new errors (w23/221, w31/094). */
+/** A preview's projection with the budget findings added as new errors (w23-routine/221, w31/094). */
 export function withBudgetIssues(
   validation: ReportedProjection,
   issues: readonly ValidationError[],

@@ -22,9 +22,9 @@ import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/m37 — the values docs/mcp.md states are the values the endpoint serves.
+ * w23-routine/m37 — the values docs/mcp.md states are the values the endpoint serves.
  *
- * w23/m33 made every tool and parameter the docs name resolve; it did not
+ * w23-routine/m33 made every tool and parameter the docs name resolve; it did not
  * check what the docs *say about* them. Eight lines went stale that way
  * (w1/200): "update and delete offer no preview" after the previews shipped,
  * a tool count, a flag the file tools "do not take". Each claim below pairs
@@ -221,7 +221,7 @@ const CLAIMS: Claim[] = [
   },
   {
     // w31/111: the archive-download-url URL streams any size to the MCP
-    // credential itself (w23/026); the guide said MCP OAuth alone could not.
+    // credential itself (w23-routine/026); the guide said MCP OAuth alone could not.
     id: "the archive URL streams any size with the same MCP credential",
     doc: "streams at any size with the same MCP credential, an OAuth token or a personal API key",
     violations: (s) =>
@@ -267,7 +267,7 @@ const STALE = [
   "but no `limit` carry no signal",
   // w31/051: suggest-categories refuses an empty batch upfront.
   "with no batch minimum",
-  // w23/244: resources/read answers every unmatched URI, whatever its scheme,
+  // w23-routine/244: resources/read answers every unmatched URI, whatever its scheme,
   // as a coded NOT_FOUND (mcp-resources.test.ts).
   "still returns the SDK's own refusal",
   // w31/111: the MCP archive route takes an MCP OAuth token at any size.

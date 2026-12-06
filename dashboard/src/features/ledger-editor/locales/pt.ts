@@ -37,7 +37,7 @@ const ptLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Evite < > : " | ? *, nomes como {con} ou {nul}, uma parte terminada em ponto ou espaço e partes com mais de 255 bytes',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} é um arquivo, então não pode conter outros arquivos",

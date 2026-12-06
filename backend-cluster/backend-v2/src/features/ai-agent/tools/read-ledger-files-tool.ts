@@ -28,7 +28,7 @@ export const readLedgerFilesInputSchema = z.object({
           .min(1)
           .optional()
           .describe("First line to return (1-based). Default: 1"),
-        // Twin (w23/141): the result echoes startLine, so pasting the echo
+        // Twin (w23-routine/141): the result echoes startLine, so pasting the echo
         // back must work; same checks as the canonical spelling.
         startLine: z
           .number()
@@ -42,7 +42,7 @@ export const readLedgerFilesInputSchema = z.object({
           .min(1)
           .optional()
           .describe("Last line to return (inclusive). Default: end of file"),
-        // Twin (w23/141): same as startLine.
+        // Twin (w23-routine/141): same as startLine.
         endLine: z
           .number()
           .int()
@@ -94,7 +94,7 @@ const END_LINE_NAMES = {
 } as const;
 
 /**
- * Fold one line-range twin pair into its snake_case canonical (w23/141),
+ * Fold one line-range twin pair into its snake_case canonical (w23-routine/141),
  * following the bank-id twin rule: identical twins merge, two different
  * values are refused rather than guessed.
  */
@@ -179,7 +179,7 @@ export async function executeReadLedgerFiles(
         }
         const raw = file.content;
         // A trailing newline ends the last line; it does not start another,
-        // so the count matches `wc -l` and every editor (w23/005).
+        // so the count matches `wc -l` and every editor (w23-routine/005).
         const terminated = raw.endsWith("\n");
         const lines = (terminated ? raw.slice(0, -1) : raw).split("\n");
         // A start past the last line used to come back as an empty section

@@ -26,7 +26,7 @@ import type {
  * cannot be added up, and pretending otherwise would be worse than reporting
  * the one the caller asked to convert to. What the other currencies hold is
  * not dropped silently: each summary's `otherCurrencies` gives it, on the same
- * basis as the headline number (w23/050).
+ * basis as the headline number (w23-routine/050).
  *
  * Those numbers are JSON numbers, not the decimal strings Fava sends, because
  * an agent asked for a total wants something it can compare and add without
@@ -53,13 +53,13 @@ export const SUMMARY_PRECISION_DESCRIPTION =
  * leaves out — net worth, net profit, or an interval's total. Present only
  * when the stated currency does not carry everything. Under `units`, or a conversion the
  * ledger has no prices for, stocks and funds stay in their own commodities
- * and appear here rather than vanishing from the totals (w23/050).
+ * and appear here rather than vanishing from the totals (w23-routine/050).
  */
 type OtherCurrencies = Readonly<Record<string, number>>;
 
 /**
  * A currency the requested conversion could not reach: its amounts stayed
- * in `from` because the ledger has no price path to `to` (w23/m16). The
+ * in `from` because the ledger has no price path to `to` (w23-routine/m16). The
  * shape holdings uses for `missing_prices`.
  */
 interface MissingPrice {
@@ -83,7 +83,7 @@ export interface BalanceSheetSummary {
    * conversion or `at_value` — at the latest price on or before `asOf`, so a
    * past period is priced as of its own last day (w3-routine/500, w1/193). A
    * conversion to a currency the ledger has no prices for converts nothing,
-   * so it reads `units` (w23/050). An omitted conversion is the conversion
+   * so it reads `units` (w23-routine/050). An omitted conversion is the conversion
    * to the currency it defaults to, and is labelled the same way (w31/413).
    */
   readonly valuation: "units" | "cost" | "latest-price";
@@ -382,7 +382,7 @@ export function flattenHierarchy(
  * Each amount is the ledger's decimal string read as a number. Up to 15
  * significant digits, `String(n)` gives that decimal back exactly, so summing
  * those strings adds no float noise: `3609.87 + -2703.29` is `906.58`, where
- * float addition printed `906.5799999999999` (w23/013). A longer amount was
+ * float addition printed `906.5799999999999` (w23-routine/013). A longer amount was
  * already rounded when it was read, and the sum carries that rounding
  * (w31/147).
  */

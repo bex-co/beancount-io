@@ -561,7 +561,7 @@ describe("LedgerEntryService", () => {
       });
     });
 
-    // w23/071: a budget's account is a `custom` argument bean-check never
+    // w23-routine/071: a budget's account is a `custom` argument bean-check never
     // reads, so a misspelt one was committed and never applied.
     describe("a budget's account", () => {
       const budget = (account: string) => ({
@@ -601,7 +601,7 @@ describe("LedgerEntryService", () => {
         expect(mockAddBulkEntries).not.toHaveBeenCalled();
       });
 
-      // w23/221: a preview reports each unopened budget account as a new
+      // w23-routine/221: a preview reports each unopened budget account as a new
       // error with `valid:false` and still asks the ledger for its own
       // projection; only the commit above is refused.
       it("is previewed as invalid, naming every such budget, instead of refused", async () => {
@@ -841,7 +841,7 @@ describe("LedgerEntryService", () => {
       },
     );
 
-    // w23/m6/t007: pad routes through pad_file like open routes through
+    // w23-routine/m6/t007: pad routes through pad_file like open routes through
     // account_file.
     it("routes a pad entry to pad_file", async () => {
       mockGetLedgerBcioOptions.mockResolvedValue({
@@ -880,7 +880,7 @@ describe("LedgerEntryService", () => {
       expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
     });
 
-    describe("nested key twins (w23/140)", () => {
+    describe("nested key twins (w23-routine/140)", () => {
       it("accepts a pad carrying source_account only", async () => {
         await service.addBulkEntries(
           IDENTITY,
@@ -1201,7 +1201,7 @@ describe("LedgerEntryService", () => {
       });
       expect(mockAddBulkEntries.mock.calls[1][2].dryRun).toBeFalsy();
 
-      // Caller-facing dryRun preview still rides allowInvalid: true (w23/219).
+      // Caller-facing dryRun preview still rides allowInvalid: true (w23-routine/219).
       mockAddBulkEntries.mockClear();
       mockCreateLedgerFile.mockClear();
       mockAddBulkEntries.mockResolvedValueOnce({
@@ -1323,7 +1323,7 @@ describe("LedgerEntryService", () => {
   });
 
   /** w4/m38: early-year dates keep their year in source and routing. */
-  describe("cost date (w23/174)", () => {
+  describe("cost date (w23-routine/174)", () => {
     const withCostDate = (date: string) =>
       service.addBulkEntries(
         IDENTITY,

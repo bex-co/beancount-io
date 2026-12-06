@@ -2,7 +2,7 @@ import { typeOfSelectExpression } from "../bql-expression-typer";
 
 // Minimal leaf rule for isolation: the mapper tests cover the real name
 // rule. Every tower rule below was probed against stock beanquery 0.2.0's
-// reported column types, every call outtype live against the engine (w23/164).
+// reported column types, every call outtype live against the engine (w23-routine/164).
 const leaf = (name: string): string => {
   if (name === "number") return "Decimal";
   if (name === "payee") return "str";
@@ -90,7 +90,7 @@ describe("typeOfSelectExpression operators", () => {
     ["7 / 2", "Decimal"],
     ["7.0 / 2", "Decimal"],
     ["7 % 3", "int"],
-    // % keeps the integer; the engine answers a number for it (w23/215).
+    // % keeps the integer; the engine answers a number for it (w23-routine/215).
     ["count(*) % 3", "int"],
     ["number % 2", "Decimal"],
     ["-5", "int"],

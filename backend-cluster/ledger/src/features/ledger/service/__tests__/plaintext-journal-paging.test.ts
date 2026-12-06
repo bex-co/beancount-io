@@ -52,7 +52,7 @@ const read = (query?: { limit?: number; offset?: number }) =>
 const narrations = (content: string) =>
   [...content.matchAll(/"(Cafe \d)"/g)].map((match) => match[1]);
 
-// w23/044: one read returned the whole ledger's text, unbounded.
+// w23-routine/044: one read returned the whole ledger's text, unbounded.
 describe("plaintextJournal paging", () => {
   it("returns every entry when no page is asked for", async () => {
     const result = await read();

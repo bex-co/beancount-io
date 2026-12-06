@@ -28,7 +28,7 @@ export function assertLiteralIncludePath(path: string, field = "path"): void {
 
 /**
  * `include` lines for files a write reaches outside the ledger's include
- * closure (w23/062). A `transaction_file "txns/{year}.bean"` rule routes the
+ * closure (w23-routine/062). A `transaction_file "txns/{year}.bean"` rule routes the
  * first entry of a new year to a file per-year includes do not name yet;
  * without an include the entry commits and no report sees it.
  *

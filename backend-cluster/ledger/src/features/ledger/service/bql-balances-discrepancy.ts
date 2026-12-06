@@ -4,7 +4,7 @@ import type { QueryWord } from "./bql-select-aliases";
 import { selectClauses, splitTopLevel } from "./bql-select-aliases";
 
 /**
- * `balances.discrepancy` (w23/196, m19).
+ * `balances.discrepancy` (w23-routine/196, m19).
  *
  * The pinned engine never fills the column: a failing assertion reads NULL
  * where stock reports the difference. The service has the figure (the

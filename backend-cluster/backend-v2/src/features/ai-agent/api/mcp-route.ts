@@ -225,7 +225,7 @@ export const MCP_ENDPOINT_PATH = "/api-gateway/mcp";
  * a request — a bare scalar, or a body past the size limit. `id` is null
  * because no request was read to take one from. A body refused for its size
  * says so, with `sizeLimit`: "could not be read" read like a bug in the
- * client, not a cap to split a batch under (w23/073).
+ * client, not a cap to split a batch under (w23-routine/073).
  */
 export function mcpBodyParseFailure(
   rawBody: unknown,
@@ -283,7 +283,7 @@ export function setMcpRoute(
   router.post(MCP_ENDPOINT_PATH, handler);
   router.get(MCP_ENDPOINT_PATH, handler);
   router.delete(MCP_ENDPOINT_PATH, handler);
-  // `OPTIONS`, `PUT` and `PATCH` are refused here too (w23/229). Left to
+  // `OPTIONS`, `PUT` and `PATCH` are refused here too (w23-routine/229). Left to
   // `allowedMethods()` they answer with every method registered on the path,
   // so `OPTIONS` advertised `GET, DELETE, HEAD` and a client probing for a
   // standalone SSE stream was told one exists, then got 405. A CORS preflight

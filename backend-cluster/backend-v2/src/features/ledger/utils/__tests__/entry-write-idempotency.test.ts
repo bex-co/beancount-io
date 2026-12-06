@@ -112,7 +112,7 @@ describe("runIdempotentEntryWrite", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  // w23/m38, w1/234: host usernames are case-insensitive, so `Alice/books` is
+  // w23-routine/m38, w1/234: host usernames are case-insensitive, so `Alice/books` is
   // the ledger `alice/books`. A retry that spells the owner differently used to
   // find no record and write the same transaction twice.
   it.each(["Alice/books", "ALICE/books"])(

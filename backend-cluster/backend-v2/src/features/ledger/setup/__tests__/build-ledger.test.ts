@@ -59,7 +59,7 @@ describe("buildLedgerFiles (w3-routine/m53/t002)", () => {
     expect(main.endsWith("\n\n")).toBe(false);
   });
 
-  it("does not switch on auto_accounts, so a misspelt account is refused (w23/059)", () => {
+  it("does not switch on auto_accounts, so a misspelt account is refused (w23-routine/059)", () => {
     const main = buildLedgerFiles(
       { preset: "personal@1", historyStart: "2026-02-01" },
       "2026-01-01",
@@ -592,10 +592,10 @@ describe("buildLedgerFiles (w3-routine/m53/t002)", () => {
   });
 });
 
-// w23/048: a known opening opened Equity:OpeningBalances a second time in
+// w23-routine/048: a known opening opened Equity:OpeningBalances a second time in
 // every preset that lists it, opened it in one currency only, and wrote an
 // assertion for an equity "opening" no transaction posted. The engine run
-// over every combination is recorded in the w23/048 resolution; these pin
+// over every combination is recorded in the w23-routine/048 resolution; these pin
 // the shape that loads.
 // w21/687: every preset account was opened restricted to the operating
 // currency, so Portfolio refused its own first share purchase and a euro lunch
@@ -815,7 +815,7 @@ describe("known openings and the opening-balances account", () => {
   });
 });
 
-// w23/049: account names and the title were interpolated raw, so a blank@1
+// w23-routine/049: account names and the title were interpolated raw, so a blank@1
 // name with a newline injected directives and a title ending in `\` broke
 // the file.
 describe("names and titles written into main.bean", () => {

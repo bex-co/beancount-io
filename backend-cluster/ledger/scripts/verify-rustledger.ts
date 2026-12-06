@@ -6237,7 +6237,7 @@ async function main(): Promise<void> {
     "comment syntax inside a string literal survives normalization byte-for-byte",
   );
 
-  // Statement terminator (w23/109): the engine resolves `FROM <table>;` —
+  // Statement terminator (w23-routine/109): the engine resolves `FROM <table>;` —
   // a bare table name with no further clause, `;`-terminated — as a column
   // reference while the unterminated form resolves the table, so the shell
   // service neutralizes a trailing `;` first. Verify against the LIVE engine
@@ -6271,7 +6271,7 @@ async function main(): Promise<void> {
     "normalized ;-terminated query returns the unterminated query's rows",
   );
 
-  // Trailing comments (w23/151): the normalizer accepts whitespace plus
+  // Trailing comments (w23-routine/151): the normalizer accepts whitespace plus
   // comments past the final `;`, so verify against the LIVE engine that
   // the normalized comment-tailed query returns the unterminated rows.
   const normalizedCommentTail = await queryLedgerFiles(
@@ -6285,7 +6285,7 @@ async function main(): Promise<void> {
     "normalized ;-terminated query with a trailing comment returns the unterminated query's rows",
   );
 
-  // Unicode whitespace (w23/162): stock beanquery separates tokens on Python
+  // Unicode whitespace (w23-routine/162): stock beanquery separates tokens on Python
   // `\s` while the engine only skips ASCII space/tab/CR/LF, so the shell
   // service folds the rest to spaces first. Verify against the LIVE engine
   // that (a) the raw NBSP/VTAB/EM SP queries really do still fail there, and
@@ -6326,7 +6326,7 @@ async function main(): Promise<void> {
     "NBSP inside a string literal survives folding byte-for-byte",
   );
 
-  // Quoted FROM (w23/115): the engine silently ignores a quoted FROM name and
+  // Quoted FROM (w23-routine/115): the engine silently ignores a quoted FROM name and
   // runs in default postings scope, so the shell service unquotes
   // valid-identifier FROM names first. Verify against the LIVE engine that (a)
   // the raw quoted query really does still return postings rows (the entries
@@ -6366,7 +6366,7 @@ async function main(): Promise<void> {
     "normalized quoted FROM returns the unquoted query's rows",
   );
 
-  // Column fold (w23/116): the engine folds a column FROM only in the bare-`;`
+  // Column fold (w23-routine/116): the engine folds a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the
   // fold for bare-EOF columns, wraps with-clause columns in a folding
@@ -6400,7 +6400,7 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineFold.rows) === JSON.stringify(nativeFold.rows),
     "pipelined with-clause column FROM returns the native-fold rows",
   );
-  // w23/176: stock resolves identifiers case-insensitively; the engine only
+  // w23-routine/176: stock resolves identifiers case-insensitively; the engine only
   // tables and functions, so the pipeline folds column names to lowercase.
   const upperColumn = await queryLedgerFiles(
     FILES,
@@ -6416,7 +6416,7 @@ async function main(): Promise<void> {
     JSON.stringify(upperColumn.rows) === JSON.stringify(lowerColumn.rows),
     "pipelined upper-case column names return the lowercase query's rows",
   );
-  // w23/188: stock takes a quoted alias, the engine's alias rule only a bare
+  // w23-routine/188: stock takes a quoted alias, the engine's alias rule only a bare
   // name, so the pipeline unquotes `AS "p"` and the column answers as `p`.
   const rawQuotedAlias = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query('SELECT payee AS "p" FROM postings LIMIT 1'),
@@ -6435,7 +6435,7 @@ async function main(): Promise<void> {
       pipelinedQuotedAlias.rows.length === 1,
     "pipelined quoted alias answers under the bare alias name",
   );
-  // w23/191: the engine refuses string BETWEEN once a NULL meets the bounds
+  // w23-routine/191: the engine refuses string BETWEEN once a NULL meets the bounds
   // (a payee-less transaction) but evaluates the ordering pair, so the
   // pipeline rewrites it and both spellings return the same rows.
   const betweenFiles = {
@@ -6501,7 +6501,7 @@ async function main(): Promise<void> {
       `pipelined BETWEEN over a NULL counts no row: ${nullBetween} read ${JSON.stringify(pipelined.rows)}`,
     );
   }
-  // w23/197: the engine's grammar also accepts the stock-invalid mid-currency
+  // w23-routine/197: the engine's grammar also accepts the stock-invalid mid-currency
   // tolerance, so the snapshot reports it at its line while the valid
   // spelling stays clean.
   const toleranceLedger = (balanceLine: string): Record<string, string> => ({
@@ -6533,7 +6533,7 @@ async function main(): Promise<void> {
     !validTolerance.errors.some((e) => e.code === "TOLERANCE"),
     "the valid balance tolerance spelling stays clean",
   );
-  // w23/240: stock refuses these three and the engine (0.24.0) loads them, so
+  // w23-routine/240: stock refuses these three and the engine (0.24.0) loads them, so
   // the snapshot reports each at its line. The raw-engine assertions say when
   // the engine catches up: delete that rule from `stock-syntax-errors.ts`.
   const stockLedger = (body: string): Record<string, string> => ({
@@ -6617,7 +6617,7 @@ async function main(): Promise<void> {
   // w31/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates, and so
   // does the engine, which loads all four constructs clean in either spelling.
   // Each is reported at its line, and a slash-dated use before the open keeps
-  // the engine's dated wording, as its dash twin does (w23/067).
+  // the engine's dated wording, as its dash twin does (w23-routine/067).
   for (const [first, later] of [
     ["2026/09/01", "2026/09/03"],
     ["2026-9-1", "2026-9-3"],
@@ -7421,7 +7421,7 @@ async function main(): Promise<void> {
     strayAccepted.valid,
     `what stock accepts stays clean: a bool value, a grouped number, a tag value, a tag in a comment after a value, a lone capital before a comment, TRUE-1, custom values, a note's tags, a capital in an open list, a tolerance, a price expression, a comment after a close (got ${JSON.stringify(strayAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
-  // w23/199: a run of trailing terminators is empty statements stock
+  // w23-routine/199: a run of trailing terminators is empty statements stock
   // tolerates; every `;` has to go or the bare `FROM postings` tail resolves
   // as a column.
   for (const query of [
@@ -7439,7 +7439,7 @@ async function main(): Promise<void> {
       `a trailing run of terminators answers: ${query}`,
     );
   }
-  // w23/200: a running balance that nets to zero is blank in the text table,
+  // w23-routine/200: a running balance that nets to zero is blank in the text table,
   // matching the empty structured cell, not an invented `0 USD`.
   const zeroBalanceFiles = {
     "main.beancount": [
@@ -7464,7 +7464,7 @@ async function main(): Promise<void> {
     zeroBalanceText.includes("5 USD") && !zeroBalanceText.includes("0 USD"),
     "a zero-net running balance is blank in the text table",
   );
-  // w23/m14/t007: through the real engine and mapper, a payee-less posting is
+  // w23-routine/m14/t007: through the real engine and mapper, a payee-less posting is
   // a null cell (not ""), a null GROUP BY key stays null beside real keys, and
   // an aggregate over no matches is null with its numeric dtype.
   const nullEdgeFiles = {
@@ -7545,7 +7545,7 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineStar.rows) === JSON.stringify(nativeStar.rows),
     "pipelined star over a column FROM returns the native-fold rows",
   );
-  // Per-member fold pin (w23/125): every FOLD_COLUMNS member's pipelined
+  // Per-member fold pin (w23-routine/125): every FOLD_COLUMNS member's pipelined
   // with-clause form returns its native-fold rows, and the native count
   // matches the stock beanquery 0.2.0 oracle on this fixture (4 postings;
   // oracle run 2026-10-28, see the note). The six "empty" members count
@@ -7605,7 +7605,7 @@ async function main(): Promise<void> {
     );
   }
   // Expression filters after a fold-column name are entry filters, not a
-  // wrapped table (w23/212): the pipeline must leave them for the engine
+  // wrapped table (w23-routine/212): the pipeline must leave them for the engine
   // instead of emitting `FROM (SELECT … FROM year) = 2026`.
   for (const filter of [
     "year > 2026",
@@ -7636,7 +7636,7 @@ async function main(): Promise<void> {
   );
   // The excluded names error loudly on every pipelined form — including
   // filename/lineno/meta, which the engine folds to a silent 0 natively
-  // (w23/125), and location/id, which share the native-zero gap.
+  // (w23-routine/125), and location/id, which share the native-zero gap.
   for (const name of [
     "balance",
     "cost",
@@ -7658,7 +7658,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Inner bare tables (w23/130): the raw engine resolves a `)`-terminated
+  // Inner bare tables (w23-routine/130): the raw engine resolves a `)`-terminated
   // inner FROM column-first — real tables error, unknown names misdiagnose
   // — while bare-EOF and with-clause names take the table path, so the
   // pipeline rescues the inner form with an identity WHERE true. Fold
@@ -7722,7 +7722,7 @@ async function main(): Promise<void> {
     "pipelined depth-2 inner table returns the top-level table rows",
   );
   // Quoted inner names join the same rescue: raw, the engine runs them in
-  // default postings scope (the w23/115 accident in inner position).
+  // default postings scope (the w23-routine/115 accident in inner position).
   const rawQuotedInner = await queryLedgerFiles(
     FILES,
     "main.beancount",
@@ -7779,7 +7779,7 @@ async function main(): Promise<void> {
   assert(
     JSON.stringify(pipelinedInnerDual.rows) ===
       JSON.stringify(nativeAccountsTable.rows),
-    "pipelined inner dual resolves the table, like the outer forms (table-first, w23/124)",
+    "pipelined inner dual resolves the table, like the outer forms (table-first, w23-routine/124)",
   );
   const pipelinedInnerUnknown = await queryLedgerFilesResult(
     FILES,
@@ -7820,7 +7820,7 @@ async function main(): Promise<void> {
     "pipelined inner #postings returns the top-level table rows",
   );
 
-  // Star alias (w23/127): the raw engine accepts `SELECT * AS x` and answers
+  // Star alias (w23-routine/127): the raw engine accepts `SELECT * AS x` and answers
   // it mismatched — one declared column over star-width rows — while stock
   // ParseErrors, so the query path refuses it before it runs.
   const rawStarAlias = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -7856,7 +7856,7 @@ async function main(): Promise<void> {
     "the bare SELECT * x form stays loud",
   );
 
-  // Composite equality (w23/128): the raw engine answers composite `=` / `!=`
+  // Composite equality (w23-routine/128): the raw engine answers composite `=` / `!=`
   // constant-False / constant-True while stock refuses, so the query path
   // refuses before it runs — and scalar comparisons still answer.
   const rawCompositeEq = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -7875,7 +7875,7 @@ async function main(): Promise<void> {
     "cost(position) = cost(position)",
     "meta = meta",
     "entry = entry",
-    // Bare amount/set columns (w23/152): same silent-False root.
+    // Bare amount/set columns (w23-routine/152): same silent-False root.
     "weight = weight",
     "weight != weight",
     "price = price",
@@ -7908,7 +7908,7 @@ async function main(): Promise<void> {
         (e) =>
           e.severity === "error" && e.message.includes("composite BQL values"),
       ),
-    "the query path refuses accounts = accounts on entries (w23/152)",
+    "the query path refuses accounts = accounts on entries (w23-routine/152)",
   );
   const scalarEq = await queryLedgerFiles(
     FILES,
@@ -7920,7 +7920,7 @@ async function main(): Promise<void> {
     "scalar self-equality still answers through the guard",
   );
 
-  // Bare amount equality (w23/152): `amount` lives on balances/prices,
+  // Bare amount equality (w23-routine/152): `amount` lives on balances/prices,
   // which FILES leaves empty, so these pins carry local fixtures. The
   // raw engine answers constant-False while stock refuses
   // (`equal(amount, amount)` not supported), and the query path refuses.
@@ -7981,7 +7981,7 @@ async function main(): Promise<void> {
     "the query path refuses amount = amount on prices",
   );
 
-  // Ordinal ids (w23/153): the raw engine projects positional ordinals
+  // Ordinal ids (w23-routine/153): the raw engine projects positional ordinals
   // for `id` while stock projects stable content hashes, so the query
   // path refuses any `id` mention before it runs.
   const rawId = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -8062,7 +8062,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // String concatenation (w23/154): stock concatenates str + str while
+  // String concatenation (w23-routine/154): stock concatenates str + str while
   // the raw engine refuses with a generic numeric error and offers no
   // concat-capable spelling, so the query path refuses with a message
   // naming the limitation — and numeric addition still answers.
@@ -8107,7 +8107,7 @@ async function main(): Promise<void> {
     "numeric addition still answers through the guard",
   );
 
-  // Date arithmetic (w23/165): stock shifts dates by day counts while the
+  // Date arithmetic (w23-routine/165): stock shifts dates by day counts while the
   // raw engine refuses with the generic numeric error and offers no
   // operator spelling, so the query path refuses with a message naming
   // the limitation and the date_add/date_diff workaround — and the
@@ -8216,7 +8216,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // OPEN-scope summarization (w23/166, doc-minimum pins): stock's
+  // OPEN-scope summarization (w23-routine/166, doc-minimum pins): stock's
   // `FROM OPEN ON <date>` leads with a synthetic opening-balances entry
   // dated `<date>−1`, while the engine evaluates a plain suffix filter.
   // On this fixture (`OPEN ON 2024-01-18`) that is 2 suffix rows vs
@@ -8292,7 +8292,7 @@ async function main(): Promise<void> {
     "ungrouped OPEN sum still nets to zero (stock renders the same total blank)",
   );
 
-  // str() input domain (w23/155, doc-minimum pins): stock stringifies
+  // str() input domain (w23-routine/155, doc-minimum pins): stock stringifies
   // positions, inventories, and sets while the engine refuses with its
   // whitelist error — and scalar inputs still stringify. These pins
   // keep the README's no-rewrite claim honest; when the engine grows
@@ -8326,7 +8326,7 @@ async function main(): Promise<void> {
     "scalar str() still stringifies",
   );
 
-  // Quoted identifiers (w23/157): stock resolves `"name"` to the column
+  // Quoted identifiers (w23-routine/157): stock resolves `"name"` to the column
   // while the raw engine reads a string literal, so the query path
   // refuses quoted known-columns before the query runs — and unknown
   // quoted names still fall back to literals on both sides.
@@ -8368,7 +8368,7 @@ async function main(): Promise<void> {
     "unknown quoted names still fall back to literals through the guard",
   );
 
-  // Inventory GROUP BY (w23/129): the raw engine collapses GROUP BY balance
+  // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance
   // into one group while DISTINCT finds each value, so the query path
   // refuses the named and ordinal forms — and scalar grouping still answers.
   const rawInventoryGroup = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -8402,7 +8402,7 @@ async function main(): Promise<void> {
       `the query path refuses ${query.slice(query.indexOf("GROUP"))}`,
     );
   }
-  // The MCP-only `account_balance` sibling refuses the same way (w23/179).
+  // The MCP-only `account_balance` sibling refuses the same way (w23-routine/179).
   const guardedAccountBalance = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
@@ -8518,7 +8518,7 @@ async function main(): Promise<void> {
       !distinctSets.errors.some((e) => e.severity === "error"),
     "the query path answers SELECT DISTINCT tags, the form the GROUP BY tags refusal names, with one row per set",
   );
-  // value(position, 'CCY') target (w23/184): the raw engine ignores a target
+  // value(position, 'CCY') target (w23-routine/184): the raw engine ignores a target
   // it cannot resolve and returns units, so the query path refuses a literal
   // target the ledger does not name — and a named one still answers.
   const bogusValue = await queryLedgerFilesResult(
@@ -8552,7 +8552,7 @@ async function main(): Promise<void> {
       !knownValue.errors.some((e) => e.severity === "error"),
     "a ledger-named value() target still answers through the guard",
   );
-  // joinstr arity (w23/186): the raw engine appends the extra arguments to the
+  // joinstr arity (w23-routine/186): the raw engine appends the extra arguments to the
   // joined list, so the query path refuses them and the one-argument form
   // still answers.
   const rawJoinstr = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -8586,7 +8586,7 @@ async function main(): Promise<void> {
       !oneArgJoinstr.errors.some((e) => e.severity === "error"),
     "one-argument joinstr still answers through the guard",
   );
-  // Key-list ordinals (w23/187): past i64::MAX the raw engine constant-folds
+  // Key-list ordinals (w23-routine/187): past i64::MAX the raw engine constant-folds
   // GROUP/ORDER BY ordinals into silent answers and reads PIVOT BY 0 as
   // column 1, so the query path refuses them while real ordinals answer.
   const rawOrdinal = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -8631,7 +8631,7 @@ async function main(): Promise<void> {
       !realOrdinal.errors.some((e) => e.severity === "error"),
     "in-range ordinals still answer through the guard",
   );
-  // GROUP-BY coverage on PIVOT BY and function keys (w23/189): the key list
+  // GROUP-BY coverage on PIVOT BY and function keys (w23-routine/189): the key list
   // ends at the clause word and keeps a function key's parens, so a grouped
   // column after `month(date)` or before `PIVOT BY` is never called bare.
   for (const query of [
@@ -8650,7 +8650,7 @@ async function main(): Promise<void> {
       `a grouped column is not called bare: ${query.slice(query.indexOf("GROUP"))}`,
     );
   }
-  // A parenthesized predicate compared to a bool is bool = bool (w23/193): the
+  // A parenthesized predicate compared to a bool is bool = bool (w23-routine/193): the
   // mixed-comparison guard keeps the group instead of stripping it into a
   // phantom `2 = TRUE`, so the engine answers.
   const boolPredicate = await queryLedgerFilesResult(
@@ -8673,7 +8673,7 @@ async function main(): Promise<void> {
     "scalar grouping still answers through the guard",
   );
 
-  // GROUP-BY coverage (w23/131): the raw engine reports each group's
+  // GROUP-BY coverage (w23-routine/131): the raw engine reports each group's
   // first-row value for bare non-grouped columns while stock refuses, so
   // the query path refuses — and covered grouping still answers.
   const rawUncovered = await withLedger(FILES, "main.beancount", (ledger) =>
@@ -8725,7 +8725,7 @@ async function main(): Promise<void> {
     "covered grouping still answers through the guard",
   );
 
-  // Mixed-type comparison (w23/132): the raw engine filters everything out
+  // Mixed-type comparison (w23-routine/132): the raw engine filters everything out
   // instead of coercing, while the typed form matches and stock refuses,
   // so the query path refuses the mixed =/!=/IN forms — and same-typed
   // comparisons still answer.
@@ -8769,7 +8769,7 @@ async function main(): Promise<void> {
     "same-typed numeric comparison still answers through the guard",
   );
 
-  // Integer magnitudes (w23/133): the raw engine throws on dead-zone
+  // Integer magnitudes (w23-routine/133): the raw engine throws on dead-zone
   // literals, silently truncates LIMIT past 2^32 to its low 32 bits,
   // misreports past-MAX literals as a position-0 syntax error, and
   // NULLs constant overflow — so the pipeline routes the dead zone
@@ -8909,7 +8909,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Decimal precision (w23/160): the raw engine silently half-up rounds
+  // Decimal precision (w23-routine/160): the raw engine silently half-up rounds
   // literals whose mantissa exceeds MAX, and zeroes fractions past the
   // 28-place scale — stock renders both exactly — so the query path
   // refuses them. Trailing-zero mantissas that fit still answer exactly.
@@ -8990,7 +8990,7 @@ async function main(): Promise<void> {
     "small arithmetic and small LIMITs still answer through the pipeline",
   );
 
-  // Aliased all-NULL dtypes (w23/134): the name fallback reports the
+  // Aliased all-NULL dtypes (w23-routine/134): the name fallback reports the
   // alias's lookalike type, so the shell attributes dtypes with the
   // query's own SELECT aliases and reports `unknown` for an alias over
   // another expression. Bare columns keep the name rule.
@@ -9022,7 +9022,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Masked unknown names (w23/135): the raw engine resolves value-clause
+  // Masked unknown names (w23-routine/135): the raw engine resolves value-clause
   // names lazily, so empty input masks unknown functions/columns with a
   // clean empty result — the query path re-runs empties with every
   // WHERE widened to OR TRUE and adopts name-shaped failures.
@@ -9092,10 +9092,10 @@ async function main(): Promise<void> {
     "genuinely empty results stay clean through the probe",
   );
 
-  // Derived-column dtypes on empty results (w23/136 core): the
+  // Derived-column dtypes on empty results (w23-routine/136 core): the
   // account-set columns keep their schema dtype with zero rows, like
   // stored columns — while aliases shadowing those names stay `unknown`
-  // through the w23/134 layer. Bare `id` left these pins in w23/153:
+  // through the w23-routine/134 layer. Bare `id` left these pins in w23-routine/153:
   // the column now refuses before it runs (ordinals vs stock hashes),
   // so it can no longer carry an empty-result dtype affidavit; the
   // shadowed-`id` pin stays, doubling as the 153 shadow carve-out.
@@ -9123,7 +9123,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Amount-column dtypes without values (w23/167): `price`
+  // Amount-column dtypes without values (w23-routine/167): `price`
   // (postings), `amount` (prices/balances), and `discrepancy`
   // (balances) report `Amount` on zero rows and all-NULL cells, and
   // `tolerance` (balances) reports `Decimal` — per stock's registry.
@@ -9136,14 +9136,14 @@ async function main(): Promise<void> {
       "SELECT amount, tolerance, discrepancy FROM balances WHERE FALSE",
       ["Amount", "Decimal", "Amount"],
     ],
-    // w23/169: `weight` was Decimal-ruled against Amount values;
+    // w23-routine/169: `weight` was Decimal-ruled against Amount values;
     // MCP-only `account_balance` had no rule. (The MCP-only `cost` column
     // had none either; it is refused now, w31/163.)
     [
       "SELECT weight, account_balance FROM postings WHERE FALSE",
       ["Amount", "Inventory"],
     ],
-    // w23/170: `meta` is object-typed on both tables at every endpoint —
+    // w23-routine/170: `meta` is object-typed on both tables at every endpoint —
     // postings serves it pre-stringified, entries as the dict. This
     // fixture carries no custom metadata, so LIMIT 1 pins the blank
     // cells ("" string vs {} dict).
@@ -9151,9 +9151,9 @@ async function main(): Promise<void> {
     ["SELECT meta FROM postings WHERE FALSE", ["object"]],
     ["SELECT meta FROM entries LIMIT 1", ["object"]],
     ["SELECT meta FROM entries WHERE FALSE", ["object"]],
-    // w23/195: `entry` is the postings Transaction object; `open`/`close`
+    // w23-routine/195: `entry` is the postings Transaction object; `open`/`close`
     // are the accounts table's dates (MCP serves dates, not structures).
-    // w23/m14/t003: an aliased computed head keeps its static type.
+    // w23-routine/m14/t003: an aliased computed head keeps its static type.
     ["SELECT sum(number) AS total FROM postings WHERE FALSE", ["Decimal"]],
     ["SELECT year(date) AS y, count(*) AS n FROM postings WHERE FALSE", ["int", "int"]],
     ["SELECT entry FROM postings LIMIT 1", ["object"]],
@@ -9177,7 +9177,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Expression-typed string dtypes (w23/146): a string literal or
+  // Expression-typed string dtypes (w23-routine/146): a string literal or
   // string-function call reports `str` whatever the values look like —
   // value sniffing mistyped `'3000.00'` and `str(number)` as Decimal and
   // `str(date)` as date. Bare engine columns keep sniffing.
@@ -9204,7 +9204,7 @@ async function main(): Promise<void> {
     );
   }
 
-  // Text header widths (w23/138): columns size to the wider of header
+  // Text header widths (w23-routine/138): columns size to the wider of header
   // and values, so a long name over narrow values renders in full.
   const narrowText = queryResultToText(
     await queryLedgerFilesResult(
@@ -9231,7 +9231,7 @@ async function main(): Promise<void> {
     "text still renders zero rows as the empty string",
   );
 
-  // Windows over named FROM (w23/139): the raw engine numbers windows
+  // Windows over named FROM (w23-routine/139): the raw engine numbers windows
   // only in its default postings scope, failing named tables with a
   // bogus subquery error — so the pipeline drops `FROM postings` under
   // top-level windows (bare and postings agree row-for-row), and the
@@ -9412,7 +9412,7 @@ async function main(): Promise<void> {
     "queryResultToText renders the real query as text",
   );
 
-  // Static expression dtypes on empty input (w23/164): with no values to
+  // Static expression dtypes on empty input (w23-routine/164): with no values to
   // sniff, the typer reports the static type from the engine's own column
   // names — end to end against the LIVE engine, not mocked columns.
   for (const [query, dtypes] of [
@@ -10275,7 +10275,7 @@ async function main(): Promise<void> {
       ]),
     `a fava plugin keeps the late child's located error (got ${JSON.stringify(lateChildFava)})`,
   );
-  // w23/067: an interpolated posting and a balance before the open read
+  // w23-routine/067: an interpolated posting and a balance before the open read
   // "never opened", where the engine dates a posting with an amount.
   const preOpen = await closeTree([
     "2020-01-01 open Assets:Live",
@@ -11585,7 +11585,7 @@ async function main(): Promise<void> {
   await verifyTotalRounding();
   await verifyUnreadableAccountParts();
 
-  // w23/011: an undecodable source the entry point does not reach changes
+  // w23-routine/011: an undecodable source the entry point does not reach changes
   // nothing; one it includes is reported by path, and the rest still parses.
   const strayExport = await parseLedgerFiles(
     {
@@ -11596,7 +11596,7 @@ async function main(): Promise<void> {
   );
   assert(
     strayExport.valid && strayExport.directiveCount === 1,
-    "an undecodable file nothing includes leaves the ledger valid (w23/011)",
+    "an undecodable file nothing includes leaves the ledger valid (w23-routine/011)",
   );
   const includedExport = await parseLedgerFiles(
     {
@@ -11612,10 +11612,10 @@ async function main(): Promise<void> {
       includedExport.errors.length === 1 &&
       includedExport.errors[0]?.code === "INVALID_UTF8" &&
       includedExport.errors[0]?.file === "export.bean",
-    "an included undecodable file is the one error, naming it (w23/011)",
+    "an included undecodable file is the one error, naming it (w23-routine/011)",
   );
 
-  // w23/012: rustledger 0.24.0 collapses cost(sum(position)) over several
+  // w23-routine/012: rustledger 0.24.0 collapses cost(sum(position)) over several
   // currencies into one mislabelled Amount; the query path refuses that. When
   // a bump fixes the engine, the first check fails and the guard can go.
   const costFiles: FileMap = {
@@ -11641,7 +11641,7 @@ async function main(): Promise<void> {
   assert(
     JSON.stringify(rawCost.rows) ===
       JSON.stringify([[{ number: "4546.74", currency: "VACHR" }]]),
-    "raw engine still collapses a multi-currency cost(sum(position)) (w23/012)",
+    "raw engine still collapses a multi-currency cost(sum(position)) (w23-routine/012)",
   );
   const guardedCost = await queryLedgerFilesResult(
     costFiles,
@@ -11968,7 +11968,7 @@ async function main(): Promise<void> {
     "a one-currency value(balance) is still answered, with and without a date (w31/360)",
   );
 
-  // w23/015: a position cell names its lot the way Beancount writes it.
+  // w23-routine/015: a position cell names its lot the way Beancount writes it.
   const lotQuery = await queryLedgerFilesResult(
     {
       "main.bean": [
@@ -11986,10 +11986,10 @@ async function main(): Promise<void> {
   assert(
     formatCellValue(lotQuery.rows[0]?.[0] as CellValue) ===
       '5 GLD {197.06 USD, 2015-09-15, "lot-a"}',
-    "a position cell keeps its lot date and label (w23/015)",
+    "a position cell keeps its lot date and label (w23-routine/015)",
   );
 
-  // w23/016: documented beanquery forms this engine refuses, and the spellings
+  // w23-routine/016: documented beanquery forms this engine refuses, and the spellings
   // the refusals name instead. When a bump accepts the upstream form, the
   // first check of a pair fails and its ENGINE_GAPS entry can go.
   const gapFiles: FileMap = {
@@ -12010,7 +12010,7 @@ async function main(): Promise<void> {
   assert(
     negInventory.errors[0]?.message.includes("NEG expects a number or amount") ===
       true,
-    "engine still refuses neg(inventory) (w23/016)",
+    "engine still refuses neg(inventory) (w23-routine/016)",
   );
   const negUnits = await gap(
     "SELECT account, sum(neg(units(position))) WHERE account ~ '^Income' GROUP BY account",
@@ -12034,7 +12034,7 @@ async function main(): Promise<void> {
     filterPosition.errors[0]?.message.includes(
       "FILTER_CURRENCY expects (inventory, string)",
     ) === true,
-    "engine still refuses filter_currency(position, ...) (w23/016)",
+    "engine still refuses filter_currency(position, ...) (w23-routine/016)",
   );
   const filterInventory = await gap(
     "SELECT account, filter_currency(sum(position), 'USD') GROUP BY account",
@@ -12044,7 +12044,7 @@ async function main(): Promise<void> {
     "filter_currency(sum(position), 'USD') runs, as the refusal says",
   );
 
-  // w23/020: BALANCES/JOURNAL … AT value come back in units, and a BALANCES
+  // w23-routine/020: BALANCES/JOURNAL … AT value come back in units, and a BALANCES
   // FROM window that sells an earlier lot fails. The first check of each
   // pair fails once an engine bump fixes it, and its guard or hint can go.
   const lotFiles: FileMap = {
@@ -12071,7 +12071,7 @@ async function main(): Promise<void> {
   );
   assert(
     JSON.stringify(rawAtValue.rows).includes('"currency":"VHT"'),
-    "raw engine still answers BALANCES AT value in units (w23/020)",
+    "raw engine still answers BALANCES AT value in units (w23-routine/020)",
   );
   const guardedAtValue = await queryLedgerFilesResult(
     lotFiles,
@@ -12100,7 +12100,7 @@ async function main(): Promise<void> {
   );
   assert(
     windowed.errors[0]?.message.includes("No matching lot for VHT") === true,
-    "engine still fails BALANCES FROM a window that sells an earlier lot (w23/020)",
+    "engine still fails BALANCES FROM a window that sells an earlier lot (w23-routine/020)",
   );
   const windowSum = await queryLedgerFilesResult(
     lotFiles,
@@ -12209,7 +12209,7 @@ async function main(): Promise<void> {
     'a shipped plugin ("beancount.plugins.noduplicates") still loads without an error',
   );
 
-  // The strict camp (w23/m14/t004): the engine still errors on a NULL argument
+  // The strict camp (w23-routine/m14/t004): the engine still errors on a NULL argument
   // to these builtins where its siblings pass NULL through, and the
   // workaround the hint names runs.
   const strictNullFiles = {
@@ -12756,7 +12756,7 @@ poptag #qa-pushed
   await verifyStockFunctionGaps();
   // w31/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
-  // w23/m20: replay the stock beanquery oracle through the shell service.
+  // w23-routine/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   // w31/322: the engine's PRINT drops costs, prices and metadata, and windows.
   await verifyStockPrint();
@@ -12776,10 +12776,10 @@ poptag #qa-pushed
   // w31/333: and a sale's lots at their units and in stock's order.
   await verifyStockLotOrder();
 
-  // w23/m41: replay the reports against the same stock answers.
+  // w23-routine/m41: replay the reports against the same stock answers.
   await verifyReportOracle();
 
-  // w23/m40: run the BQL the hosted MCP surface tells agents to use.
+  // w23-routine/m40: run the BQL the hosted MCP surface tells agents to use.
   await verifyServedBql();
 
   // w1/237: a 1,000-entry batch delete fits the write deadline.

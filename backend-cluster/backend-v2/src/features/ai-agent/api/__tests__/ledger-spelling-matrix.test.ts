@@ -6,7 +6,7 @@ import { resolveMcpLedger } from "../mcp-context";
 import { validatePromptArgs } from "../mcp-prompts";
 
 /**
- * w23/m38 — one spelling of a ledger, one outcome on every surface.
+ * w23-routine/m38 — one spelling of a ledger, one outcome on every surface.
  *
  * The same `owner/name` text reaches the backend five ways, and each used to
  * decide for itself what a bad one meant (w1/235: every MCP tool answered
@@ -113,7 +113,7 @@ describe("ledger spellings the backend accepts", () => {
 });
 
 /**
- * w23/232 — a credential pinned to `puncsky/example` holds the owner's other
+ * w23-routine/232 — a credential pinned to `puncsky/example` holds the owner's other
  * cases on every surface, and nothing else. REST and GraphQL decide it through
  * `identityAllowsLedgerScope` (`authorization-service.test.ts` drives the same
  * rule through the policy decision point); MCP through `resolveMcpLedger`,

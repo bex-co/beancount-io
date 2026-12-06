@@ -1,5 +1,5 @@
 /**
- * The one preview-flag sentence every write publishes (w23/m7/t005): the
+ * The one preview-flag sentence every write publishes (w23-routine/m7/t005): the
  * REST zod schemas' OpenAPI descriptions (which MCP inherits with the
  * shared schema, respelled `dry_run`) and GraphQL through the matching
  * `@Field` descriptions, so all three surfaces document the same contract.

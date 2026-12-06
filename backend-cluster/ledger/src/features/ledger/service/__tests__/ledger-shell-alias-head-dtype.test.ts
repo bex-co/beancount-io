@@ -6,10 +6,10 @@ import {
 } from "../bql-select-aliases";
 
 /**
- * w23/m14/t003: an alias over a computed head — an aggregate, a date part, an
+ * w23-routine/m14/t003: an alias over a computed head — an aggregate, a date part, an
  * arithmetic expression — reports that expression's static type on an empty
  * or all-NULL result instead of `unknown`. A bare-column head still reports
- * `unknown` (the alias may shadow a lookalike name, w23/134), and values win
+ * `unknown` (the alias may shadow a lookalike name, w23-routine/134), and values win
  * whenever any cell is non-NULL.
  */
 describe("aliased computed heads on empty results", () => {

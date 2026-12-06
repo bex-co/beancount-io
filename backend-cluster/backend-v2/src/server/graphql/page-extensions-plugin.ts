@@ -4,7 +4,7 @@ import { pageSignal } from "@/server/api/page-signals";
 import type { PageInfo } from "@/shared/page-info";
 
 /**
- * The GraphQL channel of the has-more rule (w23/m28): the signal rides in the
+ * The GraphQL channel of the has-more rule (w23-routine/m28): the signal rides in the
  * response `extensions.page`, keyed by each root field's response key (its
  * alias, when it has one), so the list fields keep their types and no
  * generated client changes.

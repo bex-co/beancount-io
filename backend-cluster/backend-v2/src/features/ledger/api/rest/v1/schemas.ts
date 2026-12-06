@@ -56,7 +56,7 @@ export const dryRunBody = {
   dryRun: nullToUndefined(z.boolean()).optional().openapi({
     description: PREVIEW_FLAG_DESCRIPTION,
   }),
-  // Twin (w23/m9/t002): MCP spells it dry_run.
+  // Twin (w23-routine/m9/t002): MCP spells it dry_run.
   dry_run: nullToUndefined(z.boolean()).optional().openapi({
     description: "Alias of dryRun, as MCP spells it.",
   }),
@@ -77,7 +77,7 @@ export const removeIncludesBody = {
  * The ledger's projection check for a structured write, flat as the append
  * result publishes it: the error counts before and after plus the errors
  * the write adds. Always computed — `allowInvalid` suppresses only the
- * refusal (w23/161).
+ * refusal (w23-routine/161).
  */
 export const writeProjectionShape = {
   errorsBefore: z.number().int(),
@@ -97,7 +97,7 @@ export const writeProjectionShape = {
 /**
  * The verdict of a write that previews by projection and commits by reading
  * the ledger back (rename, revert): the projection's fields, and the two that
- * say bean-check could not run (w23/233).
+ * say bean-check could not run (w23-routine/233).
  */
 export const writeVerdictShape = {
   ...writeProjectionShape,

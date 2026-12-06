@@ -45,12 +45,12 @@ import {
 } from "@/features/ledger/utils/include-references";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
 
-/** Commits one edit call makes before a lost race is the caller's (w23/017). */
+/** Commits one edit call makes before a lost race is the caller's (w23-routine/017). */
 const MAX_COMMIT_ATTEMPTS = 3;
 
 const toolLogger = logger.child({ module: "tool:edit-ledger-files" });
 
-// w23/m15: like entry writes, a file write that adds bean-check errors the
+// w23-routine/m15: like entry writes, a file write that adds bean-check errors the
 // ledger did not have is refused; the sentence rides every file tool.
 const NEW_ERRORS_GATE_NOTE =
   " A commit that adds bean-check errors is refused with VALIDATION_FAILED; dry_run returns them with valid: false instead; allow_invalid commits anyway, e.g. one step of a multi-step edit.";
@@ -119,7 +119,7 @@ export const editLedgerFilesInputSchema = z.object({
     .describe(
       "One sentence describing what these changes do. Shown to the user for approval and used verbatim as the commit message.",
     ),
-  // Alias (w23/m3/t002): REST, GraphQL, and rename spell the commit message
+  // Alias (w23-routine/m3/t002): REST, GraphQL, and rename spell the commit message
   // `message`; one of the two is required.
   message: z
     .string()
@@ -134,7 +134,7 @@ export const editLedgerFilesInputSchema = z.object({
     .describe(
       "If true, validates all operations and returns a preview without committing.",
     ),
-  // Alias (w23/m9/t002): REST bodies and GraphQL spell it `dryRun`.
+  // Alias (w23-routine/m9/t002): REST bodies and GraphQL spell it `dryRun`.
   dryRun: z
     .boolean()
     .optional()
@@ -189,7 +189,7 @@ type EditLedgerFilesResult = {
 
 /**
  * Refuses a batch whose changes to one path cannot fold into the single
- * operation the commit sends for that path — before any request (w23/028).
+ * operation the commit sends for that path — before any request (w23-routine/028).
  */
 function assertFoldable(files: FileOperation[]): void {
   const seen = new Map<string, FileOperation["operation"][]>();
@@ -231,7 +231,7 @@ const atLineStart = (text: string, index: number): boolean =>
  * preview and the commit apply the same edits and refuse the same inputs.
  * One operation per path was a correctness requirement, not a nicety: each
  * Gitea operation writes the whole file, so two edits built from the original
- * text committed only the last (w23/028).
+ * text committed only the last (w23-routine/028).
  *
  * `edits` holds, for each file changed only by exact-text edits, the lines
  * each edit replaced, so the gate can name a new error below them at its line
@@ -277,7 +277,7 @@ function foldOperations(
     if (current === undefined || current === null)
       throw new NotFoundError("File", f.path);
     // A whole-file write or a delete from an old read would drop whatever
-    // landed since; the caller's `sha` names the version it read (w23/039).
+    // landed since; the caller's `sha` names the version it read (w23-routine/039).
     if (
       (f.operation === "replace" || f.operation === "delete") &&
       f.sha !== undefined &&
@@ -381,12 +381,12 @@ function foldOperations(
     { content, create, changedLines, checkPostFold, edits: made },
   ] of touched) {
     // A change that leaves the file as it is commits nothing: it made an
-    // empty commit reported as "Committed 1 change(s)" (w23/052).
+    // empty commit reported as "Committed 1 change(s)" (w23-routine/052).
     if (!create && content === fileCache.get(path)?.content) continue;
     // Exact-text `update` edits are checked on the post-fold changed lines so
     // numeric-only fragments leaving the currency on the line cannot bypass
     // the 28-digit gate, while multiline strings stay accurate and untouched
-    // pre-existing lines are not re-checked (w23/081, w31/095).
+    // pre-existing lines are not re-checked (w23-routine/081, w31/095).
     if (checkPostFold && content !== null) {
       assertAmountsFitEngineDecimal(
         content,
@@ -465,7 +465,7 @@ export async function executeEditLedgerFiles(
       });
       // Whole-file writes are checked upfront before any repository read;
       // exact-text `update` edits are checked on their post-fold changed lines
-      // in `foldOperations` (w23/081, w31/095).
+      // in `foldOperations` (w23-routine/081, w31/095).
       // Explicit blob SHAs are validated here too, after write authorization
       // and before any repository read (w31/066).
       for (const file of normalizedFiles) {
@@ -515,7 +515,7 @@ export async function executeEditLedgerFiles(
       ];
       // Reads each file and builds the commit from what it holds now. Run
       // again when a concurrent write wins the commit, so exact-text edits
-      // land on the new content instead of failing the call (w23/017).
+      // land on the new content instead of failing the call (w23-routine/017).
       const prepare = async () => {
         const fileCache = new Map<
           string,
@@ -548,7 +548,7 @@ export async function executeEditLedgerFiles(
         (f) => f.operation === "update" || f.operation === "create",
       );
 
-      // Every change leaves its file as it is (w23/052). The write is still
+      // Every change leaves its file as it is (w23-routine/052). The write is still
       // authorized, so a caller the commit would refuse is refused here.
       const unchanged = async (): Promise<EditLedgerFilesResult> => {
         await services.ledgerRepo.changeFiles({
@@ -593,7 +593,7 @@ export async function executeEditLedgerFiles(
           diff: unifiedDiff(path, fileCache.get(path)?.content ?? null, after),
         }));
         // A preview reports the new errors and `valid`; only the commit
-        // below is refused for them (w23/219).
+        // below is refused for them (w23-routine/219).
         const validation = await gateFileWrite(
           services,
           identity,
@@ -629,7 +629,7 @@ export async function executeEditLedgerFiles(
         };
       }
 
-      // The gate: the commit refuses what its own preview would (w23/m15).
+      // The gate: the commit refuses what its own preview would (w23-routine/m15).
       // The service dry run first, so path, size and include refusals keep
       // their own errors; then bean-check over the projected contents. An
       // attempt re-applied after a lost race is checked the same way, against

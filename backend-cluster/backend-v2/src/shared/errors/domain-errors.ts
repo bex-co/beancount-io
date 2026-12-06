@@ -259,7 +259,7 @@ export class NewLedgerErrorsError extends ValidationError {
         : fix;
     // A semantic-only breakage keeps "valid but would break the ledger";
     // when the text itself does not parse, saying so points the agent at
-    // the lines instead of the ledger (w23/093).
+    // the lines instead of the ledger (w23-routine/093).
     const hint = opts?.hasParseError
       ? `The ${invalid} — the message names each new error. ${remedy}`
       : `The ${valid} but would break the ledger — the message names each new error. ${remedy}`;

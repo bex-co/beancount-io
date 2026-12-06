@@ -863,7 +863,7 @@ ledger's own `bcio` options assign its type and date, unless `path` names one
 `beancount://{owner}/{name}/bcio-options` or REST `GET …/bcio-options`), and is inserted after the last directive
 dated on or before it rather than at the end of the file. When that directive is of another kind and org headings
 follow it, the new one goes under them, so the starter ledger's first
-transaction lands under `* Transactions`, not among the opens (w23/076). The
+transaction lands under `* Transactions`, not among the opens (w23-routine/076). The
 target file's own `pushtag` and `pushmeta` apply by position, so an entry is
 never left inside a scope the file opened, where it would take that scope's
 tag or metadata (w31/015). Dated before a scope's first entry, it goes above
@@ -877,7 +877,7 @@ anywhere else would never appear in a report. Create and `include` a new file
 first. A file the routing rules pick that nothing includes — a new year's file
 under per-year includes — gains an `include` in `main.bean` in the same commit,
 and the message says so ("main.bean now includes txns/2027.bean"); a glob
-include that already covers it needs nothing (w23/062). An option's file is a
+include that already covers it needs nothing (w23-routine/062). An option's file is a
 path from the ledger root, read the way Beancount reads an `include` in
 `main.bean`, so `./txns/{year}.bean` routes to `txns/2026.bean`. One that
 leads outside the ledger (`../x.bean`, `/x.bean`) is refused as
@@ -1312,7 +1312,7 @@ return a preview of the change instead of applying it.
   letters, numbers, and underscores joined by single hyphens, up to 100
   characters — the name the ledger is stored under. A name the service would
   store differently (`x-`, `-x`, `a--b`) is refused, naming the form to use
-  (w23/064), cut to 100 characters when it is longer, so the name offered
+  (w23-routine/064), cut to 100 characters when it is longer, so the name offered
   passes the same checks (w31/397); the same rule applies to
   `updateLedger`'s `name`. Creation
   uses the authenticated account and accepts no `ledger` selector; a
@@ -1338,7 +1338,7 @@ SAMPLE` (the demonstration ledger stays in `USD`), or with `setup` (use
 - `private` controls who can read the ledger. On create, an omitted or null
   value keeps it private; `false` publishes it: its transactions, balances,
   files and full commit history, with each commit's author name and email,
-  become readable by anyone with the link and by search engines (w23/241). The
+  become readable by anyone with the link and by search engines (w23-routine/241). The
   `dry_run` preview of that change carries the same words as a warning.
 - `updateLedger` accepts `ledger` and optional `name`, `description`, and `private`;
   an omitted field stays as it is.
@@ -1346,7 +1346,7 @@ SAMPLE` (the demonstration ledger stays in `USD`), or with `setup` (use
   renamed ledger's former name: the repository host keeps it as a redirect to
   the renamed ledger, so the name stays taken though no ledger has it, and the
   refusal (reason code `LEDGER_NAME_RESERVED`) names the ledger it redirects to
-  (w23/061). Renaming a ledger back to its own former name is allowed.
+  (w23-routine/061). Renaming a ledger back to its own former name is allowed.
 - `deleteLedger` takes `ledger` and optional `dry_run`, and returns
   `{ "ledgerId": "owner/name" }`; a preview returns `{ "ledgerId", "preview" }`.
 
@@ -1387,7 +1387,7 @@ These tools take `dry_run` (`dryRun` on GraphQL) and preview the change
 without applying it. Undeclared arguments are rejected. Only an explicit collaborator can leave: the
 owner, or a reader of a public ledger who holds no grant, gets
 `OPERATION_NOT_ALLOWED` saying why, while a caller who cannot see the ledger
-still gets `NOT_FOUND` (w23/063). A membership removal affects the next
+still gets `NOT_FOUND` (w23-routine/063). A membership removal affects the next
 protected call.
 
 ## Undo a change
@@ -1439,7 +1439,7 @@ needs `prNumber`, `commit-details` needs `sha`, `social/profile` needs
 needs the object key, `suggest-categories` needs `transactions`,
 `narration-transactions` needs `narration`.
 Reading one bare refuses with `BAD_USER_INPUT` naming the missing name — for
-example `prNumber is required` (w1/187); add it and read again (w23/107). A
+example `prNumber is required` (w1/187); add it and read again (w23-routine/107). A
 name that is present but malformed keeps the validator's own message, prefixed
 with the name.
 
@@ -1532,7 +1532,7 @@ opens every other account. Metadata keeps the ledger's quotes: a quoted
 ledger, and its `total` is not `listLedgerEntries`'s: a ledger's prices, and
 with them every market valuation, its commodity declarations, events, custom
 directives, closes and real open dates are absent. Read `source-files` (or
-`readLedgerFiles`), or the archive, for a full copy (w23/239).
+`readLedgerFiles`), or the archive, for a full copy (w23-routine/239).
 Plaintext journal returns `{ "content": "...", "total": N, "truncated": … }`
 and takes `limit` (1–1,000 entries) and `offset`. Every page keeps the
 ledger's option header, so each one parses on its own; but a page past the
@@ -1611,7 +1611,7 @@ ledger with a feed the Price count here, and the sum over the twelve types, is
 lower than their count of price directives and than the unfiltered
 `listLedgerEntries` `total`; every other type agrees. The `entriesCount` that
 `checkLedger` returns is this same report, and GraphQL's
-`getLedgerEntriesCountPerType` says the same in its description (w23/236).
+`getLedgerEntriesCountPerType` says the same in its description (w23-routine/236).
 
 By default (`shape=summary`) REST and MCP return each statement as totals
 and the nonzero accounts behind them, in one stated `currency`. Whatever the
@@ -2091,7 +2091,7 @@ GraphQL `queryShell` / `queryShellText` say so in their descriptions (w31/339).
 A zero-row result renders as the empty string on every surface — no
 headers, no marker — which is what stock beanquery prints (nothing), so
 the shared renderer keeps it as the established empty marker rather
-than inventing headers (w23/168). The count travels beside the text
+than inventing headers (w23-routine/168). The count travels beside the text
 instead: MCP's text block leads with `0 rows`, GraphQL `queryShellText`
 exposes the same count as `rowCount`, and REST clients read it from the
 JSON table's rows (REST `text/plain` is the raw rendering). Errors throw
@@ -2396,7 +2396,7 @@ none. REST returns the same value in `error.metadata` and GraphQL in its
 extensions (ADR 001 D13). A `VALIDATION_FAILED` from a write that
 would break the ledger also carries `error.newLedgerErrors`: each new error as
 `message (file:line)`, joined by `; `. That is the same string REST returns in
-`error.metadata` and GraphQL in its extensions (w23/077). A `CONFLICT` that
+`error.metadata` and GraphQL in its extensions (w23-routine/077). A `CONFLICT` that
 says which conflict it is carries `error.reasonCode`: `REQUEST_IN_PROGRESS`,
 `LEDGER_NAME_ALREADY_EXISTS`, or `LEDGER_NAME_RESERVED`. The one for a repeat
 of a `requestId` whose first attempt is still running also carries
@@ -2590,7 +2590,7 @@ environment second, so the credential need not appear on the command line;
 variable has that one spelling: when it is unset but a name such as
 `QA_MCP_TOKEN_READONLY` or `QA_MCP_READONLY_TOKEN` is set, the command prints one
 line naming the variable it reads (never a value), and the checks that need the
-read-only credential skip (w23/235).
+read-only credential skip (w23-routine/235).
 
 The [conformance script](../scripts/mcp-conformance.ts) checks the unauthenticated
 challenge, discovery, method handling (`GET`, `DELETE`, `OPTIONS` and `PUT` must all be
@@ -2622,7 +2622,7 @@ With `--token`, check 19 previews `revertCommit` with `sha: "main"` and
 files the newest commit touched. A refusal that answers the request (a
 credential without `ledger.write`, a merge or root commit at `main`, no `main`
 branch, a rate limit) is a skip. Any other error fails the check, because it
-means no commit can be undone on that deployment (w23/242).
+means no commit can be undone on that deployment (w23-routine/242).
 
 A credential that is not pinned to one ledger needs `--ledger owner/name` so the
 read, preview and refusal checks (5, 10, 17 and 19) can name the ledger they use.
@@ -3080,7 +3080,7 @@ the parser reserves such as `filename` or `lineno`, or a key shorter than two
 characters such as `k`, is refused naming it). That
 is what lets an agent record the keys other tools read, such as a commodity's
 `price:` for bean-price or an open's `account:` for importers, without writing
-raw text. Posting `tags` and `links` are refused (w23/171). An `open` takes
+raw text. Posting `tags` and `links` are refused (w23-routine/171). An `open` takes
 `booking`, one of the six methods beancount books with (`STRICT`,
 `STRICT_WITH_SIZE`, `NONE`, `FIFO`, `LIFO`, `HIFO`); anything else is refused,
 `AVERAGE` included, because stock beancount cannot reduce a position booked
@@ -3099,7 +3099,7 @@ never reads a `custom "budget"` account, so otherwise the budget would match no
 report. `addLedgerEntries`, `appendLedgerText`, and `updateEntrySource` refuse
 any other account on commit with `VALIDATION_FAILED` naming it and the nearest
 opened accounts, and report it as `valid: false` on a `dry_run` preview, unless
-`allowInvalid` records it anyway (w23/071, w23/221, w31/094, w31/096). They
+`allowInvalid` records it anyway (w23-routine/071, w23-routine/221, w31/094, w31/096). They
 treat a budget's currency the same way, by the rule `bea add custom` applies
 (w1/443): when every account opened at or under the budget's account names its
 currencies and none is the budget's (`300.00 USDD` on an account opened for USD
@@ -3153,14 +3153,14 @@ errors, so it commits and names that budget at its `file:line` among
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in
-the same commit, and the summary says so (w23/062). Every write result carries the write outcome first: a `summary`
+the same commit, and the summary says so (w23-routine/062). Every write result carries the write outcome first: a `summary`
 of what was written and how many new bean-check errors it introduced, then
 `wrote` (files touched), `entryHashes`, and `validation` (`errorsBefore`,
 `errorsAfter`, `newErrors`) — learn about a broken ledger from the write
 result itself instead of re-reading the errors resource. `addLedgerEntries`
 and `appendLedgerText` return one hash per entry they committed, in request
 order — what `getEntryContext`, `updateEntrySource` and `deleteEntrySource`
-take — and REST and GraphQL return the same `entryHashes` (w23/060). The
+take — and REST and GraphQL return the same `entryHashes` (w23-routine/060). The
 list is empty on a dry run, or when the hashes could not be resolved after
 the commit; the write still stands. When bean-check cannot
 run before or after the write, `validation` adds `checked: false` and
@@ -3188,7 +3188,7 @@ include. The `UNBALANCED` and `VALIDATION_FAILED` refusals above apply to the
 commit only: a preview of the same entries succeeds and returns the errors in
 `validation.newErrors` with `validation.valid: false`, so approve only a
 preview whose `valid` is `true` before re-issuing it with `dry_run: false`
-(w23/219).
+(w23-routine/219).
 
 Two entry writes at once both land. `addLedgerEntries` and `appendLedgerText`
 take no `sha`: when another write commits between their read and their commit,

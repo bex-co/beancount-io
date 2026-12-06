@@ -88,7 +88,7 @@ function unitsToCurrencyMap(units: AmountValue[]): CurrencyMap {
  * so use the full non-null column plus the canonical BQL column name. Looking at
  * every row avoids first-row null mistakes; the name fallback preserves types
  * for empty result sets on the standard entries schema — except when the name
- * is an alias for another expression (w23/134), which reports `unknown`
+ * is an alias for another expression (w23-routine/134), which reports `unknown`
  * instead of the lookalike's type.
  */
 const EMPTY_ALIASES: ReadonlyMap<string, string> = new Map();
@@ -112,7 +112,7 @@ function classifyColumnDtype(
       // An alias hides the expression, so its name says nothing — but a
       // computed head (`sum(number)`, `year(date)`) has a static type of its
       // own. A bare-column head keeps `unknown`: the alias may shadow a
-      // lookalike name (w23/134).
+      // lookalike name (w23-routine/134).
       const head = heads.get(normalizedName);
       return head !== undefined && !IDENT_RE.test(head)
         ? (typeOfSelectExpression(head, dtypeFromColumnName) ?? "unknown")
@@ -121,16 +121,16 @@ function classifyColumnDtype(
     // The engine names the column for its expression, so type the text:
     // literals, calls, and operators report their static type, bare columns
     // fall back to the name rule inside, and anything unparseable reports
-    // `unknown` rather than a confidently wrong name-based guess (w23/164).
+    // `unknown` rather than a confidently wrong name-based guess (w23-routine/164).
     return typeOfSelectExpression(columnName, dtypeFromColumnName) ?? "unknown";
   }
   if (typeof sample === "string") {
-    // Expression-typed strings (w23/146): the engine names a column for
+    // Expression-typed strings (w23-routine/146): the engine names a column for
     // its expression, so a string literal or string-function call reports
     // `str` whatever the values look like — sniffing mistyped `'3000.00'`
     // and `str(number)` as Decimal and `str(date)` as date. An alias hides
     // the expression, so its map root is checked instead: a string-function
-    // call, or a string-literal head (w23/177).
+    // call, or a string-literal head (w23-routine/177).
     const aliasRoot = aliases.get(normalizedName);
     if (
       aliasRoot !== undefined &&
@@ -147,7 +147,7 @@ function classifyColumnDtype(
     }
     // Postings serves `meta` pre-stringified (`k: "v"`) where entries
     // serves the dict, so the name — not the sample — carries the type
-    // (w23/170). Aliases shadowing the name keep sniffing (w23/134).
+    // (w23-routine/170). Aliases shadowing the name keep sniffing (w23-routine/134).
     const metaSourced =
       normalizedName === "meta"
         ? aliasRoot === undefined || aliasRoot === normalizedName
@@ -187,7 +187,7 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const DECIMAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u;
 // `open`/`close` are the accounts table's date columns (MCP serves dates, not
 // stock's Open/Close structures), so they flip date->str on empty like
-// `date` does (w23/195).
+// `date` does (w23-routine/195).
 const DATE_COLUMNS = new Set([
   "date",
   "open_date",
@@ -202,7 +202,7 @@ const INT_COLUMNS = new Set([
   "day",
   "id",
   // Implemented window calls, which the engine names as bare words with int
-  // values — never via a `endsWith("_number")` guess (w23/164).
+  // values — never via a `endsWith("_number")` guess (w23-routine/164).
   "row_number",
   "rank",
   "dense_rank",
@@ -214,7 +214,7 @@ const DECIMAL_COLUMNS = new Set([
   "tolerance",
 ]);
 const SET_COLUMNS = new Set(["tags", "links", "other_accounts", "accounts"]);
-// Amount-typed bare columns (w23/167 + w23/169): `price`/`weight` on
+// Amount-typed bare columns (w23-routine/167 + w23-routine/169): `price`/`weight` on
 // postings per stock's registry, `amount` on prices/balances,
 // `discrepancy` on balances, and MCP-only `cost` (default scope) per its
 // valued Amount shape — stock has no `cost` column (it.990).
@@ -226,11 +226,11 @@ const AMOUNT_COLUMNS = new Set([
   "cost",
 ]);
 // `account_balance` is MCP-only (no stock column); its valued shape is a
-// currency-keyed map, so the empty endpoint is Inventory (w23/169).
+// currency-keyed map, so the empty endpoint is Inventory (w23-routine/169).
 const INVENTORY_COLUMNS = new Set(["balance", "account_balance"]);
-// Object-typed bare columns (w23/170): `meta` is a dict on stock and on
+// Object-typed bare columns (w23-routine/170): `meta` is a dict on stock and on
 // entries, while postings serves it pre-stringified — one `object` rule
-// for every endpoint. `entry` is the postings Transaction object (w23/195).
+// for every endpoint. `entry` is the postings Transaction object (w23-routine/195).
 const OBJECT_COLUMNS = new Set(["meta", "entry"]);
 const POSITION_COLUMNS = new Set(["position"]);
 const STRING_COLUMNS = new Set([
@@ -256,7 +256,7 @@ function dtypeFromColumnName(name: string): string {
   // No `startsWith("count")`/`endsWith("_number")` guesses: `count`,
   // `cost_number`, and `price_number` are explicit above, `count(*)` resolves
   // through the call typer, and the bare window names are explicit ints —
-  // the guesses only ever fired on phantoms (w23/164).
+  // the guesses only ever fired on phantoms (w23-routine/164).
   if (INT_COLUMNS.has(name)) return "int";
   if (DECIMAL_COLUMNS.has(name)) return "Decimal";
   if (SET_COLUMNS.has(name)) return "set";
@@ -329,7 +329,7 @@ function withPythonDecimalContext(
  * - `Position` (`{ units, cost? }`) → its string form (fava `PositionColumn` →
  *   `str`), e.g. `"2 GLD {205.78 USD}"`.
  * - string arrays (set-typed columns: tags/links/other_accounts/...) → the
- *   same sorted double-space rendering the text table uses (w23/119), so one
+ *   same sorted double-space rendering the text table uses (w23-routine/119), so one
  *   cell reads one way on every surface. The dtype still says `set` while the
  *   value is a string, and an empty set reads `""` — returning real arrays is
  *   a three-surface contract change, still undecided.
@@ -337,7 +337,7 @@ function withPythonDecimalContext(
  *   `ObjectColumn` → `str`).
  */
 function toShellCell(cell: CellValue): ShellCell {
-  // A NULL stays null (w23/075 option b1): REST and MCP structured results
+  // A NULL stays null (w23-routine/075 option b1): REST and MCP structured results
   // carry it, so a missing payee reads differently from an empty one. GraphQL
   // `queryShell` keeps the pre-migration `""` for its generated clients; that
   // conversion lives in backend-v2's resolver, not here.
@@ -523,7 +523,7 @@ export function queryResultToShellResult(
 }
 
 /**
- * One array cell, one string, in both renderers (w23/119). A set-typed cell —
+ * One array cell, one string, in both renderers (w23-routine/119). A set-typed cell —
  * every member a string — sorts its members and double-space-joins them, the
  * way stock beanquery prints a set, so text and structured agree; an empty set
  * reads `""`, the same as an empty value or NULL. Anything else (mixed arrays
@@ -578,7 +578,7 @@ function compareInventoryPositions(
  * An inventory in the text table, with the structured cell's zero rules: an
  * emptied lot is not held, and neither is a currency whose positions net to
  * zero, so an all-zero running balance is blank like the `{}` the structured
- * result and stock show, not an invented `0 USD` (w23/200). The positions that
+ * result and stock show, not an invented `0 USD` (w23-routine/200). The positions that
  * remain print in stock's order, not the engine's, which follows the order the
  * rows' postings came in: a yearly income column read `USD, VACHR, IRAUSD`
  * for one year and `IRAUSD, USD, VACHR` for the next (w3-routine/672).
@@ -636,7 +636,7 @@ function center(value: string, width: number): string {
 /**
  * Render a BQL result using beanquery 0.2's default text-table conventions:
  * empty result sets produce no text, headers are centered over columns
- * sized to the wider of header and values (w23/138 — never cut to the
+ * sized to the wider of header and values (w23-routine/138 — never cut to the
  * data width), numeric columns are right-aligned, booleans are
  * upper-case, and set values use the renderer's two-space separator.
  * A newline inside a column name flattens to a space: values may span

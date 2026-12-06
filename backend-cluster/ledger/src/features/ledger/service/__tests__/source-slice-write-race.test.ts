@@ -494,7 +494,7 @@ describe("a source-slice write that a concurrent write overtakes", () => {
   });
 });
 
-describe("a re-run keeps the w23/m1 same-entry rules", () => {
+describe("a re-run keeps the w23-routine/m1 same-entry rules", () => {
   it("refuses when a rival rewrote the entry itself, rather than not finding it", async () => {
     const f = fixture({ "main.bean": MAIN });
     f.state.afterLoad = [
@@ -558,7 +558,7 @@ describe("a re-run keeps the w23/m1 same-entry rules", () => {
 describe("a move into a file the ledger cannot read as text", () => {
   it("is refused before anything is checked or committed", async () => {
     const f = fixture({ "main.bean": MAIN, "archive.bean": "bin\0ary\n" });
-    // The loader stores an undecodable file as its sentinel (w23/011).
+    // The loader stores an undecodable file as its sentinel (w23-routine/011).
     loadMock.mockImplementation(async () => ({
       files: { "main.bean": MAIN, "archive.bean": UNDECODABLE_SOURCE },
       entryPoint: "main.bean",

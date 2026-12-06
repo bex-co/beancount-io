@@ -5,7 +5,7 @@ import { REPORT_ROUTES } from "@/features/ledger/api/rest/v1/reports-handler";
 import { PLAINTEXT_JOURNAL_SCOPE } from "@/features/ledger/utils/plaintext-journal-scope";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 
-// w23/239: the plaintext journal holds transactions, balance assertions and
+// w23-routine/239: the plaintext journal holds transactions, balance assertions and
 // pads only (the ledger service's `plaintextExportDirectives`), where "the
 // journal text" reads as a copy of the ledger. REST, GraphQL and MCP describe
 // one read, so each published description has to carry the same scope.

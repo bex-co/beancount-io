@@ -67,7 +67,7 @@ const OTHER = {
 /**
  * What the host answers each name with, through the ledger service: a ledger
  * by its name, and a renamed ledger's former name with the ledger it now
- * names (w23/061). `main` was once `main-2025`; `example` was once `books`.
+ * names (w23-routine/061). `main` was once `main-2025`; `example` was once `books`.
  * Any other name is free.
  */
 const BY_NAME: Record<string, typeof CURRENT | typeof OTHER> = {
@@ -233,7 +233,7 @@ async function fixture() {
 
 // updateLedger previews the current→new diff on REST, GraphQL, and MCP;
 // the preview commits nothing, twins agree-or-refuse alike, and a commit
-// echoes dryRun:false with no preview (w23/m13/t002).
+// echoes dryRun:false with no preview (w23-routine/m13/t002).
 describe.each(["rest", "gql", "mcp"])(
   "updateLedger preview (%s)",
   (surface) => {

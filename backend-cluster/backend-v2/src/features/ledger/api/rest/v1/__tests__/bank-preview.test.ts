@@ -44,7 +44,7 @@ afterAll(async () => server.close());
 beforeEach(() => jest.clearAllMocks());
 
 it.each([
-  // w23/m9/t002: an omitted flag resolves to false; either spelling, or
+  // w23-routine/m9/t002: an omitted flag resolves to false; either spelling, or
   // both agreeing, previews the same way.
   ["", false],
   ["?dry_run=false", false],
@@ -81,7 +81,7 @@ it.each(["dry_run=true&dryRun=false", "dry_run=false&dryRun=true"])(
   },
 );
 
-// w23/m9/t007: every preview route resolves the twin, not just sync —
+// w23-routine/m9/t007: every preview route resolves the twin, not just sync —
 // each handler carries its own resolve call.
 it.each([
   {
@@ -159,7 +159,7 @@ describe.each([
   it.each(["query", "body"])(
     "rejects a preview in the %s before any write",
     async (location) => {
-      // w23/m9/t002: both flag spellings are rejected when true.
+      // w23-routine/m9/t002: both flag spellings are rejected when true.
       const queries =
         location === "query" ? ["?dry_run=true", "?dryRun=true"] : [""];
       for (const query of queries) {
@@ -192,7 +192,7 @@ describe.each([
   });
 });
 
-// w23/m8/t005: REST takes the camelCase spelling only — the snake_case
+// w23-routine/m8/t005: REST takes the camelCase spelling only — the snake_case
 // aliases are MCP-only (docs/mcp.md bank import workflow). Strict bodies
 // refuse the snake keys; the lenient account query drops them (see below).
 // Each case first proves the camelCase call works, so the snake case cannot
@@ -250,7 +250,7 @@ describe("REST bank spelling", () => {
   // Unlike the strict bodies above, the account query is lenient: an
   // unknown key is dropped and the call runs unfiltered. MCP strictifies
   // this same schema, so only REST behaves this way (follow-up note).
-  // w23/112: the query schema is strict now — a mistyped filter key is
+  // w23-routine/112: the query schema is strict now — a mistyped filter key is
   // refused instead of silently returning the unfiltered list.
   it("refuses a snake_case staged query instead of ignoring it", async () => {
     const ok = await fetch(

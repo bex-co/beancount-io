@@ -271,7 +271,7 @@ export async function verifyEntryMoveWithKnownError(): Promise<void> {
     includeFrom: "main.bean",
   };
 
-  // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+  // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
   const preview = await journal.moveSourceSlices({
     ...move,
     dryRun: true,

@@ -9,13 +9,13 @@
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT account_balance FROM postings LIMIT 1",
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "amount-from-balances": {
       "error": "parse",
       "ledger": "main.bean",
       "query": "SELECT amount FROM balances",
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "amount-from-prices": {
       "columns": [
@@ -52,7 +52,7 @@
           ]
         ]
       ],
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "balances-at-cost-where-type-order": {
       "columns": [
@@ -803,13 +803,13 @@
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT other_accounts = other_accounts AS e FROM postings LIMIT 1",
-      "source": "w23/152"
+      "source": "w23-routine/152"
     },
     "composite-equal-weight": {
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT weight = weight AS e FROM postings LIMIT 1",
-      "source": "w23/152"
+      "source": "w23-routine/152"
     },
     "concat-literals": {
       "columns": [
@@ -888,7 +888,7 @@
           "ab"
         ]
       ],
-      "source": "w23/154"
+      "source": "w23-routine/154"
     },
     "concat-payee": {
       "columns": [
@@ -913,7 +913,7 @@
           "CITY MARKET!"
         ]
       ],
-      "source": "w23/154"
+      "source": "w23-routine/154"
     },
     "cost-alias-group": {
       "columns": [
@@ -969,7 +969,7 @@
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT cost WHERE currency = 'STOCK'",
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "cost-column-reduction": {
       "error": "compile",
@@ -1467,7 +1467,7 @@
           0
         ]
       ],
-      "source": "w23/165"
+      "source": "w23-routine/165"
     },
     "date-minus-int": {
       "columns": [
@@ -1483,7 +1483,7 @@
           "2024-12-26"
         ]
       ],
-      "source": "w23/165"
+      "source": "w23-routine/165"
     },
     "date-part-epoch-decade": {
       "columns": [
@@ -1708,7 +1708,7 @@
           "2025-01-09"
         ]
       ],
-      "source": "w23/165"
+      "source": "w23-routine/165"
     },
     "date-trunc-decade": {
       "columns": [
@@ -2029,7 +2029,7 @@
           "79228162514264337593543950334.9"
         ]
       ],
-      "source": "w23/160"
+      "source": "w23-routine/160"
     },
     "decimal-plain": {
       "columns": [
@@ -2108,7 +2108,7 @@
           "1.5"
         ]
       ],
-      "source": "w23/160"
+      "source": "w23-routine/160"
     },
     "description-aliased": {
       "columns": [
@@ -2334,7 +2334,7 @@
           1
         ]
       ],
-      "source": "w23/199"
+      "source": "w23-routine/199"
     },
     "double-semicolon-entries": {
       "columns": [
@@ -2350,7 +2350,7 @@
           null
         ]
       ],
-      "source": "w23/199"
+      "source": "w23-routine/199"
     },
     "double-semicolon-postings": {
       "columns": [
@@ -2429,7 +2429,7 @@
           ""
         ]
       ],
-      "source": "w23/199"
+      "source": "w23-routine/199"
     },
     "empty-aggregates": {
       "columns": [
@@ -2453,7 +2453,7 @@
       "ledger": "main.bean",
       "query": "SELECT count(*), sum(number), min(date), max(payee) WHERE FALSE",
       "rows": [],
-      "source": "w23/164"
+      "source": "w23-routine/164"
     },
     "empty-id-columns": {
       "columns": [
@@ -2469,7 +2469,7 @@
       "ledger": "main.bean",
       "query": "SELECT other_accounts, number FROM postings WHERE FALSE LIMIT 1",
       "rows": [],
-      "source": "w23/136"
+      "source": "w23-routine/136"
     },
     "empty-ledger-count": {
       "columns": [
@@ -2485,7 +2485,7 @@
       "ledger": "empty.bean",
       "query": "SELECT count(*), sum(number) FROM postings",
       "rows": [],
-      "source": "w23/164"
+      "source": "w23-routine/164"
     },
     "empty-ledger-rows": {
       "columns": [
@@ -2501,7 +2501,7 @@
       "ledger": "empty.bean",
       "query": "SELECT account, number FROM postings",
       "rows": [],
-      "source": "w23/168"
+      "source": "w23-routine/168"
     },
     "empty-literals": {
       "columns": [
@@ -2529,7 +2529,7 @@
       "ledger": "main.bean",
       "query": "SELECT 1, 'a', 1.5, TRUE, NULL WHERE FALSE",
       "rows": [],
-      "source": "w23/164"
+      "source": "w23-routine/164"
     },
     "empty-text-columns": {
       "columns": [
@@ -2545,7 +2545,7 @@
       "ledger": "main.bean",
       "query": "SELECT payee, number WHERE FALSE LIMIT 5",
       "rows": [],
-      "source": "w23/168"
+      "source": "w23-routine/168"
     },
     "empty-typed-exprs": {
       "columns": [
@@ -2565,7 +2565,7 @@
       "ledger": "main.bean",
       "query": "SELECT upper(payee), number + 1, year(date) WHERE FALSE",
       "rows": [],
-      "source": "w23/164"
+      "source": "w23-routine/164"
     },
     "entries-accounts-close": {
       "columns": [
@@ -3038,7 +3038,7 @@
           []
         ]
       ],
-      "source": "w23/016"
+      "source": "w23-routine/016"
     },
     "findfirst-alternation": {
       "columns": [
@@ -3542,7 +3542,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "from-accounts-count": {
       "columns": [
@@ -3558,7 +3558,7 @@
           22
         ]
       ],
-      "source": "w23/116"
+      "source": "w23-routine/116"
     },
     "from-accounts-limit": {
       "columns": [
@@ -3574,7 +3574,7 @@
           22
         ]
       ],
-      "source": "w23/116"
+      "source": "w23-routine/116"
     },
     "from-accounts-quoted": {
       "columns": [
@@ -3590,7 +3590,7 @@
           7
         ]
       ],
-      "source": "w23/124"
+      "source": "w23-routine/124"
     },
     "from-accounts-where": {
       "columns": [
@@ -3606,7 +3606,7 @@
           22
         ]
       ],
-      "source": "w23/116"
+      "source": "w23-routine/116"
     },
     "from-date-gt": {
       "columns": [
@@ -3622,7 +3622,7 @@
           6
         ]
       ],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "from-month-eq": {
       "columns": [
@@ -3638,7 +3638,7 @@
           "Assets:Bank:Checking"
         ]
       ],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "from-payee-limit": {
       "columns": [
@@ -3654,7 +3654,7 @@
           20
         ]
       ],
-      "source": "w23/125"
+      "source": "w23-routine/125"
     },
     "from-year-and-month": {
       "columns": [
@@ -3670,7 +3670,7 @@
           2
         ]
       ],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "from-year-bare": {
       "columns": [
@@ -3686,7 +3686,7 @@
           22
         ]
       ],
-      "source": "w23/125"
+      "source": "w23-routine/125"
     },
     "from-year-eq": {
       "columns": [
@@ -3702,7 +3702,7 @@
           14
         ]
       ],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "from-year-gt": {
       "columns": [
@@ -3714,7 +3714,7 @@
       "ledger": "main.bean",
       "query": "SELECT COUNT(*) FROM year > 2026",
       "rows": [],
-      "source": "w23/212"
+      "source": "w23-routine/212"
     },
     "getitem-default": {
       "columns": [
@@ -5269,7 +5269,7 @@
           "OPENING"
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-bare-column-case": {
       "columns": [
@@ -5290,7 +5290,7 @@
           "Opening"
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-boolean-operators": {
       "columns": [
@@ -5311,7 +5311,7 @@
           true
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-call-spacing": {
       "columns": [
@@ -5327,7 +5327,7 @@
           "OPENING"
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-distinct": {
       "columns": [
@@ -5346,7 +5346,7 @@
           true
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-empty-result": {
       "columns": [
@@ -5362,7 +5362,7 @@
       "ledger": "main.bean",
       "query": "SELECT year+1, not TRUE WHERE FALSE",
       "rows": [],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-keyword-literals": {
       "columns": [
@@ -5383,7 +5383,7 @@
           false
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-not-keyword": {
       "columns": [
@@ -5399,7 +5399,7 @@
           false
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-null-literal": {
       "columns": [
@@ -5415,7 +5415,7 @@
           null
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-operator-spacing": {
       "columns": [
@@ -5436,7 +5436,7 @@
           false
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "header-terminator": {
       "columns": [
@@ -5515,7 +5515,7 @@
           true
         ]
       ],
-      "source": "w23/216"
+      "source": "w23-routine/216"
     },
     "impossible-date-open-on": {
       "error": "other",
@@ -5549,7 +5549,7 @@
           24
         ]
       ],
-      "source": "w23/130"
+      "source": "w23-routine/130"
     },
     "inner-hash-accounts": {
       "columns": [
@@ -5745,7 +5745,7 @@
           22
         ]
       ],
-      "source": "w23/130"
+      "source": "w23-routine/130"
     },
     "inner-prices": {
       "columns": [
@@ -5761,7 +5761,7 @@
           4
         ]
       ],
-      "source": "w23/130"
+      "source": "w23-routine/130"
     },
     "inner-sum1": {
       "columns": [
@@ -5777,7 +5777,7 @@
           22
         ]
       ],
-      "source": "w23/130"
+      "source": "w23-routine/130"
     },
     "int-plus-date": {
       "columns": [
@@ -5793,7 +5793,7 @@
           "2025-01-09"
         ]
       ],
-      "source": "w23/165"
+      "source": "w23-routine/165"
     },
     "inventory-cost-balance": {
       "columns": [
@@ -7563,7 +7563,7 @@
           }
         ]
       ],
-      "source": "w23/170"
+      "source": "w23-routine/170"
     },
     "meta-lineno": {
       "columns": [
@@ -7579,7 +7579,7 @@
           20
         ]
       ],
-      "source": "w23/016"
+      "source": "w23-routine/016"
     },
     "meta-literals-cells": {
       "columns": [
@@ -7898,7 +7898,7 @@
           }
         ]
       ],
-      "source": "w23/170"
+      "source": "w23-routine/170"
     },
     "meta-tags-cells-pad": {
       "columns": [
@@ -7992,7 +7992,7 @@
           22
         ]
       ],
-      "source": "w23/162"
+      "source": "w23-routine/162"
     },
     "neg-inventory": {
       "columns": [
@@ -8015,7 +8015,7 @@
           ]
         ]
       ],
-      "source": "w23/016"
+      "source": "w23-routine/016"
     },
     "only-absent-currency": {
       "columns": [
@@ -8743,7 +8743,7 @@
           ]
         ]
       ],
-      "source": "w23/166"
+      "source": "w23-routine/166"
     },
     "open-on-end": {
       "columns": [
@@ -8759,7 +8759,7 @@
           16
         ]
       ],
-      "source": "w23/166"
+      "source": "w23-routine/166"
     },
     "open-on-mid": {
       "columns": [
@@ -8775,7 +8775,7 @@
           22
         ]
       ],
-      "source": "w23/166"
+      "source": "w23-routine/166"
     },
     "open-on-start": {
       "columns": [
@@ -8791,7 +8791,7 @@
           22
         ]
       ],
-      "source": "w23/166"
+      "source": "w23-routine/166"
     },
     "order-keys-amount-asc": {
       "columns": [
@@ -13791,7 +13791,7 @@
           ]
         ]
       ],
-      "source": "w23/167"
+      "source": "w23-routine/167"
     },
     "price-cost-number": {
       "columns": [
@@ -13812,7 +13812,7 @@
           "50.00"
         ]
       ],
-      "source": "w23/167"
+      "source": "w23-routine/167"
     },
     "price-empty": {
       "columns": [
@@ -13824,7 +13824,7 @@
       "ledger": "main.bean",
       "query": "SELECT price WHERE FALSE LIMIT 1",
       "rows": [],
-      "source": "w23/167"
+      "source": "w23-routine/167"
     },
     "price-not-null": {
       "columns": [
@@ -13843,7 +13843,7 @@
           ]
         ]
       ],
-      "source": "w23/167"
+      "source": "w23-routine/167"
     },
     "print-from-month": {
       "columns": [
@@ -14007,7 +14007,7 @@
           "Assets:Bank:Checking"
         ]
       ],
-      "source": "w23/157"
+      "source": "w23-routine/157"
     },
     "quoted-narration": {
       "columns": [
@@ -14023,7 +14023,7 @@
           "opening balances"
         ]
       ],
-      "source": "w23/157"
+      "source": "w23-routine/157"
     },
     "report-plain-balance-sheet-at_cost": {
       "columns": [
@@ -14070,7 +14070,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-balance-sheet-at_value": {
       "columns": [
@@ -14117,7 +14117,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-balance-sheet-units": {
       "columns": [
@@ -14164,7 +14164,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-balance-sheet-usd": {
       "columns": [
@@ -14211,7 +14211,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-income-statement-at_cost": {
       "columns": [
@@ -14252,7 +14252,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-income-statement-at_value": {
       "columns": [
@@ -14293,7 +14293,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-income-statement-units": {
       "columns": [
@@ -14334,7 +14334,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-income-statement-usd": {
       "columns": [
@@ -14375,7 +14375,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-trial-balance-at_cost": {
       "columns": [
@@ -14446,7 +14446,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-trial-balance-at_value": {
       "columns": [
@@ -14517,7 +14517,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-trial-balance-units": {
       "columns": [
@@ -14588,7 +14588,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-plain-trial-balance-usd": {
       "columns": [
@@ -14659,7 +14659,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-balance-sheet-at_cost": {
       "columns": [
@@ -14706,7 +14706,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-balance-sheet-at_value": {
       "columns": [
@@ -14753,7 +14753,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-balance-sheet-units": {
       "columns": [
@@ -14800,7 +14800,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-balance-sheet-usd": {
       "columns": [
@@ -14847,7 +14847,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-income-statement-at_cost": {
       "columns": [
@@ -14888,7 +14888,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-income-statement-at_value": {
       "columns": [
@@ -14929,7 +14929,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-income-statement-units": {
       "columns": [
@@ -14970,7 +14970,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-income-statement-usd": {
       "columns": [
@@ -15011,7 +15011,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-trial-balance-at_cost": {
       "columns": [
@@ -15082,7 +15082,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-trial-balance-at_value": {
       "columns": [
@@ -15153,7 +15153,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-trial-balance-units": {
       "columns": [
@@ -15224,7 +15224,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "report-priced-trial-balance-usd": {
       "columns": [
@@ -15295,7 +15295,7 @@
           ]
         ]
       ],
-      "source": "w23/m41"
+      "source": "w23-routine/m41"
     },
     "repr-narration": {
       "columns": [
@@ -15334,7 +15334,7 @@
       "error": "parse",
       "ledger": "main.bean",
       "query": "SELECT row_number() OVER () LIMIT 3",
-      "source": "w23/139"
+      "source": "w23-routine/139"
     },
     "set-group-by-accounts": {
       "error": "other",
@@ -15480,7 +15480,7 @@
           "(1000.00 USD)"
         ]
       ],
-      "source": "w23/155"
+      "source": "w23-routine/155"
     },
     "str-position": {
       "columns": [
@@ -15496,7 +15496,7 @@
           "1000.00 USD"
         ]
       ],
-      "source": "w23/155"
+      "source": "w23-routine/155"
     },
     "str-tags": {
       "columns": [
@@ -15512,13 +15512,13 @@
           "frozenset({'meals'})"
         ]
       ],
-      "source": "w23/155"
+      "source": "w23-routine/155"
     },
     "tags-equal": {
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT tags = tags AS e FROM postings LIMIT 1",
-      "source": "w23/128"
+      "source": "w23-routine/128"
     },
     "tags-links": {
       "columns": [
@@ -15551,7 +15551,7 @@
           ]
         ]
       ],
-      "source": "w23/128"
+      "source": "w23-routine/128"
     },
     "tail-comment": {
       "columns": [
@@ -15567,7 +15567,7 @@
           22
         ]
       ],
-      "source": "w23/151"
+      "source": "w23-routine/151"
     },
     "tail-garbage": {
       "columns": [
@@ -15583,7 +15583,7 @@
           22
         ]
       ],
-      "source": "w23/151"
+      "source": "w23-routine/151"
     },
     "tail-second-select": {
       "columns": [
@@ -15599,7 +15599,7 @@
           22
         ]
       ],
-      "source": "w23/151"
+      "source": "w23-routine/151"
     },
     "weight-column": {
       "columns": [
@@ -15618,7 +15618,7 @@
           ]
         ]
       ],
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "weight-empty": {
       "columns": [
@@ -15630,7 +15630,7 @@
       "ledger": "main.bean",
       "query": "SELECT weight WHERE FALSE",
       "rows": [],
-      "source": "w23/169"
+      "source": "w23-routine/169"
     },
     "zero-scale-balance": {
       "columns": [

@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one object-key spelling rule every surface applies (w23/m11/t002):
+ * The one object-key spelling rule every surface applies (w23-routine/m11/t002):
  * the same caller-owned `tmp/…` key is `objectKey` on the upload URL and
  * download reads, `s3ObjectKey` on the parse path, and `receiptObjectKey`
  * on the insert path, so a pasted key died in strict validation. Every

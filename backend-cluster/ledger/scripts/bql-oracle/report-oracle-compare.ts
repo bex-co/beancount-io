@@ -1,5 +1,5 @@
 /**
- * The pure half of the report oracle (w23/m41): flatten a report's account
+ * The pure half of the report oracle (w23-routine/m41): flatten a report's account
  * trees to per-account balances and compare them with stock's. No engine and
  * no I/O; `replay-report-oracle.ts` feeds it data and the unit tests feed it
  * fixtures.

@@ -69,7 +69,7 @@ describe("withLargeContent (w21/343)", () => {
   });
 });
 
-describe("getFileContentsChunked (w23/205)", () => {
+describe("getFileContentsChunked (w23-routine/205)", () => {
   // The host answers at most 30 entries per batched request and drops the rest.
   const host = (existing: ReadonlySet<string>) => {
     const calls: string[][] = [];

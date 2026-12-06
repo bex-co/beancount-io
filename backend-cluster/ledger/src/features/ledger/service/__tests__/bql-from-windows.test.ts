@@ -1,6 +1,6 @@
 import { dropPostingsFromForWindows } from "../bql-from-windows";
 
-/** w23/139: top-level windows over `FROM postings` drop to the bare form. */
+/** w23-routine/139: top-level windows over `FROM postings` drop to the bare form. */
 describe("dropPostingsFromForWindows", () => {
   it.each([
     [

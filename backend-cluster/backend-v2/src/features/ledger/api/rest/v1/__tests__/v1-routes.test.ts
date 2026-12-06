@@ -229,7 +229,7 @@ describe("v1 authentication and scope", () => {
 describe("v1 request validation", () => {
   it("rejects a body that does not match the published schema", async () => {
     const { status, body } = await call("POST", `${LEDGER}/entries`, {
-      // currencies is optional since w23/106; account is still required.
+      // currencies is optional since w23-routine/106; account is still required.
       entries: [{ type: "open", entry: { date: "not-a-date" } }],
     });
     expect(status).toBe(400);
@@ -440,7 +440,7 @@ describe("v1 files", () => {
     );
   });
 
-  // w23/114: REST file writes preview like their MCP twins — both flag
+  // w23-routine/114: REST file writes preview like their MCP twins — both flag
   // spellings thread through to changeFiles, and the ack echoes dryRun.
   it.each([
     ["PUT", { content: "; new" }],
@@ -522,7 +522,7 @@ describe("v1 files", () => {
     );
   });
 
-  // w23/m3/t002: REST spells the commit message `message`, but the MCP file
+  // w23-routine/m3/t002: REST spells the commit message `message`, but the MCP file
   // tools spell it `description` — both work on writes and deletes, while
   // two different texts refuse.
   it.each([
@@ -555,7 +555,7 @@ describe("v1 files", () => {
     expect(services.ledgerRepo.changeFiles.mock.calls.length).toBe(before);
   });
 
-  // w23/m3/t006: the delete path refuses a conflict the same way.
+  // w23-routine/m3/t006: the delete path refuses a conflict the same way.
   it("refuses conflicting description and message on a file delete", async () => {
     server.setIdentity(writeToken);
     const before = services.ledgerRepo.changeFiles.mock.calls.length;

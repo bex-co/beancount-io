@@ -41,7 +41,7 @@ async function listen(server: http.Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 }
 
-describe("shell query POST twins (w23/m5/t002)", () => {
+describe("shell query POST twins (w23-routine/m5/t002)", () => {
   let server: http.Server;
   let url: string;
 
@@ -115,7 +115,7 @@ describe("shell query POST twins (w23/m5/t002)", () => {
     },
   );
 
-  // w23/m5/t007: the note's exact complaint — a unicode-heavy query whose
+  // w23-routine/m5/t007: the note's exact complaint — a unicode-heavy query whose
   // URL encoding would 431 past the parser cliff (~36 KB encoded here)
   // arrives intact in a POST body.
   it("runs a unicode-heavy long query from a POST body", async () => {

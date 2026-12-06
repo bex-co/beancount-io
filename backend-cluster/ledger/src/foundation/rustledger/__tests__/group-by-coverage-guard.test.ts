@@ -1,6 +1,6 @@
 import { groupByCoverageError } from "../group-by-coverage-guard";
 
-/** w23/131: the engine reports first-row values for bare grouped columns. */
+/** w23-routine/131: the engine reports first-row values for bare grouped columns. */
 describe("groupByCoverageError", () => {
   it.each([
     "SELECT account, date, count(*) FROM postings GROUP BY account",
@@ -29,7 +29,7 @@ describe("groupByCoverageError", () => {
       "SELECT account, date, payee, count(*) FROM postings GROUP BY account",
     );
     expect(refused?.errors[0]?.message).toContain('"date", "payee"');
-    // Two columns read plural (w23/189).
+    // Two columns read plural (w23-routine/189).
     expect(refused?.errors[0]?.message).toContain("columns");
     expect(refused?.errors[0]?.message).toContain("are not grouped");
   });
@@ -66,7 +66,7 @@ describe("groupByCoverageError", () => {
     // Nested grouping abstains (multi-level pairing is out of scope).
     "SELECT date FROM (SELECT account, count(*) FROM postings GROUP BY account)",
     "SELECT * FROM (SELECT account, date, count(*) FROM postings GROUP BY account)",
-    // PIVOT BY is not part of the GROUP BY key list (w23/189).
+    // PIVOT BY is not part of the GROUP BY key list (w23-routine/189).
     "SELECT account, date, sum(position) GROUP BY account, date PIVOT BY date, account LIMIT 1",
     "SELECT payee AS p, flag AS f, COUNT(*) GROUP BY p, f PIVOT BY f, p",
     // A function key's parens belong to the key, not the end of the list.

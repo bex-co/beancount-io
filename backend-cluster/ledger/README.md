@@ -35,7 +35,7 @@ Internal JSON requests have a bounded body allowance of about **7.4 MiB**
 largest body backend-v2 sends: a projected check of at most 5,000,000 decoded
 bytes (`MAX_PROJECTED_BYTES`), as base64 inside JSON, with 1 MiB for the
 envelope. The old 2 MiB allowance refused batches the gateway's own 2 MiB
-request cap admits once their files were re-encoded (w23/074). It is a
+request cap admits once their files were re-encoded (w23-routine/074). It is a
 transport limit, separate from the gateway's decoded-file policy. It does not
 impose a decoded upload cap on generated or merged ledger contents. A body past
 it, JSON or form, is refused with **413**, which backend-v2 reports as
@@ -102,7 +102,7 @@ price, `SELECT NULL`, or a `sum` over an empty filter reads `null`, while an
 empty string stays `""`. REST JSON and MCP `runBqlQueryStructured` return the
 `null`; GraphQL `queryShell` keeps its pre-migration `""` for a NULL cell
 (backend-v2's resolver converts it) so the generated dashboard and mobile
-clients are unchanged (w23/075 option b1). The text table prints a NULL as a
+clients are unchanged (w23-routine/075 option b1). The text table prints a NULL as a
 blank. Use `IS NULL` in the query to tell a missing value from an empty string
 on GraphQL (`WHERE payee IS NULL`).
 
@@ -110,7 +110,7 @@ Set-typed cells (tags, links, `other_accounts`, …) render identically in text
 and structured results: members sorted and double-space-joined, the way stock
 beanquery prints a set. An empty set reads `""`. The dtype still says `set`
 while the value is a string; returning real JSON arrays is a three-surface
-contract change, still undecided (w23/119).
+contract change, still undecided (w23-routine/119).
 
 REST, GraphQL and MCP share this query producer and its limitations. Reliable
 expression types independent of aliases, including empty or entirely null
@@ -129,7 +129,7 @@ cells: `sum(year)`, `year + 1` and `1 + 1` report `Decimal` (`"44564"`,
 `round`, `abs` and bare integer columns keep `int` and a number. Giving
 integer arithmetic `int` cells would change the JSON type of cells on REST,
 GraphQL and MCP and needs a rule for results past 2^53, so it is not done
-(w23/215, option b). The one remaining oracle difference is recorded in
+(w23-routine/215, option b). The one remaining oracle difference is recorded in
 `scripts/bql-oracle/allowlist.json` as `inner-sum1`.
 
 ## BQL string concatenation
@@ -140,9 +140,9 @@ pinned engine only adds numbers and refuses str `+` str. There is no
 (`||` is a syntax error, `concat()` is unknown, `joinstr` only joins the
 members of one set), so BQL here has no string-concat spelling at all:
 concatenate outside the query. The refusal names the limitation
-(`String concatenation with + is not supported …`, w23/154) instead of the
+(`String concatenation with + is not supported …`, w23-routine/154) instead of the
 engine's generic numeric hint. Engine support is tracked upstream
-(w23/blocked/022).
+(w23-routine/blocked/022).
 
 ## BQL `str()` input domain
 
@@ -151,9 +151,9 @@ accepts only strings, integers, numbers, booleans, dates, and amounts —
 positions, inventories, and sets refuse with
 `type error: STR expects a string, integer, number, boolean, date, or amount`.
 Stock would render those as `3000.00 USD`, `(3000.00 USD)`, and set text;
-here there is no spelling for those renderings (w23/155). The refusal
+here there is no spelling for those renderings (w23-routine/155). The refusal
 already names the whitelist, so no service rewrite applies. Engine
-overloads are tracked upstream (w23/blocked/022).
+overloads are tracked upstream (w23-routine/blocked/022).
 
 ## BQL date arithmetic
 
@@ -163,11 +163,11 @@ numbers only and refuses every date pair. There is no operator spelling
 to rewrite to, so spell the shift with `date_add(date, days)` and the day
 count with `date_diff(first, second)` — both answer on this engine. The
 refusal names the limitation and the workaround
-(`Date arithmetic with + and - is not supported …`, w23/165) instead of
+(`Date arithmetic with + and - is not supported …`, w23-routine/165) instead of
 the engine's generic numeric hint. Date comparisons are unaffected
 (`WHERE date > 2026-06-01` works), and so are the pairs stock refuses
 too (`7 - date`, `date + date`, `-date`). Engine overloads are tracked
-upstream (w23/blocked/022).
+upstream (w23-routine/blocked/022).
 
 ## BQL date literals that are not a day
 
@@ -192,10 +192,10 @@ over mid-period OPEN scopes miss the summary block, and per-account
 `GROUP BY` sums miss its legs (summary-only groups are absent entirely);
 the ungrouped `sum(position)` still nets to zero on both, since the
 missing block balances. Combined `OPEN ON … CLOSE ON` ranges share the
-gap; the `CLOSE ON` mirror agrees row-for-row (w23/166). There is no
+gap; the `CLOSE ON` mirror agrees row-for-row (w23-routine/166). There is no
 query-side spelling for the summary entry — refusing the scope would
 steal its correct suffix rows — so the scope stays suffix-only until the
-engine synthesizes the entry (w23/blocked/022).
+engine synthesizes the entry (w23-routine/blocked/022).
 
 ## BQL `FROM … CLEAR` is refused
 
@@ -209,7 +209,7 @@ drop `CLEAR` and read the earnings with
 `SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'`.
 The refusal goes once the engine books the transfer; `yarn verify:rustledger`
 fails its "raw engine still ignores FROM … CLEAR" check when it does. Engine
-gaps are tracked upstream (w23/blocked/022).
+gaps are tracked upstream (w23-routine/blocked/022).
 
 ## BQL `PRINT`
 
@@ -291,7 +291,7 @@ first one names.
 
 The shell checks each `cost(…)` of an inventory against a query the engine
 answers per currency, and refuses the query when any row would be wrong
-(`… holds more than one currency here …`, w23/012, w31/358), naming
+(`… holds more than one currency here …`, w23-routine/012, w31/358), naming
 `sum(cost(position))`:
 
 - `cost(sum(…))` of a posting's value (`position`, `units(position)`), in any
@@ -350,7 +350,7 @@ dated call):
   groups or rows.
 - `units(…)`, `value(…)` and `convert(…)` of an inventory hold no lot and are
   left alone, and so is the engine's `value(…, 'USD')`, a conversion stock
-  does not have (`value-target-guard.ts` judges its target, w23/184).
+  does not have (`value-target-guard.ts` judges its target, w23-routine/184).
 - Any other inventory (`filter_currency(…)` or `min(…)` of one,
   `sum(balance)`, `account_balance`, an alias) has no such check and is
   refused as written.
@@ -362,7 +362,7 @@ price, and the latest prices hold every pair ever priced, so a check that finds
 no conversion there clears every date. The refusals go once the engine values an inventory position by position;
 `yarn verify:rustledger` fails its "raw engine still converts an inventory's
 euros into its lot's currency" check when it does. `BALANCES … AT value`,
-refused because the engine ignores the clause (w23/020), names
+refused because the engine ignores the clause (w23-routine/020), names
 `SELECT account, sum(value(position)) GROUP BY account` for the same reason.
 
 ## BQL `balances.discrepancy`
@@ -382,7 +382,7 @@ wrong — in `WHERE`, `ORDER BY`, `GROUP BY`, a function or aggregate, a
 computed column, or a `DISTINCT`/grouped query — the query is refused with the
 supported form (`SELECT date, account, amount, discrepancy FROM balances`).
 Reported upstream as rustledger/rustledger#2823; drop the enrichment when the
-engine fills the column (w23/m19).
+engine fills the column (w23-routine/m19).
 
 ## BQL `getprice()` and `convert()` chain through a third currency
 
@@ -488,7 +488,7 @@ The same posting order reaches `findfirst(pattern, other_accounts)` without a
 The oracle queries `joinstr-filter` and `joinstr-member-order` are allowlisted
 for these two differences, so `yarn verify:rustledger` fails once an engine
 bump joins with `,` or sorts the accounts. When `joinstr-filter` fails, the
-rewrite can go (w31/197). The refusal of a second argument (w23/186) names `,`
+rewrite can go (w31/197). The refusal of a second argument (w23-routine/186) names `,`
 too.
 
 ## BQL `parent()` and `leaf()` at a root
@@ -627,7 +627,7 @@ lists each set once (the engine keys `DISTINCT` by the sorted members, where
 stock fails on it), and `WHERE 'trip' IN tags AND 'work' IN tags`, one test per
 member, counts and totals the rows that hold them. A call over the set
 (`joinstr(tags)`) groups by its text and is not refused. The guard refuses
-`GROUP BY balance` the same way (w23/129), because the engine collapses an
+`GROUP BY balance` the same way (w23-routine/129), because the engine collapses an
 inventory into one group. The oracle queries `set-group-by-*` (fixture
 `set-group-by.bean`) pin the refusal and the membership form against stock.
 `yarn verify:rustledger` checks that `SELECT DISTINCT tags` answers one row per
@@ -1245,7 +1245,7 @@ the `only()` column rule can go then.
 Stock reads `x BETWEEN low AND high` as NULL when `x` is NULL, so the row
 drops out of a `WHERE`. The pinned engine refuses the whole query
 (`type error: cannot compare values`) as soon as the operand is NULL on one
-row: `payee` on a transaction without one (w23/191), `cost_number` or
+row: `payee` on a transaction without one (w23-routine/191), `cost_number` or
 `cost_date` on a posting held without a cost, and `number(price)` on one
 without a price (w31/298). Every real ledger has such rows, so
 `WHERE cost_number BETWEEN 100 AND 200` failed where stock and `bea query`
@@ -1425,7 +1425,7 @@ The fields are built from `date_part('dow', d)`, `date_add()`, `date_diff()`,
 `year()` and `date()`, so they keep stock's `int` and `date` types and work in
 every clause. A field matches only as stock spells it, in lower case: stock
 reads `'DECADE'` as NULL and the engine refuses it, as for any field one side
-does not know (w23/022). On a NULL date (`cost_date` of a posting without a
+does not know (w23-routine/022). On a NULL date (`cost_date` of a posting without a
 cost), `decade`, `century` and `millennium` read NULL, as in stock. The other
 fields and the three `date_trunc` units meet the engine's refusal of a NULL
 date, as its own `date_part('year', cost_date)` does, where stock reads NULL.
@@ -1459,7 +1459,7 @@ The oracle queries `date-part-*`, `date-trunc-*`, `has-account-*`,
 `function-gaps.bean`) pin the answers against stock and allowlist the
 refusals. `yarn verify:rustledger` fails its "raw engine now answers …" check
 for each form once an engine bump has it. Its rewrite or refusal can go then.
-None of these is in the upstream report w23/022 filed.
+None of these is in the upstream report w23-routine/022 filed.
 
 ## BQL `BALANCES` order
 
@@ -1852,9 +1852,9 @@ These things stock `bean-check` refuses load without an error in the pinned
 engine (`@rustledger/wasm` 0.24.0), so the ledger reports them at their line, in
 the same error list `checkLedger`, the post-write report and the write gates
 read. Three scans in `src/foundation/rustledger/` read the source text for them:
-`stock-syntax-errors.ts` (w23/240, w31/120, w31/121, w31/148, w31/154, w31/157, w31/240, w31/242, w31/243, w31/244, w31/248, w31/255, w31/259, w31/266, w31/269, w31/270, w31/274, w31/285, w31/286, w31/287, w31/289, w31/290, w31/291, w31/294, w31/297, w31/299, w31/301, w31/305, w31/321, w31/337, w31/344), which reads a posting's
+`stock-syntax-errors.ts` (w23-routine/240, w31/120, w31/121, w31/148, w31/154, w31/157, w31/240, w31/242, w31/243, w31/244, w31/248, w31/255, w31/259, w31/266, w31/269, w31/270, w31/274, w31/285, w31/286, w31/287, w31/289, w31/290, w31/291, w31/294, w31/297, w31/299, w31/301, w31/305, w31/321, w31/337, w31/344), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, `balance-tolerance-syntax.ts`
-(w23/197) and `stock-booking-methods.ts` (w31/246). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
+(w23-routine/197) and `stock-booking-methods.ts` (w31/246). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
 (w31/140), `price-at-cost.ts` (w31/219), which reads the source only when it
 writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229, w31/230, w31/231, w31/232, w31/234, with `booked-units.ts`), `duplicate-balances.ts`
 (w31/193), which reads the source only for a day whose figures differ,
@@ -4002,16 +4002,16 @@ the rewrite and this section.
 ## BQL `meta` dialects
 
 The `meta` column reports dtype `object` on both tables at every
-endpoint — valued, blank, and empty — matching stock's dict (w23/170).
+endpoint — valued, blank, and empty — matching stock's dict (w23-routine/170).
 But the two tables serialize the same content differently: postings
 serves pre-stringified `k: "v"` cells (comma-joined, engine-rendered)
 while entries serves the dict, which the shell renders as `k=v`. The
 split lives in the engine's cell shapes, so only the engine can unify
 the serialization; parsing its undocumented string form back into
 dicts would be guessing. Neither table carries filename/lineno (the
-w23/016 upstream gap: no source-location surface is populated) — custom
+w23-routine/016 upstream gap: no source-location surface is populated) — custom
 keys flow on both. Engine unification is tracked upstream
-(w23/blocked/022).
+(w23-routine/blocked/022).
 
 ## Filter: nesting depth
 

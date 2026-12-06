@@ -176,7 +176,7 @@ describe("feed OAuth authorization across actual adapters", () => {
       await f.close();
     }
   });
-  // w23/045: negative and fractional values leaked `slice` semantics, so
+  // w23-routine/045: negative and fractional values leaked `slice` semantics, so
   // `limit=-1` returned all but the last item and `offset=-3` the oldest two.
   it.each([
     ["?limit=-1", "(limit: -1)"],

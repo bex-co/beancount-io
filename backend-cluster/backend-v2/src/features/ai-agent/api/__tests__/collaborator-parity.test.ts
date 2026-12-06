@@ -480,7 +480,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
   });
   it.each([
     { identity: token("alice", "ledger.read"), status: 403 },
-    // A read collaborator sees the ledger, so is told why (w23/069).
+    // A read collaborator sees the ledger, so is told why (w23-routine/069).
     { identity: token("ops.team-1"), status: 403 },
     { identity: token("alice", "ledger.admin", "other/main"), status: 403 },
   ])(
@@ -575,7 +575,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
     async (surface) => {
       const f = await fixture();
       try {
-        // w23/m13/t004: commits echo the flag — dryRun on REST, dry_run on
+        // w23-routine/m13/t004: commits echo the flag — dryRun on REST, dry_run on
         // MCP; this file's GraphQL selection predates the echo.
         expect(await f.write(surface, "update", "new.member", "read")).toEqual({
           failed: false,
@@ -878,7 +878,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
     }
   });
 
-  // w23/025: the host no-ops a grant or removal naming the owner and still
+  // w23-routine/025: the host no-ops a grant or removal naming the owner and still
   // reports success.
   it.each([
     ["update", "alice"],
@@ -964,7 +964,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
       await f.close();
     }
   });
-  // w23/069: a caller who can read the ledger was told it was not found by
+  // w23-routine/069: a caller who can read the ledger was told it was not found by
   // every collaborator action, and concluded it was gone.
   it.each([
     ["a public-ledger reader", token("carol"), true],
@@ -1040,7 +1040,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
       await f.close();
     }
   });
-  // w23/063: the owner's leave answered "Ledger not found" for a ledger it
+  // w23-routine/063: the owner's leave answered "Ledger not found" for a ledger it
   // had just read — the concealment meant for callers who cannot see it.
   it.each(surfaces)(
     "tells a caller who can read the ledger why it cannot leave via %s",
@@ -1128,7 +1128,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
     async (surface) => {
       const f = await fixture(token("bob"));
       try {
-        // w23/m13/t004: commits echo the flag — dryRun on REST, dry_run on
+        // w23-routine/m13/t004: commits echo the flag — dryRun on REST, dry_run on
         // MCP; this file's GraphQL selection predates the echo.
         expect(await f.write(surface, "leave")).toEqual({
           failed: false,
@@ -1188,7 +1188,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
         { operation: "leave", collaborator: "bob" },
         { operation: "delete", collaborator: "bob", permission: "admin" },
         { operation: "leave", ledger: "other/main" },
-        // w23/m13/t004: dry_run alone is a valid preview now (covered in
+        // w23-routine/m13/t004: dry_run alone is a valid preview now (covered in
         // collaborator-preview-parity); conflicting twins are still refused.
         {
           operation: "update",

@@ -25,7 +25,7 @@ export interface IContext {
   /**
    * Why a presented credential resolved no identity; undefined when the
    * request presented none, or resolved. Refusals say this instead of asking
-   * for a credential the caller sent (w23/070).
+   * for a credential the caller sent (w23-routine/070).
    */
   credentialRejection?: string;
   /** Alias of `identity?.userId`, kept so resolvers read the caller unchanged. */

@@ -21,7 +21,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/004. `banks/{itemId}` looked the item up before authorizing and ignored
+ * w23-routine/004. `banks/{itemId}` looked the item up before authorizing and ignored
  * the ledger in its path: a missing id answered BAD_USER_INPUT "Plaid Item
  * not found" while an existing foreign one answered the concealed NOT_FOUND,
  * a credential without bank authority learned which ids exist, and another
@@ -637,7 +637,7 @@ describe("one linked bank on REST, MCP and GraphQL", () => {
 });
 
 /**
- * w23/024. The account-level bank tools looked the account up before
+ * w23-routine/024. The account-level bank tools looked the account up before
  * authorizing: a credential without bank authority was told "Account not
  * found" (BAD_USER_INPUT) for a missing id, an argument error for a scope
  * problem, and the answer differed by whether the id existed.

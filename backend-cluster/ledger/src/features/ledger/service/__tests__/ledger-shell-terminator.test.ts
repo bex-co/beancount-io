@@ -42,7 +42,7 @@ function makeService() {
   };
 }
 
-// w23/109: the engine mis-resolves `FROM <table>;` (no further clause,
+// w23-routine/109: the engine mis-resolves `FROM <table>;` (no further clause,
 // `;`-terminated) as a column reference, so the shell service neutralizes a
 // trailing terminator before the query reaches it — in both shell modes.
 describe("LedgerShellService statement-terminator normalization", () => {
@@ -90,7 +90,7 @@ describe("LedgerShellService statement-terminator normalization", () => {
     );
   });
 
-  // w23/151: a trailing `--` comment rides along — the engine sees the
+  // w23-routine/151: a trailing `--` comment rides along — the engine sees the
   // terminator and the comment both neutralized — in both shell modes.
   it.each(["queryShell", "queryShellText"] as const)(
     "accepts a trailing comment after the terminator in %s",
@@ -108,7 +108,7 @@ describe("LedgerShellService statement-terminator normalization", () => {
     },
   );
 
-  // w23/151: a second statement past the terminator is NOT neutralized —
+  // w23-routine/151: a second statement past the terminator is NOT neutralized —
   // the engine sees the raw text and refuses it.
   it("passes a post-terminator second statement through raw", async () => {
     await makeService().queryShell({

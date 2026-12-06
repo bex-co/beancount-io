@@ -628,7 +628,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         }
       },
     );
-    // w23/069: a reader was told "Ledger not found" about a ledger it reads.
+    // w23-routine/069: a reader was told "Ledger not found" about a ledger it reads.
     it("tells a public-ledger reader that changing it needs admin access", async () => {
       const f = await fixture({ ...identity, userId: "usr_bob" });
       f.records.set("alice/main", {
@@ -918,7 +918,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
           private: false,
         });
         expect(result.failed).toBe(false);
-        // w23/m13/t002: commits echo the flag — dryRun on REST, dry_run on
+        // w23-routine/m13/t002: commits echo the flag — dryRun on REST, dry_run on
         // MCP; this file's GraphQL selection predates the echo.
         expect(result.data).toEqual(
           surface === "gql"
@@ -1010,7 +1010,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
-  // w23/037: the repository host's limit came back as a bare
+  // w23-routine/037: the repository host's limit came back as a bare
   // "[Description]: MaxSize", and no schema declared it.
   it.each(surfaces)(
     "refuses a description over 2048 characters before the host via %s",
@@ -1038,7 +1038,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
-  // w23/064: the service slugified `x-` into `x` and `a--b` into `a-b`, so
+  // w23-routine/064: the service slugified `x-` into `x` and `a--b` into `a-b`, so
   // the next call by the name sent found nothing.
   it.each(surfaces)(
     "refuses a name the service would store differently via %s",
@@ -1121,7 +1121,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       try {
         const r = await f.call(surface, "delete");
         expect(r.failed).toBe(false);
-        // w23/m13/t003: commits echo the flag — dryRun on REST, dry_run on
+        // w23-routine/m13/t003: commits echo the flag — dryRun on REST, dry_run on
         // MCP; this file's GraphQL selection predates the echo.
         expect(r.data).toEqual(
           surface === "gql"
@@ -1192,7 +1192,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
   it.each(surfaces)(
     "lets a refused creation retry with the same requestId via %s",
     async (surface) => {
-      // w23/008: the refusal used to leave the requestId "in progress" for
+      // w23-routine/008: the refusal used to leave the requestId "in progress" for
       // 24 hours, so the documented retry answered CONFLICT.
       const f = await fixture();
       const paid = await f.subscriptions();
@@ -1342,7 +1342,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
   it.each(surfaces)(
     "refuses ledger creation on a pinned credential via %s",
     async (surface) => {
-      // w23/086 reverses the old "account operation even when pinned" rule:
+      // w23-routine/086 reverses the old "account operation even when pinned" rule:
       // a created ledger lands outside the pin, so the creating credential
       // could never see, use, or delete it — permanent litter, plus a spam
       // vector for a leaked pinned key.
@@ -1388,7 +1388,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         { operation: "create", name: "new", ledger: "alice/main" },
         { operation: "update", ledger: "alice/main", template: "SAMPLE" },
         { operation: "delete", ledger: "alice/main", name: "other" },
-        // w23/m13/t003: delete + dry_run is a valid preview now (covered in
+        // w23-routine/m13/t003: delete + dry_run is a valid preview now (covered in
         // delete-preview-parity); conflicting twins are still incompatible.
         {
           operation: "delete",

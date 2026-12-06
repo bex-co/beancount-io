@@ -34,7 +34,7 @@
 
 ## Scope and dedupe
 
-[W4/241](../241.md) repaired pending-save locking and the covered successful-save exit; no save is pending in this finding. [W4/238](../238.md)'s same-ledger previousData repair is present in current and served source; nevertheless native external-change Refresh still disconnects the original main in both BQL runs. Extend that lifecycle contract here and preserve its successful-write focus controls, rather than reopening its completed Accounts/Journal task. The file's own loading/error replacements also need coverage. Completed [W23/032](../../../w23/done/032.md) owns stale-SHA error classification; retain refusal and draft recovery without duplicating that backend repair. The edit-base SHA requirement here is compatibility for retaining a draft, not a reproduced remote-overwrite claim.
+[W4/241](../241.md) repaired pending-save locking and the covered successful-save exit; no save is pending in this finding. [W4/238](../238.md)'s same-ledger previousData repair is present in current and served source; nevertheless native external-change Refresh still disconnects the original main in both BQL runs. Extend that lifecycle contract here and preserve its successful-write focus controls, rather than reopening its completed Accounts/Journal task. The file's own loading/error replacements also need coverage. Completed [w23-routine/032](../../../w23-routine/done/032.md) owns stale-SHA error classification; retain refusal and draft recovery without duplicating that backend repair. The edit-base SHA requirement here is compatibility for retaining a draft, not a reproduced remote-overwrite claim.
 
 ## Closeout — 2026-10-22
 

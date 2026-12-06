@@ -43,7 +43,7 @@ export const lifecycleToolOutput = mcpOutputSchema(
 );
 
 /**
- * updateLedger's own MCP output (w23/m13/t002): the ledger shape echoing
+ * updateLedger's own MCP output (w23-routine/m13/t002): the ledger shape echoing
  * `dry_run` instead of REST's `dryRun`, like every m7 content preview —
  * one preview dialect on MCP, not one per tool family.
  */
@@ -56,7 +56,7 @@ export const updateLedgerToolOutput = mcpOutputSchema(
 );
 
 /**
- * deleteLedger's own MCP output (w23/m13/t003): the delete result echoing
+ * deleteLedger's own MCP output (w23-routine/m13/t003): the delete result echoing
  * `dry_run` instead of REST's `dryRun`, like every m7 content preview.
  */
 export const deleteLedgerToolOutput = mcpOutputSchema(

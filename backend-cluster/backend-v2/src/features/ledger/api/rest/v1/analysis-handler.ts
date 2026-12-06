@@ -51,7 +51,7 @@ const conversionQuery = filterQuery.extend({
   }),
 });
 
-// The trial balance is hierarchy-only: no `interval` (w23/159). An
+// The trial balance is hierarchy-only: no `interval` (w23-routine/159). An
 // advertised grouping there would be accepted and ignored; the strict
 // query refuses one outright.
 const trialBalanceQuery = conversionQuery.omit({ interval: true });
@@ -169,7 +169,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
           description: "Group lots by account or by commodity",
           example: "commodity",
         }),
-        // Twin (w23/144): the read echoes group_by; no default on either
+        // Twin (w23-routine/144): the read echoes group_by; no default on either
         // spelling, so a defaulted groupBy cannot masquerade as an explicit
         // one and false-split against group_by.
         group_by: z.enum(["account", "commodity"]).optional().openapi({

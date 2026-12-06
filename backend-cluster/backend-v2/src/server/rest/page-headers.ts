@@ -3,7 +3,7 @@ import type { RouterContext } from "@koa/router";
 import type { PageInfo } from "@/shared/page-info";
 
 /**
- * The REST channel of the has-more rule (w23/m28): response headers, so the
+ * The REST channel of the has-more rule (w23-routine/m28): response headers, so the
  * body of a list stays exactly what it was.
  *
  * `X-Has-More` is always set; `X-Total-Count` only when the read knows the

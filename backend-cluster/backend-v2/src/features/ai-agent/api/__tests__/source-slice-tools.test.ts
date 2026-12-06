@@ -7,7 +7,7 @@ const IDENTITY: Identity = {
   scopes: new Set(["ledger.read", "ledger.write"]),
 };
 const LEDGER_ID = "alice/personal";
-/** The ledger's projection, which every entry write returns (w23/161). */
+/** The ledger's projection, which every entry write returns (w23-routine/161). */
 const CLEAN = { errorsBefore: 0, errorsAfter: 0, newErrors: [], valid: true };
 
 function context(ledgerJournal: unknown) {
@@ -83,7 +83,7 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
     expect(String(result.result.summary)).toContain("2 entries");
   });
 
-  // w23/042: a hash sent twice deletes one entry and is reported once, and
+  // w23-routine/042: a hash sent twice deletes one entry and is reported once, and
   // the rewritten files are reported once each.
   it("delete_many reports each hash and each file once", async () => {
     const deleteMultiSourceSlices = jest.fn().mockResolvedValue({

@@ -13,7 +13,7 @@ import { blobSha, createFakeLedger } from "./fake-ledger";
 /**
  * w31/132. An `updateLedgerFiles` exact-text edit, or a `createLedgerFiles`
  * create, that loses the commit to a concurrent write is re-applied to what
- * landed (w23/017). The re-applied commit used to skip the gate, so an edit
+ * landed (w23-routine/017). The re-applied commit used to skip the gate, so an edit
  * that was valid on the file it read, but breaks the file it lands on,
  * committed without `allow_invalid` and answered `ok: true`. Each attempt is
  * now checked against the content it commits.

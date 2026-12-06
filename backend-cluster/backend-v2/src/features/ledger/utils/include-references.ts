@@ -1,5 +1,5 @@
 /**
- * Shared include-aware guard code for rename and delete (w23/m4/t001).
+ * Shared include-aware guard code for rename and delete (w23-routine/m4/t001).
  *
  * Rename and delete both reason about `include` lines, and both must see the
  * whole tree rather than trusting the entry-point-reachable set: an orphan
@@ -26,7 +26,7 @@ import {
 } from "./include-target";
 
 /**
- * The one delete-guard description every surface publishes (w23/m4/t003):
+ * The one delete-guard description every surface publishes (w23-routine/m4/t003):
  * the MCP `deleteLedgerFiles` tool (plus `editLedgerFiles`' delete line),
  * the REST file DELETE, and the GraphQL `deleteLedgerFile` mutation.
  * Surface-neutral by construction — no spelling names its home.
@@ -138,7 +138,7 @@ export interface LedgerFileContent {
 
 /**
  * The Fava reads behind {@link findDanglingDeleteIncluders}, shared by both
- * delete paths (w23/m4/t005): the repo service's batches and the workflow's
+ * delete paths (w23-routine/m4/t005): the repo service's batches and the workflow's
  * single-file delete list and read with identical calls, so the pair lives
  * here rather than once per caller.
  */
@@ -186,8 +186,8 @@ export function deleteGuardFileAccess(
 /**
  * The files a delete would strand: for each deleted path, the surviving
  * includers ({@link scanLedgerIncluders}) whose `include` lines still
- * resolve to it (w23/m4/t001–t002, w31/023). Includes match on resolved
- * paths like rename's (w23/029). `overlays` carry projected batch contents
+ * resolve to it (w23-routine/m4/t001–t002, w31/023). Includes match on resolved
+ * paths like rename's (w23-routine/029). `overlays` carry projected batch contents
  * (null for a path the batch deletes), so a batch that drops the include
  * lines alongside the delete finds nothing. Glob includes are ignored: a file leaving a glob's
  * match breaks no load. Both delete paths — the repo service's batches and
@@ -298,7 +298,7 @@ export async function planIncludeRemovals(opts: {
   const files = await opts.readFiles(includers);
   return (files ?? []).map((file) => {
     const decoded = decodeFileContent(file);
-    // A rewrite re-encodes the whole including file (w23/030).
+    // A rewrite re-encodes the whole including file (w23-routine/030).
     assertWritableText(
       { path: file.path, lossy: decoded.lossy || file.lossy },
       "removeIncludes",

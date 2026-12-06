@@ -12,7 +12,7 @@
  * A row pairs an error the ledger already had (`before`) with one a write's
  * projection has (`after`). `matches` says the rule reads them as the same
  * error, so the write did not introduce it. Lines differ on purpose: an edit
- * above an error moves it without making it new (w23/034).
+ * above an error moves it without making it new (w23-routine/034).
  */
 export interface MatchedError {
   readonly message: string;
@@ -36,7 +36,7 @@ const at = (message: string, file: string, line: number): MatchedError => ({
 
 export const MATCHING_MESSAGES: readonly MatchingCase[] = [
   {
-    rule: "the same error on another line (w23/034)",
+    rule: "the same error on another line (w23-routine/034)",
     before: at("Document file not found: a.pdf", "main.bean", 93),
     after: at("Document file not found: a.pdf", "main.bean", 97),
     matches: true,

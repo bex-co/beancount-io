@@ -14,14 +14,14 @@ import type { fileParseResult } from "@/features/llm/api/file-parse-route";
 import type { tempAssetUploadResult } from "@/features/s3/api/temp-asset-routes";
 
 /**
- * w23/m31 — a write result must validate against the schema its tool
+ * w23-routine/m31 — a write result must validate against the schema its tool
  * published, including the one a write preview exists to deliver: the new
  * bean-check errors it would introduce.
  *
  * The SDK client validates `structuredContent` against `outputSchema` on every
  * successful call and throws on a mismatch. The published item is
  * `additionalProperties: false`, so an error carrying a key the schema omits
- * (`code`, w23/230) made the whole result unreadable to a schema-validating
+ * (`code`, w23-routine/230) made the whole result unreadable to a schema-validating
  * client, while REST and GraphQL were fine. Nothing else sees this: the
  * schema-only tests never hold a populated `newErrors`, and a handler's
  * TypeScript type accepts the extra key because the real error type is wider
@@ -191,7 +191,7 @@ const PREVIEWS: {
 /**
  * Tools whose `validation` rides the same `writeValidationSchema` but whose
  * handler path is not stubbed here: the published-schema check below covers
- * the item they share, and the handler-level audit is w23/m31/t003.
+ * the item they share, and the handler-level audit is w23-routine/m31/t003.
  */
 const SHARED_SCHEMA_ONLY: Record<string, string> = {
   updateLedgerFiles: "same executor as createLedgerFiles",
@@ -211,7 +211,7 @@ const SHARED_SCHEMA_ONLY: Record<string, string> = {
   discardStagedBankTransactions: "bank workflow; needs a bank stub (t003)",
 };
 
-describe("a write preview's new bean-check errors validate against the published schema (w23/230)", () => {
+describe("a write preview's new bean-check errors validate against the published schema (w23-routine/230)", () => {
   it.each(PREVIEWS)(
     "$tool returns newErrors[].code to a schema-validating client",
     async ({ tool, services, args }) => {

@@ -189,7 +189,7 @@ it("initialize succeeds", async () => {
     }),
   ]);
 });
-// w23/m32 — the transport's answers to requests a client may legitimately
+// w23-routine/m32 — the transport's answers to requests a client may legitimately
 // send but that no other test here pinned.
 it("initialize with a protocol version the server lacks negotiates its own", async () => {
   const res = await post(
@@ -350,7 +350,7 @@ it("unauthenticated invalid objects still receive 401 and the discovery hint", a
   expect(factory).not.toHaveBeenCalled();
 });
 
-it("an empty batch is an Invalid Request, not an accepted notification (w23/213)", async () => {
+it("an empty batch is an Invalid Request, not an accepted notification (w23-routine/213)", async () => {
   const res = await post("[]");
   expect(res.status).toBe(400);
   expect(res.contentType).toContain("application/json");

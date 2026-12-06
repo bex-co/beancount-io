@@ -57,7 +57,7 @@ beforeEach(() => {
   script(DIRECTIVES);
 });
 
-// w23/111: is_empty used to read the whole ledger
+// w23-routine/111: is_empty used to read the whole ledger
 // (snapshot.directives.length === 0), so a filter matching nothing on a
 // non-empty ledger answered total 0 with is_empty false.
 describe("getJournal is_empty", () => {

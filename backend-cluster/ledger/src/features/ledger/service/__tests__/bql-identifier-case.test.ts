@@ -1,6 +1,6 @@
 import { foldBqlIdentifierCase as fold } from "../bql-identifier-case";
 
-describe("foldBqlIdentifierCase (w23/176)", () => {
+describe("foldBqlIdentifierCase (w23-routine/176)", () => {
   it.each([
     ["SELECT PAYEE LIMIT 1", "SELECT payee LIMIT 1"],
     ["SELECT Payee WHERE Account = 'x'", "SELECT payee WHERE account = 'x'"],

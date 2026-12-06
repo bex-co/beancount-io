@@ -1,6 +1,6 @@
 import { integerOverflowError } from "../integer-overflow-guard";
 
-/** w23/133: past-MAX literals misreport and constant overflow goes NULL. */
+/** w23-routine/133: past-MAX literals misreport and constant overflow goes NULL. */
 describe("integerOverflowError", () => {
   it.each([
     "SELECT * FROM postings LIMIT 4294967296",
@@ -55,7 +55,7 @@ describe("integerOverflowError", () => {
     });
   });
 
-  // w23/160: in-range but unholdable — the engine silently rounds
+  // w23-routine/160: in-range but unholdable — the engine silently rounds
   // (half-up past MAX's mantissa, to zero past the 28-place scale).
   it.each([
     "SELECT 79228162514264337593543950334.9",

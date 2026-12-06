@@ -1,5 +1,5 @@
 /**
- * What the plaintext journal holds, said once for every surface (w23/239).
+ * What the plaintext journal holds, said once for every surface (w23-routine/239).
  *
  * The ledger service's `plaintextExportDirectives` keeps a ledger's
  * transactions, balance assertions and pads and nothing else, and the

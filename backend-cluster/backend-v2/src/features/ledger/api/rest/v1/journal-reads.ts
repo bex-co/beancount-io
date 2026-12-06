@@ -18,7 +18,7 @@ import type { ServiceLayer } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
 import { PLAINTEXT_JOURNAL_SCOPE } from "@/features/ledger/utils/plaintext-journal-scope";
 
-// Strict (w23/m12/t002): unknown keys are mistyped filters, not unfiltered reads.
+// Strict (w23-routine/m12/t002): unknown keys are mistyped filters, not unfiltered reads.
 const filters = z
   .object({
     account: z.string().optional(),
@@ -91,7 +91,7 @@ export function jsonStringArrayQuery(field = "") {
 
 /**
  * Subtype filters narrow only their own directive family and pass every
- * other family through (engine parity — w23/150). One described schema
+ * other family through (engine parity — w23-routine/150). One described schema
  * per family, shared by the journal and account-journal reads.
  */
 const transactionSubtypesQuery = jsonStringArrayQuery("transactionSubtypes")
@@ -139,7 +139,7 @@ const accountJournalQuery = filters.extend({
   account: z.string(),
   /** Shared report-stream AccountFilter; same wire name as the ledger service. */
   filter_account: z.string().optional(),
-  // Twin (w23/m10/t002): GraphQL spells it `filterAccount`.
+  // Twin (w23-routine/m10/t002): GraphQL spells it `filterAccount`.
   filterAccount: z
     .string()
     .optional()
@@ -147,7 +147,7 @@ const accountJournalQuery = filters.extend({
   limit: intQuery({ min: 1, max: 1000 }).optional(),
   offset: intQuery({ min: 0 }).optional(),
   with_children: booleanQuery,
-  // Twin (w23/m10/t003): the camel spelling, accepted on every surface.
+  // Twin (w23-routine/m10/t003): the camel spelling, accepted on every surface.
   withChildren: booleanQuery.openapi({
     description: "Alias of with_children.",
   }),
@@ -185,7 +185,7 @@ export const JOURNAL_READS = [
     description: `Read Beancount journal text with account, time, and expression filters. ${PLAINTEXT_JOURNAL_SCOPE}`,
     query: plaintextJournalQuery,
     /**
-     * A whole ledger's text is a context blowup for an agent (w23/044), so
+     * A whole ledger's text is a context blowup for an agent (w23-routine/044), so
      * an MCP read without `limit` gets a page; REST and GraphQL keep the
      * whole export the dashboard downloads. `total` and `truncated` say what
      * is left either way.

@@ -209,7 +209,7 @@ describe("balance-sheet summary of a cancelling transfer (w6/006)", () => {
   it("reports USD rows when the request names an EUR nothing carries", async () => {
     const f = await fixture(transfer("USD"));
     try {
-      // Nothing carries EUR, so nothing was converted (w23/050).
+      // Nothing carries EUR, so nothing was converted (w23-routine/050).
       expect(await f.read({ conversion: "EUR" })).toEqual({
         ...summary("USD", "units"),
         missingPrices: [{ from: "USD", to: "EUR" }],
@@ -303,9 +303,9 @@ describe("balance-sheet summary of a cancelling transfer (w6/006)", () => {
         ...summary("EUR"),
         assets: 40,
         netWorth: 40,
-        // What EUR leaves out is stated rather than dropped (w23/050).
+        // What EUR leaves out is stated rather than dropped (w23-routine/050).
         otherCurrencies: { USD: 900 },
-        // ...and named as the leg with no EUR price (w23/m16).
+        // ...and named as the leg with no EUR price (w23-routine/m16).
         missingPrices: [{ from: "USD", to: "EUR" }],
         byAccount: [{ account: "Assets:Bank:Checking", balance: 40 }],
       });

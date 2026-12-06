@@ -9,7 +9,7 @@ const META_STACK_RE = /^(?:pushmeta|popmeta)[^\S\r\n]/u;
 const META_STACK_LINE_RE = withStockLines(/^(?:pushmeta|popmeta)[^\S\r\n]/mu);
 /** A line that may start a `pushmeta`. */
 const PUSHMETA_LINE_RE = withStockLines(/^pushmeta[^\S\r\n]/mu);
-/** A pushed key; the lexer's key has two characters at least (w23/237). */
+/** A pushed key; the lexer's key has two characters at least (w23-routine/237). */
 const PUSHED_KEY_RE = withStockLines(
   /^pushmeta[^\S\r\n]+([a-z][A-Za-z0-9_-]+):/gmu,
 );

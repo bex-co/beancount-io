@@ -30,7 +30,7 @@ import {
 } from "./bean-check-errors";
 
 /**
- * The file-write twin of the entry gate (w23/m15): a file commit that would
+ * The file-write twin of the entry gate (w23-routine/m15): a file commit that would
  * add bean-check errors the ledger did not have is refused with
  * VALIDATION_FAILED naming each, unless the caller says `allow_invalid`
  * (`allowInvalid` on REST). Errors the ledger already had never block, so a
@@ -143,7 +143,7 @@ async function unwrittenLoadedFiles(
  * new errors at their line (w31/168, w31/169). bean-check never reads a
  * `custom "budget"` account, so a budget on a misspelt one committed with "No
  * new bean-check errors" and matched no report; the entry writes already
- * refused it (w23/071, w31/094, w31/096). Two budgets count:
+ * refused it (w23-routine/071, w31/094, w31/096). Two budgets count:
  *
  * - one the write adds: on an account the written files did not budget
  *   before, so a write that keeps or moves a budget the ledger already had
@@ -349,7 +349,7 @@ export async function unopenedBudgets(
  * (`null` projects a deletion) against the ledger's current errors. A baseline
  * that cannot be read cannot tell an error the write adds from one the ledger
  * already had, so the verdict says it was not checked and why, as the
- * post-write verdict does (w23/031), and nothing is refused on it (w23/233).
+ * post-write verdict does (w23-routine/031), and nothing is refused on it (w23-routine/233).
  * A budget the write adds for an account the ledger does not open counts as a
  * new error too ({@link unopenedBudgets}).
  *
@@ -423,7 +423,7 @@ export async function gateFileWrite(
     account,
   );
   // A budget on an unopened account is a new error like bean-check's own,
-  // as the entry writes' previews report it (w23/221, w31/168).
+  // as the entry writes' previews report it (w23-routine/221, w31/168).
   const projection: WriteValidation =
     budgetErrors.length === 0
       ? checked
@@ -449,7 +449,7 @@ const LEDGER_FILE = /\.(bean|beancount)$/u;
  * the write's verdict says nothing about them. Neither refused nor
  * auto-included: the owner keeps API file creation as it is and leaves the
  * entry point to the caller (w21/588). Empty when the ledger service cannot
- * answer, as the append's own check is (w23/062).
+ * answer, as the append's own check is (w23-routine/062).
  */
 export async function unloadedLedgerFiles(
   services: {

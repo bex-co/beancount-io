@@ -292,7 +292,7 @@ def answer_preset(
         'option "inferred_tolerance_default" "*:0.001"',
         # No auto_accounts plugin: the preset opens its whole chart, and the
         # plugin silently opened a misspelt account instead of refusing it,
-        # unlike the hosted builder's header (w1/247, w23/059).
+        # unlike the hosted builder's header (w1/247, w23-routine/059).
         "",
     ]
     opened = sorted(accounts)

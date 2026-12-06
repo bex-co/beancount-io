@@ -3,7 +3,7 @@ import { createLedgerPinResolver } from "../ledger-pin-resolver";
 
 /**
  * A pin is a repository ID; the resolver is how a name becomes one and an ID
- * becomes the ledger's current name (w23/065).
+ * becomes the ledger's current name (w23-routine/065).
  */
 function setup() {
   const getLedger = jest.fn();

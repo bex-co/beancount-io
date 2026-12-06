@@ -22,7 +22,7 @@ import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-des
 type RowCell = string | number | boolean | null | Record<string, unknown>;
 
 /**
- * GraphQL keeps the empty string for a NULL cell (w23/075 b1): the generated
+ * GraphQL keeps the empty string for a NULL cell (w23-routine/075 b1): the generated
  * dashboard and mobile clients were built against it, while REST and MCP
  * structured results carry a real `null`.
  */
@@ -74,7 +74,7 @@ class QueryShellTextResult {
   @Field(() => String)
   text: string;
 
-  // The whole result's row count beside the text (w23/168): without it a
+  // The whole result's row count beside the text (w23-routine/168): without it a
   // zero-row result is a bare `""`, indistinguishable from nothing. MCP
   // leads its text block with the same count; the service already
   // returned it here, but the schema dropped it.

@@ -136,7 +136,7 @@ async function fixture(caller = identity) {
      * answers for `Close` (w1/468).
      */
     closes: [] as { account: string; date: string; lineno: number }[],
-    /** The sha of the commit the ledger reports for a write (w23/m42). */
+    /** The sha of the commit the ledger reports for a write (w23-routine/m42). */
     commit: undefined as string | undefined,
   };
   const envelope = (data: unknown) => ({ data: { success: true, data } });
@@ -151,7 +151,7 @@ async function fixture(caller = identity) {
     if (text === undefined || hash(text) !== ref.sha256sum)
       throw new BadUserInputError("Stale source fixture");
   }
-  // The ledger service's reported projection (w23/161): the triple rides
+  // The ledger service's reported projection (w23-routine/161): the triple rides
   // every write envelope, naming the would-be error when the write adds one.
   const BALANCE_MESSAGE =
     "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD";
@@ -275,7 +275,7 @@ async function fixture(caller = identity) {
   const updateSourceSlice = jest.fn(
     async (_owner, _name, body: Ref & { new_content: string }) => {
       validate(body);
-      // The ledger service compares the file before and after (w23/m43).
+      // The ledger service compares the file before and after (w23-routine/m43).
       const unchanged = slices.get(body.entry_hash) === body.new_content;
       // Its date rule (w31/110): an edit that keeps a date spelled
       // `2026/09/01` is refused naming the rewrite; the entry's own text is not.
@@ -314,7 +314,7 @@ async function fixture(caller = identity) {
       slices.set(body.entry_hash, body.new_content);
       // The ledger service's wire contract: `entry_hash` is the entry's NEW
       // hash, repeated as `new_entry_hash`. A fake that echoed the request
-      // here hid a summary that printed the new hash as the old one (w23/007).
+      // here hid a summary that printed the new hash as the old one (w23-routine/007).
       return envelope({
         message: "Updated",
         entry_hash: ENTRY1_UPDATED,
@@ -448,7 +448,7 @@ async function fixture(caller = identity) {
       }
       if (surface === "gql") {
         // A preview call selects the dry-run echo, like typed-add's
-        // bulkEntries fixture (w23/m7/t002).
+        // bulkEntries fixture (w23-routine/m7/t002).
         const fields =
           input.dryRun === true
             ? `${spec.fields} dryRun preview { path text } errorsBefore errorsAfter newErrors { message source code } valid`
@@ -514,7 +514,7 @@ const args = (operation: Operation, stale = false) =>
       };
 
 /**
- * w23/m43: an edit whose text is the entry's own writes nothing. The ledger
+ * w23-routine/m43: an edit whose text is the entry's own writes nothing. The ledger
  * service answers with the checksum the caller read, and every surface says so
  * instead of reporting "Updated" and listing the file it did not rewrite.
  */
@@ -667,7 +667,7 @@ describe.each(["rest", "gql", "mcp"])("source edits via %s", (surface) => {
               unchanged: false,
             };
             // REST echoes dryRun with its preview; MCP spells the echo
-            // dry_run; GraphQL keeps its narrow selections (w23/m7/t003).
+            // dry_run; GraphQL keeps its narrow selections (w23-routine/m7/t003).
             expect(result.result).toEqual(
               surface === "mcp"
                 ? {
@@ -675,7 +675,7 @@ describe.each(["rest", "gql", "mcp"])("source edits via %s", (surface) => {
                     dry_run: false,
                     preview: [],
                     summary: `Updated entry ${ENTRY1} (new hash ${ENTRY1_UPDATED}). No new bean-check errors.`,
-                    // w23/042: the file the ledger rewrote, not always [].
+                    // w23-routine/042: the file the ledger rewrote, not always [].
                     wrote: [{ path: "2026/imports.bean" }],
                     entryHashes: [ENTRY1_UPDATED],
                     validation: emptyValidation,
@@ -776,7 +776,7 @@ describe.each(["rest", "gql", "mcp"])("source edits via %s", (surface) => {
       try {
         const result = await f.call(surface, operation, {
           ...args(operation),
-          // w23/m9/t002: the twin spelling previews exactly like the
+          // w23-routine/m9/t002: the twin spelling previews exactly like the
           // native one — MCP's dry_run on REST/GraphQL, their dryRun
           // on MCP.
           ...(surface === "mcp" ? { dryRun: true } : { dry_run: true }),
@@ -807,7 +807,7 @@ describe.each(["rest", "gql", "mcp"])("source edits via %s", (surface) => {
         await f.close();
       }
     });
-    // w23/m9/t007: agreement is not a conflict — both true previews.
+    // w23-routine/m9/t007: agreement is not a conflict — both true previews.
     it("accepts both preview spellings when they agree", async () => {
       const f = await fixture();
       const before = [...f.slices];
@@ -831,7 +831,7 @@ describe.each(["rest", "gql", "mcp"])("source edits via %s", (surface) => {
   });
 });
 
-// A preview (w23/m7/t003) resolves the slice and runs every check, threads
+// A preview (w23-routine/m7/t003) resolves the slice and runs every check, threads
 // the flag past the ledger hop, reports what it WOULD change, and writes
 // nothing: no slice touched, no files echoed, no hashes minted.
 describe.each(["rest", "gql", "mcp"])(
@@ -959,7 +959,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/161: a forced breaking preview reports the would-be errors instead of
+// w23-routine/161: a forced breaking preview reports the would-be errors instead of
 // diffing a no-op write — the flag suppresses only the refusal.
 describe.each(["rest", "gql", "mcp"])(
   "forced breaking preview via %s",
@@ -1011,10 +1011,10 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/m3/t001: list output spells the hash `entry_hash`, so every entry tool
+// w23-routine/m3/t001: list output spells the hash `entry_hash`, so every entry tool
 // accepts that spelling on every surface; two different hashes refuse rather
 // than guess.
-// w23/m42: an agent that edits or deletes an entry can name the commit it made.
+// w23-routine/m42: an agent that edits or deletes an entry can name the commit it made.
 describe.each(["rest", "gql", "mcp"])(
   "the commit of a slice write via %s",
   (surface) => {
@@ -1150,7 +1150,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// A race lost at the ledger (409, w23/m1) must read CONFLICT on every
+// A race lost at the ledger (409, w23-routine/m1) must read CONFLICT on every
 // surface — the code whose retry loop is re-read + resend — never a silent
 // success and never FORBIDDEN.
 describe.each(["rest", "gql", "mcp"])(
@@ -1202,7 +1202,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// A commit-step failure at the ledger (Gitea 5xx, w23/m1) must read
+// A commit-step failure at the ledger (Gitea 5xx, w23-routine/m1) must read
 // retryable on every surface — SERVICE_UNAVAILABLE, never FORBIDDEN for an
 // authorized credential, and never a silent success.
 describe.each(["rest", "gql", "mcp"])(
@@ -1291,7 +1291,7 @@ describe.each(["rest", "gql", "mcp"])(
               metadata,
             });
           } else {
-            // MCP carries the same field (w23/077), past its output schema.
+            // MCP carries the same field (w23-routine/077), past its output schema.
             expect(result.full).toMatchObject({
               ok: false,
               error: {
@@ -1307,7 +1307,7 @@ describe.each(["rest", "gql", "mcp"])(
         }
       });
 
-      // w23/221: a preview of a breaking edit reports the would-be error with
+      // w23-routine/221: a preview of a breaking edit reports the would-be error with
       // `valid:false` instead of refusing, and changes nothing; the same
       // request without `dry_run` is still refused (the next test's mirror).
       it("previews a breaking edit as invalid without allowInvalid, changing nothing", async () => {
@@ -1393,7 +1393,7 @@ describe.each(["rest", "gql", "mcp"])(
         }
       });
 
-      // w23/m9/t003: the allow_invalid twin commits like allowInvalid.
+      // w23-routine/m9/t003: the allow_invalid twin commits like allowInvalid.
       it("commits the same request with the allow_invalid twin", async () => {
         const f = await fixture();
         f.state.breaks = true;
@@ -1430,7 +1430,7 @@ describe.each(["rest", "gql", "mcp"])(
         }
       });
 
-      // w23/m9/t007: agreement is not a conflict — both true commits.
+      // w23-routine/m9/t007: agreement is not a conflict — both true commits.
       it("commits when both errors spellings agree", async () => {
         const f = await fixture();
         f.state.breaks = true;
@@ -1457,7 +1457,7 @@ describe.each(["rest", "gql", "mcp"])(
 describe.each(["rest", "gql", "mcp"])(
   "over-cap batch deletes via %s",
   (surface) => {
-    // w23/103: one batch delete carries at most MAX_BULK_ENTRIES entries;
+    // w23-routine/103: one batch delete carries at most MAX_BULK_ENTRIES entries;
     // the refusal names the cap and tells the caller to chunk.
     it("refuses 1001 entries and deletes nothing", async () => {
       const f = await fixture();

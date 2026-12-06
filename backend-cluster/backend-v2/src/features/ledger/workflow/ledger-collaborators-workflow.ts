@@ -101,7 +101,7 @@ function assertCollaboratorName(collaborator: string): void {
 }
 
 /**
- * The owner is not a collaborator (w23/025). The repository host no-ops a
+ * The owner is not a collaborator (w23-routine/025). The repository host no-ops a
  * grant or removal naming the owner and still reports success, so "give the
  * owner read access" or "remove me" read as done while nothing changed — and
  * nothing could: an owner's access is not a collaborator grant. Logins are
@@ -149,7 +149,7 @@ export type CollaboratorPermissionData = {
 };
 
 /**
- * What a collaborator mutation preview renders (w23/m13/t004): whose access
+ * What a collaborator mutation preview renders (w23-routine/m13/t004): whose access
  * would change, from what to what. `current` is null when they hold no
  * grant; `requested` is null for removals.
  */
@@ -240,7 +240,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
   }
 
   /**
-   * Best-effort current permission for a preview (w23/m13/t004): the value
+   * Best-effort current permission for a preview (w23-routine/m13/t004): the value
    * when the host answers with one, null when it cannot say — an unknown
    * user, a non-collaborator, or an unreadable grant all read as "no
    * confirmed access", and the preview's warnings say so. A preview never
@@ -356,7 +356,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
 
     // The preview renders the would-be grant — new or changed — under the
     // commit's authority, and runs the same limit check, so "would grant"
-    // never promises what the commit would refuse (w23/m13/t004). Nothing
+    // never promises what the commit would refuse (w23-routine/m13/t004). Nothing
     // below the preview branch runs: no grant, no write of any kind.
     if (input?.dryRun === true) {
       const current = isNew
@@ -464,7 +464,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
 
     // The preview renders the would-be revocation under the commit's
     // authority; nothing below the preview branch runs — no revocation,
-    // no write of any kind (w23/m13/t004).
+    // no write of any kind (w23-routine/m13/t004).
     if (input?.dryRun === true) {
       const current = await this.readCurrentPermission(
         favaApiClient,
@@ -644,7 +644,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     const userId = identity.userId;
 
     // The preview renders the would-be self-removal under leave authority;
-    // nothing below the preview branch runs — the grant stays (w23/m13/t004).
+    // nothing below the preview branch runs — the grant stays (w23-routine/m13/t004).
     if (input?.dryRun === true) {
       const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
       const [{ favaUser }, favaApiClient] = await Promise.all([
@@ -702,7 +702,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
    * denial is concealed as "Ledger not found" so a ledger stays invisible
    * to who cannot see it. A caller who can read it — its owner, or a reader
    * of a public ledger — was told it did not exist, and an agent concluded
-   * it was gone (w23/063). Those callers get the real reason.
+   * it was gone (w23-routine/063). Those callers get the real reason.
    */
   private async refuseUnleavable(
     identity: Identity,

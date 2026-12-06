@@ -59,7 +59,7 @@ export async function executeListBankConnections(
 export const listStagedBankTransactionsDescription =
   "List bank transactions staged for import, newest first. Each row's `transactionId` — not its `id` — is what importStagedBankTransactions and discardStagedBankTransactions take. Page with `page` and `limit` (`page.hasMore` says whether more remain; omit both for all rows). Imported and discarded rows leave the list, so after acting on a page read page 1 again.";
 
-// Strict JSON input (w23/112, w31/070): unlike REST's `unsyncedTransactionsQuery`
+// Strict JSON input (w23-routine/112, w31/070): unlike REST's `unsyncedTransactionsQuery`
 // (which uses `intQuery()` for URL query strings and `.openapi()` for
 // OpenAPI descriptions), MCP arguments arrive as JSON and publish `.describe()`
 // in `tools/list`.
@@ -137,14 +137,14 @@ export const listLedgerEntriesInput = z.object({
         RELATIVE_TIME_DESCRIPTION,
     ),
   // The published schema lists the kinds; matching ignores case, so the
-  // service, not the schema, refuses an unknown one (w23/006).
+  // service, not the schema, refuses an unknown one (w23-routine/006).
   directiveTypes: z
     .array(z.string().meta({ enum: [...JOURNAL_KINDS.directiveTypes] }))
     .optional()
     .describe(
       'Directive types to include, e.g. ["Transaction"], or ["Query"] for stored queries; case does not matter.',
     ),
-  // Subtype filters, as on the journal resource and REST (w23/202): each
+  // Subtype filters, as on the journal resource and REST (w23-routine/202): each
   // narrows only its own directive family and passes the others through, so
   // pair them with directiveTypes to restrict the families returned.
   transactionSubtypes: z
@@ -190,7 +190,7 @@ export const listLedgerEntriesOutput = toolOutputSchema(
     total: z.number(),
     data: z.array(z.record(z.string(), z.unknown())),
     // Result-level: true when the filtered result holds no entries, even
-    // on a non-empty ledger (w23/111).
+    // on a non-empty ledger (w23-routine/111).
     is_empty: z
       .boolean()
       .describe("True when this result holds no entries (total 0)."),

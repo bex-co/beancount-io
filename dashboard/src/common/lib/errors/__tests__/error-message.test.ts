@@ -306,7 +306,7 @@ describe("would-break refusals", () => {
 });
 
 /**
- * The ledger names a token it cannot write unquoted (w23/033); the dialog
+ * The ledger names a token it cannot write unquoted (w23-routine/033); the dialog
  * showed "information provided is invalid" instead (w2/114).
  */
 describe("getInvalidTokenRefusal", () => {

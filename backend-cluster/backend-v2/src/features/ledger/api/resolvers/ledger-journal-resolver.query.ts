@@ -119,7 +119,7 @@ class JournalQueryInput {
   })
   directiveTypes?: string[];
 
-  // w23/150: narrows transactions only — other families pass through.
+  // w23-routine/150: narrows transactions only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:
@@ -127,7 +127,7 @@ class JournalQueryInput {
   })
   transactionSubtypes?: string[];
 
-  // w23/150: narrows documents only — other families pass through.
+  // w23-routine/150: narrows documents only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:
@@ -135,7 +135,7 @@ class JournalQueryInput {
   })
   documentSubtypes?: string[];
 
-  // w23/150: narrows custom directives only — other families pass through.
+  // w23-routine/150: narrows custom directives only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:
@@ -223,7 +223,7 @@ class AccountJournalQueryInput {
   })
   filterAccount?: string;
 
-  // Twin (w23/m10/t002): MCP and REST spell it `filter_account`.
+  // Twin (w23-routine/m10/t002): MCP and REST spell it `filter_account`.
   @Field(() => String, {
     nullable: true,
     description: "Alias of filterAccount, as MCP and REST spell it.",
@@ -250,13 +250,13 @@ class AccountJournalQueryInput {
   @Field(() => Number, { nullable: true, defaultValue: 0 })
   offset?: number;
 
-  // No defaultValue (w23/m10/t003): a defaulted `true` would
+  // No defaultValue (w23-routine/m10/t003): a defaulted `true` would
   // split-conflict with any explicit `withChildren: false`. The service
   // already defaults missing to true.
   @Field(() => Boolean, { nullable: true })
   with_children?: boolean;
 
-  // Twin (w23/m10/t003): the camel spelling, accepted on every surface.
+  // Twin (w23-routine/m10/t003): the camel spelling, accepted on every surface.
   @Field(() => Boolean, {
     nullable: true,
     description: "Alias of with_children.",
@@ -272,7 +272,7 @@ class AccountJournalQueryInput {
   })
   directiveTypes?: string[];
 
-  // w23/150: narrows transactions only — other families pass through.
+  // w23-routine/150: narrows transactions only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:
@@ -280,7 +280,7 @@ class AccountJournalQueryInput {
   })
   transactionSubtypes?: string[];
 
-  // w23/150: narrows documents only — other families pass through.
+  // w23-routine/150: narrows documents only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:
@@ -288,7 +288,7 @@ class AccountJournalQueryInput {
   })
   documentSubtypes?: string[];
 
-  // w23/150: narrows custom directives only — other families pass through.
+  // w23-routine/150: narrows custom directives only — other families pass through.
   @Field(() => [String], {
     nullable: true,
     description:

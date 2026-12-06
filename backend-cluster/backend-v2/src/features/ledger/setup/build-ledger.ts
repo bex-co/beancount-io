@@ -69,7 +69,7 @@ const OPENING_EQUITY = "Equity:OpeningBalances";
 /**
  * An account a new ledger can open must start with one of Beancount's five
  * default roots; the rest of the name follows `loadsAsAccount`, so the new
- * ledger's check reports none of its accounts (w23/049, w31/081, w31/252).
+ * ledger's check reports none of its accounts (w23-routine/049, w31/081, w31/252).
  */
 const DEFAULT_ROOT_PREFIX = /^(?:Assets|Liabilities|Equity|Income|Expenses):/;
 
@@ -91,7 +91,7 @@ export interface LedgerSetupPreview {
   files: Record<string, string>;
 }
 
-/** bean-check's verdict on the files a setup would create (ADR026, w23/048). */
+/** bean-check's verdict on the files a setup would create (ADR026, w23-routine/048). */
 export interface LedgerSetupValidation {
   ok: boolean;
   errors: { message: string; source?: string }[];
@@ -269,7 +269,7 @@ export function previewLedgerSetup(
     fail(`Title must be at most ${SETUP_TITLE_MAX} characters`);
   }
   // A line break or other control character in a Beancount string is never
-  // what a title meant (w23/049).
+  // what a title meant (w23-routine/049).
   if (setup.title !== undefined && /\p{Cc}/u.test(setup.title)) {
     fail("Title must not contain line breaks or other control characters");
   }
@@ -359,7 +359,7 @@ export function previewLedgerSetup(
     }
     if (openingState === "known") {
       // It is the other side of every known opening, so a known balance of
-      // its own had no transaction to post and failed its assertion (w23/048).
+      // its own had no transaction to post and failed its assertion (w23-routine/048).
       if (selection.name === OPENING_EQUITY) {
         fail(
           `"${OPENING_EQUITY}" balances the other opening balances and cannot have a known opening of its own`,
@@ -373,7 +373,7 @@ export function previewLedgerSetup(
       } else if (!fitsEngineDecimal(amount)) {
         // The ledger engine's Decimal holds at most 28 significant digits and 28
         // fractional digits; wider amounts silently round or cascade parse errors
-        // during bean-check (w21/997, w23/081, w31/078).
+        // during bean-check (w21/997, w23-routine/081, w31/078).
         fail(
           `Account "${selection.name}" amount "${formatEngineDecimalPreview(amount)}" has more than ${MAX_DECIMAL_DIGITS} significant digits; shorten it to ${MAX_DECIMAL_DIGITS} significant digits or fewer`,
         );
@@ -414,7 +414,7 @@ export function previewLedgerSetup(
   const openingStatusKey = setupCatalog.metadataKeys.openingBalanceStatus;
   const lines: string[] = [
     // Escaped, not stripped: quotes vanished from the title, and a trailing
-    // backslash escaped the closing quote and broke the file (w23/049).
+    // backslash escaped the closing quote and broke the file (w23-routine/049).
     `option "title" "${(setup.title ?? preset.title).replace(/[\\"]/g, "\\$&")}"`,
     `option "operating_currency" "${operatingCurrency}"`,
     `option "inferred_tolerance_default" "*:0.001"`,
@@ -425,7 +425,7 @@ export function previewLedgerSetup(
   const known: KnownOpening[] = [];
   // Ensure the counter account is in the sorted account list once when any
   // known opening posts to it, so it opens in its alphabetical position with
-  // no duplicate `open` (w23/048) and no order-dependent metadata (w31/089).
+  // no duplicate `open` (w23-routine/048) and no order-dependent metadata (w31/089).
   if (hasKnownOpening && !selected.has(OPENING_EQUITY)) {
     selected.set(OPENING_EQUITY, { name: OPENING_EQUITY });
   }
@@ -436,7 +436,7 @@ export function previewLedgerSetup(
   // The counter account takes openings in every currency the accounts use, so
   // it carries no currency constraint once any opening posts to it; opened
   // with the first account's currency, a second currency's opening failed
-  // (w23/048).
+  // (w23-routine/048).
   // Nor does any other account take a constraint from the operating currency,
   // which "neither converts amounts nor prohibits other currencies" (ADR026):
   // Portfolio's holdings refused their own first share purchase, and a euro

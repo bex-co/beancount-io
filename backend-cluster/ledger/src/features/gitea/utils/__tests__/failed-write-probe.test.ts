@@ -4,7 +4,7 @@ const b64 = (text: string) => Buffer.from(text).toString("base64");
 const files = (table: Record<string, CurrentFile>) => async (path: string) =>
   table[path] ?? null;
 
-describe("probeFailedWrite (w23/072)", () => {
+describe("probeFailedWrite (w23-routine/072)", () => {
   const update = {
     operation: "update" as const,
     path: "main.bean",

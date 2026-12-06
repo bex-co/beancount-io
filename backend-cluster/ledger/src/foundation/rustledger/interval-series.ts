@@ -227,7 +227,7 @@ function resolveInterval(
   // lowercases a name before choosing (`fava/util/date.py`), which makes
   // `Daily` the daily interval rather than an unknown one (w6/012). Only own
   // keys count — `constructor` is not an interval — and anything else refuses
-  // (w23/159): the old monthly fallback answered `interval=BOGUS` with monthly
+  // (w23-routine/159): the old monthly fallback answered `interval=BOGUS` with monthly
   // buckets, no error. `""` still means unset (the dashboard's unset spelling,
   // as for `time`), resolving to the monthly default.
   const name = String(key).toLowerCase();

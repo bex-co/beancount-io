@@ -96,7 +96,7 @@ export function setReportsHandler(router: Router): void {
 
   // operationId: getProjectedSourceFiles — POST /reports/{o}/{r}/source-files
   // The files the projected ledger loads (base64 text; null deletes): how a
-  // write tells whether a file it routes to would be read at all (w23/062).
+  // write tells whether a file it routes to would be read at all (w23-routine/062).
   router.post(`${base}/source-files`, authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {
@@ -114,7 +114,7 @@ export function setReportsHandler(router: Router): void {
   // operationId: getProjectedEntryIds — POST /reports/{o}/{r}/entry-ids
   // The entry ID of the directive starting on each `{path, line}` (1-based)
   // of the projected ledger, `null` where none does: how a write that
-  // commits these files tells its caller the hashes it created (w23/060).
+  // commits these files tells its caller the hashes it created (w23-routine/060).
   router.post(`${base}/entry-ids`, authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {
@@ -157,7 +157,7 @@ export function setReportsHandler(router: Router): void {
 
   // operationId: checkLedgerFiles — POST /reports/check-files
   // bean-check over a complete set of files that is not a repository yet:
-  // the ledger a guided setup would create, before it is created (w23/048).
+  // the ledger a guided setup would create, before it is created (w23-routine/048).
   router.post("/reports/check-files", authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {

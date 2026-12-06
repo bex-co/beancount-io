@@ -6,7 +6,7 @@
  * whitespace character, while rustledger's accepts only ASCII space, tab,
  * CR, and LF — so a query with NBSP, VTAB, or EM SP fails with `syntax
  * error at position 0: unexpected token 'SELECT'`, mislocating a mid-query
- * character at the start (w23/162). Copy-paste from rendered docs routinely
+ * character at the start (w23-routine/162). Copy-paste from rendered docs routinely
  * introduces NBSPs, so this is the documented-example path failing.
  *
  * This is a normalizer, not a parser fork: each folded character is one

@@ -7,12 +7,12 @@ import type { Identity } from "@/server/api/identity";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/057. w5/039 refused unknown top-level arguments; one level down they
+ * w23-routine/057. w5/039 refused unknown top-level arguments; one level down they
  * were still dropped, so `readLedgerFiles` with `startLine` returned the
  * whole file and a misspelt account imported against the default account.
- * (`sourceAccount` was the original example; w23/m8/t003 made it a real
+ * (`sourceAccount` was the original example; w23-routine/m8/t003 made it a real
  * alias, so the case uses a still-unknown key. `startLine`/`endLine` were
- * the read example; w23/141 made them real aliases too, same treatment.)
+ * the read example; w23-routine/141 made them real aliases too, same treatment.)
  */
 const identity: Identity = {
   userId: "usr_alice",
@@ -50,7 +50,7 @@ describe("an unknown key inside a tool argument", () => {
   it.each([
     [
       "readLedgerFiles",
-      // A misspelling of the `startLine` twin (w23/141).
+      // A misspelling of the `startLine` twin (w23-routine/141).
       { files: [{ path: "main.bean", startLien: 2 }] },
       'files.0: Unrecognized key: "startLien"',
     ],
@@ -102,7 +102,7 @@ describe("an unknown key inside a tool argument", () => {
     }
   });
 
-  // w23/141: the echoed spelling now works end to end through the strict
+  // w23-routine/141: the echoed spelling now works end to end through the strict
   // boundary, not just at the executor.
   it("accepts the echoed camelCase spelling", async () => {
     const f = await fixture();

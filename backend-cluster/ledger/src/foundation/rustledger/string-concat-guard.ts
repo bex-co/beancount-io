@@ -8,7 +8,7 @@ import {
 import { STR_COLUMNS, STR_FUNCTIONS } from "./mixed-comparison-guard";
 
 /**
- * String concatenation with `+` (w23/154).
+ * String concatenation with `+` (w23-routine/154).
  *
  * Stock beanquery concatenates strings with `+` (`'a' + 'b'` → `ab`,
  * `payee + '!'` → `CITY BUS!`) and offers no `concat()` spelling, while
@@ -16,11 +16,11 @@ import { STR_COLUMNS, STR_FUNCTIONS } from "./mixed-comparison-guard";
  * `arithmetic requires numeric values`. The engine has no concat-capable
  * spelling to rewrite to (`||` is a syntax error, `concat()` is
  * unknown, `joinstr` joins with a `", "` separator), so the gap is
- * engine-upstream (w23/blocked/022) — but the refusal should name the
+ * engine-upstream (w23-routine/blocked/022) — but the refusal should name the
  * limitation instead of the generic numeric hint. Refused before the
  * query runs, only where stock would have concatenated.
  *
- * Operands resolve syntactically, mirroring w23/132's classes; anything
+ * Operands resolve syntactically, mirroring w23-routine/132's classes; anything
  * unproven abstains, so the guard never steals a working query or a
  * more specific refusal:
  *

@@ -15,7 +15,7 @@ import type { MovedBankMapping } from "./account-rename-workflow.types";
 
 /**
  * The repository host's limit on a ledger description (Gitea 1.24's
- * `MaxSize(2048)` on create and edit), declared on every surface (w23/037).
+ * `MaxSize(2048)` on create and edit), declared on every surface (w23-routine/037).
  */
 export const LEDGER_DESCRIPTION_MAX = 2048;
 
@@ -41,7 +41,7 @@ export interface UpdateLedgerCommand {
   name?: string | null;
   description?: string | null;
   private?: boolean | null;
-  /** Preview the update without committing it (w23/m13/t002). */
+  /** Preview the update without committing it (w23-routine/m13/t002). */
   dryRun?: boolean | null;
 }
 
@@ -52,7 +52,7 @@ interface LedgerUpdateFieldPreview<T> {
 }
 
 /**
- * What an updateLedger preview renders (w23/m13/t002): only provided fields
+ * What an updateLedger preview renders (w23-routine/m13/t002): only provided fields
  * appear, and `warnings` names what deserves a second look — currently a
  * privacy flip to public. Absent on committed updates.
  */
@@ -208,19 +208,19 @@ export interface LedgerFileData {
   lastCommitSha?: string;
   lastCommitterDate?: string;
   lastAuthorDate?: string;
-  /** The sha of the commit a create or update made (w23/m42); absent on a read. */
+  /** The sha of the commit a create or update made (w23-routine/m42); absent on a read. */
   commit?: string;
   /** Written ledger files no loaded file includes (w1/227). */
   notLoaded?: string[];
 }
 
 export interface DeleteLedgerCommand {
-  /** Preview the deletion without destroying anything (w23/m13/t003). */
+  /** Preview the deletion without destroying anything (w23-routine/m13/t003). */
   dryRun?: boolean | null;
 }
 
 /**
- * What a deleteLedger preview renders (w23/m13/t003): the ledger that would
+ * What a deleteLedger preview renders (w23-routine/m13/t003): the ledger that would
  * be destroyed plus the warnings that make the irreversibility unmissable.
  * Absent on committed deletes. Counts are deliberately absent — identity +
  * irreversibility is the decision-relevant content, and every count would be
@@ -247,7 +247,7 @@ export interface DeleteLedgerResult {
 
 export interface DeleteLedgerFileResult {
   path: string;
-  /** The sha of the commit the delete made (w23/m42). */
+  /** The sha of the commit the delete made (w23-routine/m42). */
   commit?: string;
 }
 

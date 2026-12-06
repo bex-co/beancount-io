@@ -195,7 +195,7 @@ describe("s3 receipt storage strategy — temp cleanup ordering", () => {
     order.length = 0;
     addBulkEntries.mockReset();
     // `writeBulkEntries(…, dryRun)`: the entry is checked with a dry run
-    // before the receipt is promoted (w23/058).
+    // before the receipt is promoted (w23-routine/058).
     addBulkEntries.mockImplementation(async (...args: unknown[]) => {
       order.push(args[6] === true ? "check" : "write");
       return { success: true };
@@ -254,7 +254,7 @@ describe("s3 receipt storage strategy — temp cleanup ordering", () => {
     expect(deleteTempAsset).not.toHaveBeenCalled();
   });
 
-  it("promotes nothing when the entry check refuses (w23/058)", async () => {
+  it("promotes nothing when the entry check refuses (w23-routine/058)", async () => {
     addBulkEntries.mockRejectedValue(new Error("unbalanced"));
     const workflow = makeWorkflow({
       bcioData: undefined,

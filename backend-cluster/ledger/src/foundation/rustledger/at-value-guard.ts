@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
- * `BALANCES … AT value` and `JOURNAL … AT value` (w23/020).
+ * `BALANCES … AT value` and `JOURNAL … AT value` (w23-routine/020).
  *
  * rustledger 0.24.0 ignores the clause and returns units — `{VHT: 4}` where
  * beanquery returns `{USD: 480.00}` — so a table labelled as market values was

@@ -22,7 +22,7 @@ import { BadUserInputError } from "@/shared/errors";
  * Reject a repo-relative path containing traversal / absolute / empty
  * segments, NULs, or backslashes, or one inside `.git` — Gitea refuses any
  * `.git` component, case-insensitively and at any depth, with an error the
- * listing route would otherwise report as an outage (w23/027). Throws
+ * listing route would otherwise report as an outage (w23-routine/027). Throws
  * {@link BadUserInputError}.
  */
 export function assertSafeRepoPath(
@@ -56,7 +56,7 @@ const DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
  * portable. A committed name with a control character, a bidi override, a
  * Windows-reserved character or device name, a segment ending in `.` or a
  * space, or a segment over 255 bytes made the ledger fail to clone on Windows,
- * display under another name, or resist an `include` (w23/054). Only new paths
+ * display under another name, or resist an `include` (w23-routine/054). Only new paths
  * are held to it, so a file already named that way stays readable and
  * deletable.
  */

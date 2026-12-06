@@ -1,6 +1,6 @@
 import { mixedComparisonError } from "../mixed-comparison-guard";
 
-/** w23/132: the engine answers mixed-type equality without coercing. */
+/** w23-routine/132: the engine answers mixed-type equality without coercing. */
 describe("mixedComparisonError", () => {
   it.each([
     "SELECT payee FROM postings WHERE date = '2026-01-01'",
@@ -71,7 +71,7 @@ describe("mixedComparisonError", () => {
     // Unknown shapes abstain (engine is loud or correct on each).
     "SELECT meta('x') = 1 AS e FROM postings LIMIT 1",
     "SELECT (payee = 'x') = (narration = 'y') AS e FROM postings LIMIT 1",
-    // A parenthesized predicate is a bool operand, not a stripped group (w23/193).
+    // A parenthesized predicate is a bool operand, not a stripped group (w23-routine/193).
     "SELECT (1 < 2) = TRUE AS e FROM postings LIMIT 1",
     "SELECT (number > 5 AND number < 9) = FALSE AS e FROM postings LIMIT 1",
     "SELECT TRUE = (1 < 2) AS e FROM postings LIMIT 1",

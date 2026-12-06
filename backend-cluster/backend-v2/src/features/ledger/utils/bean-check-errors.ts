@@ -86,7 +86,7 @@ export interface WriteValidation {
   readonly errorsAfter: number;
   readonly newErrors: BeanCheckError[];
   /**
-   * The explicit verdict a preview or commit carries (w23/219): `true` only
+   * The explicit verdict a preview or commit carries (w23-routine/219): `true` only
    * when bean-check ran and the write adds no error. A preview never refuses
    * for new errors — it returns them — so a caller that gates on `isError`
    * must read this instead.
@@ -94,7 +94,7 @@ export interface WriteValidation {
   readonly valid: boolean;
   /**
    * `false` when bean-check could not run before or after the write, so the
-   * counts above say nothing; `checkError` says why (w23/031).
+   * counts above say nothing; `checkError` says why (w23-routine/031).
    */
   readonly checked?: false;
   readonly checkError?: string;
@@ -356,7 +356,7 @@ export function lineBeforeEdits(
  * Errors in `after` that `before` did not have, matched by message and file
  * but not line: a write that inserts or removes lines moves every error below
  * it without introducing one, and keying on `file:line` refused a valid append
- * over the moved error (w23/034). Each `before` error excuses one `after`
+ * over the moved error (w23-routine/034). Each `before` error excuses one `after`
  * error, so a second copy of a known message still counts as new. A plugin
  * error placed by a rule that reads across files matches in any file
  * (w31/127, w31/128). An error with no file excuses, and is excused by, one
@@ -436,7 +436,7 @@ export function toWriteValidation(
   };
 }
 
-/** `newErrors` with the `valid` verdict they imply (w23/219). */
+/** `newErrors` with the `valid` verdict they imply (w23-routine/219). */
 function withValidity(newErrors: BeanCheckError[]): {
   newErrors: BeanCheckError[];
   valid: boolean;
@@ -447,7 +447,7 @@ function withValidity(newErrors: BeanCheckError[]): {
 /**
  * A structured write's projection check, as the ledger reports it: the error
  * counts before and after plus the errors the write adds. Always computed —
- * `allowInvalid` suppresses only the refusal (w23/161). A preview's ground
+ * `allowInvalid` suppresses only the refusal (w23-routine/161). A preview's ground
  * truth: nothing was committed, so no post-write read can see what the write
  * would break.
  */
@@ -455,7 +455,7 @@ export interface ReportedProjection {
   readonly errorsBefore: number;
   readonly errorsAfter: number;
   readonly newErrors: BeanCheckError[];
-  /** `true` when the write adds no bean-check error (w23/219). */
+  /** `true` when the write adds no bean-check error (w23-routine/219). */
   readonly valid: boolean;
 }
 

@@ -38,7 +38,7 @@ export class ConversionArgs extends BaseQueryArgs {
   interval?: string;
 }
 
-// The trial balance is hierarchy-only: no `interval` (w23/159).
+// The trial balance is hierarchy-only: no `interval` (w23-routine/159).
 @ArgsType()
 export class TrialBalanceArgs extends BaseQueryArgs {
   @Field(() => String, {

@@ -277,7 +277,7 @@ describe("executeReadLedgerFiles", () => {
     }
   });
 
-  // w23/141: the result echoes startLine/endLine, so pasting the echo back
+  // w23-routine/141: the result echoes startLine/endLine, so pasting the echo back
   // as input must work — the camelCase twins fold into the snake_case
   // canonicals, and a split pair is refused rather than guessed.
   it("advertises the echoed startLine/endLine spellings as input", () => {
@@ -367,7 +367,7 @@ describe("executeReadLedgerFiles", () => {
     expect(ledgerRepo.getFilesContent).not.toHaveBeenCalled();
   });
 
-  // w23/005: a trailing newline ends the last line; it is not a line of its
+  // w23-routine/005: a trailing newline ends the last line; it is not a line of its
   // own. The count matches `wc -l`, and a full read is still byte-identical.
   describe("a file that ends in a newline", () => {
     const TERMINATED = "line1\nline2\nline3\n";
@@ -505,7 +505,7 @@ const expectNoFileChange = (changeFiles: jest.Mock) =>
   ).toEqual([]);
 
 describe("executeEditLedgerFiles", () => {
-  // w23/017: two agents editing one file at once. The loser used to report
+  // w23-routine/017: two agents editing one file at once. The loser used to report
   // SERVICE_UNAVAILABLE; its exact-text edit now lands on the winner's text.
   describe("after losing a concurrent commit", () => {
     const BROKEN = {
@@ -698,7 +698,7 @@ describe("executeEditLedgerFiles", () => {
       expect(repo.remote()).toBe("; 0\n; b\n");
     });
 
-    // w23/147: a stale file sha refuses with a file-sha hint, not the
+    // w23-routine/147: a stale file sha refuses with a file-sha hint, not the
     // entry-hash fallback — an entry hash cannot satisfy a file check.
     it("hints the file re-read on a stale sha", async () => {
       const ledgerRepo = {
@@ -756,7 +756,7 @@ describe("executeEditLedgerFiles", () => {
     });
   });
 
-  // w23/028: the in-product agent's combined tool can mix kinds of change to
+  // w23-routine/028: the in-product agent's combined tool can mix kinds of change to
   // one path; each path still reaches the commit as a single operation.
   describe("several changes to one path", () => {
     const run = (existing: Record<string, string>, files: unknown[]) => {
@@ -1076,7 +1076,7 @@ describe("executeEditLedgerFiles", () => {
     expect((result as { error: string }).error).not.toContain("commit failed");
   });
 
-  // w23/m9/t002: the dryRun twin previews like dry_run.
+  // w23-routine/m9/t002: the dryRun twin previews like dry_run.
   it("update (str_replace): previews under the dryRun twin spelling", async () => {
     const ledgerRepo = {
       getFilesContent: jest
@@ -1557,7 +1557,7 @@ describe("MCP tool annotations", () => {
     }
   });
 
-  // w23/m15: file writes refuse new bean-check errors like entry writes;
+  // w23-routine/m15: file writes refuse new bean-check errors like entry writes;
   // the tools say so and name the override.
   it("says on every file tool that new bean-check errors are refused", () => {
     const byName = new Map(MCP_TOOLS.map((tool) => [tool.name, tool]));

@@ -1,6 +1,6 @@
 /**
  * What making a private ledger public exposes, said once for every surface
- * (w23/241).
+ * (w23-routine/241).
  *
  * The `private: false` preview is the one confirmation step an agent has before
  * it flips a ledger's visibility for a user, so its warning is the sentence the

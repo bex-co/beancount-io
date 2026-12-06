@@ -19,7 +19,7 @@ import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 
 /**
- * w23/m33 — the protocol recipe in docs/mcp.md runs exactly as written.
+ * w23-routine/m33 — the protocol recipe in docs/mcp.md runs exactly as written.
  *
  * "Inspect the protocol with curl" is what a newcomer pastes first. These
  * requests are lifted out of the document itself — the `mcp_post '…'` lines and
@@ -126,7 +126,7 @@ async function mcpPost(body: unknown, version: string) {
   return { status: res.status, text, message: data[0] };
 }
 
-describe("docs/mcp.md: Inspect the protocol with curl (w23/m33)", () => {
+describe("docs/mcp.md: Inspect the protocol with curl (w23-routine/m33)", () => {
   it("the recipe still holds the requests this test replays", () => {
     const methods = posts(curlSection()).map((p) => p.method);
     expect(methods).toEqual([

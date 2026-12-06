@@ -2,7 +2,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { assertNoNul } from "@/shared/assert-no-nul";
 
 /**
- * The one commit-message spelling rule every surface applies (w23/m3/t002):
+ * The one commit-message spelling rule every surface applies (w23-routine/m3/t002):
  * the MCP file tools took `description` while REST, GraphQL, and rename took
  * `message`, so one commit-message argument could not be reused across tools.
  * Both spellings are accepted; two different messages are refused rather than
@@ -37,7 +37,7 @@ export function resolveCommitMessage(
   }
   const resolved = description ?? message;
   // git cannot store U+0000 in a commit message: refuse it on preview and
-  // commit alike, not as an outage after the preview promised success (w23/220).
+  // commit alike, not as an outage after the preview promised success (w23-routine/220).
   assertNoNul(resolved, description !== undefined ? "description" : "message");
   if (resolved === undefined && opts.required) {
     throw new BadUserInputError(

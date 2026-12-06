@@ -28,7 +28,7 @@ import type { AppConfig } from "@/config/config";
 import type { Identity } from "../identity";
 
 /**
- * w23/m26 — a `dry_run`/`dryRun` preview of a write draws on its own bucket,
+ * w23-routine/m26 — a `dry_run`/`dryRun` preview of a write draws on its own bucket,
  * wider than the write budget, on REST, GraphQL and MCP; a commit keeps its
  * limit; exhausting one bucket never blocks the other. The three surfaces are
  * driven through their real limiter middleware, on the one verb

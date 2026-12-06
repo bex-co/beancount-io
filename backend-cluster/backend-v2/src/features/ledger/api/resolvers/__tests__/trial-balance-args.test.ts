@@ -11,7 +11,7 @@ const identity: Identity = {
   scopes: new Set(),
 };
 
-// w23/159: the trial balance is hierarchy-only, so its args drop
+// w23-routine/159: the trial balance is hierarchy-only, so its args drop
 // `interval` — GraphQL validation refuses one outright.
 describe("getLedgerTrialBalance args", () => {
   const getTrialBalance = jest.fn(async () => ({

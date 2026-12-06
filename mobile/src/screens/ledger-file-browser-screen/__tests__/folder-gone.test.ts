@@ -9,7 +9,7 @@ import {
 
 /**
  * w21/088: git keeps no empty folders, so deleting a folder's last file removes
- * it, and since w23/014 its listing answers NOT_FOUND. The browser refetched
+ * it, and since w23-routine/014 its listing answers NOT_FOUND. The browser refetched
  * that folder and stuck on "Failed to load", which pull to refresh could not
  * clear.
  */

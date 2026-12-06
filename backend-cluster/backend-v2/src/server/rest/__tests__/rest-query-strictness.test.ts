@@ -7,7 +7,7 @@ import {
   type V1TestServer,
 } from "./v1-test-server";
 
-// w23/m12/t004: every REST GET query schema below is strict — an undeclared
+// w23-routine/m12/t004: every REST GET query schema below is strict — an undeclared
 // key refuses with 400 naming the key instead of silently dropping the
 // filter. Validation runs before handlers, so no service mocks are needed;
 // a mistyped path would 404 and fail the case, keeping the list honest.
@@ -202,7 +202,7 @@ describe("percent-encoding on a REST read (w1/201)", () => {
   });
 });
 
-// w23/159: the trial balance is hierarchy-only, so its query drops
+// w23-routine/159: the trial balance is hierarchy-only, so its query drops
 // `interval` — an advertised grouping there would be accepted and ignored.
 it("refuses ?interval=month on trial-balance", async () => {
   const response = await fetch(
@@ -218,7 +218,7 @@ it("refuses ?interval=month on trial-balance", async () => {
   });
 });
 
-// w23/m12/t007 kept two queries lenient in their values; w1/218 made both
+// w23-routine/m12/t007 kept two queries lenient in their values; w1/218 made both
 // refuse an unknown key, as their MCP resources do. The value leniency stays.
 describe("documented lenient values", () => {
   const getAccounts = jest.fn(async () => ["Assets:Cash"]);

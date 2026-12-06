@@ -303,7 +303,7 @@ describe("journal adapter contracts", () => {
                   }),
                 ),
               }
-            : // MCP, the second call, pages the export by default (w23/044).
+            : // MCP, the second call, pages the export by default (w23-routine/044).
               { ...entry.params, ...(index === 1 && { limit: 200 }) },
         ]);
     } finally {
@@ -311,7 +311,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w23/044: one read returned the whole ledger's text; MCP now pages it by
+  // w23-routine/044: one read returned the whole ledger's text; MCP now pages it by
   // default while REST and GraphQL keep the whole export the dashboard reads.
   it("pages the plaintext export on request on every surface", async () => {
     const f = await fixture();
@@ -349,7 +349,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w23/099: a resource-param refusal points at the template catalog,
+  // w23-routine/099: a resource-param refusal points at the template catalog,
   // not tools/list — there is no tool on a resource read.
   it("points a resource-param refusal at the template catalog", async () => {
     const f = await fixture();
@@ -372,7 +372,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w23/m10/t002: the filter twin reaches the ledger filter on every
+  // w23-routine/m10/t002: the filter twin reaches the ledger filter on every
   // surface — filterAccount on REST/MCP, filter_account on GraphQL.
   it("accepts the filter twin on every surface", async () => {
     const f = await fixture();
@@ -425,7 +425,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w23/m10/t003: the withChildren twin — the twin spelling on all
+  // w23-routine/m10/t003: the withChildren twin — the twin spelling on all
   // three surfaces — excludes children everywhere.
   it("accepts the withChildren twin on every surface", async () => {
     const f = await fixture();
@@ -476,7 +476,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w23/m10/t007: agreement is not a conflict — both spellings set to
+  // w23-routine/m10/t007: agreement is not a conflict — both spellings set to
   // the same filter reach the ledger filter on every surface.
   it("accepts both filter spellings when they agree", async () => {
     const f = await fixture();
@@ -820,7 +820,7 @@ describe("listLedgerEntries tool", () => {
 });
 
 /**
- * w23/m2/t004. Every `filter` form the shared description and `docs/mcp.md`
+ * w23-routine/m2/t004. Every `filter` form the shared description and `docs/mcp.md`
  * document reaches the journal service byte-identical from all four surfaces
  * (MCP tool, REST, MCP resource, GraphQL). What each form *matches* is proven
  * by the ledger evaluator's own tests; here only the pass-through is in scope.
@@ -984,7 +984,7 @@ describe("the published filter description", () => {
 });
 
 /**
- * w23/006. The ledger service filters kinds by exact match, so the lowercase
+ * w23-routine/006. The ledger service filters kinds by exact match, so the lowercase
  * spelling `addLedgerEntries` takes — `"transaction"` — and any typo came back
  * as an empty success. Every surface now matches case-insensitively and
  * refuses an unknown kind before authorization or ledger work.
@@ -1009,7 +1009,7 @@ describe("journal directive kinds", () => {
       const path = `journal?${encode(loose)}`;
       expect((await f.rest(path)).status).toBe(200);
       await f.mcp(path);
-      // The tool takes the same kinds and subtypes as its siblings (w23/202).
+      // The tool takes the same kinds and subtypes as its siblings (w23-routine/202).
       const tool = await f.tool(loose);
       expect(tool.isError).toBeFalsy();
       const gql = await f.gql(
@@ -1161,7 +1161,7 @@ describe("journal directive kinds", () => {
           customSubtypes: { items: { enum?: string[] } };
         };
       };
-      // The subtype filters are published with their allowed values too (w23/202).
+      // The subtype filters are published with their allowed values too (w23-routine/202).
       expect(schema.properties.transactionSubtypes.items.enum).toEqual([
         ...JOURNAL_KINDS.transactionSubtypes,
       ]);

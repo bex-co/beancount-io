@@ -35,7 +35,7 @@ describe("fitsEngineDecimal", () => {
   });
 });
 
-/** w23/081: the 28-significant-digit rule for amounts in raw Beancount text. */
+/** w23-routine/081: the 28-significant-digit rule for amounts in raw Beancount text. */
 describe("textAmountLiterals", () => {
   it("finds posting amounts, prices and balance assertions", () => {
     expect(

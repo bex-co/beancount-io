@@ -162,7 +162,7 @@ describe("an entry write that drops the only open a budget relies on", () => {
   });
 
   it("previews it as a new error, counted in errorsAfter", async () => {
-    // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+    // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
     const preview = await journal().deleteSourceSlice({
       ...params,
       ...ref("groceries"),

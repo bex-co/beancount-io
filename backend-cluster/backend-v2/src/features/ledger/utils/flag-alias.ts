@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one boolean-flag spelling rule every surface applies (w23/m9/t002):
+ * The one boolean-flag spelling rule every surface applies (w23-routine/m9/t002):
  * the preview flag is `dry_run` on MCP and REST bank queries but `dryRun`
  * on REST bodies and GraphQL, so a pasted flag died in strict validation.
  * Both spellings are accepted; one true and the other false is refused
@@ -10,7 +10,7 @@ import { BadUserInputError } from "@/shared/errors";
  * `DRY_RUN_NAMES` are positional labels: the `dry_run` value always goes
  * in `primary`, the `dryRun` value in `legacy`, on every surface. Neither
  * wins — a split pair throws. The same rule covers the
- * commit-despite-errors flag (w23/m9/t003), uniform `allowInvalid` with a
+ * commit-despite-errors flag (w23-routine/m9/t003), uniform `allowInvalid` with a
  * novel `allow_invalid` twin.
  */
 export const DRY_RUN_NAMES = { primary: "dry_run", legacy: "dryRun" } as const;
@@ -51,7 +51,7 @@ export function resolveFlagAlias(
 
 /**
  * The workflow's preview input from one parsed body: the twins fold into a
- * single `dryRun`, the alias key dropped (w23/m13/t007). REST and MCP
+ * single `dryRun`, the alias key dropped (w23-routine/m13/t007). REST and MCP
  * handlers pass their whole body; both spellings keep working alike.
  */
 /**
@@ -87,7 +87,7 @@ export function previewFlagInput(body: {
 }
 
 /**
- * Fold the `dry_run` alias into `dryRun` (w23/m9/t002), dropping the alias
+ * Fold the `dry_run` alias into `dryRun` (w23-routine/m9/t002), dropping the alias
  * key so the workflow sees its own contract only.
  */
 export function withResolvedPreview<

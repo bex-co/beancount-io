@@ -76,7 +76,7 @@ export async function executeBqlQuery(
 export const MAX_STRUCTURED_BQL_ROWS = 1000;
 
 /**
- * The most rendered text one `runBqlQuery` call hands back (w23/010).
+ * The most rendered text one `runBqlQuery` call hands back (w23-routine/010).
  *
  * The structured tool caps rows; this one returned the shell's whole table,
  * and one `JOURNAL` over a modest ledger was 5 MB — over a million tokens,
@@ -92,7 +92,7 @@ export const MAX_BQL_TEXT_BYTES = 100_000;
 /** The text cut at a line boundary under both ceilings, marked when cut. */
 export function capBqlText(text: string): { text: string; truncated: boolean } {
   const fullBytes = Buffer.byteLength(text);
-  // A final newline ends the last line rather than starting another (w23/005).
+  // A final newline ends the last line rather than starting another (w23-routine/005).
   const lines = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
   if (lines.length <= MAX_BQL_TEXT_LINES && fullBytes <= MAX_BQL_TEXT_BYTES) {
     return { text, truncated: false };

@@ -21,7 +21,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w23/014. A directory that does not exist listed as `[]` on every surface —
+ * w23-routine/014. A directory that does not exist listed as `[]` on every surface —
  * the same answer as an empty one, which Git cannot even store below the
  * root — so a misspelled `Imports` read as empty.
  */
@@ -302,7 +302,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
     },
   );
 
-  // w23/027: Gitea refuses any `.git` component, and the ledger service's
+  // w23-routine/027: Gitea refuses any `.git` component, and the ledger service's
   // listing rethrew that as an outage, so every retry read SERVICE_UNAVAILABLE.
   it.each([".git", ".Git", "sub/.git", ".git/objects"])(
     "refuses %p as bad input on every surface",

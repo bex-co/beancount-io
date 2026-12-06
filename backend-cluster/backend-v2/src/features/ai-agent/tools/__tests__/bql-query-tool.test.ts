@@ -103,7 +103,7 @@ describe("runBqlQueryStructured", () => {
 });
 
 /**
- * w23/010. `runBqlQuery` returned the shell's whole text: one `JOURNAL` over a
+ * w23-routine/010. `runBqlQuery` returned the shell's whole text: one `JOURNAL` over a
  * 3,209-posting ledger was 5 MB in the model's context.
  */
 describe("runBqlQuery text ceiling", () => {

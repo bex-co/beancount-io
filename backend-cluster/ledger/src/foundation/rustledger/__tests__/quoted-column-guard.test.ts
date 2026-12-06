@@ -1,6 +1,6 @@
 import { quotedColumnError } from "../quoted-column-guard";
 
-/** w23/157: the engine literals `"…"` where stock resolves columns. */
+/** w23-routine/157: the engine literals `"…"` where stock resolves columns. */
 describe("quotedColumnError", () => {
   it.each([
     'SELECT "narration" LIMIT 1',

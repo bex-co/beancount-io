@@ -9,7 +9,7 @@ import {
 /**
  * The engine's imbalance wording, shared with the structural balance check's
  * message (`transaction-balance.ts`). An edit whose ONLY new error speaks it
- * is refused as UNBALANCED like an add, not VALIDATION_FAILED (w23/087).
+ * is refused as UNBALANCED like an add, not VALIDATION_FAILED (w23-routine/087).
  */
 const IMBALANCE_PREFIX = "Transaction does not balance";
 const RESIDUAL_SUFFIX = withStockLines(/residual (.+)$/);
@@ -238,7 +238,7 @@ export function newLedgerErrors(
  * What a write's projection check found: the ledger's error count before and
  * after, plus the errors the write would introduce. Computed for every
  * structured write and returned on the response; `allowInvalid` suppresses
- * only the refusal, never the detection (w23/161). Counts exclude warnings,
+ * only the refusal, never the detection (w23-routine/161). Counts exclude warnings,
  * as the diff does.
  */
 export type ProjectedLedgerErrors = {

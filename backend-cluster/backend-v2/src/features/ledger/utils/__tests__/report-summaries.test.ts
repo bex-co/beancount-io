@@ -202,7 +202,7 @@ describe("summarizeBalanceSheet", () => {
 
     it("reports the accounts' currency, not one the request names but nothing carries", () => {
       // EUR was asked for but nothing carries it, so nothing was converted:
-      // the totals are units, not EUR prices (w23/050).
+      // the totals are units, not EUR prices (w23-routine/050).
       // ...and it says so: the USD stayed USD for want of a EUR price.
       expect(summarizeBalanceSheet(transfer("USD"), "EUR")).toEqual({
         ...summary("USD", "units"),
@@ -1086,7 +1086,7 @@ describe("summarizeIntervalTotals", () => {
 });
 
 /**
- * w23/013. Totals were float sums of the ledger's decimal strings, so
+ * w23-routine/013. Totals were float sums of the ledger's decimal strings, so
  * `open_ledger/example` reported `netWorth: 906.5799999999999` and
  * `net: 103335.53000000003`.
  */
@@ -1126,7 +1126,7 @@ describe("summary totals are exact decimal sums", () => {
   });
 });
 
-// w23/050: holdings in any currency but the stated one were summed as zero,
+// w23-routine/050: holdings in any currency but the stated one were summed as zero,
 // so `units` net worth read 715.58 against 117,458 at value, and nothing said
 // what was left out.
 describe("what the stated currency leaves out", () => {
@@ -1175,7 +1175,7 @@ describe("what the stated currency leaves out", () => {
     });
   });
 
-  // w23/m16: an explicit currency conversion that left money elsewhere names
+  // w23-routine/m16: an explicit currency conversion that left money elsewhere names
   // the legs that had no price path, beside the amounts otherCurrencies gives.
   it("names the legs a currency conversion could not reach", () => {
     expect(summarizeBalanceSheet(portfolio, "EUR", ["USD"])).toMatchObject({
@@ -1430,7 +1430,7 @@ describe("the headline currency", () => {
   });
 
   it("falls back to the data for a requested currency the ledger never declares", () => {
-    // w23/050: a conversion the ledger has no prices for reads as units.
+    // w23-routine/050: a conversion the ledger has no prices for reads as units.
     expect(resolveCurrency([{ USD: "5" }], "EUR", ["USD"])).toBe("USD");
     expect(resolveCurrency([{ USD: "5" }], "EUR")).toBe("USD");
   });

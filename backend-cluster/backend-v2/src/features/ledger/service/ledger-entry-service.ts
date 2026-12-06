@@ -55,7 +55,7 @@ type PostingInput = {
   links?: string[];
   meta?: Record<string, string>;
   totalPrice?: AmountInput;
-  /** Twin (w23/140): alias of totalPrice; folded before the writer runs. */
+  /** Twin (w23-routine/140): alias of totalPrice; folded before the writer runs. */
   total_price?: AmountInput;
 };
 
@@ -73,7 +73,7 @@ type TransactionInput = {
 type CommodityInput = {
   date: string;
   currency: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -81,7 +81,7 @@ type PriceInput = {
   date: string;
   currency: string;
   amount: AmountInput;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -89,7 +89,7 @@ type NoteInput = {
   date: string;
   content: string;
   account: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -98,7 +98,7 @@ type BalanceInput = {
   account: string;
   amount: AmountInput;
   tolerance?: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -114,14 +114,14 @@ type OpenInput = {
   account: string;
   currencies?: string[];
   booking?: BookingMethod;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
 type CloseInput = {
   date: string;
   account: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -129,13 +129,13 @@ type PadInput = {
   date: string;
   account: string;
   /**
-   * Optional only so its `source_account` twin can stand in (w23/140); the
+   * Optional only so its `source_account` twin can stand in (w23-routine/140); the
    * fold refuses a pad carrying neither, so the writer still sees one.
    */
   sourceAccount?: string;
-  /** Twin (w23/140): alias of sourceAccount; folded before the writer runs. */
+  /** Twin (w23-routine/140): alias of sourceAccount; folded before the writer runs. */
   source_account?: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -145,7 +145,7 @@ type DocumentInput = {
   filename: string;
   tags?: string[];
   links?: string[];
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -153,7 +153,7 @@ type EventInput = {
   date: string;
   type: string;
   description: string;
-  /** String-valued metadata written beneath the directive (w23/m43). */
+  /** String-valued metadata written beneath the directive (w23-routine/m43). */
   meta?: Record<string, string>;
 };
 
@@ -202,7 +202,7 @@ function isPresent(value: unknown): boolean {
 }
 
 /**
- * Fold one nested twin-key pair into its camelCase canonical (w23/140),
+ * Fold one nested twin-key pair into its camelCase canonical (w23-routine/140),
  * following the top-level twin rules: null counts as missing (flag-alias),
  * identical twins merge, and two different values are refused rather than
  * guessed (object-key-alias). Amount twins compare as text — `10` and
@@ -234,7 +234,7 @@ function amountsEqual(a: AmountInput, b: AmountInput): boolean {
 }
 
 /**
- * Fold every nested twin key a batch carries (w23/140): pad
+ * Fold every nested twin key a batch carries (w23-routine/140): pad
  * `source_account` and posting `total_price` into their camelCase
  * canonicals, dropping the alias keys. One fold point for REST, GraphQL,
  * MCP and the receipt workflow, so the four cannot disagree; entries
@@ -340,7 +340,7 @@ export type LedgerEntryInput =
   | { type: "event"; entry: EventInput };
 
 /**
- * What the twin fold hands the writer (w23/140): alias keys gone, the pad
+ * What the twin fold hands the writer (w23-routine/140): alias keys gone, the pad
  * source present. Canonical entries still satisfy `LedgerEntryInput`, so
  * helpers typed on the loose union keep working below.
  */
@@ -369,19 +369,19 @@ export type AddBulkEntriesResult = {
   files?: string[];
   /**
    * The hash each committed entry now carries, in request order; empty when
-   * they could not be resolved after the commit (w23/060).
+   * they could not be resolved after the commit (w23-routine/060).
    */
   entryHashes?: string[];
   /**
    * Files the write routed to outside the include closure, now included
-   * from the entry point in the same commit (w23/062).
+   * from the entry point in the same commit (w23-routine/062).
    */
   includedFiles?: string[];
-  /** The sha of the commit the write made; absent on a preview (w23/m42). */
+  /** The sha of the commit the write made; absent on a preview (w23-routine/m42). */
   commit?: string;
   /**
    * Per-file entry text the batch would append; populated on dry runs only,
-   * like the append preview's diff (w23/m7/t002).
+   * like the append preview's diff (w23-routine/m7/t002).
    */
   preview?: Array<{ path: string; text: string }>;
   /**
@@ -392,7 +392,7 @@ export type AddBulkEntriesResult = {
   replayed?: true;
   /**
    * The ledger's projection check for the batch, always reported — even
-   * under `allowInvalid`, which suppresses only the refusal (w23/161).
+   * under `allowInvalid`, which suppresses only the refusal (w23-routine/161).
    */
   validation: ReportedProjection;
 };
@@ -444,7 +444,7 @@ export interface ILedgerEntryService {
     inputs: LedgerEntryInput[],
     platform: "web" | "mobile",
     allowInvalid?: boolean,
-    /** Run every check the write would and commit nothing (w23/m7/t002). */
+    /** Run every check the write would and commit nothing (w23-routine/m7/t002). */
     dryRun?: boolean,
     /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null,
@@ -476,11 +476,11 @@ export interface ILedgerEntryWriter {
     inputs: LedgerEntryInput[],
     platform: "web" | "mobile",
     allowInvalid?: boolean,
-    /** Run every check the write would and commit nothing (w23/058). */
+    /** Run every check the write would and commit nothing (w23-routine/058). */
     dryRun?: boolean,
     /**
      * Controls dry-run refusal behavior (w31/092): caller previews return new
-     * errors with `valid: false` instead of refusing (w23/219), while internal
+     * errors with `valid: false` instead of refusing (w23-routine/219), while internal
      * pre-write guards pass `{ refuseOnError: true }` so invalid entries throw
      * before any file creation, S3 promotion, or Git receipt commit.
      */
@@ -519,7 +519,7 @@ export class LedgerEntryService implements ILedgerEntryService {
       );
     }
     // GraphQL's entries argument arrives unchecked, so the schema maxItems
-    // alone would leave that surface uncapped (w23/103).
+    // alone would leave that surface uncapped (w23-routine/103).
     assertBulkEntriesSize(inputs, "added");
     const write = () =>
       this.writer.writeBulkEntries(
@@ -649,7 +649,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       // Metadata values are strings. REST and MCP refuse anything else in
       // their schemas; GraphQL's JSON object took a posting `qn: 7`, rendered
       // `qn: undefined undefined`, and wrote typed metadata no other surface
-      // accepts (w1/220). Every directive may carry it (w23/m43).
+      // accepts (w1/220). Every directive may carry it (w23-routine/m43).
       assertStringMeta(
         index,
         "meta",
@@ -669,7 +669,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       }
       // A price without units has no meaning, and the ledger would render the
       // posting elided with the price silently gone. Refuse it here, naming
-      // the posting, on every surface at once (w23/079).
+      // the posting, on every surface at once (w23-routine/079).
       input.entry.postings.forEach((posting, postingIndex) => {
         const hasUnits = isPresent(posting.units);
         const hasPrice = isPresent(posting.price);
@@ -686,7 +686,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         }
         // The cost date is rendered raw into `{…, date}`, so a non-date
         // ("yesterday") would commit text no parser loads — worse under
-        // `allowInvalid`, which bypasses the parse error (w23/174).
+        // `allowInvalid`, which bypasses the parse error (w23-routine/174).
         if (posting.cost?.date !== undefined) {
           parseDirectiveDate(
             posting.cost.date,
@@ -694,7 +694,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           );
         }
         // A total price is still a price: it needs units, and it excludes
-        // the per-unit price (w23/m6/t010).
+        // the per-unit price (w23-routine/m6/t010).
         const hasTotalPrice = isPresent(posting.totalPrice);
         if (hasTotalPrice && !hasUnits) {
           throw new BadUserInputError(
@@ -709,7 +709,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         // Posting tags/links have no beancount slot — rendering them
         // commits stock-invalid bytes the checker waves through — so
         // refuse them here, on every surface at once, like the price
-        // checks above (w23/171). The ledger refuses again at the trust
+        // checks above (w23-routine/171). The ledger refuses again at the trust
         // boundary. Empty lists are a no-op and pass.
         if (posting.tags !== undefined && posting.tags.length > 0) {
           throw new BadUserInputError(
@@ -747,7 +747,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     // A commit is refused for the first budget on an unopened account, on
     // one every account under it is closed by its date (w1/468), or in a
     // currency its opens forbid (w1/444); a preview reports each as a new
-    // error with `valid:false` instead (w23/221), like every other bean-check
+    // error with `valid:false` instead (w23-routine/221), like every other bean-check
     // finding.
     const budgetIssues = allowInvalid
       ? []
@@ -864,7 +864,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
 
     const noun = inputs.length === 1 ? "entry" : "entries";
     // A routed file nothing included is included from the entry point in the
-    // same commit (w23/062); the result says so. A preview would include it.
+    // same commit (w23-routine/062); the result says so. A preview would include it.
     const included =
       includedFiles.length > 0
         ? `; ${LEDGER_ENTRY_POINT} ${dryRun ? "would include" : "now includes"} ${includedFiles.join(", ")}`
@@ -984,7 +984,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         const item: Open = {
           date: input.entry.date,
           account: input.entry.account,
-          // The Fava contract requires the array; absent renders bare (w23/106).
+          // The Fava contract requires the array; absent renders bare (w23-routine/106).
           currencies: input.entry.currencies ?? [],
           booking: input.entry.booking ?? undefined,
           meta: input.entry.meta ?? undefined,
@@ -1136,8 +1136,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           entries,
           // A caller preview returns the new bean-check errors and a `valid`
           // flag instead of refusing, as the append preview does (w1/037,
-          // w23/219); a commit and an internal pre-write guard (w21/683,
-          // w23/058, w31/092) respect `allowInvalid` so invalid entries are
+          // w23-routine/219); a commit and an internal pre-write guard (w21/683,
+          // w23-routine/058, w31/092) respect `allowInvalid` so invalid entries are
           // refused before any file or receipt is written.
           allowInvalid: allowInvalid || previewing,
           ...(dryRun && { dryRun }),
@@ -1147,7 +1147,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       "add entries",
       (cause) => operationNotAllowedFromCause("add entries", cause),
     );
-    // A ledger service older than w23/060 answers `null`.
+    // A ledger service older than w23-routine/060 answers `null`.
     const result = written as Partial<typeof written> | null;
     return {
       entryHashes: result?.entry_hashes ?? [],

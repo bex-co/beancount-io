@@ -10,7 +10,7 @@ import { VisibilitySection } from "../index";
 /**
  * "History" did not tell an owner that a public ledger shows every earlier
  * version of each file and each commit's author name and email, which the API
- * preview says since w23/241 (w2/131). The real catalogs render here.
+ * preview says since w23-routine/241 (w2/131). The real catalogs render here.
  */
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

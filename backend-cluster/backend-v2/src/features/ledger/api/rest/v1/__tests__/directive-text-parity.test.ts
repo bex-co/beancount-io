@@ -187,7 +187,7 @@ async function fixture(caller = identity) {
   );
 
   // The projected include closure: the narrowed closure when a test sets one
-  // (a new file stays out of it), otherwise every file and overlay (w23/062).
+  // (a new file stays out of it), otherwise every file and overlay (w23-routine/062).
   const getProjectedSourceFiles = jest.fn(
     async (_o, _n, body: { files: { path: string }[] }) =>
       envelope(
@@ -359,10 +359,10 @@ async function fixture(caller = identity) {
     text: string;
     path?: string;
     dryRun?: boolean;
-    // w23/m9/t002: the twin spelling, sent only by the spelling tests.
+    // w23-routine/m9/t002: the twin spelling, sent only by the spelling tests.
     dry_run?: boolean;
     allowInvalid?: boolean;
-    // w23/m9/t003: the errors twin, likewise raw-only.
+    // w23-routine/m9/t003: the errors twin, likewise raw-only.
     allow_invalid?: boolean;
     requestId?: string;
   };
@@ -522,7 +522,7 @@ describe("appending Beancount text through the real adapters", () => {
         expect(f.state.files.get("main.bean")!.split("\n")[6]).toBe(
           '2026-02-05 * "Cafe" "Coffee"',
         );
-        // Its hash, located in the committed text (w23/060).
+        // Its hash, located in the committed text (w23-routine/060).
         expect(data.entryHashes).toEqual(["hash-main.bean:7"]);
         const [, , located] = f.getProjectedEntryIds.mock.calls[0]!;
         expect(
@@ -859,7 +859,7 @@ describe("appending Beancount text through the real adapters", () => {
     }
   });
 
-  // w23/077: MCP named the new errors only inside its message, while REST's
+  // w23-routine/077: MCP named the new errors only inside its message, while REST's
   // error.metadata and GraphQL's extensions carry them as newLedgerErrors.
   it("names the new errors in newLedgerErrors on MCP, as on REST", async () => {
     const f = await fixture();
@@ -908,7 +908,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w23/m9/t003: the allow_invalid twin records like allowInvalid.
+  // w23-routine/m9/t003: the allow_invalid twin records like allowInvalid.
   it.each(["rest", "gql", "mcp"] as const)(
     "commits an invalid directive under the allow_invalid twin via %s",
     async (surface) => {
@@ -1013,7 +1013,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w23/m9/t002: each surface accepts the other's spelling as a twin
+  // w23-routine/m9/t002: each surface accepts the other's spelling as a twin
   // that previews without writing.
   it.each(["rest", "gql", "mcp"] as const)(
     "accepts the other surface's preview spelling via %s",
@@ -1074,7 +1074,7 @@ describe("appending Beancount text through the real adapters", () => {
             message: expect.stringContaining("never opened"),
           }),
         ]);
-        // The explicit verdict (w23/219), on every surface.
+        // The explicit verdict (w23-routine/219), on every surface.
         const valid =
           (data.validation as { valid?: boolean } | undefined)?.valid ??
           (data as { valid?: boolean }).valid;
@@ -1109,7 +1109,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w23/018: ledger configuration is not an entry to append.
+  // w23-routine/018: ledger configuration is not an entry to append.
   describe.each(["rest", "gql", "mcp"] as const)(
     "refuses ledger configuration via %s",
     (surface) => {
@@ -1173,7 +1173,7 @@ describe("appending Beancount text through the real adapters", () => {
     }
   });
 
-  // w23/035: an explicit path outside the include closure committed an entry
+  // w23-routine/035: an explicit path outside the include closure committed an entry
   // no read would ever show.
   it.each(["rest", "gql", "mcp"] as const)(
     "refuses an explicit path the ledger does not load on %s",
@@ -1245,7 +1245,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w23/062: a routed write to a year file nothing included committed an
+  // w23-routine/062: a routed write to a year file nothing included committed an
   // entry no report loaded, and said it added no bean-check errors.
   it.each(["rest", "gql", "mcp"] as const)(
     "includes a routed file the ledger does not load, in the same commit, on %s",
@@ -3481,7 +3481,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
       },
     );
 
-    // appendLedgerText reads only `YYYY-MM-DD` heads (w23/240), so it refuses
+    // appendLedgerText reads only `YYYY-MM-DD` heads (w23-routine/240), so it refuses
     // the unpadded `custom` as not a directive whatever its value; the other
     // file writes commit it (file-write-size-parity, source-slice-parity).
     it.each(forms(FITS).filter(([label]) => !label.includes("unpadded")))(

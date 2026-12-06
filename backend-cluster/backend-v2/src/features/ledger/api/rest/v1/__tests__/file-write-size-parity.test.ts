@@ -586,7 +586,7 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/m3/t002: the commit message travels as `description` on MCP and
+// w23-routine/m3/t002: the commit message travels as `description` on MCP and
 // `message` on REST/GraphQL; every surface accepts both spellings, and two
 // different texts refuse before repository work.
 describe.each<Surface>(["rest", "gql", "mcp"])(
@@ -780,7 +780,7 @@ it("allows MCP to shrink an already oversized file to the exact byte limit", asy
 });
 
 /**
- * w23/081. An amount past the engine's 28 digits reads back rounded with no
+ * w23-routine/081. An amount past the engine's 28 digits reads back rounded with no
  * check failing, so every file-write surface refuses it in the new text —
  * while 28-digit and ordinary amounts still commit.
  */

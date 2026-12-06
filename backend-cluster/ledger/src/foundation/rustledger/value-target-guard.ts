@@ -3,16 +3,16 @@ import { callArgSpans } from "./bql-call-args";
 
 /**
  * The currency target of the two-argument `value(position, 'CCY')`
- * (w23/184).
+ * (w23-routine/184).
  *
  * rustledger 0.24.0 converts when the target is a currency with a price path,
  * but a target it cannot resolve — `'BOGUS'`, a lowercase `'usd'`, a code the
  * ledger never names — is silently ignored and the units come back, so the
  * column reads as a valuation that never happened. Same rule as the report
- * `conversion` check (w23/156): a literal target the ledger does not know is
+ * `conversion` check (w23-routine/156): a literal target the ledger does not know is
  * refused before the query runs, listing the currencies it does. The check is
  * necessary-not-sufficient on purpose — a known currency with no price path
- * still degrades to units (the disclosure half, w23/180) — so it can never
+ * still degrades to units (the disclosure half, w23-routine/180) — so it can never
  * refuse a conversion that works.
  *
  * Only literal targets are judged: a column, an expression, or a date

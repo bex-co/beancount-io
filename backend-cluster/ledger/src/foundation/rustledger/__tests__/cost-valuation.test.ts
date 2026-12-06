@@ -91,7 +91,7 @@ describe("resolveConversion", () => {
     expect(resolveConversion("USD", [], [], known).target).toBe("USD");
   });
 
-  // w23/156: unknown codes used to degrade to units figures downstream.
+  // w23-routine/156: unknown codes used to degrade to units figures downstream.
   it.each(["BOGUS", "EUR", "usd", "USD "])(
     "refuses an unknown conversion %p",
     (conversion) => {

@@ -170,7 +170,7 @@ export interface Identity {
   /**
    * The repository ID `ledgerScope` was resolved from. The pin identifies this
    * repository; `ledgerScope` is only its current name, refreshed on each
-   * request, so a rename is followed and a recreated name is not (w23/065).
+   * request, so a rename is followed and a recreated name is not (w23-routine/065).
    */
   ledgerScopeRepoId?: number;
   /**
@@ -446,7 +446,7 @@ export function accountMayAuthenticate(
  * Why a request that sent a credential header has no identity, said to its
  * caller; `undefined` when it sent none. A token refused is not a token
  * missing: told to send the header it just sent, an agent retries it instead
- * of switching credentials (w23/070). An MCP token is named, since agents
+ * of switching credentials (w23-routine/070). An MCP token is named, since agents
  * connected over MCP try it against REST; otherwise the reasons stay
  * undistinguished, as `resolveApiKeyIdentity` requires. A browser's expired
  * session cookie keeps its sign-in refusal.

@@ -100,7 +100,7 @@ const SCANNERS: Array<
     ["old.bean"],
   ],
   [
-    "the source-files list a write's reach check reads (w23/035)",
+    "the source-files list a write's reach check reads (w23-routine/035)",
     (separator) =>
       collectSourceFiles(
         {

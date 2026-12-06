@@ -73,7 +73,7 @@ it("does not call a merged or rejected pull request created", () => {
   }
 });
 
-// w23/236. `entries-count` leaves out managed price feed directives (the plan
+// w23-routine/236. `entries-count` leaves out managed price feed directives (the plan
 // limit reads it, ADR 015 §9) while `listLedgerEntries` and BQL count them, so
 // its Price figure is lower on a ledger with a feed. The description is where an
 // agent reconciling the two totals learns why.
@@ -87,7 +87,7 @@ it("says entries-count leaves out managed price feeds", () => {
   expect(template).toContain("listLedgerEntries and BQL do include them");
 });
 
-// w23/239. The plaintext journal holds transactions, balance assertions and
+// w23-routine/239. The plaintext journal holds transactions, balance assertions and
 // pads only; an agent that takes "journal text" for a copy of the ledger loses
 // its prices, commodities, events and closes. The MCP resource says what the
 // export is, and the other journal reads do not claim it.
@@ -100,7 +100,7 @@ it("says the plaintext journal is not a copy of the ledger", () => {
   expect(read("journal")).not.toContain("pads only");
 });
 
-// w23/241. The `private` argument of createLedger and updateLedger is where a
+// w23-routine/241. The `private` argument of createLedger and updateLedger is where a
 // client's tool list says what `false` does; "readable by anyone" left out that
 // the ledger's whole commit history, with each author's name and email, goes
 // public with it.

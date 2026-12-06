@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Double-quoted identifiers outside FROM (w23/157).
+ * Double-quoted identifiers outside FROM (w23-routine/157).
  *
  * Stock beanquery resolves `"name"` to the column when the query's table
  * has one (case-sensitively — `"Payee"` is a literal, like bare-unknown
@@ -11,7 +11,7 @@ import type { QueryResult } from "@rustledger/wasm";
  * the column, `WHERE "account" = '…'` matches nothing, and
  * `ORDER BY "date"` sorts by a constant — plausible-looking wrong data
  * on every surface, in every clause position. FROM is the sole exception
- * the pipeline already unquotes (w23/115, w23/130). Refused before the
+ * the pipeline already unquotes (w23-routine/115, w23-routine/130). Refused before the
  * query runs, naming the bare spelling.
  *
  * The rule is table-aware, which bounds the guard:

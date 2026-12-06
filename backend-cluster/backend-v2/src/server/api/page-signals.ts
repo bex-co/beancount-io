@@ -2,7 +2,7 @@ import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
 import { numberedPage, offsetPage, type PageInfo } from "@/shared/page-info";
 
 /**
- * Where each paginated read says whether more remains (w23/m28).
+ * Where each paginated read says whether more remains (w23-routine/m28).
  *
  * One table for every surface: REST sets headers from it, an MCP tool or
  * resource carries it beside the result, and GraphQL puts it in the response

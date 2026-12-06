@@ -7,7 +7,7 @@ import {
 } from "../stock-syntax-errors";
 
 /**
- * w23/240: three things stock beancount 3.2.3 refuses and rustledger 0.24.0
+ * w23-routine/240: three things stock beancount 3.2.3 refuses and rustledger 0.24.0
  * loads. The expectations below are what stock's loader says for the same text
  * (an unquoted booking method is `ParserSyntaxError`, a repeated commodity is
  * `ValidationError` on the later directive, a repeated metadata key is

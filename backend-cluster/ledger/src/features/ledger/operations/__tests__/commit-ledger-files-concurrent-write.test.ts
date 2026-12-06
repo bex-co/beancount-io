@@ -6,7 +6,7 @@ import { isGiteaWriteConflict } from "@/features/gitea/utils/gitea-error";
 import { ServiceUnavailableError } from "@/shared/errors";
 
 /**
- * w23/017. Two writers committing to one ledger at once: Gitea answers the
+ * w23-routine/017. Two writers committing to one ledger at once: Gitea answers the
  * loser with a 500 carrying the git ref-lock failure, which was not treated as
  * a lost race, so the loser got SERVICE_UNAVAILABLE instead of the promised
  * re-read and retry. The message is the one Gitea 1.24.7 sends.
@@ -97,7 +97,7 @@ describe("a commit that loses the race for the branch ref", () => {
     expect(remote).toBe("; 0\n; 1\n");
   });
 
-  // w23/m42: the commit that landed is the one the git host reports, so an
+  // w23-routine/m42: the commit that landed is the one the git host reports, so an
   // agent can undo it; the attempt that lost the race named none.
   it("returns the sha of the commit that landed, not of a lost attempt", async () => {
     let attempts = 0;
@@ -152,7 +152,7 @@ describe("a commit that loses the race for the branch ref", () => {
     ).resolves.toEqual({});
   });
 
-  // w23/m1: the production lost-race 500 (w23/072) matches no conflict rule,
+  // w23-routine/m1: the production lost-race 500 (w23-routine/072) matches no conflict rule,
   // so no retry fires — but the failure must read retryable, never
   // "not allowed" for an authorized credential.
   it("reports an unrecognized commit 500 as retryable without retrying", async () => {
@@ -191,7 +191,7 @@ describe("a commit that loses the race for the branch ref", () => {
     expect(attempts).toBe(1);
   });
 
-  // w23/072: production's loser answers with a status or text no rule knows.
+  // w23-routine/072: production's loser answers with a status or text no rule knows.
   // The file's content tells what happened, whatever the failure says.
   describe("a commit that fails with a signature nothing recognizes", () => {
     const UNKNOWN = Object.assign(new Error("HTTP 500"), {

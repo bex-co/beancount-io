@@ -36,7 +36,7 @@ export const appendLedgerTextDescription =
  * capability cannot drift (w2/m28:t005). `dry_run` keeps MCP's existing
  * snake-case spelling — it is what the file-edit tools already publish, and an
  * agent using both should not have to remember which one is which — with a
- * `dryRun` twin for callers pasting from REST or GraphQL (w23/m9/t002).
+ * `dryRun` twin for callers pasting from REST or GraphQL (w23-routine/m9/t002).
  */
 export const appendLedgerTextInputSchema = z
   .object({
@@ -50,7 +50,7 @@ export const appendLedgerTextInputSchema = z
       .optional()
       .describe("Alias of dry_run, as REST and GraphQL spell it."),
     allowInvalid: z.boolean().optional(),
-    // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet.
+    // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet.
     allow_invalid: z.boolean().optional().describe("Alias of allowInvalid."),
     requestId: mcpRequestId,
     ledger: ledgerSelection,

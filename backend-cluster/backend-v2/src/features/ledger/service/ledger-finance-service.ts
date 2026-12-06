@@ -56,7 +56,7 @@ type ConversionParams = {
   conversion?: string;
   interval?: string;
 };
-// The trial balance is hierarchy-only: no `interval` (w23/159).
+// The trial balance is hierarchy-only: no `interval` (w23-routine/159).
 type TrialBalanceParams = Omit<ConversionParams, "interval">;
 
 export interface ILedgerFinanceService {
@@ -300,7 +300,7 @@ export class LedgerFinanceService
    * no price and answered `valuation: "partial"` as if it were a real target;
    * on an empty register root, the early return skipped the ledger service's
    * check altogether. The statements refuse the same values in the ledger
-   * service (w23/156), so the set is read here: posting and cost currencies,
+   * service (w23-routine/156), so the set is read here: posting and cost currencies,
    * both sides of every price pair, and the operating currencies.
    */
   private async assertLedgerNamesCurrency(

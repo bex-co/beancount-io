@@ -702,7 +702,7 @@ export function looksLikeMetaLiteral(value: string): boolean {
 /**
  * How `directiveToText` treats string metadata. Re-serializing a parsed entry
  * must guess (see above); a caller's own entry states its values as strings,
- * and guessing turned `"00123"` into the number `123` (w23/053).
+ * and guessing turned `"00123"` into the number `123` (w23-routine/053).
  */
 export interface DirectiveTextOptions {
   /** Quote every string meta value, never reading it as a number or date. */
@@ -786,7 +786,7 @@ function renderPositionString(
   if (price) {
     str += ` @ ${price.number} ${price.currency}`;
   }
-  // Total price rides a render-side extension like posting tags (w23/m6/t010).
+  // Total price rides a render-side extension like posting tags (w23-routine/m6/t010).
   // Both set renders both, which the engine bean-check refuses — the typed
   // API refuses the combination before it ever gets here.
   const totalPrice = (posting as PostingJson & { totalPrice?: AmountValue })
@@ -842,7 +842,7 @@ const sortedOnce = (values: readonly string[]) => [...new Set(values)].sort();
  * Sorted `#tag`/`^link` suffix, matching `sorted(tags)` then `sorted(links)`,
  * space-separated as `printer.format_entry` writes them (`#t1 #t2 ^l1 ^l2`; an
  * unspaced `#t1#t2^l1^l2` reads back the same but is not the module's
- * byte-identical contract, w23/238). Beancount's tags and links are sets, so
+ * byte-identical contract, w23-routine/238). Beancount's tags and links are sets, so
  * one written twice (`tags: ["a", "a"]`) is written once, as Fava 1.31 writes
  * it (w31/417).
  */
@@ -892,7 +892,7 @@ function renderTransaction(
   directive.postings.forEach((posting, index) => {
     // No tags/links suffix: beancount postings have no tag slot, and the
     // render-side extension that faked one committed stock-invalid bytes
-    // (w23/171) — typed inputs refuse them in toDirective instead.
+    // (w23-routine/171) — typed inputs refuse them in toDirective instead.
     const line = `${INDENT}${padEnd(accounts[index], widthAccount)}  ${padEnd(
       aligned[index],
       widthPosition,

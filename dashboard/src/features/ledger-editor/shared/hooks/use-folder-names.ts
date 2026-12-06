@@ -9,7 +9,7 @@ import { GetLedgerDirContentDocument } from "@/graphql/definitions";
  * `names` is null until a listing arrives: a failed read is not an empty
  * folder, so callers hold any write the check depends on and offer `retry`,
  * which re-runs only this read in place (w4/1036). A named folder that does
- * not exist yet answers NOT_FOUND (w23/014); it holds no names, so creating
+ * not exist yet answers NOT_FOUND (w23-routine/014); it holds no names, so creating
  * into it stays possible.
  */
 export function useFolderNames(ledgerId: string, dirPath: string) {

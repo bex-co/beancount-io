@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one query-param spelling rule every surface applies (w23/m10/t002):
+ * The one query-param spelling rule every surface applies (w23-routine/m10/t002):
  * the account-journal params are `filter_account`/`with_children` on the
  * MCP resource and REST query but `filterAccount`/`with_children` on
  * GraphQL, so a pasted param died in strict validation. Both spellings
@@ -30,7 +30,7 @@ const WITH_CHILDREN_NAMES = {
 } as const;
 
 /**
- * The children-param twin (w23/m10/t003). Tristate, unlike the m9
+ * The children-param twin (w23-routine/m10/t003). Tristate, unlike the m9
  * write flags: both missing stays missing so each layer's default
  * (true, at the service) applies — resolving to false would exclude
  * children the caller never asked to exclude.
@@ -48,7 +48,7 @@ const GROUP_BY_NAMES = {
 } as const;
 
 /**
- * The holdings grouping twin (w23/144): the read echoes `group_by` but
+ * The holdings grouping twin (w23-routine/144): the read echoes `group_by` but
  * took `groupBy`, so pasting the echo died in strict validation. Both
  * missing stays missing — each layer defaults to account.
  */

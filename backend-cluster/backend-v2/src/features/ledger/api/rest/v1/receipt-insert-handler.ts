@@ -20,7 +20,7 @@ export const receiptInsertInput = z
       .string()
       .optional()
       .describe("Caller-owned temporary object key (starts with tmp/)"),
-    // Twins (w23/m11/t003): every key spelling works at every input.
+    // Twins (w23-routine/m11/t003): every key spelling works at every input.
     objectKey: z
       .string()
       .optional()
@@ -73,7 +73,7 @@ export const receiptInsertRoute = v1Route({
         identity,
       });
     // The workflow also reports which files the entries landed in for MCP's
-    // write outcome; v1 adds only the hashes, as for bulk adds (w23/060).
+    // write outcome; v1 adds only the hashes, as for bulk adds (w23-routine/060).
     return {
       success: result.success,
       entryHashes: result.entryHashes ?? [],

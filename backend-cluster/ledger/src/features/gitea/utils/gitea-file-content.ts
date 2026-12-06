@@ -48,7 +48,7 @@ function assertWithinByteLimit(size: number, maxBytes?: number): void {
 /**
  * A file `requireUtf8` refused: invalid UTF-8, or NUL-bearing binary data.
  * Its own class so the FileMap loader can keep the ledger readable around a
- * file nothing includes (w23/011).
+ * file nothing includes (w23-routine/011).
  */
 export class UndecodableTextError extends BadUserInputError {}
 

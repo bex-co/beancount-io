@@ -76,7 +76,7 @@ describe("portable path key", () => {
 });
 
 /**
- * The server refuses a new name a Windows checkout cannot store (w23/054);
+ * The server refuses a new name a Windows checkout cannot store (w23-routine/054);
  * the dashboard offered it and then said only "information provided is
  * invalid" (w2/127). These are the server's own cases.
  */

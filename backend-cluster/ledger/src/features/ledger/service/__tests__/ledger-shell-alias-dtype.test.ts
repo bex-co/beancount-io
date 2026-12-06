@@ -6,9 +6,9 @@ import {
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/134: an all-NULL aliased column reports `unknown` instead of the
+ * w23-routine/134: an all-NULL aliased column reports `unknown` instead of the
  * alias name's lookalike table type. Bare columns keep the name fallback
- * (w23/136's stored-column controls), and values still win whenever any
+ * (w23-routine/136's stored-column controls), and values still win whenever any
  * cell is non-NULL.
  */
 describe("aliased all-NULL column dtypes", () => {

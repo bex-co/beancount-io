@@ -136,7 +136,7 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w23/163: a cost posting weighs units × cost in the cost's currency, as
+  // w23-routine/163: a cost posting weighs units × cost in the cost's currency, as
   // stock's get_weight balances it — the pre-check used to sum raw units.
   it("weighs a cost posting as units × cost, in the cost's currency", () => {
     const costed = (cost: string) => [
@@ -161,7 +161,7 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w23/163: a total-price posting weighs in its price's currency.
+  // w23-routine/163: a total-price posting weighs in its price's currency.
   it("weighs a total-price posting in its currency", () => {
     const totaled = (total: string) => [
       posting("Assets:Cash", "-20"),
@@ -255,7 +255,7 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w23/163: cost wins over a co-present price, as stock's get_weight does —
+  // w23-routine/163: cost wins over a co-present price, as stock's get_weight does —
   // `{100 USD} @ 999 USD` against -1000 USD balances in stock.
   it("weighs cost over price when a posting carries both", () => {
     expect(
@@ -271,7 +271,7 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w23/163: tolerance stays units-keyed — stock's infer_tolerance_from_cost
+  // w23-routine/163: tolerance stays units-keyed — stock's infer_tolerance_from_cost
   // defaults to False, so a cost leg's decimals never widen the residual's
   // tolerance. 10 HOOL {100.00 USD} against -999.999 USD refuses in stock.
   it("infers tolerance from units, not cost, for a cost posting", () => {
@@ -294,7 +294,7 @@ describe("checkTransactionBalance", () => {
   });
 
   // The write path accepts a leading `+` and a bare `.5` (DECIMAL_NUMBER in
-  // entry-build; `.5` renders as `0.5`, w23/043), and Beancount reads their
+  // entry-build; `.5` renders as `0.5`, w23-routine/043), and Beancount reads their
   // decimals like any other spelling: `+100.00` implies 0.005 and `.50`
   // implies 0.005, so dust inside that tolerance balances. The pre-check used
   // to read no decimals from either spelling and refused what the engines book

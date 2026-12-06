@@ -1,6 +1,6 @@
 /**
  * Static SELECT-expression typer for empty and all-NULL shell columns
- * (w23/164).
+ * (w23-routine/164).
  *
  * The engine names a column for its expression text (`upper(payee)`,
  * `number + 1`, `1`, `'a'`), and with no values to sniff, the name rule can
@@ -36,10 +36,10 @@ import {
 } from "@/foundation/rustledger/mixed-comparison-guard";
 
 /**
- * BQL functions returning strings (w23/146): stock beanquery 0.2.0's
+ * BQL functions returning strings (w23-routine/146): stock beanquery 0.2.0's
  * str-typed functions (`query_env.py`), each verified live against the
  * engine — except `repr`, which rustledger does not implement, and
- * `commodity`, whose engine outtype was never verified (w23/164).
+ * `commodity`, whose engine outtype was never verified (w23-routine/164).
  */
 export const STRING_FUNCTIONS = new Set([
   "str",
@@ -212,7 +212,7 @@ function typeOfCall(
     }
     // The engine sums integers in exact decimals and answers a Decimal string,
     // so an integer `sum` is Decimal with rows and must be Decimal without
-    // them (w23/215); min/max/first/last keep the integer and its number.
+    // them (w23-routine/215); min/max/first/last keep the integer and its number.
     return head === SUM_HEAD && arg === "int" ? "Decimal" : arg;
   }
   return undefined;
@@ -331,7 +331,7 @@ function combineArithmetic(
     left === "Decimal" || right === "Decimal" ? "Decimal" : "int";
   // The engine does integer `+ - *` in exact decimals (a JS number loses
   // integers past 2^53), so the result is a Decimal string, not an int
-  // number; only `%` keeps the integer (w23/215).
+  // number; only `%` keeps the integer (w23-routine/215).
   const exact = (): string => (op === "%" ? widen() : "Decimal");
   if (op === "/")
     return numeric(left) && numeric(right) ? "Decimal" : undefined;

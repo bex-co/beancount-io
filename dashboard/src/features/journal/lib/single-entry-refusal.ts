@@ -8,7 +8,7 @@ export interface SingleEntryRefusal {
 
 /**
  * The ledger refuses replacement text that is not exactly one dated directive
- * (w23/036) and new control characters (w21/816), in English that names API
+ * (w23-routine/036) and new control characters (w21/816), in English that names API
  * fields and calls ("newContent holds 2 entries; … use updateLedgerFiles").
  * Entry Context showed only "information provided is invalid" for them
  * (w2/112). Only the refused keyword, a `U+XXXX` code and a `YYYY-MM-DD` date

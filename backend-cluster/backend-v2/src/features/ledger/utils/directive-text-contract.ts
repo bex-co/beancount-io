@@ -59,14 +59,14 @@ export interface AppendDirectiveTextResult {
   readonly errorsBefore: number;
   readonly errorsAfter: number;
   readonly newErrors: readonly DirectiveTextError[];
-  /** True only when no new bean-check error was found; a preview returns errors, it does not refuse (w23/219). */
+  /** True only when no new bean-check error was found; a preview returns errors, it does not refuse (w23-routine/219). */
   readonly valid: boolean;
   /**
    * Files whose existing directives were out of date order, so the new ones
    * were appended at the end instead of threaded in.
    */
   readonly appendedUnsorted: readonly string[];
-  /** The sha of the commit this made; absent on a preview (w23/m42). */
+  /** The sha of the commit this made; absent on a preview (w23-routine/m42). */
   readonly commit?: string;
 }
 
@@ -107,7 +107,7 @@ export function unbalancedOrValidationError(
     );
   }
   // No code, the wording decides — the hint must not claim valid Beancount
-  // for text that does not parse (w23/093).
+  // for text that does not parse (w23-routine/093).
   const hasParse = hasParseError(newErrors);
   return new NewLedgerErrorsError("text", newErrors.length, detail, {
     hasParseError: hasParse,

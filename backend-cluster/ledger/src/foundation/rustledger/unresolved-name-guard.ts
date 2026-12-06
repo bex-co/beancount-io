@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Unknown names masked by empty input (w23/135).
+ * Unknown names masked by empty input (w23-routine/135).
  *
  * rustledger 0.24.0 resolves SELECT-list/WHERE/GROUP-BY/ORDER-BY names
  * lazily at row-evaluation time, so any query whose input is empty

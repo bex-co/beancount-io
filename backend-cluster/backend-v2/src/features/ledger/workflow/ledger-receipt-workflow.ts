@@ -57,16 +57,16 @@ export type InsertReceiptResult = {
   success: boolean;
   /**
    * Files the committed entries landed in, for MCP's `wrote` (the bulk
-   * route reports files, not lines). Absent when unresolvable (w23/083).
+   * route reports files, not lines). Absent when unresolvable (w23-routine/083).
    */
   files?: string[];
   /**
    * The hash each committed entry now carries, in request order — under
    * git storage the document directive first, then the transaction.
-   * Absent when unresolvable (w23/083).
+   * Absent when unresolvable (w23-routine/083).
    */
   entryHashes?: string[];
-  /** The sha of the commit that wrote the entries (w23/m42). */
+  /** The sha of the commit that wrote the entries (w23-routine/m42). */
   commit?: string;
 };
 
@@ -255,7 +255,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const transaction = receiptTransaction(input, { links: [linkTag] });
     // Checked before the receipt is stored: a refused entry — unbalanced, an
     // unknown account — used to leave the stored receipt behind, one more
-    // with every retry (w23/058, w31/092). Its document directive can only be
+    // with every retry (w23-routine/058, w31/092). Its document directive can only be
     // checked once the file exists.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,
@@ -386,7 +386,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Checked before the upload is promoted, so a refused entry leaves no
-    // permanent copy behind (w23/058, w31/092); the receipt URL is not yet
+    // permanent copy behind (w23-routine/058, w31/092); the receipt URL is not yet
     // known and does not change what is checked.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,

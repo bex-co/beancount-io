@@ -1,6 +1,6 @@
 import { ordinalRangeError } from "../ordinal-range-guard";
 
-describe("ordinalRangeError (w23/187)", () => {
+describe("ordinalRangeError (w23-routine/187)", () => {
   it.each([
     ["SELECT flag ORDER BY 9223372036854775808 LIMIT 1", "ORDER BY"],
     ["SELECT flag ORDER BY 9223372036854775808 DESC", "ORDER BY"],

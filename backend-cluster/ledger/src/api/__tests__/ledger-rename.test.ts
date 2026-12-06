@@ -193,7 +193,7 @@ describe("ledger rename collision identity through the real handler and Gitea HT
     details: null,
   });
   // The host answered the name with a repository of another name: an old-name
-  // redirect, so the name is reserved — no ledger is called that (w23/061).
+  // redirect, so the name is reserved — no ledger is called that (w23-routine/061).
   const reserved = (redirectsTo: string) => ({
     success: false,
     error: `'${TARGET}' is the former name of alice/${redirectsTo}: links to it redirect there, so the name stays reserved. Choose a different name.`,
@@ -383,7 +383,7 @@ describe("ledger rename collision identity through the real handler and Gitea HT
     },
   );
 
-  // w23/061: create over a former name said a ledger by that name existed,
+  // w23-routine/061: create over a former name said a ledger by that name existed,
   // though no listing showed one.
   it("refuses create over an old-name alias as reserved, not as an existing ledger", async () => {
     redirects.set(TARGET, CURRENT);

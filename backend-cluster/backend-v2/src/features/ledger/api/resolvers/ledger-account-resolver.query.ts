@@ -19,7 +19,7 @@ class LedgerAccountItem {
   @Field(() => GraphQLJSONObject, { nullable: true })
   balance?: Record<string, string>;
 
-  // w23/148: the name reads like a directive count; it is postings.
+  // w23-routine/148: the name reads like a directive count; it is postings.
   @Field(() => Number, {
     description: "Postings on this account — not a directive count",
   })

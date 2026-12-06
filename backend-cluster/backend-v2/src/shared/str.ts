@@ -58,7 +58,7 @@ function validateLedgerSlugs(owner: string, name: string): void {
  * `Alice/books` and `alice/books` are one ledger; the owner folds to lowercase
  * and the name stays exact (the rule `sameLedger` applies to a pin).
  * Anything that stores or looks up a record per ledger must key on this, never
- * on the spelling the caller sent (w23/m38, w1/234).
+ * on the spelling the caller sent (w23-routine/m38, w1/234).
  */
 export function canonicalLedgerId(id: string): string {
   const { ledgerOwner, ledgerName } = parseLedgerId(id);
@@ -70,7 +70,7 @@ export function canonicalLedgerId(id: string): string {
  * applies: the owner compares without regard to case, the name exactly. A
  * malformed id is simply not the same ledger as anything (this answers a
  * question; `canonicalLedgerId` refuses). A credential's ledger pin is held to
- * the request's ledger by this on every surface (w23/232).
+ * the request's ledger by this on every surface (w23-routine/232).
  */
 export function sameLedger(a: string, b: string): boolean {
   const slashA = a.indexOf("/");

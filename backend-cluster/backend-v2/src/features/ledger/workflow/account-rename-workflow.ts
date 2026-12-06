@@ -191,7 +191,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       ];
     });
     // Independent reads: the mappings need only the ledger, not the verdict.
-    // A preview reports new errors; only a commit is refused for them (w23/219).
+    // A preview reports new errors; only a commit is refused for them (w23-routine/219).
     // An error the ledger had that names the account is the same error under
     // its new name, not a new one (w31/114).
     const [validation, mappings] = await Promise.all([
@@ -416,7 +416,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     const files: LedgerFileEntry[] = [];
     const pending = [folder];
     while (pending.length > 0) {
-      // Git keeps no empty folder, so a missing one lists as NOT_FOUND (w23/014).
+      // Git keeps no empty folder, so a missing one lists as NOT_FOUND (w23-routine/014).
       const entries = await this.ledgerRepo
         .listDirContent({ ledgerId, identity, dirPath: pending.pop() })
         .catch((error: unknown) => {

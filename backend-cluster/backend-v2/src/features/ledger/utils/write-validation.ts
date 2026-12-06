@@ -68,7 +68,7 @@ export async function readBeanCheckErrors(
  * check before and after, diffed by message+source. A failed check never fails
  * a write that already committed, but it is reported as `checked: false`
  * rather than as a clean ledger: deleting the entry point used to read "No
- * new bean-check errors" because the check after it could not load (w23/031).
+ * new bean-check errors" because the check after it could not load (w23-routine/031).
  */
 export async function withPostWriteValidation<T>(
   services: Partial<ValidationServices>,
@@ -185,7 +185,7 @@ function withStrandedBudgets(
 
 /**
  * Run a write that previews by projection and commits by reading the ledger
- * back: the rename and the revert (w1/236, w23/m42). `run` hands the hook the
+ * back: the rename and the revert (w1/236, w23-routine/m42). `run` hands the hook the
  * files the write would leave, and awaits it before it commits. A preview's
  * verdict is bean-check over those files; a commit's is the ledger's errors
  * before and after, with the files the write moves carried to their new path.

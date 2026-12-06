@@ -37,7 +37,7 @@ const UNDATED_KEYWORDS = new Set([
 
 /**
  * Undated statements that configure the ledger rather than record anything
- * (w23/018). An appended `option "operating_currency"` changes every report's
+ * (w23-routine/018). An appended `option "operating_currency"` changes every report's
  * currency, `plugin "…auto_accounts"` switches off the open-account check this
  * tool's own validation relies on, and `include` pulls in a whole file — each
  * reported "No new bean-check errors". They are refused as text to append;
@@ -190,7 +190,7 @@ function readStackStatement(line: string): StackStatement | string | null {
   }
   const pair = /^([a-z][A-Za-z0-9_-]+):\s*(.*)$/.exec(body);
   if (!pair) {
-    // The lexer's key needs two characters: a lone `k:` is not one (w23/237).
+    // The lexer's key needs two characters: a lone `k:` is not one (w23-routine/237).
     return /^[a-z]:/.test(body)
       ? "a metadata key needs at least two characters"
       : `\`${keyword}\` takes a metadata key`;
@@ -238,7 +238,7 @@ const TAG_TOKEN = /#[^\s#^]+/g;
 
 /**
  * The `pushtag`/`pushmeta` stacks, expanded onto the entries between push and
- * pop (w23/041). The stack is positional in Beancount, and every appended
+ * pop (w23-routine/041). The stack is positional in Beancount, and every appended
  * entry is moved to its date position, so the statements themselves would
  * end up apart from the entries they annotate: the tag silently dropped, or a
  * dangling `pushtag` breaking the file. Tags go on the directives Beancount
@@ -476,7 +476,7 @@ export const CONFIGURATION_LINE_HINT =
 
 /**
  * Two things stock Beancount reads that the append's line classifier does
- * not (w23/240): a date not spelled `YYYY-MM-DD` (`2026/09/01`, `2026-9-1`,
+ * not (w23-routine/240): a date not spelled `YYYY-MM-DD` (`2026/09/01`, `2026-9-1`,
  * w31/109), and a quoted string that spans lines, whose second line starts at
  * column 0. A file update takes both; naming the way out on each surface is
  * the difference between a dead end and a retry (w31/410).
@@ -557,7 +557,7 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
       return;
     }
     const head = directiveHead(line);
-    // New text is spelled `YYYY-MM-DD` (w23/240), though the file it goes
+    // New text is spelled `YYYY-MM-DD` (w23-routine/240), though the file it goes
     // into may spell its own dates otherwise.
     if (!head || head.written !== head.date) {
       throw new BadUserInputError(
@@ -706,7 +706,7 @@ export function insertDirectives(
     working.splice(at, 0, ...written);
     insertions.push({ at, lines: written.length });
     // A directive already placed at or below this one moves down with it;
-    // the reported lines locate the entries' hashes (w23/060).
+    // the reported lines locate the entries' hashes (w23-routine/060).
     for (const earlier of inserted) {
       if (earlier.line > at) earlier.line += written.length;
     }
@@ -862,7 +862,7 @@ function insertionPoint(
  * and the next directive when it follows one of another kind: it then starts
  * the section those headings open. On the starter ledger the first
  * transaction followed the last `1970-01-01 open`, inside `* Accounts`, and
- * left `* Transactions` an empty heading at the bottom (w23/076). One of the
+ * left `* Transactions` an empty heading at the bottom (w23-routine/076). One of the
  * same kind stays with its own, so a new `open` stays under `* Accounts` and a
  * transaction dated before a `* 2022` heading stays in 2021. A comment stops
  * the walk: it belongs to the directive below it.

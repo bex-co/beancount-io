@@ -51,7 +51,7 @@ export function isMissingCommitLookupError(error: unknown): boolean {
  * The commit `sha` names (a sha, an abbreviated sha or a branch) with its
  * changed files, or `NotFound`. The one place the "which failures mean the
  * commit does not exist" rule is applied to a single-commit lookup, shared by
- * the commit read and the revert (w23/m42).
+ * the commit read and the revert (w23-routine/m42).
  */
 export async function findCommit(
   client: GiteaApi<unknown>,
@@ -302,7 +302,7 @@ export class CommitsService implements ICommitsService {
       resource: ledgerResource(ledgerId),
     });
     // Gitea computes the offset as (page - 1) * limit in int32: one past
-    // 2,147,483,647 overflows and the hop answers 500 (w23/102). No
+    // 2,147,483,647 overflows and the hop answers 500 (w23-routine/102). No
     // repository holds that many commits, so the request is past the end —
     // answer the empty page the sibling paginations return instead of
     // hopping. Positioned after authorization so an absurd page from a

@@ -13,7 +13,7 @@ export function isMissingDirectory(error: unknown): boolean {
 /**
  * The nearest directory at or above `dirPath` that still exists. Git drops a
  * folder with its last file, and a named folder that no longer exists
- * answers NOT_FOUND (w23/014), so deleting the last file steps up until a
+ * answers NOT_FOUND (w23-routine/014), so deleting the last file steps up until a
  * folder answers (w4/1104). Any other failure keeps that folder: its own
  * error view says what went wrong, rather than pretending it is gone.
  */

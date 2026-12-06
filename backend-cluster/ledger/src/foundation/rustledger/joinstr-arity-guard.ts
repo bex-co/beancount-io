@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { callArgSpans } from "./bql-call-args";
 
 /**
- * `joinstr` with more than one argument (w23/186).
+ * `joinstr` with more than one argument (w23-routine/186).
  *
  * rustledger 0.24.0 accepts `joinstr(set, sep, …)` but appends every argument
  * past the first to the list as one more element and joins the lot with the

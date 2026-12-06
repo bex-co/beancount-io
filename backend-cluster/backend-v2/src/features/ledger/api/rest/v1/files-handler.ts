@@ -46,7 +46,7 @@ const listQuerySchema = z
   })
   .strict();
 
-// File writes refuse new bean-check errors like entry writes (w23/m15);
+// File writes refuse new bean-check errors like entry writes (w23-routine/m15);
 // `allowInvalid` commits deliberately. The preview twins live in
 // ./schemas so every write normalizes an explicit null alike.
 const allowInvalidBody = {
@@ -245,7 +245,7 @@ export const FILE_ROUTES = [
       200: json("The commit succeeded", commitAckSchema),
     },
     handler: async ({ layers }, { identity, params, body }) => {
-      // The whole content is new text on a create-or-replace PUT (w23/081).
+      // The whole content is new text on a create-or-replace PUT (w23-routine/081).
       assertAmountsFitEngineDecimal(body.content);
       const dryRun = resolveFlagAlias(
         { primary: body.dry_run, legacy: body.dryRun },
@@ -273,7 +273,7 @@ export const FILE_ROUTES = [
       // conflicts refuse before the gate, and a preview ends here (below).
       await layers.services.ledgerRepo.changeFiles({ ...write, dryRun: true });
       // A preview reports the new errors and `valid`; only a commit is
-      // refused for them (w23/219).
+      // refused for them (w23-routine/219).
       const { newErrors, valid, checked, checkError } = await gateFileWrite(
         layers.services,
         identity,

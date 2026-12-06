@@ -6,7 +6,7 @@ import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
 
 /**
- * w23/156: unknown `conversion` codes refuse instead of degrading to
+ * w23-routine/156: unknown `conversion` codes refuse instead of degrading to
  * units figures downstream. The known set comes from the FULL snapshot,
  * so a filter that hides a commodity must not make it refuse.
  */

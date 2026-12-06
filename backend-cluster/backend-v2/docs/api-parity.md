@@ -185,7 +185,7 @@ a caller who cannot read the ledger. One who can — a public ledger's reader, a
 read collaborator — gets `FORBIDDEN` naming the authority it lacks, such as
 "Managing collaborators on alice/main requires admin access to it", because
 "Ledger not found" about a ledger it just read hides nothing and misleads it
-(w23/069). Leaving keeps its own refusals (w23/063).
+(w23-routine/069). Leaving keeps its own refusals (w23-routine/063).
 
 Content writes follow the same rule (w1/194): writing files or entries
 (which covers `appendLedgerText`, the entry-source edits, `moveEntrySources`,
@@ -203,7 +203,7 @@ learns whether a ledger exists.
 with a caller who cannot see the ledger and fails when one answers anything but
 `NOT_FOUND` "Ledger not found"; the only documented differences are
 account-scoped actions (`ledger.catalog.read`, `ledger.create`) and a
-non-member leaving (w23/063). REST, GraphQL and MCP all authorize through that
+non-member leaving (w23-routine/063). REST, GraphQL and MCP all authorize through that
 one service, so the answer is the same on each.
 
 The catalog lists share one page bound on every surface (w1/205): `page` is a
@@ -263,7 +263,7 @@ their eligibility in the frozen baseline does not change.
 `Query.storeBillingIdentity` is GraphQL-only because store purchase evidence
 exists only inside the app.
 
-## Write previews (w23/m21)
+## Write previews (w23-routine/m21)
 
 Behavioral parity for `dry_run`/`dryRun` is one rule on all three surfaces: a
 preview of a write that adds bean-check errors succeeds and reports them in
@@ -272,7 +272,7 @@ tools it covers, and the summary-only previews are in the
 [preview rule](mcp.md#the-preview-rule). `write-preview-matrix.test.ts`
 registers every tool with a preview flag and the parity test that proves it.
 A projection tool also has a case in `preview-commit-differential.test.ts`
-(w23/m39), which runs the write on two identical ledgers, once as a dry run and
+(w23-routine/m39), which runs the write on two identical ledgers, once as a dry run and
 once as a commit, and compares the verdicts, or a written reason in the
 registry for why the harness cannot run it. MCP's `renameLedgerFile` is one of
 them: its preview projects the move, and the moved file's errors are not new
@@ -280,13 +280,13 @@ for having a new path (w1/236). The workflow computes the verdict for a file
 rename and for a revert, so REST (`errorsBefore`, `errorsAfter`, `newErrors`,
 `valid`, and `checked`/`checkError` when bean-check could not run, flat),
 GraphQL (the same fields) and MCP (nested under `validation`) all carry it
-(w23/233); no surface refuses a file rename or a revert for new errors, and the
+(w23-routine/233); no surface refuses a file rename or a revert for new errors, and the
 registry records that exception. An account rename is not one of them: its
 commit is refused for new errors unless `allowInvalid` (w1/m43). A file
 write's pre-commit gate reads an unreadable baseline the same way:
 `checked: false`, nothing refused on it.
 
-## The commit a write made, and undoing it (w23/m42)
+## The commit a write made, and undoing it (w23-routine/m42)
 
 Every write that makes a commit returns its sha as `commit` on REST, GraphQL
 and MCP: the file writes, `appendLedgerText`, `renameLedgerFile`, `renameAccount`,
@@ -311,7 +311,7 @@ surface's twin in `structured-entry-parity.test.ts`,
 `id-handoff-matrix.test.ts` registers `revertCommit.sha` against the results
 that return it. The user-facing recipe is [Undo a change](mcp.md#undo-a-change).
 
-## Directive metadata and unchanged edits (w23/m43)
+## Directive metadata and unchanged edits (w23-routine/m43)
 
 `addLedgerEntries` and its REST and GraphQL twins take string-valued `meta` on
 every typed directive but a budget (`open`, `close`, `commodity`, `price`,
@@ -328,7 +328,7 @@ loses its metadata fails by name. `updateEntrySource` with the entry's own text
 returns `unchanged: true`, no `commit` and no written file on every surface
 (`unchanged entry edit via %s` in `source-slice-parity.test.ts`).
 
-## Argument limits (w23/m22, w23/m23)
+## Argument limits (w23-routine/m22, w23-routine/m23)
 
 One boundary guard refuses the same hostile argument values on all three
 surfaces, before a schema or a service sees them: U+0000, an unpaired
@@ -374,7 +374,7 @@ carries `WWW-Authenticate: Bearer realm="beancount.io"`, plus
 rejected. Malformed JSON sent to GraphQL is a JSON `BAD_REQUEST`.
 `v1-error-envelope.test.ts` covers each case.
 
-## Preview rate bucket (w23/m26)
+## Preview rate bucket (w23-routine/m26)
 
 A `dry_run`/`dryRun` preview of a write operation is charged to its own rate
 bucket (`verb:<verb>#preview`), three times the operation's write budget, on
@@ -383,11 +383,11 @@ operations are unaffected. `preview-rate-bucket.test.ts` drives the three
 limiter middlewares and proves the two buckets are independent in both
 directions.
 
-## Ledger spelling (w23/m38)
+## Ledger spelling (w23-routine/m38)
 
 A ledger is spelled `owner/name` on every surface, and a spelling means one thing everywhere. The MCP tools (`resolveMcpLedger`) and prompt arguments (`validatePromptArgs`), MCP resources (`createLedgerId`), REST and GraphQL (`authorizeLedger` → `ledgerResource`) all parse it with `parseLedgerId`, so a malformed value is `BAD_USER_INPUT` naming the same slug rule on each; only a call that names no ledger at all gets "Select a ledger" (MCP tools alone can omit it). State kept per ledger is keyed on `canonicalLedgerId` (`CACHE_KEYS.ledger.entryWriteRequest` applies it itself), never on the spelling the caller sent. `ledger-spelling-matrix.test.ts` runs 28 refused and 5 accepted spellings through the five entry points, and `structured-entry-parity.test.ts` retries one `requestId` with the owner in another case across REST, GraphQL and MCP.
 
-## Pagination signal (w23/m28)
+## Pagination signal (w23-routine/m28)
 
 A paginated read says whether more remains without changing its result's shape. The rule and the per-read table are in [the MCP guide](./mcp.md#pagination); the three channels are REST headers (`X-Has-More`, `X-Total-Count`, `Link`), an MCP `page` object beside `result` (or the resource content's `_meta.page`), and GraphQL `extensions.page`. `src/server/api/page-signals.ts` is the one table every channel reads, and `page-signals.test.ts` fails when a REST route, MCP resource or MCP tool that takes `limit`, `offset` or `page` is not in it. The OpenAPI spec documents the headers on each paginated route's 200 response.
 
@@ -405,7 +405,7 @@ adapters:
 
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
-- The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23/m38, w1/234).
+- The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23-routine/m38, w1/234).
 - The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31/391). Ledger creation's in-progress conflict carries the same two fields.
 - A failed write, or one reporting `success: false`, releases the id.
 - An unreachable store lets the write proceed unprotected.
@@ -514,13 +514,13 @@ the milestone open even if all currently implemented tests pass.
   100 KB, at a line boundary, ending with a `[truncated: …]` line. Its text
   block's lead line still gives the whole result's row count and says the
   output was truncated. REST and GraphQL `queryShell`/`queryShellText` return
-  the full result (w23/010).
+  the full result (w23-routine/010).
 - Deliberate protocol difference: the `plaintext-journal` MCP resource pages
   its export at 200 entries when no `limit` is given, because a whole ledger's
   text can run to hundreds of kilobytes in an agent's context. REST and GraphQL
   keep returning every entry by default, the export the dashboard downloads.
   All three accept the same `limit` (1–1,000) and `offset` and return `total`
-  and `truncated` (w23/044).
+  and `truncated` (w23-routine/044).
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or
@@ -593,7 +593,7 @@ Ledger creation, update, and deletion now have REST bindings and the MCP tools
 setup specification (`setup`, ADR026, including the personal-only `modules`), a Starter `currency` (w3-routine/m62), and an idempotency `requestId` on all three surfaces, and
 `previewLedgerSetup` (REST `POST …/ledgers/preview`, GraphQL query, MCP tool) returns the files
 and accounts a specification would create, with bean-check's `validation` of those files, without
-creating anything (creation refuses a setup whose files would not load, w23/048), under the same
+creating anything (creation refuses a setup whose files would not load, w23-routine/048), under the same
 `LEDGER_CREATE` authority. Creation uses account authority;
 update/delete resolve an existing ledger under its pin and administrative
 relationship. Nullable command types now accurately describe GraphQL's existing

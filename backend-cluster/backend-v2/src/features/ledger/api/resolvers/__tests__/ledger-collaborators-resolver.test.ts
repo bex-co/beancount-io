@@ -198,7 +198,7 @@ describe("LedgerCollaboratorsResolver", () => {
         ledgerId,
         collaborator,
         permission: "write",
-        // w23/m13/t004: the resolver folds the dry_run twin into dryRun,
+        // w23-routine/m13/t004: the resolver folds the dry_run twin into dryRun,
         // off when both are missing.
         input: { dryRun: false },
       });

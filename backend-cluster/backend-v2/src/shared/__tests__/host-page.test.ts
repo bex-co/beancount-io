@@ -10,7 +10,7 @@ describe("assertHostPage", () => {
     expect(() => assertHostPage(page, limit)).not.toThrow();
   });
 
-  // w23/038: the host answers these with its own defaults, so 51 came back
+  // w23-routine/038: the host answers these with its own defaults, so 51 came back
   // as 50 and read as the last page.
   it.each([
     [1, HOST_PAGE_MAX + 1, "limit must be at most 50"],

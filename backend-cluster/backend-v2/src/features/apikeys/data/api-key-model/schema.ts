@@ -34,7 +34,7 @@ export const apiKeys = pgTable(
     ledgerScope: text("ledger_scope"),
     /**
      * The pinned ledger's repository ID: what the pin actually identifies, so a
-     * rename follows it and a recreated name does not (w23/065). Null for a key
+     * rename follows it and a recreated name does not (w23-routine/065). Null for a key
      * minted before this column, which binds on first use.
      */
     ledgerScopeRepoId: integer("ledger_scope_repo_id"),

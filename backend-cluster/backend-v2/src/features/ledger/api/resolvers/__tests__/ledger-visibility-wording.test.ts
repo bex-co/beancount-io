@@ -11,7 +11,7 @@ import {
   PUBLIC_LEDGER_EXPOSURE,
 } from "@/features/ledger/utils/ledger-visibility";
 
-// w23/241: making a ledger public exposes more than "readable by anyone". The
+// w23-routine/241: making a ledger public exposes more than "readable by anyone". The
 // preview's warning is the sentence an agent shows the owner before it flips
 // visibility, and the `private` field is where the same words reach a client's
 // tool list, so both say what the dashboard's confirmation says and what the

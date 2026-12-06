@@ -163,7 +163,7 @@ function fixture(
 }
 
 describe("DirectiveAppendWorkflow", () => {
-  // w23/030: inserting re-encoded the whole lossy text, so every byte that was
+  // w23-routine/030: inserting re-encoded the whole lossy text, so every byte that was
   // not valid UTF-8 was committed back as U+FFFD.
   it.each([false, true])(
     "refuses a target that is not valid UTF-8 (dryRun %p)",
@@ -263,7 +263,7 @@ describe("DirectiveAppendWorkflow", () => {
     expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
   });
 
-  // w23/034: inserting above an existing error moved it down, and keying the
+  // w23-routine/034: inserting above an existing error moved it down, and keying the
   // diff on file:line read it as one the append introduced.
   describe("with an error the ledger already has below the insertion", () => {
     const missing = (filename: string, lineno: number) => ({
@@ -317,7 +317,7 @@ describe("DirectiveAppendWorkflow", () => {
     });
   });
 
-  // w23/041: the untagged entry went to its date position and an empty
+  // w23-routine/041: the untagged entry went to its date position and an empty
   // pushtag/poptag pair to the end of the file.
   it("inserts a tag-stack entry at its date position, tagged, with no stray statements", async () => {
     const { workflow, ledgerRepo } = fixture({
@@ -459,7 +459,7 @@ describe("DirectiveAppendWorkflow", () => {
     expect(ledgerRepo.getFilesContent).not.toHaveBeenCalled();
   });
 
-  // w23/081: the projected bean-check runs the engine, which rounds instead
+  // w23-routine/081: the projected bean-check runs the engine, which rounds instead
   // of failing, so a 29-digit amount would commit and read back changed.
   it.each([false, true])(
     "refuses an amount past 28 digits before reading anything (dryRun %p)",
@@ -551,7 +551,7 @@ describe("DirectiveAppendWorkflow", () => {
     expect(ledgerRepo.getFilesContent).not.toHaveBeenCalled();
   });
 
-  // w23/060: the result said `entryHashes: []`, so an agent could not act on
+  // w23-routine/060: the result said `entryHashes: []`, so an agent could not act on
   // what it had just written without guessing through a listing.
   describe("entry hashes", () => {
     const at = (date: string, payee: string) =>
@@ -623,7 +623,7 @@ describe("DirectiveAppendWorkflow", () => {
       },
     );
   });
-  // w23/062: a routed write to a file nothing included committed directives
+  // w23-routine/062: a routed write to a file nothing included committed directives
   // no report loaded, and its check passed because it never loaded them.
   describe("routed files outside the include closure", () => {
     const MAIN =

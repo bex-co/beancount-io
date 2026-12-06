@@ -10,7 +10,7 @@ import { withStrayQuotesMasked } from "./stray-quotes";
  * refuses such literals (`backend-cluster/ledger` `entry-build.ts`, w21/997);
  * packages share no code, so this is the same rule restated for Beancount
  * text and setup opening balances, applied before any write or check
- * (`w23/081`, `w31/078`, `w31/095`, `w31/108`).
+ * (`w23-routine/081`, `w31/078`, `w31/095`, `w31/108`).
  */
 export const MAX_DECIMAL_DIGITS = 28;
 

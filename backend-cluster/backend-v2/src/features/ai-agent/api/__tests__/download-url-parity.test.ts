@@ -246,7 +246,7 @@ describe("download URL discovery and authorized HTTP consumption", () => {
       expect(restDiscovery.status).toBe(200);
       expect(await restDiscovery.json()).toEqual(gql);
       // An MCP caller is handed the streaming route under the MCP resource,
-      // the one its token is accepted at (w23/026); REST and GraphQL callers
+      // the one its token is accepted at (w23-routine/026); REST and GraphQL callers
       // are handed the v1 URL. The MCP route has its own end-to-end test.
       expect(mcp.downloadUrl).toBe(
         `${f.restBase}/api-gateway/mcp/archive/alice/main/main.zip`,
@@ -329,7 +329,7 @@ describe("download URL discovery and authorized HTTP consumption", () => {
     ["a pinned", pinnedReadToken, 403],
     ["a scope-less", { ...readOnlyToken, scopes: new Set<string>() }, 403],
   ] as const)(
-    "answers a missing repository ID exactly as another user's ledger for %s credential (w23/066)",
+    "answers a missing repository ID exactly as another user's ledger for %s credential (w23-routine/066)",
     async (_credential, identity, status) => {
       const f = await fixture(identity);
       try {

@@ -1,5 +1,5 @@
 /**
- * The journal round trip (w23/m43): what the journal returns for a directive
+ * The journal round trip (w23-routine/m43): what the journal returns for a directive
  * can be written back through the typed entry path and read again unchanged.
  *
  * An agent that edits a ledger through `addLedgerEntries` starts from the
@@ -129,7 +129,7 @@ function toInput(row: Row): LedgerEntryInput {
           ...base,
           account: text("account"),
           filename: text("filename"),
-          // Tags and links read back as the same sets once rendered (w23/238).
+          // Tags and links read back as the same sets once rendered (w23-routine/238).
           ...(Array.isArray(row.tags) ? { tags: row.tags as string[] } : {}),
           ...(Array.isArray(row.links) ? { links: row.links as string[] } : {}),
         },
@@ -179,6 +179,6 @@ export async function verifyJournalRoundTrip(): Promise<void> {
     }
   }
   console.log(
-    `✓ every typed directive's metadata survives the journal round trip (${TYPES.join(", ")}) (w23/m43)`,
+    `✓ every typed directive's metadata survives the journal round trip (${TYPES.join(", ")}) (w23-routine/m43)`,
   );
 }

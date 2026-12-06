@@ -9,7 +9,7 @@ import type { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow
 import type { Identity } from "@/server/api/identity";
 
 // The same bounds as every other catalog list; the workflow holds GraphQL to
-// them too (w23/019).
+// them too (w23-routine/019).
 const idQuery = intQuery({ min: 1 }).optional();
 const searchQuery = paginationSchema.extend({
   q: z.string().optional(),

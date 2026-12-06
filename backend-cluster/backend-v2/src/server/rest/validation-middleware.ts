@@ -136,7 +136,7 @@ export function validateRequest(schemas: RequestSchemas): Router.Middleware {
   return async (ctx: RouterContext, next: () => Promise<void>) => {
     assertWellEncoded(ctx);
     // U+0000 in a path segment, query value or body string is the caller's
-    // mistake, refused before any schema or service sees it (w23/m22). Only
+    // mistake, refused before any schema or service sees it (w23-routine/m22). Only
     // the body can carry file content verbatim.
     assertNoNulDeep(ctx.params);
     assertNoNulDeep(ctx.query);

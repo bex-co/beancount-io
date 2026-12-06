@@ -3,10 +3,10 @@ import { queryResultToShellResult } from "../ledger-shell-mappers";
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/136 (core): derived columns carry their schema dtype on empty
+ * w23-routine/136 (core): derived columns carry their schema dtype on empty
  * results like stored columns do — `id` stays `int`, `other_accounts`
  * and `accounts` stay `set`. Aliased lookalikes still report `unknown`
- * through the w23/134 layer.
+ * through the w23-routine/134 layer.
  */
 describe("derived column dtypes on empty results", () => {
   function emptyResult(names: string[]): QueryResult {

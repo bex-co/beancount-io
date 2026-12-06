@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Windows over named FROM (w23/139).
+ * Windows over named FROM (w23-routine/139).
  *
  * rustledger 0.24.0 evaluates windows only in its default postings scope:
  * a top-level window over bare FROM (or the table-less `FROM OPEN ON`

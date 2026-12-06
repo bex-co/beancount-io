@@ -81,7 +81,7 @@ export type ToolError = z.infer<typeof toolErrorSchema>;
  * are and how to react to them is stated once in the server instructions and
  * the MCP guide, where it costs one copy. For the same reason it admits
  * fields it does not list: a refusal with more to say carries it, such as
- * `newLedgerErrors` on a write that would break the ledger (w23/077), and a
+ * `newLedgerErrors` on a write that would break the ledger (w23-routine/077), and a
  * field declared here would be paid in all 44 output schemas.
  */
 export const mcpErrorSchema = z
@@ -230,7 +230,7 @@ export function mcpOutputSchema(
 }
 
 /**
- * The m7 preview flag twins as MCP words them (w23/m9/t002): `dry_run` is
+ * The m7 preview flag twins as MCP words them (w23-routine/m9/t002): `dry_run` is
  * primary here, `dryRun` the alias — the reverse of REST's wording, which
  * each tool's `.extend` overrides.
  */
@@ -243,7 +243,7 @@ export const mcpDryRunTwins = {
 };
 
 /**
- * Reword one workflow result into the MCP preview dialect (w23/m13/t007):
+ * Reword one workflow result into the MCP preview dialect (w23-routine/m13/t007):
  * the output echoes `dry_run`, not the workflow's `dryRun`, like every m7
  * content preview — one preview dialect on MCP, not one per tool family.
  */

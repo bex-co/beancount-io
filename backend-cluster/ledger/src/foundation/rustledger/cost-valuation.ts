@@ -18,7 +18,7 @@ import { BadUserInputError } from "@/shared/errors";
  * - `undefined` / `""` → the first operating currency, or `"USD"` if absent.
  * - a declared operating currency or a commodity in the ledger → that code,
  *   a `convert_position` target.
- * - anything else → `BadUserInputError` (w23/156): an unknown code used to
+ * - anything else → `BadUserInputError` (w23-routine/156): an unknown code used to
  *   pass through and degrade to units figures downstream without surfacing
  *   anything, so `?conversion=BOGUS` read as an honest USD report.
  *

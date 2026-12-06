@@ -198,7 +198,7 @@ describe("usage stamping", () => {
   });
 });
 
-// A pin identifies a repository, not the name it was granted with (w23/065).
+// A pin identifies a repository, not the name it was granted with (w23-routine/065).
 describe("a pinned key follows its ledger's repository", () => {
   // Repository 42 was alice/p1 and is now alice/p2; alice/p1 now belongs to 99.
   const repos = new Map<number, string | undefined>([

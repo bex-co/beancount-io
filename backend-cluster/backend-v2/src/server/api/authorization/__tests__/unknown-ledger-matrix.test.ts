@@ -8,7 +8,7 @@ import {
 } from "..";
 
 /**
- * w23/m36 — one bad call, one failure: a ledger the caller cannot see.
+ * w23-routine/m36 — one bad call, one failure: a ledger the caller cannot see.
  *
  * REST, GraphQL and MCP all authorize through this one service, so the
  * failure a missing or private ledger earns is decided here and is the same
@@ -38,7 +38,7 @@ const ALLOWED_DIFFERENCES: Partial<Record<AuthorizationAction, string>> = {
   [AUTHORIZATION_ACTIONS.LEDGER_CREATE]:
     "authorizes the caller's own account; the ledger does not exist yet",
   [AUTHORIZATION_ACTIONS.LEDGER_COLLABORATORS_LEAVE]:
-    "keeps its own refusal for a non-member (w23/063)",
+    "keeps its own refusal for a non-member (w23-routine/063)",
 };
 
 const LEDGER_ACTIONS = Object.values(AUTHORIZATION_ACTIONS).filter(

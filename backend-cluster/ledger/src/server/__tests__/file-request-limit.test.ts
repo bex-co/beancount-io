@@ -201,7 +201,7 @@ describe("ledger application's file JSON request allowance", () => {
       request.end(body);
     });
 
-  // w23/074: two 0.9 MB files, inside backend-v2's 2 MiB request cap, are
+  // w23-routine/074: two 0.9 MB files, inside backend-v2's 2 MiB request cap, are
   // ~2.4 MB as base64 and were refused here as a 500 "Internal server error",
   // which backend-v2 reported as "dependency down, retry".
   it("parses a body past the old 2 MiB limit, as backend-v2 forwards one", async () => {

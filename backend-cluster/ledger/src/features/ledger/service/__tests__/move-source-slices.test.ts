@@ -660,7 +660,7 @@ describe("where a move's new errors are reported (w31/116)", () => {
     const input = { entries, toPath: "2026/08.bean", includeFrom: "main.bean" };
 
     expect(await refusedAt(move(input))).toEqual([at(before)]);
-    // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+    // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
     const preview = await move({ ...input, allowInvalid: true, dryRun: true });
     expect(reportedAt(preview)).toEqual([at(before)]);
     expect(commitMock).not.toHaveBeenCalled();
@@ -741,7 +741,7 @@ describe("an error the moved entry already has (w31/126)", () => {
   };
 
   it("previews the move as adding no error, and commits it without allowInvalid", async () => {
-    // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+    // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
     const preview = await move({
       ...MOVE_TEA,
       dryRun: true,

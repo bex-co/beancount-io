@@ -244,7 +244,7 @@ describe("minting", () => {
     expect(created[0].ledgerScope).toBe("alice/main");
   });
 
-  describe("a pin identifies the repository (w23/065)", () => {
+  describe("a pin identifies the repository (w23-routine/065)", () => {
     const pins = {
       repoIdOf: async (name: string) =>
         name === "alice/main" ? 42 : undefined,

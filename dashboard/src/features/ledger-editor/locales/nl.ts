@@ -37,7 +37,7 @@ const nlLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Vermijd < > : " | ? *, namen zoals {con} of {nul}, een deel dat eindigt op een punt of spatie, en delen van meer dan 255 bytes',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} is een bestand en kan geen andere bestanden bevatten",

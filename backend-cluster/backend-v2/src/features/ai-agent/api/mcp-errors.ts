@@ -32,7 +32,7 @@ export interface McpErrorEnvelope {
   /**
    * The bean-check errors a refused write would introduce, `message
    * (file:line); …`, as REST `error.metadata` and GraphQL extensions carry
-   * them; present only on that `VALIDATION_FAILED` (w23/077).
+   * them; present only on that `VALIDATION_FAILED` (w23-routine/077).
    */
   readonly newLedgerErrors?: string;
   /**
@@ -89,7 +89,7 @@ export function jsonRpcCodeFor(code: string): number {
 
 /**
  * Which MCP primitive refused: the catalog a fallback hint points at
- * differs by surface (w23/099).
+ * differs by surface (w23-routine/099).
  */
 export type McpHintSurface = "tool" | "resource" | "prompt";
 
@@ -168,7 +168,7 @@ type ZodIssueJson = {
 
 /**
  * One issue as `path: message`. A union refusal says only "Invalid input",
- * which named neither the unknown key nor the expected fields (w23/052), so it
+ * which named neither the unknown key nor the expected fields (w23-routine/052), so it
  * speaks for the branch that came closest — the one with the fewest issues.
  */
 function describeIssue(issue: ZodIssueJson, prefix: unknown[] = []): string {
@@ -434,7 +434,7 @@ export class McpRequestFailure extends Error {
   constructor(envelope: McpErrorEnvelope) {
     // The same lines a tool refusal's text leads with: a host that shows only
     // the JSON-RPC message still reads the code and what to do next, and
-    // `data` keeps the envelope for clients that branch on it (w23/m44/t005).
+    // `data` keeps the envelope for clients that branch on it (w23-routine/m44/t005).
     super(renderErrorText(envelope));
     this.name = "McpRequestFailure";
     this.code = jsonRpcCodeFor(envelope.code);

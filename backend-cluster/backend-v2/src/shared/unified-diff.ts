@@ -27,7 +27,7 @@ type Op = { kind: "equal" | "delete" | "insert"; aPos: number; bPos: number };
 
 /**
  * Lines with their terminators kept, so a trailing newline ends the last line
- * instead of starting an empty one (w23/005), and a last line that gains or
+ * instead of starting an empty one (w23-routine/005), and a last line that gains or
  * loses its newline compares as changed.
  */
 function splitLines(text: string): string[] {

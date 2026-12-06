@@ -541,7 +541,7 @@ describe("PlaidMutationResolver", () => {
     });
   });
 
-  // w23/m8/t007: GraphQL takes the camelCase spelling only — the snake_case
+  // w23-routine/m8/t007: GraphQL takes the camelCase spelling only — the snake_case
   // aliases are MCP-only (docs/mcp.md bank import workflow). Introspecting
   // the built schema pins every bank mutation argument and the submit-input
   // fields at once: adding a snake_case arg fails this test.
@@ -566,7 +566,7 @@ describe("PlaidMutationResolver", () => {
     )) {
       for (const arg of field.args) {
         // The preview flag's twin is the one cross-surface exception: both
-        // spellings work wherever the flag exists (w23/m9, w1/211).
+        // spellings work wherever the flag exists (w23-routine/m9, w1/211).
         if (arg.name === "dry_run") continue;
         if (arg.name.includes("_")) offending.push(`${field.name}.${arg.name}`);
       }

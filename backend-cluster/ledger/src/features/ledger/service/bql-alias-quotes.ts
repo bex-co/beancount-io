@@ -1,5 +1,5 @@
 /**
- * Unquotes a double-quoted SELECT alias after `AS` (w23/188).
+ * Unquotes a double-quoted SELECT alias after `AS` (w23-routine/188).
  *
  * Stock beanquery takes `SELECT payee AS "p"` and names the column `p`;
  * rustledger 0.24.0's alias rule accepts only a bare name and refuses the

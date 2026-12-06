@@ -65,7 +65,7 @@ const NESTED_FIELD_TWINS: Readonly<Record<string, string>> = {
 /** Nested reads with no root twin on purpose, with why. */
 const NESTED_FIELD_EXEMPT: Readonly<Record<string, string | undefined>> = {
   // REST and MCP carry the caller's star state on the ledger metadata row
-  // instead (`getLedgerMetadata`, w23/009).
+  // instead (`getLedgerMetadata`, w23-routine/009).
   "Ledger.isStarred":
     DIRECT_ONLY_ACTIONS[AUTHORIZATION_ACTIONS.LEDGER_SOCIAL_STAR_STATUS_READ],
 };
@@ -208,7 +208,7 @@ describe("op-class coverage", () => {
     // (PRFAQ005), browser-session billing; 66 since w1/m40 added
     // `cancelScheduledPlanChange`, its undo; 68 since w4/m31 added the
     // recovery request and email-code password sign-in ceremonies; 69 since
-    // w23/m42 added `revertLedgerCommit`, the undo of one commit; 70 since
+    // w23-routine/m42 added `revertLedgerCommit`, the undo of one commit; 70 since
     // w1/m43 added `renameLedgerAccount` on all three surfaces; 71 since
     // w1/m45 added `moveLedgerEntrySources`; 73 since `createOidcLinkUrl`
     // and `unlinkOidc`, the Settings link and unlink for OIDC sign-in.
@@ -394,7 +394,7 @@ describe("op-class coverage", () => {
     // collaborators, and pull requests become three each, and the two editing
     // tools become three each, so 43 here. w3-routine/m53 adds the 44th,
     // previewLedgerSetup, the read-only twin of createLedger's setup input.
-    // w23/m42 adds the 45th, revertCommit, the undo of one commit.
+    // w23-routine/m42 adds the 45th, revertCommit, the undo of one commit.
     // w1/m43 adds the 46th, renameAccount; w1/m45 the 47th, moveEntrySources.
     expect(tools).toHaveLength(47);
 

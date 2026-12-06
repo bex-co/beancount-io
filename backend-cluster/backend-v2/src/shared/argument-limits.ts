@@ -1,6 +1,6 @@
 /**
  * The shape ceilings every API argument tree is held to before a service sees
- * it (w23/m23), on MCP, REST and GraphQL alike. They bound what a caller can
+ * it (w23-routine/m23), on MCP, REST and GraphQL alike. They bound what a caller can
  * make the server walk, copy or forward: a value past one is refused as
  * `BAD_USER_INPUT` naming the parameter, instead of surfacing as a 5xx, a
  * stalled worker or a silently rewritten byte.

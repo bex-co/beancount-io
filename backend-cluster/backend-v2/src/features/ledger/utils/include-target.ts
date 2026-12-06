@@ -7,7 +7,7 @@ import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * `include` lines as the ledger service loads them: a target resolves against
- * the directory of the file that declares it, and may be a glob (w23/029).
+ * the directory of the file that declares it, and may be a glob (w23-routine/029).
  * The ledger service's `resolveIncludeTarget`/`globToRegExp` in
  * `backend-cluster/ledger/src/foundation/rustledger/file-map-loader.ts` are the
  * reference; packages share no code, so the rule is restated here.
@@ -241,7 +241,7 @@ export function formatIncludeLine(line: IncludeLine, target: string): string {
 /**
  * `content` with an `include` line for each path after its last `include`,
  * or at its end: how a file a write routes to joins the include closure
- * (w23/062). The ledger service's `addIncludes` is the bulk route's twin.
+ * (w23-routine/062). The ledger service's `addIncludes` is the bulk route's twin.
  * `onInsert` learns where the lines went (w31/116).
  */
 export function addIncludeLines(

@@ -31,7 +31,7 @@ export interface RenameAccountResult {
   bankMappings: MovedBankMapping[];
   validation: WriteValidation;
   dryRun: boolean;
-  /** The commit a real write made (w23/m42); absent on a preview. */
+  /** The commit a real write made (w23-routine/m42); absent on a preview. */
   commit?: string;
 }
 

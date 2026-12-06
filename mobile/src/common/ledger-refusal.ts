@@ -158,7 +158,7 @@ export function describeLedgerRefusal(
 }
 
 /**
- * The ledger's refusal of one token of a structured entry (w23/033):
+ * The ledger's refusal of one token of a structured entry (w23-routine/033):
  * `entry 0: postings[0].account "Assets:Bank:x y" is not a valid account`.
  * The value is JSON-quoted when it is a string; the kind ends the clause,
  * and a reason may follow it.
@@ -215,7 +215,7 @@ function tokenRefusal(
 
 /**
  * The ledger's refusal of replacement text that is not exactly one dated
- * directive (w23/036): "newContent must be one dated directive: …", "…holds 2
+ * directive (w23-routine/036): "newContent must be one dated directive: …", "…holds 2
  * entries; edit them one at a time or use updateLedgerFiles", "…holds no
  * entry; remove the entry with deleteEntrySource instead", and "`option`
  * configures the ledger and is not an entry…". They named API fields and calls

@@ -282,7 +282,7 @@ async function fixture(
     {} as never,
     {} as never,
     {} as never,
-    // The workflow reads the ledger's errors around a rename itself (w23/233).
+    // The workflow reads the ledger's errors around a rename itself (w23-routine/233).
     ledgerData as never,
     {} as never,
     {} as never,
@@ -368,7 +368,7 @@ async function fixture(
           ...keys.map((key) => `$${key}:String`),
           "$updateIncludes:Boolean",
           "$dryRun:Boolean",
-          // Twin (w23/m9/t002): MCP spells the preview flag dry_run.
+          // Twin (w23-routine/m9/t002): MCP spells the preview flag dry_run.
           "$dry_run:Boolean",
         ].join(",");
         const uses = [
@@ -488,7 +488,7 @@ async function fixture(
 // entryHashes, validation); REST and GraphQL keep the plain paths contract.
 // Every surface echoes the preview flag — dryRun, except MCP's dry_run —
 // with an empty preview on a commit, and a preview reports nothing written
-// (w23/m7/t004, shared w23/m7/t007).
+// (w23-routine/m7/t004, shared w23-routine/m7/t007).
 const withRenameOutcome = (
   surface: string,
   base: Record<string, unknown>,
@@ -674,7 +674,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
     }
   });
   // A clone on macOS or Windows keeps one of two paths that differ only by
-  // letter case, a folder's included (w23/068).
+  // letter case, a folder's included (w23-routine/068).
   it.each([
     ["OCCUPIED.bean", "occupied.bean"],
     ["Txns/old.bean", "txns"],
@@ -774,7 +774,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
     },
   );
 
-  // w23/m3/t002: the MCP file tools spell the commit message `description`,
+  // w23-routine/m3/t002: the MCP file tools spell the commit message `description`,
   // so rename accepts it too; two different texts refuse without renaming.
   it("accepts description as the commit message", async () => {
     const f = await fixture();
@@ -1003,7 +1003,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
           },
         });
       } else {
-        // w23/233: REST and GraphQL carry the same verdict, flat.
+        // w23-routine/233: REST and GraphQL carry the same verdict, flat.
         expect(result).toMatchObject({
           success: true,
           result: {
@@ -1087,7 +1087,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
   });
 });
 
-// A preview (w23/m7/t004) runs every check the commit runs, names the move
+// A preview (w23-routine/m7/t004) runs every check the commit runs, names the move
 // plus the include rewrites, and commits nothing: no files changed, no
 // commit recorded, nothing reported as written.
 describe.each(["rest", "gql", "mcp"])("rename preview via %s", (surface) => {
@@ -1243,8 +1243,8 @@ describe.each(["rest", "gql", "mcp"])("rename preview via %s", (surface) => {
     }
   });
 
-  // The rewrite loop runs on a preview too (w23/m7/t008): refusing to
-  // re-encode a non-UTF-8 includer is a check, not a commit step (w23/030).
+  // The rewrite loop runs on a preview too (w23-routine/m7/t008): refusing to
+  // re-encode a non-UTF-8 includer is a check, not a commit step (w23-routine/030).
   it("refuses to rewrite a non-UTF-8 includer on a preview", async () => {
     const f = await fixture(identity, { "b.bean": "; b\n" });
     const latin1 = Buffer.concat([
@@ -1278,7 +1278,7 @@ describe.each(["rest", "gql", "mcp"])("rename preview via %s", (surface) => {
     }
   });
 
-  // w23/m9/t002: the twin spelling previews exactly like the native one.
+  // w23-routine/m9/t002: the twin spelling previews exactly like the native one.
   it("accepts the other surface's preview spelling", async () => {
     const f = await fixture();
     const before = contents(f);
@@ -1324,7 +1324,7 @@ describe.each(["rest", "gql", "mcp"])("rename preview via %s", (surface) => {
 });
 
 /**
- * w23/029. Includes resolve against the directory of the file that declares
+ * w23-routine/029. Includes resolve against the directory of the file that declares
  * them, but the rename matched their text against repo-root paths: it missed
  * `d/inc.bean`'s `include "x.bean"`, refused over `d/inc2.bean`'s unrelated
  * `include "b.bean"`, and with `updateIncludes` rewrote that one to a file
@@ -1402,7 +1402,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // A quote is no longer a name a new file can take (w23/054); a space is.
+    // A quote is no longer a name a new file can take (w23-routine/054); a space is.
     it.each(["my file.bean"])(
       "writes a new name %p that reads back as the same path",
       async (newPath) => {
@@ -1475,7 +1475,7 @@ describe.each(["rest", "gql", "mcp"])(
 );
 
 /**
- * w23/030. Rewriting an include re-encoded the whole including file from its
+ * w23-routine/030. Rewriting an include re-encoded the whole including file from its
  * lenient decode, so a Latin-1 includer lost every non-ASCII byte. Moving a
  * Latin-1 file itself never decodes it and must keep its bytes.
  */
@@ -1535,7 +1535,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-/** w23/031: renaming or deleting the entry point leaves a ledger that cannot load. */
+/** w23-routine/031: renaming or deleting the entry point leaves a ledger that cannot load. */
 describe.each(["rest", "gql", "mcp"])("the entry point via %s", (surface) => {
   it("cannot be renamed", async () => {
     const f = await fixture(identity, { "main.bean": "; main\n" });
@@ -1595,7 +1595,7 @@ describe.each(["rest", "gql", "mcp"])("the entry point via %s", (surface) => {
 });
 
 /**
- * w23/056. A moved file's bytes moved as they were, so its own relative
+ * w23-routine/056. A moved file's bytes moved as they were, so its own relative
  * includes resolved from the new folder: `include "x.bean"` in `d/inc.bean`
  * pointed at `e/x.bean` after a move to `e/`.
  */
@@ -1922,7 +1922,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w23/084: models spell shell-style `./old.bean`; every file tool except
+// w23-routine/084: models spell shell-style `./old.bean`; every file tool except
 // rename already normalizes that at the MCP layer. REST and GraphQL stay
 // strict behind the shared validator — pinned here, not an oversight.
 describe("dot-prefix normalization", () => {
@@ -2018,7 +2018,7 @@ describe.each(["rest", "gql", "mcp"])("a malformed path via %s", (surface) => {
   });
 });
 
-// w23/m4/t001–t002: deleting a still-included file refuses naming the
+// w23-routine/m4/t001–t002: deleting a still-included file refuses naming the
 // includers, like rename — on every surface.
 describe.each(["rest", "mcp", "gql"])("delete guard via %s", (surface) => {
   const included = {

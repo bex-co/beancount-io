@@ -237,7 +237,7 @@ describe("ledger mappers", () => {
       expect(result.id.length).toBeGreaterThan(0);
     });
 
-    // w23/137: permissions answer the caller's authority — repo rights
+    // w23-routine/137: permissions answer the caller's authority — repo rights
     // intersected with credential capabilities — not raw repo access.
     it.each([
       [["read"], { admin: false, pull: true, push: false }],

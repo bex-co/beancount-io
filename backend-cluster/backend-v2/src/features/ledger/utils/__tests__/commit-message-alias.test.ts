@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import { resolveCommitMessage } from "../commit-message-alias";
 
-// w23/m3/t002: the one commit-message spelling rule.
+// w23-routine/m3/t002: the one commit-message spelling rule.
 describe("resolveCommitMessage", () => {
   it("accepts either spelling", () => {
     expect(resolveCommitMessage({ description: "a" }, { required: true })).toBe(
@@ -70,7 +70,7 @@ describe("resolveCommitMessage", () => {
     expect(resolveCommitMessage({}, { required: false })).toBeUndefined();
   });
 
-  // w23/220: git cannot store U+0000 in a commit message, so the commit
+  // w23-routine/220: git cannot store U+0000 in a commit message, so the commit
   // answered 503 while dry_run accepted it.
   it.each([
     ["description", { description: "qa a\u0000b" }],

@@ -49,7 +49,7 @@ const STALE_SHA_RE = /sha does not match/iu;
  * How Gitea answers the loser of two commits racing for the branch ref: the
  * contents API does not map the push failure, so it is a 500 whose message is
  * the git error — observed on Gitea 1.24.7 as `PushRejected Error: … cannot
- * lock ref 'refs/heads/main': is at X but expected Y` (w23/017). An
+ * lock ref 'refs/heads/main': is at X but expected Y` (w23-routine/017). An
  * out-of-date push is the same race lost later. Other push rejections (a hook
  * declining the commit) are not races and are not matched.
  */

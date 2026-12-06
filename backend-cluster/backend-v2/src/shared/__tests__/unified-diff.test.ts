@@ -2,7 +2,7 @@ import { unifiedDiff } from "@/shared/unified-diff";
 
 describe("unifiedDiff", () => {
   // A trailing newline ends the last line rather than starting an empty one
-  // (w23/005): a two-line file is two `+` lines, not three.
+  // (w23-routine/005): a two-line file is two `+` lines, not three.
   it("renders a creation as all additions", () => {
     expect(unifiedDiff("new.bean", null, "a\nb\n")).toBe(
       "--- a/new.bean\n+++ b/new.bean\n@@ -0,0 +1,2 @@\n+a\n+b\n",

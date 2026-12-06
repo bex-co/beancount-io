@@ -182,7 +182,7 @@ interface SliceTarget {
    * Same-SHA dated blocks in the file when the target was located. The
    * (SHA, occurrence) pair only addresses the same entry while the twin set
    * is unchanged: after a raced edit rotates one twin, the stale pair
-   * addresses a surviving twin instead (w23/m1).
+   * addresses a surviving twin instead (w23-routine/m1).
    */
   matchCount: number;
 }
@@ -190,7 +190,7 @@ interface SliceTarget {
 /**
  * A re-location target rooted in the LOCATE snapshot: the twin count MUST
  * come from `files` (the snapshot the slice was found in), never from fresh
- * content — counting at relocate time would bless whatever raced in (w23/m1).
+ * content — counting at relocate time would bless whatever raced in (w23-routine/m1).
  * Pass one `indexes` across a batch, so each file is hashed once (w1/237).
  */
 function sliceTarget(
@@ -233,7 +233,7 @@ const SOURCE_WRITE_RACE_LOST = `concurrent writes changed the files this write t
  * run again after a lost race addresses the same blocks (w31/131). A re-run
  * resolves the caller's entry hashes on a fresh load, where a twin that a
  * concurrent write added or removed makes the same hash name another block.
- * The commit's re-location refuses that (w23/m1), and so does the re-run:
+ * The commit's re-location refuses that (w23-routine/m1), and so does the re-run:
  * every entry must be found again, in the same file, among as many twins.
  */
 class LocationFence {
@@ -277,7 +277,7 @@ class LocationFence {
  * A changed twin count is a changed target too: with two identical entries the
  * stale (SHA, occurrence) pair still matches after a raced edit — but it
  * matches the twin the caller did not address. Refusing beats silently
- * editing the wrong entry (w23/m1).
+ * editing the wrong entry (w23-routine/m1).
  */
 function relocateSlices(
   file: string,
@@ -573,7 +573,7 @@ export function attachResolvedSourceMeta(
 
 export type PlaintextJournalResult = {
   content: string;
-  /** Entries the filters select, before `offset`/`limit` (w23/044). */
+  /** Entries the filters select, before `offset`/`limit` (w23-routine/044). */
   total: number;
   /** Whether entries remain after this page. */
   truncated: boolean;
@@ -593,10 +593,10 @@ export type AccountJournalResult = {
   with_children: boolean;
 };
 
-/** The files a slice write rewrote, each once (w23/042). */
+/** The files a slice write rewrote, each once (w23-routine/042). */
 type TouchedFiles = { files: string[] };
 
-/** The sha of the commit a write made; absent on a preview (w23/m42). */
+/** The sha of the commit a write made; absent on a preview (w23-routine/m42). */
 type CommitSha = { commit?: string };
 
 /** The affected block per file: stored replacement on update, removed slice on delete. */
@@ -604,7 +604,7 @@ type SlicePreview = Array<{ path: string; text: string }>;
 
 /**
  * The projection check's verdict, always computed and reported — even under
- * `allowInvalid`, which suppresses only the refusal (w23/161).
+ * `allowInvalid`, which suppresses only the refusal (w23-routine/161).
  */
 type ReportedProjection = { validation: ProjectedLedgerErrors };
 
@@ -642,7 +642,7 @@ export type UpdateSliceResult = TouchedFiles &
     entryHash: string;
     preview: SlicePreview;
     newSha256sum: string;
-    /** The edit leaves the file's bytes as they were: nothing was committed (w23/m43). */
+    /** The edit leaves the file's bytes as they were: nothing was committed (w23-routine/m43). */
     unchanged: boolean;
     /**
      * The entry's public ID after the commit, re-read from the fresh
@@ -728,7 +728,7 @@ interface ILedgerJournalService {
     userId: string;
     entryHash: string;
     sha256sum: string;
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<DeleteSliceResult>;
 
@@ -736,7 +736,7 @@ interface ILedgerJournalService {
     ledgerId: string;
     userId: string;
     entries: { entryHash: string; sha256sum: string }[];
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<DeleteMultiSlicesResult>;
 
@@ -746,7 +746,7 @@ interface ILedgerJournalService {
     entryHash: string;
     sha256sum: string;
     newContent: string;
-    /** Run every check and commit nothing (w23/m7/t003). */
+    /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
   }): Promise<UpdateSliceResult>;
 }
@@ -915,7 +915,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    * only on that same content, and a write that another write overtakes runs
    * again from its load (w31/131). Errors the ledger already had never block.
    * The check always runs: `allowInvalid` suppresses only the refusal, and
-   * the projection is reported on the response (w23/161).
+   * the projection is reported on the response (w23-routine/161).
    *
    * Given where the transforms edited each file (the lines a delete cuts,
    * an edit replaces, an include goes in), a refusal or a `dryRun` names each
@@ -1012,7 +1012,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    * loads the ledger, locates the entries, checks the projection, and
    * commits onto exactly the content it checked, so a refusal and the
    * reported projection apply to the ledger the write lands on. The fence
-   * keeps every attempt on the blocks the first one found (w23/m1). A dry
+   * keeps every attempt on the blocks the first one found (w23-routine/m1). A dry
    * run commits nothing, so it never loses a race.
    */
   private async rerunLostRace<T>(
@@ -1164,7 +1164,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       // Result-level, not ledger-level: a filter matching nothing on a
       // non-empty ledger answers total 0 with is_empty true, while an
       // out-of-range page over matches elsewhere keeps total and reports
-      // false (w23/111).
+      // false (w23-routine/111).
       is_empty: total === 0,
     };
   }
@@ -1345,7 +1345,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       ledger: snapshot.directives,
     });
     // Every page keeps the option header, so each one parses on its own; the
-    // whole ledger in one read was a context blowup for agents (w23/044).
+    // whole ledger in one read was a context blowup for agents (w23-routine/044).
     // Nothing carries the balances from before a later page, so its
     // assertions and lot reductions validate only across the whole export
     // (w1/232); a time window keeps its opening summaries for that.
@@ -1373,7 +1373,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       query.with_children !== undefined ? query.with_children : true;
 
     const snapshot = await this.loadSnapshot(ledgerId, userId);
-    // An explicit conversion is held to the statements' rule (w23/156): a
+    // An explicit conversion is held to the statements' rule (w23-routine/156): a
     // typo, a case variant or a currency the ledger never names was ignored
     // and answered the units view as if it had been honoured (w1/204).
     if (query.conversion) {
@@ -1685,7 +1685,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    * file, gains `include "<toPath>"` when the target is not already reached
    * (a new target a glob include covers is reached, w31/332);
    * without it an unreached target is refused, as appending to an unloaded
-   * file is (w23/035), since the entries would count nowhere.
+   * file is (w23-routine/035), since the entries would count nowhere.
    */
   async moveSourceSlices(params: {
     ledgerId: string;
@@ -1825,7 +1825,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     if (includeFrom !== undefined && !reached) {
       const target = posix.relative(posix.dirname(includeFrom), toPath);
       const prior = transforms.get(includeFrom);
-      // Escaped, in the file's line ending, after its last include (w23/062).
+      // Escaped, in the file's line ending, after its last include (w23-routine/062).
       // It goes in after the file's cuts, in the text they left (w31/116).
       transforms.set(includeFrom, async (current) => {
         const cut = prior ? await prior(current) : (current ?? "");

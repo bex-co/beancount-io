@@ -88,7 +88,7 @@ export function isFavaSuccessResponse<T>(
  *
  * @param permission - The permission object from Fava API (may be null/undefined)
  * @param capabilities - The caller's effective operation capabilities, when
- * known: the answer is the credential's authority (w23/137), the repo rights
+ * known: the answer is the credential's authority (w23-routine/137), the repo rights
  * intersected with what the credential may do (pull/read, push/write,
  * admin/admin). Without it the repo rights pass through for callers with no
  * credential to intersect (system paths) — metadata surfaces always pass it.

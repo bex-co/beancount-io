@@ -37,7 +37,7 @@ const frLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Évitez < > : " | ? *, les noms comme {con} ou {nul}, une partie finissant par un point ou une espace, et les parties de plus de 255 octets',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message:

@@ -37,7 +37,7 @@ const skLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Vyhnite sa < > : " | ? *, názvom ako {con} alebo {nul}, časti končiacej bodkou alebo medzerou a častiam dlhším ako 255 bajtov',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} je súbor, preto nemôže obsahovať ďalšie súbory",

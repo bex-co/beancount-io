@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one entry-hash spelling rule every surface applies (w23/m3/t001):
+ * The one entry-hash spelling rule every surface applies (w23-routine/m3/t001):
  * list output says `entry_hash` (snake, the ledger wire's own spelling) while
  * the entry tools historically took `entryHash` (camel), so a pasted hash
  * died in strict validation. Both spellings are accepted; two different

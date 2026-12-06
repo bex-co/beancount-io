@@ -37,7 +37,7 @@ const jaLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         '< > : " | ? *、{con} や {nul} のような名前、ドットや空白で終わる部分、255 バイトを超える部分は使えません',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} はファイルのため、ほかのファイルを入れられません",

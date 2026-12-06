@@ -189,7 +189,7 @@ describe("MCP conformance checks", () => {
 
   it("check 18 fails when WWW-Authenticate is set but not exposed", async () => {
     // A bare server: the header is on the 401, but nothing lists it for
-    // cross-origin readers — what every deployment looked like before w23/m32.
+    // cross-origin readers — what every deployment looked like before w23-routine/m32.
     const bare = http.createServer((_req, res) => {
       res.writeHead(401, { "WWW-Authenticate": 'Bearer resource_metadata="x"' });
       res.end("{}");
@@ -307,7 +307,7 @@ describe("MCP conformance checks", () => {
   it("check 17 fails when a result carries a key its published schema forbids", async () => {
     acceptTokens({ good: ledgerScoped });
     // `severity` is not on the published item, which is additionalProperties:
-    // false — the shape of w23/230, so a validating client would reject it.
+    // false — the shape of w23-routine/230, so a validating client would reject it.
     appendPreviewErrors = [
       { message: "Account was never opened", source: "main.bean:1", severity: "error" },
     ];
@@ -367,7 +367,7 @@ describe("MCP conformance checks", () => {
 
   it("check 19 fails when the undo of an existing commit ends in INTERNAL_SERVER_ERROR", async () => {
     acceptTokens({ good: ledgerScoped });
-    // w23/242: the Gitea content read came back without a body, and the undo
+    // w23-routine/242: the Gitea content read came back without a body, and the undo
     // threw on it, so every existing commit answered INTERNAL_SERVER_ERROR.
     revertLedgerCommit.mockRejectedValue(
       new TypeError("Cannot destructure property 'sha' of 'found.data' as it is null."),
@@ -762,7 +762,7 @@ describe("resolveTokens", () => {
   });
 });
 
-// w23/235: the read-only credential has one name. A near miss in `.env` used to
+// w23-routine/235: the read-only credential has one name. A near miss in `.env` used to
 // read as "none supplied", so check 5 skipped without saying why.
 describe("readOnlyTokenHint", () => {
   let dir: string;

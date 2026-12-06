@@ -105,7 +105,7 @@ describe("rescueInnerTableFrom", () => {
     expect(rescueInnerTableFrom(query)).toBe(query);
   });
 
-  // The dual `accounts` is table-first everywhere (w23/124): rescued inside
+  // The dual `accounts` is table-first everywhere (w23-routine/124): rescued inside
   // parentheses like any table, so it agrees with the outer forms.
   it("rescues the dual `accounts` as a table", () => {
     expect(

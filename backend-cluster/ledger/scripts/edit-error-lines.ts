@@ -79,7 +79,7 @@ export async function verifyEditErrorLines(): Promise<void> {
   const lines = (newErrors: { source?: { lineno: number } | null }[]) =>
     JSON.stringify(newErrors.map(({ source }) => source?.lineno));
 
-  // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+  // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
   const preview = await journal.updateSourceSlice({
     ...edit,
     allowInvalid: true,

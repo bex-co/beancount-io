@@ -150,7 +150,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     ledgerId: string,
     plaidItemIds: string | readonly string[] = [],
   ): Promise<{ ledgerRepoId: number }> {
-    assertBankIds([plaidItemIds].flat(), "itemId"); // w23/218, w1/189
+    assertBankIds([plaidItemIds].flat(), "itemId"); // w23-routine/218, w1/189
     await this.authorization.authorizeOrThrow({
       principal,
       action,
@@ -221,10 +221,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     transactions: PlaidTransaction[];
     accounts: ReadonlyMap<string, PlaidAccount>;
   }> {
-    assertBankIds(transactionIds, "transactionIds"); // w23/218, w1/189
+    assertBankIds(transactionIds, "transactionIds"); // w23-routine/218, w1/189
     // Authority first, against the route's ledger: a read-only credential is
     // FORBIDDEN before any lookup, instead of being told the transactions do
-    // not exist (w23/024).
+    // not exist (w23-routine/024).
     const { ledgerRepoId } = await this.authorizeBankAction(
       identity,
       action,
@@ -290,7 +290,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     ledgerId?: string,
     dryRun = false,
   ): Promise<PlaidSyncResult> {
-    assertBankId(itemId, "itemId"); // w23/218, w1/189
+    assertBankId(itemId, "itemId"); // w23-routine/218, w1/189
     let authorizedLedgerId = ledgerId;
     if (!authorizedLedgerId) {
       const item = await this.models.plaidItem.getById(this.db, itemId);
@@ -676,7 +676,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     identity: Identity,
     accountId: string,
   ): Promise<TransactionToCategorize[]> {
-    assertBankId(accountId, "accountId"); // w23/218, w1/189
+    assertBankId(accountId, "accountId"); // w23-routine/218, w1/189
     const { userId } = identity;
     const account = await this.models.plaidAccount.getById(this.db, accountId);
     if (!account) {
@@ -847,7 +847,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       // offer one (w1/202).
       throw withoutAllowInvalidOffer(error);
     });
-    // A ledger service older than w23/060 answers `null`.
+    // A ledger service older than w23-routine/060 answers `null`.
     const entryHashes =
       (written as { entry_hashes?: string[] } | null)?.entry_hashes ?? [];
 

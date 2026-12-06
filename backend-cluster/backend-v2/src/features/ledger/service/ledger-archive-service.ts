@@ -37,7 +37,7 @@ const COMMIT_LOOKUP_TIMEOUT_MS = 10_000;
 /**
  * A full-length object id. Gitea resolves any other reference itself and
  * answers 404 promptly when it does not exist, but takes a full SHA on trust
- * and never sends headers for one it does not have (w23/003).
+ * and never sends headers for one it does not have (w23-routine/003).
  */
 const FULL_COMMIT_ID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 

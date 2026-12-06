@@ -109,7 +109,7 @@ function bankOperation<S extends z.ZodObject>(
   };
 }
 
-// Both spellings accepted (w23/m8/t002); executors resolve to the camelCase
+// Both spellings accepted (w23-routine/m8/t002); executors resolve to the camelCase
 // id before the service so it never sees the alias.
 const itemIdFields = {
   itemId: z

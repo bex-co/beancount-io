@@ -635,7 +635,7 @@ describe("refuseNewLedgerErrors", () => {
 
   it("reads today's errors even for a clean projection", async () => {
     // The counts are reported on the response whether the write is refused,
-    // committed, or previewed, so the laziness had to go (w23/161).
+    // committed, or previewed, so the laziness had to go (w23-routine/161).
     const before = jest.fn(async () => []);
     await refuseNewLedgerErrors([], before, "delete");
     expect(before).toHaveBeenCalled();
@@ -672,7 +672,7 @@ describe("refuseNewLedgerErrors", () => {
     });
   });
 
-  // w23/087: the add path refuses imbalance as UNBALANCED; an edit whose
+  // w23-routine/087: the add path refuses imbalance as UNBALANCED; an edit whose
   // only new error is imbalance must read the same, not VALIDATION_FAILED.
   it("refuses a lone introduced imbalance as UNBALANCED with the residual", async () => {
     await expect(
@@ -742,7 +742,7 @@ describe("warnings and the write gate", () => {
     await expect(
       refuseNewLedgerErrors([warning], before, "add" as never),
     ).resolves.toBeUndefined();
-    // Read for the reported counts, not for a refusal (w23/161).
+    // Read for the reported counts, not for a refusal (w23-routine/161).
     expect(before).toHaveBeenCalled();
   });
 

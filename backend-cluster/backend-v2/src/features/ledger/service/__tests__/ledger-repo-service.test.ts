@@ -68,7 +68,7 @@ describe("LedgerRepoService", () => {
       expect(result).toBeNull();
     });
 
-    // w23/047: an unknown branch read "Ledger resource not found".
+    // w23-routine/047: an unknown branch read "Ledger resource not found".
     it("names the branch the ledger does not have", async () => {
       mockRepoGetAllCommits.mockRejectedValue(
         new FavaApiError("Not Found", 404, {
@@ -641,7 +641,7 @@ describe("LedgerRepoService", () => {
       expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
     });
 
-    // w23/217: the hint once told MCP callers to overwrite "with `replace`", a
+    // w23-routine/217: the hint once told MCP callers to overwrite "with `replace`", a
     // word no published tool has. Every MCP tool it quotes must be one.
     it("only quotes MCP tools that tools/list publishes when a create hits an existing file", () => {
       const published = new Set(MCP_TOOLS.map((tool) => tool.name));
@@ -986,7 +986,7 @@ describe("LedgerRepoService", () => {
       },
     );
 
-    it("lists a folder once however many new files share it (w23/206)", async () => {
+    it("lists a folder once however many new files share it (w23-routine/206)", async () => {
       mockGetLedgerDirContent.mockResolvedValue({
         data: { success: true, data: [] },
       });
@@ -1164,7 +1164,7 @@ describe("LedgerRepoService", () => {
       );
     });
 
-    // w23/m4/t001: deleting a file still `include`d breaks the load the way
+    // w23-routine/m4/t001: deleting a file still `include`d breaks the load the way
     // rename refuses to — the delete refuses naming the includers, like
     // rename does, instead of committing a dangling include.
     describe("deleting an included file", () => {
@@ -1362,7 +1362,7 @@ describe("LedgerRepoService", () => {
         expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
       });
 
-      // w23/m4/t006: one dangling delete vetoes the whole batch, and the
+      // w23-routine/m4/t006: one dangling delete vetoes the whole batch, and the
       // message reports every stranded file sorted, not just the first.
       it("refuses a batch with two dangling deletes naming both, sorted", async () => {
         dirWith([
@@ -1395,7 +1395,7 @@ describe("LedgerRepoService", () => {
         expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
       });
 
-      // w23/m4/t006: the documented escape path — drop the include in one
+      // w23-routine/m4/t006: the documented escape path — drop the include in one
       // commit, delete in the next — works because the guard reads the
       // current tree on every call.
       it("allows dropping the include first and deleting in a later call", async () => {
@@ -1512,7 +1512,7 @@ describe("LedgerRepoService", () => {
         });
       });
 
-      // w23/m4/t006: when the guard cannot list the tree it fails closed —
+      // w23-routine/m4/t006: when the guard cannot list the tree it fails closed —
       // a delete never commits on an unread tree — with the guard's
       // operation label, not a bare Fava error.
       it("translates a guard list failure instead of deleting blind", async () => {

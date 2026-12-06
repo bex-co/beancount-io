@@ -1,6 +1,6 @@
 import { ledgerPinClaims } from "../ledger-pin-claims";
 
-describe("ledgerPinClaims (w23/065)", () => {
+describe("ledgerPinClaims (w23-routine/065)", () => {
   it("adds the repository the pinned name is to the token claims", async () => {
     const resolve = jest.fn(async () => ({ repoId: 42 }));
     await expect(ledgerPinClaims("usr_1:alice/main", resolve)).resolves.toEqual(

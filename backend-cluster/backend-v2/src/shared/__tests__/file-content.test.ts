@@ -20,7 +20,7 @@ describe("decodeFileContent", () => {
     expect(decodeFileContent(file)).toEqual({ content, lossy: false });
   });
 
-  // w23/030: these used to read as clean text that, written back, replaced
+  // w23-routine/030: these used to read as clean text that, written back, replaced
   // the undecodable bytes with U+FFFD.
   it.each([
     ["a Latin-1 byte", base64("; Caf", [0xe9], "\n")],

@@ -4,7 +4,7 @@ import { PAGE_RESPONSE_HEADERS } from "@/server/rest/page-headers";
 import { corsMiddleware } from "../cors-middleware";
 
 /**
- * w23/m32 — what a browser-hosted client is allowed to read cross-origin.
+ * w23-routine/m32 — what a browser-hosted client is allowed to read cross-origin.
  *
  * The browser hides every response header not named in
  * `Access-Control-Expose-Headers`, so these run against a real socket: the

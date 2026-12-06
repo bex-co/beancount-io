@@ -13,7 +13,7 @@ import { resolveConversionTarget } from "./report-conversion";
  * currency) units, book value, market value, and quote — and groups the
  * rows here, where the CLI's exact account matcher and grouping rules
  * apply. Quotes pin at today and come from the ledger's `price` directives
- * alone, the price source stock beancount and the statements use (w23/m41,
+ * alone, the price source stock beancount and the statements use (w23-routine/m41,
  * w1/229): the BQL engine also derives a price from every `@` annotation,
  * which valued a sold lot's remaining units at the sale price while the
  * balance sheet and net worth said the price was missing. Entry

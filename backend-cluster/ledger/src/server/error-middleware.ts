@@ -88,9 +88,9 @@ export function toErrorResponse(err: unknown): {
   if (isGiteaHttpError(err)) {
     // Gitea answers the loser of two commits racing for the branch ref with a
     // 500. Forwarded as-is it read as "dependency down, retry with backoff";
-    // it is a lost compare-and-swap, which callers re-read and retry (w23/017).
+    // it is a lost compare-and-swap, which callers re-read and retry (w23-routine/017).
     // A stale sha or a create over an existing file is a 422 that backend-v2
-    // read as the caller's bad input, so its retry never ran (w23/032).
+    // read as the caller's bad input, so its retry never ran (w23-routine/032).
     // The single-file delete answers a stale sha with 400 (w21/550).
     if (
       (err.status === 400 || err.status === 422 || err.status >= 500) &&
@@ -101,7 +101,7 @@ export function toErrorResponse(err: unknown): {
     return { status: err.status, body: errorResponse(giteaErrorMessage(err)) };
   }
   // The body parser's refusal of a body past its limit. As a 500 it read as
-  // "dependency down, retry" to a caller that only had to split (w23/074).
+  // "dependency down, retry" to a caller that only had to split (w23-routine/074).
   if (isBodyTooLarge(err)) {
     return {
       status: 413,

@@ -6,8 +6,8 @@ import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-s
 import { ConflictError } from "@/shared/errors";
 import type { DirectiveJson } from "@rustledger/wasm";
 
-// w23/m1/t002: overlapped same-entry updates. The fake Gitea below answers a
-// stale blob SHA the way production does (w23/072) — a 500 no conflict
+// w23-routine/m1/t002: overlapped same-entry updates. The fake Gitea below answers a
+// stale blob SHA the way production does (w23-routine/072) — a 500 no conflict
 // matcher recognizes — so no retry fires and the loser's fate is decided by
 // the transform's re-location, exactly as on main. `commitLedgerFiles` is
 // deliberately NOT mocked: the race is in the read/commit interleaving.
@@ -76,7 +76,7 @@ const IDS = buildEntryIdMap([
 ]);
 const ENTRY_ID = [...IDS.entries()].find(([d]) => d.type === "transaction")![1]!;
 
-/** Production's unrecognized lost-race 500 (w23/072): matched by NO retry rule. */
+/** Production's unrecognized lost-race 500 (w23-routine/072): matched by NO retry rule. */
 const prodRace500 = () =>
   Object.assign(new Error("HTTP 500"), {
     status: 500,
@@ -201,7 +201,7 @@ describe("overlapped updates on identical twins", () => {
     expect(remote.text).not.toContain("BBB");
 
     // The documented retry loop: re-read the addressed entry's fresh sha
-    // and resend — the retry commits (w23/m1/t004).
+    // and resend — the retry commits (w23-routine/m1/t004).
     frozen = null;
     findMock.mockImplementation(async () => located(txn("AAA"), 3, 0));
     await svc.updateSourceSlice({

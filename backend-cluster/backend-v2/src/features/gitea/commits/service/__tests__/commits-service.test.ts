@@ -188,7 +188,7 @@ describe("CommitsService.listCommits paging bounds", () => {
     expect(history).not.toHaveBeenCalled();
   });
 
-  // w23/102: Gitea computes (page - 1) * limit in int32 — one past
+  // w23-routine/102: Gitea computes (page - 1) * limit in int32 — one past
   // 2,147,483,647 overflows and the hop 500s. Bisected on production:
   // page=214748365 at limit=10 (offset 2,147,483,640) answers, one more
   // page (offset 2,147,483,650) does not.

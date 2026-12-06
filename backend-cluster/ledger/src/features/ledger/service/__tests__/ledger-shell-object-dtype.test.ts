@@ -3,10 +3,10 @@ import { queryResultToShellResult } from "../ledger-shell-mappers";
 import { extractSelectAliases } from "../bql-select-aliases";
 
 /**
- * w23/195: `entry` (postings) is an object column and `open`/`close`
+ * w23-routine/195: `entry` (postings) is an object column and `open`/`close`
  * (accounts) are date columns; each keeps its family without values, like
  * every other stored column, instead of flipping to `str` on zero rows or
- * all-NULL cells. Aliased lookalikes still report `unknown` (w23/134).
+ * all-NULL cells. Aliased lookalikes still report `unknown` (w23-routine/134).
  */
 describe("entry/open/close dtypes without values", () => {
   function dtypes(query: string, names: string[], rows: unknown[][]): string[] {

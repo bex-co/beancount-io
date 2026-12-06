@@ -5,7 +5,7 @@
  * Rustledger's parser mis-resolves a bare `FROM <table>;` — a table name with
  * no further clause, terminated by `;` — as a *column* reference (`column
  * 'postings' not found`), while the same query without the `;`, or with any
- * further clause, resolves the table correctly (w23/109). The `;` is what
+ * further clause, resolves the table correctly (w23-routine/109). The `;` is what
  * breaks name resolution there, so it is replaced with a space and only the
  * one `;` is touched: a mid-query `;` is left for the engine to report, and a
  * `;` inside a string literal is query text, not a terminator.
@@ -16,7 +16,7 @@
  * an unterminated string literal is returned unchanged so the engine still
  * reports it.
  *
- * Trailing comments ride along (w23/151): the tail past the last unquoted
+ * Trailing comments ride along (w23-routine/151): the tail past the last unquoted
  * `;` may hold `--` line comments and `/*` block comments besides whitespace,
  * since those are legitimate BQL habits — but a second statement or garbage
  * still returns unchanged for the engine to refuse loudly (stock silently
@@ -68,7 +68,7 @@ export function stripBqlStatementTerminator(query: string): string {
   if (tail === undefined) return query;
   // A run of terminators (`;;`, `; ;`) is empty statements, which stock
   // silently tolerates; each one has to go, since a `;` left behind breaks
-  // bare-table resolution as the last one did (w23/199). Walk back while the
+  // bare-table resolution as the last one did (w23-routine/199). Walk back while the
   // gap to the next terminator is blank.
   let first = semicolons.length - 1;
   while (
@@ -132,7 +132,7 @@ function blankTail(
 
 /**
  * A `--` opens a line comment only when whitespace or the end of input
- * follows (w23/151): a bare `--x` stays query text for the engine to
+ * follows (w23-routine/151): a bare `--x` stays query text for the engine to
  * report, so the tail rule can never silently accept garbage.
  */
 function isLineCommentOpen(query: string, index: number): boolean {

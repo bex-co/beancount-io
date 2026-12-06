@@ -64,14 +64,14 @@ const postingSchema = z.strictObject({
   // Both twins register under one component name with one description:
   // two inline amount objects here collapse to one model name in the CLI
   // client generator, which drops the endpoint, and differing descriptions
-  // wrap the twin in an allOf the generator also rejects (w23/140). The
+  // wrap the twin in an allOf the generator also rejects (w23-routine/140). The
   // GraphQL schema keeps the explicit alias note.
   totalPrice: nullToUndefined(amountSchema)
     .optional()
     .openapi("PostingTotalPrice", {
       description: POSTING_TOTAL_PRICE_DESCRIPTION,
     }),
-  // Twin (w23/140): the service folds both spellings, refusing a split pair.
+  // Twin (w23-routine/140): the service folds both spellings, refusing a split pair.
   total_price: nullToUndefined(amountSchema)
     .optional()
     .openapi("PostingTotalPrice", {
@@ -92,7 +92,7 @@ const postingSchema = z.strictObject({
     .openapi({ description: POSTING_META_DESCRIPTION }),
 });
 
-/** A directive's own metadata: string values, the same words on every surface (w23/m43). */
+/** A directive's own metadata: string values, the same words on every surface (w23-routine/m43). */
 const directiveMeta = () =>
   nullToUndefined(z.record(z.string(), z.string()))
     .optional()
@@ -128,7 +128,7 @@ const entrySchema = z.discriminatedUnion(
       entry: z.strictObject({
         date: dateSchema,
         account: z.string(),
-        // Optional (w23/106): stock beancount accepts a currency-less open.
+        // Optional (w23-routine/106): stock beancount accepts a currency-less open.
         currencies: nullToUndefined(z.array(z.string())).openapi({
           description:
             "Valid currencies for the account; omit for a bare open line",
@@ -154,7 +154,7 @@ const entrySchema = z.discriminatedUnion(
           description: PAD_SOURCE_DESCRIPTION,
           example: "Equity:Opening-Balances",
         }),
-        // Twin (w23/140): one of the two spellings is required; the service
+        // Twin (w23-routine/140): one of the two spellings is required; the service
         // folds both, refusing a split pair.
         source_account: nullToUndefined(z.string()).optional().openapi({
           description: "Alias of sourceAccount. One of the two is required.",
@@ -231,7 +231,7 @@ const entrySchema = z.discriminatedUnion(
     }),
   ],
   {
-    // Deliberate exclusion (w23/105): option/plugin are file-level config,
+    // Deliberate exclusion (w23-routine/105): option/plugin are file-level config,
     // not entries, and custom/query have no typed form — the refusal says
     // so instead of just listing the accepted set.
     error: (issue) => {
@@ -262,7 +262,7 @@ export const entriesBodySchema = z
       description:
         "Record entries deliberately even when they are unbalanced (UNBALANCED) or would add bean-check errors such as a second open for an open account (VALIDATION_FAILED), instead of refusing them",
     }),
-    // Twin (w23/m9/t003): no surface spells it `allow_invalid` yet — the
+    // Twin (w23-routine/m9/t003): no surface spells it `allow_invalid` yet — the
     // twin exists so snake_case callers need not memorize the exception.
     allow_invalid: nullToUndefined(z.boolean()).optional().openapi({
       description: "Alias of allowInvalid.",
@@ -298,7 +298,7 @@ const directiveTextBodySchema = z
       description:
         "Commit even when the text introduces new bean-check errors, instead of refusing with UNBALANCED or VALIDATION_FAILED",
     }),
-    // Twin (w23/m9/t003): see the entries body above.
+    // Twin (w23-routine/m9/t003): see the entries body above.
     allow_invalid: nullToUndefined(z.boolean()).optional().openapi({
       description: "Alias of allowInvalid.",
     }),
@@ -308,7 +308,7 @@ const directiveTextBodySchema = z
     description: "Beancount directive text to append to the ledger",
   });
 
-/** What a write created, for a follow-up read, edit or delete (w23/060). */
+/** What a write created, for a follow-up read, edit or delete (w23-routine/060). */
 const entryHashesSchema = z.array(z.string()).openapi({
   description:
     "The hash each committed entry now carries, in request order — what getEntryContext, the source-slice update and delete take. Empty on a dry run, or when the hashes could not be resolved after the commit.",
@@ -386,7 +386,7 @@ export const ENTRY_ROUTES = [
         body.requestId,
       );
       // The service also reports which files the batch landed in for MCP's
-      // write outcome; v1 adds only the hashes (w23/060).
+      // write outcome; v1 adds only the hashes (w23-routine/060).
       return {
         success: result.success,
         message: result.message,

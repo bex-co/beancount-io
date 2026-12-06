@@ -23,7 +23,7 @@ describe("repository path validation", () => {
   );
 
   // Gitea refuses a `.git` component anywhere; a listing reported it as an
-  // outage and a dry run previewed a commit that could not happen (w23/027).
+  // outage and a dry run previewed a commit that could not happen (w23-routine/027).
   it.each([".git", ".Git", ".GIT/config", "sub/.git", ".git/objects/x.bean"])(
     "refuses %p, which is inside .git",
     (path) => {
@@ -87,7 +87,7 @@ describe("archive name validation", () => {
     },
   );
 
-  // Gitea refuses these upstream; they were reported as an outage (w23/003).
+  // Gitea refuses these upstream; they were reported as an outage (w23-routine/003).
   it.each(["main", "main.rar", "main.tar", "zip", "tar.gz", "main.bundle"])(
     "refuses %p, which names no supported format",
     (archive) => {
@@ -113,7 +113,7 @@ describe("archive name validation", () => {
   );
 });
 
-// w23/054: names a new file must not take — they broke Windows clones,
+// w23-routine/054: names a new file must not take — they broke Windows clones,
 // spoofed file lists, or could not be written in an include.
 describe("portable paths for new files", () => {
   it.each([

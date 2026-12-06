@@ -1,6 +1,6 @@
 import { foldBqlColumnFrom } from "../bql-from-fold";
 
-// w23/153: `id` stays out of the wrap's inner list (the id guard would
+// w23-routine/153: `id` stays out of the wrap's inner list (the id guard would
 // trip on every wrapped query, and outer `id` refuses before running).
 // w31/163: `cost` stays out for the same reason (the cost column guard).
 const INNER =
@@ -65,7 +65,7 @@ describe("foldBqlColumnFrom", () => {
     "cost",
     "units",
     "transaction",
-    // Engine yields 0 natively while stock folds: loud, not silent [[0]] (w23/125).
+    // Engine yields 0 natively while stock folds: loud, not silent [[0]] (w23-routine/125).
     "filename",
     "lineno",
     "meta",
@@ -196,7 +196,7 @@ describe("foldBqlColumnFrom", () => {
     "SELECT COUNT(*) FROM year-1 > 2025",
     "SELECT COUNT(*) FROM year * 2 > 4000",
     "SELECT COUNT(*) FROM year / 2 > 1000",
-  ])("leaves an expression filter untouched: %s (w23/212)", (query) => {
+  ])("leaves an expression filter untouched: %s (w23-routine/212)", (query) => {
     expect(foldBqlColumnFrom(query)).toBe(query);
   });
 

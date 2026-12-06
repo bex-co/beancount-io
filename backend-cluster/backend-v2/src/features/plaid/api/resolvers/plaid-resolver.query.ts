@@ -75,7 +75,7 @@ export class PlaidQueryResolver {
     accountId: string | null | undefined,
     @Ctx() ctx: IContext,
     // Number, like the catalog lists: the service refuses a non-integer as
-    // BAD_USER_INPUT, the code REST and MCP give it (w23/m36).
+    // BAD_USER_INPUT, the code REST and MCP give it (w23-routine/m36).
     @Arg("page", () => Number, {
       nullable: true,
       description: "1-based page number",

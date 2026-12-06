@@ -228,7 +228,7 @@ const echoFor = (surface: string, value: boolean) =>
 
 // The set/remove/leave previews render the would-be access change on REST,
 // GraphQL, and MCP; a preview changes nothing, twins agree-or-refuse alike,
-// and a commit echoes the flag off with no preview (w23/m13/t004).
+// and a commit echoes the flag off with no preview (w23-routine/m13/t004).
 describe.each(["rest", "gql", "mcp"])(
   "setLedgerCollaborator preview (%s)",
   (surface) => {

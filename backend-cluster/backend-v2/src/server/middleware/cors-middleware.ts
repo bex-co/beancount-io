@@ -5,10 +5,10 @@ import { PAGE_RESPONSE_HEADERS } from "@/server/rest/page-headers";
 /**
  * Response headers a cross-origin browser client may read.
  *
- * The has-more headers are for paginated reads (w23/m28). `WWW-Authenticate`
+ * The has-more headers are for paginated reads (w23-routine/m28). `WWW-Authenticate`
  * carries the `resource_metadata` pointer on an MCP 401: a browser-hosted MCP
  * client reads it to learn where to sign in, and cross-origin JavaScript
- * cannot see a header that is not listed here (w23/m32).
+ * cannot see a header that is not listed here (w23-routine/m32).
  */
 const EXPOSED_RESPONSE_HEADERS: string[] = [
   ...PAGE_RESPONSE_HEADERS,

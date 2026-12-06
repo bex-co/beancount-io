@@ -147,7 +147,7 @@ const STACK_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 /** The `#tag` a `pushtag`/`poptag` names, as stock's lexer reads one (`#trip;c` is `trip`). */
 const STACK_TAG_RE = /^#([A-Za-z0-9_/.-]+)/;
-/** The `key:` a `pushmeta`/`popmeta` names; the lexer's key has two characters at least (w23/237). */
+/** The `key:` a `pushmeta`/`popmeta` names; the lexer's key has two characters at least (w23-routine/237). */
 const STACK_KEY_RE = /^([a-z][A-Za-z0-9_-]+):/;
 
 /** `text` up to its comment or, outside a string, its first line ending. */
@@ -1180,7 +1180,7 @@ function sourceSyntaxDetails(
  * plus the one blank separator the entry no longer needs. Fava's
  * `delete_source_slice` (`lines[:entry_start] + lines[entry_end:]`) kept the
  * blank lines on both sides, so a deleted entry left two adjacent blanks and
- * deleting what an append wrote did not restore the file (w23/055).
+ * deleting what an append wrote did not restore the file (w23-routine/055).
  */
 export function deleteSliceFromFile(
   fileText: string,
@@ -1194,7 +1194,7 @@ export function deleteSliceFromFile(
   let start = startLine;
   let end = endLine;
   // Entries are written with one blank line around them; removing just the
-  // block left both, so every add → delete grew the file (w23/055). Between
+  // block left both, so every add → delete grew the file (w23-routine/055). Between
   // two separators, one goes with the entry…
   if ((start === 0 || blank(lines[start - 1])) && blank(lines[end])) end += 1;
   // …and at the end of the file the one before it has nothing left to

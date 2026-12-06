@@ -22,7 +22,7 @@ export const renameFileInput = z
       .describe("Alias of message, as the MCP file tools spell it."),
     updateIncludes: z.boolean().nullish(),
     dryRun: z.boolean().optional().describe(PREVIEW_FLAG_DESCRIPTION),
-    // Twin (w23/m9/t002): MCP spells it `dry_run`.
+    // Twin (w23-routine/m9/t002): MCP spells it `dry_run`.
     dry_run: z
       .boolean()
       .optional()

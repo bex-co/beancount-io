@@ -65,7 +65,7 @@ const read = (filter?: string) =>
     query: { filter } as never,
   });
 
-// w23/m2/t007: the milestone's filter forms end to end through the journal
+// w23-routine/m2/t007: the milestone's filter forms end to end through the journal
 // service every surface shares — matching, not just parsing.
 describe("plaintextJournal filter", () => {
   it.each([

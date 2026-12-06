@@ -184,7 +184,7 @@ beforeEach(() => {
   });
 });
 
-describe("source-slice dry runs (w23/m7/t003)", () => {
+describe("source-slice dry runs (w23-routine/m7/t003)", () => {
   it("previews an update without committing it", async () => {
     const svc = service();
     const updated = await svc.updateSourceSlice({
@@ -205,7 +205,7 @@ describe("source-slice dry runs (w23/m7/t003)", () => {
     expect(files["main.bean"]).toBe(MAIN_PRE);
   });
 
-  // w23/m43: the ledger service compares the file before and after, so an edit
+  // w23-routine/m43: the ledger service compares the file before and after, so an edit
   // that changes nothing is reported as such, whether or not it commits, and one
   // that changes only a comment stored beside the entry is not.
   it.each([true, false])(

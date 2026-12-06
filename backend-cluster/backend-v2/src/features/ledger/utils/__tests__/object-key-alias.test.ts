@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import { resolveObjectKey } from "../object-key-alias";
 
-// w23/m11/t007: the one object-key spelling rule every surface applies.
+// w23-routine/m11/t007: the one object-key spelling rule every surface applies.
 describe("resolveObjectKey", () => {
   it("accepts each spelling", () => {
     expect(resolveObjectKey({ objectKey: "tmp/a.pdf" })).toBe("tmp/a.pdf");

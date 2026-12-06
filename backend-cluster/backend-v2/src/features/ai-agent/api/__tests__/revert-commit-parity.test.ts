@@ -31,7 +31,7 @@ import type { McpRequestContext } from "../mcp-context";
 import { createFakeLedger, type Snapshot } from "./fake-ledger";
 
 /**
- * w23/m42 — undoing a commit answers the same on REST, GraphQL and MCP.
+ * w23-routine/m42 — undoing a commit answers the same on REST, GraphQL and MCP.
  *
  * The write is the real `LedgerWorkflow` over a fake repository with a commit
  * history (`fake-ledger.ts`). Each surface gets the same four calls: a preview,
@@ -369,7 +369,7 @@ const common = (answer: Answer) => {
   const { sha, subject, message, files, bankMappings, commit, ...rest } =
     answer.result ?? {};
   // MCP nests the verdict under `validation`; REST and GraphQL publish it flat
-  // (w23/233).
+  // (w23-routine/233).
   const validation =
     rest.validation ??
     (answer.ok
@@ -501,7 +501,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
   });
 
   // w31/399: the file writes take the commit message as `description` or
-  // `message` (w23/m3), so the revert that undoes one of them does too.
+  // `message` (w23-routine/m3), so the revert that undoes one of them does too.
   it("accepts description as the commit message, preview and commit", async () => {
     const f = await fixture([FINE, BROKEN]);
     try {

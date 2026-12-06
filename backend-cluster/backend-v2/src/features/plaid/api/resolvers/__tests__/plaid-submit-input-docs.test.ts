@@ -5,9 +5,9 @@ import { PlaidMutationResolver } from "../plaid-resolver.mutation";
 import { PlaidQueryResolver } from "../plaid-resolver.query";
 
 /**
- * w23/175: the bank-submit item is camelCase-only on REST and GraphQL while
+ * w23-routine/175: the bank-submit item is camelCase-only on REST and GraphQL while
  * the MCP bank tool also takes the snake_case spellings (the owner kept the
- * documented-leniency model, w23/172), so the schema agents read says so. The
+ * documented-leniency model, w23-routine/172), so the schema agents read says so. The
  * REST field descriptions are pinned by the checked-in OpenAPI snapshot.
  */
 describe("PlaidTransactionSubmitInput field descriptions", () => {

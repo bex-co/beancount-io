@@ -599,7 +599,7 @@ describe("withoutDroppedCloses", () => {
       severity: "error",
     });
     // A posting to it after the close is still one: bean-check's "unknown
-    // account" (w23/067 keeps the engine's words for it).
+    // account" (w23-routine/067 keeps the engine's words for it).
     expect(
       withoutDroppedCloseErrors(
         [neverOpened(3), neverOpened(4), neverOpened(5)],

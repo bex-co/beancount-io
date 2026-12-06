@@ -1,5 +1,5 @@
 /**
- * The one `filter` description every journal surface publishes (w23/m2/t004):
+ * The one `filter` description every journal surface publishes (w23-routine/m2/t004):
  * the MCP `listLedgerEntries` tool, the REST journal reads (and the MCP
  * journal resources that twin them), and the GraphQL journal inputs.
  *

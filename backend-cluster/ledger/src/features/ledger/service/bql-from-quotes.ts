@@ -4,7 +4,7 @@
  * Rustledger's parser silently ignores a quoted FROM name and runs the query
  * in default postings scope — `FROM "entries"` counts postings, and even
  * `FROM "nosuchtable"` returns postings rows instead of erroring — while the
- * same name unquoted resolves through the table path (w23/115). Rewriting the
+ * same name unquoted resolves through the table path (w23-routine/115). Rewriting the
  * quotes away routes quoted names through exactly that path, so quoted and
  * unquoted agree table for table, error for error.
  *
@@ -18,7 +18,7 @@
  *   when the quoted text is a valid bare identifier (`[A-Za-z_][A-Za-z0-9_]*`)
  *   followed by a table-position continuation (end, whitespace, `;`, `,`,
  *   `)` — the paren covers inner `FROM "<table>")`, which the engine would
- *   otherwise run in default postings scope (w23/130)). Anything else is
+ *   otherwise run in default postings scope (w23-routine/130)). Anything else is
  *   left for the engine — unquoting `"entries x"` into `FROM entries x`
  *   would silently re-scope to `entries`, worse than today.
  * - Single-quoted names (`FROM 'entries'`) are left alone: those are string

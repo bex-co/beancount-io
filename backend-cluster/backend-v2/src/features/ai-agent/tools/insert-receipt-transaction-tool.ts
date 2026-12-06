@@ -20,7 +20,7 @@ const insertReceiptTransactionInputSchema = z.object({
     .describe(
       "S3 object key of the receipt file (starts with tmp/) — the same objectKey that was parsed for this receipt",
     ),
-  // Twins (w23/m11/t003): every key spelling works at every input.
+  // Twins (w23-routine/m11/t003): every key spelling works at every input.
   objectKey: z
     .string()
     .optional()

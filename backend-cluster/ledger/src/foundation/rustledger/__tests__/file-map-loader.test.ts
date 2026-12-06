@@ -964,7 +964,7 @@ describe("include targets", () => {
 });
 
 /**
- * w23/011. One Latin-1 `.bean` that nothing included made every read of the
+ * w23-routine/011. One Latin-1 `.bean` that nothing included made every read of the
  * ledger fail with `BAD_USER_INPUT` naming no file.
  */
 describe("a source file that is not UTF-8 text", () => {

@@ -254,7 +254,7 @@ it("refuses upload with a scopeless credential on every surface", async () => {
   }
 });
 
-// w23/m11/t002: every key spelling works at every download input.
+// w23-routine/m11/t002: every key spelling works at every download input.
 it.each(["s3ObjectKey", "receiptObjectKey"])(
   "accepts the %s download twin on every surface",
   async (twin) => {

@@ -432,7 +432,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     directives: DirectiveJson[];
     priceMap: PriceMap;
     operatingCurrencies: readonly string[];
-    /** Every commodity in the FULL snapshot (w23/156 conversion check). */
+    /** Every commodity in the FULL snapshot (w23-routine/156 conversion check). */
     allCommodities: Set<string>;
     roots: ReportAccounts["roots"];
     clamp: ReportAccounts["clamp"];
@@ -464,7 +464,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     // snapshot and thread it through.
     const priceMap = buildPriceMap(directives);
     // Conversion targets validate against the FULL snapshot's commodities
-    // (w23/156) — like the price map, a filter must not hide a currency.
+    // (w23-routine/156) — like the price map, a filter must not hide a currency.
     const allCommodities = collectLedgerCommodities(directives);
     try {
       // Apply account + advanced filters first (Fava's filter order), leaving

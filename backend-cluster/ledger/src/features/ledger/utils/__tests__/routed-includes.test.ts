@@ -1,7 +1,7 @@
 import { addIncludes, assertLiteralIncludePath } from "../routed-includes";
 import { BadUserInputError } from "@/shared/errors";
 
-// w23/062: a routed write's new file is included from the entry point.
+// w23-routine/062: a routed write's new file is included from the entry point.
 describe("addIncludes", () => {
   it("adds the lines after the last include, keeping a per-year list together", () => {
     const main = [

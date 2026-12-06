@@ -80,7 +80,7 @@ export interface V1Route<P = unknown, Q = unknown, B = unknown> {
   /**
    * The name of a paginated read in `server/api/page-signals.ts`. Set, the
    * route answers with `X-Has-More`, `X-Total-Count` and `Link` headers beside
-   * an unchanged body (w23/m28).
+   * an unchanged body (w23-routine/m28).
    */
   readonly pagedRead?: string;
   /**

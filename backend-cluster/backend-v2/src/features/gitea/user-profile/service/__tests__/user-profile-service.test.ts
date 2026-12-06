@@ -140,7 +140,7 @@ describe("UserProfileService", () => {
     },
   );
 
-  // w23/038: the host answers more than 50 with 50, which read as the last
+  // w23-routine/038: the host answers more than 50 with 50, which read as the last
   // page; the refusal must not be swallowed into the empty upstream-failure
   // page these reads return.
   it.each([

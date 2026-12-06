@@ -16,7 +16,7 @@ const result = (
 ): QueryResult => ({ columns, rows, errors: [] }) as unknown as QueryResult;
 
 /**
- * w23/200: an inventory that nets to nothing is blank in the text table, like
+ * w23-routine/200: an inventory that nets to nothing is blank in the text table, like
  * the `{}` the structured cell carries and stock's blank — the text used to
  * print the engine's zero-unit position as an invented `0.00 USD`.
  */

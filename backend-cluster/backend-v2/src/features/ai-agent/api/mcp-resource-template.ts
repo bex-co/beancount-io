@@ -90,7 +90,7 @@ export class QueryResourceTemplate extends UriTemplate {
     // regex `.+` matched nothing (w31/349). It also kept an invalid `%XX`
     // literally and mapped invalid UTF-8 to U+FFFD, so a truncated or
     // double-encoded filter answered an empty success; the path refuses the
-    // same input above (w1/201, w23/231).
+    // same input above (w1/201, w23-routine/231).
     const query: [string, string][] = [];
     for (const pair of url.search.slice(1).split("&")) {
       // `URLSearchParams` skipped an empty pair (`?a=1&&b=2`, a trailing `&`).

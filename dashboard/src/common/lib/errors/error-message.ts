@@ -244,7 +244,7 @@ export function getNewLedgerErrorDetail(error: unknown): string | null {
 
 /**
  * The ledger's refusal of a token a structured write would emit unquoted
- * (w23/033): `entry 0: postings[0].units.currency "usd" is not a valid
+ * (w23-routine/033): `entry 0: postings[0].units.currency "usd" is not a valid
  * currency`. The value is the reader's own input, so it is shown; the field
  * path never is (w2/114).
  */

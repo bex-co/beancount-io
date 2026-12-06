@@ -11,7 +11,7 @@ import {
 import { DELETE_INCLUDE_GUARD_DESCRIPTION } from "@/features/ledger/utils/include-references";
 
 /**
- * Fold the `description` alias into `message` (w23/m3/t002), dropping the
+ * Fold the `description` alias into `message` (w23-routine/m3/t002), dropping the
  * alias key so the workflow sees its own contract only.
  */
 function withResolvedMessage<

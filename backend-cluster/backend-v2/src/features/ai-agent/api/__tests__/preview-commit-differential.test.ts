@@ -14,7 +14,7 @@ import type { McpRequestContext } from "../mcp-context";
 import { blobSha, createFakeLedger, type Snapshot } from "./fake-ledger";
 
 /**
- * w23/m39 — a preview and its commit give the same verdict.
+ * w23-routine/m39 — a preview and its commit give the same verdict.
  *
  * `write-preview-matrix.test.ts` registers which tests prove each tool's
  * preview rule; it never runs a write twice and compares. That is how
@@ -57,7 +57,7 @@ async function fixture(history: Snapshot[], baselineFails = false) {
   );
   const ledgerData = {
     getErrors: jest.fn(async () => {
-      // The ledger's current errors cannot be read (w23/233).
+      // The ledger's current errors cannot be read (w23-routine/233).
       if (baselineFails) throw new Error("ledger service unavailable");
       return ledger.errors();
     }),
@@ -141,7 +141,7 @@ type Case = {
 
 const CASES: Case[] = [
   {
-    // w23/233: the gate read an unreadable baseline as "no errors", so every
+    // w23-routine/233: the gate read an unreadable baseline as "no errors", so every
     // error the ledger already had read as new: the preview said invalid with
     // errors it did not add, and the commit refused a write that added none.
     name: "updating a file that keeps its errors, with no baseline to read",
@@ -262,7 +262,7 @@ const CASES: Case[] = [
     },
   },
   {
-    // w23/m42: undoing the commit that broke a file restores it.
+    // w23-routine/m42: undoing the commit that broke a file restores it.
     name: "reverting the commit that broke a file adds no errors",
     initial: [
       { "main.bean": 'include "ok.bean"\n', "ok.bean": "; fine\n" },

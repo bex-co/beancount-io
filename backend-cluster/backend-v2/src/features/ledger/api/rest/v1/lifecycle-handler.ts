@@ -31,7 +31,7 @@ const name = z
   .regex(NEW_LEDGER_NAME_PATTERN, {
     error: (issue) => newLedgerNameRule(String(issue.input)),
   })
-  // The schema carries the length; the pattern, the exact rule (w23/064).
+  // The schema carries the length; the pattern, the exact rule (w23-routine/064).
   .describe(
     "Lowercase letters, numbers, and underscores, joined by single hyphens.",
   );

@@ -46,7 +46,7 @@ function declarations(text: string): Declarations {
  * accounts beside it under its deepest existing parent; `undefined` when the
  * account is opened or is a parent of an opened one. backend-v2's
  * `unopenedBudgetAccount` words the same refusal for the entry and file
- * writes it checks itself (w23/071, w31/168), so every write names an
+ * writes it checks itself (w23-routine/071, w31/168), so every write names an
  * orphaned budget alike.
  */
 export function unopenedBudgetAccount(

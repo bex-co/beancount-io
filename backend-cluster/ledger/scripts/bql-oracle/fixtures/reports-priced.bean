@@ -1,7 +1,7 @@
 option "title" "Report oracle: with price directives"
 option "operating_currency" "USD"
 
-; w23/m41. The same ledger with literal `price` directives, so the conversion
+; w23-routine/m41. The same ledger with literal `price` directives, so the conversion
 ; modes have rates to use.
 
 2026-01-01 open Assets:Bank:Checking   USD,EUR

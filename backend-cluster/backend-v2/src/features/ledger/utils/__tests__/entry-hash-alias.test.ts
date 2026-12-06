@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import { assertSha256Format, resolveEntryHash } from "../entry-hash-alias";
 
-// w23/m3/t001: the one entry-hash spelling rule.
+// w23-routine/m3/t001: the one entry-hash spelling rule.
 describe("resolveEntryHash", () => {
   it("accepts either spelling", () => {
     expect(resolveEntryHash({ entryHash: "a" })).toBe("a");

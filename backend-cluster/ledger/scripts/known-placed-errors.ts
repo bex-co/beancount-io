@@ -183,7 +183,7 @@ async function verifyMovedCoherentCost(): Promise<void> {
     entryHash: row.entry_hash,
     sha256sum: row.source.sha256sum,
   };
-  // backend-v2 sends every preview with allowInvalid (w23/m7/t008).
+  // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
   const preview = await journal.deleteSourceSlice({
     ...remove,
     dryRun: true,

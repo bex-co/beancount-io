@@ -5,7 +5,7 @@ import {
 } from "../ledger-shell-mappers";
 
 /**
- * w23/119: a set-typed cell renders one way on every surface — members sorted
+ * w23-routine/119: a set-typed cell renders one way on every surface — members sorted
  * and double-space-joined, the way stock beanquery prints a set — instead of
  * space-joined in text and comma-joined in structured.
  */

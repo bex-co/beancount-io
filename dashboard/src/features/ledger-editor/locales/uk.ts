@@ -36,7 +36,7 @@ const ukLedgerEditor: Record<string, { message: string; description: string }> =
       message:
         'Уникайте < > : " | ? *, назв на зразок {con} чи {nul}, частин, що закінчуються крапкою чи пробілом, і частин понад 255 байтів',
       description:
-        "A new file name the server refuses because a Windows checkout cannot store it (w23/054)",
+        "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} — файл, тому в ньому не може бути інших файлів",

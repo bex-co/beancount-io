@@ -27,7 +27,7 @@ import type { McpRequestContext } from "../mcp-context";
  * failing or emitting invalid Beancount postings. All three surfaces now refuse
  * invalid submission inputs upfront with BAD_USER_INPUT naming the field, while
  * valid inputs preserve FORBIDDEN-before-DB-lookup for read-only credentials
- * (w23/024) and normal submission behavior.
+ * (w23-routine/024) and normal submission behavior.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 
@@ -572,7 +572,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
     }
   });
 
-  it("still refuses valid inputs with a read-only token as FORBIDDEN before DB lookup (w23/024)", async () => {
+  it("still refuses valid inputs with a read-only token as FORBIDDEN before DB lookup (w23-routine/024)", async () => {
     const f = await fixture(readOnlyIdentity);
     try {
       const res = await f.submit({

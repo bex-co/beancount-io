@@ -3,7 +3,7 @@ import { entryInputToText } from "@/foundation/rustledger/entry-build";
 import type { DirectiveJson } from "@rustledger/wasm";
 
 /**
- * w23/238: a `document` or `note` with tags and links was written
+ * w23-routine/238: a `document` or `note` with tags and links was written
  * `#t1#t2^l1^l2`, where stock beancount's `printer.format_entry` prints
  * `#t1 #t2 ^l1 ^l2` and a transaction's header here already did. The expected
  * text below is stock beancount 3.2.3 `printer.format_entry` for the same

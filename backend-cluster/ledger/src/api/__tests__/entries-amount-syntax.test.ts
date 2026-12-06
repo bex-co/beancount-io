@@ -26,10 +26,10 @@ const committed: { files: { path: string; content: string }[] }[] = [];
 // Paths the handler read; a refused amount must not read any file.
 const reads: string[] = [];
 // Repository files besides main.bean, and the paths the include closure
-// leaves out (w23/062); by default everything the write touches is loaded.
+// leaves out (w23-routine/062); by default everything the write touches is loaded.
 const mockFiles = new Map<string, string>();
 let unincluded = new Set<string>();
-// The ranges each committed write asked to locate (w23/060), and whether the
+// The ranges each committed write asked to locate (w23-routine/060), and whether the
 // scripted locator fails or finds nothing.
 const located: { file: string; startLine: number; lineCount: number }[][] = [];
 let locator: "lines" | "throws" | "misses" | "swallowed" = "lines";
@@ -219,7 +219,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     },
   );
 
-  // w23/m6/t002: cost numbers get the same up-front decimal refusal.
+  // w23-routine/m6/t002: cost numbers get the same up-front decimal refusal.
   it("refuses a cost number that is not a decimal, naming the field", async () => {
     const response = await post([
       {
@@ -277,7 +277,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     expect(committed).toEqual([]);
   });
 
-  // w23/m6/t009: a balance tolerance gets the same up-front decimal refusal.
+  // w23-routine/m6/t009: a balance tolerance gets the same up-front decimal refusal.
   it("refuses a tolerance that is not a decimal, naming the field", async () => {
     const response = await post([
       {
@@ -296,7 +296,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     expect(committed).toEqual([]);
   });
 
-  // w23/m6/t007: total-price numbers get the same up-front decimal refusal.
+  // w23-routine/m6/t007: total-price numbers get the same up-front decimal refusal.
   it("refuses a total price that is not a decimal, naming the field", async () => {
     const response = await post([
       {
@@ -473,7 +473,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     expect(committed).toHaveLength(1);
   });
 
-  // w23/043: accepted by the decimal check, unreadable to Beancount as typed.
+  // w23-routine/043: accepted by the decimal check, unreadable to Beancount as typed.
   it("writes a leading-dot amount with its zero", async () => {
     const response = await post([transaction(".5", "-.5")]);
     expect(response.status).toBe(200);
@@ -596,7 +596,7 @@ describe("bulk entries keep the file's line ending", () => {
   });
 });
 
-// w23/033: tags, links, flags, accounts, currencies, meta keys and dates were
+// w23-routine/033: tags, links, flags, accounts, currencies, meta keys and dates were
 // written raw, so a newline in one smuggled whole directives into the ledger.
 describe("bulk entries refuse tokens that would not lex as written", () => {
   let server: http.Server;
@@ -782,7 +782,7 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
   });
 });
 
-// w23/058: a receipt insert stored its file before the entry was checked, so
+// w23-routine/058: a receipt insert stored its file before the entry was checked, so
 // a refused entry left an orphan. A dry run answers first, committing nothing.
 describe("bulk entries dry run", () => {
   let server: http.Server;
@@ -834,7 +834,7 @@ describe("bulk entries dry run", () => {
     expect(committed).toEqual([]);
   });
 
-  // w23/m7/t002: a dry run previews the per-file appended entry text.
+  // w23-routine/m7/t002: a dry run previews the per-file appended entry text.
   it("previews the appended entry text per file", async () => {
     const response = await post({ entries: [txn("2.00")], dryRun: true });
     expect(response.status).toBe(200);
@@ -887,7 +887,7 @@ describe("bulk entries dry run", () => {
     );
   });
 
-  // w23/163: a cost posting weighs units × cost — the pre-check used to sum
+  // w23-routine/163: a cost posting weighs units × cost — the pre-check used to sum
   // raw units and refuse stock-valid cost transactions as UNBALANCED.
   it("balances a cost posting by its weight", async () => {
     const costed = (cost: string) => ({
@@ -919,7 +919,7 @@ describe("bulk entries dry run", () => {
     );
   });
 
-  // w23/163: a total-price posting weighs its face value.
+  // w23-routine/163: a total-price posting weighs its face value.
   it("balances a total-price posting by its face value", async () => {
     const totaled = (total: string) => ({
       type: "transaction",
@@ -1246,7 +1246,7 @@ describe("bulk entries a quote left open above them would take in", () => {
   });
 });
 
-// w23/060: the write returned no hashes, so an agent could not verify or undo
+// w23-routine/060: the write returned no hashes, so an agent could not verify or undo
 // the entry it had just added without guessing through a listing.
 describe("bulk entries return the hashes they wrote", () => {
   let server: http.Server;
@@ -1338,7 +1338,7 @@ describe("bulk entries return the hashes they wrote", () => {
   });
 });
 
-// w23/062: a routed write to a file nothing includes committed entries that
+// w23-routine/062: a routed write to a file nothing includes committed entries that
 // no report loaded, and said "No new bean-check errors" about them.
 describe("bulk entries include a routed file the ledger does not load", () => {
   let server: http.Server;

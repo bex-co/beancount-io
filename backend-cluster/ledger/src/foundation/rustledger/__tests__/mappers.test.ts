@@ -81,7 +81,7 @@ describe("queryResultToRecords", () => {
   });
 });
 
-describe("formatCellValue renders a lot as Beancount writes it (w23/015)", () => {
+describe("formatCellValue renders a lot as Beancount writes it (w23-routine/015)", () => {
   const units = { number: "5", currency: "GLD" };
   it.each([
     [

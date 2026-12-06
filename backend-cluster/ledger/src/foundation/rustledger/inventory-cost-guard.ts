@@ -17,7 +17,7 @@ import {
 } from "./inventory-calls";
 
 /**
- * `cost()` of an inventory (w23/012, w31/358).
+ * `cost()` of an inventory (w23-routine/012, w31/358).
  *
  * rustledger 0.24.0 returns `cost(<inventory>)` as one bare Amount: the cost
  * of every position added up under the currency of the inventory's first

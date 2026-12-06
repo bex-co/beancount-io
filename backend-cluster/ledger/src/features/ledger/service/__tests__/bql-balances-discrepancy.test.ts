@@ -6,7 +6,7 @@ import {
 } from "../bql-balances-discrepancy";
 
 /**
- * `balances.discrepancy` (w23/196): the engine leaves it NULL, so a plain
+ * `balances.discrepancy` (w23-routine/196): the engine leaves it NULL, so a plain
  * projection gets the key columns appended and the cell filled from the
  * validator; every other use is refused rather than answered over NULL.
  */

@@ -13,7 +13,7 @@ export const ENTRY_POINT_HINT =
 
 /**
  * Refuses deleting or renaming the entry point: the commit lands, then every
- * read of the ledger fails until the file comes back (w23/031).
+ * read of the ledger fails until the file comes back (w23-routine/031).
  */
 export function assertKeepsEntryPoint(
   path: string,

@@ -79,7 +79,7 @@ async function refusedAndUpstreamClosed() {
       code: "OPERATION_NOT_ALLOWED",
       message: expect.stringContaining("8 MiB"),
       hint: expect.stringMatching(
-        // w23/026: the fallback URL is served under the MCP endpoint, so the
+        // w23-routine/026: the fallback URL is served under the MCP endpoint, so the
         // hint says the same MCP credential works there.
         /beancount:\/\/alice\/main\/archive-download-url[\s\S]*same MCP credential/,
       ),

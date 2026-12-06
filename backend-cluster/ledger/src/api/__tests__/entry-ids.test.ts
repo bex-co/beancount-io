@@ -5,7 +5,7 @@ import bodyParser from "koa-bodyparser";
 import { setReportsHandler } from "@/api/reports";
 import { restErrorMiddleware } from "@/server/error-middleware";
 
-// w23/060: an append locates the directives it committed by file and line.
+// w23-routine/060: an append locates the directives it committed by file and line.
 // The engine's resolution is covered by the service and resolver tests; this
 // is the route: input checks, line → range, and the response shape.
 const calls: {

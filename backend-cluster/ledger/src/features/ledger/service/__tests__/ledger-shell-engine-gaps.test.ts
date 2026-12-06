@@ -4,7 +4,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { LedgerShellService } from "../ledger-shell-service";
 
 /**
- * w23/016. Documented beanquery forms the pinned engine refuses came back as
+ * w23-routine/016. Documented beanquery forms the pinned engine refuses came back as
  * its bare type error, which names no way forward. The engine is stubbed with
  * the messages rustledger 0.24.0 actually returns; `verify:rustledger` checks
  * the real engine still does, and that the named alternatives run.
@@ -84,7 +84,7 @@ describe("refusals for BQL forms this engine does not accept", () => {
     expect(message).toContain("filter_currency(sum(position), 'USD')");
   });
 
-  it("names the windowed sum after a FROM window's lot error (w23/020)", async () => {
+  it("names the windowed sum after a FROM window's lot error (w23-routine/020)", async () => {
     const message = await refusal(
       "Query execution error: evaluation error: No matching lot for VHT in Assets:Broker",
     );
@@ -100,7 +100,7 @@ describe("refusals for BQL forms this engine does not accept", () => {
     "Query execution error: type error: STARTSWITH expects two strings",
     "Query execution error: type error: MAXWIDTH: first argument must be a string",
   ])(
-    "names the NULL-filter workaround after the strict-camp refusal %p (w23/m14/t004)",
+    "names the NULL-filter workaround after the strict-camp refusal %p (w23-routine/m14/t004)",
     async (engineMessage) => {
       const message = await refusal(engineMessage);
       expect(message).toContain(engineMessage);

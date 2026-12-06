@@ -161,7 +161,7 @@ describe("ledger-resolver.types", () => {
       expect(errors[0].constraints?.matches).toContain("use 'myledger'");
     });
 
-    // w23/064: the ledger service slugified these into another name, so the
+    // w23-routine/064: the ledger service slugified these into another name, so the
     // next call by the name sent found nothing.
     it.each([
       ["x-", "; use 'x'"],

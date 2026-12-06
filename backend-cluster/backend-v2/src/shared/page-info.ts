@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * The one has-more rule for every paginated read (w23/m28).
+ * The one has-more rule for every paginated read (w23-routine/m28).
  *
  * Most list results are bare arrays or bare objects, so the signal rides
  * beside the result instead of inside it, and nothing that parses a result

@@ -125,7 +125,7 @@ describe("resources/list over the wire", () => {
   });
 });
 
-describe("journal template descriptions (w23/142)", () => {
+describe("journal template descriptions (w23-routine/142)", () => {
   it("promises subtype filters exactly where the template takes them", () => {
     const SUBTYPE_KEYS = new Set([
       "directiveTypes",
@@ -145,7 +145,7 @@ describe("journal template descriptions (w23/142)", () => {
           "Subtype filters are JSON-encoded string arrays.",
         ),
       ).toBe(takesSubtypes);
-      // w23/150: where the subtype sentence rides, the family-scoping
+      // w23-routine/150: where the subtype sentence rides, the family-scoping
       // sentence rides with it — bare filters mislead (13 passthrough
       // rows for zero pending transactions).
       expect(
@@ -178,7 +178,7 @@ describe("journal template descriptions (w23/142)", () => {
       "List the ledger's source files",
     );
     // The plaintext journal takes no subtype filters, so none rides on it, but
-    // it states what its text holds (w23/239) after the bare summary, and,
+    // it states what its text holds (w23-routine/239) after the bare summary, and,
     // since it takes `time`, whose date the relative words read (w31/339).
     expect(byName.get("ledgerPlaintextJournal")).toBe(
       `Read Beancount journal text with account, time, and expression filters. ${PLAINTEXT_JOURNAL_SCOPE} \`time\`: ${RELATIVE_TIME_DESCRIPTION}`,
