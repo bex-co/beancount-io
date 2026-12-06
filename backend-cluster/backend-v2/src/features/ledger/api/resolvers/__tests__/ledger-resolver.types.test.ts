@@ -185,6 +185,27 @@ describe("ledger-resolver.types", () => {
       },
     );
 
+    // w31/397: over 100 characters the whole slug was offered, and the
+    // offered name was refused again for its length.
+    it.each([
+      "Qa 20261206 " + "x".repeat(95),
+      "Qa-20261206--" + "y".repeat(90) + "--",
+      "A".repeat(99) + " Ledger",
+    ])("accepts the name it offers for %j", async (name) => {
+      for (const Input of [CreateLedgerInput, UpdateLedgerInput]) {
+        const refused = new Input();
+        refused.name = name;
+        const [error] = await validate(refused);
+        const use = /; use '([^']*)'$/.exec(
+          error?.constraints?.matches ?? "",
+        )?.[1];
+        expect(use).toBeDefined();
+        const followed = new Input();
+        followed.name = use!;
+        expect(await validate(followed)).toEqual([]);
+      }
+    });
+
     it("should fail validation for name with spaces", async () => {
       const input = new CreateLedgerInput();
       input.name = "my ledger";

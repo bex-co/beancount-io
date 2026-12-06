@@ -1306,7 +1306,9 @@ return a preview of the change instead of applying it.
   letters, numbers, and underscores joined by single hyphens, up to 100
   characters — the name the ledger is stored under. A name the service would
   store differently (`x-`, `-x`, `a--b`) is refused, naming the form to use
-  (w23/064); the same rule applies to `updateLedger`'s `name`. Creation
+  (w23/064), cut to 100 characters when it is longer, so the name offered
+  passes the same checks (w31/397); the same rule applies to
+  `updateLedger`'s `name`. Creation
   uses the authenticated account and accepts no `ledger` selector; a
   ledger-pinned credential is refused with `FORBIDDEN` — use a credential
   without a ledger pin to create ledgers.

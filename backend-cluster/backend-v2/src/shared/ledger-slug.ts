@@ -48,9 +48,20 @@ function slugifyLedgerName(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** Why `name` can't name a new ledger, with the name to use when there is one. */
+/** The most characters a ledger name can have, on every surface. */
+export const LEDGER_NAME_MAX = 100;
+
+/**
+ * Why `name` can't name a new ledger, with the name to use when there is one.
+ * The offer is the service's slug cut to {@link LEDGER_NAME_MAX}: offered
+ * whole, a slug over the limit was refused again for its length (w31/397).
+ * The pattern leaves no dot, so the service's reserved names (`.git`, dot
+ * segments) can't be offered either.
+ */
 export function newLedgerNameRule(name: string): string {
-  const slug = slugifyLedgerName(name);
+  const slug = slugifyLedgerName(name)
+    .slice(0, LEDGER_NAME_MAX)
+    .replace(/-+$/, "");
   const use =
     slug !== name && NEW_LEDGER_NAME_PATTERN.test(slug)
       ? `; use '${slug}'`

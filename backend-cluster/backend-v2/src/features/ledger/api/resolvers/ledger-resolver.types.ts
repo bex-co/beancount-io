@@ -14,6 +14,7 @@ import {
   type ValidationArguments,
 } from "class-validator";
 import {
+  LEDGER_NAME_MAX,
   NEW_LEDGER_NAME_PATTERN,
   newLedgerNameRule,
 } from "@/shared/ledger-slug";
@@ -355,8 +356,8 @@ export class LedgerFileContent {
 @ArgsType()
 export class CreateLedgerInput {
   @Field(() => String)
-  @MaxLength(100, {
-    message: "Name must be at most 100 characters long",
+  @MaxLength(LEDGER_NAME_MAX, {
+    message: `Name must be at most ${LEDGER_NAME_MAX} characters long`,
   })
   @Matches(NEW_LEDGER_NAME_PATTERN, {
     message: ({ value }: ValidationArguments) =>
@@ -411,8 +412,8 @@ export class CreateLedgerInput {
 export class UpdateLedgerInput {
   @Field(() => String, { nullable: true })
   @IsOptional()
-  @MaxLength(100, {
-    message: "Name must be at most 100 characters long",
+  @MaxLength(LEDGER_NAME_MAX, {
+    message: `Name must be at most ${LEDGER_NAME_MAX} characters long`,
   })
   @Matches(NEW_LEDGER_NAME_PATTERN, {
     message: ({ value }: ValidationArguments) =>

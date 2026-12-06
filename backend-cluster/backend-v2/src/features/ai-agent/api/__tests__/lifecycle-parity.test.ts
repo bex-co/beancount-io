@@ -1071,6 +1071,49 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  // w31/397: over 100 characters the whole slug was offered, so doing what
+  // the refusal said was refused again, for the length.
+  it.each(surfaces)(
+    "refuses a name over 100 characters without offering one as long via %s",
+    async (surface) => {
+      const f = await fixture();
+      try {
+        const offers = [
+          ["Qa 20261206 " + "x".repeat(95), "qa-20261206-" + "x".repeat(88)],
+          [
+            "Qa-20261206--" + "y".repeat(90) + "--",
+            "qa-20261206-" + "y".repeat(88),
+          ],
+        ] as const;
+        for (const [name, use] of offers) {
+          for (const operation of ["create", "update"] as const) {
+            const r = await f.call(surface, operation, { name });
+            expect(r.failed).toBe(true);
+            expect(r.error?.code).toBe(
+              surface === "rest" ? "VALIDATION_FAILED" : "BAD_USER_INPUT",
+            );
+            // REST reports the first issue only, the length, and names no
+            // name; MCP and GraphQL name the cut slug.
+            if (surface === "rest") {
+              expect(r.error?.message).not.toContain("use '");
+            } else {
+              expect(r.error?.message).toContain(`use '${use}'`);
+            }
+          }
+        }
+        expect(f.create).not.toHaveBeenCalled();
+        expect(f.update).not.toHaveBeenCalled();
+        const created = await f.call(surface, "create", { name: offers[0][1] });
+        expect(created.failed).toBe(false);
+        expect(f.records.has(`alice/${offers[0][1]}`)).toBe(true);
+        const renamed = await f.call(surface, "update", { name: offers[1][1] });
+        expect(renamed.failed).toBe(false);
+        expect(f.records.has(`alice/${offers[1][1]}`)).toBe(true);
+      } finally {
+        await f.close();
+      }
+    },
+  );
   it.each(surfaces)(
     "deletes repository and linked-bank metadata in the existing order via %s",
     async (surface) => {

@@ -20,13 +20,14 @@ import { json } from "@/server/rest/v1-schemas";
 import { ledgerPathSchema, ledgerIdOf, dryRunBody } from "./schemas";
 import { withResolvedPreview } from "@/features/ledger/utils/flag-alias";
 import {
+  LEDGER_NAME_MAX,
   NEW_LEDGER_NAME_PATTERN,
   newLedgerNameRule,
 } from "@/shared/ledger-slug";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
 const name = z
   .string()
-  .max(100)
+  .max(LEDGER_NAME_MAX)
   .regex(NEW_LEDGER_NAME_PATTERN, {
     error: (issue) => newLedgerNameRule(String(issue.input)),
   })
