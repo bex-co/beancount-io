@@ -1,9 +1,16 @@
 import "reflect-metadata";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { buildSchema } from "type-graphql";
+import { graphql } from "graphql";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
+import { LedgerQueryResolver } from "@/features/ledger/api/resolvers/ledger-resolver.query";
+import { DIRECTORY_NOT_FILE_HINT } from "@/features/ledger/utils/directory-listing";
 import { AuthorizationService } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
+import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { formatError } from "@/server/graphql/format-error";
 import {
   startV1TestServer,
   pinnedReadToken,
@@ -17,8 +24,18 @@ import type { McpRequestContext } from "../mcp-context";
  * `dir` and no content, which every reader decoded to "" — a directory
  * masquerading as an empty file. Each adapter that reads file content through
  * `LedgerRepoService` must refuse it instead, and still read real files.
+ * GraphQL's `getLedgerFile` refuses it through the workflow when asked to
+ * (`missingAsError`), with the same hint (w31/410).
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+/** Where each surface lists a directory, which the refusal names (w31/410). */
+const DIRECTORY_LISTING: Record<string, string> = {
+  mcp: "MCP `listLedgerFiles` and `dir_path`",
+  gql: "GraphQL `getLedgerDirContent`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`",
+};
+let schemaPromise: ReturnType<typeof buildSchema> | undefined;
+let resolver: LedgerQueryResolver;
 // A Windows-1252 export: `E9` is "é" there and invalid UTF-8 (w23/030).
 const LATIN1 = Buffer.concat([
   Buffer.from("; qa Caf"),
@@ -59,20 +76,49 @@ async function fixture() {
       },
     }),
   );
+  // GraphQL reads one file through the workflow, as the ledger answers it.
+  const getLedgerFile = jest.fn(
+    async (owner: string, name: string, { path }: { path: string }) => {
+      const {
+        data: {
+          data: [file],
+        },
+      } = await getLedgerFilesContent(owner, name, { files: [path] });
+      return { data: { success: true, data: file } };
+    },
+  );
   const authorization = new AuthorizationService(
     { check: jest.fn().mockResolvedValue(true) },
     jest.fn(),
   );
+  const factory = {
+    getPublicApiClient: async () => ({
+      ledgers: { getLedgerFilesContent, getLedgerFile },
+    }),
+  };
   const services = {
-    ledgerRepo: new LedgerRepoService(
-      {
-        getPublicApiClient: async () => ({
-          ledgers: { getLedgerFilesContent },
-        }),
-      } as never,
+    ledgerRepo: new LedgerRepoService(factory as never, authorization),
+  };
+  resolver = new LedgerQueryResolver(
+    new LedgerWorkflow(
+      factory as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config,
       authorization,
     ),
-  };
+  );
+  schemaPromise ??= buildSchema({
+    resolvers: [LedgerQueryResolver],
+    container: { get: () => resolver },
+    globalMiddlewares: [graphqlScopeMiddleware("enforce")],
+    validate: true,
+  });
+  const schema = await schemaPromise;
   const rest = await startV1TestServer(
     { services } as unknown as AppLayers,
     config,
@@ -96,6 +142,19 @@ async function fixture() {
         name: "readLedgerFiles",
         arguments: { ledger: "alice/main", files: [{ path }] },
       }),
+    /** GraphQL's file, or its refusal as the client receives it. */
+    gql: async (path: string) => {
+      const response = await graphql({
+        schema,
+        source: `query($path: String!) { getLedgerFile(ledgerId: "alice/main", path: $path, missingAsError: true) { path content } }`,
+        variableValues: { path },
+        contextValue: { identity: pinnedReadToken },
+      });
+      const error = response.errors?.[0];
+      return error
+        ? formatError(error.toJSON(), error)
+        : response.data?.getLedgerFile;
+    },
     close: async () => {
       await client.close();
       await server.close();
@@ -105,24 +164,38 @@ async function fixture() {
 }
 
 describe("reading a directory path as a file", () => {
-  it("is refused as bad input on REST, the MCP resource, and the MCP tool", async () => {
+  // w31/410: one hint on every surface, naming each surface's directory
+  // listing. REST and MCP named only MCP's and REST's, and GraphQL only its
+  // own.
+  it("is refused as bad input on REST, GraphQL, the MCP resource, and the MCP tool", async () => {
     const f = await fixture();
     try {
       const response = await f.rest("FY2026");
       expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
+      const rest = (await response.json()) as {
+        error: { metadata: { hint: string } };
+      };
+      expect(rest).toMatchObject({
         ok: false,
         error: {
           code: "BAD_USER_INPUT",
           message: "FY2026 is a directory, not a file",
+          metadata: { hint: DIRECTORY_NOT_FILE_HINT },
         },
       });
+      expect(rest.error.metadata.hint).toContain(DIRECTORY_LISTING.rest);
+      const gql = await f.gql("FY2026");
+      expect(gql).toMatchObject({
+        message: "FY2026 is a directory, not a file",
+        extensions: { code: "BAD_USER_INPUT", hint: DIRECTORY_NOT_FILE_HINT },
+      });
+      expect(DIRECTORY_NOT_FILE_HINT).toContain(DIRECTORY_LISTING.gql);
       await expect(f.resource("FY2026")).rejects.toMatchObject({
         code: -32602,
         data: {
           code: "BAD_USER_INPUT",
           message: "FY2026 is a directory, not a file",
-          hint: expect.stringContaining("listLedgerFiles"),
+          hint: DIRECTORY_NOT_FILE_HINT,
         },
       });
       const result = await f.tool("FY2026");
@@ -130,9 +203,10 @@ describe("reading a directory path as a file", () => {
       expect(result.structuredContent).toMatchObject({
         error: {
           code: "BAD_USER_INPUT",
-          hint: expect.stringContaining("listLedgerFiles"),
+          hint: DIRECTORY_NOT_FILE_HINT,
         },
       });
+      expect(DIRECTORY_NOT_FILE_HINT).toContain(DIRECTORY_LISTING.mcp);
     } finally {
       await f.close();
     }
@@ -146,6 +220,9 @@ describe("reading a directory path as a file", () => {
       expect(await response.json()).toMatchObject({
         path: "main.bean",
         content: "2026-01-01 open Assets:Cash\n",
+      });
+      expect(await f.gql("main.bean")).toMatchObject({
+        path: "main.bean",
       });
       const resource = await f.resource("main.bean");
       expect(resource.contents[0]).toMatchObject({

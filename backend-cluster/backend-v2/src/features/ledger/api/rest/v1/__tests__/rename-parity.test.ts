@@ -10,6 +10,7 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { RENAME_DIRECTORY_HINT } from "@/features/ledger/utils/directory-listing";
+import { ENTRY_POINT_HINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -37,6 +38,12 @@ const DIRECTORY_LISTING: Record<string, string> = {
   mcp: "MCP `listLedgerFiles`",
   gql: "GraphQL `getLedgerDirContent`",
   rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`",
+};
+/** Each surface's own file update, which the entry point's refusal names (w31/410). */
+const FILE_UPDATE: Record<string, string> = {
+  mcp: "MCP `updateLedgerFiles` with `content`",
+  gql: "GraphQL `updateLedgerFile`",
+  rest: "REST `PUT` on the file",
 };
 let resolver: LedgerMutationResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
@@ -1536,7 +1543,17 @@ describe.each(["rest", "gql", "mcp"])("the entry point via %s", (surface) => {
       const outcome = await f.call(surface, "main.bean", "ledger.bean", {
         updateIncludes: true,
       });
-      expect(outcome.success).toBe(false);
+      expect(outcome).toMatchObject({
+        success: false,
+        code: "BAD_USER_INPUT",
+        message: expect.stringContaining(
+          "main.bean is the ledger's entry point and can't be renamed",
+        ),
+        hint: ENTRY_POINT_HINT,
+      });
+      // w31/410: the file update it points to is this surface's own. It named
+      // MCP's and REST's only.
+      expect(outcome.hint).toContain(FILE_UPDATE[surface]);
       if (surface === "rest")
         expect(outcome.result).toMatchObject({
           error: {
@@ -1564,7 +1581,9 @@ describe.each(["rest", "gql", "mcp"])("the entry point via %s", (surface) => {
         });
         expect(result.errors?.[0]?.originalError).toMatchObject({
           category: "BAD_USER_INPUT",
+          metadata: { hint: ENTRY_POINT_HINT },
         });
+        expect(ENTRY_POINT_HINT).toContain(FILE_UPDATE.gql);
         expect(result.errors?.[0]?.message).toBe(
           "main.bean is the ledger's entry point and can't be deleted",
         );

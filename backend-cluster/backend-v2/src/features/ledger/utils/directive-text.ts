@@ -458,21 +458,38 @@ const endsInsideString = (lines: readonly string[]): boolean =>
   lines.reduce((inside, line) => scanLine(line, inside).inString, false);
 
 /**
- * Two things stock Beancount reads that this tool's line classifier does not
- * (w23/240): a date not spelled `YYYY-MM-DD` (`2026/09/01`, `2026-9-1`,
+ * What appended text with a quoted string that spans lines is told. REST,
+ * GraphQL and MCP all append through {@link parseDirectiveText}, so it names
+ * each surface's structured entry write and file update; it named MCP's only
+ * (w31/410).
+ */
+export const MULTI_LINE_STRING_HINT =
+  "A quoted string cannot span lines in appended text. Put it on one line, add the entry as structured data (MCP `addLedgerEntries`, GraphQL `bulkEntries`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/entries`), or edit the file (MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file); both take a multi-line string.";
+
+/**
+ * What appended ledger configuration (`option`, `plugin`, `include`) is told:
+ * each surface's file update, as {@link MULTI_LINE_STRING_HINT} names it
+ * (w31/410).
+ */
+export const CONFIGURATION_LINE_HINT =
+  "Append dated directives only. To change the ledger's options, plugins or includes deliberately, edit the main file with MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file.";
+
+/**
+ * Two things stock Beancount reads that the append's line classifier does
+ * not (w23/240): a date not spelled `YYYY-MM-DD` (`2026/09/01`, `2026-9-1`,
  * w31/109), and a quoted string that spans lines, whose second line starts at
- * column 0. `updateLedgerFiles` takes both; naming the way out is the
- * difference between a dead end and a retry.
+ * column 0. A file update takes both; naming the way out on each surface is
+ * the difference between a dead end and a retry (w31/410).
  */
 function notADirectiveHint(
   head: DirectiveHead | null,
   open: readonly string[] | undefined,
 ): string | undefined {
   if (head?.written && head.written !== head.date) {
-    return `Beancount reads ${head.written} as a date, but this tool reads only YYYY-MM-DD: write ${head.written} as ${head.date}, or edit the file with \`updateLedgerFiles\`.`;
+    return `Beancount reads ${head.written} as a date, but appended text takes only YYYY-MM-DD: write ${head.written} as ${head.date}, or edit the file with MCP \`updateLedgerFiles\`, GraphQL \`updateLedgerFile\`, or REST \`PUT\` on the file.`;
   }
   if (open && endsInsideString(open)) {
-    return "A quoted string cannot span lines in appended text. Put it on one line, or add the entry with `addLedgerEntries` or edit the file with `updateLedgerFiles`, which accept a multi-line string.";
+    return MULTI_LINE_STRING_HINT;
   }
   return undefined;
 }
@@ -554,7 +571,7 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
       throw new BadUserInputError(
         `line ${index + 1}: \`${keyword}\` configures the ledger and is not appended as an entry: ${line.trim()}`,
         "text",
-        "Append dated directives only. To change the ledger's options, plugins or includes deliberately, edit the main file with `updateLedgerFiles`.",
+        CONFIGURATION_LINE_HINT,
       );
     }
     // The current directive takes the stack as it stood at its header.

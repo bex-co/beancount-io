@@ -15,7 +15,7 @@ import { graphql } from "graphql";
 import { DirectiveType } from "@/foundation/fava";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LLMParserResolver } from "../llm-parser-resolver";
-import { LLMService } from "../../service/llm-service";
+import { LLMService, UPLOAD_TYPE_HINT } from "../../service/llm-service";
 import { S3Client } from "@aws-sdk/client-s3";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { formatError } from "@/server/graphql/format-error";
@@ -33,6 +33,12 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+/** Each surface's own upload-URL request, which the key hints name (w31/410). */
+const UPLOAD_URL: Record<string, string> = {
+  mcp: "MCP and GraphQL `generateTempAssetUploadUrl`",
+  gql: "MCP and GraphQL `generateTempAssetUploadUrl`",
+  rest: "REST `POST /api-gateway/v1/temp-assets/upload-url`",
+};
 const identity: Identity = {
   userId: "usr_alice",
   method: "oauth",
@@ -438,9 +444,29 @@ it.each([undefined, "beancount-mobile"])(
     const f = await fixture(identity, appId);
     f.metadata.mockResolvedValue({ contentType: "text/csv" });
     try {
-      expect((await f.rest()).status).toBe(400);
-      expect((await f.gql()).errors).toHaveLength(1);
-      expect((await f.mcp()).isError).toBe(true);
+      // w31/410: the hint names each surface's upload-URL request; it named
+      // `generateTempAssetUploadUrl` alone, which REST has no operation called.
+      const r = await f.rest();
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({
+        error: {
+          code: "BAD_USER_INPUT",
+          metadata: { field: "objectKey", hint: UPLOAD_TYPE_HINT },
+        },
+      });
+      const g = await f.gql();
+      expect(g.errors).toHaveLength(1);
+      expect(
+        formatError(g.errors![0].toJSON(), g.errors![0]).extensions,
+      ).toMatchObject({ code: "BAD_USER_INPUT", hint: UPLOAD_TYPE_HINT });
+      const m = await f.mcp();
+      expect(m.isError).toBe(true);
+      expect(m.structuredContent).toMatchObject({
+        error: { code: "BAD_USER_INPUT", hint: UPLOAD_TYPE_HINT },
+      });
+      for (const name of Object.values(UPLOAD_URL)) {
+        expect(UPLOAD_TYPE_HINT).toContain(name);
+      }
       expect(f.download).not.toHaveBeenCalled();
       expect(extractReceiptFromFile).not.toHaveBeenCalled();
       expect(f.charge).not.toHaveBeenCalled();
@@ -747,16 +773,23 @@ it("answers an issued but never-uploaded receipt as NOT_FOUND on REST, GraphQL a
     storage.getObjectMetadata(key),
   );
   try {
+    // w31/410: one hint on every surface, naming each surface's upload-URL
+    // request. It named `generateTempAssetUploadUrl` alone, which REST has
+    // no operation called.
     const r = await f.rest();
     expect(r.status).toBe(404);
     expect(await r.json()).toMatchObject({
-      error: { code: "NOT_FOUND", message: "Temporary asset not found" },
+      error: {
+        code: "NOT_FOUND",
+        message: "Temporary asset not found",
+        metadata: { hint: TEMP_ASSET_NOT_FOUND_HINT },
+      },
     });
     const g = await f.gql();
     const gqlError = g.errors![0];
     expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
       message: "Temporary asset not found",
-      extensions: { code: "NOT_FOUND" },
+      extensions: { code: "NOT_FOUND", hint: TEMP_ASSET_NOT_FOUND_HINT },
     });
     const m = await f.mcp();
     expect(m.isError).toBe(true);
@@ -768,6 +801,9 @@ it("answers an issued but never-uploaded receipt as NOT_FOUND on REST, GraphQL a
         hint: TEMP_ASSET_NOT_FOUND_HINT,
       },
     });
+    for (const name of Object.values(UPLOAD_URL)) {
+      expect(TEMP_ASSET_NOT_FOUND_HINT).toContain(name);
+    }
     expect(f.download).not.toHaveBeenCalled();
     expect(f.charge).not.toHaveBeenCalled();
     expect(extractReceiptFromFile).not.toHaveBeenCalled();

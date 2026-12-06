@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { ENTRY_POINT_HINT } from "@/features/ledger/utils/ledger-entry-point";
 import { AuthorizationService } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
@@ -106,6 +107,8 @@ async function fixture() {
 }
 
 describe("deleting the ledger's entry point", () => {
+  // w31/410: the hint names each surface's file update. It named MCP's and
+  // REST's only.
   it("is refused on REST and in MCP previews and commits", async () => {
     const f = await fixture();
     try {
@@ -115,8 +118,10 @@ describe("deleting the ledger's entry point", () => {
         error: {
           code: "BAD_USER_INPUT",
           message: "main.bean is the ledger's entry point and can't be deleted",
+          metadata: { hint: ENTRY_POINT_HINT },
         },
       });
+      expect(ENTRY_POINT_HINT).toContain("REST `PUT` on the file");
       for (const dryRun of [true, false]) {
         const result = await f.mcp("main.bean", dryRun);
         expect(result.isError).toBe(true);
@@ -126,10 +131,13 @@ describe("deleting the ledger's entry point", () => {
             message: expect.stringContaining(
               "main.bean is the ledger's entry point",
             ),
-            hint: expect.stringContaining("content"),
+            hint: ENTRY_POINT_HINT,
           },
         });
       }
+      expect(ENTRY_POINT_HINT).toContain(
+        "MCP `updateLedgerFiles` with `content`",
+      );
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     } finally {
       await f.close();

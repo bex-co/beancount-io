@@ -556,16 +556,22 @@ it("answers an issued but never-uploaded key as NOT_FOUND on REST, GraphQL and M
     storage.getObjectMetadata(key),
   );
   try {
+    // w31/410: the same hint on every surface, naming each surface's
+    // upload-URL request (receipt-parse-parity.test.ts checks the names).
     const r = await f.rest();
     expect(r.status).toBe(404);
     expect(await r.json()).toMatchObject({
-      error: { code: "NOT_FOUND", message: "Temporary asset not found" },
+      error: {
+        code: "NOT_FOUND",
+        message: "Temporary asset not found",
+        metadata: { hint: TEMP_ASSET_NOT_FOUND_HINT },
+      },
     });
     const g = await f.gql();
     const gqlError = g.errors![0];
     expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
       message: "Temporary asset not found",
-      extensions: { code: "NOT_FOUND" },
+      extensions: { code: "NOT_FOUND", hint: TEMP_ASSET_NOT_FOUND_HINT },
     });
     const m = await f.mcp();
     expect(m.isError).toBe(true);

@@ -10,7 +10,14 @@ import {
   createLedgerEntryWriter,
 } from "@/features/ledger/service/ledger-entry-service";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
-import { DirectiveAppendWorkflow } from "@/features/ledger/workflow/directive-append-workflow";
+import {
+  DirectiveAppendWorkflow,
+  UNCLOSED_QUOTE_HINT,
+} from "@/features/ledger/workflow/directive-append-workflow";
+import {
+  CONFIGURATION_LINE_HINT,
+  MULTI_LINE_STRING_HINT,
+} from "@/features/ledger/utils/directive-text";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -480,6 +487,25 @@ function refusal(surface: "rest" | "gql" | "mcp", result: unknown) {
     hint: hint ?? metadata?.hint,
   };
 }
+
+/** Each surface's own file update, which the append's refusals name (w31/410). */
+const FILE_UPDATE: Record<string, string> = {
+  mcp: "MCP `updateLedgerFiles`",
+  gql: "GraphQL `updateLedgerFile`",
+  rest: "REST `PUT` on the file",
+};
+/** Each surface's own structured entry write (w31/410). */
+const STRUCTURED_ENTRIES: Record<string, string> = {
+  mcp: "MCP `addLedgerEntries`",
+  gql: "GraphQL `bulkEntries`",
+  rest: "REST `POST /api-gateway/v1/ledgers/{owner}/{name}/entries`",
+};
+/** Each surface's own text append, which takes `path` (w31/410). */
+const TEXT_APPEND: Record<string, string> = {
+  mcp: "MCP and GraphQL `appendLedgerText`",
+  gql: "MCP and GraphQL `appendLedgerText`",
+  rest: "REST `POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text`",
+};
 
 describe("appending Beancount text through the real adapters", () => {
   it.each(["rest", "gql", "mcp"] as const)(
@@ -1459,6 +1485,9 @@ describe("appending Beancount text through the real adapters", () => {
               'custom "beancountio-option" "transaction_file"',
             );
             expect(refused.hint).not.toContain("named argument");
+            // w31/410: the append it offers is this surface's own. It named
+            // `appendLedgerText` alone, which REST has no operation called.
+            expect(refused.hint).toContain(TEXT_APPEND[surface]);
           }
           expect(f.checkProjectedErrors).not.toHaveBeenCalled();
           expect(f.changeLedgerFiles).not.toHaveBeenCalled();
@@ -3626,6 +3655,10 @@ describe.each(["rest", "gql", "mcp"] as const)(
           expect(refused.code).toBe("BAD_USER_INPUT");
           expect(refused.message).toBe(named(4));
           expect(refused.hint).toContain("allowInvalid does not help");
+          // w31/410: the file update it names is this surface's own; it
+          // named MCP's tool without saying whose it was.
+          expect(refused.hint).toBe(UNCLOSED_QUOTE_HINT);
+          expect(refused.hint).toContain(FILE_UPDATE[surface]);
           expect(f.checkProjectedErrors).not.toHaveBeenCalled();
           expect(f.changeLedgerFiles).not.toHaveBeenCalled();
           expect(f.state.files.get("main.bean")).toBe(file);
@@ -3709,6 +3742,49 @@ describe.each(["rest", "gql", "mcp"] as const)(
         const res = await f.call(surface, { text: tea });
         expect(res.ok).toBe(true);
         expect(f.state.files.get("main.bean")).toBe(`${monitor}\n${tea}\n`);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+/**
+ * w31/410. The append's own refusals named MCP's file and entry tools on REST
+ * and GraphQL too, which have neither. Each now names every surface's file
+ * update (and, for a multi-line string, its structured entry write), so the
+ * way out a REST or GraphQL client is given exists on its surface.
+ */
+describe.each(["rest", "gql", "mcp"] as const)(
+  "the append's refusals name this surface's own writes via %s (w31/410)",
+  (surface) => {
+    it.each([
+      [
+        "a date not spelled YYYY-MM-DD",
+        '2026/02/05 * "Cafe" "Coffee"\n  Expenses:Food  4.50 USD\n  Assets:Cash',
+        "Beancount reads 2026/02/05 as a date, but appended text takes only YYYY-MM-DD: write 2026/02/05 as 2026-02-05",
+        [FILE_UPDATE],
+      ],
+      [
+        "a quoted string that spans lines",
+        '2026-02-05 * "Cafe" "line one\nline two"\n  Expenses:Food  4.50 USD\n  Assets:Cash',
+        MULTI_LINE_STRING_HINT,
+        [FILE_UPDATE, STRUCTURED_ENTRIES],
+      ],
+      [
+        "ledger configuration",
+        'option "operating_currency" "EUR"',
+        CONFIGURATION_LINE_HINT,
+        [FILE_UPDATE],
+      ],
+    ])("for %s", async (_case, text, hint, names) => {
+      const f = await fixture();
+      try {
+        const refused = refusal(surface, await f.call(surface, { text }));
+        expect(refused.code).toBe("BAD_USER_INPUT");
+        expect(refused.hint).toEqual(expect.stringContaining(hint));
+        for (const name of names) expect(refused.hint).toContain(name[surface]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }

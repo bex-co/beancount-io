@@ -50,6 +50,14 @@ import {
 const EXCERPT_LENGTH = 40;
 
 /**
+ * What an append is told when a quote the file already holds would take the
+ * new text into a string. Each surface fixes that line with its own file
+ * update; it named MCP's tool without saying whose it was (w31/410).
+ */
+export const UNCLOSED_QUOTE_HINT =
+  'Add the closing quote on that line, or write the quote as \\", with MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file, then send this call again. allowInvalid does not help: the ledger still would not read what is added.';
+
+/**
  * Refuse text that a `"` above it would take into a string (w31/282). A quote
  * no later one in the file closes, as a half-typed `note` leaves, is an
  * invalid token to Beancount, which reads the lines below as usual. The first
@@ -83,7 +91,7 @@ function refuseTakenIntoString(
     throw new BadUserInputError(
       `${path}:${index + 1} opens a string no later quote closes (\`${excerpt}\`): Beancount would read what is added below it as part of that string, so the ledger would never see it. Close or escape that quote first.`,
       undefined,
-      'Add the closing quote on that line, or write the quote as \\", with updateLedgerFiles (REST PUT …/files/{path}, GraphQL updateLedgerFile), then send this call again. allowInvalid does not help: the ledger still would not read what is added.',
+      UNCLOSED_QUOTE_HINT,
     );
   }
 }

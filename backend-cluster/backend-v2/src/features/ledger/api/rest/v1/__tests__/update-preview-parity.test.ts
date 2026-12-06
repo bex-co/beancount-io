@@ -5,6 +5,10 @@ import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
 import { LedgerMutationResolver } from "../../../resolvers/ledger-resolver.mutation";
 import { FavaApiError } from "@/foundation/fava";
+import {
+  LEDGER_NAME_RESERVED_HINT,
+  LEDGER_NAME_TAKEN_HINT,
+} from "@/foundation/fava/error-to-domain";
 import { ForbiddenError } from "@/shared/errors";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
@@ -308,15 +312,43 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-/** Where each surface carries the commit's name refusal. */
+/** The hint each name refusal carries on every surface (w31/410). */
+const NAME_HINTS: Record<string, string> = {
+  LEDGER_NAME_ALREADY_EXISTS: LEDGER_NAME_TAKEN_HINT,
+  LEDGER_NAME_RESERVED: LEDGER_NAME_RESERVED_HINT,
+};
+/** Each surface's own ledger list, which both hints name (w31/410). */
+const LEDGER_LIST: Record<string, string> = {
+  mcp: "MCP and GraphQL `listLedgers`",
+  gql: "MCP and GraphQL `listLedgers`",
+  rest: "REST `GET /api-gateway/v1/ledgers`",
+};
+
+/**
+ * Where each surface carries the commit's name refusal. The hint names this
+ * surface's own ledger list; it named `listLedgers`, which REST has no
+ * operation called (w31/410).
+ */
 function nameConflict(surface: string, reasonCode: string) {
+  const hint = expect.stringContaining(LEDGER_LIST[surface]!);
+  expect(NAME_HINTS[reasonCode]).toEqual(hint);
   if (surface === "rest") {
-    return { status: 409, code: "CONFLICT", metadata: { reasonCode } };
+    return {
+      status: 409,
+      code: "CONFLICT",
+      metadata: { reasonCode, hint: NAME_HINTS[reasonCode] },
+    };
   }
   if (surface === "gql")
-    return { extensions: { code: "CONFLICT", reasonCode } };
+    return {
+      extensions: {
+        code: "CONFLICT",
+        reasonCode,
+        hint: NAME_HINTS[reasonCode],
+      },
+    };
   // MCP's envelope carries the category and the reason's own hint.
-  return { code: "CONFLICT", hint: expect.stringContaining("different") };
+  return { code: "CONFLICT", hint: NAME_HINTS[reasonCode] };
 }
 
 // A rename preview runs the commit's name check (w31/006): a name another

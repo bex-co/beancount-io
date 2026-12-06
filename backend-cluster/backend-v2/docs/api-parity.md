@@ -438,6 +438,18 @@ structured operation without proving its input, result and effect contract.
 Protocol envelopes and documented field-name aliases may differ. An input
 supported by one eligible adapter cannot simply be discarded by another.
 
+A refusal's hint is part of its failure behavior. A refusal raised on more
+than one surface carries one hint, and a hint that sends the caller to another
+operation names it on each surface that can raise it, in that surface's own
+spelling (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, REST `GET` on the
+file), or names no operation when the recovery is the same everywhere
+(w31/405-w31/410). `one-surface-hints.test.ts` reads every hint in `src/` and
+fails on one that names an MCP tool or `beancount://` resource without the
+GraphQL twin `VERB_TABLE` binds and a REST route; its allow-list holds only
+files whose hints MCP alone raises, such as the category fallbacks in
+`mcp-errors.ts`. The family's parity suite asserts each hint on REST, GraphQL
+and MCP.
+
 ## Development-deployment verification (2026-09-07)
 
 Verified against the `deploy/docker-mac` stack (real Gitea, PostgreSQL ×2,

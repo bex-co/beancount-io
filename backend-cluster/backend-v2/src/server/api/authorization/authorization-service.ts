@@ -71,10 +71,13 @@ export const API_KEY_NOT_FOUND_HINT =
 
 /**
  * Temp-asset misses stay uniform across foreign/malformed/missing keys
- * (w23/066) — the hint re-points without distinguishing (w23/143).
+ * (w23/066) — the hint re-points without distinguishing (w23/143). REST,
+ * GraphQL and MCP all take an uploaded key, so it names each surface's
+ * upload-URL request; REST has no operation called
+ * `generateTempAssetUploadUrl` (w31/410).
  */
 export const TEMP_ASSET_NOT_FOUND_HINT =
-  "Re-check the objectKey from `generateTempAssetUploadUrl`: keys belong to the uploading user and expire.";
+  "Re-check the objectKey that requesting an upload URL returned (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`): keys belong to the uploading user and expire.";
 
 interface DenialConcealment {
   readonly reasons: readonly AuthorizationDenyReason[];

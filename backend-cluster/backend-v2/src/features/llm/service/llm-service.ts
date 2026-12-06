@@ -56,9 +56,14 @@ const RECEIPT_CONTENT_TYPES = new Set([
 
 const llmServiceLogger = logger.child({ module: "llm-service" });
 
-/** What to do about an upload stored as the wrong type (w1/231). */
-const UPLOAD_TYPE_HINT =
-  "Upload the file again: pass its `mimeType` to generateTempAssetUploadUrl and PUT with the `uploadHeaders` it returns.";
+/**
+ * What to do about an upload stored as the wrong type (w1/231). REST, GraphQL
+ * and MCP all parse an upload, so it names each surface's upload-URL request;
+ * it named `generateTempAssetUploadUrl` only, which REST has no operation
+ * called (w31/410).
+ */
+export const UPLOAD_TYPE_HINT =
+  "Upload the file again: request an upload URL with its `mimeType` (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`) and PUT with the `uploadHeaders` it returns.";
 
 // Domain types (transport-agnostic, no TypeGraphQL decorators)
 type ParsedTransaction = {

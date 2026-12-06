@@ -9,6 +9,7 @@ import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-s
 import { createHash } from "node:crypto";
 import { BadUserInputError } from "@/shared/errors";
 import { MAX_BULK_ENTRIES } from "@/features/ledger/utils/bulk-entries-cap";
+import { SHA256SUM_HINT } from "@/features/ledger/utils/entry-hash-alias";
 import { FavaApiError } from "@/foundation/fava/api-client";
 import {
   AuthorizationService,
@@ -70,7 +71,19 @@ const ORPHANED =
 const ENTRY_HASH_FORMAT_ERROR =
   "entryHash must be an entry_hash from list output: 32 lowercase hex digits, with a :<n> suffix on a repeated entry";
 const SHA256_FORMAT_ERROR =
-  "sha256sum must be a 64-character lowercase hex SHA-256 digest from getEntryContext or listLedgerEntries(include_source: true)";
+  "sha256sum must be a 64-character lowercase hex SHA-256 digest, as the entry's context returns it";
+/** Each surface's own entry-context read, which the sha256sum hint names (w31/410). */
+const ENTRY_CONTEXT: Record<string, string> = {
+  mcp: "MCP `getEntryContext`",
+  gql: "GraphQL `getLedgerEntryContext`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/entry-context`",
+};
+/** Each surface's own file update, which the entry-date hint names (w31/410). */
+const FILE_UPDATE: Record<string, string> = {
+  mcp: "MCP `updateLedgerFiles`",
+  gql: "GraphQL `updateLedgerFile`",
+  rest: "REST `PUT` on the file",
+};
 const operations = {
   delete: {
     field: "deleteLedgerEntrySourceSlice",
@@ -594,8 +607,12 @@ describe.each(["rest", "gql", "mcp"])(
         });
         expect(result.success).toBe(false);
         expect(f.slices.get(ENTRY1)).toBe(slashed);
-        const hint = expect.stringContaining(
-          `Beancount reads ${SLASHED_DATE} as 2026-09-01, so the entry loads the same`,
+        // w31/410: and the file update that keeps the spelling is this
+        // surface's own; it named MCP's `updateLedgerFiles` on all three.
+        const hint = expect.stringMatching(
+          new RegExp(
+            `^Beancount reads ${SLASHED_DATE} as 2026-09-01, so the entry loads the same.*${FILE_UPDATE[surface]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+          ),
         );
         if (surface === "rest") {
           expect(result.result).toMatchObject({
@@ -1696,6 +1713,8 @@ describe.each(["rest", "gql", "mcp"])(
             expect([...f.slices]).toEqual(before);
             for (const call of Object.values(f.journal))
               expect(call).not.toHaveBeenCalled();
+            // w31/410: the hint names this surface's entry-context read; the
+            // message named MCP's `getEntryContext` and `listLedgerEntries`.
             if (surface === "rest") {
               expect(result.status).toBe(400);
               expect(result.result).toMatchObject({
@@ -1703,7 +1722,7 @@ describe.each(["rest", "gql", "mcp"])(
                 error: {
                   code: "BAD_USER_INPUT",
                   message: SHA256_FORMAT_ERROR,
-                  metadata: { field: "sha256sum" },
+                  metadata: { field: "sha256sum", hint: SHA256SUM_HINT },
                 },
               });
             } else if (surface === "gql") {
@@ -1717,7 +1736,7 @@ describe.each(["rest", "gql", "mcp"])(
               expect(refusal).toMatchObject({
                 category: "BAD_USER_INPUT",
                 message: SHA256_FORMAT_ERROR,
-                metadata: { field: "sha256sum" },
+                metadata: { field: "sha256sum", hint: SHA256SUM_HINT },
               });
             } else {
               expect(result.full).toMatchObject({
@@ -1725,9 +1744,11 @@ describe.each(["rest", "gql", "mcp"])(
                 error: {
                   code: "BAD_USER_INPUT",
                   message: SHA256_FORMAT_ERROR,
+                  hint: SHA256SUM_HINT,
                 },
               });
             }
+            expect(SHA256SUM_HINT).toContain(ENTRY_CONTEXT[surface]);
           } finally {
             await f.close();
           }

@@ -85,6 +85,7 @@ import {
 } from "./ledger-workflow.types";
 import { createLedger as createLedgerOperation } from "@/features/ledger/operations/create-ledger";
 import {
+  DIRECTORY_NOT_FILE_HINT,
   listDirectory,
   RENAME_DIRECTORY_HINT,
 } from "@/features/ledger/utils/directory-listing";
@@ -2562,7 +2563,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           throw new BadUserInputError(
             `${data?.path ?? args.path} is a directory, not a file`,
             "path",
-            "List a directory instead of reading it: `getLedgerDirContent`.",
+            DIRECTORY_NOT_FILE_HINT,
           );
         }
         if (!data) throw new NotFoundError("File", args.path);

@@ -8,6 +8,7 @@ import { LedgerMutationResolver } from "../../../resolvers/ledger-resolver.mutat
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { BLOB_SHA_HINT } from "@/features/ledger/utils/blob-sha";
 import { FavaApiError } from "@/foundation/fava";
 import {
   AuthorizationService,
@@ -46,6 +47,13 @@ const readOnlyIdentity: Identity = {
 const sha1Of = (text: string) => createHash("sha1").update(text).digest("hex");
 const sha256Of = (text: string) =>
   createHash("sha256").update(text).digest("hex");
+
+/** Each surface's own read of a file's `sha`, which the refusal names (w31/410). */
+const FILE_READ: Record<string, string> = {
+  mcp: "MCP `readLedgerFiles`",
+  gql: "GraphQL `getLedgerFile`",
+  rest: "REST `GET` on the file",
+};
 
 const MALFORMED_SHAS = [
   ["empty string", ""],
@@ -443,7 +451,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
                     code: "BAD_USER_INPUT",
                     metadata: {
                       field: "sha",
-                      hint: expect.stringContaining("readLedgerFiles"),
+                      hint: BLOB_SHA_HINT,
                     },
                   },
                 });
@@ -459,7 +467,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
                     code: "BAD_USER_INPUT",
                     metadata: {
                       field: "sha",
-                      hint: expect.stringContaining("readLedgerFiles"),
+                      hint: BLOB_SHA_HINT,
                     },
                   },
                 });
@@ -478,7 +486,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
                     message: expect.stringContaining(
                       "40- or 64-character lowercase hex",
                     ),
-                    hint: expect.stringContaining("readLedgerFiles"),
+                    hint: BLOB_SHA_HINT,
                   },
                 });
 
@@ -493,7 +501,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
                     message: expect.stringContaining(
                       "40- or 64-character lowercase hex",
                     ),
-                    hint: expect.stringContaining("readLedgerFiles"),
+                    hint: BLOB_SHA_HINT,
                   },
                 });
               }
@@ -507,7 +515,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
               expect(upd.error?.extensions).toMatchObject({
                 code: "BAD_USER_INPUT",
                 field: "sha",
-                hint: expect.stringContaining("readLedgerFiles"),
+                hint: BLOB_SHA_HINT,
               });
 
               const del = await f.gqlDelete("qa-probe.bean", badSha);
@@ -515,9 +523,12 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
               expect(del.error?.extensions).toMatchObject({
                 code: "BAD_USER_INPUT",
                 field: "sha",
-                hint: expect.stringContaining("readLedgerFiles"),
+                hint: BLOB_SHA_HINT,
               });
             }
+            // w31/410: the read it names is this surface's own. It named MCP's
+            // and REST's only, in the message as well as the hint.
+            expect(BLOB_SHA_HINT).toContain(FILE_READ[surface]);
 
             expect(f.giteaCalls.getPublicApiClient).toBe(0);
             expect(f.giteaCalls.reads).toBe(0);

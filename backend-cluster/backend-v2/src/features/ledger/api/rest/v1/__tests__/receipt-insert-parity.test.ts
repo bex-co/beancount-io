@@ -1151,17 +1151,30 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
     storage.copyTempToPermanent(params),
   );
   try {
+    // w31/410: the same hint on every surface, naming each surface's
+    // upload-URL request; it named `generateTempAssetUploadUrl` alone, which
+    // REST has no operation called.
     const r = await f.rest();
     expect(r.status).toBe(404);
     expect(await r.json()).toMatchObject({
-      error: { code: "NOT_FOUND", message: "Temporary asset not found" },
+      error: {
+        code: "NOT_FOUND",
+        message: "Temporary asset not found",
+        metadata: { hint: TEMP_ASSET_NOT_FOUND_HINT },
+      },
     });
+    expect(TEMP_ASSET_NOT_FOUND_HINT).toContain(
+      "REST `POST /api-gateway/v1/temp-assets/upload-url`",
+    );
     const g = await f.gql();
     const gqlError = g.errors![0];
     expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
       message: "Temporary asset not found",
-      extensions: { code: "NOT_FOUND" },
+      extensions: { code: "NOT_FOUND", hint: TEMP_ASSET_NOT_FOUND_HINT },
     });
+    expect(TEMP_ASSET_NOT_FOUND_HINT).toContain(
+      "MCP and GraphQL `generateTempAssetUploadUrl`",
+    );
     const m = await f.mcp();
     expect(m.isError).toBe(true);
     expect(m.structuredContent).toMatchObject({

@@ -58,6 +58,14 @@ export function assertEntryHashFormat(entryHash: string): void {
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 
 /**
+ * Where an entry's `sha256sum` comes from. REST, GraphQL and MCP all edit
+ * entry sources, so it names each surface's entry-context read; the message
+ * named MCP's `getEntryContext` and `listLedgerEntries` only (w31/410).
+ */
+export const SHA256SUM_HINT =
+  "Read the entry's current `sha256sum` with MCP `getEntryContext`, GraphQL `getLedgerEntryContext`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/entry-context`, and pass it verbatim.";
+
+/**
  * Every entry-source write carries an optimistic-lock `sha256sum`. Refuse
  * anything that is not a 64-character lowercase hex SHA-256 digest upfront as
  * `BAD_USER_INPUT` instead of loading the full ledger and answering `CONFLICT`.
@@ -65,8 +73,9 @@ const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 export function assertSha256Format(sha256sum: string): void {
   if (typeof sha256sum !== "string" || !SHA256_HEX_PATTERN.test(sha256sum)) {
     throw new BadUserInputError(
-      "sha256sum must be a 64-character lowercase hex SHA-256 digest from getEntryContext or listLedgerEntries(include_source: true)",
+      "sha256sum must be a 64-character lowercase hex SHA-256 digest, as the entry's context returns it",
       "sha256sum",
+      SHA256SUM_HINT,
     );
   }
 }

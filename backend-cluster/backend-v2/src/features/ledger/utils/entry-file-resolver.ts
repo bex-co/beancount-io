@@ -105,7 +105,7 @@ function routedPath(
   throw new BadUserInputError(
     `The ledger's \`${option}\` option${writtenAs(value, path)} routes this entry to ${JSON.stringify(path)}, which ${rule}`,
     undefined,
-    `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names a file inside the ledger, as a path from the ledger root, or pass \`path\` on \`appendLedgerText\` to write to a file the ledger already loads.`,
+    `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names a file inside the ledger, as a path from the ledger root, or append the entry as text with \`path\` naming a file the ledger already loads: MCP and GraphQL \`appendLedgerText\`, or REST \`POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text\`.`,
   );
 }
 

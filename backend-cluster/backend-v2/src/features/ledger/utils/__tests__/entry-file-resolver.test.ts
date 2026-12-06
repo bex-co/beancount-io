@@ -121,7 +121,15 @@ describe("resolveEntryFile path normalization", () => {
     expect(error.metadata?.hint).toContain(
       'custom "beancountio-option" "transaction_file"',
     );
-    expect(error.metadata?.hint).toContain("`path` on `appendLedgerText`");
+    // w31/410: each surface's text append, which takes `path`. It named
+    // `appendLedgerText` alone, which REST has no operation called.
+    expect(error.metadata?.hint).toContain("with `path` naming a file");
+    for (const name of [
+      "MCP and GraphQL `appendLedgerText`",
+      "REST `POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text`",
+    ]) {
+      expect(error.metadata?.hint).toContain(name);
+    }
   });
 
   it.each([

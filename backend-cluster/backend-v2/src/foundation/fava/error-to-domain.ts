@@ -72,13 +72,17 @@ const RESOURCE_LIMIT_MESSAGE =
 const LEDGER_UNDASHED_ENTRY_DATE =
   /^(\S+) dates its entry (\S+); an entry edit takes YYYY-MM-DD: write \2 as (\d{4}-\d{2}-\d{2})$/;
 
-/** The hint for {@link LEDGER_UNDASHED_ENTRY_DATE}, the way w31/109 words it for appends. */
+/**
+ * The hint for {@link LEDGER_UNDASHED_ENTRY_DATE}, the way w31/109 words it
+ * for appends. REST, GraphQL and MCP all edit entries, so it names each
+ * surface's file update; it named MCP's only (w31/410).
+ */
 function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
   const [message, field, written, dashed] = match;
   return new BadUserInputError(
     message,
     field,
-    `Beancount reads ${written} as ${dashed}, so the entry loads the same with its date rewritten; the rest of the file keeps its own spelling. To keep ${written} as written, edit the file with \`updateLedgerFiles\`.`,
+    `Beancount reads ${written} as ${dashed}, so the entry loads the same with its date rewritten; the rest of the file keeps its own spelling. To keep ${written} as written, edit the file with MCP \`updateLedgerFiles\`, GraphQL \`updateLedgerFile\`, or REST \`PUT\` on the file.`,
   );
 }
 
@@ -118,13 +122,20 @@ function withValueBounded(message: string): string {
  * Gitea's generic wording names nothing and keeps the old message.
  */
 /**
+ * What a stale entry hash is told. REST, GraphQL and MCP all read and edit
+ * entries by hash, so it names each surface's journal, whose rows carry the
+ * hashes; it named MCP's `listLedgerEntries` only (w31/410).
+ */
+export const ENTRY_NOT_FOUND_HINT =
+  "Entry hashes change when an entry is edited or an identical twin is deleted. Read fresh ones from the ledger's journal: MCP `listLedgerEntries`, GraphQL `getLedgerJournal`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`.";
+
+/**
  * Tailored next steps for upstream misses that name their resource (w23/047
  * established `Entry`; w23/143 adds `Branch` and `Pull request`). Anything
  * else keeps the category fallback.
  */
 const UPSTREAM_NOT_FOUND_HINTS: Record<string, string> = {
-  Entry:
-    "Entry hashes change when an entry is edited or an identical twin is deleted; read fresh ones with `listLedgerEntries`.",
+  Entry: ENTRY_NOT_FOUND_HINT,
   Branch: "Pass a branch that exists on this ledger; `main` is the default.",
   "Pull request": "Re-check the prNumber: pull request numbers are per-ledger.",
 };
@@ -181,6 +192,16 @@ function resourceLimitFromError(
 }
 
 /**
+ * What a create or rename onto a name another ledger holds is told. Without
+ * one, MCP falls back to the CONFLICT category's hint, which is about
+ * re-reading an entry's hash — nothing to do with a name (w5/042). REST,
+ * GraphQL and MCP all raise it, so it names each surface's ledger list; it
+ * named `listLedgers`, which REST has no operation called (w31/410).
+ */
+export const LEDGER_NAME_TAKEN_HINT =
+  "Choose a different ledger name. List your existing ledgers with MCP and GraphQL `listLedgers`, or REST `GET /api-gateway/v1/ledgers`.";
+
+/**
  * The ledger service's refusal of a name another ledger holds. A rename
  * preview raises the same one before anything commits (w31/006).
  */
@@ -188,9 +209,7 @@ export function ledgerNameExistsConflict(): ConflictError {
   return new ConflictError("Ledger", "Name already exists", {
     reasonCode: LEDGER_NAME_ALREADY_EXISTS,
     field: "name",
-    // Without one, MCP falls back to the CONFLICT category's hint, which is
-    // about re-reading an entry's hash — nothing to do with a name (w5/042).
-    hint: "Choose a different ledger name. Your existing ledgers are listed by `listLedgers`.",
+    hint: LEDGER_NAME_TAKEN_HINT,
   });
 }
 
@@ -226,14 +245,21 @@ export function fileExistsConflict(path: string): ConflictError {
 }
 
 /**
+ * What a create or rename onto another ledger's former name is told, naming
+ * each surface's ledger list as {@link LEDGER_NAME_TAKEN_HINT} does (w31/410).
+ */
+export const LEDGER_NAME_RESERVED_HINT =
+  "Choose a different ledger name. A renamed ledger's old name keeps redirecting to it, so the name stays taken; your ledger list shows that ledger under its new name: MCP and GraphQL `listLedgers`, or REST `GET /api-gateway/v1/ledgers`.";
+
+/**
  * A renamed ledger's former name: no ledger has it, so the existing-name
- * conflict and its "listed by listLedgers" hint would be false (w23/061).
+ * conflict and its "existing ledgers" hint would be false (w23/061).
  */
 export function ledgerNameReservedConflict(message: string): ConflictError {
   return new ConflictError("Ledger", message, {
     reasonCode: LEDGER_NAME_RESERVED,
     field: "name",
-    hint: "Choose a different ledger name. A renamed ledger's old name keeps redirecting to it, so the name stays taken; `listLedgers` lists that ledger under its new name.",
+    hint: LEDGER_NAME_RESERVED_HINT,
   });
 }
 

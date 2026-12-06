@@ -6,6 +6,7 @@ import { graphql } from "graphql";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerQueryResolver } from "@/features/ledger/api/resolvers/ledger-resolver.query";
+import { FILE_NOT_DIRECTORY_HINT } from "@/features/ledger/utils/directory-listing";
 import { AuthorizationService } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { formatError } from "@/server/graphql/format-error";
@@ -25,6 +26,12 @@ import type { McpRequestContext } from "../mcp-context";
  * root — so a misspelled `Imports` read as empty.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+/** Where each surface reads a file, which a listing of one names (w31/410). */
+const FILE_READ: Record<string, string> = {
+  mcp: "MCP `readLedgerFiles`",
+  gql: "GraphQL `getLedgerFile`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files/{path}`",
+};
 const entry = (path: string, type: "file" | "dir") => ({
   name: path.split("/").at(-1)!,
   path,
@@ -223,7 +230,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
 
   it.each([
     ["a directory that does not exist", "Imports", "case-sensitive"],
-    ["a file", "main.bean", "readLedgerFiles"],
+    ["a file", "main.bean", FILE_NOT_DIRECTORY_HINT],
   ])("answers %s with NOT_FOUND naming it", async (_case, dir, hint) => {
     const f = await fixture();
     try {
@@ -243,6 +250,27 @@ describe("directory listing on REST, MCP and GraphQL", () => {
         hint: hinted,
       });
       expect(gql).toMatchObject({ code: "NOT_FOUND", hint: hinted });
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w31/410: a path that names a file says how each surface reads it. It
+  // said "read it with readLedgerFiles" on all three.
+  it("names each surface's own file read for a path that names a file", async () => {
+    const f = await fixture();
+    try {
+      const { rest, mcp, gql } = await f.list("main.bean");
+      const hints = {
+        rest: (rest as unknown as { metadata: { hint: string } }).metadata.hint,
+        mcp: (mcp as unknown as { hint: string }).hint,
+        gql: (gql as unknown as { hint: string }).hint,
+      };
+      for (const [surface, name] of Object.entries(FILE_READ)) {
+        const hint = hints[surface as keyof typeof hints];
+        expect(hint).toBe(FILE_NOT_DIRECTORY_HINT);
+        expect(hint).toContain(name);
+      }
     } finally {
       await f.close();
     }

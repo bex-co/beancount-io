@@ -12,6 +12,8 @@ import {
   SourceBackedRelationshipEvaluator,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { formatError } from "@/server/graphql/format-error";
+import { ENTRY_NOT_FOUND_HINT } from "@/foundation/fava/error-to-domain";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
@@ -30,6 +32,13 @@ const identity: Identity = {
   method: "oauth",
   scopes: new Set(["ledger.read"]),
   ledgerScope: "alice/main",
+};
+
+/** Each surface's own journal, which a stale hash's refusal names (w31/410). */
+const JOURNAL: Record<string, string> = {
+  mcp: "MCP `listLedgerEntries`",
+  gql: "GraphQL `getLedgerJournal`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`",
 };
 
 const SLICE = '2026-06-01 * "QA Insurer" "car insurance"\n';
@@ -191,15 +200,23 @@ async function fixture() {
       });
       expect(response.isError).toBe(true);
     },
-    /** Each surface's refusal message for an entry hash. */
+    /**
+     * Each surface's refusal message for an entry hash. Its hint names this
+     * surface's own journal, where fresh hashes come from (w31/410); it named
+     * MCP's `listLedgerEntries` on all three.
+     */
     refusal: async (surface: string, entryHash: string) => {
       if (surface === "rest") {
         const response = await fetch(
           `${rest.url}/api-gateway/v1/ledgers/alice/main/entry-context?entryHash=${entryHash}`,
         );
         expect(response.status).toBe(404);
-        return ((await response.json()) as { error: { message: string } }).error
-          .message;
+        const { error } = (await response.json()) as {
+          error: { message: string; metadata: { hint: string } };
+        };
+        expect(error.metadata.hint).toBe(ENTRY_NOT_FOUND_HINT);
+        expect(error.metadata.hint).toContain(JOURNAL.rest);
+        return error.message;
       }
       if (surface === "gql") {
         const response = await graphql({
@@ -207,7 +224,13 @@ async function fixture() {
           source: `query { getLedgerEntryContext(ledgerId:"alice/main",entryHash:"${entryHash}") { slice } }`,
           contextValue: { identity, getCurrentIdentity: () => identity },
         });
-        return response.errors?.[0]?.message;
+        const error = response.errors?.[0];
+        const { hint } = formatError(error!.toJSON(), error!).extensions as {
+          hint: string;
+        };
+        expect(hint).toBe(ENTRY_NOT_FOUND_HINT);
+        expect(hint).toContain(JOURNAL.gql);
+        return error?.message;
       }
       const response = await client.callTool({
         name: "getEntryContext",
@@ -218,7 +241,8 @@ async function fixture() {
         error: { code: string; message: string; hint: string };
       };
       expect(error.code).toBe("NOT_FOUND");
-      expect(error.hint).toContain("listLedgerEntries");
+      expect(error.hint).toBe(ENTRY_NOT_FOUND_HINT);
+      expect(error.hint).toContain(JOURNAL.mcp);
       return error.message;
     },
     /** Each surface's error code for a value that is not an entry hash. */

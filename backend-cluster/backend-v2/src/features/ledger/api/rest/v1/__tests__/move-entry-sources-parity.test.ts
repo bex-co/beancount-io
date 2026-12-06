@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { LedgerJournalMutationResolver } from "../../../resolvers/ledger-journal-resolver.mutation";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
+import { SHA256SUM_HINT } from "@/features/ledger/utils/entry-hash-alias";
 import { FavaApiError } from "@/foundation/fava/api-client";
 import {
   AuthorizationService,
@@ -67,7 +68,13 @@ const H_TEA_DUP = `${H_TEA}:1`;
 const ENTRY_HASH_FORMAT_ERROR =
   "entryHash must be an entry_hash from list output: 32 lowercase hex digits, with a :<n> suffix on a repeated entry";
 const SHA256_FORMAT_ERROR =
-  "sha256sum must be a 64-character lowercase hex SHA-256 digest from getEntryContext or listLedgerEntries(include_source: true)";
+  "sha256sum must be a 64-character lowercase hex SHA-256 digest, as the entry's context returns it";
+/** Each surface's own entry-context read, which the sha256sum hint names (w31/410). */
+const ENTRY_CONTEXT: Record<string, string> = {
+  mcp: "MCP `getEntryContext`",
+  gql: "GraphQL `getLedgerEntryContext`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/entry-context`",
+};
 
 type MoveBody = {
   entries: { entry_hash: string; sha256sum: string }[];
@@ -283,6 +290,7 @@ async function fixture(
         code: body.error?.code,
         message: body.error?.message,
         metadata: body.error?.metadata,
+        hint: body.error?.metadata?.hint,
       };
     }
     if (surface === "gql") {
@@ -309,6 +317,9 @@ async function fixture(
             | { metadata?: Record<string, unknown> }
             | undefined
         )?.metadata,
+        hint: error
+          ? formatError(error.toJSON(), error).extensions?.hint
+          : undefined,
       };
     }
     // MCP's own spellings, unless the call already sends them (a twin test).
@@ -332,7 +343,7 @@ async function fixture(
     });
     const structured = result.structuredContent as {
       result?: Record<string, unknown>;
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; hint?: string };
     };
     return {
       success: !result.isError,
@@ -341,6 +352,7 @@ async function fixture(
       code: structured?.error?.code,
       message: structured?.error?.message,
       metadata: undefined,
+      hint: structured?.error?.hint,
     };
   };
   return {
@@ -700,16 +712,26 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
           entries: [{ entryHash: H_TEA, sha256sum: badSha }],
           dryRun: true,
         });
+        // w31/410: the hint names this surface's entry-context read; the
+        // message named MCP's tools only.
         expect(refused).toMatchObject({
           success: false,
           code: "BAD_USER_INPUT",
           message: SHA256_FORMAT_ERROR,
+          hint: SHA256SUM_HINT,
         });
+        expect(refused.hint).toContain(ENTRY_CONTEXT[surface]);
         if (surface === "rest") {
           expect(refused.status).toBe(400);
-          expect(refused.metadata).toEqual({ field: "sha256sum" });
+          expect(refused.metadata).toEqual({
+            field: "sha256sum",
+            hint: SHA256SUM_HINT,
+          });
         } else if (surface === "gql") {
-          expect(refused.metadata).toEqual({ field: "sha256sum" });
+          expect(refused.metadata).toEqual({
+            field: "sha256sum",
+            hint: SHA256SUM_HINT,
+          });
         }
         expect(env.moveSourceSlices).not.toHaveBeenCalled();
         expect(env.commits).toHaveLength(0);

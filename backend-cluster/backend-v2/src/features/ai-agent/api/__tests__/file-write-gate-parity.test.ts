@@ -7,6 +7,7 @@ import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service
 import { AuthorizationService } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
+import { DIRECTORY_NOT_FILE_HINT } from "@/features/ledger/utils/directory-listing";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
@@ -496,6 +497,9 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     }));
 
+  // w31/410: the hint names each surface's directory listing; it named MCP's
+  // and REST's in a shorthand. GraphQL's file writes take no preview and do
+  // not reach this check.
   it("refuses deleting a directory without sha as 400 BAD_USER_INPUT on REST dryRun and MCP dry_run", () =>
     withFixture({ projected: [] }, async (f) => {
       for (const dryRun of [true, false]) {
@@ -509,6 +513,7 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
           error: {
             code: "BAD_USER_INPUT",
             message: "FY2026 is a directory, not a file",
+            metadata: { hint: DIRECTORY_NOT_FILE_HINT },
           },
         });
 
@@ -523,9 +528,16 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
             message: expect.stringContaining(
               "FY2026 is a directory, not a file",
             ),
+            hint: DIRECTORY_NOT_FILE_HINT,
           },
         });
       }
+      expect(DIRECTORY_NOT_FILE_HINT).toContain(
+        "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`",
+      );
+      expect(DIRECTORY_NOT_FILE_HINT).toContain(
+        "MCP `listLedgerFiles` and `dir_path`",
+      );
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     }));
 

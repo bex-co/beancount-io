@@ -37,7 +37,10 @@ import {
   InternalServerError,
   NotFoundError,
 } from "@/shared/errors";
-import { listDirectory } from "@/features/ledger/utils/directory-listing";
+import {
+  DIRECTORY_NOT_FILE_HINT,
+  listDirectory,
+} from "@/features/ledger/utils/directory-listing";
 import { staleFileConflict } from "@/features/ledger/utils/stale-file-conflict";
 import {
   deleteGuardFileAccess,
@@ -357,7 +360,7 @@ export class LedgerRepoService
       throw new BadUserInputError(
         `${directory.path} is a directory, not a file`,
         "path",
-        "List a directory instead of reading it: `listLedgerFiles` with `dir_path`, or `GET …/files?dir=`.",
+        DIRECTORY_NOT_FILE_HINT,
       );
     }
 
@@ -669,7 +672,7 @@ export class LedgerRepoService
             throw new BadUserInputError(
               `${path} is a directory, not a file`,
               "path",
-              "Pass a file path; list a directory with `listLedgerFiles` (`dir_path`) or `GET …/files?dir=`.",
+              DIRECTORY_NOT_FILE_HINT,
             );
           }
           if (sha !== null && current.sha !== sha)
