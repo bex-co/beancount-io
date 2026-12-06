@@ -3079,7 +3079,9 @@ function scan(
             false,
           );
         }
-        const allow = ALLOW_PIPE.exec(lines[0]!)?.[1];
+        // Matched without a CRLF's `\r`, which stopped a trailing comment
+        // short of the line's end, so the option was read as absent (w31/403).
+        const allow = ALLOW_PIPE.exec(lines[0]!.replace(/\r$/u, ""))?.[1];
         if (allow !== undefined) {
           allowPipe = ["1", "true", "yes"].includes(allow.toLowerCase());
         }

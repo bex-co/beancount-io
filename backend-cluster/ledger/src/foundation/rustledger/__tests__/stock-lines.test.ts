@@ -47,7 +47,9 @@ describe("withStockLines (w31/401)", () => {
 
   it("keeps escapes and character classes as written", () => {
     const pattern = withStockLines(/[\^$.][^\n]\^\$\.\\./gmu);
-    expect(pattern.source).toBe(String.raw`[\^$.][^\n]\^\$\.\\[^\r\n]`);
+    expect(pattern.source).toBe(
+      String.raw`[\^$.][^\n]\^\$\.\\(?:[^\r\n]|\r(?=[^\n]))`,
+    );
     expect(pattern.flags).toBe("gu");
     expect(withStockLines(pattern).source).toBe(pattern.source);
     expect(withStockLines(/^a.b/msu).source).toBe(String.raw`(?<![^\n])a.b`);
@@ -55,7 +57,7 @@ describe("withStockLines (w31/401)", () => {
 });
 
 describe("withStockLines on a pattern without the m flag (w31/402)", () => {
-  it.each(NOT_LINE_BREAKS.slice(0, 3))(
+  it.each(NOT_LINE_BREAKS)(
     "reads a trailing comment holding %s on the line",
     (_, char) => {
       const option = /^option "([^"]*)" "([^"]*)"[ \t]*(?:;.*)?$/u;
@@ -65,13 +67,28 @@ describe("withStockLines on a pattern without the m flag (w31/402)", () => {
     },
   );
 
-  it("keeps its anchors at the text's ends, and . off \\n and \\r", () => {
+  it("keeps its anchors at the text's ends, and . off \\n", () => {
     const line = withStockLines(/^x.*$/u);
-    expect(line.source).toBe(String.raw`^x[^\r\n]*$`);
+    expect(line.source).toBe(String.raw`^x(?:[^\r\n]|\r(?=[^\n]))*$`);
     expect(line.test("x\ny")).toBe(false);
     expect(line.test("y\nx")).toBe(false);
-    expect(line.test("x\ry")).toBe(false);
     expect(withStockLines(/^x.$/su).source).toBe("^x.$");
+  });
+});
+
+describe("withStockLines on a lone \\r (w31/403)", () => {
+  it("reads one with more of its line after it on the line, as stock's comment does", () => {
+    expect(withStockLines(/^x.*$/u).test("x ; a\rb")).toBe(true);
+    expect(withStockLines(/^x(.*)$/mu).exec("x ; a\rb\n")?.[1]).toBe(" ; a\rb");
+    expect(withStockLines(/\\(.)/u).exec("\\\rb")?.[1]).toBe("\r");
+  });
+
+  it("reads none that ends its line, before a \\n or at the text's end", () => {
+    const line = withStockLines(/^x(.*)$/u);
+    expect(line.test("x ; a\r")).toBe(false);
+    expect(withStockLines(/^x.*$/u).test("x ; a\r\n")).toBe(false);
+    expect(withStockLines(/^x(.*)/u).exec("x ; a\r\nb")?.[1]).toBe(" ; a");
+    expect(withStockLines(/^x(.*)/u).exec("x ; a\r\r\nb")?.[1]).toBe(" ; a\r");
   });
 });
 

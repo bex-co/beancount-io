@@ -155,6 +155,16 @@ export function resolvedTolerance(
     : BigNumber.min(implied, own);
 }
 
+/**
+ * Each line of `contents`, without a CRLF line's `\r`: a pattern below ends
+ * its line at the text's end, so on `… "USD:0.01" ; note<CR>` the comment
+ * stopped short of it and the option read as absent, where stock reads the
+ * `\r` as a blank (w31/403).
+ */
+function* linesOf(contents: readonly string[]): Generator<string> {
+  for (const content of contents) yield* content.split(/\r?\n/u);
+}
+
 const INFERRED_TOLERANCE_DEFAULT = withStockLines(
   /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/,
 );
@@ -172,15 +182,13 @@ export function scanInferredToleranceDefaults(
   contents: readonly string[],
 ): ToleranceDefaults {
   const defaults = new Map<string, BigNumber>();
-  for (const content of contents) {
-    for (const line of content.split("\n")) {
-      const value = INFERRED_TOLERANCE_DEFAULT.exec(line)?.[1];
-      const entry =
-        value === undefined
-          ? null
-          : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
-      if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
-    }
+  for (const line of linesOf(contents)) {
+    const value = INFERRED_TOLERANCE_DEFAULT.exec(line)?.[1];
+    const entry =
+      value === undefined
+        ? null
+        : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
+    if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
   }
   return defaults;
 }
@@ -207,13 +215,11 @@ export function scanToleranceMultiplier(
   const valid =
     /^[+-]?(?:\d[\d_]*(?:\.(?:\d[\d_]*)?)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?$/;
   let multiplier = DEFAULT_TOLERANCE_MULTIPLIER;
-  for (const content of contents) {
-    for (const line of content.split("\n")) {
-      const value = pattern.exec(line)?.[1];
-      if (value === undefined || !valid.test(value)) continue;
-      const parsed = new BigNumber(value.replace(/_/g, ""));
-      if (parsed.isFinite()) multiplier = parsed;
-    }
+  for (const line of linesOf(contents)) {
+    const value = pattern.exec(line)?.[1];
+    if (value === undefined || !valid.test(value)) continue;
+    const parsed = new BigNumber(value.replace(/_/g, ""));
+    if (parsed.isFinite()) multiplier = parsed;
   }
   return multiplier;
 }
@@ -227,12 +233,10 @@ export function scanUsePreciseInterpolation(
 ): boolean {
   const pattern = lineOption("use_precise_interpolation");
   let precise = false;
-  for (const content of contents) {
-    for (const line of content.split("\n")) {
-      const value = pattern.exec(line)?.[1];
-      if (value !== undefined) {
-        precise = ["1", "true", "yes"].includes(value.toLowerCase());
-      }
+  for (const line of linesOf(contents)) {
+    const value = pattern.exec(line)?.[1];
+    if (value !== undefined) {
+      precise = ["1", "true", "yes"].includes(value.toLowerCase());
     }
   }
   return precise;
@@ -244,15 +248,13 @@ export function scanInferToleranceFromCost(
 ): boolean {
   const pattern = lineOption("infer_tolerance_from_cost");
   let fromCost = false;
-  for (const content of contents) {
-    for (const line of content.split("\n")) {
-      const value = pattern.exec(line)?.[1];
-      if (value === undefined) continue;
-      fromCost =
-        value === "1" ||
-        value.toLowerCase() === "true" ||
-        value.toLowerCase() === "on";
-    }
+  for (const line of linesOf(contents)) {
+    const value = pattern.exec(line)?.[1];
+    if (value === undefined) continue;
+    fromCost =
+      value === "1" ||
+      value.toLowerCase() === "true" ||
+      value.toLowerCase() === "on";
   }
   return fromCost;
 }

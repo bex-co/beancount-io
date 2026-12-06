@@ -117,8 +117,10 @@ export async function verifyCommentedLineSeparators(): Promise<void> {
  * `closing: "yes"` was no closing posting, so `check_closing`'s balance
  * failure went unheard. Stock `bean-check` 3.2.3 reads `Activos` and the
  * failure (`expected 0 USD != accumulated -50 USD`) with each separator.
+ * A lone `\r` there stopped `.` too, and stock reads it the same, on a CRLF
+ * ledger as well (w31/403).
  */
-const closingLedger = (line: (written: string) => string) =>
+const closingLedger = (line: (written: string) => string, eol = "\n") =>
   [
     line('option "name_assets" "Activos"'),
     'plugin "beancount.plugins.check_closing"',
@@ -134,7 +136,7 @@ const closingLedger = (line: (written: string) => string) =>
     line('    closing: "yes"'),
     "  Activos:Cash  -50 USD",
     "",
-  ].join("\n");
+  ].join(eol);
 
 async function closingSurfaces(source: string) {
   const files = { "main.bean": source };
@@ -170,16 +172,18 @@ export async function verifyTrailingCommentSeparators(): Promise<void> {
     { nameAssets: "Assets", balanceErrors: [] },
     "a commented-out option or closing marker now applies; the probe below proves nothing (w31/402)",
   );
-  for (const [name, separator] of [["a space", " "], ...SEPARATORS.slice(0, 3)]) {
-    deepStrictEqual(
-      await closingSurfaces(
-        closingLedger((written) => `${written} ; note${separator}more`),
-      ),
-      LIVE,
-      `a trailing comment holding ${name} leaves its line live, as stock reads it (w31/402)`,
-    );
+  for (const [name, separator] of [["a space", " "], ...SEPARATORS]) {
+    for (const eol of ["\n", "\r\n"]) {
+      deepStrictEqual(
+        await closingSurfaces(
+          closingLedger((written) => `${written} ; note${separator}more`, eol),
+        ),
+        LIVE,
+        `a trailing comment holding ${name} leaves its line live, as stock reads it, with ${JSON.stringify(eol)} line ends (w31/402, w31/403)`,
+      );
+    }
   }
   console.log(
-    "✓ a trailing comment holding U+2028, U+2029 or U+0085 leaves its option and closing marker live, as stock reads them (w31/402)",
+    "✓ a trailing comment holding U+2028, U+2029, U+0085 or a lone \\r leaves its option and closing marker live, on an LF or a CRLF ledger, as stock reads them (w31/402, w31/403)",
   );
 }

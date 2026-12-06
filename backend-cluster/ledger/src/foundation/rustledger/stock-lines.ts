@@ -20,6 +20,13 @@
  * no closing posting to `check_closing`, whose balance failure went unheard
  * (w31/402).
  *
+ * Its `.` stopped at a lone `\r` as well, one with more of its line after
+ * it, which stock reads as a blank, or as one more character of a comment:
+ * `option "name_assets" "Activos" ; a<CR>b` left the options read as
+ * `Assets` too, and a commented `inferred_tolerance_default` so written was
+ * no tolerance (w31/403). A `\r` that ends its line, before a `\n` or at the
+ * text's end, as a CRLF line split at `\n` keeps it, is still no `.`.
+ *
  * Every pattern that reads ledger text, or an engine message quoting it,
  * takes its pattern through {@link withStockLines} when it has the `m` flag
  * or a `.`, so each one reads a line this one way; `stock-lines.test.ts`
@@ -33,16 +40,20 @@ const LINE_START = String.raw`(?<![^\n])`;
  * flag ended one too: a CRLF line's `\r`, or one stock reads as a blank.
  */
 const LINE_END = String.raw`(?![^\r\n])`;
-/** What `.` matched on a line: any character but a `\n` or a `\r`. */
-const ON_LINE = String.raw`[^\r\n]`;
+/**
+ * What `.` matches on a line: any character but a `\n`, or a `\r` that ends
+ * its line, before a `\n` or at the text's end. The two alternatives start
+ * with different characters, so a run of them backtracks no more than `.`'s.
+ */
+const ON_LINE = String.raw`(?:[^\r\n]|\r(?=[^\n]))`;
 
 /**
- * `pattern` read on stock's lines: its `.` matches U+2028 and U+2029 too,
- * and, with the `m` flag, `^` matches only at the text's start or after a
- * `\n` and `$` only before a `\n`, a `\r` or the text's end. Without the
- * flag its anchors keep reading the text's ends. Its character classes and
- * escapes are kept as written. Each anchor looks at one character, as the
- * flag's did, so a scan costs what it did.
+ * `pattern` read on stock's lines: its `.` matches U+2028, U+2029 and a
+ * lone `\r` too, and, with the `m` flag, `^` matches only at the text's
+ * start or after a `\n` and `$` only before a `\n`, a `\r` or the text's
+ * end. Without the flag its anchors keep reading the text's ends. Its
+ * character classes and escapes are kept as written. Each anchor looks at
+ * one character, as the flag's did, so a scan costs what it did.
  */
 export function withStockLines(pattern: RegExp): RegExp {
   const { source, flags } = pattern;
