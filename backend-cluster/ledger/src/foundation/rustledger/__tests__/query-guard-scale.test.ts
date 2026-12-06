@@ -1,42 +1,56 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 // The engine refuses each query below with a syntax error, as rustledger
-// 0.24.0 does, so the time measured is the query guards' own.
+// 0.24.0 does, so the time measured is the query guards' own. Its ledger
+// holds one transaction with a posting for each indented line of the source,
+// the rows a query reads.
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
-      fromFiles: () => ({
-        isValid: () => true,
-        getErrors: () => [],
-        getOptions: () =>
-          ({ title: null, operating_currencies: [] }) as LedgerOptions,
-        getDirectives: () => [] as DirectiveJson[],
-        expandPads: () => ({
-          directives: [] as DirectiveJson[],
-          padding_transactions: [],
-          errors: [],
-        }),
-        directiveCount: () => 0,
-        query: () => ({
-          columns: [],
-          rows: [],
-          errors: [
-            {
-              message: "syntax error at position 34",
-              code: null,
-              phase: "query",
-              hint: null,
-              file: null,
-              line: null,
-              column: null,
-              end_line: null,
-              end_column: null,
-              severity: "error",
-            },
-          ],
-        }),
-        free: () => undefined,
-      }),
+      fromFiles: (files: Record<string, string>) => {
+        const postings =
+          Object.values(files).join("\n").match(/^ +\S/gm)?.length ?? 0;
+        return {
+          isValid: () => true,
+          getErrors: () => [],
+          getOptions: () =>
+            ({ title: null, operating_currencies: [] }) as LedgerOptions,
+          getDirectives: () =>
+            (postings === 0
+              ? []
+              : [
+                  {
+                    type: "transaction",
+                    postings: Array.from({ length: postings }, () => ({})),
+                  },
+                ]) as DirectiveJson[],
+          expandPads: () => ({
+            directives: [] as DirectiveJson[],
+            padding_transactions: [],
+            errors: [],
+          }),
+          directiveCount: () => 0,
+          query: () => ({
+            columns: [],
+            rows: [],
+            errors: [
+              {
+                message: "syntax error at position 34",
+                code: null,
+                phase: "query",
+                hint: null,
+                file: null,
+                line: null,
+                column: null,
+                end_line: null,
+                end_column: null,
+                severity: "error",
+              },
+            ],
+          }),
+          free: () => undefined,
+        };
+      },
     },
   }),
 }));
@@ -54,7 +68,7 @@ import { joinstrArityError } from "../joinstr-arity-guard";
 import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
 import { quotedColumnError } from "../quoted-column-guard";
-import { selectColumnError } from "../star-columns";
+import { rowValueError, selectColumnError } from "../star-columns";
 import { functionGapError } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { otherAccountsError } from "../stock-other-accounts";
@@ -144,6 +158,18 @@ const numbered = (item: (index: number) => string, size: number) => {
 };
 
 const FILES = { "main.bean": "2026-01-01 open Assets:Cash USD\n" };
+
+/** A ledger of 1,000 postings, two to a transaction. */
+const POSTINGS = {
+  "main.bean": [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Income:Salary USD",
+    ...Array.from(
+      { length: 500 },
+      () => '2026-01-02 * "Pay"\n  Assets:Cash 10 USD\n  Income:Salary\n',
+    ),
+  ].join("\n"),
+};
 
 /** Accounts that repeat on some posting, so the accounts guards read on. */
 const REPEATS = () => ({
@@ -250,6 +276,30 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     expect(ms).toBeLessThan(limit);
     expect(value.errors[0]?.message.slice(0, message.length)).toBe(message);
   });
+
+  // The engine is spared computing each value on each of a ledger's 1,000
+  // postings: 43,000 columns trapped rustledger 0.24.0 after 45 s, and
+  // 52,000 GROUP BY keys took 4.8 s and 2.1 GB (w31/384).
+  it.each<[string, Sized]>([
+    ["many columns over a ledger's rows", filled("SELECT ", "date, ", "date")],
+    [
+      "many GROUP BY keys over a ledger's rows",
+      filled("SELECT date, count(date) GROUP BY ", "date, ", "date"),
+    ],
+    [
+      "a * over a subquery's many columns over a ledger's rows",
+      filled("SELECT * FROM (SELECT ", "date, ", "date)"),
+    ],
+  ])("%s reaches its refusal in linear time", async (_, sized) => {
+    const { query, value, ms, limit } = await atTheCap(sized, (text) =>
+      queryLedgerFilesResultInProcess(POSTINGS, "main.bean", text),
+    );
+    expect(query.length).toBeGreaterThan(CAP - 64);
+    expect(ms).toBeLessThan(limit);
+    expect(value.errors[0]?.message).toMatch(
+      /^Query refused: it computes [\d,]+ values for each row it reads .* up to 1,000 rows/,
+    );
+  });
 });
 
 describe("each query guard at the size cap", () => {
@@ -350,6 +400,23 @@ describe("each query guard at the size cap", () => {
     [
       "many * items over nested subqueries",
       selectColumnError,
+      (size) =>
+        `SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"x, ".repeat(size / 9)}x))`,
+    ],
+    [
+      "many columns over a ledger's rows",
+      (query) => rowValueError(query, () => 1000),
+      filled("SELECT ", "date, ", "date"),
+    ],
+    [
+      "many GROUP BY and ORDER BY keys over a ledger's rows",
+      (query) => rowValueError(query, () => 1000),
+      (size) =>
+        `SELECT date GROUP BY ${half(size, "y, ")}y ORDER BY ${half(size, "z, ")}z`,
+    ],
+    [
+      "many * items over nested subqueries over a ledger's rows",
+      (query) => rowValueError(query, () => 1000),
       (size) =>
         `SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"x, ".repeat(size / 9)}x))`,
     ],

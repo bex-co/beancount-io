@@ -783,6 +783,54 @@ Upstream `main` builds the columns the same way (checked 2026-12-05 at
 Once a release bounds the expansion and `verify:rustledger` shows it, the
 limit can go.
 
+## BQL values on every row
+
+The pinned engine computes each SELECT's columns, and its `GROUP BY` and
+`ORDER BY` keys, on every row the SELECT reads, and keeps the columns of each
+row it answers. Its work is those values times the rows, and the limits above
+bound only the first factor: a query that names its columns, as stock does,
+asks for as many as the size cap holds. In process,
+`SELECT date, …(43,000)` (258 KB) took 2.2 s and 1.2 GB over 100 postings,
+and over 1,000 trapped the instance (`unreachable`) after 45 s; 52,000
+`GROUP BY` keys over 1,000 postings took 4.8 s and 2.1 GB (w31/384). A
+`LIMIT` spares nothing: 52,000 columns with `LIMIT 1` over 1,000 postings
+took 1.6 s and 1.8 GB, every row built before the first was kept. A narrow
+query costs the same per value: `SELECT *` over 100,000 postings took 4.6 s
+and 1.4 GB.
+
+The worker refuses such a query before the engine reads it
+(`star-columns.ts`, `rowValueRefusal`). It counts the values a query computes
+per row: each SELECT's columns, a `*` as in the section above, and its
+`GROUP BY` and `ORDER BY` keys, summed over its SELECTs. A query of at most
+128 is answered over any ledger: about four times `SELECT *` over
+`#postings`, so its cost grows with the ledger alone, and the widest in the
+BQL oracle corpus computes 63. Past 128, the values times the rows of the
+ledger's largest table (its postings, or its entries where they are more) may
+not pass 2,097,152, and the refusal names the values, the rows, their product
+and the limit. At the limit 1,048 dates on each of 2,000 postings answer in
+about 1 s in process and as many positions in about 2 s, each under 1 GB.
+Only the worker knows the rows, so the request thread does not check this;
+the worker reads them once per cached ledger, and only for a query past 128.
+`yarn verify:rustledger` checks both sides of the limit on the live engine
+(`scripts/row-values.ts`).
+
+Not yet reported upstream; the report needs the owner's authorization, and
+upstream `main` has not been checked. The report, for the owner to file at
+`rustledger/rustledger` with the two above:
+
+> **A query's result has no size bound, and running out of memory traps the
+> instance instead of returning an error.** With 0.24.0, `SELECT date, …`
+> naming 43,000 columns (258 KB) over 1,000 postings builds 43 million values
+> and traps with `unreachable` after 45 s; over 100 postings it takes 2.2 s
+> and 1.2 GB. A `LIMIT` does not help, since every row is built first, and
+> `GROUP BY` keys cost the same. Counting the targets and keys before
+> evaluating, and returning an error once targets × rows (or the bytes the
+> result holds) pass a limit the caller can set, would let a host bound a
+> query's work without guessing the engine's row count.
+
+Once a release bounds a query's result and `verify:rustledger` shows it, the
+limit can go.
+
 ## BQL `accounts` on `#entries`
 
 Stock beanquery fills `accounts` on `#entries` (and `FROM entries`) with

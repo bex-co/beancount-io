@@ -238,7 +238,7 @@ import { valueTargetError } from "./value-target-guard";
 import { joinstrArityError } from "./joinstr-arity-guard";
 import { ordinalRangeError } from "./ordinal-range-guard";
 import { orderByLookupError } from "./order-by-lookups";
-import { selectColumnError } from "./star-columns";
+import { rowValueError, selectColumnError } from "./star-columns";
 import { collectLedgerCommodities } from "./cost-valuation";
 import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
@@ -2532,11 +2532,14 @@ function queryAsStock(
       ),
   );
   // No text reaches the engine whose `*` items stand for more columns than a
-  // query can name (w31/383), or whose ORDER BY keys it would take seconds to
+  // query can name (w31/383), whose ORDER BY keys it would take seconds to
   // find, even when the stock ORDER BY keys grew it past the limit the
-  // request thread checked (w31/382).
+  // request thread checked (w31/382), or whose values per row times the
+  // ledger's rows would hold the worker for seconds (w31/384).
   const tooWide = (text: string) =>
-    selectColumnError(text) ?? orderByLookupError(text);
+    selectColumnError(text) ??
+    orderByLookupError(text) ??
+    rowValueError(text, () => tableRowsIn(ledger));
   const refused =
     tooWide(query) ?? (rewritten === query ? undefined : tooWide(rewritten));
   if (refused !== undefined) return refused;
@@ -2583,6 +2586,29 @@ function entryAccountsIn(ledger: Ledger): EntryAccounts {
     entryAccountsByLedger.set(ledger, accounts);
   }
   return accounts;
+}
+
+/**
+ * The rows of the ledger's largest table, as many as any SELECT reads: its
+ * postings, or its entries where they are more. Read once for each parsed
+ * ledger the query cache holds, and only for a query too wide to answer over
+ * any ledger (w31/384).
+ */
+const tableRowsByLedger = new WeakMap<Ledger, number>();
+
+function tableRowsIn(ledger: Ledger): number {
+  let rows = tableRowsByLedger.get(ledger);
+  if (rows === undefined) {
+    let postings = 0;
+    for (const directive of ledger.getDirectives()) {
+      if (directive.type === "transaction") {
+        postings += directive.postings.length;
+      }
+    }
+    rows = Math.max(postings, ledger.directiveCount());
+    tableRowsByLedger.set(ledger, rows);
+  }
+  return rows;
 }
 
 /**

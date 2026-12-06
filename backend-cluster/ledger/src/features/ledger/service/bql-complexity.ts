@@ -37,7 +37,9 @@ import { selectColumnRefusal } from "@/foundation/rustledger/star-columns";
  * engine finds each key by reading every column name, so that work grows with
  * the square of the query's length and held a worker 13 s at the size
  * backend-v2 lets a query reach. The worker checks both again on the text it
- * hands the engine.
+ * hands the engine. It alone also bounds the values a query computes on each
+ * row times the ledger's rows (`rowValueRefusal`, w31/384), which this thread
+ * cannot count.
  */
 
 /**
