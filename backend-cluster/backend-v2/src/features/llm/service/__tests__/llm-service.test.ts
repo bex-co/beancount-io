@@ -1,6 +1,16 @@
+// The model calls are stubbed: a parse that gets past its gates must never
+// spend the shared AI quota from a unit test.
+jest.mock("../../utils/call-llm", () => ({ callLLM: jest.fn() }));
+jest.mock("../../utils/recommend-accounts", () => ({
+  recommendAccounts: jest.fn(),
+}));
+
 import { LLMService } from "../llm-service";
 import type { Identity } from "@/server/api/identity";
 import { AuthorizationService } from "@/server/api/authorization";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
+import { callLLM } from "../../utils/call-llm";
+import { recommendAccounts } from "../../utils/recommend-accounts";
 
 /**
  * The parse verbs turn a caller-supplied S3 key into object metadata plus a
@@ -162,6 +172,130 @@ describe("LLMService receipt formats", () => {
     });
     expect(generateDownloadUrl).not.toHaveBeenCalled();
   });
+
+  // w31/396: reading the format does not widen it. Another image type is
+  // refused in any spelling, and the message names the type as stored.
+  it.each(["image/heic", "Image/HEIC; charset=binary"])(
+    "still refuses %p on a key with no extension",
+    async (contentType) => {
+      getObjectMetadata.mockResolvedValue({ contentType });
+      generateDownloadUrl.mockReset();
+      await expect(
+        makeService().parseReceipt(user, "tmp/usr_1/receipt", "alice/a"),
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        message: `objectKey must name an image (JPEG, PNG, GIF, WEBP) or PDF file; it was uploaded as ${contentType}`,
+        metadata: { field: "objectKey" },
+      });
+      expect(generateDownloadUrl).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// w31/396: the upload URL signs a declared type exactly as given, parameters
+// and case included, so the stored object keeps that spelling. Media types are
+// case-insensitive and parameters do not change the format (RFC 9110 §8.3.1),
+// so the parse reads the lowercased `type/subtype`. The keys carry no
+// extension, so only the stored type can pass the gate.
+describe("LLMService reads a signed type's format", () => {
+  const user: Identity = {
+    userId: "usr_1",
+    method: "session",
+    scopes: new Set(),
+  };
+  const downloadUrl = "https://storage.invalid/upload";
+  const tokenUsage = { inputTokens: 3, outputTokens: 2 };
+  const receipt = {
+    date: "2026-12-01",
+    payee: "QA Synthetic Cafe",
+    description: "Coffee",
+    amount: -4.5,
+  };
+  const getObjectMetadata = jest.fn();
+  const generateDownloadUrl = jest.fn();
+
+  function makeService() {
+    return new LLMService(
+      { getApiContext: jest.fn() } as never,
+      { getObjectMetadata, generateDownloadUrl } as never,
+      {
+        check: jest.fn().mockResolvedValue({ allowed: true }),
+        addTokenUsage: jest.fn(),
+      } as never,
+      {
+        openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
+      } as never,
+      new AuthorizationService({ check: async () => true }),
+    );
+  }
+
+  beforeEach(() => {
+    jest.mocked(callLLM).mockReset();
+    getObjectMetadata.mockReset();
+    generateDownloadUrl.mockReset();
+    generateDownloadUrl.mockResolvedValue({ downloadUrl, expiresIn: 600 });
+    jest.mocked(callLLM).mockResolvedValue({
+      transactions: [receipt],
+      tokenUsage,
+    });
+    jest.mocked(recommendAccounts).mockResolvedValue({
+      recommendation: {
+        sourceAccount: null,
+        targetAccount: null,
+        confidence: 0,
+        reasoning: "",
+      },
+      tokenUsage,
+    });
+    jest
+      .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
+      .mockResolvedValue([]);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const pdfPart = {
+    type: "file",
+    mediaType: "application/pdf",
+    data: downloadUrl,
+  };
+  const imagePart = { type: "image", image: downloadUrl };
+
+  it.each([
+    ["application/pdf", pdfPart],
+    ['application/pdf; name="r.pdf"', pdfPart],
+    ["Application/PDF", pdfPart],
+    ["image/jpeg", imagePart],
+    ["image/jpeg; charset=binary", imagePart],
+    ["IMAGE/JPEG", imagePart],
+  ])(
+    "parseReceipt reads a receipt stored as %p",
+    async (contentType, modelPart) => {
+      getObjectMetadata.mockResolvedValue({ contentType });
+      await expect(
+        makeService().parseReceipt(user, "tmp/usr_1/receipt", "alice/a"),
+      ).resolves.toMatchObject({ payee: receipt.payee, amount: -4.5 });
+      expect(callLLM).toHaveBeenCalledTimes(1);
+      expect(callLLM).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ role: "user", content: [modelPart, expect.anything()] }],
+        }),
+      );
+    },
+  );
+
+  it.each(['Application/PDF; name="s.pdf"', "APPLICATION/PDF"])(
+    "parseFile hands the model application/pdf for a statement stored as %p",
+    async (contentType) => {
+      getObjectMetadata.mockResolvedValue({ contentType });
+      await makeService().parseFile(user, "tmp/usr_1/statement", "pdf");
+      expect(callLLM).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [{ role: "user", content: [pdfPart, expect.anything()] }],
+        }),
+      );
+    },
+  );
 });
 
 // w21/325: a statement import sent a HEIC to the model too, and it failed as a

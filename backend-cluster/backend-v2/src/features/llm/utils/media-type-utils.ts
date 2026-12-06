@@ -1,3 +1,5 @@
+import { mediaTypeEssence } from "@/shared/media-type";
+
 export type FileCategory = "text" | "image" | "file";
 
 const TEXT_FORMATS = new Set([
@@ -43,7 +45,7 @@ const MEDIA_TYPE_MAP: Record<string, string> = {
 };
 
 export function classifyFile(format: string, mediaType?: string): FileCategory {
-  const normalizedMediaType = mediaType?.split(";")[0].trim().toLowerCase();
+  const normalizedMediaType = mediaTypeEssence(mediaType);
   const mt =
     normalizedMediaType && normalizedMediaType !== "application/octet-stream"
       ? normalizedMediaType
@@ -78,13 +80,18 @@ const GENERIC_STORED_TYPES = new Set([
  * `Content-Type` is stored as `binary/octet-stream`, so a JPEG uploaded as
  * the tool described it was refused as "not an image" (w1/231). The key
  * keeps the extension of the filename the upload URL was minted for.
+ *
+ * The stored type is read as its essence: the upload URL signs a declared
+ * type as given, so `Application/PDF` or `image/jpeg; charset=binary` is
+ * what the object keeps, and the format gates and the model take the
+ * lowercased `type/subtype` (w31/396).
  */
 export function uploadedMediaType(
   contentType: string | undefined,
   objectKey: string,
 ): string | undefined {
-  const declared = contentType?.split(";")[0]?.trim().toLowerCase();
-  if (declared && !GENERIC_STORED_TYPES.has(declared)) return contentType;
+  const declared = mediaTypeEssence(contentType);
+  if (declared && !GENERIC_STORED_TYPES.has(declared)) return declared;
   const extension = /\.([a-z0-9]+)$/iu.exec(objectKey)?.[1]?.toLowerCase();
   return extension && extension !== "image"
     ? MEDIA_TYPE_MAP[extension]

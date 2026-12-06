@@ -1,4 +1,8 @@
-import { classifyFile, resolveMediaType } from "../media-type-utils";
+import {
+  classifyFile,
+  resolveMediaType,
+  uploadedMediaType,
+} from "../media-type-utils";
 
 describe("classifyFile", () => {
   describe("format fallback (no mediaType)", () => {
@@ -78,4 +82,26 @@ describe("classifyFile", () => {
       expect(classifyFile("qif", "application/octet-stream")).toBe("text");
     });
   });
+});
+
+describe("uploadedMediaType", () => {
+  // w31/396: the stored type keeps the spelling the upload URL signed.
+  it.each([
+    ['application/pdf; name="r.pdf"', "application/pdf"],
+    ["Application/PDF", "application/pdf"],
+    ["image/jpeg; charset=binary", "image/jpeg"],
+    ["IMAGE/JPEG", "image/jpeg"],
+    ["image/heic", "image/heic"],
+  ])("reads %p as %p, whatever the key says", (stored, mediaType) => {
+    expect(uploadedMediaType(stored, "tmp/usr_1/r.csv")).toBe(mediaType);
+  });
+
+  // w1/231: an upload that declared no usable type is read by its extension.
+  it.each([undefined, "binary/octet-stream", "Application/Octet-Stream"])(
+    "reads %p by the key's extension",
+    (stored) => {
+      expect(uploadedMediaType(stored, "tmp/usr_1/r.JPG")).toBe("image/jpeg");
+      expect(uploadedMediaType(stored, "tmp/usr_1/receipt")).toBeUndefined();
+    },
+  );
 });

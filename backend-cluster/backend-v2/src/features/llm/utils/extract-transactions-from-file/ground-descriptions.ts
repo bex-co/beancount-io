@@ -1,4 +1,5 @@
 import type { ParsedTransaction } from "../../types";
+import { mediaTypeEssence } from "@/shared/media-type";
 
 const XML_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -23,7 +24,7 @@ function comparisonText(
   format: string,
   mediaType?: string,
 ): string {
-  const mime = mediaType?.split(";")[0].trim().toLowerCase();
+  const mime = mediaTypeEssence(mediaType);
   const normalizedFormat =
     !mime || mime === "text/plain" || mime === "application/octet-stream"
       ? format.trim().toLowerCase()

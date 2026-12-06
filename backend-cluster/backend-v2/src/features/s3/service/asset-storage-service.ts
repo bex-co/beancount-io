@@ -17,6 +17,7 @@ import {
 } from "@/shared/errors";
 import { S3_PREFIX_TMP } from "@/features/s3/temp-asset-key";
 import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import { isMediaType } from "@/shared/media-type";
 import type { Identity } from "@/server/api/identity";
 import {
   AUTHORIZATION_ACTIONS,
@@ -55,16 +56,6 @@ export const S3_PREFIX_ASSETS = "assets";
 // admitting separators that would break out of the segment.
 const OWNER_ID_RE = /^[A-Za-z0-9_-]+$/;
 
-// RFC 6838 §4.2 restricted-name (1..127 chars, starting with alnum).
-const MEDIA_TYPE_NAME = "[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}";
-// RFC 9110 §5.6.2 token (no whitespace or control characters).
-const HTTP_TOKEN = "[A-Za-z0-9!#$%&'*+.^_`|~-]+";
-// RFC 9110 §5.6.4 quoted-string restricted to printable ASCII and plain space.
-const QUOTED_STRING =
-  '"(?:[ \\x21\\x23-\\x5b\\x5d-\\x7e]|\\\\[ \\x21-\\x7e])*"';
-const MIME_TYPE_RE = new RegExp(
-  `^${MEDIA_TYPE_NAME}/${MEDIA_TYPE_NAME}(?: *; *${HTTP_TOKEN}=(?:${HTTP_TOKEN}|${QUOTED_STRING}))*$`,
-);
 const MAX_MIME_TYPE_LENGTH = 255;
 
 // Safe object-key extension appended to tmp/{ownerId}/{date}-{id}{ext}, keeping
@@ -84,7 +75,7 @@ function validateMimeType(mimeType: string | undefined): string | undefined {
   if (
     hasControlChars(mimeType) ||
     mimeType.length > MAX_MIME_TYPE_LENGTH ||
-    !MIME_TYPE_RE.test(mimeType)
+    !isMediaType(mimeType)
   ) {
     throw new BadUserInputError(
       "mimeType must be a valid media type (type/subtype) without control characters",

@@ -246,15 +246,14 @@ export class LLMService implements ILLMService {
 
     const stored = (await this.assetStorage.getObjectMetadata(s3ObjectKey))
       .contentType;
-    const contentType = uploadedMediaType(stored, s3ObjectKey);
+    const mediaType = uploadedMediaType(stored, s3ObjectKey);
 
     // A statement may be a photo or a scan, but only in a format the models
     // read: an image of any other kind (an iPhone's HEIC, a TIFF) reached the
     // model, failed there and read as a generic parse error (w21/325, as
     // w21/108 did for receipts). Text, PDF and spreadsheet exports are not
     // images and are passed on as before.
-    const mediaType = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-    if (mediaType.startsWith("image/") && !MODEL_IMAGE_TYPES.has(mediaType)) {
+    if (mediaType?.startsWith("image/") && !MODEL_IMAGE_TYPES.has(mediaType)) {
       throw new BadUserInputError(
         `objectKey must name a CSV, OFX, QIF, spreadsheet or PDF export, or an image (JPEG, PNG, GIF, WEBP); it was uploaded as ${stored ?? "no type"}`,
         "objectKey",
@@ -270,7 +269,7 @@ export class LLMService implements ILLMService {
         llmClient: this.llmClient,
         fileUrl: downloadUrl,
         format,
-        mediaType: contentType,
+        mediaType,
       });
 
     if (removedDescriptionCount) {
@@ -313,12 +312,14 @@ export class LLMService implements ILLMService {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const stored = (await this.assetStorage.getObjectMetadata(s3ObjectKey))
       .contentType;
-    const contentType = uploadedMediaType(stored, s3ObjectKey);
+    const mediaType = uploadedMediaType(stored, s3ObjectKey);
 
     // Exactly the formats the models read. Any `image/*` used to pass, so an
     // iPhone's HEIC reached the model, failed there, and read only as "Could
-    // not read receipt" (w21/108).
-    if (!RECEIPT_CONTENT_TYPES.has(contentType ?? "")) {
+    // not read receipt" (w21/108). The type is the stored one's essence, so a
+    // signed `Application/PDF` or `image/jpeg; charset=binary` passes too
+    // (w31/396).
+    if (!mediaType || !RECEIPT_CONTENT_TYPES.has(mediaType)) {
       throw new BadUserInputError(
         `objectKey must name an image (JPEG, PNG, GIF, WEBP) or PDF file; it was uploaded as ${stored ?? "no type"}`,
         "objectKey",
@@ -328,7 +329,7 @@ export class LLMService implements ILLMService {
 
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(s3ObjectKey);
-    const format = getFormatFromContentType(contentType ?? "");
+    const format = getFormatFromContentType(mediaType);
 
     const [{ transaction: txn, tokenUsage: parseTokenUsage }, accountItems] =
       await Promise.all([
@@ -336,7 +337,7 @@ export class LLMService implements ILLMService {
           llmClient: this.llmClient,
           fileUrl: downloadUrl,
           format,
-          mediaType: contentType,
+          mediaType,
         }),
         this.ledgerAccountService.getAccountDirectives(
           ledgerOwner,
