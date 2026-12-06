@@ -40,6 +40,7 @@ import {
   DELETE_INCLUDE_GUARD_BATCH_NOTE,
   DELETE_INCLUDE_GUARD_DESCRIPTION,
   planIncludeRemovals,
+  type RemoveIncludesFlag,
   repoServiceFileAccess,
 } from "@/features/ledger/utils/include-references";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
@@ -414,9 +415,14 @@ function withUnloaded(summary: string, notLoaded: readonly string[]): string {
 export async function executeEditLedgerFiles(
   ctx: Pick<ToolContext, "services" | "identity" | "ledgerId">,
   input: z.infer<typeof editLedgerFilesInputSchema>,
-  options: { removeIncludes?: boolean } = {},
+  options: {
+    removeIncludes?: boolean;
+    /** The tool's own spelling of `removeIncludes`, which a refused delete names. */
+    removeIncludesFlag?: RemoveIncludesFlag;
+  } = {},
 ): Promise<EditLedgerFilesOutput> {
   const { services, identity, ledgerId } = ctx;
+  const { removeIncludesFlag } = options;
   const { files, dry_run, dryRun } = input;
   const preview = resolveFlagAlias(
     { primary: dry_run, legacy: dryRun },
@@ -578,6 +584,7 @@ export async function executeEditLedgerFiles(
           operations,
           message: description,
           dryRun: true,
+          removeIncludesFlag,
         });
         // Check the post-change contents the commit below would write: no
         // commit, no branch, just bean-check over the projection.
@@ -635,6 +642,7 @@ export async function executeEditLedgerFiles(
           operations: attempt.operations,
           message: description,
           dryRun: true,
+          removeIncludesFlag,
         });
         await gateFileWrite(
           services,
@@ -666,6 +674,7 @@ export async function executeEditLedgerFiles(
               identity,
               operations: attempt.operations,
               message: description,
+              removeIncludesFlag,
             }),
         );
         toolLogger.info("File operations committed", {
@@ -796,6 +805,10 @@ function fileOperation<F extends z.ZodType>(
             { primary: remove_includes, legacy: removeIncludes },
             REMOVE_INCLUDES_NAMES,
           ),
+          // Only the delete tool takes the flag, so only its refusal names it.
+          ...("remove_includes" in extra && {
+            removeIncludesFlag: REMOVE_INCLUDES_NAMES.primary,
+          }),
         },
       );
     },

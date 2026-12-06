@@ -367,6 +367,8 @@ export const FILE_ROUTES = [
         message:
           resolveCommitMessage(body, { required: false }) ||
           `Delete ${params.path}`,
+        // A still-included delete is refused naming this body's flag.
+        removeIncludesFlag: "removeIncludes" as const,
       };
       await layers.services.ledgerRepo.changeFiles({ ...write, dryRun: true });
       const { newErrors, valid, checked, checkError } = await gateFileWrite(

@@ -2005,6 +2005,28 @@ describe.each(["rest", "mcp", "gql"])("delete guard via %s", (surface) => {
     }
   });
 
+  // w31/398: the refusal names the one-call fix in the surface's own
+  // spelling, as the rename refusal names `updateIncludes`.
+  it("names this surface's removeIncludes flag as the fix", async () => {
+    const flag = surface === "mcp" ? "remove_includes" : "removeIncludes";
+    const f = await fixture(identity, included);
+    try {
+      const outcome = await f.deleteFile(surface, "second.bean");
+      expect(outcome.success).toBe(false);
+      const text = JSON.stringify(outcome.result);
+      expect(text).toContain(
+        `second.bean is still included by main.bean; pass ${flag}: true`,
+      );
+      // The hint names it too (backticked; the message is not). Raw
+      // `graphql()` skips format-error, which merges it into extensions.
+      if (surface !== "gql") expect(text).toContain(`\`${flag}: true\``);
+      expect(text).not.toContain("then resend the delete");
+      expect(f.files.has("second.bean")).toBe(true);
+    } finally {
+      await f.close();
+    }
+  });
+
   it("removeIncludes drops the exact include line in the same commit", async () => {
     const f = await fixture(identity, {
       "main.bean":

@@ -1232,6 +1232,33 @@ describe("LedgerRepoService", () => {
         ).rejects.toThrow(/still included by main\.bean/);
       });
 
+      // w31/398: the caller's spelling of the one-call fix reaches the refusal.
+      it("names the caller's removeIncludes flag as the fix", async () => {
+        dirWith([
+          { path: "main.bean", type: "file" },
+          { path: "second.bean", type: "file" },
+        ]);
+        contentsWith([
+          { path: "main.bean", content: 'include "second.bean"\n' },
+          { path: "second.bean", content: "; doomed\n" },
+        ]);
+        const refusal = await service
+          .changeFiles({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            operations: [{ operation: "delete", path: "second.bean" }],
+            message: "delete file",
+            removeIncludesFlag: "remove_includes",
+          })
+          .catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect((refusal as BadUserInputError).metadata).toMatchObject({
+          field: "remove_includes",
+          hint: expect.stringContaining("`remove_includes: true`"),
+        });
+        expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
+      });
+
       it("allows the delete when the same batch drops the include", async () => {
         dirWith([
           { path: "main.bean", type: "file" },
@@ -1363,7 +1390,7 @@ describe("LedgerRepoService", () => {
           }),
         ).rejects.toThrow(
           "second.bean is still included by main.bean; " +
-            "third.bean is still included by main.bean; remove the include",
+            "third.bean is still included by main.bean; drop the include",
         );
         expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
       });
@@ -1441,7 +1468,7 @@ describe("LedgerRepoService", () => {
 
         it("refuses deleting a file a loaded .txt still includes", async () => {
           await expect(attemptDelete("qa/y.bean")).rejects.toThrow(
-            /^qa\/y\.bean is still included by qa\/list\.txt; remove/,
+            /^qa\/y\.bean is still included by qa\/list\.txt; drop/,
           );
           expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
         });

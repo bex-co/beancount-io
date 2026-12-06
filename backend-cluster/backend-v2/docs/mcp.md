@@ -1028,17 +1028,16 @@ REST `DELETE`, GraphQL `deleteLedgerFile`) and renaming it away are refused as
 that would leave the ledger without it reports that as a new error.
 
 Deleting any other file still `include`d by another ledger file is refused
-the same way on all three delete spellings, naming the includers: remove the
-include from the including file(s) first, then delete. An include counts the
+the same way on all three delete spellings, naming the includers. An include counts the
 way the ledger loads it — its target resolves to the deleted path relative
 to the directory of the file that declares it — and glob includes never
 count. The files whose includes count are every `.bean`/`.beancount` file,
 loaded or not, and every other file the ledger loads, such as a `.txt` that
 `main.bean` includes; a file the ledger never loads, such as a README that
-quotes an include line, never counts (w31/023). `remove_includes`
+quotes an include line, never counts (w31/023). `remove_includes: true`
 (`removeIncludes` on REST and GraphQL) drops those exact include lines in the
-same commit; otherwise drop the include with `updateLedgerFiles` first, then
-delete.
+same commit, and the refusal names it in its surface's spelling (w31/398);
+otherwise drop the include with `updateLedgerFiles` first, then delete.
 
 A file that is not valid UTF-8 (a Windows-1252 export, say) reads back from
 `readLedgerFiles` and REST `GET …/files/{path}` with `lossy: true`: its

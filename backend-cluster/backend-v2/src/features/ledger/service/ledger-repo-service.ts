@@ -43,6 +43,7 @@ import {
   deleteGuardFileAccess,
   findDanglingDeleteIncluders,
   refuseDanglingDeletes,
+  type RemoveIncludesFlag,
 } from "@/features/ledger/utils/include-references";
 
 type CommitUser = {
@@ -88,6 +89,12 @@ type FileChangesParams = {
   operations: LedgerChangeFileOperation[];
   message: string;
   dryRun?: boolean;
+  /**
+   * The caller's spelling of the delete's opt-in to drop the include lines
+   * too, named by the refusal of a still-included delete (w31/398). Omitted
+   * by a caller that has none.
+   */
+  removeIncludesFlag?: RemoveIncludesFlag;
 };
 
 /**
@@ -453,6 +460,7 @@ export class LedgerRepoService
     ledgerOwner: string,
     ledgerName: string,
     operations: CommitOperation[],
+    removeIncludesFlag: RemoveIncludesFlag | undefined,
   ): Promise<void> {
     // Net effect in batch order: a path the batch deletes and recreates
     // survives, while create-then-delete ends gone.
@@ -481,7 +489,7 @@ export class LedgerRepoService
       deletedPaths: deleted,
       overlays: projected,
     });
-    refuseDanglingDeletes(dangling);
+    refuseDanglingDeletes(dangling, removeIncludesFlag);
   }
 
   // Excluded from ILedgerRepoService: only composition hands this capability
@@ -612,6 +620,7 @@ export class LedgerRepoService
       ledgerOwner,
       ledgerName,
       operations,
+      params.removeIncludesFlag,
     );
     if (dryRun) {
       // The commit refuses a `create` over a file that is already there, so

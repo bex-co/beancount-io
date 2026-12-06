@@ -17,6 +17,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { type FavaApiClient, unwrapFavaResponse } from "@/foundation/fava";
 import { operationNotAllowedFromCause } from "./operation-not-allowed-from-cause";
 import { splitByteOrderMark } from "./byte-order-mark";
+import type { REMOVE_INCLUDES_NAMES } from "./flag-alias";
 import {
   isGlobPattern,
   isUrlTarget,
@@ -340,11 +341,25 @@ export function repoServiceFileAccess(
 }
 
 /**
+ * How a delete surface spells its opt-in to drop the include lines in the
+ * same commit: `remove_includes` on MCP, `removeIncludes` on REST and GraphQL.
+ */
+export type RemoveIncludesFlag =
+  (typeof REMOVE_INCLUDES_NAMES)[keyof typeof REMOVE_INCLUDES_NAMES];
+
+/**
  * Refuse a delete that {@link findDanglingDeleteIncluders} flagged, naming
  * every stranded file and its includers. Silent when nothing dangles.
+ *
+ * The remedy names `flag`, the caller's own spelling of the one-call fix,
+ * like the rename refusal names `updateIncludes` (w31/398). A caller with no
+ * such flag (the in-product agent's mixed batch) can drop the include lines
+ * in the same batch instead. Each report ends at `; `: the dashboard and
+ * mobile read the includers from it to offer the flag themselves.
  */
 export function refuseDanglingDeletes(
   dangling: ReadonlyMap<string, string[]>,
+  flag?: RemoveIncludesFlag,
 ): void {
   if (dangling.size === 0) return;
   const reports = [...dangling.entries()]
@@ -352,10 +367,18 @@ export function refuseDanglingDeletes(
     .map(
       ([path, includers]) =>
         `${path} is still included by ${includers.join(", ")}`,
+    )
+    .join("; ");
+  if (flag === undefined) {
+    throw new BadUserInputError(
+      `${reports}; drop the include line(s) in the same batch as the delete, or remove them from the including file(s) first`,
+      undefined,
+      "Edit the including file(s) to drop the include line(s) in the same batch as the delete, or before it.",
     );
+  }
   throw new BadUserInputError(
-    `${reports.join("; ")}; remove the include from the including file(s) first, then delete`,
-    undefined,
-    "Edit the including file(s) to drop the include line(s), then resend the delete.",
+    `${reports}; pass ${flag}: true to drop the include line(s) in the same commit, or remove them from the including file(s) first`,
+    flag,
+    `Pass \`${flag}: true\` so the delete drops the exact \`include\` lines in the same commit, or edit the including file(s) first.`,
   );
 }

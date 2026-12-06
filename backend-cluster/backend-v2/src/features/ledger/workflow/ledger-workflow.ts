@@ -1369,12 +1369,14 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       }
     }
     // The same guard as the repo-service path (w23/m4/t002): deleting a
-    // still-included file refuses naming the includers.
+    // still-included file refuses naming the includers and this mutation's
+    // `removeIncludes` (w31/398).
     refuseDanglingDeletes(
       await findDanglingDeleteIncluders({
         ...access,
         deletedPaths: [input.path],
       }),
+      "removeIncludes",
     );
     const deleted = await unwrapFavaResponse(
       favaApiClient.ledgers.deleteLedgerFile(
