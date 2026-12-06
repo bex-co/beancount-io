@@ -201,7 +201,7 @@ export class LedgerMutationResolver {
     const { validation, ...result } = await this.workflow.revertLedgerCommit({
       identity: ctx.getCurrentIdentity(),
       ledgerId,
-      input: withResolvedPreview(input),
+      input: withResolvedMessage(withResolvedPreview(input)),
     });
     return { ...result, ...flattenValidation(validation) };
   }

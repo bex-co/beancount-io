@@ -898,7 +898,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           ledgerId,
           input: {
             sha: args.sha,
-            message: args.message ?? undefined,
+            message: resolveCommitMessage(args, { required: false }),
             dryRun: previewing,
           },
         });

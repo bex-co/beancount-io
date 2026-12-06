@@ -160,7 +160,12 @@ async function fixture(
 
   const call = async (
     surface: string,
-    args: { sha: string; dryRun?: boolean; message?: string },
+    args: {
+      sha: string;
+      dryRun?: boolean;
+      message?: string;
+      description?: string;
+    },
   ): Promise<Answer> => {
     if (surface === "rest") {
       const response = await fetch(
@@ -186,7 +191,7 @@ async function fixture(
       const response = await graphql({
         schema,
         source:
-          'mutation($sha:String!,$message:String,$dryRun:Boolean) { revertLedgerCommit(ledgerId:"alice/main",sha:$sha,message:$message,dryRun:$dryRun) { sha subject message files { path change } bankMappings { plaidAccount from to updated } dryRun commit errorsBefore errorsAfter newErrors { message source } valid } }',
+          'mutation($sha:String!,$message:String,$description:String,$dryRun:Boolean) { revertLedgerCommit(ledgerId:"alice/main",sha:$sha,message:$message,description:$description,dryRun:$dryRun) { sha subject message files { path change } bankMappings { plaidAccount from to updated } dryRun commit errorsBefore errorsAfter newErrors { message source } valid } }',
         variableValues: args,
         contextValue: {
           identity: caller,
@@ -214,6 +219,9 @@ async function fixture(
       arguments: {
         sha: args.sha,
         ...(args.message && { message: args.message }),
+        ...(args.description !== undefined && {
+          description: args.description,
+        }),
         ...(args.dryRun !== undefined && { dry_run: args.dryRun }),
       },
     });
@@ -379,6 +387,86 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
       await f.close();
     }
   });
+
+  // w31/399: the file writes take the commit message as `description` or
+  // `message` (w23/m3), so the revert that undoes one of them does too.
+  it("accepts description as the commit message, preview and commit", async () => {
+    const f = await fixture([FINE, BROKEN]);
+    try {
+      const preview = await f.call(surface, {
+        sha: "c1",
+        description: "Undo it",
+        dryRun: true,
+      });
+      expect(common(preview)).toMatchObject({
+        ok: true,
+        message: "Undo it",
+        commit: undefined,
+      });
+      expect(f.shas()).toEqual(["c0", "c1"]);
+
+      const committed = await f.call(surface, {
+        sha: "c1",
+        description: "Undo it",
+        message: "Undo it",
+      });
+      expect(common(committed)).toMatchObject({
+        ok: true,
+        message: "Undo it",
+        commit: "c2",
+      });
+      expect(f.snapshot()).toEqual(FINE);
+      // The commit carries the text: reverting it names it as the subject.
+      const next = await f.call(surface, { sha: "main", dryRun: true });
+      expect(common(next).subject).toBe("Undo it");
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each([true, false])(
+    "refuses description and a different message (dryRun=%s) as BAD_USER_INPUT, writing nothing",
+    async (dryRun) => {
+      const f = await fixture([FINE, BROKEN]);
+      try {
+        const answer = await f.call(surface, {
+          sha: "c1",
+          description: "Undo it",
+          message: "Something else",
+          dryRun,
+        });
+        expect(answer.ok).toBe(false);
+        expect(answer.code).toBe("BAD_USER_INPUT");
+        if (surface === "rest") expect(answer.status).toBe(400);
+        expect(answer.message).toContain("not two different texts");
+        expect(f.getUserApiClient).not.toHaveBeenCalled();
+        expect(f.snapshot()).toEqual(BROKEN);
+        expect(f.shas()).toEqual(["c0", "c1"]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(["", "   "])(
+    "defaults a blank description %j to the revert's own message",
+    async (description) => {
+      const f = await fixture([FINE, BROKEN]);
+      try {
+        const answer = await f.call(surface, {
+          sha: "c1",
+          description,
+          dryRun: true,
+        });
+        expect(common(answer)).toMatchObject({
+          ok: true,
+          message: 'Revert "Commit 1"\n\nThis reverts commit c1.',
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
 
   // w31/024, w31/056, w31/061: the host answers a ref with a space it cannot
   // find with a 500, and leading/trailing spaces, bare `{…}` groups, and

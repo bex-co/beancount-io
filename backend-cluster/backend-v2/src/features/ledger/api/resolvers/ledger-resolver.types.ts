@@ -660,6 +660,12 @@ export class RevertLedgerCommitInput {
   })
   message?: string;
 
+  @Field(() => String, {
+    nullable: true,
+    description: "Alias of message, as the MCP file tools spell it.",
+  })
+  description?: string;
+
   @Field(() => Boolean, {
     nullable: true,
     description: PREVIEW_FLAG_DESCRIPTION,

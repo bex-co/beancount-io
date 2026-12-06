@@ -11959,6 +11959,11 @@
                     "nullable": true,
                     "description": "The revert commit's message; defaults to `Revert \"<subject>\"` and the sha it reverts."
                   },
+                  "description": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "Alias of message, as the MCP file tools spell it."
+                  },
                   "dryRun": {
                     "type": "boolean",
                     "description": "Run every check and return the preview without committing"

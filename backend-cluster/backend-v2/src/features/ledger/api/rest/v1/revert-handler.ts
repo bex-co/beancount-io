@@ -1,6 +1,7 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { v1Route } from "@/server/rest/v1-route";
 import { json } from "@/server/rest/v1-schemas";
+import { resolveCommitMessage } from "@/features/ledger/utils/commit-message-alias";
 import {
   DRY_RUN_NAMES,
   resolveFlagAlias,
@@ -19,6 +20,12 @@ export const revertCommitInput = z
   .object({
     sha: z.string().describe(REVERT_SHA_DESCRIPTION),
     message: z.string().nullish().describe(REVERT_MESSAGE_DESCRIPTION),
+    // w31/399: the file writes' one commit-message rule (w23/m3) covers the
+    // revert too, so a `description` pasted from them is not refused.
+    description: z
+      .string()
+      .nullish()
+      .describe("Alias of message, as the MCP file tools spell it."),
     dryRun: z.boolean().optional().describe(PREVIEW_FLAG_DESCRIPTION),
     // Twin: MCP spells it `dry_run`.
     dry_run: z
@@ -72,7 +79,7 @@ export const revertCommitRoute = v1Route({
         ledgerId: ledgerIdOf(params),
         input: {
           sha: body.sha,
-          message: body.message ?? undefined,
+          message: resolveCommitMessage(body, { required: false }),
           dryRun: resolveFlagAlias(
             { primary: body.dry_run, legacy: body.dryRun },
             DRY_RUN_NAMES,
