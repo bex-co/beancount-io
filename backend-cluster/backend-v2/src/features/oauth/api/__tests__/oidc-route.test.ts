@@ -1,6 +1,7 @@
 import * as http from "node:http";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import type { AddressInfo } from "node:net";
 import Koa from "koa";
 import Router from "@koa/router";
 import bodyParser from "koa-bodyparser";
@@ -52,9 +53,7 @@ jest.mock("@/features/ledger/utils/ledger-access-check", () => ({
   }),
 }));
 
-const PORT = 47592; // fixed — issuer must be known before the Provider is constructed
 const DAY_SECONDS = 24 * 60 * 60;
-const ISSUER = `http://127.0.0.1:${PORT}`;
 const DISCOURSE_CLIENT_SECRET = "test-client-secret-value";
 // The URIs these hosts register in one DCR request (ADR 019 host table).
 const VSCODE_REDIRECTS = [
@@ -348,10 +347,32 @@ function pkce() {
   return { codeVerifier, codeChallenge };
 }
 
+// The issuer must be known before setOidcRoutes constructs the Provider, so
+// each suite binds its server first and builds the app for the origin it got.
+// A fixed port is not safe: the ones this file used (47592-47594) sit inside
+// Linux's ephemeral range (32768-60999), so a socket another Jest worker opens
+// can be handed the port first and the listen fails with EADDRINUSE. Port 0
+// lets the OS pick a free one, and a failed listen rejects instead of leaving
+// the hook to time out.
+async function listenOnFreePort(server: http.Server): Promise<string> {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
+}
+
 describe("oidc-route: unified MCP + identity provider", () => {
   let server: http.Server;
+  let ISSUER: string;
 
   beforeAll(async () => {
+    server = http.createServer();
+    ISSUER = await listenOnFreePort(server);
     const app = new Koa();
     // Mirrors server/start-server.ts's guard: oidc-provider's core routes parse
     // their own body from the raw stream; only /interaction/* needs koa-bodyparser
@@ -461,8 +482,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     app.use(router.routes());
     app.use(router.allowedMethods());
 
-    server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(PORT, resolve));
+    server.on("request", app.callback());
   });
 
   afterAll(async () => {
@@ -1929,7 +1949,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
   });
 
   describe("parallel browser consent binding", () => {
-    const resource = `${ISSUER}/api-gateway/mcp`;
+    // The issuer is known only once the outer beforeAll has bound its port.
+    let resource: string;
+    beforeAll(() => {
+      resource = `${ISSUER}/api-gateway/mcp`;
+    });
 
     // The dashboard forwards cookies sent to /oauth/consent, not cookies for
     // its internal backend URL. Keep cookie paths here: the interaction cookie
@@ -2982,8 +3006,6 @@ describe("oidc-route: unified MCP + identity provider", () => {
 // The optional Discourse secret remains allowed to be empty; in that case only
 // the always-present public mobile client is registered.
 describe("oidc-route: missing Discourse secret must not crash the server", () => {
-  const PORT = 47593;
-  const ISSUER = `http://127.0.0.1:${PORT}`;
   let server: http.Server;
 
   afterEach(async () => {
@@ -3026,7 +3048,8 @@ describe("oidc-route: missing Discourse secret must not crash the server", () =>
   it("keeps the server available and returns 503 when OAuth signing keys are absent", async () => {
     const app = new Koa();
     const router = new Router();
-    const disabledIssuer = "http://127.0.0.1:47594";
+    server = http.createServer();
+    const disabledIssuer = await listenOnFreePort(server);
     const config = {
       env: "production",
       oauth: {
@@ -3051,8 +3074,7 @@ describe("oidc-route: missing Discourse secret must not crash the server", () =>
     });
     app.use(router.routes());
     app.use(router.allowedMethods());
-    server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(47594, resolve));
+    server.on("request", app.callback());
 
     const health = await fetch(`${disabledIssuer}/healthz`);
     expect(health.status).toBe(200);
@@ -3068,6 +3090,8 @@ describe("oidc-route: missing Discourse secret must not crash the server", () =>
   it("the discourse client is simply absent — no crash, no client registered", async () => {
     const app = new Koa();
     const router = new Router();
+    server = http.createServer();
+    const ISSUER = await listenOnFreePort(server);
 
     const config = {
       env: "test",
@@ -3090,11 +3114,10 @@ describe("oidc-route: missing Discourse secret must not crash the server", () =>
     );
     app.use(router.routes());
     app.use(router.allowedMethods());
-    server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(PORT, resolve));
+    server.on("request", app.callback());
 
     // Server is up and serving requests at all (the crash regression would
-    // have prevented this listen from ever completing).
+    // have thrown from setOidcRoutes before the app could serve one).
     const res = await fetch(
       `${ISSUER}/api-gateway/oauth/auth?client_id=${DISCOURSE_CLIENT_ID}&response_type=code&scope=openid&redirect_uri=${encodeURIComponent(DISCOURSE_REDIRECT_URI)}&code_challenge=test&code_challenge_method=S256&state=test`,
       { redirect: "manual" },
@@ -3106,12 +3129,14 @@ describe("oidc-route: missing Discourse secret must not crash the server", () =>
 });
 
 describe("oidc-route: path-prefixed public issuer", () => {
-  const PORT = 47594;
-  const ORIGIN = `http://127.0.0.1:${PORT}`;
-  const ISSUER = `${ORIGIN}/books`;
   let server: http.Server;
+  let ORIGIN: string;
+  let ISSUER: string;
 
   beforeAll(async () => {
+    server = http.createServer();
+    ORIGIN = await listenOnFreePort(server);
+    ISSUER = `${ORIGIN}/books`;
     const app = new Koa();
     const router = new Router();
     app.use(async (ctx, next) => {
@@ -3179,8 +3204,7 @@ describe("oidc-route: path-prefixed public issuer", () => {
     );
     app.use(router.routes());
     app.use(router.allowedMethods());
-    server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(PORT, resolve));
+    server.on("request", app.callback());
   });
 
   afterAll(async () => {
