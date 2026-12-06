@@ -14,6 +14,12 @@ import {
   holdingsStatementByCurrency,
   holdingsStatementByCostCurrency,
 } from "./holdings-statement";
+import {
+  valueHoldings,
+  valueHoldingsByAccount,
+  valueHoldingsByCostCurrency,
+  valueHoldingsByCurrency,
+} from "./holdings-valuation";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -66,6 +72,7 @@ const LedgerHoldingsTabs = () => {
           ariaLabel={t("page.holdings.holdings")}
           ledgerId={ledgerId}
           rowsFilter={holdingsRowsFilter}
+          valuation={valueHoldings}
         />
       </TabsContent>
 
@@ -75,6 +82,7 @@ const LedgerHoldingsTabs = () => {
           ariaLabel={t("page.holdings.holdingsByAccount")}
           ledgerId={ledgerId}
           rowsFilter={defaultRowsFilter}
+          valuation={valueHoldingsByAccount}
         />
       </TabsContent>
 
@@ -84,6 +92,7 @@ const LedgerHoldingsTabs = () => {
           ariaLabel={t("page.holdings.holdingsByCurrency")}
           ledgerId={ledgerId}
           rowsFilter={unitsFirstRowsFilter}
+          valuation={valueHoldingsByCurrency}
         />
       </TabsContent>
 
@@ -93,6 +102,7 @@ const LedgerHoldingsTabs = () => {
           ariaLabel={t("page.holdings.holdingsByCostCurrency")}
           ledgerId={ledgerId}
           rowsFilter={unitsFirstRowsFilter}
+          valuation={valueHoldingsByCostCurrency}
         />
       </TabsContent>
     </Tabs>

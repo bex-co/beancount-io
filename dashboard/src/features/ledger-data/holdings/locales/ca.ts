@@ -24,6 +24,12 @@ const caHoldings: Record<string, TranslationEntry> = {
     message: "Participacions per moneda",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "No hi ha preu per a {pairs}, de manera que aquestes inversions es valoren al cost.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "La consulta no ha retornat dades",
     description: "Message when query returns empty result",

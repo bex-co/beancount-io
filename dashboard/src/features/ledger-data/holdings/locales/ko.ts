@@ -24,6 +24,11 @@ const koHoldings: Record<string, TranslationEntry> = {
     message: "통화별 보유 자산",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message: "{pairs}의 가격이 없어 해당 보유 자산은 취득 원가로 평가됩니다.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "쿼리에서 반환된 데이터가 없습니다",
     description: "Message when query returns empty result",

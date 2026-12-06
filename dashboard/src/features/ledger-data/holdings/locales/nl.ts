@@ -24,6 +24,12 @@ const nlHoldings: Record<string, TranslationEntry> = {
     message: "Bezittingen per valuta",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Geen prijs voor {pairs}, dus die posities worden tegen kostprijs gewaardeerd.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Geen gegevens geretourneerd door query",
     description: "Message when query returns empty result",

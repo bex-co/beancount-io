@@ -24,6 +24,12 @@ const skHoldings: Record<string, TranslationEntry> = {
     message: "Portfólio podľa meny",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Pre {pairs} nie je cena, preto sú tieto podiely ocenené obstarávacou cenou.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Dotaz nevrátil žiadne údaje",
     description: "Message when query returns empty result",

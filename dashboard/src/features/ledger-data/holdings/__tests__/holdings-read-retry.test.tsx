@@ -23,6 +23,7 @@ import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
 import LedgerHoldingsPage from "../index";
 import { holdingsSearchSchema } from "../search";
 import {
+  holdingsPricesStatement,
   holdingsStatementByAccount,
   holdingsStatementByCurrency,
 } from "../holdings-statement";
@@ -54,6 +55,29 @@ const TABLE = {
   },
 };
 
+/**
+ * The price directives every grouping is valued at (w5/1231). Complete, so a
+ * second grouping reads it from the cache instead of sending it again.
+ */
+const PRICES = {
+  ...TABLE,
+  table: {
+    __typename: "QueryShellTable",
+    t: "table",
+    types: [
+      ["date", "date"],
+      ["currency", "str"],
+      ["rate", "Decimal"],
+      ["quote", "str"],
+    ].map(([name, dtype]) => ({ __typename: "QueryShellType", name, dtype })),
+    rows: [["2026-11-01", "ETH", "1800.00", "USD"]],
+  },
+};
+
+/** The reads of the groupings' own statements, not the shared price read. */
+const statementReads = (reads: Read[]) =>
+  reads.filter((read) => read.variables.query !== holdingsPricesStatement);
+
 type Read = {
   variables: Record<string, unknown>;
   settle: (ok: boolean) => void;
@@ -79,7 +103,14 @@ async function mountHoldings(view: string, failFirst: string[]) {
               setTimeout(() => {
                 if (!ok)
                   return observer.error(new TypeError("Failed to fetch"));
-                observer.next({ data: { queryShell: TABLE } });
+                observer.next({
+                  data: {
+                    queryShell:
+                      variables.query === holdingsPricesStatement
+                        ? PRICES
+                        : TABLE,
+                  },
+                });
                 observer.complete();
               }),
           };
@@ -174,12 +205,14 @@ describe("Holdings read failure", () => {
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // Every attempt was the same grouping's read, with the same variables.
-    expect(reads).toHaveLength(3);
-    for (const read of reads) {
+    // Every attempt was the same grouping's read, with the same variables;
+    // the price read that landed was not sent again.
+    expect(statementReads(reads)).toHaveLength(3);
+    for (const read of statementReads(reads)) {
       expect(read.variables).toEqual(reads[0]!.variables);
       expect(read.variables.query).toBe(holdingsStatementByCurrency);
     }
+    expect(reads).toHaveLength(4);
   });
 
   it("keeps each grouping's own query, so another grouping loads beside a failed one", async () => {
@@ -195,8 +228,10 @@ describe("Holdings read failure", () => {
       await screen.findByRole("table", { name: "Holdings by Account" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+    // The two groupings share one price read.
     expect(reads.map((read) => read.variables.query)).toEqual([
       holdingsStatementByCurrency,
+      holdingsPricesStatement,
       holdingsStatementByAccount,
     ]);
   });

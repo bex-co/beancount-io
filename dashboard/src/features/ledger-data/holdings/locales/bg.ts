@@ -24,6 +24,12 @@ const bgHoldings: Record<string, TranslationEntry> = {
     message: "Активи по валута",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Няма цена за {pairs}, затова тези позиции са оценени по себестойност.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Заявката не върна данни",
     description: "Message when query returns empty result",

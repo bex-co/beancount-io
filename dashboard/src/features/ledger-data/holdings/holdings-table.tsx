@@ -25,12 +25,19 @@ import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 import { Amount } from "@/common/components/amount";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { holdingsPricesStatement } from "./holdings-statement";
+import type { HoldingsTable, HoldingsValuation } from "./holdings-valuation";
 
 interface DatasetTableProps {
   query: string;
   ledgerId: string;
   ariaLabel: string;
   rowsFilter?: (rows: unknown[][]) => unknown[][];
+  /**
+   * Adds price, market value and gain to the statement's rows from the
+   * ledger's `price` directives, read beside it (w5/1231).
+   */
+  valuation?: HoldingsValuation;
 }
 
 const renderObject = (obj: object) => {
@@ -136,7 +143,13 @@ function ScrollableTableFrame({
 }
 
 export const DatasetTable = React.memo(
-  ({ query, ledgerId, ariaLabel, rowsFilter }: DatasetTableProps) => {
+  ({
+    query,
+    ledgerId,
+    ariaLabel,
+    rowsFilter,
+    valuation,
+  }: DatasetTableProps) => {
     const { t } = useTranslations();
     const formatCount = useFormatCount();
     const navigate = useNavigate();
@@ -148,16 +161,45 @@ export const DatasetTable = React.memo(
       },
       fetchPolicy: "cache-first",
     });
+    // The prices a valued statement is valued at: one read for every
+    // grouping, as each asks the same of the ledger.
+    const prices = useQuery(QueryShellDocument, {
+      variables: { ledgerId, query: holdingsPricesStatement },
+      fetchPolicy: "cache-first",
+      skip: !valuation,
+    });
+    const pricesError = valuation ? prices.error : undefined;
     // A failed read offers Try Again on this grouping's own query, and keeps
-    // its error view while that retry runs (w4/337, as w4/m50).
-    const { failure, retrying, retry } = useQueryRetry(error, refetch);
+    // its error view while that retry runs (w4/337, as w4/m50). Only the
+    // reads that failed are sent again.
+    const { failure, retrying, retry } = useQueryRetry(
+      error ?? pricesError,
+      () =>
+        Promise.all([
+          error ? refetch() : undefined,
+          pricesError ? prices.refetch() : undefined,
+        ]),
+    );
+
+    const priceRows = prices.data?.queryShell?.table?.rows;
+    const table = React.useMemo(():
+      | (HoldingsTable & { missingPrices: string[] })
+      | null => {
+      const read = data?.queryShell?.table;
+      if (!read) return null;
+      const statement = {
+        headers: read.types?.map((type) => type.name) || [],
+        rows: read.rows || [],
+      };
+      if (!valuation) return { ...statement, missingPrices: [] };
+      return valuation(statement, priceRows ?? []);
+    }, [data, valuation, priceRows]);
 
     const handleExportCSV = React.useCallback(() => {
-      if (!data?.queryShell?.table) return;
+      if (!table) return;
 
-      const { table } = data.queryShell;
-      const headers = table.types?.map((type) => type.name) || [];
-      let rows = table.rows || [];
+      const { headers } = table;
+      let rows = table.rows;
       if (rowsFilter) {
         rows = rowsFilter(rows);
       }
@@ -174,22 +216,20 @@ export const DatasetTable = React.memo(
         console.error("Failed to download holdings:", error);
         toast.error(t("common.downloadFailed"));
       }
-    }, [data, rowsFilter, t]);
+    }, [table, rowsFilter, t]);
 
     const renderTableData = React.useMemo(() => {
-      if (!data?.queryShell?.table) return null;
+      if (!table) return null;
       const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
-      const { table } = data.queryShell;
-      const headers = table.types?.map((type) => type.name) || [];
+      const { headers, missingPrices } = table;
       const accountColumnIndex = headers.findIndex(
         (header) => header.toLowerCase() === "account",
       );
-      let rows = table.rows || [];
+      let rows = table.rows;
       if (rowsFilter) {
         rows = rowsFilter(rows);
       }
-      // rows = rowsFilter ? rowsFilter(rows) : rows;
       const numericColumns = headers.map(
         (header, index) =>
           header.toLowerCase() !== "account" &&
@@ -232,6 +272,13 @@ export const DatasetTable = React.memo(
               <span>{t("page.holdings.exportCsv")}</span>
             </Button>
           </div>
+          {missingPrices.length > 0 && (
+            <p className="border-b px-4 py-2.5 text-xs text-muted-foreground sm:text-sm">
+              {t("page.holdings.missingPrices", {
+                pairs: missingPrices.join(", "),
+              })}
+            </p>
+          )}
           <ScrollableTableFrame scrollNextLabel={t("common.next")}>
             <Table aria-label={ariaLabel}>
               <TableHeader>
@@ -333,7 +380,7 @@ export const DatasetTable = React.memo(
         </div>
       );
     }, [
-      data,
+      table,
       handleExportCSV,
       ledgerId,
       navigate,
@@ -368,7 +415,7 @@ export const DatasetTable = React.memo(
       );
     }
 
-    if (loading) {
+    if (loading || (valuation && prices.loading)) {
       return (
         <div className="min-h-[75vh] overflow-clip rounded-xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

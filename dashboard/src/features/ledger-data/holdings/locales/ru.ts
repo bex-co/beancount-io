@@ -24,6 +24,12 @@ const ruHoldings: Record<string, TranslationEntry> = {
     message: "Активы по валюте",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Нет цены для {pairs}, поэтому эти активы оценены по себестоимости.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Запрос не вернул данных",
     description: "Message when query returns empty result",

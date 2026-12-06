@@ -24,6 +24,12 @@ const faHoldings: Record<string, TranslationEntry> = {
     message: "دارایی‌ها بر اساس ارز",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "برای {pairs} قیمتی ثبت نشده است، بنابراین این دارایی‌ها به بهای تمام‌شده ارزش‌گذاری می‌شوند.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "پرس‌وجو هیچ داده‌ای برنگرداند",
     description: "Message when query returns empty result",

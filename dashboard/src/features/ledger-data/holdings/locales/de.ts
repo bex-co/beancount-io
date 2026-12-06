@@ -24,6 +24,12 @@ const deHoldings: Record<string, TranslationEntry> = {
     message: "Bestände nach Währung",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Kein Preis für {pairs}, daher werden diese Bestände zum Einstandswert bewertet.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Keine Daten von der Abfrage zurückgegeben",
     description: "Message when query returns empty result",

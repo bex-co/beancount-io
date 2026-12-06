@@ -24,6 +24,11 @@ const zhHoldings: Record<string, TranslationEntry> = {
     message: "按货币持有",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message: "{pairs} 没有价格，因此这些持仓按成本计价。",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "查询未返回数据",
     description: "Message when query returns empty result",

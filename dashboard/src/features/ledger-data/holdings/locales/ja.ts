@@ -24,6 +24,12 @@ const jaHoldings: Record<string, TranslationEntry> = {
     message: "通貨別保有資産",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "{pairs} の価格がないため、これらの保有資産は取得原価で評価されています。",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "クエリからデータが返されませんでした",
     description: "Message when query returns empty result",

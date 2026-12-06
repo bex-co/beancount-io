@@ -24,6 +24,11 @@ const enHoldings: Record<string, TranslationEntry> = {
     message: "Holdings by Currency",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message: "No price for {pairs}, so those holdings are valued at cost.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "No data returned from query",
     description: "Message when query returns empty result",

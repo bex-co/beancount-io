@@ -24,6 +24,12 @@ const ptHoldings: Record<string, TranslationEntry> = {
     message: "Participações por Moeda",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Não há preço para {pairs}, por isso essas posições são avaliadas pelo custo.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Nenhum dado retornado da consulta",
     description: "Message when query returns empty result",

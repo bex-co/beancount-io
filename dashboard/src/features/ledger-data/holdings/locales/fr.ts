@@ -24,6 +24,12 @@ const frHoldings: Record<string, TranslationEntry> = {
     message: "Avoirs par devise",
     description: "Tab label for holdings grouped by currency",
   },
+  "page.holdings.missingPrices": {
+    message:
+      "Aucun prix pour {pairs} : ces avoirs sont donc évalués au coût d’acquisition.",
+    description:
+      "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Aucune donnée retournée par la requête",
     description: "Message when query returns empty result",
