@@ -2696,13 +2696,18 @@ an app to display subscription plans ([ADR 019](../../../docs/adrs/ADR019-backen
 `GET /api-gateway/v1/user-profile`. Omit `userId` to read the caller's profile;
 an explicit ID must name that same user. The account service enforces read
 capability and exact-self authorization independently of a credential's ledger
-pin. Results include identity fields, locale, report status, subscription tier,
-ledger limits, whether the user has ever subscribed, and `defaultCurrency` — the
-saved currency preference a creation flow suggests first ([ADR 026](../../../docs/adrs/ADR026-dashboard-onboarding.md#language-formatting-and-currency)),
+pin. Results include identity fields, locale, report status, and
+`defaultCurrency` — the saved currency preference a creation flow suggests first ([ADR 026](../../../docs/adrs/ADR026-dashboard-onboarding.md#language-formatting-and-currency)),
 or `null`. It is written only through GraphQL `updateProfile`, which keeps its
 REST and MCP exclusion; sent alone it leaves the names unchanged, `null` clears
 it, and an unsupported code is refused. `createLedger` and `previewLedgerSetup`
 never read it: an omitted `setup.operatingCurrency` is always ADR026's default.
+
+REST and GraphQL also return the plan fields the dashboard shows: `tier`,
+`limits` (ledgers used, and the plan's ledger, collaborator, and directive
+limits), and `hasEverSubscribed`. MCP leaves them out: the connector
+directories forbid an app to display subscription plans, and usage against a
+plan limit reads as one ([ADR 019](../../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md#amendments), 2026-10-09).
 
 A missing user returns JSON `null`. The REST and GraphQL identity probes also
 return `null` anonymously without loading account data. The MCP transport

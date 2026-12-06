@@ -38,6 +38,17 @@ const user = {
 };
 const fields =
   "id email locale firstName lastName defaultCurrency avatarUrl emailReportStatus username tier hasEverSubscribed limits{ledgersUsed ledgersMax collaboratorsPerLedgerMax maxDirectives}";
+/**
+ * What MCP serves: the REST profile without the plan fields. Plan tiers and
+ * usage against a plan limit stay off MCP by directory policy (ADR 019,
+ * 2026-10-09 amendment; w31/388); REST and GraphQL keep them.
+ */
+const PLAN_FIELDS = ["tier", "limits", "hasEverSubscribed"];
+function withoutPlan(profile: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(profile).filter(([key]) => !PLAN_FIELDS.includes(key)),
+  );
+}
 let resolver: AccountResolver;
 let schemaPromise: ReturnType<typeof buildSchema>;
 registerEnumType(ReportStatus, { name: "ReportStatus" });
@@ -136,7 +147,7 @@ async function fixture(
 
 describe("profile reads through actual adapters and exact-self authorization", () => {
   it.each(["", "?userId=usr_ada"])(
-    "returns the same profile and limits: %s",
+    "returns the same profile, with limits on REST and GraphQL only: %s",
     async (suffix) => {
       const f = await fixture();
       try {
@@ -157,14 +168,14 @@ describe("profile reads through actual adapters and exact-self authorization", (
         const g = await f.gql(suffix ? '(userId:"usr_ada")' : "");
         expect(g.errors).toBeUndefined();
         expect(g.data?.userProfile).toEqual(profile);
-        expect(await f.read(suffix)).toEqual(profile);
+        expect(await f.read(suffix)).toEqual(withoutPlan(profile));
         expect(f.getById).toHaveBeenCalledTimes(3);
       } finally {
         await f.close();
       }
     },
   );
-  it("returns Organization quotas through REST, GraphQL and the CLI/MCP profile contract despite historical rows", async () => {
+  it("returns Organization quotas through REST and GraphQL despite historical rows, and none of the plan through MCP", async () => {
     const f = await fixture(caller, true, [
       {
         id: "sub_synthetic",
@@ -182,7 +193,13 @@ describe("profile reads through actual adapters and exact-self authorization", (
         limits: { ledgersMax: 500, collaboratorsPerLedgerMax: 50 },
       });
       expect((await f.gql()).data?.userProfile).toEqual(profile);
-      expect(await f.read()).toEqual(profile);
+      // ADR 019, 2026-10-09 amendment: the plan's name, its limits, usage
+      // against them, and subscription history are plan data (w31/388).
+      const read = await f.read();
+      expect(read).toEqual(withoutPlan(profile));
+      expect(read).toMatchObject({ id: "usr_ada", username: "ada" });
+      for (const field of PLAN_FIELDS) expect(read).not.toHaveProperty(field);
+      expect(JSON.stringify(read)).not.toMatch(/ORGANIZATION|ledgersMax/);
     } finally {
       await f.close();
     }
@@ -194,7 +211,7 @@ describe("profile reads through actual adapters and exact-self authorization", (
       const profile = await (await f.rest()).json();
       expect(profile.defaultCurrency).toBeNull();
       expect((await f.gql()).data?.userProfile).toEqual(profile);
-      expect(await f.read()).toEqual(profile);
+      expect(await f.read()).toEqual(withoutPlan(profile));
     } finally {
       await f.close();
     }

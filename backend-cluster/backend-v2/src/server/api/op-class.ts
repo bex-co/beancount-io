@@ -418,8 +418,8 @@ const ACCOUNT_VERBS: readonly VerbEntry[] = [
     class: "read",
     rest: "GET /api-gateway/v1/user-profile",
     mcpResource: "userProfile",
-    mcpExempt:
-      "Exposed as an MCP resource; profile inspection needs no action tool.",
+    // Field-level, so the verb stays on MCP and is not a `directory*` reason.
+    mcpExempt: `Exposed as an MCP resource; profile inspection needs no action tool. The resource leaves out the plan fields \`tier\`, \`limits\`, and \`hasEverSubscribed\` (w31/388). ${M.directoryPlans}`,
     authorizationAction: AUTHORIZATION_ACTIONS.USER_PROFILE_READ,
   },
   {

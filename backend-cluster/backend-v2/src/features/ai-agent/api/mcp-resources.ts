@@ -17,6 +17,7 @@ import {
   socialListQuery,
 } from "@/features/gitea/user-profile/api/social-read-routes";
 import { userProfileQuery } from "@/features/auth/api/account-routes";
+import type { UserProfile } from "@/features/auth/service/account-service";
 import { featureFlagsQuery } from "@/features/healthz/api/configuration-routes";
 import {
   readHealth,
@@ -450,6 +451,22 @@ const withTimeHint = (
     ? { ...descriptor, description: `${descriptor.description} ${TIME_HINT}` }
     : descriptor;
 
+/**
+ * The account profile without its plan fields. Plan tiers and usage against a
+ * plan limit stay off MCP (ADR 019, 2026-10-09 amendment): OpenAI's app
+ * guidelines forbid an app to display subscription plans, and when the text is
+ * ambiguous, refusal is assumed. REST and GraphQL keep them for the dashboard
+ * (w31/388).
+ */
+function withoutPlan({
+  tier: _tier,
+  limits: _limits,
+  hasEverSubscribed: _hasEverSubscribed,
+  ...profile
+}: UserProfile): Omit<UserProfile, "tier" | "limits" | "hasEverSubscribed"> {
+  return profile;
+}
+
 const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "transactionCategorySuggestions",
@@ -547,18 +564,17 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     name: "userProfile",
     title: "Your profile",
     description:
-      "Read your account profile and limits. An explicit userId must be your own user ID.",
+      "Read your account profile. An explicit userId must be your own user ID.",
     uriTemplate: "beancount://account/profile",
     queryNames: Object.keys(userProfileQuery.shape),
     mimeType: "application/json",
     read: async (context, variables) => {
       const { userId } = userProfileQuery.parse(variables);
-      return JSON.stringify(
-        await context.accountService.getUserProfile(
-          context.identity,
-          userId ?? context.identity.userId,
-        ),
+      const profile = await context.accountService.getUserProfile(
+        context.identity,
+        userId ?? context.identity.userId,
       );
+      return JSON.stringify(profile && withoutPlan(profile));
     },
   },
   {

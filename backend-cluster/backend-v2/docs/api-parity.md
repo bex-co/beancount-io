@@ -124,6 +124,11 @@ none can dissolve into stale exemption prose:
    account deletion (`Mutation.deleteAccount`), and plan tiers and usage
    (`Query.allTierQuotas`, `Query.aiCfoUsage`). `parity-baseline.test.ts` names
    the same ten verbs as the only rows whose frozen MCP eligibility may narrow.
+   One verb stays on MCP without some of its fields: the `userProfile` resource
+   (`Query.userProfile`) leaves out the plan fields `tier`, `limits`, and
+   `hasEverSubscribed` under the same plan rule (w31/388). Its `mcpExempt`
+   says so, and `profile-parity.test.ts` compares the MCP read with the REST
+   profile minus those three fields.
 
 ## Target selection
 
