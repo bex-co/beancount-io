@@ -13,6 +13,7 @@ import {
   type BalanceDisplay,
   type BalanceMap,
 } from "../../../common/balance-display";
+import { utcDate } from "../../../common/calendar-date";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
 import {
   selectValuation,
@@ -178,13 +179,15 @@ export function selectAccountUnitsScale(
 /**
  * A series of one point starts its line at 0: the point before the first posting
  * is the end of the month earlier, so an account first funded this month still
- * has two points to draw (w21/893).
+ * has two points to draw (w21/893). Built without `Date.UTC`'s remap of years
+ * 0–99 to 1900–1999, which dated that point in the 1900s for a ledger with
+ * older entries (the dashboard hit the same trap at w4/283 and w4/1032).
  */
 function startingFromZero(series: SeriesPoint[]): SeriesPoint[] {
   const first = series[0];
   if (series.length !== 1 || !first || first.value === 0) return series;
   const [year, month] = first.date.split("-").map(Number);
-  const before = new Date(Date.UTC(year!, month! - 1, 0))
+  const before = utcDate(year!, month! - 1, 0)
     .toISOString()
     .slice(0, 10);
   return [{ date: before, value: 0 }, ...series];
