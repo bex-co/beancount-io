@@ -1,6 +1,6 @@
 # w5 · m15 — Open a document that `option "documents"` found
 
-**Worker:** worker1 **Goal:** a statement that the ledger's documents folder supplies opens like any other Journal entry — on the dashboard and through GraphQL, REST and MCP — instead of ending on "The requested resource could not be found" **Status:** todo (t001–t006 done)
+**Worker:** worker1 **Goal:** a statement that the ledger's documents folder supplies opens like any other Journal entry — on the dashboard and through GraphQL, REST and MCP — instead of ending on "The requested resource could not be found" **Status:** blocked — see [Blocked](#blocked) (t001–t006 done; the closeout, t007, waits on the production deploy)
 
 **Estimate:** about 1¾h implementation, 2¾h including the standing closing tasks (7 tasks).
 
@@ -33,6 +33,17 @@ So the journal already knows this entry has no source text (`source: null`), whi
 - `backend-cluster/ledger/src/foundation/rustledger/document-discovery.ts:120` creates each discovered document with `markGeneratedDirective` and no source id. It has no line in any ledger file, by design ("there is no text to edit or delete").
 - `backend-cluster/ledger/src/features/ledger/service/ledger-journal-service.ts` `getContext` (from line 1212) finds the directive by its hash, falls back to that same hash as `sourceEntryHash` because there is no source id, and asks `findEntrySliceAsync` for a source block. There is none, so line 1233 throws `entryNotResolvableError`, which is `NotFoundError` (line 159) unless an amortize or link plugin is on. The source-slice lookup used by edits and deletes (line 845) fails the same way.
 - `dashboard/src/features/journal/components/entry-context-panel.tsx` `EntryContextError` (line 123) shows any read error with Try Again (line 144). `features/journal/loaders/entry-loader.ts:24` turns the failed read into `notFound()`.
+
+## Blocked
+
+**Blocked 2026-12-06.** Every implementation and closing task that can run here is done (t001–t006). The fix is on `main` through `9553de9ee`: the ledger service answers entry context for a discovered document with `document_file`, refuses its edit, delete, batch delete and move by name, backend-v2 carries the field on GraphQL, REST and MCP, and the dashboard shows the entry read-only with a link to its file.
+
+What is left is the Closeout, t007. Its definition of done is observed on production with the repro fixture, and production does not deploy from `main` on its own. The change landed minutes before this block, so no production build can include it yet.
+
+- **Blocker:** the ledger service, backend-v2 and the dashboard on production predate `9553de9ee`.
+- **Unblock:** the owner deploys the ledger service, backend-v2 and the dashboard from `main` at or after `9553de9ee`. Deploy the ledger service and backend-v2 before the dashboard, or with it: the dashboard's Entry Context query asks for `document_file`, and a gateway without that field fails the query for every entry.
+- **Who can clear it:** the owner. This repository cannot deploy.
+- **Next step once deployed:** run t007 on a disposable QA ledger with the repro fixture, restored afterwards. Check each definition-of-done bullet: the Journal dialog, the account-page journal and `/entry/<hash>` show the read-only view; GraphQL, REST and MCP return `document_file` and no `NOT_FOUND`; the source edit and delete refusals name the file on all three surfaces and write nothing; the `document` line control still opens, saves and deletes. Then run `/pm unblock w5/m15` and `/pm done w5/m15/t007`.
 
 ## Tasks (in order)
 
