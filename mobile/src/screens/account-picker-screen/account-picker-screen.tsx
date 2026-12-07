@@ -75,7 +75,7 @@ import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import { accountUsageVar, recordAccountUsage } from "@/common/vars";
 import { usageFor, type RankingContext } from "@/common/account-frecency";
-import { LEADING_TEXT_ALIGN, directionalIcon } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, directionalIcon, isRtlLayout } from "@/common/rtl";
 import {
   capitalizeAccountPrefill,
   createdAccountName,
@@ -126,6 +126,7 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: space.sm,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.black60,
     },
@@ -139,9 +140,17 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    // An account path reads left-to-right (root before leaf) in every app
+    // direction, just as Open Account writes it (w0/049). Without pinning
+    // `direction: "ltr"`, Yoga mirrors the sibling `<Text>` nodes under RTL so
+    // `Assets:Bank:Checking` renders backwards as `CheckingAssets:Bank:`
+    // (w23-routine/279). `justifyContent` keeps the LTR path anchored to the
+    // row's leading edge in both directions.
     accountName: {
       flex: 1,
       flexDirection: "row",
+      direction: "ltr",
+      justifyContent: isRtlLayout() ? "flex-end" : "flex-start",
     },
     // The parent path is context; the leaf is what identifies the account, so
     // it carries weight as well as colour — hierarchy shouldn't be colour-only.
@@ -181,7 +190,6 @@ const getStyles = (theme: ColorTheme) =>
       borderTopColor: theme.black60,
     },
     createText: {
-      marginStart: space.sm,
       fontWeight: fontWeights.medium,
       color: theme.primary,
     },
