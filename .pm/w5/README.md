@@ -54,6 +54,30 @@
 - ~~**052**~~ — Missing rename source refused BAD_USER_INPUT, not NOT_FOUND — dropped 2026-10-02: the note records the throw as deliberate and offers "or document the category" as a fix. Its sibling for comparison gets NOT_FOUND only by accident of wording (see [036](./done/036.md)), and the one real question — which code a missing file should carry on the edit and rename paths — is already in [051](./done/051.md).
 - ~~**466**~~ — SIGTERM/SIGHUP to `treeify`/`doctor`/`example` leaves the upstream child running — dropped 2026-10-15: duplicates open [437](./437.md), which covers the same `capture_native` gap for `example`, `treeify` and doctor captures, plus cloud `git clone` and `upgrade`; the work stays tracked there.
 
+- ~~**1411**~~ — Bank Sync's AI Fill erases picks, fills low-confidence guesses and pairs suggestions with rows by position — dropped 2026-12-06: promoted to [w4/m62](../w4/m62/README.md) (t001, t003), with the full report kept as [source-w5-1411.md](../w4/m62/source-w5-1411.md); user routed it to w4 via `/pmx`.
+
+- ~~**1447**~~ — Bank Sync's AI calls skip the plan's AI allowance and send every staged row in one prompt — dropped 2026-12-06: promoted to [w4/m62](../w4/m62/README.md) (t002), with the full report kept as [source-w5-1447.md](../w4/m62/source-w5-1447.md); user routed it to w4 via `/pmx`.
+
+- ~~**1412**~~ — Bank Sync's Submit and Delete throw away the server's reason and leave the table editable while writing — dropped 2026-12-06: promoted to [w4/m62](../w4/m62/README.md) (t004), with the full report kept as [source-w5-1412.md](../w4/m62/source-w5-1412.md); user routed it to w4 via `/pmx`.
+
+- ~~**1288**~~ — Cash Flow leaves out cash held in an account that has a sub-account — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t001), with the full report kept as [source-w5-1288.md](../w4/m63/source-w5-1288.md); user routed it to w4 via `/pmx`.
+
+- ~~**1289**~~ — Overview's Cash Flow diagram ignores `cash-flow-role: "investing"` under a cash-named parent — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t002), with the full report kept as [source-w5-1289.md](../w4/m63/source-w5-1289.md); user routed it to w4 via `/pmx`.
+
+- ~~**1280**~~ — Overview reads `FY2025` as calendar 2025 whatever the ledger's `fiscal-year-end` — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t003), with the full report kept as [source-w5-1280.md](../w4/m63/source-w5-1280.md); user routed it to w4 via `/pmx`.
+
+- ~~**1322**~~ — With a relative day or week filter, Overview's diagram and "View all" cover the whole month — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t004), with the full report kept as [source-w5-1322.md](../w4/m63/source-w5-1322.md); user routed it to w4 via `/pmx`.
+
+- ~~**1405**~~ — At 1280px the Balance Sheet cuts its main amount column in half — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t001), with the full report kept as [source-w5-1405.md](../w4/m64/source-w5-1405.md); user routed it to w4 via `/pmx`.
+
+- ~~**1283**~~ — A hierarchy chart goes blank when its section nets to the opposite sign — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t002), with the full report kept as [source-w5-1283.md](../w4/m64/source-w5-1283.md); user routed it to w4 via `/pmx`.
+
+- ~~**1284**~~ — Hierarchy charts leave out money posted to an account that has sub-accounts — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t002), with the full report kept as [source-w5-1284.md](../w4/m64/source-w5-1284.md); user routed it to w4 via `/pmx`.
+
+- ~~**1285**~~ — Hierarchy chart tooltips round every amount to two decimals — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t003), with the full report kept as [source-w5-1285.md](../w4/m64/source-w5-1285.md); user routed it to w4 via `/pmx`.
+
+- ~~**1286**~~ — Hierarchy charts say "No Data Available" when a section has money but none in the main currency — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t003), with the full report kept as [source-w5-1286.md](../w4/m64/source-w5-1286.md); user routed it to w4 via `/pmx`.
+
 ## Inbox
 
 

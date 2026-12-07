@@ -1,0 +1,39 @@
+# w4 · m62 — Bank Sync's AI Fill fills only what you'd accept, on the row it was made for
+
+**Worker:** worker1 **Goal:** a user turning their weekly bank feed into ledger entries can press AI Fill and trust that every account it fills belongs to that row, that a guess they would reject stays blank, and that a target they picked meanwhile is kept; Bank Sync's AI stays inside the plan's AI allowance. **Status:** todo
+
+**Severity:** major (wrong accounts are filled with a success toast, and Submit writes them to the ledger; Bank Sync's model spend is unbounded). **Estimate:** ~3½h of implementation, ~1½h of closing tasks. backend-v2 and dashboard; each suggestion gains one field on GraphQL, REST and MCP.
+
+## Tasks (in order)
+
+| id | title | est | depends_on |
+| --- | --- | --- | --- |
+| [t001](./t001.md) | Each Bank Sync category suggestion names its transaction on GraphQL, REST and MCP (w5/1411) | 45m | — |
+| [t002](./t002.md) | Bank Sync's model calls stay inside the plan's AI allowance, 500 rows at a time (w5/1447) | 60m | t001 |
+| [t003](./t003.md) | AI Fill fills its own row, keeps your picks, and skips low-confidence guesses (w5/1411) | 45m | t001 |
+| [t004](./t004.md) | Submit and Delete show the server's reason and hold the table while they write (w5/1412) | 45m | — |
+| [t005](./t005.md) | Production check after the deploy | 20m | t002, t003, t004 |
+| [t006](./t006.md) | Adoption surface | 15m | t002, t003, t004 |
+| [t007](./t007.md) | Simplify | 20m | t006 |
+| [t008](./t008.md) | Test coverage | 40m | t006 |
+| [t009](./t009.md) | Closeout | 15m | t005, t008 |
+
+## Definition of done
+
+- A Bank Sync category suggestion on GraphQL, REST and MCP names the `transactionId` of the row it was made for, and keeps `rowIndex`.
+- AI Fill fills each row with its own suggestion even when the queue changed since the page loaded, keeps a target picked while it runs, fills only confidence ≥ 0.5, and counts the rows it filled.
+- Bank Sync's three model calls check, reserve and settle the caller's AI allowance, refuse a spent allowance the way Smart Import does on all three surfaces, and send at most 500 rows per call. ADR011 records the decision.
+- A refused Submit or Delete shows the server's reason, and the table cannot change while a write runs.
+- Tests fail on the pre-fix code, the backend-v2 and dashboard gates pass, and t005's checks pass on production.
+
+## Source + Goal linkage
+
+- **Source:** `/pm-brainstorm more for w4` candidate 1, 2026-12-06, verified against `main` at `0adde2024` and routed to w4 by the user via `/pmx`. It promotes three w5 notes filed by the `dashboard-qa` routine, whose full reports are kept here: [source-w5-1411.md](./source-w5-1411.md), [source-w5-1447.md](./source-w5-1447.md) and [source-w5-1412.md](./source-w5-1412.md).
+- **Evidence:** Bank Sync is in weekly real use. Two user reports on 2026-11-08: one asked to give every selected staged row one target ([w22/m10](../../w22/blocked/m10/README.md)), the other runs a weekly bank import from claude.ai through MCP ([w23-routine/m44](../../w23-routine/blocked/m44/README.md)). w5/1411 (major, 2026-12-04) reproduced on the production build, by browser simulation, a payroll deposit filled as groceries, an erased pick and a filled 0.2 guess. w5/1447 (major, 2026-12-05) traced in source that Bank Sync is the only AI caller outside the plan's allowance. w5/1412 (minor, 2026-12-04) is the same table's refused writes. All causes re-verified in source on 2026-12-06.
+- **Goal linkage:** **A2 — Frictionless onboarding** (a bank feed becomes ledger entries) and **A1 — Agent-native accounting** (agents read the same suggestions over MCP). The moment is the weekly import; the feeling it protects is trust that AI Fill only fills what it was sure of, on the row it was asked about.
+- **Expected outcome:** after the deploy, w5/1411's simulation fills every row with its own suggestion and keeps the reader's picks, and REST and MCP clients can pair suggestions by `transactionId`. Once a sandbox bank can be linked (w22/m10), an AI Fill raises the account's `aiCfoTokensUsed`.
+- **Why now:** the defect writes wrong accounts into a ledger a user imports into every week, under a success toast; and the one AI path outside the plan's allowance is also the one whose prompt grows with the queue. Adoption surface is included because the suggestion shape changes on GraphQL, REST and MCP and the page's copy is read in 15 languages.
+
+## Scope and dedupe
+
+The owner decision recorded in t002 answers ADR011's open Follow-up on the Plaid call sites. [w22/m10](../../w22/blocked/m10/README.md) (Set for selected, blocked on the Plaid sandbox) stays where it is; t003 keeps its fill-blank default working.

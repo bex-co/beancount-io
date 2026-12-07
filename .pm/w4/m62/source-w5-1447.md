@@ -15,7 +15,7 @@
 ## Fix
 
 1. Route Bank Sync's three model calls through the same assisted-AI accounting as Smart Import: check the quota, reserve an estimate and settle the real `tokenUsage`, keyed on the caller's user. A refused call is the same `ResourceLimitReachedError` ("AI CFO Token", `limitOwner: "REQUESTER"`, `llm-service.ts:128-141`) Smart Import raises, on GraphQL, REST and MCP alike. Inject the shared accounting into `PlaidItemService` rather than a second copy. `autoMapAccounts` already swallows failures, so a spent allowance leaves accounts unmapped, which the user maps by hand.
-2. Bound the categorization prompt: categorize at most `MAX_SUGGEST_TRANSACTIONS` rows per call. Either the server walks the queue in batches of 500, each one reserved and settled, or the API takes the rows (or a page) to categorize and the dashboard batches as Smart Import does. Return each suggestion with the row's `transactionId`, not only a position. [w5/1411](./1411.md) asks for that pairing, and batching makes it necessary.
+2. Bound the categorization prompt: categorize at most `MAX_SUGGEST_TRANSACTIONS` rows per call. Either the server walks the queue in batches of 500, each one reserved and settled, or the API takes the rows (or a page) to categorize and the dashboard batches as Smart Import does. Return each suggestion with the row's `transactionId`, not only a position. [w5/1411](source-w5-1411.md) asks for that pairing, and batching makes it necessary.
 3. Correct the REST and MCP descriptions, or pass recent examples as Smart Import does.
 
 ## Done when
@@ -28,7 +28,7 @@
 
 ## Dedupe
 
-Searched `.pm/**` (open, `done/`, `blocked/`) for `suggestPlaidTransactionCategories`, `suggestCategories`, `bankSuggestedCategories`, `suggested-categories`, Bank Sync with AI Fill, quota, `reserveAssistedTokens`, `assertAssistedQuotaAvailable`, `MAX_SUGGEST_TRANSACTIONS` and unmetered. [w5/1411](./1411.md) (open) is AI Fill's client handling (overwriting picks, low confidence, positional pairing), not its cost or size. [w31-routine/051](../w31-routine/done/051.md) (done) refused an empty Smart Import batch before it spent tokens. [w31-routine/058](../w31-routine/done/058.md) (done) fixed a blank `accountId` widening the scope. [w7/m9 t002](../w7/blocked/m9/t002.md) (blocked) ends the mobile app's exemption from the assisted-AI limit, not Bank Sync's. Nothing covers Bank Sync's model calls bypassing the allowance or the row cap.
+Searched `.pm/**` (open, `done/`, `blocked/`) for `suggestPlaidTransactionCategories`, `suggestCategories`, `bankSuggestedCategories`, `suggested-categories`, Bank Sync with AI Fill, quota, `reserveAssistedTokens`, `assertAssistedQuotaAvailable`, `MAX_SUGGEST_TRANSACTIONS` and unmetered. [w5/1411](source-w5-1411.md) (open) is AI Fill's client handling (overwriting picks, low confidence, positional pairing), not its cost or size. [w31-routine/051](../../w31-routine/done/051.md) (done) refused an empty Smart Import batch before it spent tokens. [w31-routine/058](../../w31-routine/done/058.md) (done) fixed a blank `accountId` widening the scope. [w7/m9 t002](../../w7/blocked/m9/t002.md) (blocked) ends the mobile app's exemption from the assisted-AI limit, not Bank Sync's. Nothing covers Bank Sync's model calls bypassing the allowance or the row cap.
 
 ## Unverified
 
