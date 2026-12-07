@@ -155,6 +155,18 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "금액은 필수입니다",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "분개 {number}에 금액이 필요합니다: 하나의 분개만 비워 둘 수 있습니다.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "분개 {number}에 금액이 필요합니다: 맞출 {currency} 잔액이 남아 있지 않습니다.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "최소 두 개의 전기가 필요합니다",
     description: "Validation error when less than two postings exist",

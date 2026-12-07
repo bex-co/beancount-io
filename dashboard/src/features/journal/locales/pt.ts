@@ -198,6 +198,18 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Valor é obrigatório",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "O lançamento {number} precisa de um valor: apenas um lançamento pode ficar em branco.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "O lançamento {number} precisa de um valor: não sobra nada em {currency} para fechar.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Pelo menos dois lançamentos são necessários",
     description: "Validation error when less than two postings exist",

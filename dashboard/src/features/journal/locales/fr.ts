@@ -198,6 +198,18 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Le montant est requis",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "L'écriture {number} doit avoir un montant : une seule écriture peut rester vide.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "L'écriture {number} doit avoir un montant : il ne reste rien en {currency} à équilibrer.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Au moins deux écritures sont requises",
     description: "Validation error when less than two postings exist",

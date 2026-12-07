@@ -179,6 +179,18 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Betrag ist erforderlich",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "Buchungszeile {number} braucht einen Betrag, denn nur eine Buchungszeile darf leer bleiben.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "Buchungszeile {number} braucht einen Betrag, denn in {currency} bleibt nichts zum Ausgleichen übrig.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Mindestens zwei Buchungen sind erforderlich",
     description: "Validation error when less than two postings exist",

@@ -44,9 +44,17 @@ vi.mock("@/common/components/ledger-comboboxes", () => ({
 
 const mockUseMutation = vi.mocked(useMutation);
 
-/** Fill posting rows; a blank amount is left for auto-balance. */
+/**
+ * Fill posting rows; a blank amount is left for auto-balance. The currency
+ * goes first: a blank posting shows the currency it infers, and typing that
+ * same currency over it would change nothing (w5/1221).
+ */
 function fillPostings(rows: [string, string, string][]) {
   rows.forEach(([account, amount, currency], index) => {
+    fireEvent.change(
+      screen.getAllByRole("textbox", { name: "Currency" })[index]!,
+      { target: { value: currency } },
+    );
     fireEvent.change(
       screen.getAllByRole("textbox", { name: "Account" })[index]!,
       {
@@ -56,10 +64,6 @@ function fillPostings(rows: [string, string, string][]) {
     fireEvent.change(screen.getAllByRole("spinbutton")[index]!, {
       target: { value: amount },
     });
-    fireEvent.change(
-      screen.getAllByRole("textbox", { name: "Currency" })[index]!,
-      { target: { value: currency } },
-    );
   });
 }
 
@@ -262,6 +266,155 @@ describe("New Entry submits the currency auto-balance used", () => {
       ["Expenses:Food", "3", "USD"],
       ["Assets:Cash", "-3", "USD"],
     ]);
+  });
+});
+
+/**
+ * Every row starts in the ledger's currency, so a blank posting beside
+ * `10 EUR` on a USD ledger inferred nothing, and Create said only "Amount is
+ * required", naming no posting (w5/1221). Beancount gives an amount-less
+ * posting whatever is left over; one nothing can be inferred for is named,
+ * marked invalid and focused.
+ */
+describe("New Entry with a blank posting beside another currency", () => {
+  let addTransaction: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    addTransaction = vi.fn().mockResolvedValue({
+      data: { bulkEntries: { success: true } },
+    });
+    mockUseMutation.mockReturnValue([
+      addTransaction,
+      { loading: false },
+    ] as unknown as ReturnType<typeof useMutation>);
+  });
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const amounts = () => screen.getAllByRole("spinbutton");
+  const currencies = () =>
+    screen.getAllByRole("textbox", { name: "Currency" }) as HTMLInputElement[];
+  const units = () =>
+    sentPostings(addTransaction).map(
+      (p: { account: string; units: { number: string; currency: string } }) => [
+        p.account,
+        p.units.number,
+        p.units.currency,
+      ],
+    );
+
+  it("shows and books -10 EUR for the blank posting", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "EUR"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+
+    expect(amounts()[1]).toHaveAttribute("placeholder", "-10");
+    expect(screen.getByText("auto")).toBeInTheDocument();
+    expect(currencies()[1]!.value).toBe("EUR");
+
+    await submit();
+
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+    expect(units()).toEqual([
+      ["Assets:Cash", "10", "EUR"],
+      ["Equity:Opening", "-10", "EUR"],
+    ]);
+    expect(screen.queryByText("Amount is required")).toBeNull();
+  });
+
+  it("keeps the currency it showed when an amount is typed over it", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "EUR"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+
+    fireEvent.change(amounts()[1]!, { target: { value: "-10" } });
+    expect(currencies()[1]!.value).toBe("EUR");
+
+    await submit();
+
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+    expect(units()).toEqual([
+      ["Assets:Cash", "10", "EUR"],
+      ["Equity:Opening", "-10", "EUR"],
+    ]);
+  });
+
+  it("names, marks and focuses each blank posting, then lets go once one is filled", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "", "USD"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+    const [first, second] = amounts();
+
+    await submit();
+    await settle();
+
+    expect(addTransaction).not.toHaveBeenCalled();
+    expect(screen.queryByText("Amount is required")).toBeNull();
+    for (const [field, number] of [
+      [first!, 1],
+      [second!, 2],
+    ] as const) {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAccessibleDescription(
+        `Posting ${number} needs an amount: only one posting can be left blank.`,
+      );
+    }
+    await waitFor(() => expect(first).toHaveFocus());
+
+    fireEvent.change(first!, { target: { value: "10" } });
+
+    await waitFor(() =>
+      expect(second).toHaveAttribute("aria-invalid", "false"),
+    );
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText(/needs an amount/)).toBeNull();
+    expect(second).toHaveAttribute("placeholder", "-10");
+  });
+
+  it("asks for an amount in the currency picked for a blank posting", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "EUR"],
+      ["Assets:Pounds", "", "GBP"],
+    ]);
+    const second = amounts()[1]!;
+
+    await submit();
+    await settle();
+
+    expect(addTransaction).not.toHaveBeenCalled();
+    expect(second).toHaveAttribute("aria-invalid", "true");
+    expect(second).toHaveAccessibleDescription(
+      "Posting 2 needs an amount: no GBP is left over for it to balance.",
+    );
+    await waitFor(() => expect(second).toHaveFocus());
+
+    // Back to the ledger's currency, it takes the EUR left over.
+    fireEvent.change(currencies()[1]!, { target: { value: "USD" } });
+    await waitFor(() =>
+      expect(second).toHaveAttribute("aria-invalid", "false"),
+    );
+    expect(currencies()[1]!.value).toBe("EUR");
+  });
+
+  it("says nothing while an amount is cleared before Create", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "USD"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+    const first = amounts()[0]!;
+
+    fireEvent.change(first, { target: { value: "" } });
+    await settle();
+
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText(/needs an amount/)).toBeNull();
   });
 });
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyAutoBalanceToPostings,
   computeAutoBalance,
-  findUnresolvedEligibleAmount,
   isAmountWithoutAccount,
 } from "../transaction-auto-balance";
 
@@ -18,7 +17,7 @@ describe("computeAutoBalance", () => {
       "MUSD",
     );
 
-    expect(result.incomplete).toBe(false);
+    expect(result.missing).toEqual([]);
     expect(result.balances.get(2)?.amount).toBe("-10");
     expect(result.balances.has(0)).toBe(false);
   });
@@ -33,7 +32,10 @@ describe("computeAutoBalance", () => {
       "MUSD",
     );
 
-    expect(result.incomplete).toBe(true);
+    expect(result.missing).toEqual([
+      { index: 1, reason: "shared" },
+      { index: 2, reason: "shared" },
+    ]);
     expect(result.balances.size).toBe(0);
   });
 
@@ -46,7 +48,7 @@ describe("computeAutoBalance", () => {
       ],
       "MUSD",
     );
-    expect(sameCurrency.incomplete).toBe(false);
+    expect(sameCurrency.missing).toEqual([]);
     expect(sameCurrency.balances.get(2)?.amount).toBe("-6");
 
     const zeros = computeAutoBalance(
@@ -68,7 +70,7 @@ describe("computeAutoBalance", () => {
       ],
       "MUSD",
     );
-    expect(multi.incomplete).toBe(false);
+    expect(multi.missing).toEqual([]);
     expect(multi.balances.get(1)?.amount).toBe("-10");
     expect(multi.balances.get(3)?.amount).toBe("-5");
   });
@@ -125,26 +127,158 @@ describe("applyAutoBalanceToPostings", () => {
 
     expect(next[1].amount).toBe("-0.0001");
     expect(next[2].amount).toBe("");
-    expect(findUnresolvedEligibleAmount(next)).toBeNull();
   });
 
-  it("detects unresolved eligible amounts after failed inference", () => {
-    expect(
-      findUnresolvedEligibleAmount([
-        { account: "A", amount: "10", currency: "MUSD" },
-        { account: "B", amount: "", currency: "MUSD" },
-        { account: "C", amount: "", currency: "MUSD" },
-      ]),
-    ).toBe(1);
+  it("books an inferred amount in the currency it was inferred in", () => {
+    const next = applyAutoBalanceToPostings(
+      [
+        { account: "Assets:Cash", amount: "10", currency: "EUR" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      new Map([[1, { amount: "-10", currency: "EUR" }]]),
+    );
+
+    expect(next[1]).toEqual({
+      account: "Equity:Opening",
+      amount: "-10",
+      currency: "EUR",
+    });
+  });
+});
+
+/**
+ * Every row starts in the ledger's currency, so a blank posting beside
+ * `10 EUR` sat alone in USD, inferred nothing, and Create said only "Amount
+ * is required". Beancount gives an amount-less posting whatever is left over
+ * (w5/1221).
+ */
+describe("computeAutoBalance across currencies", () => {
+  const eur = { account: "Assets:Cash", amount: "10", currency: "EUR" };
+
+  it("gives a blank posting in the ledger's currency another currency's leftover", () => {
+    for (const currency of ["USD", "", "  "]) {
+      const result = computeAutoBalance(
+        [
+          eur,
+          { account: "Equity:Opening", amount: "", currency },
+          { account: "", amount: "", currency: "USD" },
+        ],
+        "USD",
+      );
+
+      expect(result.missing).toEqual([]);
+      expect(result.balances.get(1)).toEqual({
+        amount: "-10",
+        currency: "EUR",
+      });
+    }
   });
 
-  it("treats a value that is not a decimal number as unresolved", () => {
-    expect(
-      findUnresolvedEligibleAmount([
-        { account: "A", amount: "12abc", currency: "MUSD" },
-        { account: "B", amount: "-12", currency: "MUSD" },
-      ]),
-    ).toBe(0);
+  it("takes the leftover of the one currency nothing else balances", () => {
+    const result = computeAutoBalance(
+      [
+        eur,
+        { account: "Expenses:Fee", amount: "2", currency: "GBP" },
+        { account: "Assets:Pounds", amount: "", currency: "GBP" },
+        { account: "Expenses:Food", amount: "5", currency: "CHF" },
+        { account: "Expenses:Refund", amount: "-5", currency: "CHF" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      "USD",
+    );
+
+    expect(result.missing).toEqual([]);
+    expect(result.balances.get(2)).toEqual({ amount: "-2", currency: "GBP" });
+    expect(result.balances.get(5)).toEqual({ amount: "-10", currency: "EUR" });
+  });
+
+  it("keeps a blank posting in a currency that has amounts in it", () => {
+    const result = computeAutoBalance(
+      [
+        eur,
+        { account: "Expenses:Food", amount: "3", currency: "USD" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      "USD",
+    );
+
+    expect(result.balances.get(2)).toEqual({ amount: "-3", currency: "USD" });
+    expect(result.missing).toEqual([]);
+  });
+
+  it("leaves a currency the reader picked for a blank posting to them", () => {
+    const result = computeAutoBalance(
+      [eur, { account: "Assets:Pounds", amount: "", currency: "GBP" }],
+      "USD",
+    );
+
+    expect(result.balances.size).toBe(0);
+    expect(result.missing).toEqual([
+      { index: 1, reason: "nothing", currency: "GBP" },
+    ]);
+  });
+
+  it.each<[string, { account: string; amount: string; currency: string }[]]>([
+    [
+      "two currencies are left over",
+      [eur, { account: "Expenses:Fee", amount: "2", currency: "GBP" }],
+    ],
+    [
+      "nothing is left over",
+      [eur, { account: "Expenses:Refund", amount: "-10", currency: "EUR" }],
+    ],
+    ["no amount is given at all", []],
+  ])("asks for an amount when %s", (_, others) => {
+    const result = computeAutoBalance(
+      [...others, { account: "Equity:Opening", amount: "", currency: "USD" }],
+      "USD",
+    );
+
+    expect(result.balances.size).toBe(0);
+    expect(result.missing).toEqual([
+      { index: others.length, reason: "nothing", currency: "USD" },
+    ]);
+  });
+
+  it("names every blank posting when more than one is left", () => {
+    const sameCurrency = computeAutoBalance(
+      [
+        { account: "Assets:Cash", amount: "", currency: "USD" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      "USD",
+    );
+    expect(sameCurrency.missing).toEqual([
+      { index: 0, reason: "shared" },
+      { index: 1, reason: "shared" },
+    ]);
+
+    const twoCurrencies = computeAutoBalance(
+      [
+        eur,
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+        { account: "Assets:Pounds", amount: "", currency: "GBP" },
+      ],
+      "USD",
+    );
+    expect(twoCurrencies.balances.size).toBe(0);
+    expect(twoCurrencies.missing).toEqual([
+      { index: 1, reason: "shared" },
+      { index: 2, reason: "shared" },
+    ]);
+  });
+
+  it("infers nothing across currencies while an amount is unread", () => {
+    const result = computeAutoBalance(
+      [
+        { account: "Assets:Cash", amount: "4,500", currency: "EUR" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      "USD",
+    );
+
+    expect(result.balances.size).toBe(0);
+    expect(result.missing).toEqual([]);
   });
 });
 

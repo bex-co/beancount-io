@@ -157,6 +157,16 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "金额为必填项",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message: "分录 {number} 需要金额：只能有一项分录留空。",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message: "分录 {number} 需要金额：没有剩余的 {currency} 可供平衡。",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "至少需要两个分录",
     description: "Validation error when less than two postings exist",

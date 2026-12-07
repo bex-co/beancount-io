@@ -13,14 +13,20 @@ export type TransactionPostingDraft = {
 /** An inferred balancing amount, as the plain decimal that is submitted. */
 export type AutoBalanceEntry = { amount: string; currency: string };
 
+/**
+ * A blank posting nothing can be inferred for, and why: it shares the blank
+ * with another (`shared`), or nothing is left over in `currency` for it to
+ * take (`nothing`).
+ */
+export type MissingAmount =
+  | { index: number; reason: "shared" }
+  | { index: number; reason: "nothing"; currency: string };
+
 export type AutoBalanceResult = {
   /** Inferred amount for a single empty eligible posting index. */
   balances: Map<number, AutoBalanceEntry>;
-  /**
-   * True when any currency group among eligible postings has more than one
-   * empty amount, or a lone empty amount with no valid filled amounts.
-   */
-  incomplete: boolean;
+  /** Blank eligible postings left without an amount, in posting order. */
+  missing: MissingAmount[];
 };
 
 export function isEligiblePosting(posting: TransactionPostingDraft): boolean {
@@ -53,6 +59,8 @@ export function postingCurrency(
   return posting.currency.trim() || primaryCurrency;
 }
 
+const isZeroDecimal = (value: string) => /^-?[0.]*$/.test(value);
+
 /**
  * Infer at most one missing amount per currency among postings that will be
  * written (non-empty account). Unused trailing/blank-account rows are ignored.
@@ -60,6 +68,13 @@ export function postingCurrency(
  * rather than a double's `-0.30000000000000004`. A currency holding an amount
  * that is not a number yet (an ambiguous `4.500` the reader has to settle, an
  * unfinished `1e`) infers nothing: any figure would change once it is read.
+ *
+ * A blank posting in the ledger's currency, the one every row starts in, with
+ * no amount of its own currency to balance takes what is left over in another
+ * one, as Beancount interpolates an amount-less posting: `10 EUR` and a blank
+ * row on a USD ledger infer `-10 EUR` (w5/1221). It must be the only such
+ * posting, and exactly one currency must be left over. A currency the reader
+ * picked for a blank row stands, so it asks for an amount instead.
  */
 export function computeAutoBalance(
   postings: TransactionPostingDraft[],
@@ -91,23 +106,69 @@ export function computeAutoBalance(
   });
 
   const balances = new Map<number, AutoBalanceEntry>();
-  let incomplete = false;
+  const missing: MissingAmount[] = [];
+  // Blank postings with no amount of their own currency to balance.
+  const unmatched: { index: number; currency: string }[] = [];
+  // Currencies whose amounts no blank posting of theirs balances.
+  const leftOver: AutoBalanceEntry[] = [];
+  let unread = false;
 
   currencyGroups.forEach((group, currency) => {
-    if (group.emptyIndexes.length === 0 || group.unread) return;
-
-    if (group.emptyIndexes.length === 1 && group.filled.length > 0) {
+    if (group.unread) {
+      unread = true;
+      return;
+    }
+    if (group.emptyIndexes.length === 0) {
+      const sum = sumDecimalNumbers(group.filled);
+      if (!isZeroDecimal(sum)) leftOver.push({ amount: sum, currency });
+      return;
+    }
+    if (group.filled.length === 0) {
+      unmatched.push(
+        ...group.emptyIndexes.map((index) => ({ index, currency })),
+      );
+      return;
+    }
+    if (group.emptyIndexes.length === 1) {
       balances.set(group.emptyIndexes[0], {
         amount: negateDecimalNumber(sumDecimalNumbers(group.filled)),
         currency,
       });
       return;
     }
-
-    incomplete = true;
+    missing.push(
+      ...group.emptyIndexes.map((index) => ({
+        index,
+        reason: "shared" as const,
+      })),
+    );
   });
 
-  return { balances, incomplete };
+  // What is left over is not known while an amount is unread; that amount's
+  // own refusal comes first.
+  if (!unread) {
+    if (unmatched.length === 1) {
+      const only = unmatched[0];
+      if (only.currency === primaryCurrency && leftOver.length === 1) {
+        balances.set(only.index, {
+          amount: negateDecimalNumber(leftOver[0].amount),
+          currency: leftOver[0].currency,
+        });
+      } else {
+        missing.push({ ...only, reason: "nothing" });
+      }
+    } else {
+      missing.push(
+        ...unmatched.map(({ index }) => ({
+          index,
+          reason: "shared" as const,
+        })),
+      );
+    }
+  }
+
+  missing.sort((a, b) => a.index - b.index);
+  return { balances, missing };
 }
 
 export function applyAutoBalanceToPostings(
@@ -124,20 +185,9 @@ export function applyAutoBalanceToPostings(
       return {
         ...posting,
         amount: autoBalance.amount,
+        currency: autoBalance.currency,
       };
     }
     return posting;
   });
-}
-
-/** Eligible postings after inference must all have valid decimal amounts. */
-export function findUnresolvedEligibleAmount(
-  postings: TransactionPostingDraft[],
-): number | null {
-  for (let index = 0; index < postings.length; index++) {
-    const posting = postings[index];
-    if (!isEligiblePosting(posting)) continue;
-    if (parseDecimalNumber(posting.amount) === null) return index;
-  }
-  return null;
 }

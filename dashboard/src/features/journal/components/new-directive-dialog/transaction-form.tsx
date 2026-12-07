@@ -50,10 +50,10 @@ import { useLedger } from "@/common/hooks/use-ledger";
 import {
   applyAutoBalanceToPostings,
   computeAutoBalance,
-  findUnresolvedEligibleAmount,
   isAmountWithoutAccount,
   isEligiblePosting,
   postingCurrency,
+  type MissingAmount,
 } from "./transaction-auto-balance";
 import {
   exceedsLedgerDigits,
@@ -117,6 +117,9 @@ export function TransactionForm({
   const [error, setError] = useState<string | null>(null);
   const postingRowsRef = useRef<HTMLDivElement>(null);
   const { primaryCurrency } = useLedger();
+  // Blank amounts nothing can be inferred for are refused from the first
+  // Create on, not while the reader is still clearing one to retype it.
+  const checkBlanks = useRef(false);
   // Postings are cards below `lg`, with no column names over them: a
   // placeholder there names the field in a word, where an example was cut.
   const postingCards = useIsMobile(1024);
@@ -156,19 +159,41 @@ export function TransactionForm({
   );
 
   // Zod validation schema for transaction with translations
-  const transactionSchema = useMemo(
-    () =>
-      z.object({
-        date: z.iso.date(),
-        // Beancount has no blank transaction status: only Cleared and
-        // Pending survive a save (w4/270).
-        flag: z.enum(["*", "!"]),
-        payee: z.string().trim().optional(),
-        narration: z.string().trim().optional(),
-        postings: z.array(postingSchema).min(2),
-      }),
-    [postingSchema],
-  );
+  const transactionSchema = useMemo(() => {
+    const missingMessage = (missing: MissingAmount) =>
+      missing.reason === "shared"
+        ? t("journal.amountBlankShared", { number: missing.index + 1 })
+        : t("journal.amountNothingToBalance", {
+            number: missing.index + 1,
+            currency: missing.currency,
+          });
+    return (
+      z
+        .object({
+          date: z.iso.date(),
+          // Beancount has no blank transaction status: only Cleared and
+          // Pending survive a save (w4/270).
+          flag: z.enum(["*", "!"]),
+          payee: z.string().trim().optional(),
+          narration: z.string().trim().optional(),
+          postings: z.array(postingSchema).min(2),
+        })
+        // A blank amount nothing can be inferred for is refused on its own
+        // field, which names the posting and why, gets aria-invalid and is
+        // focused. A form-level "Amount is required" named none (w5/1221).
+        .superRefine(({ postings }, ctx) => {
+          if (!checkBlanks.current) return;
+          for (const missing of computeAutoBalance(postings, primaryCurrency)
+            .missing) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["postings", missing.index, "amount"],
+              message: missingMessage(missing),
+            });
+          }
+        })
+    );
+  }, [postingSchema, primaryCurrency, t]);
 
   const form = useForm<TransactionFormData>({
     resolver: zodResolver(transactionSchema),
@@ -233,35 +258,33 @@ export function TransactionForm({
   // Calculate auto-balance amount among postings that will be written
   const autoBalanceInfo = useMemo(() => {
     if (!watchedPostings) {
-      return { balances: new Map(), incomplete: false };
+      return { balances: new Map(), missing: [] };
     }
     return computeAutoBalance(watchedPostings, primaryCurrency);
   }, [watchedPostings, primaryCurrency]);
+
+  // The field check revisits only the field typed in, so a blank amount
+  // Create refused stayed flagged once another posting made it inferable.
+  // Recheck the flagged amounts whenever the blanks change.
+  const missingKey = JSON.stringify(autoBalanceInfo.missing);
+  useEffect(() => {
+    const flagged = fields.flatMap((_, index) => {
+      const name = `postings.${index}.amount` as const;
+      return form.getFieldState(name).error ? [name] : [];
+    });
+    if (flagged.length > 0) void form.trigger(flagged);
+  }, [missingKey, fields, form]);
 
   const onSubmit = async (data: TransactionFormData) => {
     try {
       const named = data.postings.map((posting) => posting.account);
       if (accounts.blocks(named, data.date)) return;
 
-      const { balances, incomplete } = computeAutoBalance(
-        data.postings,
-        primaryCurrency,
-      );
-
-      if (incomplete) {
-        setError(t("journal.amountRequired"));
-        return;
-      }
-
+      // The field check has refused any blank amount that cannot be inferred.
       const balancedPostings = applyAutoBalanceToPostings(
         data.postings,
-        balances,
+        computeAutoBalance(data.postings, primaryCurrency).balances,
       );
-
-      if (findUnresolvedEligibleAmount(balancedPostings) !== null) {
-        setError(t("journal.amountRequired"));
-        return;
-      }
 
       // Whether postings balance is the ledger's to decide: its tolerance can
       // be configured (`inferred_tolerance_default`) and is not known here, so
@@ -308,6 +331,7 @@ export function TransactionForm({
 
       if (result.data?.bulkEntries.success) {
         // Reset form
+        checkBlanks.current = false;
         form.reset({
           date: todayIsoDate(),
           flag: "*",
@@ -404,7 +428,10 @@ export function TransactionForm({
     form,
     onSubmit,
     onPendingChange,
-    () => setError(null),
+    () => {
+      checkBlanks.current = true;
+      setError(null);
+    },
   );
   useReportDirty(form.formState.isDirty, onDirtyChange);
 
@@ -556,6 +583,16 @@ export function TransactionForm({
               <div ref={postingRowsRef} className="space-y-2 p-1">
                 {fields.map((field, index) => {
                   const autoBalance = autoBalanceInfo.balances.get(index);
+                  const posting = watchedPostings?.[index];
+                  // A blank row that takes another currency's leftover shows
+                  // that currency, as it will be booked (w5/1221).
+                  const autoCurrency =
+                    autoBalance &&
+                    posting &&
+                    autoBalance.currency !==
+                      postingCurrency(posting, primaryCurrency)
+                      ? autoBalance.currency
+                      : null;
 
                   return (
                     <div
@@ -644,6 +681,17 @@ export function TransactionForm({
                                       : ""
                                   }
                                   {...field}
+                                  onChange={(event) => {
+                                    // An amount typed over it keeps the
+                                    // currency the row showed.
+                                    if (autoCurrency) {
+                                      form.setValue(
+                                        `postings.${index}.currency`,
+                                        autoCurrency,
+                                      );
+                                    }
+                                    field.onChange(event);
+                                  }}
                                 />
                               </FormControl>
                               {autoBalance && !field.value && (
@@ -671,9 +719,14 @@ export function TransactionForm({
                               <FormControl>
                                 <CurrencyCombobox
                                   ledgerId={ledgerId}
-                                  value={field.value}
+                                  value={autoCurrency ?? field.value}
                                   onValueChange={field.onChange}
                                   placeholder={t("journal.currencyPlaceholder")}
+                                  className={
+                                    autoCurrency
+                                      ? "text-muted-foreground italic"
+                                      : undefined
+                                  }
                                 />
                               </FormControl>
                               <FormMessage />

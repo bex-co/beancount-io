@@ -155,6 +155,18 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "金額は必須です",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "仕訳行 {number} に金額を入力してください。空欄にできる仕訳行は 1 つだけです。",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "仕訳行 {number} に金額を入力してください。調整できる {currency} の差額がありません。",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "少なくとも2つのポスティングが必要です",
     description: "Validation error when less than two postings exist",

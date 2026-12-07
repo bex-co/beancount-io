@@ -179,6 +179,18 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Bedrag is verplicht",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "Boekingsregel {number} heeft een bedrag nodig: maar één boekingsregel mag leeg blijven.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "Boekingsregel {number} heeft een bedrag nodig: er blijft niets in {currency} over om te verrekenen.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Er zijn minstens twee boekingen vereist",
     description: "Validation error when less than two postings exist",

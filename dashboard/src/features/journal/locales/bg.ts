@@ -178,6 +178,18 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Сумата е задължителна",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "Запис {number} се нуждае от сума: само един запис може да остане празен.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "Запис {number} се нуждае от сума: не остава нищо в {currency}, което да балансира.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Изискват се поне две проводки",
     description: "Validation error when less than two postings exist",

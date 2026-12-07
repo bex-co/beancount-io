@@ -218,6 +218,18 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Сумма обязательна",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "Для проводки {number} нужна сумма: пустой можно оставить только одну проводку.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "Для проводки {number} нужна сумма: в {currency} нет остатка для балансировки.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Требуется минимум две проводки",
     description: "Validation error when less than two postings exist",

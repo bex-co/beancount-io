@@ -198,6 +198,18 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "Se requiere el monto",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "El asiento {number} necesita un monto: solo un asiento puede quedar vacío.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "El asiento {number} necesita un monto: no sobra nada en {currency} para cuadrar.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "Se requieren al menos dos asientos",
     description: "Validation error when less than two postings exist",

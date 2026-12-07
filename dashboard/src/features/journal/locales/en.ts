@@ -178,6 +178,18 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Amount is required",
     description: "Validation error when amount is missing",
   },
+  "journal.amountBlankShared": {
+    message:
+      "Posting {number} needs an amount: only one posting can be left blank.",
+    description:
+      "Shown under a new transaction's blank amount when another posting is blank too, so neither can be balanced automatically; {number} is the posting's position, 1 for the first",
+  },
+  "journal.amountNothingToBalance": {
+    message:
+      "Posting {number} needs an amount: no {currency} is left over for it to balance.",
+    description:
+      "Shown under a new transaction's blank amount when the other postings leave nothing in its currency to balance automatically; {number} is the posting's position, {currency} a currency code such as USD",
+  },
   "journal.atLeastTwoPostings": {
     message: "At least two postings are required",
     description: "Validation error when less than two postings exist",
