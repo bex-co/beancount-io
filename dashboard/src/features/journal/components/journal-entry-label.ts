@@ -11,6 +11,7 @@ import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
+import { readCustomValue } from "@/features/journal/lib/custom-value";
 import { getBalanceFailure } from "./journal-balance-details";
 import type { BalanceStatus } from "./journal-balance-tone";
 
@@ -59,22 +60,9 @@ export function useJournalEntryLabel(
     } else if (isJournalCustom(directive)) {
       parts.push(directive.type);
       for (const value of directive.values) {
-        if (["string", "number", "boolean"].includes(typeof value)) {
-          parts.push(String(value));
-        } else if (
-          value &&
-          typeof value === "object" &&
-          "number" in value &&
-          typeof value.number === "string" &&
-          "currency" in value &&
-          typeof value.currency === "string"
-        ) {
-          parts.push(
-            formatAmount({
-              number: value.number,
-              currency: value.currency,
-            }),
-          );
+        const shown = readCustomValue(value);
+        if (shown !== null) {
+          parts.push(typeof shown === "string" ? shown : formatAmount(shown));
         }
       }
     } else if (isJournalQuery(directive)) {

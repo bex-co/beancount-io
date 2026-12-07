@@ -200,6 +200,33 @@ describe("the Journal's compact lines", () => {
     );
   });
 
+  // w5/1263: a custom directive's amount read "[object Object]" on its line,
+  // and its boolean "true" there and in the button's name.
+  it("shows and names a custom directive's amount and boolean as the ledger writes them", async () => {
+    await renderLines([
+      {
+        entry_hash: "goal",
+        directive_type: DirectiveType.CUSTOM,
+        date: "2026-08-30",
+        type: "goal",
+        values: [
+          "Assets:Bank:Savings",
+          { number: "12000.00", currency: "USD" },
+          true,
+          "3",
+          "emergency fund",
+        ],
+      },
+    ]);
+
+    const details = "Assets:Bank:Savings 12,000.00 USD TRUE 3 emergency fund";
+    const button = screen.getByRole("button", {
+      name: `Open entry 2026-08-30 Custom goal ${details} (row 1)`,
+    });
+    expect(button.closest("tr")).toHaveTextContent(`goal · ${details}`);
+    expect(button.closest("tr")).not.toHaveTextContent("[object Object]");
+  });
+
   // w5/1248: a note's account appeared nowhere on its line, though the
   // balance beneath it named its own.
   it("names a note's account in the Account column, and under the note where that column is gone", async () => {
