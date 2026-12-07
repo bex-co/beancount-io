@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import i18n from "@/i18n";
 import { AccountLastEntries } from "../account-last-entries";
 import * as apolloClient from "@apollo/client/react";
 import type { GetLedgerAccountLastEntriesQuery } from "@/graphql/definitions";
@@ -432,6 +433,56 @@ describe("AccountLastEntries balance precision", () => {
     unmount();
 
     renderBalance(null);
-    expect(screen.getByText("N/A")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText("N/A")).not.toBeInTheDocument();
+  });
+
+  // The rows around an empty balance read "۸۵۵٫۸۳ USD" in Persian; the zero
+  // used to stay a Latin "0" (w5/1220).
+  describe("in the reader's language", () => {
+    afterEach(() => i18n.changeLanguage("en"));
+
+    it.each([
+      ["fa", "۰"],
+      ["en", "0"],
+    ])("writes an empty balance in %s as %s", async (language, shown) => {
+      await i18n.changeLanguage(language);
+      renderBalance({});
+      expect(screen.getByRole("cell", { name: shown })).toBeInTheDocument();
+    });
+
+    it("writes Persian digits for an amount beside the zero", async () => {
+      await i18n.changeLanguage("fa");
+      renderBalance({ USD: "855.83" });
+      expect(screen.getByText("۸۵۵٫۸۳ USD")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("AccountLastEntries without a date", () => {
+  it("shows the dashboard's placeholder, not an English N/A", () => {
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      mockUseQueryReturn({
+        data: {
+          getLedgerAccountLastEntries: [
+            {
+              __typename: "AccountLastEntry",
+              account: "Assets:Bank",
+              date: null,
+              balance: { USD: "1.00" },
+              entryHash: null,
+            },
+          ],
+        },
+        loading: false,
+        error: undefined,
+      }),
+    );
+
+    render(<AccountLastEntries ledgerId="test-id" />);
+
+    const cells = screen.getAllByRole("cell");
+    expect(cells[1]).toHaveTextContent(/^—$/);
+    expect(screen.queryByText("N/A")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,3 @@
-import { type ReactNode } from "react";
 import { useQuery } from "@apollo/client/react";
 import {
   TableBody,
@@ -23,20 +22,24 @@ import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { formatDecimalCell } from "@/common/lib/format/inventory-cell";
 import { StatisticsErrorState, StatisticsSection } from "./statistics-section";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 
 /**
- * Format a balance map for display.
+ * A balance map as the reader sees it.
  *
  * These are unit quantities, not derived ratios, so they go through the shared
  * lossless decimal formatting Holdings and BQL already use. Running them
  * through `Number` and the locale number formatter silently rounded 4.00995
  * ETH to 4.01 — a quantity the reader cannot reconcile against Holdings.
+ * An empty balance is zero in the reader's digits (Persian `۰`, w5/1220); an
+ * absent one is the dashboard's `—`, not an English "N/A".
  */
-function formatBalance(balance: Record<string, unknown> | null): ReactNode {
-  if (!balance) return "N/A";
+function Balance({ balance }: { balance: Record<string, unknown> | null }) {
+  const formatNumber = useFormatLedgerNumber();
+  if (!balance) return "—";
 
   const entries = Object.entries(balance);
-  if (entries.length === 0) return "0";
+  if (entries.length === 0) return formatNumber(0);
 
   return entries.map(([currency, amount]) => (
     <span key={currency} className="block">
@@ -159,11 +162,11 @@ function AccountLastEntriesTable({
                     {date}
                   </Link>
                 ) : (
-                  date || "N/A"
+                  date || "—"
                 )}
               </TableCell>
               <TableCell className="text-end font-mono text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
-                {formatBalance(entry.balance)}
+                <Balance balance={entry.balance} />
               </TableCell>
             </TableRow>
           );

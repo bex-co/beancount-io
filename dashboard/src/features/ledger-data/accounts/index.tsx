@@ -68,6 +68,7 @@ import {
 import { normalizeListSearchText } from "@/common/lib/list-search-params";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { filterChip } from "@/common/components/filter-chip";
 import { RelatedLinks } from "@/common/components/related-links";
@@ -206,7 +207,8 @@ function EmptyState({
  * What the account holds now, the row's strongest figure. An account the
  * API does not compute a balance for (outside the asset and liability roots)
  * shows nothing here; its group says why, once. A computed balance with no
- * units is zero, and says so.
+ * units is zero, and says so in the reader's digits, as the balances around
+ * it do: Persian reads `۰`, not a Latin `0` (w5/1220).
  */
 function BalanceCell({
   balance,
@@ -216,6 +218,7 @@ function BalanceCell({
   subtotal?: Record<string, string>;
 }) {
   const { t } = useTranslations();
+  const formatNumber = useFormatLedgerNumber();
   if (balance == null) {
     return (
       <span className="sr-only">{t("page.accounts.balanceNotComputed")}</span>
@@ -236,7 +239,11 @@ function BalanceCell({
     );
   }
   if (Object.keys(balance).length === 0) {
-    return <span className="text-muted-foreground tabular-nums">0</span>;
+    return (
+      <span className="text-muted-foreground tabular-nums">
+        {formatNumber(0)}
+      </span>
+    );
   }
   return (
     <div className="flex flex-col items-end gap-0.5">

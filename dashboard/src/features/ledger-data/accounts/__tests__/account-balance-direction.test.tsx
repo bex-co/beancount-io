@@ -224,7 +224,10 @@ describe("account balance reading direction", () => {
       const emptyRow = within(table)
         .getByRole("link", { name: "Assets:Empty" })
         .closest("tr")!;
-      expect(within(emptyRow).getAllByRole("cell")[3].textContent).toBe("0");
+      // An empty balance is zero in the reader's digits (w5/1220).
+      expect(within(emptyRow).getAllByRole("cell")[3].textContent).toBe(
+        language === "fa" ? "۰" : "0",
+      );
       expect(
         within(table).getAllByText(
           language === "fa" ? "محاسبه نشده" : "Not computed",
@@ -278,7 +281,7 @@ describe("Accounts balances at every width", () => {
         ).toBe(text);
       }
       for (const [name, text] of [
-        ["Assets:Empty", "0"],
+        ["Assets:Empty", language === "fa" ? "۰" : "0"],
         ["Assets:Zero", `${formatSourceDecimal("0.00", true, language)} USD`],
         ["Income:Salary", language === "fa" ? "محاسبه نشده" : "Not computed"],
       ]) {

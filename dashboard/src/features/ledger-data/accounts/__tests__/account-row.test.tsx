@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 import { AccountRow } from "../index";
 import type { AccountDirective } from "../types";
@@ -178,6 +179,27 @@ describe("AccountRow balance states", () => {
     const { close } = await openMenu("Liabilities:AccountsPayable");
     expect(close).not.toHaveAttribute("aria-disabled");
     expect(close).toHaveTextContent(/^Close Account$/);
+  });
+
+  // Every other balance and count on the row is in the reader's digits, so
+  // the zero is too: Persian read a Latin "0" beside "۷۴" postings (w5/1220).
+  describe("in the reader's language", () => {
+    afterEach(() => i18n.changeLanguage("en"));
+
+    it.each([
+      ["fa", "۰"],
+      ["en", "0"],
+    ])("writes a computed zero in %s as %s", async (language, shown) => {
+      await i18n.changeLanguage(language);
+      const { balanceCell } = await renderRow({
+        account: "Liabilities:AccountsPayable",
+        balance: {},
+        entryCount: 6,
+        referenceCount: 6,
+      });
+
+      expect(balanceCell.textContent).toBe(shown);
+    });
   });
 
   it("shows a computed nonzero balance and keeps Close blocked", async () => {
