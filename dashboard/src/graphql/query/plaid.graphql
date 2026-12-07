@@ -62,6 +62,7 @@ query SuggestPlaidTransactionCategories(
     accountId: $accountId
   ) {
     rowIndex
+    transactionId
     targetAccount
     confidence
     reasoning

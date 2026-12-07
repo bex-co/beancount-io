@@ -883,6 +883,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Cap suggeriment no era prou fiable per omplir un compte de destinació.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "La categorització ha fallat",
     description: "Toast title when AI categorization fails",
@@ -1022,6 +1028,36 @@ const caPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "No s'han pogut suprimir les transaccions. Torneu-ho a provar.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} ja és al vostre llibre major, potser per un enviament anterior que va semblar fallar. Torneu a carregar la pàgina per actualitzar aquesta llista en lloc d'enviar-la de nou.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} ja és al vostre llibre major. Suprimiu-la d'aquesta llista en lloc d'enviar-la de nou.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} ja és al vostre llibre major, així que no es pot suprimir d'aquesta llista. Torneu a carregar la pàgina per actualitzar la llista.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message:
+      "El fitxer {file} no és en aquest llibre major. Trieu un altre fitxer.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} no té cap compte del llibre major. Doneu un compte d'origen a les seves files o vinculeu-lo a Gestiona els comptes.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "No s'ha trobat la institució",

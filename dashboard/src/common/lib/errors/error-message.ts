@@ -324,17 +324,24 @@ function isFetchFailureMessage(message: string): boolean {
  * mutate().catch((error) => toast.error(formatError(error)));
  * ```
  *
+ * `fallbackKey` replaces the generic "something went wrong" for an error the
+ * app has no words for, so an action keeps its own try-again copy while a
+ * refusal it recognizes (a spent limit, an unconfigured feature) says why.
+ *
  * The returned function keeps a stable identity across renders (it reads the
  * latest `t` through a ref), so it is safe in effect/callback dependency
  * arrays without re-triggering them.
  */
-export function useErrorMessage(): (error: unknown) => string {
+export function useErrorMessage(): (
+  error: unknown,
+  fallbackKey?: string,
+) => string {
   const { t } = useTranslations();
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   });
-  return useCallback((error: unknown) => {
+  return useCallback((error: unknown, fallbackKey?: string) => {
     const configuration = getConfigurationError(error);
     if (configuration) {
       return `${tRef.current("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
@@ -344,6 +351,6 @@ export function useErrorMessage(): (error: unknown) => string {
       return tRef.current("common.errors.wouldBreakLedger", { detail });
     const token = getInvalidTokenRefusal(error);
     if (token) return tRef.current(token.key, { value: token.value });
-    return tRef.current(getErrorMessageKey(error));
+    return tRef.current(getErrorMessageKey(error, fallbackKey));
   }, []);
 }

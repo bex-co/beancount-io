@@ -949,6 +949,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Жодна пропозиція не була достатньо впевненою, щоб заповнити цільовий рахунок.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Помилка категоризації",
     description: "Toast title when AI categorization fails",
@@ -1104,6 +1110,35 @@ const ukPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Не вдалося видалити транзакції. Спробуйте ще раз.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} уже є у вашій книзі — можливо, після попереднього надсилання, яке здавалося невдалим. Перезавантажте сторінку, щоб оновити цей список, замість повторного надсилання.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} уже є у вашій книзі. Видаліть її з цього списку замість повторного надсилання.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} уже є у вашій книзі, тому її не можна видалити з цього списку. Перезавантажте сторінку, щоб оновити список.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "Файлу {file} немає в цій книзі. Виберіть інший файл.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "Рахунок {account} не має рахунку книги. Укажіть вихідний рахунок для його рядків або зіставте його в розділі «Керування рахунками».",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Заклад не знайдено",

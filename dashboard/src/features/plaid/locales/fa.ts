@@ -789,6 +789,11 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message: "هیچ پیشنهادی آن‌قدر مطمئن نبود که یک حساب مقصد را پر کند.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "دسته‌بندی ناموفق بود",
     description: "Toast title when AI categorization fails",
@@ -902,6 +907,35 @@ const faPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "تراکنش‌ها حذف نشدند. دوباره تلاش کنید.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} از قبل در دفتر کل شما هست، شاید از ارسالی قبلی که به نظر ناموفق بود. به‌جای ارسال دوباره، صفحه را دوباره بارگیری کنید تا این فهرست به‌روز شود.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} از قبل در دفتر کل شما هست. به‌جای ارسال دوباره، آن را از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} از قبل در دفتر کل شما هست، پس نمی‌توان آن را از این فهرست حذف کرد. صفحه را دوباره بارگیری کنید تا فهرست به‌روز شود.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "فایل {file} در این دفتر کل نیست. فایل دیگری انتخاب کنید.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} حساب دفتر کل ندارد. برای ردیف‌های آن یک حساب مبدأ تعیین کنید یا آن را در «مدیریت حساب‌ها» نگاشت کنید.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "موسسه یافت نشد",

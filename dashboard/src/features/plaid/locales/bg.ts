@@ -795,6 +795,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Нито едно предложение не беше достатъчно сигурно, за да попълни целева сметка.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Категоризацията е неуспешна",
     description: "Toast title when AI categorization fails",
@@ -908,6 +914,35 @@ const bgPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Транзакциите не можаха да бъдат изтрити. Опитайте отново.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} вече е в главната ви книга, може би от предишно изпращане, което изглеждаше неуспешно. Презаредете страницата, за да обновите този списък, вместо да я изпращате отново.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} вече е в главната ви книга. Изтрийте я от този списък, вместо да я изпращате отново.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} вече е в главната ви книга, затова не може да бъде изтрита от този списък. Презаредете страницата, за да обновите списъка.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "Файлът {file} не е в тази главна книга. Изберете друг файл.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} няма сметка в главната книга. Задайте изходна сметка на редовете ѝ или я свържете в „Управление на сметките“.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Институцията не е намерена",

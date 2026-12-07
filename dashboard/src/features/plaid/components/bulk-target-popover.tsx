@@ -31,6 +31,8 @@ interface BulkTargetPopoverProps {
    * set too. */
   hiddenSelectedCount: number;
   onApply: (targets: Map<string, string>) => void;
+  /** While a Submit or Delete runs, the targets it sends must not change. */
+  disabled?: boolean;
 }
 
 /**
@@ -43,6 +45,7 @@ export function BulkTargetPopover({
   targetAccounts,
   hiddenSelectedCount,
   onApply,
+  disabled = false,
 }: BulkTargetPopoverProps) {
   const { t } = useTranslations();
   const [open, setOpen] = useState(false);
@@ -57,7 +60,7 @@ export function BulkTargetPopover({
         variant="ghost"
         size="sm"
         className="h-7 px-2 text-xs"
-        disabled={nothingSelected}
+        disabled={nothingSelected || disabled}
         aria-describedby={nothingSelected ? reasonId : undefined}
       >
         <ListChecks className="me-1 h-3 w-3" />

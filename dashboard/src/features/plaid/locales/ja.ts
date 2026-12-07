@@ -708,6 +708,11 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message: "対象勘定を入力できるほど確度の高い提案はありませんでした。",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "分類失敗",
     description: "Toast title when AI categorization fails",
@@ -800,6 +805,36 @@ const jaPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "取引を削除できませんでした。もう一度お試しください。",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row}はすでに台帳にあります。失敗したように見えた以前の送信で追加された可能性があります。もう一度送信せず、ページを再読み込みしてこの一覧を更新してください。",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row}はすでに台帳にあります。もう一度送信せず、この一覧から削除してください。",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row}はすでに台帳にあるため、この一覧から削除できません。ページを再読み込みして一覧を更新してください。",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message:
+      "ファイル {file} はこの台帳にありません。別のファイルを選択してください。",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account}には台帳の勘定がありません。その行に取引元口座を設定するか、「口座を管理」で対応付けてください。",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "機関が見つかりません",

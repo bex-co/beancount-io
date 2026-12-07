@@ -16,11 +16,14 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { Input } from "@/common/components/ui/input";
-import { Alert, AlertDescription } from "@/common/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/common/components/ui/alert";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -54,15 +57,20 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { getConfigurationError } from "@/common/lib/errors/configuration-error";
+import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { Amount } from "@/common/components/amount";
 import { BulkTargetPopover } from "./bulk-target-popover";
+import { readBankWriteRefusal } from "../utils/bank-write-refusal";
 
 const SKELETON_ROWS = 5;
+
+/** The least confidence AI Fill fills a target with, as Smart Import (w4/324). */
+const MIN_AI_FILL_CONFIDENCE = 0.5;
 
 /**
  * Column sizing. The table fills its card and scrolls sideways only once the
@@ -98,10 +106,23 @@ export function TransactionReviewTable({
   // the same query that feeds the rows themselves, so the two cannot drift.
   const { accounts: ledgerAccounts } = usePlaidAccountsForLedger(ledgerId);
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
-  const { submitTransactions, loading: submitting } =
-    useSubmitPlaidTransactions();
-  const { deleteTransactions, loading: deleting } =
-    useDeletePlaidTransactions();
+  const { submitTransactions } = useSubmitPlaidTransactions();
+  const { deleteTransactions } = useDeletePlaidTransactions();
+  // One write at a time, each handing focus back to the control that started
+  // it when it fails. While either runs nothing in the table can change, so
+  // the accounts sent are the accounts shown (w5/1412).
+  const submitAction = usePendingAction();
+  const deleteAction = usePendingAction();
+  const submitting = submitAction.pending;
+  const deleting = deleteAction.pending;
+  const writing = submitting || deleting;
+  /** The last refused Submit's reason, shown beside Submit until the next try. */
+  const [submitFailure, setSubmitFailure] = useState<string | null>(null);
+  /** The Delete confirmation stays open, busy, until its request settles. */
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [targetAccounts, setTargetAccounts] = useState<Map<string, string>>(
@@ -122,6 +143,31 @@ export function TransactionReviewTable({
   const [targetFile, setTargetFile] = useState("");
   const { toast } = useToast();
   const formatError = useErrorMessage();
+  // The targets as last rendered, for an AI answer that arrives after the
+  // reader changed some (w4/323).
+  const targetAccountsRef = useRef(targetAccounts);
+  useEffect(() => {
+    targetAccountsRef.current = targetAccounts;
+  });
+
+  /** A refused Submit or Delete names the row or account it is about. */
+  const describeWriteFailure = (err: unknown, fallbackKey: string) => {
+    const refusal = readBankWriteRefusal(
+      err,
+      (transactionId) => {
+        const tx = transactions.find(
+          (row) => row.transactionId === transactionId,
+        );
+        return tx && `${tx.merchantName || tx.name} (${formatDate(tx.date)})`;
+      },
+      (plaidAccountId) =>
+        ledgerAccounts.find((account) => account.id === plaidAccountId)
+          ?.accountName,
+    );
+    return refusal
+      ? t(refusal.key, refusal.values)
+      : formatError(err, fallbackKey);
+  };
 
   const getSourceAccount = (transaction: {
     id: string;
@@ -168,42 +214,63 @@ export function TransactionReviewTable({
   };
 
   const handleAICategorize = async () => {
+    // Targets as AI Fill found them. A target the reader picks, or applies
+    // with Set for selected, while the suggestions are pending is theirs: a
+    // suggestion fills only a row still holding what it held then (w4/323).
+    const requested = targetAccounts;
+    // The server names each suggestion's row by its transactionId; a position
+    // would point into the queue as the server read it, which can hold rows
+    // this page has not loaded (w5/1411).
+    const rowIdByTransactionId = new Map(
+      transactions.map((tx) => [tx.transactionId, tx.id]),
+    );
     try {
       const suggestions = await suggestCategories(ledgerId, accountId);
 
-      // Apply suggestions to state
-      const newTargetAccounts = new Map(targetAccounts);
+      const current = targetAccountsRef.current;
+      const next = new Map(current);
+      const filled = new Set<string>();
+      for (const suggestion of suggestions) {
+        const rowId =
+          suggestion.transactionId &&
+          rowIdByTransactionId.get(suggestion.transactionId);
+        if (
+          !rowId ||
+          suggestion.confidence < MIN_AI_FILL_CONFIDENCE ||
+          (current.get(rowId) ?? "") !== (requested.get(rowId) ?? "")
+        )
+          continue;
+        next.set(rowId, suggestion.targetAccount);
+        filled.add(rowId);
+      }
+      if (filled.size > 0) setTargetAccounts(next);
 
-      suggestions.forEach((suggestion) => {
-        const transaction = transactions[suggestion.rowIndex];
-        if (transaction) {
-          newTargetAccounts.set(transaction.id, suggestion.targetAccount);
-        }
-      });
-
-      setTargetAccounts(newTargetAccounts);
-
+      // The rows actually filled, as Smart Import reports them (w4/324).
       toast({
         title: t("plaid.transactionReview.toast.categorizationComplete"),
-        description: t(
-          "plaid.transactionReview.toast.categorizationCompleteDescription",
-          { count: suggestions.length },
-        ),
+        description:
+          filled.size > 0
+            ? t(
+                "plaid.transactionReview.toast.categorizationCompleteDescription",
+                { count: filled.size },
+              )
+            : t("plaid.transactionReview.toast.categorizationNoneApplied"),
       });
     } catch (err) {
       toast({
         title: t("plaid.transactionReview.toast.categorizationFailed"),
-        // An unconfigured AI model answers the same way every time, so name
-        // what the operator must set instead of asking for another try.
-        description: getConfigurationError(err)
-          ? formatError(err)
-          : t("plaid.transactionReview.toast.categorizationFailedDescription"),
+        // A spent AI allowance or an unconfigured model answers the same way
+        // every time, so say why instead of asking for another try.
+        description: formatError(
+          err,
+          "plaid.transactionReview.toast.categorizationFailedDescription",
+        ),
         variant: "destructive",
       });
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (selectedIds.size === 0) {
       toast({
         title: t("plaid.transactionReview.toast.noTransactionsSelected"),
@@ -240,38 +307,44 @@ export function TransactionReviewTable({
       return;
     }
 
-    try {
-      const result = await submitTransactions(
-        ledgerId,
-        selectedTransactions,
-        targetFile || undefined,
-      );
-      toast({
-        title: t("plaid.transactionReview.toast.transactionsSubmitted"),
-        description: t(
-          "plaid.transactionReview.toast.transactionsSubmittedDescription",
-          { count: result?.addedCount || 0 },
-        ),
-      });
+    setSubmitFailure(null);
+    void submitAction.run(async () => {
+      try {
+        const result = await submitTransactions(
+          ledgerId,
+          selectedTransactions,
+          targetFile || undefined,
+        );
+        toast({
+          title: t("plaid.transactionReview.toast.transactionsSubmitted"),
+          description: t(
+            "plaid.transactionReview.toast.transactionsSubmittedDescription",
+            { count: result?.addedCount || 0 },
+          ),
+        });
 
-      // Reset state
-      setSelectedIds(new Set());
-      setTargetAccounts(new Map());
-      setSourceAccountOverrides(new Map());
-      setTargetFile("");
-      void refetch();
-    } catch {
-      toast({
-        title: t("plaid.transactionReview.toast.submissionFailed"),
-        description: t(
-          "plaid.transactionReview.toast.submissionFailedDescription",
-        ),
-        variant: "destructive",
-      });
-    }
+        // Reset state
+        setSelectedIds(new Set());
+        setTargetAccounts(new Map());
+        setSourceAccountOverrides(new Map());
+        setTargetFile("");
+        void refetch();
+        return true;
+      } catch (err) {
+        // Every selection and account stays as it was, so the reader fixes
+        // the one row the refusal names and submits again.
+        setSubmitFailure(
+          describeWriteFailure(
+            err,
+            "plaid.transactionReview.toast.submissionFailedDescription",
+          ),
+        );
+        return false;
+      }
+    });
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     // Like submit, this covers every selected row, including ones the filters
     // currently hide.
     const idsToDelete = Array.from(selectedIds)
@@ -280,29 +353,35 @@ export function TransactionReviewTable({
         Boolean(transactionId),
       );
 
-    try {
-      const result = await deleteTransactions(ledgerId, idsToDelete);
-      toast({
-        title: t("plaid.transactionReview.toast.transactionsDeleted"),
-        description: t(
-          "plaid.transactionReview.toast.transactionsDeletedDescription",
-          { count: result?.deletedCount || 0 },
-        ),
-      });
+    setDeleteFailure(null);
+    void deleteAction.run(async () => {
+      try {
+        const result = await deleteTransactions(ledgerId, idsToDelete);
+        setDeleteOpen(false);
+        toast({
+          title: t("plaid.transactionReview.toast.transactionsDeleted"),
+          description: t(
+            "plaid.transactionReview.toast.transactionsDeletedDescription",
+            { count: result?.deletedCount || 0 },
+          ),
+        });
 
-      setSelectedIds(new Set());
-      setTargetAccounts(new Map());
-      setSourceAccountOverrides(new Map());
-      void refetch();
-    } catch {
-      toast({
-        title: t("plaid.transactionReview.toast.deletionFailed"),
-        description: t(
-          "plaid.transactionReview.toast.deletionFailedDescription",
-        ),
-        variant: "destructive",
-      });
-    }
+        setSelectedIds(new Set());
+        setTargetAccounts(new Map());
+        setSourceAccountOverrides(new Map());
+        void refetch();
+        return true;
+      } catch (err) {
+        // The confirmation stays open on the same rows, saying why.
+        setDeleteFailure(
+          describeWriteFailure(
+            err,
+            "plaid.transactionReview.toast.deletionFailedDescription",
+          ),
+        );
+        return false;
+      }
+    });
   };
 
   /** Each account's mapped currency, the one booking writes the row in. */
@@ -538,7 +617,9 @@ export function TransactionReviewTable({
     visibleSelectedCount < filteredTransactions.length;
 
   return (
-    <Card>
+    // Focusable, so a write's disabled button parks focus here, not on the
+    // page, and a landed write leaves it on the table (usePendingAction).
+    <Card ref={cardRef} tabIndex={-1} className="outline-none">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -560,14 +641,23 @@ export function TransactionReviewTable({
                 value={targetFile}
                 onValueChange={setTargetFile}
                 placeholder={t("plaid.transactionReview.selectFilePlaceholder")}
-                disabled={submitting}
+                disabled={writing}
               />
             </div>
-            <AlertDialog>
+            <AlertDialog
+              open={deleteOpen}
+              onOpenChange={(open) => {
+                // Escape and Cancel wait for a pending delete to settle.
+                if (deleting) return;
+                setDeleteOpen(open);
+                if (open) setDeleteFailure(null);
+              }}
+            >
               <AlertDialogTrigger asChild>
                 <Button
+                  ref={deleteTriggerRef}
                   variant="outline"
-                  disabled={selectedIds.size === 0 || deleting}
+                  disabled={selectedIds.size === 0 || writing}
                 >
                   {deleting ? (
                     <>
@@ -582,7 +672,18 @@ export function TransactionReviewTable({
                   )}
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent>
+              <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                  // A landed delete clears the selection, which disables the
+                  // Delete that opened this: focus goes to the table instead.
+                  const opener = deleteTriggerRef.current;
+                  restoreFocusOnDialogClose(
+                    event,
+                    opener?.disabled ? null : opener,
+                    cardRef.current,
+                  );
+                }}
+              >
                 <AlertDialogHeader>
                   <AlertDialogTitle>
                     {t("plaid.transactionReview.deleteConfirmTitle")}
@@ -593,20 +694,39 @@ export function TransactionReviewTable({
                     })}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
+                {deleteFailure && (
+                  <Alert variant="destructive" role="alert">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>
+                      {t("plaid.transactionReview.toast.deletionFailed")}
+                    </AlertTitle>
+                    <AlertDescription>{deleteFailure}</AlertDescription>
+                  </Alert>
+                )}
                 <AlertDialogFooter>
-                  <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-                  <AlertDialogAction
+                  <AlertDialogCancel disabled={deleting}>
+                    {t("common.cancel")}
+                  </AlertDialogCancel>
+                  <Button
+                    variant="destructive"
                     onClick={handleDelete}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    disabled={deleting}
                   >
-                    {t("plaid.transactionReview.delete")}
-                  </AlertDialogAction>
+                    {deleting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        {t("plaid.transactionReview.deleting")}
+                      </>
+                    ) : (
+                      t("plaid.transactionReview.delete")
+                    )}
+                  </Button>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
             <Button
               onClick={handleSubmit}
-              disabled={selectedIds.size === 0 || submitting}
+              disabled={selectedIds.size === 0 || writing}
             >
               {submitting ? (
                 <>
@@ -677,6 +797,17 @@ export function TransactionReviewTable({
           </p>
         )}
 
+        {/* The ledger's answer to the last Submit, until the next attempt. */}
+        {submitFailure && (
+          <Alert variant="destructive" role="alert" className="mb-4">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>
+              {t("plaid.transactionReview.toast.submissionFailed")}
+            </AlertTitle>
+            <AlertDescription>{submitFailure}</AlertDescription>
+          </Alert>
+        )}
+
         {/* Validation alert */}
         {selectedIds.size > 0 && missingTargetAccountsCount > 0 && (
           <Alert variant="destructive" className="mb-4">
@@ -694,14 +825,15 @@ export function TransactionReviewTable({
             <TableHeader>
               <TableRow>
                 <TableHead className={COLUMN.select}>
+                  {/* A partial selection reads as mixed, as Smart Import's
+                      (w3-routine/136). */}
                   <Checkbox
-                    checked={allSelected}
-                    onCheckedChange={handleSelectAll}
-                    disabled={filteredTransactions.length === 0}
-                    aria-label={t("plaid.transactionReview.selectAll")}
-                    className={
-                      someSelected ? "data-[state=checked]:bg-primary" : ""
+                    checked={someSelected ? "indeterminate" : allSelected}
+                    onCheckedChange={(checked) =>
+                      handleSelectAll(checked === true)
                     }
+                    disabled={filteredTransactions.length === 0 || writing}
+                    aria-label={t("plaid.transactionReview.selectAll")}
                   />
                 </TableHead>
                 <TableHead>{t("plaid.transactionReview.date")}</TableHead>
@@ -736,10 +868,13 @@ export function TransactionReviewTable({
                         targetAccounts={targetAccounts}
                         hiddenSelectedCount={hiddenSelectedCount}
                         onApply={setTargetAccounts}
+                        disabled={writing}
                       />
                       <Button
                         onClick={handleAICategorize}
-                        disabled={aiLoading || transactions.length === 0}
+                        disabled={
+                          aiLoading || transactions.length === 0 || writing
+                        }
                         variant="ghost"
                         size="sm"
                         className="h-7 px-2 text-xs"
@@ -803,6 +938,7 @@ export function TransactionReviewTable({
                         onCheckedChange={(checked) =>
                           handleSelectOne(transaction.id, checked as boolean)
                         }
+                        disabled={writing}
                         aria-label={t(
                           "plaid.transactionReview.selectTransaction",
                           {
@@ -864,7 +1000,7 @@ export function TransactionReviewTable({
                         placeholder={t(
                           "plaid.transactionReview.selectAccountPlaceholder",
                         )}
-                        disabled={!isSelected}
+                        disabled={!isSelected || writing}
                         className={
                           isSelected && !sourceAccount
                             ? "border-destructive"
@@ -884,7 +1020,7 @@ export function TransactionReviewTable({
                         placeholder={t(
                           "plaid.transactionReview.selectAccountPlaceholder",
                         )}
-                        disabled={!isSelected}
+                        disabled={!isSelected || writing}
                         className={isMissingAccount ? "border-destructive" : ""}
                       />
                     </TableCell>

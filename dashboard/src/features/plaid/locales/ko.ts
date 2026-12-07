@@ -707,6 +707,11 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message: "대상 계정을 채울 만큼 신뢰도가 높은 제안이 없었습니다.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "분류 실패",
     description: "Toast title when AI categorization fails",
@@ -799,6 +804,35 @@ const koPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "거래를 삭제하지 못했습니다. 다시 시도해 주세요.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row}은(는) 이미 원장에 있습니다. 실패한 것처럼 보였던 이전 제출로 추가되었을 수 있습니다. 다시 제출하지 말고 페이지를 새로 고쳐 이 목록을 업데이트하세요.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row}은(는) 이미 원장에 있습니다. 다시 제출하지 말고 이 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다. 페이지를 새로 고쳐 목록을 업데이트하세요.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "파일 {file}이(가) 이 원장에 없습니다. 다른 파일을 선택하세요.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account}에 원장 계정이 없습니다. 해당 행에 원본 계좌를 지정하거나 계좌 관리에서 연결하세요.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "기관을 찾을 수 없습니다",

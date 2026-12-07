@@ -820,6 +820,11 @@ const enPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message: "No suggestion was confident enough to fill a target account.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Categorization Failed",
     description: "Toast title when AI categorization fails",
@@ -903,6 +908,37 @@ const enPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Failed to delete transactions. Please try again.",
     description: "Toast description for deletion failure",
+  },
+
+  // Transaction Review - why the ledger refused a Submit or Delete
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} is already in your ledger, perhaps from an earlier submit that seemed to fail. Reload the page to update this list instead of submitting it again.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} is already in your ledger. Delete it from this list instead of submitting it again.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} is already in your ledger, so it can't be deleted from this list. Reload the page to update the list.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "The file {file} isn't in this ledger. Choose another file.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} has no ledger account. Give its rows a source account, or map it in Manage accounts.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Institution not found",

@@ -948,6 +948,11 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message: "Žiadny návrh nebol dosť spoľahlivý na vyplnenie cieľového účtu.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Kategorizácia zlyhala",
     description: "Toast title when AI categorization fails",
@@ -1103,6 +1108,35 @@ const skPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Transakcie sa nepodarilo odstrániť. Skúste to znova.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} už je vo vašej účtovnej knihe, možno z predchádzajúceho odoslania, ktoré sa zdalo neúspešné. Namiesto opätovného odoslania obnovte stránku, aby sa tento zoznam aktualizoval.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} už je vo vašej účtovnej knihe. Namiesto opätovného odoslania ju odstráňte z tohto zoznamu.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} už je vo vašej účtovnej knihe, preto ju nemožno odstrániť z tohto zoznamu. Obnovte stránku, aby sa zoznam aktualizoval.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message: "Súbor {file} nie je v tejto účtovnej knihe. Vyberte iný súbor.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} nemá účet v účtovnej knihe. Priraďte jeho riadkom zdrojový účet alebo ho namapujte v časti Spravovať účty.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Inštitúcia sa nenašla",

@@ -794,6 +794,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Geen enkele suggestie was zeker genoeg om een doelrekening in te vullen.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Categorisering mislukt",
     description: "Toast title when AI categorization fails",
@@ -908,6 +914,36 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message:
       "De transacties konden niet worden verwijderd. Probeer het opnieuw.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} staat al in je grootboek, misschien door een eerdere indiening die leek te mislukken. Laad de pagina opnieuw om deze lijst bij te werken in plaats van hem opnieuw in te dienen.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} staat al in je grootboek. Verwijder hem uit deze lijst in plaats van hem opnieuw in te dienen.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} staat al in je grootboek en kan dus niet uit deze lijst worden verwijderd. Laad de pagina opnieuw om de lijst bij te werken.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message:
+      "Het bestand {file} staat niet in dit grootboek. Kies een ander bestand.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} heeft geen grootboekrekening. Geef de rijen ervan een bronrekening of koppel hem via Rekeningen beheren.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Instelling niet gevonden",

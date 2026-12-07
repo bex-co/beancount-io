@@ -878,6 +878,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Ninguna sugerencia era lo bastante fiable para completar una cuenta de destino.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Categorización Fallida",
     description: "Toast title when AI categorization fails",
@@ -1016,6 +1022,36 @@ const esPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "No se pudieron eliminar las transacciones. Inténtalo de nuevo.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} ya está en tu libro mayor, quizá por un envío anterior que pareció fallar. Recarga la página para actualizar esta lista en lugar de enviarla de nuevo.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} ya está en tu libro mayor. Elimínala de esta lista en lugar de enviarla de nuevo.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} ya está en tu libro mayor, así que no se puede eliminar de esta lista. Recarga la página para actualizar la lista.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message:
+      "El archivo {file} no está en este libro mayor. Elige otro archivo.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} no tiene cuenta del libro mayor. Asigna una cuenta de origen a sus filas o vincúlala en Gestionar cuentas.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Institución no encontrada",

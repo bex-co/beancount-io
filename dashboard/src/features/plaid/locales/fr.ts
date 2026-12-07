@@ -882,6 +882,12 @@ const frPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description for categorization complete - interpolation: {count}",
   },
+  "plaid.transactionReview.toast.categorizationNoneApplied": {
+    message:
+      "Aucune suggestion n'était assez fiable pour remplir un compte de destination.",
+    description:
+      "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
+  },
   "plaid.transactionReview.toast.categorizationFailed": {
     message: "Échec de la Catégorisation",
     description: "Toast title when AI categorization fails",
@@ -1019,6 +1025,36 @@ const frPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Impossible de supprimer les transactions. Réessayez.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.refusal.alreadySynced": {
+    message:
+      "{row} est déjà dans votre livre de comptes, peut-être grâce à une soumission précédente qui a semblé échouer. Rechargez la page pour mettre à jour cette liste au lieu de la soumettre à nouveau.",
+    description:
+      "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedger": {
+    message:
+      "{row} est déjà dans votre livre de comptes. Supprimez-la de cette liste au lieu de la soumettre à nouveau.",
+    description:
+      "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSynced": {
+    message:
+      "{row} est déjà dans votre livre de comptes et ne peut donc pas être supprimée de cette liste. Rechargez la page pour mettre à jour la liste.",
+    description:
+      "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.fileNotFound": {
+    message:
+      "Le fichier {file} n'est pas dans ce livre de comptes. Choisissez un autre fichier.",
+    description:
+      "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
+  },
+  "plaid.transactionReview.refusal.accountNotMapped": {
+    message:
+      "{account} n'a pas de compte du livre. Donnez un compte source à ses lignes ou associez-le dans Gérer les comptes.",
+    description:
+      "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
   "plaid.institutionNotFound": {
     message: "Établissement introuvable",
