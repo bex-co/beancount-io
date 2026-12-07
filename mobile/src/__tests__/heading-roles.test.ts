@@ -95,7 +95,7 @@ describe("section and card titles are headings", () => {
     ).toBe(3);
     expect(
       compact("components/text-input-screen/index.tsx").includes(
-        '<Textstyle={styles.sectionTitle}accessibilityRole="header">{i18n.t("suggestions").toUpperCase()}',
+        '<Textkey={`section-title-${fontScale}`}style={styles.sectionTitle}accessibilityRole="header">{i18n.t("suggestions").toUpperCase()}',
       ),
     ).toBe(true);
   });

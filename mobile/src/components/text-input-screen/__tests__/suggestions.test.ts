@@ -50,6 +50,7 @@ function load() {
       Text: "Text",
       KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
+      useWindowDimensions: () => ({ fontScale: 1 }),
     },
     "@/common/theme": {
       fontSizes: {},

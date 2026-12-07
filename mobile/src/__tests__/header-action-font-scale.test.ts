@@ -48,6 +48,22 @@ describe("header action font scaling coverage", () => {
     );
     expect(fileEditor.includes("headerActionMaxFontSizeMultiplier")).toBe(true);
   });
+
+  it("caps and keys TextInputScreen header Save on live fontScale", () => {
+    const source = fs.readFileSync(
+      path.join(
+        __dirname,
+        "..",
+        "components",
+        "text-input-screen",
+        "index.tsx",
+      ),
+      "utf8",
+    );
+    expect(source.includes("headerActionMaxFontSizeMultiplier")).toBe(true);
+    expect(source.includes("useWindowDimensions")).toBe(true);
+    expect(source.includes("key={`save-${fontScale}`}")).toBe(true);
+  });
 });
 
 // Add Budget's header Done grew past every other form's action and its own
@@ -115,6 +131,7 @@ describe("every headerRight text action", () => {
     expect(covered.has("screens/add-budget-screen/add-budget-screen.tsx")).toBe(
       true,
     );
+    expect(covered.has("components/text-input-screen/index.tsx")).toBe(true);
   });
 
   it("caps each one at headerActionMaxFontSizeMultiplier", () => {

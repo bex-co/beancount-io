@@ -10,6 +10,7 @@ import {
   Text,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import {
   fontSizes,
@@ -156,6 +157,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
 }) => {
   const theme = useTheme().colorTheme;
   const styles = getStyles(theme);
+  const { fontScale } = useWindowDimensions();
   const keyboardVerticalOffset = useStackKeyboardOffset();
   const [value, setValue] = useState<string>(initialValue);
 
@@ -190,7 +192,11 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.sectionTitle} accessibilityRole="header">
+        <Text
+          key={`section-title-${fontScale}`}
+          style={styles.sectionTitle}
+          accessibilityRole="header"
+        >
           {i18n.t("suggestions").toUpperCase()}
         </Text>
         <View style={styles.card}>
@@ -228,7 +234,11 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
                     size={16}
                     color={theme.black60}
                   />
-                  <Text style={styles.suggestionText} numberOfLines={1}>
+                  <Text
+                    key={`suggestion-${suggestion}-${fontScale}`}
+                    style={styles.suggestionText}
+                    numberOfLines={1}
+                  >
                     {suggestion}
                   </Text>
                 </Pressable>
@@ -252,6 +262,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
               accessibilityLabel={i18n.t("save")}
             >
               <Text
+                key={`save-${fontScale}`}
                 style={styles.doneButton}
                 numberOfLines={1}
                 maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}

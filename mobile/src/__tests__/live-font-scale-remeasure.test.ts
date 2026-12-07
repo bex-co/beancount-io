@@ -82,6 +82,7 @@ function unmount() {
 
 const react = {
   ...hooks,
+  Fragment: "Fragment",
   memo: (component: unknown) => component,
   createElement: (type: unknown, props: any, ...children: any[]): Node => ({
     type,
@@ -1290,6 +1291,187 @@ describe("ValuationSheet live font-scale remeasurement", () => {
   });
 });
 
+describe("TextInputScreen live font-scale remeasurement", () => {
+  const HEADER_CAP = 1.4;
+  const backCalls: number[] = [];
+  const { TextInputScreen } = load("components/text-input-screen/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      StyleSheet: {
+        create: (styles: unknown) => styles,
+        flatten: (styles: unknown) => styles,
+        hairlineWidth: 1,
+      },
+      TextInput: "TextInput",
+      Pressable: "Pressable",
+      KeyboardAvoidingView: "KeyboardAvoidingView",
+      Platform: { OS: "ios" },
+    },
+    "@/common/theme": partial({
+      fontSizes: { xs: 12, lg: 16, xl: 18 },
+      fontWeights: { medium: "500" },
+      headerActionMaxFontSizeMultiplier: HEADER_CAP,
+      headerActionStyle: () => ({ fontSize: 16 }),
+      useTheme: () => ({ colorTheme: {} }),
+    }),
+    "@/translations": {
+      i18n: {
+        t: (key: string) =>
+          (
+            ({
+              suggestions: "Suggestions",
+              save: "Save",
+              pleaseInput: "Please input",
+            }) as Record<string, string>
+          )[key] ?? key,
+      },
+    },
+    "expo-router": {
+      router: { back: () => backCalls.push(1) },
+      Stack: { Screen: "StackScreen" },
+    },
+    "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+    "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+    "@/components/crossfade": { FadeInView: "FadeInView" },
+    "@/common/rtl": {
+      LEADING_TEXT_ALIGN: "left",
+      leadingInputTextAlign: () => "left",
+      letterSpacing: (n: number) => n,
+    },
+    "@/common/hooks/use-stack-keyboard-offset": {
+      useStackKeyboardOffset: () => 0,
+    },
+    "./match-suggestions": require("../components/text-input-screen/match-suggestions"),
+    "@/common/clean-free-text": require("../common/clean-free-text"),
+  });
+
+  afterEach(() => {
+    backCalls.length = 0;
+  });
+
+  const saveNodeOf = (tree: Node): { button: Node; text: Node } => {
+    const stackScreen = findAll(tree, ofType("StackScreen"))[0];
+    const button: Node = stackScreen.props.options.headerRight();
+    const text = findAll(button, ofType("Text"))[0];
+    return { button, text };
+  };
+
+  it("remounts Save, sectionTitle, and every suggestionText with distinct keys across live scale changes while preserving TextInput and draft value", () => {
+    const saved: string[] = [];
+    const baseProps = {
+      initialValue: "",
+      headerTitle: "Payee",
+      multiline: false,
+      suggestions: ["Trader Joes", "City Bus", "Trade Coffee"],
+      onSave: (val: string) => saved.push(val),
+    };
+
+    const initial = render(TextInputScreen, baseProps);
+    findAll(initial, ofType("TextInput"))[0].props.onChangeText("Trad ");
+
+    const before = render(TextInputScreen, baseProps);
+    fontScale = 2.143;
+    const enlarged = render(TextInputScreen, baseProps);
+    fontScale = 1;
+    const restored = render(TextInputScreen, baseProps);
+
+    const saveBefore = saveNodeOf(before);
+    const saveEnlarged = saveNodeOf(enlarged);
+    const saveRestored = saveNodeOf(restored);
+
+    expect(textOf(saveEnlarged.text)).toBe("Save");
+    expect(saveEnlarged.text.props.maxFontSizeMultiplier).toBe(HEADER_CAP);
+    expect(saveEnlarged.text.props.numberOfLines).toBe(1);
+    expect(typeof saveBefore.text.props.key).toBe("string");
+    expect(saveEnlarged.text.props.key).not.toEqual(saveBefore.text.props.key);
+    expect(saveRestored.text.props.key).toEqual(saveBefore.text.props.key);
+
+    const bodyTextsBefore = findAll(before, ofType("Text"));
+    const bodyTextsEnlarged = findAll(enlarged, ofType("Text"));
+    const bodyTextsRestored = findAll(restored, ofType("Text"));
+
+    expect(bodyTextsBefore.map(textOf)).toEqual([
+      "SUGGESTIONS",
+      "Trader Joes",
+      "Trade Coffee",
+    ]);
+    expect(bodyTextsEnlarged.map(textOf)).toEqual(bodyTextsBefore.map(textOf));
+
+    const allKeysBefore = [
+      saveBefore.text.props.key,
+      ...bodyTextsBefore.map((node) => node.props.key),
+    ];
+    const allKeysEnlarged = [
+      saveEnlarged.text.props.key,
+      ...bodyTextsEnlarged.map((node) => node.props.key),
+    ];
+    expect(new Set(allKeysBefore).size).toBe(allKeysBefore.length);
+    expect(new Set(allKeysEnlarged).size).toBe(allKeysEnlarged.length);
+
+    bodyTextsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(bodyTextsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(bodyTextsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Container, ScrollView, FadeInView, TextInput, and suggestion rows stay
+    // mounted across live scale changes so typed text and focus survive.
+    for (const type of [
+      "SafeAreaView",
+      "ScrollView",
+      "FadeInView",
+      "TextInput",
+    ]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    expect(
+      findAll(enlarged, ofType("Pressable")).map((node) => node.props.key),
+    ).toEqual(
+      findAll(before, ofType("Pressable")).map((node) => node.props.key),
+    );
+    expect(findAll(enlarged, ofType("TextInput"))[0].props.value).toBe("Trad ");
+    expect(findAll(restored, ofType("TextInput"))[0].props.value).toBe("Trad ");
+
+    // Saving after a live scale change trims and commits the surviving draft.
+    saveEnlarged.button.props.onPress();
+    expect(saved).toEqual(["Trad"]);
+    expect(backCalls.length).toBe(1);
+  });
+
+  it("remounts labels in multiline Narration mode without unmounting KeyboardAvoidingView or TextInput", () => {
+    const baseProps = {
+      initialValue: "Groceries",
+      headerTitle: "Narration",
+      multiline: true,
+      suggestions: ["Groceries run", "Groceries weekly"],
+    };
+
+    const initial = render(TextInputScreen, baseProps);
+    findAll(initial, ofType("TextInput"))[0].props.onChangeText(
+      "Groceries\nline 2",
+    );
+
+    const before = render(TextInputScreen, baseProps);
+    fontScale = 2.143;
+    const enlarged = render(TextInputScreen, baseProps);
+
+    expect(saveNodeOf(enlarged).text.props.key).not.toEqual(
+      saveNodeOf(before).text.props.key,
+    );
+    for (const type of ["KeyboardAvoidingView", "TextInput"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    expect(findAll(enlarged, ofType("TextInput"))[0].props.value).toBe(
+      "Groceries\nline 2",
+    );
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -1651,6 +1833,12 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.date, stacked && styles.dateStacked]}",
       "{styles.staleText}",
     ],
+  ],
+  // The shared TextInputScreen (Payee and Narration): SUGGESTIONS title, each
+  // suggestion row label, and header Save action (w23-routine/255).
+  [
+    "components/text-input-screen/index.tsx",
+    ["{styles.sectionTitle}", "{styles.suggestionText}", "{styles.doneButton}"],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)
