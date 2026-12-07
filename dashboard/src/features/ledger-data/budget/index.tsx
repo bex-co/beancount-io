@@ -246,13 +246,17 @@ export default function LedgerBudgetPage() {
         | undefined
     )?.[0]?.date ?? null;
   const quietDay = budgetSummaryDay(today, dataThrough);
-  // A span that begins after the entries end (This year or Last 12 months
-  // on a ledger that stopped) holds no period with data: it is read for
-  // today, as a live ledger is, and the note says why it is empty.
-  const spanStart =
-    selectedTimeSpan === "last-year" ? undefined : timeFilter?.slice(0, 10);
+  // A span the quiet day falls outside of is read for today, as a live
+  // ledger is, so no period in it counts as still running. One that begins
+  // after the entries end (any span on a ledger that stopped before it)
+  // holds no period with data, and the note says why it is empty. One that
+  // ended before the quiet day (Last year on a ledger that stopped this
+  // year) is whole, and no note names a day outside it (w5/1234).
+  const spanStart = timeFilter?.slice(0, 10);
+  const spanEnd = timeFilter?.slice(-10);
   const spanAfterEntries = spanStart !== undefined && quietDay < spanStart;
-  const asOf = spanAfterEntries ? today : quietDay;
+  const spanBeforeQuietDay = spanEnd !== undefined && quietDay > spanEnd;
+  const asOf = spanAfterEntries || spanBeforeQuietDay ? today : quietDay;
   // What the chosen span means in dates, said beside the control: the very
   // range the cards ask for.
   const spanDates = timeFilter?.replace(" - ", " – ");
