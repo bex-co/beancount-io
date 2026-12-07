@@ -18313,7 +18313,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/account-last-entries": {
       "get": {
         "summary": "List the latest entry per account",
-        "description": "The most recent directive touching each account — how stale each part of the ledger is.",
+        "description": "The most recent directive touching each account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).",
         "tags": [
           "Ledger v1"
         ],

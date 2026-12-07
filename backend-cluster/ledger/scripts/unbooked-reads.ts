@@ -120,9 +120,11 @@ export async function verifyUnbookedReads(): Promise<void> {
   );
 
   deepStrictEqual(
-    (await data.getAccountLastEntries(IDS)).sort((a, b) =>
-      a.account.localeCompare(b.account),
-    ),
+    // Fava's last-entry hash is its own (meta-inclusive), so only the rows
+    // are compared; `last-entry-links.ts` checks where `entry_hash` leads.
+    (await data.getAccountLastEntries(IDS))
+      .map(({ account, date, balance }) => ({ account, date, balance }))
+      .sort((a, b) => a.account.localeCompare(b.account)),
     [
       { account: "Assets:Broker", date: "2026-08-30", balance: { QAVTIR: "10" } },
       { account: "Assets:Cash", date: "2026-08-29", balance: usd("49.75") },

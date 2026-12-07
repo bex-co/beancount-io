@@ -47,5 +47,6 @@ query GetLedgerAccountLastEntries(
     date
     balance
     account
+    entryHash
   }
 }

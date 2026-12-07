@@ -634,6 +634,11 @@ type AccountLastEntry {
   account: String!
   date: String
   balance: JSONObject
+
+  """
+  The hash of the account's last entry; getLedgerEntryContext returns that entry.
+  """
+  entryHash: String
 }
 
 type EntriesByType {

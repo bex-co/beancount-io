@@ -102,7 +102,6 @@
 
 ## Inbox
 
-- [684](./684.md) — Statistics' Account Last Entries shows each date as plain text, where Fava links it to that entry (~1h, backend-v2 + dashboard) ← routine `dashboard-qa` 2026-12-06
 - [650](./done/650.md) — Saving a file shows "Out of date — click to refresh" for the user's own write (≤1h) ← user report 2026-11-01 — **done** 2026-11-01 (`2ef426039`)
 - [648](./done/648.md) — Fix the web Starter copy promising an example transaction and rename the create button from Save (≤1h) ← `/pm-brainstorm w3-routine` 2026-10-20 candidate 7, from ADR021 — **done** 2026-10-20 (`2f11faa72`)
 

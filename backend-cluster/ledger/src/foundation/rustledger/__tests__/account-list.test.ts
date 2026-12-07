@@ -1,5 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { collectLedgerAccounts } from "@/foundation/rustledger/account-list";
+import { buildEntryIdMap } from "@/foundation/rustledger/entry-hash";
 import golden from "./account-list.golden.json";
 
 /**
@@ -328,5 +329,48 @@ describe("collectLedgerAccounts", () => {
     expect(
       collectLedgerAccounts(directives)["Assets:Broker"].last_entry?.date,
     ).toBe("2020-04-01");
+  });
+
+  it("names each last entry by its entry ID when given the ledger's ID map", () => {
+    // Two identical coffees on one day: Fava 1.31's last entry for the bank is
+    // the second, and only the occurrence-suffixed ID opens that one.
+    const coffee = (): DirectiveJson => ({
+      type: "transaction",
+      date: "2024-01-12",
+      flag: "*",
+      narration: "Coffee",
+      tags: [],
+      links: [],
+      postings: [
+        {
+          account: "Expenses:Food",
+          units: { number: "3.00", currency: "USD" },
+        },
+        { account: "Assets:Bank" },
+      ],
+    });
+    const first = coffee();
+    const second = coffee();
+    const directives: DirectiveJson[] = [
+      open("Assets:Bank"),
+      open("Assets:Idle"),
+      open("Expenses:Food"),
+      first,
+      second,
+    ];
+    const ids = buildEntryIdMap(directives);
+
+    const accounts = collectLedgerAccounts(directives, ids);
+
+    expect(ids.get(second)).toBe(`${ids.get(first)}:1`);
+    expect(accounts["Assets:Bank"].last_entry).toEqual({
+      date: "2024-01-12",
+      entry_hash: ids.get(second),
+    });
+    // An account nothing else names keeps its Open as its last entry.
+    expect(accounts["Assets:Idle"].last_entry).toEqual({
+      date: "2020-01-01",
+      entry_hash: ids.get(directives[1]),
+    });
   });
 });

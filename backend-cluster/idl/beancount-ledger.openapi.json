@@ -7893,6 +7893,11 @@
             },
             "type": "object",
             "title": "Balance"
+          },
+          "entry_hash": {
+            "type": "string",
+            "title": "Entry Hash",
+            "description": "The ID of the account's last entry, as the journal's `entry_hash`: `context/{entry_hash}` returns that entry."
           }
         },
         "type": "object",

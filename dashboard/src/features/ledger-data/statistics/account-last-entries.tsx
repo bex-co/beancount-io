@@ -88,6 +88,9 @@ function AccountLastEntriesLoadingState() {
   );
 }
 
+const LINK_CLASS =
+  "text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
+
 /**
  * Account last entries table component
  */
@@ -124,29 +127,47 @@ function AccountLastEntriesTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {entries.map((entry) => (
-          <TableRow key={entry.account}>
-            <TableCell className="font-medium font-mono text-xs sm:text-sm break-all max-w-[200px] sm:max-w-none px-2 sm:px-3 py-1.5 sm:py-2">
-              <Link
-                to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
-                params={{
-                  ledgerOwner,
-                  ledgerName,
-                  accountName: entry.account,
-                }}
-                className="text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-              >
-                {entry.account}
-              </Link>
-            </TableCell>
-            <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
-              {formatDateISO(entry.date) || "N/A"}
-            </TableCell>
-            <TableCell className="text-end font-mono text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
-              {formatBalance(entry.balance)}
-            </TableCell>
-          </TableRow>
-        ))}
+        {entries.map((entry) => {
+          const date = formatDateISO(entry.date);
+          return (
+            <TableRow key={entry.account}>
+              <TableCell className="font-medium font-mono text-xs sm:text-sm break-all max-w-[200px] sm:max-w-none px-2 sm:px-3 py-1.5 sm:py-2">
+                <Link
+                  to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+                  params={{
+                    ledgerOwner,
+                    ledgerName,
+                    accountName: entry.account,
+                  }}
+                  className={LINK_CLASS}
+                >
+                  {entry.account}
+                </Link>
+              </TableCell>
+              <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
+                {/* Fava links the date to that entry; an older API sends no hash. */}
+                {date && entry.entryHash ? (
+                  <Link
+                    to="/ledger/$ledgerOwner/$ledgerName/entry/$entryHash"
+                    params={{
+                      ledgerOwner,
+                      ledgerName,
+                      entryHash: entry.entryHash,
+                    }}
+                    className={LINK_CLASS}
+                  >
+                    {date}
+                  </Link>
+                ) : (
+                  date || "N/A"
+                )}
+              </TableCell>
+              <TableCell className="text-end font-mono text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
+                {formatBalance(entry.balance)}
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </StatisticsSection>
   );

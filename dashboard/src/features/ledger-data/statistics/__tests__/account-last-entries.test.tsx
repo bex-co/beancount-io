@@ -51,6 +51,7 @@ function createAccountEntriesMockData(
     account: string;
     date: string;
     balance: Record<string, unknown>;
+    entryHash?: string | null;
   }>,
 ): MockQueryResult<GetLedgerAccountLastEntriesQuery> {
   return mockUseQueryReturn({
@@ -60,6 +61,7 @@ function createAccountEntriesMockData(
         account: e.account,
         date: e.date,
         balance: e.balance,
+        entryHash: e.entryHash ?? null,
       })),
     },
     loading: false,
@@ -129,6 +131,47 @@ describe("AccountLastEntries", () => {
       ledgerName: "example",
       accountName: "Liabilities:US:Chase:Slate",
     });
+  });
+
+  it("links each last-entry date to that entry's page, as Fava links it to the entry", () => {
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      createAccountEntriesMockData([
+        {
+          account: "Assets:Bank",
+          date: "2024-01-12",
+          balance: { USD: "-6.00" },
+          entryHash: "0f3c9a6e2b7d41c8a5e6f7a8b9c0d1e2:1",
+        },
+      ]),
+    );
+
+    render(<AccountLastEntries ledgerId="open_ledger/example" />);
+
+    const link = screen.getByRole("link", { name: "2024-01-12" });
+    expect(link).toHaveAttribute(
+      "data-to",
+      "/ledger/$ledgerOwner/$ledgerName/entry/$entryHash",
+    );
+    expect(JSON.parse(link.getAttribute("data-params") ?? "{}")).toEqual({
+      ledgerOwner: "open_ledger",
+      ledgerName: "example",
+      entryHash: "0f3c9a6e2b7d41c8a5e6f7a8b9c0d1e2:1",
+    });
+  });
+
+  it("shows the date as text when the API names no entry", () => {
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      createAccountEntriesMockData([
+        { account: "Assets:Bank", date: "2024-01-12", balance: {} },
+      ]),
+    );
+
+    render(<AccountLastEntries ledgerId="open_ledger/example" />);
+
+    expect(screen.getByText("2024-01-12")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "2024-01-12" }),
+    ).not.toBeInTheDocument();
   });
 
   it("should render loading state with responsive skeleton", () => {

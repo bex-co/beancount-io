@@ -1,6 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
-import { parseLedgerFiles } from "@/foundation/rustledger";
+import { hashEntry, parseLedgerFiles } from "@/foundation/rustledger";
 import { LedgerAccountService } from "../ledger-account-service";
 import { LedgerDataService } from "../ledger-data-service";
 
@@ -179,7 +179,13 @@ describe("account directive balances", () => {
         userId: undefined,
       }),
     ).resolves.toEqual([
-      { account: cash, date: "2024-04-15", balance: { USD: "90.00" } },
+      {
+        account: cash,
+        date: "2024-04-15",
+        balance: { USD: "90.00" },
+        // The entry page opens the 2024-04-15 transfer by this ID.
+        entry_hash: hashEntry(ledger[9]),
+      },
     ]);
   });
 });

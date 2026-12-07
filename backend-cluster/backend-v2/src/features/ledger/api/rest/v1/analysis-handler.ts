@@ -311,7 +311,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     segment: "account-last-entries",
     summary: "List the latest entry per account",
     description:
-      "The most recent directive touching each account — how stale each part of the ledger is.",
+      "The most recent directive touching each account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).",
     query: filterQuery,
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>

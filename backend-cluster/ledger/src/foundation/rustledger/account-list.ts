@@ -39,7 +39,8 @@ import { isUnbookedDirective } from "./plugins/provenance";
  * `exclude_meta` choice), so the entry hash CANNOT be reproduced byte-exact from
  * a `DirectiveJson`. Likewise `meta` on the `Open` entry carries beancount's
  * automatic `filename`/`lineno` keys that the WASM strips. Both are therefore
- * approximated, NOT byte-exact.
+ * approximated, NOT byte-exact: `entry_hash` is the ledger's own entry ID (the
+ * journal's `entry_hash`) when the caller passes the ID map, else `""`.
  *
  * This gap is production-safe: the ONLY load-bearing output through the migrated
  * path is the **account name set** plus each account's **`close_date`** (open vs.
@@ -60,10 +61,10 @@ interface AccountLastEntry {
   /** ISO `YYYY-MM-DD` date of the last referencing directive. */
   date: string;
   /**
-   * Fava's `hash_entry` of that entry. NOT byte-exact vs. fava (its hash is
-   * meta-inclusive on `filename`/`lineno`, which the WASM does not expose) — see
-   * the module-level ACCEPTED GAP note. Emitted as `""` (no meta-exact hash is
-   * derivable) and never consumed downstream.
+   * That entry's ID, as the journal and the entry context key it, when the
+   * caller passes the ledger's entry ID map; `""` otherwise. Never Fava's own
+   * `hash_entry`, which is meta-inclusive on `filename`/`lineno` the WASM does
+   * not expose — see the module-level ACCEPTED GAP note.
    */
   entry_hash: string;
 }
@@ -116,6 +117,8 @@ function stripAutomaticMeta(
  *   (`getDirectives()` / `parseLedgerFiles(...).directives`). Must be the
  *   plugin-run stream (as `getDirectives()` returns) so `auto_accounts`-style
  *   synthesised `Open`s are included, matching fava's `all_entries`.
+ * @param entryIds - {@link buildEntryIdMap} over the same stream, to name each
+ *   `last_entry` by its entry ID; without it `entry_hash` stays `""`.
  *
  * Insertion order mirrors fava's `load_file`: opened accounts first (in source
  * order), then any close-only accounts. Only the account SET and each account's
@@ -124,6 +127,7 @@ function stripAutomaticMeta(
  */
 export function collectLedgerAccounts(
   directives: DirectiveJson[],
+  entryIds?: ReadonlyMap<DirectiveJson, string>,
 ): Record<string, AccountDataPublic> {
   const accounts: Record<string, AccountDataPublic> = {};
   const openedAccounts = new Set<string>();
@@ -159,8 +163,9 @@ export function collectLedgerAccounts(
     ensure(directive.account).close_date = directive.date;
   });
 
-  // Best-effort `last_entry.date` from the account's last referencing directive
-  // (fava's `get_last_entry`, minus the meta-inclusive hash it cannot mirror).
+  // `last_entry` from the account's last referencing directive (fava's
+  // `get_last_entry`), identified by the ledger's own entry ID, not Fava's
+  // meta-inclusive hash.
   // Fava computes `last_entry` only inside its per-`Open` loop AND skips it when
   // the last grouped entry is a `Close` (`not isinstance(last, Close)`), so a
   // closed account carries no `last_entry`. Mirror both: restrict to opened
@@ -169,8 +174,11 @@ export function collectLedgerAccounts(
   const lastEntry = accountLastReferencingDirective(directives);
   openedAccounts.forEach((account) => {
     const last = lastEntry.get(account);
-    if (last && !last.isClose) {
-      accounts[account].last_entry = { date: last.date, entry_hash: "" };
+    if (last && last.type !== "close") {
+      accounts[account].last_entry = {
+        date: last.date,
+        entry_hash: entryIds?.get(last) ?? "",
+      };
     }
   });
 
@@ -178,18 +186,19 @@ export function collectLedgerAccounts(
 }
 
 /**
- * The last directive that references each account, with whether it was a `Close`
- * — the input fava's `get_last_entry` reduces (which returns `None` when the last
- * grouped entry is a `Close`). An entry references the accounts Fava's
+ * The last directive that references each account — the input fava's
+ * `get_last_entry` reduces (which returns `None` when the last grouped entry is
+ * a `Close`). An entry references the accounts Fava's
  * `group_entries_by_account` files it under: a transaction's postings, and for
  * every other directive `get_entry_accounts` (a pad's two accounts, a custom's
- * account values). Assumes date-sorted directives (rustledger output is), so
- * the last occurrence in the stream wins.
+ * account values). Assumes directives in Beancount's sort order (rustledger
+ * output is), so the last occurrence in the stream wins: of a balance and a
+ * transaction on one day, the transaction, as in Fava 1.31.
  */
 function accountLastReferencingDirective(
   directives: DirectiveJson[],
-): Map<string, { date: string; isClose: boolean }> {
-  const last = new Map<string, { date: string; isClose: boolean }>();
+): Map<string, DirectiveJson> {
+  const last = new Map<string, DirectiveJson>();
   directives.forEach((directive) => {
     // `get_last_entry` passes over an unrealized transaction's postings. A
     // transaction the ledger did not book names no account either: stock
@@ -200,9 +209,8 @@ function accountLastReferencingDirective(
     ) {
       return;
     }
-    const isClose = directive.type === "close";
     getEntryAccounts(directive).forEach((account) =>
-      last.set(account, { date: directive.date, isClose }),
+      last.set(account, directive),
     );
   });
   return last;

@@ -48,6 +48,7 @@ const RESULTS: Record<string, object> = {
         date: "2025-12-31",
         balance: { USD: "10.00" },
         account: "Assets:Cash",
+        entryHash: "5b0e1c2d3a4f40b8a9c7d6e5f4a3b2c1",
       },
     ],
   },

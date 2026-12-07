@@ -193,6 +193,11 @@ export interface AccountLastEntryPublic {
   date: string | null;
   /** Balance */
   balance: Record<string, string>;
+  /**
+   * Entry Hash
+   * The ID of the account's last entry, as the journal's `entry_hash`: `context/{entry_hash}` returns that entry.
+   */
+  entry_hash?: string;
 }
 
 /**

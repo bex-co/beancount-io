@@ -429,6 +429,28 @@ describe("LedgerDataQueryResolver", () => {
       );
       expect(result[0].account).toBe("Assets:Bank");
     });
+
+    it("answers a null entryHash for a row an older ledger service sends without one", async () => {
+      mockDataService.getAccountLastEntries.mockResolvedValue([
+        { account: "Assets:Bank", date: "2024-01-15", balance: {} },
+        {
+          account: "Assets:Cash",
+          date: "2024-01-10",
+          balance: {},
+          entry_hash: "abc123",
+        },
+      ]);
+
+      const result = await resolver.getLedgerAccountLastEntries(
+        ledgerId,
+        undefined,
+        undefined,
+        undefined,
+        mockContext,
+      );
+
+      expect(result.map((row) => row.entryHash)).toEqual([null, "abc123"]);
+    });
   });
 
   describe("getLedgerEntriesCountPerType", () => {

@@ -213,6 +213,7 @@ import { verifyStockLotOrder } from "./stock-lot-order";
 import { verifyWildcardTolerance } from "./wildcard-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
 import { verifyUnbookedReads } from "./unbooked-reads";
+import { verifyLastEntryLinks } from "./last-entry-links";
 import { verifySameDayTwins } from "./same-day-twins";
 import {
   verifyAutoPostings,
@@ -12895,6 +12896,7 @@ poptag #qa-pushed
   await verifyWildcardTolerance();
   await verifyUnbookedAttributes();
   await verifyUnbookedReads();
+  await verifyLastEntryLinks();
   await verifySameDayTwins();
   await verifyAutoPostings();
   await verifyUnfilledGroups();

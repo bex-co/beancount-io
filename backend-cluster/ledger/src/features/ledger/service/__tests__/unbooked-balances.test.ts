@@ -2,6 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import type { SerializableTreeNodePublic } from "@/foundation/ledger-api-types";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import {
+  buildEntryIdMap,
   markUncategorizedDirective,
   markUnbookedDirective,
   parseLedgerFiles,
@@ -105,6 +106,16 @@ function fixture({ fee = false, lunch = false } = {}): DirectiveJson[] {
     sell,
     ...(lunch ? [refused] : []),
   ];
+}
+
+/** The entry ID of the default fixture's transaction with this narration. */
+function entryIdOf(narration: string): string | undefined {
+  const directives = fixture();
+  const entry = directives.find(
+    (directive) =>
+      directive.type === "transaction" && directive.narration === narration,
+  );
+  return entry && buildEntryIdMap(directives).get(entry);
 }
 
 function configure(directives: DirectiveJson[]) {
@@ -353,11 +364,13 @@ describe("the account and statistics reads of a ledger with a sale that failed b
           account: "Assets:BrCash",
           date: "2026-02-01",
           balance: { USD: "4000.00" },
+          entry_hash: entryIdOf("QA Buy"),
         },
         {
           account: "Assets:Broker",
           date: "2026-02-01",
           balance: { VTI: "10" },
+          entry_hash: entryIdOf("QA Buy"),
         },
       ]),
     );

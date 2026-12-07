@@ -25,6 +25,7 @@ import {
   accountBalanceSeries,
   accountOwnUnitBalances,
   accountsForPayee,
+  buildEntryIdMap,
   buildPriceMap,
   clampDirectives,
   collectAttributes,
@@ -795,13 +796,18 @@ export class LedgerDataService implements ILedgerDataService {
     //     `time` filter does NOT move the reported date),
     //   - the balance is `conversion.units(Tree(filtered.entries).get(acc))`
     //     (the FILTERED/CLAMPED balance, in UNITS).
+    // Fava links the date to that entry's context; `entry_hash` is the same
+    // entry's ID here, as the journal and the entry page key it.
     const {
       directives: fullDirectives,
       reportAccounts,
       fiscalYearEnd,
     } = await this.loadSnapshot(ledgerId, userId);
     const attributes = collectAttributes(fullDirectives);
-    const ledgerAccounts = collectLedgerAccounts(fullDirectives);
+    const ledgerAccounts = collectLedgerAccounts(
+      fullDirectives,
+      buildEntryIdMap(fullDirectives),
+    );
 
     const { directives: reportDirectives } = await this.clampReportDirectives(
       fullDirectives,
@@ -826,12 +832,18 @@ export class LedgerDataService implements ILedgerDataService {
       .filter((acc) =>
         balanceRoots.some((root) => acc === root || acc.startsWith(`${root}:`)),
       )
-      .filter((acc) => ledgerAccounts[acc]?.last_entry != null)
-      .map((acc) => ({
-        account: acc,
-        date: ledgerAccounts[acc]?.last_entry?.date ?? null,
-        balance: ownBalances.get(acc) ?? {},
-      }));
+      .flatMap((acc) => {
+        const last = ledgerAccounts[acc]?.last_entry;
+        if (!last) return [];
+        return [
+          {
+            account: acc,
+            date: last.date,
+            balance: ownBalances.get(acc) ?? {},
+            entry_hash: last.entry_hash,
+          },
+        ];
+      });
   }
 
   async getEntriesCountPerType(

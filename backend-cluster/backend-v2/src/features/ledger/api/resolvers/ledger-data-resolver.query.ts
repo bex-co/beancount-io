@@ -220,6 +220,13 @@ class AccountLastEntry {
 
   @Field(() => GraphQLJSONObject, { nullable: true })
   balance?: Record<string, string> | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The hash of the account's last entry; getLedgerEntryContext returns that entry.",
+  })
+  entryHash: string | null;
 }
 
 @ObjectType()
@@ -613,6 +620,7 @@ export class LedgerDataQueryResolver {
       account: entry.account,
       date: entry.date,
       balance: entry.balance,
+      entryHash: entry.entry_hash ?? null,
     }));
   }
 

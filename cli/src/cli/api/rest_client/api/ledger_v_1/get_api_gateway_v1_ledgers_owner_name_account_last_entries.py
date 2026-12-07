@@ -117,7 +117,8 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is.
+     The most recent directive touching each account — how stale each part of the ledger is. Each row's
+    `entry_hash` names that directive (getEntryContext returns its file and line).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -176,7 +177,8 @@ def sync(
 ) -> Any | V1Error | None:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is.
+     The most recent directive touching each account — how stale each part of the ledger is. Each row's
+    `entry_hash` names that directive (getEntryContext returns its file and line).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -230,7 +232,8 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is.
+     The most recent directive touching each account — how stale each part of the ledger is. Each row's
+    `entry_hash` names that directive (getEntryContext returns its file and line).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -287,7 +290,8 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is.
+     The most recent directive touching each account — how stale each part of the ledger is. Each row's
+    `entry_hash` names that directive (getEntryContext returns its file and line).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
