@@ -39,6 +39,10 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: () => [page.mutate],
   useQuery: () => ({ data: { getLedgerDirContent: [] } }),
 }));
+// The refresh after a write has its own suite (w5/1230).
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => () => {},
+}));
 vi.mock("@/common/lib/errors/error-message", () => ({
   useErrorMessage: () => () => "the server refused it",
 }));

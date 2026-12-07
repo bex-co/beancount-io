@@ -9,12 +9,18 @@ import {
   useSyncAllTransactions,
   useSuggestPlaidAccountMapping,
   useBatchUpdateAccountMapping,
+  useSubmitPlaidTransactions,
 } from "../use-plaid-accounts";
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
   useMutation: vi.fn(),
   useLazyQuery: vi.fn(),
+}));
+
+const refreshAfterWrite = vi.hoisted(() => vi.fn());
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => refreshAfterWrite,
 }));
 
 vi.mock("@/graphql/definitions", () => ({
@@ -173,6 +179,38 @@ describe("useUnlinkItem", () => {
     expect(mockMutate).toHaveBeenCalledWith({
       variables: { itemId: "item123", ledgerId: "owner/ledger" },
     });
+  });
+});
+
+/**
+ * Rows added to the ledger are a commit: every page reads the ledger again,
+ * and Out of date takes the commit as the reader's own (w5/1230).
+ */
+describe("useSubmitPlaidTransactions", () => {
+  const rows = [{ transactionId: "tx-1", targetAccount: "Expenses:Food" }];
+
+  it("refreshes the ledger's pages once the rows are in the ledger", async () => {
+    const submit = vi.fn().mockResolvedValue({
+      data: { submitPlaidTransactionsToLedger: { addedCount: 1 } },
+    });
+    mockUseMutation.mockReturnValue([submit, { loading: false }] as never);
+    const { result } = renderHook(() => useSubmitPlaidTransactions());
+
+    await expect(
+      result.current.submitTransactions("owner/ledger", rows),
+    ).resolves.toEqual({ addedCount: 1 });
+    expect(refreshAfterWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes nothing when the submit fails", async () => {
+    const submit = vi.fn().mockRejectedValue(new Error("refused"));
+    mockUseMutation.mockReturnValue([submit, { loading: false }] as never);
+    const { result } = renderHook(() => useSubmitPlaidTransactions());
+
+    await expect(
+      result.current.submitTransactions("owner/ledger", rows),
+    ).rejects.toThrow("refused");
+    expect(refreshAfterWrite).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,12 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { enUS } from "react-day-picker/locale/en-US";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  REFRESHED,
+  UNTOUCHED,
+  refreshAfterSeed,
+  seedReadsBeforeWrite,
+} from "@/test/ledger-write-refresh";
 import ReceiptPage from "../receipt-page";
 
 const uploads = vi.hoisted(() => ({ count: 0 }));
@@ -283,5 +289,33 @@ describe("Receipt Record", () => {
     expect(await failRecord("fault")).toMatch(/check the Journal/);
     cleanup();
     expect(await failRecord("invalid")).not.toMatch(/Journal/);
+  });
+});
+
+/**
+ * A recorded receipt is a commit: every page reads the ledger again, and Out
+ * of date takes the commit as the reader's own (w5/1230).
+ */
+describe("Receipt Record and the ledger's other pages", () => {
+  it.each([
+    ["success", REFRESHED],
+    ["refused", UNTOUCHED],
+  ] as const)("after a %s Record", async (outcome, expected) => {
+    const { user, inserts, client } = await reviewReceipt();
+    const clearsBefore = seedReadsBeforeWrite(client, "owner/books");
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    await waitFor(() => expect(inserts).toHaveLength(1));
+
+    inserts[0].answer(outcome);
+    if (outcome === "success") {
+      await waitFor(() =>
+        expect(screen.queryByRole("textbox", { name: "Payee" })).toBeNull(),
+      );
+    } else {
+      await screen.findByRole("alert");
+    }
+    expect(refreshAfterSeed(client, clearsBefore)).toEqual(expected);
   });
 });

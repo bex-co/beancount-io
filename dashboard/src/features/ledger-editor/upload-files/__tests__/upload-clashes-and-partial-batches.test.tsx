@@ -21,7 +21,14 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
 
-const mutate = vi.hoisted(() => vi.fn());
+const { mutate, refreshAfterWrite } = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  refreshAfterWrite: vi.fn(),
+}));
+// Once per batch that wrote anything (w5/1230); the hook has its own suite.
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => refreshAfterWrite,
+}));
 vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => ({
     query: async () => ({ data: undefined }),
@@ -185,6 +192,8 @@ describe("Upload Files portable twins (w2/113)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/the server refused it/)).not.toBeInTheDocument();
     expect(stagedNames()).toEqual(["other.bean"]);
+    // Nothing was written, so nothing is refreshed.
+    expect(refreshAfterWrite).not.toHaveBeenCalled();
   });
 });
 
@@ -230,6 +239,8 @@ describe("Upload Files clashes, duplicates and partial batches (w3-routine/563)"
       "transactions/a.bean",
       "transactions/bank.csv",
     ]);
+    // Two commits, one refresh for the batch.
+    expect(refreshAfterWrite).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("button", { name: "common.relatedLinks.files" }),
     ).toBeEnabled();
@@ -285,6 +296,8 @@ describe("Upload Files clashes, duplicates and partial batches (w3-routine/563)"
     ).toBeInTheDocument();
     expect(sentPaths()).toEqual(["transactions/a.bean", "transactions/b.bean"]);
     expect(stagedNames()).toEqual(["b.bean", "c.bean"]);
+    // a.bean landed, so the ledger's pages read it.
+    expect(refreshAfterWrite).toHaveBeenCalledTimes(1);
 
     mutate.mockClear();
     mutate.mockResolvedValue({ data: {} });

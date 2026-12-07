@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { ApolloClient, ApolloLink, InMemoryCache } from "@apollo/client";
+import {
+  REFRESHED,
+  UNTOUCHED,
+  refreshAfterSeed,
+  seedReadsBeforeWrite,
+} from "@/test/ledger-write-refresh";
 import { useImportSubmit } from "../use-import-submit";
 import type { ImportTransaction } from "../../types";
 
@@ -14,18 +21,19 @@ vi.mock("@/common/hooks/use-write-outcome", () => ({
 // ---------------------------------------------------------------------------
 // Hoist mocks so they are available before module imports
 // ---------------------------------------------------------------------------
-const { mockMutate, mockUseMutation, mockUseLedgerPermission } = vi.hoisted(
-  () => {
+const { mockMutate, mockUseMutation, mockUseLedgerPermission, apollo } =
+  vi.hoisted(() => {
     const mockMutate = vi.fn();
     const mockUseMutation = vi.fn(() => [mockMutate, { loading: false }]);
 
     const mockUseLedgerPermission = vi.fn(() => ({ canWrite: true }));
-    return { mockMutate, mockUseMutation, mockUseLedgerPermission };
-  },
-);
+    // A real cache: the write is mocked, the refresh after it is not.
+    const apollo = { client: undefined as unknown };
+    return { mockMutate, mockUseMutation, mockUseLedgerPermission, apollo };
+  });
 
 vi.mock("@apollo/client/react", () => ({
-  useApolloClient: () => ({ refetchQueries: async () => [] }),
+  useApolloClient: () => apollo.client,
   useMutation: mockUseMutation,
 }));
 
@@ -33,7 +41,8 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: mockUseLedgerPermission,
 }));
 
-vi.mock("@/graphql/definitions", () => ({
+vi.mock("@/graphql/definitions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/graphql/definitions")>()),
   BulkEntriesDocument: "BULK_ENTRIES",
   LedgerEntryType: { Transaction: "TRANSACTION" },
 }));
@@ -60,6 +69,10 @@ describe("useImportSubmit", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    apollo.client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: ApolloLink.empty(),
+    });
     mockUseMutation.mockReturnValue([mockMutate, { loading: false }]);
     mockUseLedgerPermission.mockReturnValue({ canWrite: true });
     // Mock Date.now() to always return a value far in the future relative to
@@ -459,6 +472,49 @@ describe("useImportSubmit", () => {
       expect(result.current.importResult!.success).toBe(true);
       expect(result.current.importResult!.successCount).toBe(2);
       expect(result.current.importResult!.message).toBe("All imported");
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Refreshing the ledger's pages (w5/1230)
+  // -------------------------------------------------------------------------
+  describe("after the import", () => {
+    const client = () => apollo.client as ApolloClient;
+
+    it("refreshes every ledger read and keeps the account once the rows land", async () => {
+      const clearsBefore = seedReadsBeforeWrite(client(), ledgerId);
+      mockMutate.mockResolvedValueOnce({
+        data: { bulkEntries: { success: true, message: null } },
+      });
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      await act(() => result.current.submitImport([makeTransaction()]));
+
+      expect(result.current.importResult?.success).toBe(true);
+      expect(refreshAfterSeed(client(), clearsBefore)).toEqual(REFRESHED);
+    });
+
+    it.each([
+      [
+        "refused",
+        () =>
+          mockMutate.mockResolvedValueOnce({
+            data: { bulkEntries: { success: false, message: "Refused" } },
+          }),
+      ],
+      [
+        "unsent",
+        () => mockMutate.mockRejectedValueOnce(new Error("Network error")),
+      ],
+    ])("refreshes nothing for a %s import", async (_, answer) => {
+      const clearsBefore = seedReadsBeforeWrite(client(), ledgerId);
+      answer();
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      await act(() => result.current.submitImport([makeTransaction()]));
+
+      expect(result.current.importResult?.success).toBe(false);
+      expect(refreshAfterSeed(client(), clearsBefore)).toEqual(UNTOUCHED);
     });
   });
 

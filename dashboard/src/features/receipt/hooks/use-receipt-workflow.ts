@@ -10,6 +10,7 @@ import {
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
 import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
   ParseReceiptDocument,
   InsertReceiptTransactionDocument,
@@ -108,6 +109,7 @@ export function useReceiptWorkflow(ledgerId: string) {
     InsertReceiptTransactionDocument,
   );
   const entryWrite = useEntryWrite();
+  const refreshAfterWrite = useLedgerWriteRefresh();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
 
@@ -197,6 +199,9 @@ export function useReceiptWorkflow(ledgerId: string) {
         if (!data?.success) return failed(t("receipt.workflow.failedToRecord"));
 
         setState({ step: "success", formData });
+        // Every page refetches what it shows, and Out of date takes this
+        // commit as the reader's own (w5/1230).
+        refreshAfterWrite();
         return true;
       } catch (err) {
         return failed(
@@ -206,7 +211,15 @@ export function useReceiptWorkflow(ledgerId: string) {
         );
       }
     },
-    [state, ledgerId, insertReceiptTransaction, entryWrite, t, formatError],
+    [
+      state,
+      ledgerId,
+      insertReceiptTransaction,
+      entryWrite,
+      refreshAfterWrite,
+      t,
+      formatError,
+    ],
   );
 
   const reset = useCallback(() => {

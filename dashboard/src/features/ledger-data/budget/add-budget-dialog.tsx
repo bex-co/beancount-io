@@ -15,12 +15,12 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
-import { useApolloClient, useMutation } from "@apollo/client/react";
+import { useMutation } from "@apollo/client/react";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
   BulkEntriesDocument,
   BudgetInterval,
   LedgerEntryType,
-  GetLedgerJournalDocument,
 } from "@/graphql/definitions";
 import {
   Dialog,
@@ -138,7 +138,7 @@ export function AddBudgetDialog({
     }),
     [t],
   );
-  const client = useApolloClient();
+  const refreshAfterWrite = useLedgerWriteRefresh();
   const [addEntryBudget] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);
@@ -213,14 +213,13 @@ export function AddBudgetDialog({
       if (result.data?.bulkEntries.success) {
         onSuccess?.({ account: data.account, currency: data.currency });
         if (opening.current === submittedFrom) onOpenChange(false);
-        // The budget is saved; reading the list again is a separate step.
+        // The budget is saved; reading the ledger again is a separate step.
         // Awaited inside the mutation, a failed read reported the saved
-        // budget as failed and offered the same write again (w4/m41). A
-        // failed refresh now shows on the Budget page's own query, with its
-        // Retry.
-        void client
-          .refetchQueries({ include: [GetLedgerJournalDocument] })
-          .catch(() => undefined);
+        // budget as failed and offered the same write again (w4/m41). The
+        // refresh only drops the ledger reads, so every page refetches its
+        // own (a failure shows there, with its Retry) and Out of date takes
+        // this commit as the reader's own (w5/1230).
+        refreshAfterWrite();
         return true;
       } else {
         setError(

@@ -1,5 +1,6 @@
 import { useParams } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
@@ -37,6 +38,7 @@ export default function PRReviewPage() {
   const [rejectPR, { loading: rejecting }] = useMutation(
     RejectPullRequestDocument,
   );
+  const refreshAfterWrite = useLedgerWriteRefresh();
 
   const handleApprove = async () => {
     try {
@@ -46,6 +48,10 @@ export default function PRReviewPage() {
 
       if (result.data?.approvePullRequest.success) {
         toast.success(t("pullRequests.approveSuccess"));
+        // The merge is a commit on the ledger's main branch: every page
+        // refetches what it shows, and Out of date takes it as the reader's
+        // own (w5/1230).
+        refreshAfterWrite();
         void refetch();
       } else {
         toast.error(

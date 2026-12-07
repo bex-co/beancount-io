@@ -7,6 +7,7 @@ import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { track } from "@/common/analytics";
 import type {
   LedgerTransactionInput,
@@ -36,6 +37,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
   const { t } = useTranslations();
   const { canWrite } = useLedgerPermission();
   const writeOutcome = useWriteOutcome(ledgerId);
+  const refreshAfterWrite = useLedgerWriteRefresh();
   const canWriteRef = useRef(canWrite);
 
   useEffect(() => {
@@ -126,7 +128,12 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         }
 
         const ok = result.data?.bulkEntries?.success ?? false;
-        if (ok) void writeOutcome.report(before);
+        if (ok) {
+          // Every page refetches what it shows, and Out of date takes this
+          // commit as the reader's own (w5/1230).
+          refreshAfterWrite();
+          void writeOutcome.report(before);
+        }
         return settle(ok, result.data?.bulkEntries?.message || null);
       } catch (error) {
         console.error("Import error:", error);
@@ -136,7 +143,15 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         setIsSubmitting(false);
       }
     },
-    [ledgerId, bulkEntries, entryWrite, writeOutcome, formatError, t],
+    [
+      ledgerId,
+      bulkEntries,
+      entryWrite,
+      writeOutcome,
+      refreshAfterWrite,
+      formatError,
+      t,
+    ],
   );
 
   return {

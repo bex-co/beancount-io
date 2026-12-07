@@ -27,6 +27,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { base64Encode } from "@/common/lib/utils/encode";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import {
+  REFRESHED,
+  refreshAfterSeed,
+  seedReadsBeforeWrite,
+} from "@/test/ledger-write-refresh";
 import UploadFilesPage from "../index";
 
 vi.unmock("@/common/hooks/use-translations");
@@ -200,6 +205,7 @@ async function setup({
   };
   return {
     ...view,
+    client,
     requests,
     mutations,
     reads,
@@ -498,6 +504,21 @@ describe("upload size enforcement with native files and readers", () => {
       "refetch-b.txt",
     ]);
     expect(screen.queryByText(/wasn't uploaded/)).toBeNull();
+  });
+
+  it("refreshes every ledger read after the batch, keeping the account (w5/1230)", async () => {
+    const { client, picker, upload, mutations } = await setup();
+    const clearsBefore = seedReadsBeforeWrite(client, "alice/books");
+    const user = userEvent.setup();
+    await user.upload(picker(), [
+      new File(["a\n"], "extra-a.bean", { type: "text/plain" }),
+      new File(["b\n"], "extra-b.bean", { type: "text/plain" }),
+    ]);
+    await user.click(upload());
+    await screen.findByRole("heading", { name: "Files destination" });
+
+    expect(mutations).toHaveLength(2);
+    expect(refreshAfterSeed(client, clearsBefore)).toEqual(REFRESHED);
   });
 
   it("does not stage a file dropped while a batch is uploading (w4/259)", async () => {

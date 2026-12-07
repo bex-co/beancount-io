@@ -30,6 +30,12 @@ import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { toast } from "sonner";
 import CreateFilePage from "../index";
+import {
+  REFRESHED,
+  UNTOUCHED,
+  refreshAfterSeed,
+  seedReadsBeforeWrite,
+} from "@/test/ledger-write-refresh";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.unmock("@/common/hooks/use-translations");
@@ -240,6 +246,7 @@ async function setup({
     ),
   );
   return {
+    client,
     router,
     mutations,
     requests,
@@ -398,6 +405,46 @@ describe("including a new ledger file", () => {
       expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     },
   );
+});
+
+/**
+ * A created file is a commit whether or not anything includes it: every page
+ * reads the ledger again, and Out of date takes the commit (and the include's)
+ * as the reader's own (w5/1230).
+ */
+describe("the ledger's other pages after Create File", () => {
+  it.each([
+    ["a file nothing includes", "bank.csv", {}],
+    [
+      "a ledger file and its include",
+      "years/2026.beancount",
+      { unloaded: true },
+    ],
+    ["a ledger file already included", "years/2026.beancount", {}],
+  ])("refresh after %s", async (_, name, options) => {
+    const { client, filename, save, confirmWhenReady } = await setup(options);
+    const clearsBefore = seedReadsBeforeWrite(client, "alice/books");
+    fireEvent.change(filename(), { target: { value: name } });
+    await confirmWhenReady();
+    await userEvent.setup().click(save());
+    await screen.findByRole("heading", { name: "File destination" });
+
+    expect(refreshAfterSeed(client, clearsBefore)).toEqual(REFRESHED);
+  });
+
+  it("stay as they were when the create fails", async () => {
+    const { client, filename, save, mutations, confirmWhenReady } = await setup(
+      { failFirstSave: true },
+    );
+    const clearsBefore = seedReadsBeforeWrite(client, "alice/books");
+    fireEvent.change(filename(), { target: { value: "bank.csv" } });
+    await confirmWhenReady();
+    await userEvent.setup().click(save());
+    await waitFor(() => expect(mutations).toHaveLength(1));
+    await screen.findByRole("alert");
+
+    expect(refreshAfterSeed(client, clearsBefore)).toEqual(UNTOUCHED);
+  });
 });
 
 const messages = {

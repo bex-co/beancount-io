@@ -38,6 +38,12 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: vi.fn(() => [vi.fn(), { loading: false }]),
 }));
 
+// A merge is a commit on main: the ledger's pages read it again (w5/1230).
+const refreshAfterWrite = vi.hoisted(() => vi.fn());
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => refreshAfterWrite,
+}));
+
 // These existing handler tests run as an authenticated ordinary ledger writer.
 // Permission rendering with the real provider/actions is covered separately.
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
@@ -304,6 +310,7 @@ describe("PRReviewPage", () => {
       );
       expect(mockRefetch).toHaveBeenCalled();
     });
+    expect(refreshAfterWrite).toHaveBeenCalledTimes(1);
   });
 
   it("should handle failed PR approval", async () => {
@@ -353,6 +360,7 @@ describe("PRReviewPage", () => {
       expect(toast.error).toHaveBeenCalledWith("Approval failed");
       expect(mockRefetch).not.toHaveBeenCalled();
     });
+    expect(refreshAfterWrite).not.toHaveBeenCalled();
   });
 
   it("should handle PR approval error", async () => {
@@ -511,6 +519,8 @@ describe("PRReviewPage", () => {
       );
       expect(mockRefetch).toHaveBeenCalled();
     });
+    // Closing a pull request leaves main as it was.
+    expect(refreshAfterWrite).not.toHaveBeenCalled();
   });
 
   it("should handle failed PR rejection", async () => {

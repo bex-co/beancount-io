@@ -53,6 +53,7 @@ import {
   useUnsavedFiles,
 } from "@/features/ledger-editor/shared/hooks/use-file-drafts";
 import { NewDirectiveDialog } from "@/features/journal/components/new-directive-dialog";
+import { AddBudgetDialog } from "@/features/ledger-data/budget/add-budget-dialog";
 import { LedgerLayout } from "../index";
 
 vi.mock("sonner", () => ({
@@ -218,7 +219,11 @@ function reply(
           name: String(variables.ledgerId).split("/")[1],
           fullName: variables.ledgerId,
           permissions: { admin: false, pull: true, push: true },
-          options: { operatingCurrency: ["USD"], renderCommas: true },
+          options: {
+            operatingCurrency: ["USD"],
+            renderCommas: true,
+            nameIncome: "Income",
+          },
           favaOptions: { conversionCurrencies: [] },
         },
       };
@@ -257,6 +262,8 @@ function reply(
       return { getLedgerNarrations: [] };
     case "BulkEntries":
       server.entries.push(variables);
+      // Saved entries are a new commit on the ledger.
+      server.head = `c-entries-${server.entries.length}`;
       return { bulkEntries: { success: true } };
     case "UpdateLedgerFile":
       server.updates.push(variables);
@@ -412,8 +419,29 @@ function renderAt(url: string) {
       );
     },
   });
+  // Update Budget on a budget's card: the account, cadence and currency are
+  // the budget's, the amount starts from its target.
+  const budget = createRoute({
+    getParentRoute: () => ledger,
+    path: "budget",
+    component: function Budget() {
+      const [open, setOpen] = useState(true);
+      return (
+        <AddBudgetDialog
+          open={open}
+          onOpenChange={setOpen}
+          ledgerId={LEDGER_ID}
+          lockedAccount="Expenses:Food"
+          lockedCurrency="USD"
+          defaultAmount="250"
+        />
+      );
+    },
+  });
   const router = createRouter({
-    routeTree: root.addChildren([ledger.addChildren([query, file, journal])]),
+    routeTree: root.addChildren([
+      ledger.addChildren([query, file, journal, budget]),
+    ]),
     history: createMemoryHistory({ initialEntries: [url] }),
     context: { userProfile: { id: "qa-owner" } },
   });
@@ -744,6 +772,37 @@ describe("Saving a file", () => {
   it("does not report the user's own save as out of date (w3-routine/650)", async () => {
     await save();
     expect(server.head).toBe("c3");
+    await poll();
+    await poll();
+    expect(screen.queryByRole("button", { name: /Out of date/ })).toBeNull();
+  });
+
+  it("still reports a commit made elsewhere after the save", async () => {
+    await save();
+    await poll();
+    expect(await remoteCommit()).toBeInTheDocument();
+  });
+});
+
+describe("Saving a budget", () => {
+  async function save() {
+    renderAt(`/ledger/${LEDGER_ID}/budget`);
+    const update = await screen.findByRole("button", { name: "Update Budget" });
+    await waitFor(() => expect(update).toBeEnabled());
+    await userEvent.click(update);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(server.entries).toHaveLength(1);
+  }
+
+  async function poll() {
+    await act(async () => {
+      await client.refetchQueries({ include: [GetLatestLedgerCommitDocument] });
+    });
+  }
+
+  it("does not report the user's own budget as out of date (w5/1230)", async () => {
+    await save();
+    expect(server.head).toBe("c-entries-1");
     await poll();
     await poll();
     expect(screen.queryByRole("button", { name: /Out of date/ })).toBeNull();

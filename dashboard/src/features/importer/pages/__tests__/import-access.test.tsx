@@ -65,6 +65,10 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: mocks.query,
   useMutation: mocks.useMutation,
 }));
+// The refresh after a write has its own suite (w5/1230).
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => () => {},
+}));
 
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
   useIsAuthenticated: () => mocks.authenticated,

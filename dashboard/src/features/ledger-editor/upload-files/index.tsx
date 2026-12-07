@@ -3,6 +3,7 @@ import { useState, useRef, useId, useMemo, useEffect } from "react";
 import type { DragEvent } from "react";
 import { useHydrated, useParams, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
 import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { Button } from "@/common/components/ui/button";
@@ -130,6 +131,7 @@ const UploadFilesPage = () => {
   );
 
   const refreshDirectory = useRefreshDirectory(ledgerId, dirPath);
+  const refreshAfterWrite = useLedgerWriteRefresh();
   const [createFileMutation] = useMutation<
     CreateLedgerFileMutation,
     CreateLedgerFileMutationVariables
@@ -243,8 +245,12 @@ const UploadFilesPage = () => {
           uploaded,
         };
         setUploadFailure(failure);
-        // Files already written must count for the existing-name check.
-        if (uploaded.length > 0) void refreshDirectory();
+        // Files already written must count for the existing-name check, and
+        // for every page that reads the ledger (w5/1230).
+        if (uploaded.length > 0) {
+          refreshAfterWrite();
+          void refreshDirectory();
+        }
         // The page says it under its files; a toast, only once it is closed.
         if (journey !== journeyRef.current) {
           toast.error(
@@ -261,7 +267,10 @@ const UploadFilesPage = () => {
       setSelectedFiles((prev) => prev.filter((staged) => staged !== file));
     }
 
-    // Only after every write: a failed folder read is not a failed upload.
+    // Once for the batch, after every write: each file is a commit, and Out
+    // of date takes them as the reader's own (w5/1230). A failed folder read
+    // is not a failed upload.
+    refreshAfterWrite();
     await refreshDirectory();
     setIsUploading(false);
     if (journey === journeyRef.current && warnings.size === 0) navigateToTree();

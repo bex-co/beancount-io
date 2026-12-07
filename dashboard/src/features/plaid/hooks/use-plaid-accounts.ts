@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useLazyQuery } from "@apollo/client/react";
+import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
   GetPlaidItemsDocument,
   GetPlaidAccountsDocument,
@@ -244,6 +245,7 @@ export function useSubmitPlaidTransactions() {
       refetchQueries: [GetUnsyncedPlaidTransactionsDocument],
     },
   );
+  const refreshAfterWrite = useLedgerWriteRefresh();
 
   return {
     submitTransactions: async (
@@ -259,6 +261,9 @@ export function useSubmitPlaidTransactions() {
       const result = await submitTransactions({
         variables: { ledgerId, transactions, filename },
       });
+      // The rows are in the ledger: every page refetches what it shows, and
+      // Out of date takes this commit as the reader's own (w5/1230).
+      refreshAfterWrite();
       return result.data?.submitPlaidTransactionsToLedger;
     },
     loading,

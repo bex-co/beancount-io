@@ -9,6 +9,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { BulkEntriesMutationVariables } from "@/graphql/definitions";
+import {
+  REFRESHED,
+  UNTOUCHED,
+  refreshAfterSeed,
+  seedReadsBeforeWrite,
+} from "@/test/ledger-write-refresh";
 import { AddBudgetDialog } from "../add-budget-dialog";
 import { useBudgetEntries } from "../use-budget-entries";
 
@@ -117,12 +123,18 @@ function setup(
       </>
     );
   }
+  const clearsBefore = seedReadsBeforeWrite(client, "ledger-1");
   render(
     <ApolloProvider client={client}>
       <BudgetPage />
     </ApolloProvider>,
   );
-  return { writes, onOpenChange, reads: () => reads };
+  return {
+    writes,
+    onOpenChange,
+    reads: () => reads,
+    refresh: () => refreshAfterSeed(client, clearsBefore),
+  };
 }
 
 async function submit500({ pickAccount = true } = {}) {
@@ -214,5 +226,37 @@ describe("AddBudgetDialog acknowledgement versus the list read", () => {
     expect(
       screen.getByRole("button", { name: /^(add|update) budget$/i }),
     ).toBeEnabled();
+  });
+});
+
+/**
+ * A saved budget is a commit on the ledger like any other write: every page
+ * reads the ledger again, and Out of date takes the commit as the reader's own
+ * instead of raising its alarm within 30 seconds (w5/1230).
+ */
+describe("AddBudgetDialog after a save", () => {
+  it.each([
+    ["Add Budget", undefined],
+    ["Update Budget", "Expenses:Food:Coffee"],
+  ])(
+    "%s refreshes every ledger read and keeps the account",
+    async (_, lockedAccount) => {
+      const { onOpenChange, refresh } = setup(
+        { success: true, message: "Added 1 entry successfully" },
+        { refreshFails: false, lockedAccount },
+      );
+      await submit500({ pickAccount: !lockedAccount });
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(refresh()).toEqual(REFRESHED);
+    },
+  );
+
+  it("refreshes nothing when the write is refused", async () => {
+    const { refresh } = setup({ success: false, message: "Budget refused" });
+    await submit500();
+
+    expect(await screen.findByText("Budget refused")).toBeInTheDocument();
+    expect(refresh()).toEqual(UNTOUCHED);
   });
 });

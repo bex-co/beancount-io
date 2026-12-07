@@ -24,6 +24,10 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: () => [mutate],
   useQuery: () => ({ data: { getLedgerDirContent: [] } }),
 }));
+// The refresh after a write has its own suite (w5/1230).
+vi.mock("@/common/hooks/use-apollo-cache", () => ({
+  useLedgerWriteRefresh: () => () => {},
+}));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({
     canWrite: true,

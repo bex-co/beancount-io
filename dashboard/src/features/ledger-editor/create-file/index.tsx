@@ -250,9 +250,8 @@ const CreateFilePage = () => {
       let paths = created?.notLoaded ?? [];
       let failedIncludePath: string | undefined;
       if (created && offersInclude && addInclude) {
-        let wroteInclude = false;
         try {
-          wroteInclude = await includeNewFile({
+          await includeNewFile({
             client,
             ledgerId,
             path: fullPath,
@@ -263,8 +262,10 @@ const CreateFilePage = () => {
           failedIncludePath = fullPath;
         }
         paths = paths.filter((path) => path !== fullPath);
-        if (wroteInclude) refreshAfterWrite();
       }
+      // The new file is a commit even when nothing includes it: Out of date
+      // takes it, and the include, as the reader's own (w5/1230).
+      if (created) refreshAfterWrite();
 
       // The file is written; refreshing its folder is a separate read that
       // cannot turn this into a failed create (w4/248).
