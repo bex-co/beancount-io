@@ -29,9 +29,9 @@ export function commodityAxisDecimals(values: number[]): number {
   if (range === 0) {
     const abs = Math.abs(min);
     if (abs === 0 || abs >= 1) return 2;
-    // The chart pads a constant series (80–110%), so its ticks step by a
-    // fraction of the quote itself; one extra digit beyond the quote's own
-    // scale would collapse neighbouring padded ticks (w4/1066).
+    // The chart pads a constant series by a tenth of the quote, so its ticks
+    // step by a fraction of the quote itself; one extra digit beyond the
+    // quote's own scale would collapse neighbouring padded ticks (w4/1066).
     return Math.max(2, Math.ceil(-Math.log10(abs)) + 2);
   }
 

@@ -1,7 +1,10 @@
 import type { EChartsOption } from "echarts";
 import type { QueryResultTable } from "@/graphql/definitions";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
-import { formatDateISO } from "@/common/lib/format/format-date-iso";
+import {
+  calendarTimeAxis,
+  ledgerDateToUtcMs,
+} from "@/common/lib/chart/calendar-time-axis";
 
 export interface ChartConfig {
   type: "line" | "bar";
@@ -113,7 +116,6 @@ export function decodeQueryChartValue(
  * here keep their plain axis.
  */
 const SMALLEST_UNSCALED = 1e-15;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The power of ten a series is plotted in, or 0 to plot it as is. ECharts
@@ -174,9 +176,9 @@ export function parseQueryChart(result: QueryResultTable): ChartConfig | null {
 
     let x: string | number = String(category ?? "");
     if (isDateBased) {
-      const date = formatDateISO(x);
-      if (date === null) return null;
-      x = Date.parse(`${date}T00:00:00.000Z`);
+      const time = ledgerDateToUtcMs(x);
+      if (time === null) return null;
+      x = time;
     }
     points.push({ x, amount: decoded.amount, text: decoded.text });
   }
@@ -216,18 +218,7 @@ export function parseQueryChart(result: QueryResultTable): ChartConfig | null {
       containLabel: true,
     },
     xAxis: isDateBased
-      ? {
-          type: "time",
-          minInterval: DAY_MS,
-          axisPointer: {
-            label: {
-              formatter: ({ value }) =>
-                typeof value === "number" && Number.isFinite(value)
-                  ? new Date(value).toISOString().slice(0, 10)
-                  : String(value),
-            },
-          },
-        }
+      ? calendarTimeAxis()
       : {
           type: "category",
           data: points.map((point) => String(point.x)),

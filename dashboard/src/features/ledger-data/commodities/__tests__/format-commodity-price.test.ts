@@ -47,15 +47,9 @@ describe("buildCommodityChartLabels", () => {
       (date) => date,
     );
 
-    expect(labels.formatTooltip("2024-01-01")).toBe(
-      "2024-01-01<br/>CUSDC/USD: 0.0225",
-    );
-    expect(labels.formatTooltip("2024-06-01")).toBe(
-      "2024-06-01<br/>CUSDC/USD: 0.0227",
-    );
-    expect(labels.formatTooltip("2024-12-31")).toBe(
-      "2024-12-31<br/>CUSDC/USD: 0.023",
-    );
+    expect(labels.formatTooltip(0)).toBe("2024-01-01<br/>CUSDC/USD: 0.0225");
+    expect(labels.formatTooltip(1)).toBe("2024-06-01<br/>CUSDC/USD: 0.0227");
+    expect(labels.formatTooltip(2)).toBe("2024-12-31<br/>CUSDC/USD: 0.023");
     expect(labels.formatAxisTick(0.0225)).not.toBe(
       labels.formatAxisTick(0.0227),
     );
@@ -68,9 +62,7 @@ describe("buildCommodityChartLabels", () => {
       (date) => date,
     );
 
-    expect(labels.formatTooltip("2024-08-01")).toBe(
-      "2024-08-01<br/>BTC/USD: 59000",
-    );
+    expect(labels.formatTooltip(0)).toBe("2024-08-01<br/>BTC/USD: 59000");
     expect(labels.formatAxisTick(59000)).toBe("59000.00");
   });
 });
@@ -112,8 +104,8 @@ describe("tiny and exponent quotes (w4/1003)", () => {
   it("keeps constant tiny series' padded ticks distinct (w4/1066)", () => {
     for (const constant of [1e-9, -1e-9]) {
       const values = [constant, constant, constant];
-      // The chart pads a constant positive series to 80–110% (mirrored for
-      // negatives); neighbouring padded ticks must not collapse.
+      // The chart pads a constant series by a tenth of the quote each side
+      // and rounds out to a step; neighbouring padded ticks must not collapse.
       const ticks = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1].map(
         (factor) => constant * factor,
       );

@@ -187,8 +187,9 @@ describe("commodity price chart", () => {
     };
     expectBounded(tooltip);
     expect(tooltip.trigger).toBe("axis");
-    expect(tooltip.formatter?.([{ name: "2025-10-05" }])).toContain(
-      "UNIV2ETHUSDC/USD",
+    // A time axis names the hovered price by its index, not a category.
+    expect(tooltip.formatter?.([{ name: "", dataIndex: 1 }])).toBe(
+      "2025-10-05<br/>UNIV2ETHUSDC/USD: 1002",
     );
   });
 });

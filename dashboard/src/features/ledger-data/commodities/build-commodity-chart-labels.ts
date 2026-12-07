@@ -1,3 +1,4 @@
+import { ledgerDateToUtcMs } from "@/common/lib/chart/calendar-time-axis";
 import {
   formatCommodityAxisTick,
   formatCommodityPriceLabel,
@@ -17,7 +18,6 @@ export function buildCommodityChartLabels(
   pairLabel: string,
   formatDate: (date: string) => string,
 ) {
-  const priceByDate = new Map(prices.map((point) => [point.date, point.value]));
   const numericPrices = prices.map((point) => parseFloat(point.value));
   // ECharts rounds nice ticks to 20 fractional places, so a series around
   // 1e-24 gets an out-of-range 0 tick. Plot such series scaled up by a power
@@ -28,20 +28,25 @@ export function buildCommodityChartLabels(
   );
   const scale =
     maxAbs > 0 && maxAbs < 1e-18 ? 10 ** -Math.floor(Math.log10(maxAbs)) : 1;
+  // Each price at its date's UTC midnight, for a time axis that spaces the
+  // points by the days between them (w5/1216).
   const chartData = prices.map(
     (point) =>
-      [point.date, parseFloat(point.value) * scale] as [string, number],
+      [
+        ledgerDateToUtcMs(point.date) ?? NaN,
+        parseFloat(point.value) * scale,
+      ] as [number, number],
   );
-  const dates = prices.map((point) => point.date);
 
-  const formatTooltip = (dateStr: string): string => {
-    const rawPrice = priceByDate.get(dateStr);
-    if (rawPrice === undefined) return "";
-    return `${formatDate(dateStr)}<br/>${pairLabel}: ${formatCommodityPriceLabel(rawPrice)}`;
+  /** The tooltip for the price at `index`: its own date and source decimal. */
+  const formatTooltip = (index: number): string => {
+    const point = prices[index];
+    if (point === undefined) return "";
+    return `${formatDate(point.date)}<br/>${pairLabel}: ${formatCommodityPriceLabel(point.value)}`;
   };
 
   const formatAxisTick = (value: number): string =>
     formatCommodityAxisTick(value / scale, numericPrices);
 
-  return { dates, chartData, numericPrices, formatTooltip, formatAxisTick };
+  return { chartData, numericPrices, formatTooltip, formatAxisTick };
 }

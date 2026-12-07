@@ -14,8 +14,9 @@ import CommoditiesPage from "../index";
 
 /**
  * A nano-priced commodity's y-axis read 0.000000 on every tick, and the
- * `2.5e-10` tooltip read 2.5e-1 (w4/1003). The real page, chart option and
- * ECharts tick generation run; jsdom cannot paint, so the chart renders SVG.
+ * `2.5e-10` tooltip read 2.5e-1 (w4/1003). Prices with uneven dates sat at
+ * equal steps on a curve (w5/1216). The real page, chart option and ECharts
+ * layout run; jsdom cannot paint, so the chart renders SVG.
  */
 const charts = vi.hoisted(() => [] as ECharts[]);
 vi.mock("@/common/components/react-echarts/runtime", async () => {
@@ -59,10 +60,11 @@ vi.mock("@/common/components/related-links", () => ({
   RelatedLinks: () => null,
 }));
 
-function renderPage(values: string[]) {
+/** Prices on the first of each month from 2016-01, unless dated. */
+function renderPage(values: string[], dates?: string[]) {
   const prices = values.map((value, index) => ({
     __typename: "PricePoint",
-    date: `2016-0${index + 1}-01`,
+    date: dates?.[index] ?? `2016-0${index + 1}-01`,
     value,
   }));
   const client = new ApolloClient({
@@ -104,15 +106,63 @@ function yAxisLabels(chart: ECharts): string[] {
   const labels = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(
     ([, text]) => text,
   );
-  // The x-axis labels are months (2016-01); the rest are y ticks.
-  return labels.filter((text) => !/^\d{4}-\d{2}$/.test(text));
+  // The x-axis labels are dates (2016, 2016-02, 02-15); the rest are y ticks.
+  return labels.filter((text) => !/^(\d{4}(-\d{2})?|\d{2}-\d{2})$/.test(text));
 }
 
-function tooltip(chart: ECharts, date: string): string {
+/** ECharts' own model of the chart, for the laid-out axes and points. */
+type ChartModel = {
+  getSeriesByIndex(index: number): {
+    getData(): { getLayout(key: "points"): ArrayLike<number> };
+  };
+  getComponent(
+    type: "yAxis",
+    index: number,
+  ): {
+    axis: { scale: { getExtent(): number[]; getInterval(): number } };
+  };
+};
+function model(chart: ECharts): ChartModel {
+  return (chart as unknown as { getModel(): ChartModel }).getModel();
+}
+
+/** Each price's plotted point, in pixels. */
+function points(chart: ECharts): Array<[number, number]> {
+  const flat = Array.from(
+    model(chart).getSeriesByIndex(0).getData().getLayout("points"),
+  );
+  return flat.flatMap((value, index) =>
+    index % 2 === 0 ? [[value, flat[index + 1]] as [number, number]] : [],
+  );
+}
+
+/**
+ * What the tooltip says with the pointer at a pixel, or on the price at an
+ * index. ECharts passes the formatter what a hover would.
+ */
+function tooltips(chart: ECharts) {
   const option = chart.getOption() as {
     tooltip: Array<{ formatter: (params: unknown) => string }>;
   };
-  return option.tooltip[0].formatter([{ name: date }]);
+  const { formatter } = option.tooltip[0];
+  let shown = "";
+  chart.setOption({
+    tooltip: { formatter: (params: unknown) => (shown = formatter(params)) },
+  });
+  return (at: number | { x: number; y: number }) => {
+    shown = "";
+    chart.dispatchAction(
+      typeof at === "number"
+        ? { type: "showTip", seriesIndex: 0, dataIndex: at }
+        : { type: "showTip", ...at },
+    );
+    return shown;
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+function days(from: string, to: string): number {
+  return (Date.parse(to) - Date.parse(from)) / DAY_MS;
 }
 
 beforeEach(() => {
@@ -168,7 +218,7 @@ describe("Commodity chart with tiny prices", () => {
       expect(Number(label)).toBeGreaterThan(0);
       expect(Number(label)).toBeLessThan(4e-24);
     }
-    expect(tooltip(instance, "2016-01-01")).toContain(
+    expect(tooltips(instance)(0)).toContain(
       "QAMICRO/USD: 0.000000000000000000000001",
     );
   });
@@ -176,10 +226,11 @@ describe("Commodity chart with tiny prices", () => {
   it("keeps exponent quotes' values in the tooltip", async () => {
     renderPage(["1.25e-10", "2.5e-10", "5e-10"]);
     const instance = await chart();
+    const tooltip = tooltips(instance);
 
-    expect(tooltip(instance, "2016-01-01")).toContain("QAMICRO/USD: 1.25e-10");
-    expect(tooltip(instance, "2016-02-01")).toContain("QAMICRO/USD: 2.5e-10");
-    expect(tooltip(instance, "2016-03-01")).toContain("QAMICRO/USD: 5e-10");
+    expect(tooltip(0)).toContain("QAMICRO/USD: 1.25e-10");
+    expect(tooltip(1)).toContain("QAMICRO/USD: 2.5e-10");
+    expect(tooltip(2)).toContain("QAMICRO/USD: 5e-10");
     expect(new Set(yAxisLabels(instance)).size).toBeGreaterThan(3);
   });
 
@@ -190,6 +241,83 @@ describe("Commodity chart with tiny prices", () => {
     const labels = yAxisLabels(instance);
     expect(labels.length).toBeGreaterThan(3);
     for (const label of labels) expect(label).toMatch(/^0\.0\d{4}$/);
-    expect(tooltip(instance, "2016-03-01")).toContain("QAMICRO/USD: 0.023");
+    expect(tooltips(instance)(2)).toContain("QAMICRO/USD: 0.023");
+  });
+});
+
+describe("Commodity chart over time (w5/1216)", () => {
+  // A price feed's uneven dates: 36 days, then 133.
+  const dates = ["2026-07-15", "2026-08-20", "2026-12-31"];
+  const values = ["20.00", "99.00", "1000.00"];
+
+  it("spaces prices by the days between them", async () => {
+    renderPage(values, dates);
+    const [first, middle, last] = points(await chart());
+
+    // Before: equal steps, a ratio of 1.
+    expect((last[0] - middle[0]) / (middle[0] - first[0])).toBeCloseTo(
+      days(dates[1], dates[2]) / days(dates[0], dates[1]),
+      2,
+    );
+    expect((middle[0] - first[0]) / (last[0] - first[0])).toBeCloseTo(
+      days(dates[0], dates[1]) / days(dates[0], dates[2]),
+      2,
+    );
+  });
+
+  it("holds each price until the next one", async () => {
+    renderPage(values, dates);
+    const option = (await chart()).getOption() as {
+      series: Array<{ step?: string; smooth?: boolean }>;
+    };
+
+    expect(option.series[0].step).toBe("end");
+    expect(option.series[0].smooth).toBeFalsy();
+  });
+
+  it("says the date and price of the point under the pointer", async () => {
+    renderPage(values, dates);
+    const instance = await chart();
+    const at = points(instance);
+    const tooltip = tooltips(instance);
+    // Where each date falls on a time scale between the first and last.
+    const x = (date: string) =>
+      at[0][0] +
+      ((at[2][0] - at[0][0]) * days(dates[0], date)) / days(dates[0], dates[2]);
+    const y = (at[0][1] + at[2][1]) / 2;
+
+    // Before: 2026-08-20's spot pointed at 2026-07-15, two steps away.
+    expect(tooltip({ x: x(dates[0]), y })).toBe(
+      "2026-07-15<br/>QAMICRO/USD: 20",
+    );
+    expect(tooltip({ x: x(dates[1]), y })).toBe(
+      "2026-08-20<br/>QAMICRO/USD: 99",
+    );
+    expect(tooltip({ x: x(dates[2]), y })).toBe(
+      "2026-12-31<br/>QAMICRO/USD: 1000",
+    );
+  });
+
+  it.each([
+    [values, "0 when the gap would cross zero"],
+    [["167.19", "240.00", "306.91"], "the padded range"],
+  ])("labels the price axis in whole steps: %j, %s", async (prices) => {
+    renderPage(prices, dates);
+    const instance = await chart();
+    const scale = model(instance).getComponent("yAxis", 0).axis.scale;
+    const [low, high] = scale.getExtent();
+    const step = scale.getInterval();
+    const numbers = prices.map(Number);
+
+    // Before: 16 and 1100, or 133.75 and 337.60, beside the round ticks.
+    for (const end of [low, high]) {
+      expect(Math.abs(end / step - Math.round(end / step))).toBeLessThan(1e-9);
+    }
+    expect(low).toBeGreaterThanOrEqual(0);
+    expect(low).toBeLessThan(Math.min(...numbers));
+    expect(high).toBeGreaterThan(Math.max(...numbers));
+    const labels = yAxisLabels(instance).map(Number);
+    const steps = labels.slice(1).map((label, index) => label - labels[index]);
+    for (const each of steps) expect(each).toBeCloseTo(step, 6);
   });
 });

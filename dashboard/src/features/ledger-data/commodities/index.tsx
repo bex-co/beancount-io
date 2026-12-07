@@ -18,7 +18,7 @@ import { GetLedgerCommoditiesDocument } from "@/graphql/definitions";
 import type { CommodityPairWithPrices } from "@/graphql/definitions";
 import { getPrimaryColor, opacity } from "@/common/lib/chart/color";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
-import { formatDateAxis } from "@/common/lib/chart/chart";
+import { calendarTimeAxis } from "@/common/lib/chart/calendar-time-axis";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -33,13 +33,41 @@ import { CommodityPriceHistory } from "./commodity-price-history";
 import { commodityPairLabel } from "./commodity-pair-label";
 import { ManagedPriceSources } from "./managed-price-sources";
 
+/** Room above and below a price line, as a share of its range. */
+const PRICE_AXIS_GAP = 0.1;
+
+/**
+ * The price axis ends that must be fixed, if any. ECharts pads the line by
+ * PRICE_AXIS_GAP and rounds both ends out to a whole step, so the axis reads
+ * in even steps (w5/1216). Only a gap that would carry a line that stays on
+ * one side of zero across it stops at zero instead, itself a whole step.
+ */
+function priceAxisEnds(values: readonly number[]): {
+  min?: number;
+  max?: number;
+} {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    if (!Number.isFinite(value)) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (min > max) return {};
+  const gap = (max - min || Math.abs(min)) * PRICE_AXIS_GAP;
+  return {
+    ...(min >= 0 && min - gap < 0 ? { min: 0 } : {}),
+    ...(max <= 0 && max + gap > 0 ? { max: 0 } : {}),
+  };
+}
+
 /**
  * Commodity chart component
  * Displays a line chart for a single commodity pair
  */
 function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
   const pairLabel = commodityPairLabel(commodity);
-  const { dates, chartData, formatTooltip, formatAxisTick } =
+  const { chartData, formatTooltip, formatAxisTick } =
     buildCommodityChartLabels(
       commodity.prices,
       pairLabel,
@@ -51,36 +79,26 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
     trigger: "axis" as const,
     formatter: function (params) {
       const data = Array.isArray(params) ? params[0] : params;
-
-      if (!data) {
-        return "";
-      }
-
-      // With category type, the date is in the name property
-      const dateStr = data.name as string;
-      if (!dateStr) {
-        return "";
-      }
-
-      return formatTooltip(dateStr);
+      // The hovered price's own date and quote, not the axis position's.
+      return data ? formatTooltip(data.dataIndex) : "";
     },
   };
 
   const primaryColor = getPrimaryColor();
+  const timeAxis = calendarTimeAxis();
 
   const option: EChartsOption = {
+    // Ledger dates are plotted as UTC days (calendarTimeAxis).
+    useUTC: true,
     tooltip,
     xAxis: {
-      type: "category" as const,
-      data: dates,
+      ...timeAxis,
       axisLabel: {
-        formatter: function (value: string) {
-          return formatDateAxis(value, "monthly");
-        },
+        // The ledger's own date form, in any language.
+        formatter: { year: "{yyyy}", month: "{yyyy}-{MM}", day: "{MM}-{dd}" },
+        hideOverlap: true,
       },
-      axisPointer: {
-        snap: true,
-      },
+      axisPointer: { ...timeAxis.axisPointer, snap: true },
     },
     yAxis: {
       type: "value" as const,
@@ -89,8 +107,11 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
           return formatAxisTick(value);
         },
       },
-      min: ({ min }) => (min > 0 ? min * 0.8 : min * 1.1),
-      max: ({ max }) => (max > 0 ? max * 1.1 : max * 0.9),
+      // A fixed min/max at 80% and 110% of the prices became two extra
+      // labels at odd values beside the round ticks (w5/1216).
+      scale: true,
+      boundaryGap: [`${PRICE_AXIS_GAP * 100}%`, `${PRICE_AXIS_GAP * 100}%`],
+      ...priceAxisEnds(chartData.map(([, value]) => value)),
       splitLine: defaultSplitLine,
     },
     series: [
@@ -99,12 +120,12 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
         type: "line" as const,
         data: chartData,
         showSymbol: false,
-        smooth: true,
+        // A price holds from its date until the next one.
+        step: "end",
         lineStyle: {
           width: 2,
         },
         itemStyle: {
-          // color: "#3b82f6",
           color: primaryColor,
         },
         areaStyle: {
