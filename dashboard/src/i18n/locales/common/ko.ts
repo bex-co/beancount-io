@@ -714,6 +714,11 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
+  "component.markFilterLink.addToFilter": {
+    message: "{mark}(으)로 필터링",
+    description:
+      "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "{ledgerName}의 {sectionName} 계정 및 상품별 상세 분석",
     description: "Description for hierarchy list with dynamic section name",

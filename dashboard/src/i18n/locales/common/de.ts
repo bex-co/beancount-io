@@ -722,6 +722,11 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
+  "component.markFilterLink.addToFilter": {
+    message: "Nach {mark} filtern",
+    description:
+      "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message:
       "Detaillierte Aufschlüsselung {ledgerName} {sectionName} nach Konto und Rohstoff",

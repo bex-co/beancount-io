@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { AddMarkFilterLink } from "@/common/components/mark-filter-link";
 import type { JournalDocument } from "@/common/types/journal";
 
 interface DocumentDescriptionProps {
@@ -59,16 +60,13 @@ export function DocumentDescription({
         </span>
       )}
       {(directive.tags.length > 0 || directive.links.length > 0) && (
-        <div className="mt-1 flex cursor-default flex-wrap gap-1">
-          {directive.tags.map((tag) => (
-            <span key={tag} className="tag text-xs">
-              #{tag}
-            </span>
-          ))}
-          {directive.links.map((link) => (
-            <span key={link} className="link text-xs">
-              ^{link}
-            </span>
+        // Each one narrows the list to what carries it, as on a transaction.
+        <div className="mt-1 flex flex-wrap gap-1 text-xs text-primary">
+          {[
+            ...directive.tags.map((tag) => `#${tag}`),
+            ...directive.links.map((link) => `^${link}`),
+          ].map((mark) => (
+            <AddMarkFilterLink key={mark} mark={mark} />
           ))}
         </div>
       )}

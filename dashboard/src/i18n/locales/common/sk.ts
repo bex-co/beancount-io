@@ -728,6 +728,11 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
+  "component.markFilterLink.addToFilter": {
+    message: "Filtrovať podľa {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "Podrobný rozpis {ledgerName} {sectionName} podľa účtu a komodity",
     description: "Description for hierarchy list with dynamic section name",

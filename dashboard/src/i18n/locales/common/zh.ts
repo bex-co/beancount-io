@@ -701,6 +701,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
+  "component.markFilterLink.addToFilter": {
+    message: "按 {mark} 筛选",
+    description:
+      "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "{ledgerName}{sectionName}的详细分解，按账户和商品列示",
     description: "Description for hierarchy list with dynamic section name",

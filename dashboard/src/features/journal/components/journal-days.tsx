@@ -28,6 +28,7 @@ import {
 import type { CurrencyAmount } from "@/common/lib/beancount/currency-amount";
 import { Badge } from "@/common/components/ui/badge";
 import { getClickableRowProps } from "@/common/components/clickable-row";
+import { AddMarkFilterLink } from "@/common/components/mark-filter-link";
 import {
   TableBody,
   TableCell,
@@ -620,11 +621,12 @@ function TransactionDetails({
       {marks.length > 0 && (
         <span className="text-primary">
           {(parts.length > 0 || moved) && " "}
-          {/* Each tag whole: "#trip-new-york-2025" never splits at a hyphen. */}
+          {/* Each one whole, and narrowing the list to the entries that
+              carry it. */}
           {marks.map((mark, index) => (
             <span key={mark}>
               {index > 0 && " "}
-              <span className="whitespace-nowrap">{mark}</span>
+              <AddMarkFilterLink mark={mark} />
             </span>
           ))}
         </span>

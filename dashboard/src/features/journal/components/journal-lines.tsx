@@ -13,6 +13,7 @@ import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label"
 import { summarizeTransaction } from "@/common/lib/beancount/transaction-summary";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { AddMarkFilterLink } from "@/common/components/mark-filter-link";
 import { cn } from "@/common/lib/utils/utils";
 import { JournalDescription } from "./journal-description";
 import { DocumentDescription } from "./journal-description/document-description";
@@ -51,7 +52,6 @@ function flagTone(flag: string): string {
 
 const OPENER =
   "-mx-1 min-w-0 truncate rounded-sm px-1 py-0.5 text-start font-medium pointer-coarse:min-w-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-2.5 pointer-coarse:py-2.5 forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]";
-
 function flowSeparator(directed: boolean, className: string) {
   return directed ? (
     <>
@@ -299,7 +299,13 @@ function LineRows({
             )}
             {marks.length > 0 && (
               <span className="hidden shrink-0 text-xs text-primary @4xl/journal:inline">
-                {marks.join(" ")}
+                {/* Each one narrows the list to the entries carrying it. */}
+                {marks.map((mark, index) => (
+                  <Fragment key={mark}>
+                    {index > 0 && " "}
+                    <AddMarkFilterLink mark={mark} />
+                  </Fragment>
+                ))}
               </span>
             )}
             {balance && showBalanceDetails && (
@@ -381,7 +387,7 @@ function LineRows({
                   {marks.map((mark) => (
                     <span key={mark}>
                       {" "}
-                      <span className="whitespace-nowrap">{mark}</span>
+                      <AddMarkFilterLink mark={mark} />
                     </span>
                   ))}
                 </span>

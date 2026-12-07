@@ -826,6 +826,11 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
+  "component.markFilterLink.addToFilter": {
+    message: "Filter by {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
+  },
   // component.accountCombobox — account-combobox.tsx + go-to-account.tsx
   "component.accountCombobox.noAccountsFound": {
     message: "No accounts found",
