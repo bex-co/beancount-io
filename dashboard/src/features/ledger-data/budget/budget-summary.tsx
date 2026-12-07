@@ -256,6 +256,7 @@ function BudgetSummaryRow({
 }) {
   const { t, i18n } = useTranslations();
   const {
+    headline,
     headlineStart,
     latestActual,
     comparisonBudgetValue,
@@ -277,7 +278,7 @@ function BudgetSummaryRow({
   };
   const cadence = cadences[group.interval.toUpperCase()] ?? group.interval;
   const period =
-    headlineStart === null
+    headline === null || headlineStart === null
       ? null
       : budgetPeriodName(
           headlineStart,
@@ -286,6 +287,7 @@ function BudgetSummaryRow({
           (quarter, year) =>
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
+          headline.end,
         );
 
   const cut = group.account.lastIndexOf(":");

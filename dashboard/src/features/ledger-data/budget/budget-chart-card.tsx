@@ -138,6 +138,7 @@ export function BudgetChartCard({
     displayDirection,
     showAmount,
     spanEnded,
+    headline,
     headlineStart,
     latestActual,
     comparisonBudgetValue,
@@ -162,7 +163,7 @@ export function BudgetChartCard({
   // The period the figures describe, by name: they are never left to mean
   // "now" when the ledger's data stops earlier.
   const periodName =
-    headlineStart === null
+    headline === null || headlineStart === null
       ? null
       : budgetPeriodName(
           headlineStart,
@@ -171,6 +172,7 @@ export function BudgetChartCard({
           (quarter, year) =>
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
+          headline.end,
         );
   const today = format(new Date(), "yyyy-MM-dd");
   const summarisingNow = !spanEnded && (asOf ?? today) === today;

@@ -19,7 +19,9 @@ import {
   budgetGroupDirection,
   budgetHeadlinePeriod,
   budgetHistoryAsRead,
+  budgetPeriodStart,
   budgetSpanEnded,
+  budgetSpanStart,
   budgetVariance,
   calculateBudgetForInterval,
   getIntervalStart,
@@ -107,13 +109,15 @@ export function useBudgetSnapshot({
     () => (accounts ? budgetEnd(group.account, accounts) : null),
     [accounts, group.account],
   );
+  // The span's first day: its first period holds only the days from it, and
+  // is budgeted for those days alone, not for the whole period (w5/1251).
+  const windowStart = budgetSpanStart(time);
   /** Whether the period ending on `end` begins after the budget ended. */
   const endedBefore = useCallback(
     (end: string) =>
       endsOn !== null &&
-      endsOn <
-        format(getIntervalStart(parseISO(end), group.interval), "yyyy-MM-dd"),
-    [endsOn, group.interval],
+      endsOn < budgetPeriodStart(end, group.interval, windowStart),
+    [endsOn, group.interval, windowStart],
   );
 
   const { data, loading, error } = useQuery(GetLedgerIntervalTotalsDocument, {
@@ -183,6 +187,7 @@ export function useBudgetSnapshot({
           budgetHistory,
           amountDigits,
           endsOn,
+          windowStart,
         );
         return {
           date: item.date,
@@ -211,6 +216,7 @@ export function useBudgetSnapshot({
       firstTargetDate,
       endsOn,
       endedBefore,
+      windowStart,
     ],
   );
 
@@ -226,8 +232,10 @@ export function useBudgetSnapshot({
   // The headline describes the period containing `asOf`, not whichever
   // bucket the selected span happens to end on: "This year" ends in
   // December, and a rolling window clips (and so prorates) the current month.
-  // The span's end is weighed against today, not `asOf`: Last year on a
-  // ledger that stopped in its October has still ended.
+  // A period the span begins inside is read for the days in the span, on
+  // both sides: its bucket holds only those, so its target does too
+  // (w5/1251). The span's end is weighed against today, not `asOf`: Last
+  // year on a ledger that stopped in its October has still ended.
   const spanEnded = budgetSpanEnded(time, today);
   // A span that ended ("Last year") is summarised by its period holding the
   // summarised day when it has one — a ledger that stopped in October is
@@ -288,12 +296,14 @@ export function useBudgetSnapshot({
         budgetHistory,
         amountDigits,
         endsOn,
+        windowStart,
       ),
     );
   }, [
     headline,
     noTarget,
     endsOn,
+    windowStart,
     displayBudgetValue,
     group.interval,
     budgetHistory,
@@ -341,14 +351,12 @@ export function useBudgetSnapshot({
       : null;
 
   // The summarised period's first day, so it can be named ("September
-  // 2025"); unknown until the read settles.
+  // 2025", or its days when the span cuts it off); unknown until the read
+  // settles.
   const headlineStart =
     headline === null
       ? null
-      : format(
-          getIntervalStart(parseISO(headline.end), group.interval),
-          "yyyy-MM-dd",
-        );
+      : budgetPeriodStart(headline.end, group.interval, windowStart);
 
   return {
     loading,

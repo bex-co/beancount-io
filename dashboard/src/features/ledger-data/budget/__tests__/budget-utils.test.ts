@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   budgetGroupDirection,
   budgetHistoryAsRead,
+  budgetPeriodStart,
   budgetSpanEnded,
+  budgetSpanStart,
   calculateBudgetForInterval,
   groupBudgetEntries,
   readSparseBalanceAmount,
@@ -213,6 +215,113 @@ describe("calculateBudgetForInterval", () => {
     expect(
       calculateBudgetForInterval("2025-01-31", "monthly", history, 2),
     ).toBe("-310.00");
+  });
+});
+
+/**
+ * A time span that begins inside a period: its first bucket holds only the
+ * days from the span's first day, and so does its target (w5/1251).
+ */
+describe("calculateBudgetForInterval from the span's first day", () => {
+  const weekly = [historyEntry("2025-01-01", "weekly", "70.00 USD")];
+  const monthly = [historyEntry("2025-01-01", "monthly", "300.00 USD")];
+
+  it("budgets This year's first week, Thursday to Sunday, for four days", () => {
+    // 1 January 2026 is a Thursday; its week's bucket ends on Sunday the 4th.
+    expect(
+      calculateBudgetForInterval(
+        "2026-01-04",
+        "weekly",
+        weekly,
+        2,
+        null,
+        "2026-01-01",
+      ),
+    ).toBe("40.00");
+  });
+
+  it("budgets Last 12 months' first month for 27–30 November", () => {
+    expect(
+      calculateBudgetForInterval(
+        "2025-11-30",
+        "monthly",
+        monthly,
+        2,
+        null,
+        "2025-11-27",
+      ),
+    ).toBe("40.00");
+  });
+
+  it("keeps the whole target for a period inside the span", () => {
+    expect(
+      calculateBudgetForInterval(
+        "2026-01-11",
+        "weekly",
+        weekly,
+        2,
+        null,
+        "2026-01-01",
+      ),
+    ).toBe("70.00");
+    expect(
+      calculateBudgetForInterval(
+        "2025-12-31",
+        "monthly",
+        monthly,
+        2,
+        null,
+        "2025-11-27",
+      ),
+    ).toBe("300.00");
+    // A span that starts on the period's first day cuts nothing off.
+    expect(
+      calculateBudgetForInterval(
+        "2026-01-31",
+        "monthly",
+        monthly,
+        2,
+        null,
+        "2026-01-01",
+      ),
+    ).toBe("300.00");
+  });
+
+  it("counts no day before the first target when the span starts earlier (w5/1193)", () => {
+    // Last year's first week runs Wednesday 1 to Sunday 5 January 2025; a
+    // budget first set on the 3rd counts three days whether or not the span
+    // starts on the 1st.
+    const lateStart = [historyEntry("2025-01-03", "weekly", "70.00 USD")];
+    for (const windowStart of [null, "2025-01-01"]) {
+      expect(
+        calculateBudgetForInterval(
+          "2025-01-05",
+          "weekly",
+          lateStart,
+          2,
+          null,
+          windowStart,
+        ),
+      ).toBe("30.00");
+    }
+  });
+});
+
+describe("budgetPeriodStart and budgetSpanStart", () => {
+  it("starts a period on the later of its calendar start and the span's", () => {
+    expect(budgetPeriodStart("2025-11-30", "monthly")).toBe("2025-11-01");
+    expect(budgetPeriodStart("2025-11-30", "monthly", "2025-11-27")).toBe(
+      "2025-11-27",
+    );
+    expect(budgetPeriodStart("2025-12-31", "monthly", "2025-11-27")).toBe(
+      "2025-12-01",
+    );
+  });
+
+  it("reads the first day of an explicit range and none for All time", () => {
+    expect(budgetSpanStart("2025-11-27 - 2026-11-27")).toBe("2025-11-27");
+    expect(budgetSpanStart("2026-01-01 - 2026-12-31")).toBe("2026-01-01");
+    expect(budgetSpanStart(undefined)).toBeNull();
   });
 });
 

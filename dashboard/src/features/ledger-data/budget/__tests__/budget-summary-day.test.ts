@@ -29,4 +29,18 @@ describe("a budget period's name", () => {
   ])("names %s (%s) %s", (start, interval, name) => {
     expect(budgetPeriodName(start, interval, "en", quarter, week)).toBe(name);
   });
+
+  it.each([
+    ["2025-01-01", "YEARLY", "2025-12-31", "2025"],
+    ["2025-12-01", "MONTHLY", "2025-12-31", "December 2025"],
+    ["2025-12-07", "YEARLY", "2025-12-31", "2025-12-07 – 2025-12-31"],
+    ["2026-01-01", "WEEKLY", "2026-01-04", "2026-01-01 – 2026-01-04"],
+  ])(
+    "names %s (%s) through %s by its days only when the span cuts it off (w5/1251)",
+    (start, interval, end, name) => {
+      expect(budgetPeriodName(start, interval, "en", quarter, week, end)).toBe(
+        name,
+      );
+    },
+  );
 });

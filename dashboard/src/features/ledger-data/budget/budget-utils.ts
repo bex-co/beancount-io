@@ -274,6 +274,21 @@ function getNextIntervalStart(date: Date, interval: string): Date {
   }
 }
 
+/**
+ * The first day the period ending on `end` covers: its calendar start, or
+ * `windowStart` when the time span begins inside it. The server starts a
+ * span's series on its first day, so "Last 12 months" from 27 November or
+ * "This year" from a Thursday has a first period of a few days (w5/1251).
+ */
+export function budgetPeriodStart(
+  end: string,
+  interval: string,
+  windowStart: string | null = null,
+): string {
+  const start = format(getIntervalStart(parseISO(end), interval), "yyyy-MM-dd");
+  return windowStart !== null && windowStart > start ? windowStart : start;
+}
+
 function getDaysInBudgetPeriod(date: Date, interval: string): number {
   return differenceInCalendarDays(
     getNextIntervalStart(date, interval),
@@ -293,6 +308,8 @@ function getDaysInBudgetPeriod(date: Date, interval: string): number {
  *
  * `through` is the budget's last day (`budgetEnd`): the period holding it
  * counts its share up to that day, and a later period counts nothing (w1/470).
+ * `windowStart` is the time span's first day: a period the span begins inside
+ * counts its share from that day, as one it ends inside does (w5/1251).
  */
 export function calculateBudgetForInterval(
   intervalEnd: string,
@@ -300,8 +317,11 @@ export function calculateBudgetForInterval(
   history: BudgetHistoryEntry[],
   digits: number,
   through: string | null = null,
+  windowStart: string | null = null,
 ): string {
-  const start = getIntervalStart(parseISO(intervalEnd), chartInterval);
+  const start = parseISO(
+    budgetPeriodStart(intervalEnd, chartInterval, windowStart),
+  );
   const end = parseISO(
     through !== null && through < intervalEnd ? through : intervalEnd,
   );
@@ -353,13 +373,24 @@ export function budgetSpanEnded(
 }
 
 /**
+ * The first day of a Budget time filter that is an explicit range: This year
+ * and Last year from 1 January, Last 12 months from the same day a year back.
+ * All time has none.
+ */
+export function budgetSpanStart(time: string | undefined): string | null {
+  return time?.match(/^(\d{4}-\d{2}-\d{2}) - \d{4}-\d{2}-\d{2}$/)?.[1] ?? null;
+}
+
+/**
  * The period a Budget card's headline describes, as its inclusive end date and
  * the index of the interval-totals bucket that covers it (`null` when no
  * bucket does, i.e. nothing was posted in it).
  *
  * A span still running ("This year", "All time", a rolling year) headlines
  * the whole interval containing `today`: never a bucket that starts later,
- * and never a window edge that clips the period and so prorates its target.
+ * and never the window's end, which clips the period at today and so
+ * prorates its target. (A period the window begins inside holds only the
+ * days from its start, and the caller budgets those alone, w5/1251.)
  * A span that has ended ("Last year") headlines its final bucket.
  */
 export function budgetHeadlinePeriod(
@@ -416,6 +447,11 @@ export function readSparseBalanceAmount(
  * A budget period by name, in the reader's language: "September 2025" for a
  * month, "Q3 2025" for a quarter, "2025" for a year, and its first day for a
  * week or a day. `start` is the period's first day, `yyyy-MM-dd`.
+ *
+ * A period the time span cuts off (`start` later than its calendar start, as
+ * `budgetPeriodStart` gives it) is named by the days it covers through `end`,
+ * "2025-12-07 – 2025-12-31", as the span's own dates are: its figures are not
+ * the whole year's (w5/1251).
  */
 export function budgetPeriodName(
   start: string,
@@ -423,7 +459,11 @@ export function budgetPeriodName(
   language: string,
   quarterOf: (quarter: number, year: number) => string,
   weekOf: (day: string) => string,
+  end?: string,
 ): string {
+  if (end !== undefined && budgetPeriodStart(end, interval) !== start) {
+    return `${start} – ${end}`;
+  }
   const [year, month] = start.split("-").map(Number);
   switch (interval.toUpperCase()) {
     case "MONTHLY":
