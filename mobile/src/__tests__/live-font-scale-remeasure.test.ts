@@ -5754,6 +5754,187 @@ describe("LedgerDrawer live font-scale remeasurement", () => {
   });
 });
 
+describe("PostingRow live font-scale remeasurement", () => {
+  const { PostingRow } = load(
+    "screens/transaction-detail-screen/components/posting-row.tsx",
+    {
+      "react-native": reactNative,
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/bidi": bidi,
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: Record<string, string>) => {
+            if (key === "pending") return "Pending";
+            if (key === "costLabel") return `cost ${params?.value ?? ""}`;
+            if (key === "priceLabel") return `price ${params?.value ?? ""}`;
+            return key;
+          },
+        }),
+      },
+      "@/common/rtl": {
+        directionalIcon: (name: string) => name,
+        LEADING_TEXT_ALIGN: "left",
+        letterSpacing: (value: number) => value,
+      },
+      "@/common/theme": {
+        fonts: { mono: "monospace" },
+        fontSizes: { xs: 11, sm: 13, md: 15 },
+        fontWeights: { medium: "500" },
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        useTheme: () => ({ colorTheme: { black60: "#666666" } }),
+      },
+      "@/components/amount-text": { AmountText: "AmountText" },
+      "../selectors/select-transaction-detail": {
+        postingBasisText: (
+          posting: { cost?: string; price?: string },
+          t: (key: string, params?: Record<string, string>) => string,
+        ) => {
+          const parts = [
+            posting.cost ? t("costLabel", { value: posting.cost }) : null,
+            posting.price ? t("priceLabel", { value: posting.price }) : null,
+          ].filter(Boolean);
+          return parts.length > 0 ? parts.join(" · ") : null;
+        },
+      },
+    },
+  );
+
+  const makeProps = (
+    overrides?: Partial<{
+      account: string;
+      amount: string;
+      pending: boolean;
+      meta: string[];
+      cost: string;
+      price: string;
+      directionLabel: string;
+      onPress: () => void;
+    }>,
+  ) => ({
+    posting: {
+      account: overrides?.account ?? "Expenses:Transport",
+      amount: overrides?.amount ?? "+$60.00",
+      pending: overrides?.pending ?? true,
+      meta: overrides?.meta ?? ["receipt: https://example.com/r1", "note: bus"],
+      cost: overrides?.cost ?? "$55.00",
+      price: overrides?.price ?? "$60.00",
+    },
+    directionLabel: overrides?.directionLabel ?? "To",
+    showDivider: true,
+    onPress: overrides?.onPress ?? (() => {}),
+  });
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  it("remounts all 5 Text nodes on live AX1 -> AX2 -> AX1 and large -> XXXL -> large while keeping TouchableOpacity and wrappers mounted", () => {
+    let pressed = 0;
+    const props = makeProps({ onPress: () => pressed++ });
+
+    // Same-band stacked transition: AX1 (1.647) -> AX2 (2.143) -> AX1 (1.647)
+    fontScale = 1.647;
+    const ax1 = render(PostingRow, props);
+    fontScale = 2.143;
+    const ax2 = render(PostingRow, props);
+    fontScale = 1.647;
+    const ax1Restored = render(PostingRow, props);
+
+    const textsAx1 = findAll(ax1, ofType("Text"));
+    const textsAx2 = findAll(ax2, ofType("Text"));
+    const textsRestored = findAll(ax1Restored, ofType("Text"));
+
+    expect(textsAx1.map(textOf)).toEqual([
+      "To",
+      bidi.isolateAccountPath("Expenses:Transport"),
+      "!",
+      "receipt: https://example.com/r1",
+      "note: bus",
+      "cost $55.00 · price $60.00",
+    ]);
+    expect(textsAx2.map(textOf)).toEqual(textsAx1.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsAx1.map(textOf));
+
+    expect(new Set(textsAx1.map((node) => node.props.key)).size).toBe(6);
+    expect(new Set(textsAx2.map((node) => node.props.key)).size).toBe(6);
+    textsAx1.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsAx2[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Outer TouchableOpacity and wrapper Views stay unkeyed so press/row
+    // identity survives live scale changes, while stacked layout stays active.
+    expect(ax2.type).toBe("TouchableOpacity");
+    expect(ax2.props.key).toBe(undefined);
+    for (const view of findAll(ax2, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+    expect(
+      flatStyle(findAll(ax2, ofType("View"))[0].props.style).flexDirection,
+    ).toBe("column");
+    ax2.props.onPress();
+    expect(pressed).toBe(1);
+
+    // Same-band unstacked transition: large (1) -> XXXL (1.235) -> large (1)
+    fontScale = 1;
+    const large = render(PostingRow, props);
+    fontScale = 1.235;
+    const xxxl = render(PostingRow, props);
+    fontScale = 1;
+    const largeRestored = render(PostingRow, props);
+
+    const textsLarge = findAll(large, ofType("Text"));
+    const textsXxxl = findAll(xxxl, ofType("Text"));
+    const textsLargeRestored = findAll(largeRestored, ofType("Text"));
+
+    textsLarge.forEach((node, index) => {
+      expect(textsXxxl[index].props.key).not.toEqual(node.props.key);
+      expect(textsLargeRestored[index].props.key).toEqual(node.props.key);
+    });
+    expect(
+      flatStyle(findAll(xxxl, ofType("View"))[0].props.style).flexDirection,
+    ).toBe("row");
+  });
+
+  it("keeps non-meta Text keys stable when only posting data changes and isolates meta keys from sibling prefixes", () => {
+    fontScale = 2.143;
+    const first = findAll(
+      render(
+        PostingRow,
+        makeProps({
+          account: "Assets:Cash",
+          directionLabel: "From",
+          meta: ["direction", "account", "badge", "basis"],
+        }),
+      ),
+      ofType("Text"),
+    );
+    const second = findAll(
+      render(
+        PostingRow,
+        makeProps({
+          account: "Expenses:Transport",
+          directionLabel: "To",
+          meta: ["direction", "account", "badge", "basis"],
+        }),
+      ),
+      ofType("Text"),
+    );
+
+    expect(new Set(first.map((node) => node.props.key)).size).toBe(
+      first.length,
+    );
+    expect(first.map((node) => node.props.key)).toEqual(
+      second.map((node) => node.props.key),
+    );
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -6327,6 +6508,18 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.caption}",
       "{styles.stateText}",
       "{styles.emptyActionText}",
+    ],
+  ],
+  // TransactionDetailScreen PostingRow: direction, account, pending badge,
+  // metadata lines, and cost/price basis (w23-routine/270).
+  [
+    "screens/transaction-detail-screen/components/posting-row.tsx",
+    [
+      "{styles.direction}",
+      "{styles.account}",
+      "{styles.badgeText}",
+      "{styles.metaLine}",
+      "{[styles.basis, stacked && styles.basisStacked]}",
     ],
   ],
 ];

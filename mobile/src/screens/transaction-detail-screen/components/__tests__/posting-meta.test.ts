@@ -13,8 +13,9 @@ describe("a posting's metadata lines", () => {
     const lines = row.slice(row.indexOf("{posting.meta?.map((line)=>("));
     const text = lines.slice(0, lines.indexOf("))}"));
     expect(
-      text.includes("<Textstyle={styles.metaLine}key={line}selectable>"),
+      /<Text[^>]*style=\{styles\.metaLine\}[^>]*selectable[^>]*>/.test(text),
     ).toBe(true);
+    expect(text.includes("key={`meta-${line}-${fontScale}`}")).toBe(true);
     expect(text.includes("numberOfLines")).toBe(false);
   });
 

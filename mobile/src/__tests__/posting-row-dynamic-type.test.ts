@@ -27,7 +27,9 @@ describe("PostingRow at enlarged text sizes", () => {
 
   it("never breaks the direction label inside a word", () => {
     expect(
-      SOURCE.includes("<Text style={styles.direction} numberOfLines={1}>"),
+      /<Text[^>]*style=\{styles\.direction\}[^>]*numberOfLines=\{1\}[^>]*>/.test(
+        SOURCE.replace(/\s+/g, " "),
+      ),
     ).toBe(true);
   });
 

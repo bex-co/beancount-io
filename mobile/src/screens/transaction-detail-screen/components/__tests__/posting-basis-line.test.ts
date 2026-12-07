@@ -20,7 +20,10 @@ describe("a posting's cost and price line", () => {
     const line = row.indexOf(
       "<Viewstyle={[styles.line,stacked&&styles.rowStacked]}>",
     );
-    const basis = row.indexOf("{basis?(<Textstyle={[styles.basis,");
+    const basisMatch = /\{basis\?\(<Text[^>]*style=\{\[styles\.basis,/.exec(
+      row,
+    );
+    const basis = basisMatch?.index ?? -1;
     const end = row.lastIndexOf("</TouchableOpacity>");
     expect([line === -1, basis === -1]).toEqual([false, false]);
     // After the line that holds the account, amount and chevron closes.

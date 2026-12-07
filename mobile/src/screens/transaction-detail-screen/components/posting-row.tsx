@@ -183,12 +183,17 @@ export function PostingRow({
           {directionLabel ? (
             // One line at every size: a short uppercase label must never break
             // inside the word ("FRO" / "M").
-            <Text style={styles.direction} numberOfLines={1}>
+            <Text
+              key={`direction-${fontScale}`}
+              style={styles.direction}
+              numberOfLines={1}
+            >
               {directionLabel}
             </Text>
           ) : null}
           <View style={styles.accountLine}>
             <Text
+              key={`account-${fontScale}`}
               style={styles.account}
               numberOfLines={1}
               ellipsizeMode="middle"
@@ -197,14 +202,20 @@ export function PostingRow({
             </Text>
             {posting.pending ? (
               <View style={styles.badge}>
-                <Text style={styles.badgeText}>!</Text>
+                <Text key={`badge-${fontScale}`} style={styles.badgeText}>
+                  !
+                </Text>
               </View>
             ) : null}
           </View>
           {posting.meta?.map((line) => (
             // Whole and selectable: a posting's `receipt: "https://…"` of 120
             // characters ended in "…" and could not be copied (w21/604).
-            <Text style={styles.metaLine} key={line} selectable>
+            <Text
+              key={`meta-${line}-${fontScale}`}
+              style={styles.metaLine}
+              selectable
+            >
               {line}
             </Text>
           ))}
@@ -222,7 +233,10 @@ export function PostingRow({
         )}
       </View>
       {basis ? (
-        <Text style={[styles.basis, stacked && styles.basisStacked]}>
+        <Text
+          key={`basis-${fontScale}`}
+          style={[styles.basis, stacked && styles.basisStacked]}
+        >
           {basis}
         </Text>
       ) : null}
