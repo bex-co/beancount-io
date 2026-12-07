@@ -96,7 +96,11 @@ const cases = (
   })
   .filter(([, path]) => !NUL_EXEMPT_PATHS.has(path));
 
-async function callWithNul(tool: string, path: string) {
+/** Where `argumentsAt` put the value, as a refusal names it: `files.0.path`. */
+const memberPath = (path: string) =>
+  path.replace(/\[\]/g, ".0").replace(/\{\}/g, ".k");
+
+async function callTool(tool: string, args: Record<string, unknown>) {
   const ctx = { identity } as unknown as McpRequestContext;
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
@@ -105,10 +109,7 @@ async function callWithNul(tool: string, path: string) {
   const client = new Client({ name: "test", version: "1.0.0" });
   await client.connect(clientTransport);
   try {
-    return (await client.callTool({
-      name: tool,
-      arguments: argumentsAt(path, "a\u0000b"),
-    })) as {
+    return (await client.callTool({ name: tool, arguments: args })) as {
       isError?: boolean;
       structuredContent?: { error?: { code?: string; message?: string } };
     };
@@ -117,6 +118,9 @@ async function callWithNul(tool: string, path: string) {
     await server.close();
   }
 }
+
+const callWithNul = (tool: string, path: string) =>
+  callTool(tool, argumentsAt(path, "a\u0000b"));
 
 describe("a NUL byte in any MCP string argument (w23-routine/m22)", () => {
   it("derives its cases from the tool schemas", () => {
@@ -145,7 +149,76 @@ describe("a NUL byte in any MCP string argument (w23-routine/m22)", () => {
       const result = await callWithNul(tool, path);
       expect(result.isError).toBe(true);
       expect(result.structuredContent?.error?.code).toBe("BAD_USER_INPUT");
-      expect(result.structuredContent?.error?.message).toContain("NUL");
+      // An array member is named by its index (w31-routine/420).
+      expect(result.structuredContent?.error?.message).toContain(
+        `${memberPath(path)} must not contain a NUL`,
+      );
     },
   );
+});
+
+/**
+ * w31-routine/420 — inside a batch, the refusal names the member that holds
+ * the bad value, as the schema and entry checks of the same call do
+ * (`entries.2.entry.content`), so an agent fixes one entry instead of
+ * bisecting. REST and GraphQL are covered in `nul-boundary.test.ts`.
+ */
+describe("a refusal inside an MCP array argument names the member (w31-routine/420)", () => {
+  const NUL_TEXT = `a${String.fromCharCode(0)}b`;
+  const LONE = `a${String.fromCharCode(0xd800)}b`;
+  const note = (content: unknown) => ({
+    type: "note",
+    entry: { date: "2026-10-05", account: "Assets:Cash", content },
+  });
+  const addEntries = (entry2: unknown) =>
+    callTool("addLedgerEntries", {
+      ledger: "alice/main",
+      dry_run: true,
+      entries: [note("ok"), note("ok"), entry2, note("ok")],
+    });
+  const createFiles = (content: string) =>
+    callTool("createLedgerFiles", {
+      ledger: "alice/main",
+      dry_run: true,
+      files: [
+        { path: "a.beancount", content: "ok" },
+        { path: "b.beancount", content },
+      ],
+    });
+  const refusal = (result: Awaited<ReturnType<typeof callTool>>) => {
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent?.error?.code).toBe("BAD_USER_INPUT");
+    return result.structuredContent?.error?.message;
+  };
+
+  it.each([
+    ["a NUL", note(NUL_TEXT), /^entries\.2\.entry\.content must not contain/],
+    [
+      "a lone surrogate",
+      note(LONE),
+      /^entries\.2\.entry\.content must be well-formed/,
+    ],
+    [
+      "an over-long string",
+      note("a".repeat(2 * 1024 * 1024)),
+      /^entries\.2\.entry\.content must be at most \d+ characters/,
+    ],
+    [
+      "a NUL in a key",
+      { type: "note", entry: { [`k${String.fromCharCode(0)}`]: "v" } },
+      /^entries\.2\.entry must not contain a NUL/,
+    ],
+  ])("addLedgerEntries: %s in entry 2", async (_name, entry2, message) => {
+    expect(refusal(await addEntries(entry2))).toMatch(message);
+  });
+
+  it("files[1].content: a lone surrogate names the member, a NUL passes the guard", async () => {
+    expect(refusal(await createFiles(LONE))).toMatch(
+      /^files\.1\.content must be well-formed/,
+    );
+    const result = await createFiles(NUL_TEXT);
+    expect(result.structuredContent?.error?.message ?? "").not.toMatch(
+      /NUL|well-formed|must be at most/,
+    );
+  });
 });

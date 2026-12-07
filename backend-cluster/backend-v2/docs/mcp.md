@@ -2426,7 +2426,10 @@ object schema here. See
 
 Every argument is checked before the tool runs, on MCP and equally on REST and
 GraphQL, and a value that breaks one rule is refused as `BAD_USER_INPUT` naming
-the parameter. Nothing is stripped or truncated.
+the parameter. Nothing is stripped or truncated. A value inside an array names
+its member by index, as a schema refusal does: a NUL in the third entry of an
+`addLedgerEntries` batch is refused as `entries.2.entry.content must not
+contain a NUL (U+0000) character`.
 
 - A bank id (`itemId`, `accountId`, `transactionIds`) may not be empty or
   blank (w1/189); an optional account filter left empty still means every

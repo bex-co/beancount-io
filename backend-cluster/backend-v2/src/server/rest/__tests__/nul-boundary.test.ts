@@ -201,7 +201,173 @@ describe("the argument ceilings", () => {
   it("name the parameter in the refusal", async () => {
     await expect(
       runRest({ body: { files: [{ path: "a\ud800" }] } }),
-    ).rejects.toThrow(/files\[\]\.path/);
+    ).rejects.toThrow(/files\.0\.path/);
+  });
+});
+
+/**
+ * w31-routine/420 — a refusal inside an array names the member by its index,
+ * in the dotted form a schema refusal uses (`entries.2.entry.content`), so a
+ * batch writer fixes the one entry instead of bisecting the batch. Only the
+ * message and `field` change: the code stays BAD_USER_INPUT, and file text
+ * stays exempt by its schema path (`files[].content`).
+ */
+const NUL_CHAR = String.fromCharCode(0);
+const LONE = `a${String.fromCharCode(0xd800)}b`;
+const note = (content: unknown) => ({
+  type: "note",
+  entry: { date: "2026-10-05", account: "Assets:Cash", content },
+});
+const batchWith = (hostile: unknown) => ({
+  entries: [note("ok"), note("ok"), note(hostile), note("ok")],
+});
+const filesWith = (field: "path" | "content", hostile: string) => ({
+  files: [
+    { path: "a.beancount", content: "ok" },
+    { path: "b.beancount", content: "ok", [field]: hostile },
+  ],
+});
+const { maxStringLength, maxFileTextLength, maxArrayLength, maxDepth } =
+  ARGUMENT_LIMITS;
+const MEMBER_CASES: [string, Record<string, unknown>, string, RegExp][] = [
+  [
+    "a NUL",
+    batchWith(`a${NUL_CHAR}b`),
+    "entries.2.entry.content",
+    /^entries\.2\.entry\.content must not contain a NUL/,
+  ],
+  [
+    "a lone surrogate",
+    batchWith(LONE),
+    "entries.2.entry.content",
+    /^entries\.2\.entry\.content must be well-formed Unicode text/,
+  ],
+  [
+    "an over-long string",
+    batchWith("a".repeat(maxStringLength + 1)),
+    "entries.2.entry.content",
+    new RegExp(
+      `^entries\\.2\\.entry\\.content must be at most ${maxStringLength} characters`,
+    ),
+  ],
+  [
+    "an over-long array",
+    batchWith(new Array(maxArrayLength + 1).fill("x")),
+    "entries.2.entry.content",
+    new RegExp(
+      `^entries\\.2\\.entry\\.content must have at most ${maxArrayLength} members`,
+    ),
+  ],
+  [
+    "nesting past the ceiling",
+    batchWith(deepObject(maxDepth)),
+    // `content` sits four levels down; the walk refuses the object at the
+    // ceiling, so the path runs on below the member.
+    `entries.2.entry.content${".k".repeat(maxDepth - 4)}`,
+    new RegExp(
+      `^entries\\.2\\.entry\\.content(\\.k)+ is nested more than ${maxDepth} levels deep`,
+    ),
+  ],
+  [
+    "a NUL in a key",
+    {
+      entries: [
+        note("ok"),
+        note("ok"),
+        { type: "note", entry: { [`k${NUL_CHAR}`]: "v" } },
+      ],
+    },
+    "entries.2.entry",
+    /^entries\.2\.entry must not contain a NUL/,
+  ],
+  [
+    "a NUL in a file path",
+    filesWith("path", `a${NUL_CHAR}b`),
+    "files.1.path",
+    /^files\.1\.path must not contain a NUL/,
+  ],
+  [
+    "a lone surrogate in file text",
+    filesWith("content", LONE),
+    "files.1.content",
+    /^files\.1\.content must be well-formed Unicode text/,
+  ],
+  [
+    "file text past its own ceiling",
+    filesWith("content", "a".repeat(maxFileTextLength + 1)),
+    "files.1.content",
+    new RegExp(
+      `^files\\.1\\.content must be at most ${maxFileTextLength} characters`,
+    ),
+  ],
+];
+
+describe("a refusal inside an array names the member (w31-routine/420)", () => {
+  const runRestBody = async (body: unknown) => {
+    const ctx = {
+      path: "/",
+      querystring: "",
+      params: {},
+      query: {},
+      request: { body },
+      state: {} as Record<string, unknown>,
+      status: 200,
+      body: undefined as unknown,
+      get: () => "",
+      set: () => undefined,
+    };
+    const next = jest.fn(async () => undefined);
+    await restErrorMiddleware()(ctx as never, async () => {
+      await validateRequest({})(ctx as never, next);
+    });
+    return { ctx, next };
+  };
+
+  const runGraphql = async (args: unknown) => {
+    const next = jest.fn(async () => "resolved");
+    const result = await (async () =>
+      graphqlNulMiddleware()({ args, info: { path: {} } } as never, next))()
+      .then(() => undefined)
+      .catch((error: unknown) => error);
+    return { error: result, next };
+  };
+
+  it.each(MEMBER_CASES)(
+    "REST: %s answers 400 BAD_USER_INPUT naming the member",
+    async (_name, body, field, message) => {
+      const { ctx, next } = await runRestBody(body);
+      expect(next).not.toHaveBeenCalled();
+      expect(ctx.status).toBe(400);
+      expect(ctx.body).toMatchObject({
+        ok: false,
+        error: {
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(message),
+          metadata: { field },
+        },
+      });
+    },
+  );
+
+  it.each(MEMBER_CASES)(
+    "GraphQL: %s is BAD_USER_INPUT naming the member",
+    async (_name, args, field, message) => {
+      const { error, next } = await runGraphql(args);
+      expect(next).not.toHaveBeenCalled();
+      expect(error).toBeInstanceOf(BadUserInputError);
+      expect((error as BadUserInputError).message).toMatch(message);
+      expect((error as BadUserInputError).metadata).toMatchObject({ field });
+    },
+  );
+
+  it("still lets files[1].content keep a NUL on REST and GraphQL", async () => {
+    const args = filesWith("content", `a${NUL_CHAR}b`);
+    const rest = await runRestBody(args);
+    expect(rest.next).toHaveBeenCalled();
+    expect(rest.ctx.status).toBe(200);
+    const graphql = await runGraphql(args);
+    expect(graphql.error).toBeUndefined();
+    expect(graphql.next).toHaveBeenCalled();
   });
 });
 
@@ -230,11 +396,11 @@ describe("jsonQuery argument limits on REST (w31-routine/065)", () => {
   };
 
   it.each([
-    ["JSON-escaped NUL", '["Trans\\u0000action"]', /directiveTypes\[\].*NUL/],
+    ["JSON-escaped NUL", '["Trans\\u0000action"]', /directiveTypes\.0 .*NUL/],
     [
       "JSON-escaped unpaired surrogate",
       '["Trans\\ud800action"]',
-      /directiveTypes\[\].*unpaired surrogate/,
+      /directiveTypes\.0 .*unpaired surrogate/,
     ],
     [
       "array past the ceiling",

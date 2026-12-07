@@ -16,6 +16,7 @@ import {
   SourceBackedRelationshipEvaluator,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { graphqlNulMiddleware } from "@/server/graphql/nul-middleware";
 import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
@@ -56,7 +57,11 @@ beforeAll(async () => {
           ? resolver
           : new HealthResolver(),
     },
-    globalMiddlewares: [graphqlScopeMiddleware("enforce")],
+    // The production order (`buildGraphqlSchema`), less the rate limiter.
+    globalMiddlewares: [
+      graphqlNulMiddleware(),
+      graphqlScopeMiddleware("enforce"),
+    ],
     validate: true,
   });
 });
@@ -3031,6 +3036,70 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
+  },
+);
+
+// w31-routine/420: the boundary guard's refusal inside a batch names the
+// member by index, as the schema and entry checks of the same call do, with
+// the same code on every surface. GraphQL spells the entry as its type.
+describe.each(["rest", "gql", "mcp"])(
+  "a hostile value in entry 2 of a batch via %s",
+  (surface) => {
+    const noteWith = (content: string) => ({
+      type: "note",
+      entry: { date, account: "Assets:Cash", content },
+    });
+    const field =
+      surface === "gql" ? "entries.2.note.content" : "entries.2.entry.content";
+    const previewOpts = () =>
+      surface === "mcp" ? { dry_run: true } : { dryRun: true };
+
+    it.each([
+      ["a NUL", `a${String.fromCharCode(0)}b`, "must not contain a NUL"],
+      [
+        "a lone surrogate",
+        `a${String.fromCharCode(0xd800)}b`,
+        "must be well-formed Unicode text",
+      ],
+    ])(
+      "refuses %s naming the member, and writes nothing",
+      async (_name, hostile, rule) => {
+        const f = await fixture();
+        try {
+          const batch = [
+            noteWith("ok"),
+            noteWith("ok"),
+            noteWith(hostile),
+            noteWith("ok"),
+          ] as unknown as LedgerEntryInput[];
+          const result = await f.call(surface, batch, previewOpts());
+          expect(result.success).toBe(false);
+          const message = expect.stringMatching(
+            new RegExp(`^${field.replace(/\./g, "\\.")} ${rule}`),
+          );
+          if (surface === "gql") {
+            const gqlError = result.errors![0];
+            expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+              message,
+              extensions: { code: "BAD_USER_INPUT", field },
+            });
+          } else if (surface === "rest") {
+            expect(result.result).toMatchObject({
+              ok: false,
+              error: { code: "BAD_USER_INPUT", message, metadata: { field } },
+            });
+          } else {
+            expect(result.full).toMatchObject({
+              ok: false,
+              error: { code: "BAD_USER_INPUT", message },
+            });
+          }
+          expect(f.write).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 

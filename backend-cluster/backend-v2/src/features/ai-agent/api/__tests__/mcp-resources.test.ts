@@ -1006,17 +1006,17 @@ describe("argument limits on resource reads (w31-routine/065)", () => {
     [
       "JSON-escaped NUL inside suggest-categories transactions",
       `${RESOURCE_SCHEME}://alice/main/import/suggest-categories?transactions=${encodeURIComponent('[{"rowIndex":0,"date":"2026-01-01","payee":"foo\\u0000bar","description":"x","amount":1}]')}`,
-      /transactions\[\]\.payee.*NUL/,
+      /transactions\.0\.payee .*NUL/,
     ],
     [
       "JSON-escaped unpaired surrogate inside suggest-categories transactions",
       `${RESOURCE_SCHEME}://alice/main/import/suggest-categories?transactions=${encodeURIComponent('[{"rowIndex":0,"date":"2026-01-01","payee":"foo\\ud800bar","description":"x","amount":1}]')}`,
-      /transactions\[\]\.payee.*unpaired surrogate/,
+      /transactions\.0\.payee .*unpaired surrogate/,
     ],
     [
       "JSON-escaped NUL inside journal directiveTypes",
       `${RESOURCE_SCHEME}://alice/main/journal?directiveTypes=${encodeURIComponent('["Trans\\u0000action"]')}`,
-      /directiveTypes\[\].*NUL/,
+      /directiveTypes\.0 .*NUL/,
     ],
     [
       "over-limit array inside journal directiveTypes",

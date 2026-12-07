@@ -333,7 +333,8 @@ returns `unchanged: true`, no `commit` and no written file on every surface
 One boundary guard refuses the same hostile argument values on all three
 surfaces, before a schema or a service sees them: U+0000, an unpaired
 surrogate, an oversize string, a long array and deep nesting, each as
-`BAD_USER_INPUT` naming the parameter. The figures are in
+`BAD_USER_INPUT` naming the parameter, and an array member by its index
+(`entries.2.entry.content`, w31-routine/420). The figures are in
 [argument limits](mcp.md#argument-limits); `mcp-hostile-values.test.ts`
 derives the MCP cases from the tool schemas and `nul-boundary.test.ts` covers
 REST and GraphQL.

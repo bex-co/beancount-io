@@ -9,7 +9,7 @@ import { BadUserInputError } from "@/shared/errors/domain-errors";
  * `BAD_USER_INPUT` naming the path; nothing is stripped or truncated.
  * `exempt` names the schema paths whose text is stored verbatim as file
  * content (`files[].content`): they may hold U+0000 and a longer string, but
- * never a lone surrogate. Array members read as `[]` in a path.
+ * never a lone surrogate.
  */
 export function assertNoNulDeep(
   value: unknown,
@@ -17,9 +17,25 @@ export function assertNoNulDeep(
   path = "",
   depth = 0,
 ) {
+  assertTree(value, exempt, path, path, depth);
+}
+
+/**
+ * The walk carries two spellings of where it is. `schemaPath` reads every
+ * array member as `[]`, the form `exempt` is keyed by. `path` names the member
+ * by its index (`entries.2.entry.content`), as a schema refusal does, so a
+ * refusal inside a batch says which member to fix (w31-routine/420).
+ */
+function assertTree(
+  value: unknown,
+  exempt: ReadonlySet<string>,
+  schemaPath: string,
+  path: string,
+  depth: number,
+) {
   const name = path || "arguments";
   if (typeof value === "string") {
-    const isFileText = exempt.has(path);
+    const isFileText = exempt.has(schemaPath);
     const limit = isFileText
       ? ARGUMENT_LIMITS.maxFileTextLength
       : ARGUMENT_LIMITS.maxStringLength;
@@ -47,17 +63,33 @@ export function assertNoNulDeep(
         name,
       );
     }
-    for (const item of value) {
-      assertNoNulDeep(item, exempt, `${path}[]`, depth + 1);
+    for (const [index, item] of value.entries()) {
+      assertTree(
+        item,
+        exempt,
+        `${schemaPath}[]`,
+        member(path, index),
+        depth + 1,
+      );
     }
     return;
   }
-  for (const [key, member] of Object.entries(value)) {
+  for (const [key, item] of Object.entries(value)) {
     // A key is text too; it reaches the same stores.
     assertNoNul(key, name);
     assertWellFormed(key, name);
-    assertNoNulDeep(member, exempt, path ? `${path}.${key}` : key, depth + 1);
+    assertTree(
+      item,
+      exempt,
+      member(schemaPath, key),
+      member(path, key),
+      depth + 1,
+    );
   }
+}
+
+function member(path: string, key: string | number): string {
+  return path ? `${path}.${key}` : String(key);
 }
 
 /** A lone surrogate cannot be encoded as UTF-8; the encoder would swap it for U+FFFD. */
