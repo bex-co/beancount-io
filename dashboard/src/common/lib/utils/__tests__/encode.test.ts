@@ -41,10 +41,7 @@ describe("Encode Utility", () => {
     });
 
     it("should handle special characters", () => {
-      const input = "owner/ledger";
-      const result = base64UrlEncode(input);
-      expect(result).toBeTruthy();
-      expect(result.length).toBeGreaterThan(0);
+      expect(base64UrlEncode("owner/ledger")).toBe("b3duZXIvbGVkZ2Vy");
     });
 
     it("should be URL-safe (no +, /, or =)", () => {
@@ -72,30 +69,24 @@ describe("Encode Utility", () => {
     });
 
     it("should handle strings with - (plus replacement)", () => {
-      const encoded = "aGVsbG8-d29ybGQ"; // contains -
-      const result = base64UrlDecode(encoded);
-      expect(result).toBeTruthy();
+      // "-" stands in for "+"; it must decode to the same byte.
+      expect(base64UrlDecode("aGVsbG8-d29ybGQ")).toBe(
+        Buffer.from("aGVsbG8+d29ybGQ", "base64").toString("latin1"),
+      );
     });
 
     it("should handle strings with _ (slash replacement)", () => {
-      const encoded = "aGVsbG8_d29ybGQ"; // contains _
-      const result = base64UrlDecode(encoded);
-      expect(result).toBeTruthy();
+      // "_" stands in for "/"; it must decode to the same byte.
+      expect(base64UrlDecode("aGVsbG8_d29ybGQ")).toBe(
+        Buffer.from("aGVsbG8/d29ybGQ", "base64").toString("latin1"),
+      );
     });
 
     it("should add padding when needed", () => {
-      // Test with different padding requirements
-      const testCases = [
-        base64UrlEncode("a"), // Will need padding
-        base64UrlEncode("ab"),
-        base64UrlEncode("abc"),
-        base64UrlEncode("abcd"),
-      ];
-
-      testCases.forEach((encoded) => {
-        const decoded = base64UrlDecode(encoded);
-        expect(decoded).toBeTruthy();
-      });
+      // One input per residue class: ==, =, none, then == again.
+      for (const original of ["a", "ab", "abc", "abcd"]) {
+        expect(base64UrlDecode(base64UrlEncode(original))).toBe(original);
+      }
     });
 
     it("should round-trip encode/decode", () => {
@@ -223,60 +214,58 @@ describe("Encode Utility", () => {
 
     it("should encode emoji characters", () => {
       const input = "Hello 🍕 World";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(result.length).toBeGreaterThan(0);
-      // Should not throw InvalidCharacterError
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode Chinese characters", () => {
       const input = "你好世界";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(result.length).toBeGreaterThan(0);
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode Japanese characters", () => {
       const input = "こんにちは";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode Korean characters", () => {
       const input = "안녕하세요";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode mixed UTF-8 characters", () => {
       const input = "Café ☕ 咖啡馆 🍵";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode Beancount transactions with emoji", () => {
       const input = '2024-01-01 * "Lunch 🍕" #food';
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode special Unicode symbols", () => {
       const input = "→ ← ↑ ↓ ✓ ✗ ★ ♥ ♦ ♣ ♠";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should handle newlines and tabs", () => {
       const input = "line1\nline2\tcolumn";
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
 
     it("should encode multi-line Beancount file with UTF-8", () => {
@@ -287,9 +276,9 @@ describe("Encode Utility", () => {
 2024-01-02 * "Café ☕" #coffee
   Assets:Cash   -30 CNY
   Expenses:Coffee  30 CNY`;
-      const result = base64Encode(input);
-      expect(result).toBeTruthy();
-      expect(() => base64Encode(input)).not.toThrow();
+      expect(base64Encode(input)).toBe(
+        Buffer.from(input, "utf8").toString("base64"),
+      );
     });
   });
 
