@@ -252,6 +252,7 @@ type AccountTableRowProps = {
   /** How the row's balance reads; a plain money figure when absent. */
   display?: BalanceDisplay;
   stacked: boolean;
+  fontScale: number;
   onToggle: (row: TableRow) => void;
   onPressAccount?: (account: string) => void;
 };
@@ -262,6 +263,7 @@ const AccountTableRow = memo(function AccountTableRow({
   currency,
   display,
   stacked,
+  fontScale,
   onToggle,
   onPressAccount,
 }: AccountTableRowProps): JSX.Element {
@@ -352,7 +354,7 @@ const AccountTableRow = memo(function AccountTableRow({
         {amountText}
       </AmountText>
       {notes.map((note) => (
-        <Text key={note} style={styles.amountNote}>
+        <Text key={`note-${note}-${fontScale}`} style={styles.amountNote}>
           {note}
         </Text>
       ))}
@@ -372,6 +374,7 @@ const AccountTableRow = memo(function AccountTableRow({
         {chevron}
         <View style={styles.stackedColumn}>
           <Text
+            key={`stacked-name-${fontScale}`}
             style={[
               styles.stackedName,
               isCategory
@@ -403,7 +406,12 @@ const AccountTableRow = memo(function AccountTableRow({
       {chevron}
       {/* Cut in the middle: a folded chain read "Brokerage:Fidelity:…" with the
           account the row opens, RothIRA, cut off (w21/879). */}
-      <Text style={nameStyle} numberOfLines={1} ellipsizeMode="middle">
+      <Text
+        key={`name-${fontScale}`}
+        style={nameStyle}
+        numberOfLines={1}
+        ellipsizeMode="middle"
+      >
         {label}
       </Text>
       {amountBlock}
@@ -575,11 +583,12 @@ export function AccountTable({
         currency={currency}
         display={displays?.get(item.key)}
         stacked={stacked}
+        fontScale={fontScale}
         onToggle={onToggle}
         onPressAccount={onPressAccount}
       />
     ),
-    [t, currency, displays, stacked, onToggle, onPressAccount],
+    [t, currency, displays, stacked, fontScale, onToggle, onPressAccount],
   );
 
   return (
@@ -590,6 +599,7 @@ export function AccountTable({
       contentInsetAdjustmentBehavior="automatic"
       alwaysBounceVertical
       data={rows}
+      extraData={fontScale}
       renderItem={renderItem}
       keyExtractor={(row) => row.key}
       // A row not yet measured: land near it, then try again once laid out.
@@ -616,7 +626,11 @@ export function AccountTable({
           </Text>
         </View>
       }
-      ListEmptyComponent={<Text style={styles.empty}>{t("noAccounts")}</Text>}
+      ListEmptyComponent={
+        <Text key={`empty-${fontScale}`} style={styles.empty}>
+          {t("noAccounts")}
+        </Text>
+      }
       refreshControl={
         <ThemedRefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }

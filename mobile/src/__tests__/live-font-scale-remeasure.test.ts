@@ -11,6 +11,8 @@ import * as profileChangesModule from "../screens/profile/profile-changes";
 import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
 import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
 import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
+import * as flattenRowsModule from "../components/account-table/flatten-rows";
+import * as accountUtil from "../common/account-util";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -5935,6 +5937,342 @@ describe("PostingRow live font-scale remeasurement", () => {
   });
 });
 
+describe("AccountTable and AccountTableRow live font-scale remeasurement", () => {
+  const { AccountTable, AccountTableRow } = load(
+    "components/account-table/account-table.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        FlatList: "FlatList",
+      },
+      "@apollo/client": {
+        useReactiveVar: () => null,
+      },
+      "expo-router": {
+        useScrollToTop: () => undefined,
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/vars/reveal-account": { revealAccountVar: () => null },
+      "@/common/vars": { ledgerVar: () => "qa-owner/mcp-agent-eval" },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/theme": {
+        fontSizes: { xs: 11, sm: 13, md: 15, lg: 17 },
+        fontWeights: { medium: "500" },
+        gutter: 16,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        rowMinHeight: 44,
+        rowPaddingVertical: 10,
+        sectionHeaderPaddingVertical: 8,
+        space: { md: 16 },
+        useTheme: () => ({ colorTheme: { black80: "#333333", error: "#c00" } }),
+      },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/theme/spacing": { iconActionSize: 44 },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: { name?: string }) => {
+            const copy: Record<string, string> = {
+              account: "Account",
+              balance: "Balance",
+              noAccounts: "No accounts",
+              assets: "Assets",
+              liabilities: "Liabilities",
+              equity: "Equity",
+              income: "Income",
+              expenses: "Expenses",
+            };
+            if (key === "accountOwnPostings") {
+              return `${params?.name ?? ""} (own)`;
+            }
+            return copy[key] ?? key;
+          },
+          locale: "en",
+        }),
+      },
+      "@/common/number-utils": {
+        formatSignedMoneyWithCurrency: (value: number, currency: string) =>
+          `${value} ${currency}`,
+      },
+      "@/common/balance-display": {
+        formatHolding: (units: { number: number; currency: string }) =>
+          `${units.number} ${units.currency}`,
+      },
+      "@/common/valuation": {
+        balanceNotes: (display: { notes?: string[] }) => display.notes ?? [],
+      },
+      "@/common/account-util": accountUtil,
+      "@/common/bidi": bidi,
+      "@/components/amount-text": { AmountText: "AmountText" },
+      "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components/account-list/select-account-list": {
+        CATEGORY_SIGN: {
+          assets: 1,
+          liabilities: -1,
+          equity: -1,
+          income: -1,
+          expenses: 1,
+        },
+      },
+      "./flatten-rows": flattenRowsModule,
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        directionalIcon: (name: string) => name,
+      },
+    },
+    "exports.AccountTableRow = AccountTableRow;",
+  );
+
+  const categories = [
+    {
+      key: "equity",
+      account: "Equity",
+      value: -5000,
+      children: [
+        {
+          account: "Equity:Opening-Balances",
+          name: "Opening-Balances",
+          value: -5000,
+          children: [],
+        },
+      ],
+    },
+    {
+      key: "expenses",
+      account: "Expenses",
+      value: 1200,
+      children: [
+        {
+          account: "Expenses:Housing:Rent",
+          name: "Housing:Rent",
+          value: 1000,
+          children: [],
+        },
+        {
+          account: "Expenses:Food",
+          name: "Food",
+          value: 200,
+          children: [],
+        },
+      ],
+    },
+  ];
+
+  const displays = new Map([
+    [
+      "Expenses:Housing:Rent",
+      {
+        kind: "money",
+        notes: ["$1,000.00 at market", "Price not updated"],
+      },
+    ],
+  ]);
+
+  const makeTableProps = (overrideCategories = categories) => ({
+    categories: overrideCategories,
+    currency: "USD",
+    displays,
+    refreshing: false,
+    onRefresh: () => undefined,
+    onPressAccount: () => undefined,
+  });
+
+  const renderRowFromList = (list: Node, rowKey: string) => {
+    const item = list.props.data.find(
+      (entry: { key: string }) => entry.key === rowKey,
+    );
+    expect(Boolean(item)).toBe(true);
+    const rowElement: Node = list.props.renderItem({ item });
+    return {
+      rowElement,
+      rendered: AccountTableRow(rowElement.props),
+    };
+  };
+
+  it("propagates fontScale to FlatList extraData and AccountTableRow, keys header/empty/row texts, and preserves expand state across live AX1 -> AX2 and large -> XXXL", () => {
+    const tableProps = makeTableProps();
+
+    // Start at AX1 (1.786), expand Expenses so Housing:Rent is visible.
+    fontScale = 1.786;
+    const initialList = render(AccountTable, tableProps);
+    const expensesBefore = renderRowFromList(initialList, "expenses");
+    expensesBefore.rowElement.props.onToggle(
+      expensesBefore.rowElement.props.row,
+    );
+
+    const ax1List = render(AccountTable, tableProps);
+    expect(
+      ax1List.props.data.some(
+        (entry: { key: string }) => entry.key === "Expenses:Housing:Rent",
+      ),
+    ).toBe(true);
+
+    // Raise live within the stacked band: AX1 (1.786) -> AX2 (2.143) -> AX1.
+    fontScale = 2.143;
+    const ax2List = render(AccountTable, tableProps);
+    fontScale = 1.786;
+    const ax1RestoredList = render(AccountTable, tableProps);
+
+    // FlatList stays mounted, updates extraData with fontScale, and preserves
+    // the expanded Expenses override across scale changes.
+    expect(ax1List.props.key).toBe(undefined);
+    expect(ax2List.props.key).toBe(undefined);
+    expect(ax1List.props.extraData).toBe(1.786);
+    expect(ax2List.props.extraData).toBe(2.143);
+    expect(ax1RestoredList.props.extraData).toBe(1.786);
+    expect(
+      ax2List.props.data.some(
+        (entry: { key: string }) => entry.key === "Expenses:Housing:Rent",
+      ),
+    ).toBe(true);
+
+    // ListHeaderComponent and ListEmptyComponent Text nodes key on fontScale.
+    const headerAx1 = findAll(
+      ax1List.props.ListHeaderComponent,
+      ofType("Text"),
+    );
+    const headerAx2 = findAll(
+      ax2List.props.ListHeaderComponent,
+      ofType("Text"),
+    );
+    expect(headerAx1.map(textOf)).toEqual(["Account", "Balance"]);
+    expect(headerAx2.map(textOf)).toEqual(["Account", "Balance"]);
+    headerAx1.forEach((node, index) => {
+      expect(headerAx2[index].props.key).not.toEqual(node.props.key);
+    });
+
+    const emptyAx1 = findAll(
+      ax1List.props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    const emptyAx2 = findAll(
+      ax2List.props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    const emptyAx1Restored = findAll(
+      ax1RestoredList.props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    expect(textOf(emptyAx1)).toBe("No accounts");
+    expect(emptyAx2.props.key).not.toEqual(emptyAx1.props.key);
+    expect(emptyAx1Restored.props.key).toEqual(emptyAx1.props.key);
+
+    // Stacked AccountTableRow receives fontScale and keys stackedName + amountNotes.
+    const rentAx1 = renderRowFromList(ax1List, "Expenses:Housing:Rent");
+    const rentAx2 = renderRowFromList(ax2List, "Expenses:Housing:Rent");
+    const rentAx1Restored = renderRowFromList(
+      ax1RestoredList,
+      "Expenses:Housing:Rent",
+    );
+    expect(rentAx1.rowElement.props.stacked).toBe(true);
+    expect(rentAx2.rowElement.props.stacked).toBe(true);
+    expect(rentAx1.rowElement.props.fontScale).toBe(1.786);
+    expect(rentAx2.rowElement.props.fontScale).toBe(2.143);
+
+    const stackedTextsAx1 = findAll(rentAx1.rendered, ofType("Text"));
+    const stackedTextsAx2 = findAll(rentAx2.rendered, ofType("Text"));
+    const stackedTextsRestored = findAll(
+      rentAx1Restored.rendered,
+      ofType("Text"),
+    );
+    expect(stackedTextsAx1.map(textOf)).toEqual([
+      accountUtil.breakableAccount(bidi.isolateAccountPath("Housing:Rent")),
+      "$1,000.00 at market",
+      "Price not updated",
+    ]);
+    expect(new Set(stackedTextsAx1.map((n) => n.props.key)).size).toBe(3);
+    expect(new Set(stackedTextsAx2.map((n) => n.props.key)).size).toBe(3);
+    stackedTextsAx1.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(stackedTextsAx2[index].props.key).not.toEqual(node.props.key);
+      expect(stackedTextsRestored[index].props.key).toEqual(node.props.key);
+    });
+    expect(rentAx2.rendered.type).toBe("TouchableOpacity");
+    expect(rentAx2.rendered.props.key).toBe(undefined);
+
+    // Same-band unstacked transition: large (1) -> XXXL (1.353) -> large (1).
+    fontScale = 1;
+    const largeList = render(AccountTable, tableProps);
+    fontScale = 1.353;
+    const xxxlList = render(AccountTable, tableProps);
+    fontScale = 1;
+    const largeRestoredList = render(AccountTable, tableProps);
+
+    expect(largeList.props.extraData).toBe(1);
+    expect(xxxlList.props.extraData).toBe(1.353);
+    expect(largeRestoredList.props.extraData).toBe(1);
+
+    const rentLarge = renderRowFromList(largeList, "Expenses:Housing:Rent");
+    const rentXxxl = renderRowFromList(xxxlList, "Expenses:Housing:Rent");
+    const rentLargeRestored = renderRowFromList(
+      largeRestoredList,
+      "Expenses:Housing:Rent",
+    );
+    expect(rentLarge.rowElement.props.stacked).toBe(false);
+    expect(rentXxxl.rowElement.props.stacked).toBe(false);
+    expect(rentLarge.rowElement.props.fontScale).toBe(1);
+    expect(rentXxxl.rowElement.props.fontScale).toBe(1.353);
+
+    const rowTextsLarge = findAll(rentLarge.rendered, ofType("Text"));
+    const rowTextsXxxl = findAll(rentXxxl.rendered, ofType("Text"));
+    const rowTextsRestored = findAll(
+      rentLargeRestored.rendered,
+      ofType("Text"),
+    );
+    expect(rowTextsLarge.map(textOf)).toEqual([
+      bidi.isolateAccountPath("Housing:Rent"),
+      "$1,000.00 at market",
+      "Price not updated",
+    ]);
+    expect(new Set(rowTextsLarge.map((n) => n.props.key)).size).toBe(3);
+    expect(new Set(rowTextsXxxl.map((n) => n.props.key)).size).toBe(3);
+    rowTextsLarge.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(rowTextsXxxl[index].props.key).not.toEqual(node.props.key);
+      expect(rowTextsRestored[index].props.key).toEqual(node.props.key);
+    });
+    expect(rentXxxl.rendered.type).toBe("TouchableOpacity");
+    expect(rentXxxl.rendered.props.key).toBe(undefined);
+  });
+
+  it("keeps AccountTableRow Text keys stable when only label changes at the same fontScale", () => {
+    const baseRow = {
+      key: "Expenses:Food",
+      account: "Expenses:Food",
+      label: "Food",
+      category: "expenses",
+      value: 200,
+      depth: 1,
+      hasChildren: false,
+      expanded: false,
+      share: 0.2,
+    };
+    const renderAt = (label: string, stacked: boolean, scale: number) =>
+      findAll(
+        AccountTableRow({
+          row: baseRow,
+          label,
+          currency: "USD",
+          display: { kind: "money", notes: ["$200.00 at market"] },
+          stacked,
+          fontScale: scale,
+          onToggle: () => undefined,
+          onPressAccount: () => undefined,
+        }),
+        ofType("Text"),
+      ).map((node) => node.props.key);
+
+    expect(renderAt("Food", false, 1)).toEqual(
+      renderAt("Housing:Rent", false, 1),
+    );
+    expect(renderAt("Food", true, 2.143)).toEqual(
+      renderAt("Housing:Rent", true, 2.143),
+    );
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -6256,10 +6594,18 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.loadErrorText}",
     ],
   ],
-  // The Accounts tab's "Account" and "Balance" column labels (w22/017).
+  // The Accounts tab's AccountTableRow labels/notes, column headers, and
+  // empty state (w22/017, w23-routine/271).
   [
     "components/account-table/account-table.tsx",
-    ["{styles.columnLabel}", "{styles.columnLabelRight}"],
+    [
+      "{styles.amountNote}",
+      "{[styles.stackedName, isCategory ? styles.stackedNameCategory : row.depth === 1 ? styles.stackedNameTop : styles.stackedNameChild]}",
+      "{nameStyle}",
+      "{styles.columnLabel}",
+      "{styles.columnLabelRight}",
+      "{styles.empty}",
+    ],
   ],
   // The shared TextInputModal: title, message, toggle label, Cancel and
   // Confirm labels (w23-routine/250).

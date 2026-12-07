@@ -10,8 +10,8 @@ describe("the Accounts tab's row label", () => {
 
   it("is cut in the middle, so the leaf stays visible", () => {
     expect(
-      source.includes(
-        '<Textstyle={nameStyle}numberOfLines={1}ellipsizeMode="middle">{label}</Text>',
+      /<Text[^>]*style=\{nameStyle\}[^>]*numberOfLines=\{1\}[^>]*ellipsizeMode="middle"[^>]*>\{label\}<\/Text>/.test(
+        source,
       ),
     ).toBe(true);
   });
