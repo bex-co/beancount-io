@@ -188,9 +188,13 @@ describe("DatasetTable", () => {
         screen.getByRole("table", { name: "Holdings" }),
       ).toBeInTheDocument();
 
-      // Check headers
-      expect(screen.getByText("account")).toBeInTheDocument();
-      expect(screen.getByText("balance")).toBeInTheDocument();
+      // A known alias shows its label; any other reads as words.
+      expect(
+        screen.getByRole("columnheader", { name: "Account" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("columnheader", { name: "Balance" }),
+      ).toBeInTheDocument();
 
       // Check data
       expect(screen.getByText("Assets:Bank")).toBeInTheDocument();

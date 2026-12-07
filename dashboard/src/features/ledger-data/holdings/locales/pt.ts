@@ -4,6 +4,45 @@ export interface TranslationEntry {
 }
 
 const ptHoldings: Record<string, TranslationEntry> = {
+  "page.holdings.column.acquisitionDate": {
+    message: "Data de aquisição",
+    description:
+      "Holdings table column header: the date the lot was acquired (its cost date)",
+  },
+  "page.holdings.column.averageCost": {
+    message: "Custo médio",
+    description:
+      "Holdings by Currency table column header: book value divided by units, per unit",
+  },
+  "page.holdings.column.bookValue": {
+    message: "Valor contábil",
+    description:
+      "Holdings table column header: what the units cost in total (cost basis)",
+  },
+  "page.holdings.column.cost": {
+    message: "Custo",
+    description: "Holdings table column header: the lot's cost per unit",
+  },
+  "page.holdings.column.marketValue": {
+    message: "Valor de mercado",
+    description:
+      "Holdings table column header: the units valued at the latest price",
+  },
+  "page.holdings.column.price": {
+    message: "Preço",
+    description:
+      "Holdings table column header: the latest price per unit, from the ledger's price directives",
+  },
+  "page.holdings.column.units": {
+    message: "Unidades",
+    description:
+      "Holdings table column header: the quantity held, with its commodity",
+  },
+  "page.holdings.column.unrealizedProfitPct": {
+    message: "Lucro não realizado (%)",
+    description:
+      "Holdings table column header: gain or loss of market value over book value, in percent",
+  },
   "page.holdings.exportCsv": {
     message: "Exportar CSV",
     description: "Button text to export data as CSV",

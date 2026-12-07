@@ -4,6 +4,45 @@ export interface TranslationEntry {
 }
 
 const ukHoldings: Record<string, TranslationEntry> = {
+  "page.holdings.column.acquisitionDate": {
+    message: "Дата придбання",
+    description:
+      "Holdings table column header: the date the lot was acquired (its cost date)",
+  },
+  "page.holdings.column.averageCost": {
+    message: "Середня собівартість",
+    description:
+      "Holdings by Currency table column header: book value divided by units, per unit",
+  },
+  "page.holdings.column.bookValue": {
+    message: "Балансова вартість",
+    description:
+      "Holdings table column header: what the units cost in total (cost basis)",
+  },
+  "page.holdings.column.cost": {
+    message: "Собівартість",
+    description: "Holdings table column header: the lot's cost per unit",
+  },
+  "page.holdings.column.marketValue": {
+    message: "Ринкова вартість",
+    description:
+      "Holdings table column header: the units valued at the latest price",
+  },
+  "page.holdings.column.price": {
+    message: "Ціна",
+    description:
+      "Holdings table column header: the latest price per unit, from the ledger's price directives",
+  },
+  "page.holdings.column.units": {
+    message: "Одиниці",
+    description:
+      "Holdings table column header: the quantity held, with its commodity",
+  },
+  "page.holdings.column.unrealizedProfitPct": {
+    message: "Нереалізований прибуток (%)",
+    description:
+      "Holdings table column header: gain or loss of market value over book value, in percent",
+  },
   "page.holdings.exportCsv": {
     message: "Експорт CSV",
     description: "Button text to export data as CSV",

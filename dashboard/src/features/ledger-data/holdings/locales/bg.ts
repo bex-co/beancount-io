@@ -4,6 +4,45 @@ export interface TranslationEntry {
 }
 
 const bgHoldings: Record<string, TranslationEntry> = {
+  "page.holdings.column.acquisitionDate": {
+    message: "Дата на придобиване",
+    description:
+      "Holdings table column header: the date the lot was acquired (its cost date)",
+  },
+  "page.holdings.column.averageCost": {
+    message: "Средна себестойност",
+    description:
+      "Holdings by Currency table column header: book value divided by units, per unit",
+  },
+  "page.holdings.column.bookValue": {
+    message: "Балансова стойност",
+    description:
+      "Holdings table column header: what the units cost in total (cost basis)",
+  },
+  "page.holdings.column.cost": {
+    message: "Себестойност",
+    description: "Holdings table column header: the lot's cost per unit",
+  },
+  "page.holdings.column.marketValue": {
+    message: "Пазарна стойност",
+    description:
+      "Holdings table column header: the units valued at the latest price",
+  },
+  "page.holdings.column.price": {
+    message: "Цена",
+    description:
+      "Holdings table column header: the latest price per unit, from the ledger's price directives",
+  },
+  "page.holdings.column.units": {
+    message: "Единици",
+    description:
+      "Holdings table column header: the quantity held, with its commodity",
+  },
+  "page.holdings.column.unrealizedProfitPct": {
+    message: "Нереализирана печалба (%)",
+    description:
+      "Holdings table column header: gain or loss of market value over book value, in percent",
+  },
   "page.holdings.exportCsv": {
     message: "Експорт в CSV",
     description: "Button text to export data as CSV",

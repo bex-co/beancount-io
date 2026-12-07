@@ -4,6 +4,45 @@ export interface TranslationEntry {
 }
 
 const jaHoldings: Record<string, TranslationEntry> = {
+  "page.holdings.column.acquisitionDate": {
+    message: "取得日",
+    description:
+      "Holdings table column header: the date the lot was acquired (its cost date)",
+  },
+  "page.holdings.column.averageCost": {
+    message: "平均取得単価",
+    description:
+      "Holdings by Currency table column header: book value divided by units, per unit",
+  },
+  "page.holdings.column.bookValue": {
+    message: "簿価",
+    description:
+      "Holdings table column header: what the units cost in total (cost basis)",
+  },
+  "page.holdings.column.cost": {
+    message: "取得単価",
+    description: "Holdings table column header: the lot's cost per unit",
+  },
+  "page.holdings.column.marketValue": {
+    message: "時価",
+    description:
+      "Holdings table column header: the units valued at the latest price",
+  },
+  "page.holdings.column.price": {
+    message: "価格",
+    description:
+      "Holdings table column header: the latest price per unit, from the ledger's price directives",
+  },
+  "page.holdings.column.units": {
+    message: "数量",
+    description:
+      "Holdings table column header: the quantity held, with its commodity",
+  },
+  "page.holdings.column.unrealizedProfitPct": {
+    message: "含み損益 (%)",
+    description:
+      "Holdings table column header: gain or loss of market value over book value, in percent",
+  },
   "page.holdings.exportCsv": {
     message: "CSVエクスポート",
     description: "Button text to export data as CSV",

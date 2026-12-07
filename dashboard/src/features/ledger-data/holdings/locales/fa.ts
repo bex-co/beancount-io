@@ -4,6 +4,45 @@ export interface TranslationEntry {
 }
 
 const faHoldings: Record<string, TranslationEntry> = {
+  "page.holdings.column.acquisitionDate": {
+    message: "تاریخ خرید",
+    description:
+      "Holdings table column header: the date the lot was acquired (its cost date)",
+  },
+  "page.holdings.column.averageCost": {
+    message: "میانگین بهای تمام‌شده",
+    description:
+      "Holdings by Currency table column header: book value divided by units, per unit",
+  },
+  "page.holdings.column.bookValue": {
+    message: "ارزش دفتری",
+    description:
+      "Holdings table column header: what the units cost in total (cost basis)",
+  },
+  "page.holdings.column.cost": {
+    message: "بهای تمام‌شده",
+    description: "Holdings table column header: the lot's cost per unit",
+  },
+  "page.holdings.column.marketValue": {
+    message: "ارزش بازار",
+    description:
+      "Holdings table column header: the units valued at the latest price",
+  },
+  "page.holdings.column.price": {
+    message: "قیمت",
+    description:
+      "Holdings table column header: the latest price per unit, from the ledger's price directives",
+  },
+  "page.holdings.column.units": {
+    message: "واحدها",
+    description:
+      "Holdings table column header: the quantity held, with its commodity",
+  },
+  "page.holdings.column.unrealizedProfitPct": {
+    message: "سود تحقق‌نیافته (٪)",
+    description:
+      "Holdings table column header: gain or loss of market value over book value, in percent",
+  },
   "page.holdings.exportCsv": {
     message: "خروجی CSV",
     description: "Button text to export data as CSV",

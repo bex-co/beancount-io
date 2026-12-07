@@ -26,6 +26,7 @@ import { getClickableRowProps } from "@/common/components/clickable-row";
 import { Amount } from "@/common/components/amount";
 import { holdingsPricesStatement } from "./holdings-statement";
 import type { HoldingsValuation, ValuedHoldings } from "./holdings-valuation";
+import type en from "@/i18n/locales/en";
 
 interface DatasetTableProps {
   query: string;
@@ -64,8 +65,32 @@ function isPercentColumn(headerName?: string): boolean {
   return Boolean(headerName && /pct|percent/i.test(headerName));
 }
 
+/**
+ * The header each Holdings statement column shows, by its alias (w5/1229).
+ * The aliases stay the CSV export's header row.
+ */
+const COLUMN_LABELS = {
+  account: "common.accountColumn",
+  units: "page.holdings.column.units",
+  cost: "page.holdings.column.cost",
+  price: "page.holdings.column.price",
+  book_value: "page.holdings.column.bookValue",
+  market_value: "page.holdings.column.marketValue",
+  unrealized_profit_pct: "page.holdings.column.unrealizedProfitPct",
+  acquisition_date: "page.holdings.column.acquisitionDate",
+  average_cost: "page.holdings.column.averageCost",
+} as const satisfies Record<string, keyof typeof en>;
+
+const isLabeledColumn = (
+  header: string,
+): header is keyof typeof COLUMN_LABELS => Object.hasOwn(COLUMN_LABELS, header);
+
+/** An alias with no label, in words: `gain_pct` → `Gain (%)`. */
 function formatColumnHeader(header: string): string {
-  return header.replace(/_pct$/i, " (%)").replaceAll("_", " ");
+  return header
+    .replace(/_pct$/i, " (%)")
+    .replaceAll("_", " ")
+    .replace(/(^|\s)\p{Ll}/gu, (initial) => initial.toUpperCase());
 }
 
 function ScrollableTableFrame({
@@ -277,11 +302,13 @@ export const DatasetTable = React.memo(
                     <TableHead
                       key={header}
                       className={cn(
-                        "text-xs font-medium capitalize text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5",
+                        "text-xs font-medium text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5",
                         numericColumns[index] && "text-end",
                       )}
                     >
-                      {formatColumnHeader(header)}
+                      {isLabeledColumn(header)
+                        ? t(COLUMN_LABELS[header])
+                        : formatColumnHeader(header)}
                     </TableHead>
                   ))}
                 </TableRow>
