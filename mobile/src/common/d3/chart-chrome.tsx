@@ -53,10 +53,13 @@ export const getChromeStyles = (theme: ColorTheme) =>
     placeholder: {
       alignItems: "center",
       justifyContent: "center",
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
     },
     placeholderText: {
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: "center",
     },
     legend: {
       flexDirection: "row",
@@ -102,9 +105,12 @@ export function ChartPlaceholder({
 }): JSX.Element {
   const styles = useThemeStyle(getChromeStyles);
   const { t } = useTranslations();
+  // Key only the Text so iOS re-measures wrapped copy across a live text-size
+  // change instead of keeping its first width and clipping (w23-routine/247).
+  const { fontScale } = useWindowDimensions();
   return (
-    <View style={[styles.placeholder, { height }]}>
-      <Text style={styles.placeholderText}>
+    <View style={[styles.placeholder, { minHeight: height }]}>
+      <Text key={`placeholder-${fontScale}`} style={styles.placeholderText}>
         {label ?? t("notEnoughChartData")}
       </Text>
     </View>

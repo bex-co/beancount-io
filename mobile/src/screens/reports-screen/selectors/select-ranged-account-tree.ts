@@ -278,5 +278,5 @@ export function emptyFlowLabel(
   t: Translate,
 ): string {
   const note = notInTotalNote(notInTotal, t);
-  return note ? `${noFlow} ${note}` : noFlow;
+  return note ? `${noFlow}\n${note}` : noFlow;
 }

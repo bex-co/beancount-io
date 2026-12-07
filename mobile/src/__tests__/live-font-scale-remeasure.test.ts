@@ -570,8 +570,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   // "Showing through <month>…" under the range pills (w22/008).
   ["screens/reports-screen/reports-screen.tsx", ["{styles.anchorNote}"]],
-  // Every chart legend entry shares this one Text (w22/008).
-  ["common/d3/chart-chrome.tsx", ["{styles.legendText}"]],
+  // ChartPlaceholder (w23-routine/247) and every chart legend entry (w22/008)
+  // live here.
+  [
+    "common/d3/chart-chrome.tsx",
+    ["{styles.placeholderText}", "{styles.legendText}"],
+  ],
   // A Budget card: the account title (keyed since w21/027), the interval and
   // currency chips, the starts-on and status chips, and the Budget / Actual /
   // Variance labels (w22/018). Their amounts are AmountText, keyed itself.

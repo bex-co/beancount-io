@@ -342,7 +342,7 @@ describe("emptyFlowLabel", () => {
     );
     expect(expense.total).toBe(0);
     expect(emptyFlowLabel("No cash flow", expense.notInTotal, t)).toBe(
-      `No cash flow notInTotal:${isolateLtr("420.00 EUR (QaTravel)")}`,
+      `No cash flow\nnotInTotal:${isolateLtr("420.00 EUR (QaTravel)")}`,
     );
   });
 
