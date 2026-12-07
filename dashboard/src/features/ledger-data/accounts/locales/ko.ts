@@ -129,6 +129,27 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Description shown in close account dialog. {account} is the account name, {date} is the close date.",
   },
+  "page.accounts.closeAccountDescriptionUndated": {
+    message: "{account}의 폐쇄 지시문을 추가합니다.",
+    description:
+      "Description shown in the close account dialog while its close date field holds no readable date. {account} is the account name.",
+  },
+  "page.accounts.closeDate": {
+    message: "폐쇄일",
+    description:
+      "Form label for the date the account closes on, in the close account dialog",
+  },
+  "page.accounts.closeDateRequired": {
+    message: "계정을 폐쇄할 날짜를 입력하세요.",
+    description:
+      "Validation message under the close account dialog's date field when it is empty or holds no readable date",
+  },
+  "page.accounts.closeDateBeforeOpen": {
+    message:
+      "{account} 계정은 {date}에 개설되므로 그날이나 그 이후에 폐쇄할 수 있습니다.",
+    description:
+      "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
+  },
   "page.accounts.closed": {
     message: "폐쇄됨",
     description: "Badge text showing an account is closed",

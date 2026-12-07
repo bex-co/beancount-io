@@ -131,6 +131,27 @@ const ukAccounts: Record<string, TranslationEntry> = {
     description:
       "Description shown in close account dialog. {account} is the account name, {date} is the close date.",
   },
+  "page.accounts.closeAccountDescriptionUndated": {
+    message: "Це додасть директиву закриття для {account}.",
+    description:
+      "Description shown in the close account dialog while its close date field holds no readable date. {account} is the account name.",
+  },
+  "page.accounts.closeDate": {
+    message: "Дата закриття",
+    description:
+      "Form label for the date the account closes on, in the close account dialog",
+  },
+  "page.accounts.closeDateRequired": {
+    message: "Введіть дату закриття рахунку.",
+    description:
+      "Validation message under the close account dialog's date field when it is empty or holds no readable date",
+  },
+  "page.accounts.closeDateBeforeOpen": {
+    message:
+      "Рахунок {account} відкривається {date}, тож закрити його можна цього дня або пізніше.",
+    description:
+      "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
+  },
   "page.accounts.closed": {
     message: "Закрито",
     description: "Badge text showing an account is closed",

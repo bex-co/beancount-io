@@ -131,6 +131,27 @@ const jaAccounts: Record<string, TranslationEntry> = {
     description:
       "Description shown in close account dialog. {account} is the account name, {date} is the close date.",
   },
+  "page.accounts.closeAccountDescriptionUndated": {
+    message: "{account}の閉鎖ディレクティブを追加します。",
+    description:
+      "Description shown in the close account dialog while its close date field holds no readable date. {account} is the account name.",
+  },
+  "page.accounts.closeDate": {
+    message: "閉鎖日",
+    description:
+      "Form label for the date the account closes on, in the close account dialog",
+  },
+  "page.accounts.closeDateRequired": {
+    message: "口座を閉鎖する日付を入力してください。",
+    description:
+      "Validation message under the close account dialog's date field when it is empty or holds no readable date",
+  },
+  "page.accounts.closeDateBeforeOpen": {
+    message:
+      "{account} は {date} に開設されるため、閉鎖できるのはその日以降です。",
+    description:
+      "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
+  },
   "page.accounts.closed": {
     message: "閉鎖済み",
     description: "Badge text showing an account is closed",

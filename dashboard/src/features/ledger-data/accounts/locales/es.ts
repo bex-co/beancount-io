@@ -130,6 +130,27 @@ const esAccounts: Record<string, TranslationEntry> = {
     description:
       "Description shown in close account dialog. {account} is the account name, {date} is the close date.",
   },
+  "page.accounts.closeAccountDescriptionUndated": {
+    message: "Esto añadirá una directiva de cierre para {account}.",
+    description:
+      "Description shown in the close account dialog while its close date field holds no readable date. {account} is the account name.",
+  },
+  "page.accounts.closeDate": {
+    message: "Fecha de cierre",
+    description:
+      "Form label for the date the account closes on, in the close account dialog",
+  },
+  "page.accounts.closeDateRequired": {
+    message: "Introduce la fecha en que se cierra la cuenta.",
+    description:
+      "Validation message under the close account dialog's date field when it is empty or holds no readable date",
+  },
+  "page.accounts.closeDateBeforeOpen": {
+    message:
+      "{account} se abre el {date}, así que puede cerrarse ese día o más tarde.",
+    description:
+      "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
+  },
   "page.accounts.closed": {
     message: "Cerrada",
     description: "Badge text showing an account is closed",

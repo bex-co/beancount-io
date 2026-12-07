@@ -172,6 +172,36 @@ describe("CloseAccountDialog", () => {
     });
   });
 
+  it("keeps a picked date after the ledger refuses it (w5/1259)", async () => {
+    mockMutation.mockResolvedValue({
+      data: { bulkEntries: { success: false, message: "Used after close" } },
+    });
+    render(<CloseAccountDialog {...defaultProps} />);
+    const date = screen.getByLabelText("Close Date");
+    fireEvent.change(date, { target: { value: "2026-08-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close Account" }));
+
+    expect(await screen.findByText("Used after close")).toBeInTheDocument();
+    expect(date).toHaveValue("2026-08-31");
+    // The refusal named the date it was sent with; another date clears it.
+    fireEvent.change(date, { target: { value: "2026-09-30" } });
+    expect(screen.queryByText("Used after close")).not.toBeInTheDocument();
+  });
+
+  it("asks before discarding a picked date (w5/1259)", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <CloseAccountDialog {...defaultProps} onOpenChange={onOpenChange} />,
+    );
+    fireEvent.change(screen.getByLabelText("Close Date"), {
+      target: { value: "2026-08-31" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByText("Discard what you typed?")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it("shows success toast and calls onSuccess when mutation succeeds", async () => {
     const user = userEvent.setup();
     const onSuccess = vi.fn();
@@ -194,5 +224,123 @@ describe("CloseAccountDialog", () => {
       expect(onSuccess).toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+  });
+});
+
+/** The close is dated by the reader, never fixed to today (w5/1259). */
+describe("CloseAccountDialog close date", () => {
+  const dateField = () => screen.getByLabelText("Close Date");
+  const submit = () => screen.getByRole("button", { name: "Close Account" });
+  const sentDate = async () => {
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(1));
+    return mockMutation.mock.calls[0]![0].variables.entries[0].close.date;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-27T12:00:00"));
+    mockMutation.mockResolvedValue({
+      data: { bulkEntries: { success: true } },
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("offers today for an account opened before today", async () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+
+    expect(dateField()).toHaveValue("2026-11-27");
+    expect(
+      screen.getByText(
+        "This will add a close directive for Assets:Checking on 2026-11-27.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(submit());
+    expect(await sentDate()).toBe("2026-11-27");
+  });
+
+  it("offers the open date for an account opened after today", async () => {
+    render(
+      <CloseAccountDialog
+        {...defaultProps}
+        account={{
+          ...account,
+          account: "Assets:Future",
+          openedAt: "2026-12-15",
+        }}
+      />,
+    );
+
+    expect(dateField()).toHaveValue("2026-12-15");
+    expect(
+      screen.getByText(
+        "This will add a close directive for Assets:Future on 2026-12-15.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(submit());
+    expect(await sentDate()).toBe("2026-12-15");
+  });
+
+  it("sends a past date the reader picks unchanged", async () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+
+    fireEvent.change(dateField(), { target: { value: "2026-08-31" } });
+    expect(
+      screen.getByText(
+        "This will add a close directive for Assets:Checking on 2026-08-31.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(submit());
+    expect(await sentDate()).toBe("2026-08-31");
+  });
+
+  it("refuses a date before the open date in the form, without a request", () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+
+    fireEvent.change(dateField(), { target: { value: "2022-12-31" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Assets:Checking opens on 2023-01-01, so it can close on that day or later.",
+    );
+    expect(dateField()).toHaveAttribute("aria-invalid", "true");
+    expect(dateField()).toHaveAccessibleDescription(
+      "Assets:Checking opens on 2023-01-01, so it can close on that day or later.",
+    );
+    expect(submit()).toBeDisabled();
+    fireEvent.click(submit());
+    expect(mockMutation).not.toHaveBeenCalled();
+
+    // The open date itself is a valid close date.
+    fireEvent.change(dateField(), { target: { value: "2023-01-01" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(submit()).toBeEnabled();
+  });
+
+  it("asks for a date while the field holds none, without a request", () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+
+    fireEvent.change(dateField(), { target: { value: "" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter the date the account closes on.",
+    );
+    expect(
+      screen.getByText("This will add a close directive for Assets:Checking."),
+    ).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    fireEvent.click(submit());
+    expect(mockMutation).not.toHaveBeenCalled();
+  });
+
+  it("starts each opening from its own day", () => {
+    const { rerender } = render(<CloseAccountDialog {...defaultProps} />);
+    fireEvent.change(dateField(), { target: { value: "2026-08-31" } });
+
+    rerender(<CloseAccountDialog {...defaultProps} open={false} />);
+    vi.setSystemTime(new Date("2026-11-28T09:00:00"));
+    rerender(<CloseAccountDialog {...defaultProps} />);
+    expect(dateField()).toHaveValue("2026-11-28");
   });
 });

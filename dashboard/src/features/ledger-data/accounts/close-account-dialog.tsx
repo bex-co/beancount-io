@@ -1,11 +1,10 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
-import { useState, type RefObject } from "react";
+import { useId, useState, type RefObject } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useMutation } from "@apollo/client/react";
-import { format } from "date-fns";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
 import {
   Dialog,
@@ -15,10 +14,24 @@ import {
   DialogFooter,
 } from "@/common/components/ui/dialog";
 import { Button } from "@/common/components/ui/button";
+import { Label } from "@/common/components/ui/label";
+import { DatePicker } from "@/common/components/ui/date-picker";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
+import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import type { AccountDirective } from "./types";
+
+/**
+ * The day a close is first offered: today, or the account's open date when
+ * that is later, since Beancount refuses a close dated before the open
+ * (w5/1259).
+ */
+function offeredCloseDate(openedAt: string): string {
+  const today = todayIsoDate();
+  return openedAt > today ? openedAt : today;
+}
 
 interface CloseAccountDialogProps {
   open: boolean;
@@ -47,29 +60,49 @@ export function CloseAccountDialog({
   // One in-flight close owns this opening: dismissal waits for it, and its
   // completion cannot land on a later account's confirmation (w4/1085).
   const { run, pending } = usePendingAction();
+  const dateId = useId();
+  const dateProblemId = useId();
 
-  // The offered date is snapshotted when this confirmation opens, so the
-  // busy text and the prepared request always name the same day even if
-  // the clock rolls over while the request is in flight (w4/1084). A
-  // failed attempt refreshes the offer for the next one (below).
-  const today = () => format(new Date(), "yyyy-MM-dd");
+  // Each opening is its own draft, offered when the confirmation opens. The
+  // field is locked while a close is in flight, so the busy text and the
+  // prepared request always name the same day even if the clock rolls over
+  // meanwhile (w4/1084); the next opening starts from its own day.
   const openKey = open && account ? account.entryHash : null;
-  const [offered, setOffered] = useState<{ key: string; date: string } | null>(
-    null,
-  );
-  if (openKey !== (offered?.key ?? null)) {
-    setOffered(openKey ? { key: openKey, date: today() } : null);
+  const [draft, setDraft] = useState<{
+    key: string;
+    offered: string;
+    date: string | undefined;
+  } | null>(null);
+  if (openKey !== (draft?.key ?? null)) {
+    const offered = account ? offeredCloseDate(account.openedAt) : "";
+    setDraft(openKey ? { key: openKey, offered, date: offered } : null);
   }
-  const closeDate = offered?.date ?? today();
+  const closeDate = draft?.date;
+  const dateProblem =
+    closeDate === undefined
+      ? t("page.accounts.closeDateRequired")
+      : account && closeDate < account.openedAt
+        ? t("page.accounts.closeDateBeforeOpen", {
+            account: account.account,
+            date: account.openedAt,
+          })
+        : null;
 
+  // A picked date is a draft: leaving asks before discarding it.
+  const { requestLeave, confirmation } = useDiscardDraftGuard(
+    draft !== null && draft.date !== draft.offered,
+  );
+  const dismiss = () => {
+    setError(null);
+    onOpenChange(false);
+  };
   const handleOpenChange = (v: boolean) => {
-    if (!v && pending) return;
-    if (!v) setError(null);
-    onOpenChange(v);
+    if (v) onOpenChange(true);
+    else if (!pending) requestLeave(dismiss);
   };
 
   const doConfirm = async (): Promise<boolean | void> => {
-    if (!account) return;
+    if (!account || closeDate === undefined || dateProblem) return;
     setError(null);
     try {
       const result = await entryWrite.send(() =>
@@ -90,15 +123,12 @@ export function CloseAccountDialog({
           t("page.accounts.accountClosedToast", { account: account.account }),
         );
         onSuccess();
-        handleOpenChange(false);
+        dismiss();
         return true;
-      } else {
-        setError(result.data?.bulkEntries.message ?? formatError(undefined));
-        if (openKey) setOffered({ key: openKey, date: today() });
       }
+      setError(result.data?.bulkEntries.message ?? formatError(undefined));
     } catch (err) {
       setError(formatError(err));
-      if (openKey) setOffered({ key: openKey, date: today() });
     }
     return undefined;
   };
@@ -127,13 +157,49 @@ export function CloseAccountDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-3 py-2">
+        <div className="space-y-4 py-2">
           <p className="text-sm text-muted-foreground">
-            {t("page.accounts.closeAccountDescription", {
-              account: account?.account ?? "",
-              date: closeDate,
-            })}
+            {closeDate === undefined
+              ? t("page.accounts.closeAccountDescriptionUndated", {
+                  account: account?.account ?? "",
+                })
+              : t("page.accounts.closeAccountDescription", {
+                  account: account?.account ?? "",
+                  date: closeDate,
+                })}
           </p>
+
+          <div className="grid gap-2">
+            <Label
+              htmlFor={dateId}
+              data-error={dateProblem !== null}
+              className="data-[error=true]:text-destructive"
+            >
+              {t("page.accounts.closeDate")}
+            </Label>
+            <DatePicker
+              id={dateId}
+              disabled={pending}
+              value={closeDate}
+              onChange={(date) => {
+                // A refusal named the date it was sent with.
+                setError(null);
+                setDraft((current) => current && { ...current, date });
+              }}
+              aria-invalid={dateProblem !== null}
+              aria-describedby={dateProblem ? dateProblemId : undefined}
+              className="[&>div]:w-full"
+            />
+            {dateProblem && (
+              <p
+                id={dateProblemId}
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {dateProblem}
+              </p>
+            )}
+          </div>
 
           {error && (
             <Alert variant="destructive">
@@ -150,10 +216,18 @@ export function CloseAccountDialog({
           >
             {t("common.cancel")}
           </Button>
-          <Button onClick={handleConfirm} loading={pending}>
+          <Button
+            onClick={handleConfirm}
+            disabled={dateProblem !== null}
+            loading={pending}
+            // Unavailable reads as unavailable in both themes, not as a
+            // dimmed version of the brand colour.
+            className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
+          >
             {t("page.accounts.closeAccount")}
           </Button>
         </DialogFooter>
+        {confirmation}
       </DialogContent>
     </Dialog>
   );

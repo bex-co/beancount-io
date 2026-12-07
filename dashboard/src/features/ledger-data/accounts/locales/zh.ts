@@ -127,6 +127,26 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Description shown in close account dialog. {account} is the account name, {date} is the close date.",
   },
+  "page.accounts.closeAccountDescriptionUndated": {
+    message: "这将为 {account} 添加关闭指令。",
+    description:
+      "Description shown in the close account dialog while its close date field holds no readable date. {account} is the account name.",
+  },
+  "page.accounts.closeDate": {
+    message: "关闭日期",
+    description:
+      "Form label for the date the account closes on, in the close account dialog",
+  },
+  "page.accounts.closeDateRequired": {
+    message: "请输入账户的关闭日期。",
+    description:
+      "Validation message under the close account dialog's date field when it is empty or holds no readable date",
+  },
+  "page.accounts.closeDateBeforeOpen": {
+    message: "{account} 于 {date} 开立，只能在当天或之后关闭。",
+    description:
+      "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
+  },
   "page.accounts.closed": {
     message: "已关闭",
     description: "Badge text showing an account is closed",
