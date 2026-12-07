@@ -143,7 +143,7 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
   }, []);
 
   return (
-    <DeviceAuthCard error={error}>
+    <DeviceAuthCard formError={error}>
       {/* Not server-rendered today; the method keeps a native
           submission out of the URL if that ever changes. */}
       <form

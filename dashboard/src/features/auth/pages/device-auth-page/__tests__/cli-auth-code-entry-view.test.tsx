@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { CliAuthCodeEntryView } from "../cli-auth-code-entry-view";
 import { CliAuthStatus } from "@/graphql/definitions";
 import DeviceAuthPage from "../index";
@@ -10,23 +11,38 @@ vi.mock("@/common/components/seo/page-seo", () => ({
   PageSEO: () => null,
 }));
 
-vi.mock("@apollo/client/react", () => ({
-  useQuery: () => ({
-    data: {
-      getCliAuthRequest: {
-        status: CliAuthStatus.Pending,
-        client: {
-          name: "bea",
-          version: "0.0.0",
-          deviceLabel: "Synthetic terminal",
-          platform: null,
-          ipAddress: null,
-        },
+const pendingRequest = {
+  data: {
+    getCliAuthRequest: {
+      status: CliAuthStatus.Pending,
+      client: {
+        name: "bea",
+        version: "0.0.0",
+        deviceLabel: "Synthetic terminal",
+        platform: null,
+        ipAddress: null,
       },
     },
-  }),
+  },
+};
+
+const query = vi.hoisted(() => ({ result: {} as Record<string, unknown> }));
+
+vi.mock("@apollo/client/react", () => ({
+  useQuery: () => query.result,
   useMutation: () => [vi.fn(), { loading: false }],
 }));
+
+beforeEach(() => {
+  query.result = pendingRequest;
+});
+
+function expectOneH1(name: string) {
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(
+    within(screen.getByRole("main")).getByRole("heading", { level: 1, name }),
+  ).toBeInTheDocument();
+}
 
 describe("device authorization page outline (w5/1163)", () => {
   it("names the code entry page with one main and one h1", () => {
@@ -60,6 +76,88 @@ describe("device authorization page outline (w5/1163)", () => {
         name: "Authorize CLI Access",
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("device authorization error states (w5/1232)", () => {
+  it("keeps one h1 and the field's focus after a too-short code", async () => {
+    const user = userEvent.setup();
+    render(<DeviceAuthPage />);
+    const input = screen.getByRole("textbox", { name: "One-time code" });
+
+    await user.type(input, "abc{Enter}");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter the 8-character code shown in your terminal.",
+    );
+    expectOneH1("Authorize a device");
+    expect(input).toHaveFocus();
+  });
+
+  it("keeps one h1 while the code is being looked up", async () => {
+    query.result = { loading: true };
+    const user = userEvent.setup();
+    render(<DeviceAuthPage />);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "One-time code" }),
+      "ZZZZ9999",
+    );
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expectOneH1("Authorize a device");
+  });
+
+  it("moves focus into the card, not the page body, after an unknown code", async () => {
+    query.result = {
+      error: new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "CLI auth session not found or expired",
+            extensions: { code: "BAD_USER_INPUT" },
+          },
+        ],
+      }),
+    };
+    const user = userEvent.setup();
+    render(<DeviceAuthPage />);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "One-time code" }),
+      "ZZZZ9999",
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("This code is unknown or has expired.");
+    expectOneH1("Authorize a device");
+    expect(document.activeElement).not.toBe(document.body);
+    expect(alert).toHaveFocus();
+
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Use a different code" }),
+    ).toHaveFocus();
+  });
+
+  it("moves focus into the card when the code was already used", async () => {
+    query.result = {
+      data: {
+        getCliAuthRequest: {
+          ...pendingRequest.data.getCliAuthRequest,
+          status: CliAuthStatus.Authorized,
+        },
+      },
+    };
+    const user = userEvent.setup();
+    render(<DeviceAuthPage />);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "One-time code" }),
+      "ZZZZ9999",
+    );
+
+    expect(screen.getByRole("alert")).toHaveFocus();
+    expectOneH1("Authorize a device");
   });
 });
 
