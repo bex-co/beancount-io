@@ -3164,6 +3164,60 @@ def _compiled(
         # past an account's last component, a zero `date_bin` stride (w1/522).
         _raise_evaluation_error(exc, statement, ledger_errors)
         raise
+    except RecursionError as exc:
+        nested = _nesting_error(exc, statement, ledger_errors())
+        if nested is None:
+            raise
+        raise nested from None
+
+
+# Below this a parenthesis depth or a run of signs is not worth naming as
+# the nesting that overran the stack: the parser first overruns at about
+# twenty parentheses and a hundred signs.
+_NOTABLE_NESTING = 10
+_SIGN_RUN = re.compile(r"(?i)(?:(?:[-+]|\bNOT\b)\s*){2,}")
+# The packages whose frames a query's own nesting fills: Beanquery and its parser generator.
+_BQL_MODULES = frozenset({"beanquery", "tatsu"})
+
+
+def _nesting_error(exc: RecursionError, statement: str, ledger_errors: list[str]) -> protocol.UsageError | None:
+    """The usage error for a statement nested past Python's recursion limit; None if the recursion came from elsewhere.
+
+    Beanquery's parser spends dozens of Python frames on every parenthesis,
+    call and sign it descends into, and its compiler one on every operator in
+    a chain, so `SELECT ((((…1…))))` twenty deep or `SELECT ----…1` a hundred
+    signs long died as a bare `RecursionError`, exit 1: a query written wrong,
+    not an engine failure (w3-routine/690). The recursion is the query's only
+    when Beanquery and the parser it runs on hold most of the frames; one from
+    anywhere else is reported as the failure it is, as `report` does beside
+    shallow accounts (w5/806). What nests is measured on the code mask, so a
+    parenthesis or a dash inside a string literal or a comment does not count.
+    """
+    frames = _traceback_frames(exc)
+    engine = sum(1 for frame in frames if str(frame.f_globals.get("__name__", "")).split(".")[0] in _BQL_MODULES)
+    if engine * 2 < len(frames):
+        return None
+    masked = _code_mask(statement)
+    depth = deepest = 0
+    for char in masked:
+        if char in "()":
+            depth = max(depth + (1 if char == "(" else -1), 0)
+            deepest = max(deepest, depth)
+    signs = max((len(re.findall(r"(?i)[-+]|NOT", run.group())) for run in _SIGN_RUN.finditer(masked)), default=0)
+    measures = []
+    if deepest >= _NOTABLE_NESTING:
+        measures.append(f"parentheses {deepest} deep")
+    if signs >= _NOTABLE_NESTING:
+        measures.append(f"{signs} signs or NOTs in a row")
+    measured = f" ({', '.join(measures)})" if measures else ""
+    return protocol.UsageError(
+        f"Cannot run this BQL query: it nests too deeply{measured}.",
+        details=[
+            "Drop redundant parentheses, cancel repeated signs and NOTs (- -x is x), "
+            "and shorten long chains of operators."
+        ],
+        ledger_errors=ledger_errors,
+    )
 
 
 def _raise_evaluation_error(exc: Exception, statement: str, ledger_errors: Callable[[], list[str]]) -> None:
@@ -3985,25 +4039,32 @@ def _refuse_empty_window(
     outer: Any = parsed.from_clause if isinstance(parsed, ast.Select) else None
     # Every dated window, not just the outer one: a subquery's `FROM OPEN ON D
     # CLOSE ON D` answered `(no rows)` just the same (w1/158).
-    for clause in ast.walk(parsed):
-        if isinstance(clause, ast.From):
-            if stored_on is not None and clause is outer and not clause.close:
-                _refuse_window(clause.open, stored_on, ledger_errors, file=file, stored=True, stored_name=stored_name)
-            elif stored_on is not None and clause is outer and clause.close is True:
-                # A bare CLOSE beside the directive date: the "drop CLOSE"
-                # advice below would point at the end of the ledger, which a
-                # stored query's window never reaches (w5/746).
-                _refuse_window(
-                    clause.open,
-                    True,
-                    ledger_errors,
-                    file=file,
-                    stored=True,
-                    stored_on=stored_on,
-                    stored_name=stored_name,
-                )
-            else:
-                _refuse_window(clause.open, clause.close, ledger_errors, file=file)
+    try:
+        windows = [clause for clause in ast.walk(parsed) if isinstance(clause, ast.From)]
+    except RecursionError:
+        # A long chain of operators parses flat but walks one frame per
+        # operator. The walk escaped here as a bare RecursionError, exit 1;
+        # compiling the chain overruns the stack the same way, and the run
+        # names the nesting as a usage error (w3-routine/690).
+        return
+    for clause in windows:
+        if stored_on is not None and clause is outer and not clause.close:
+            _refuse_window(clause.open, stored_on, ledger_errors, file=file, stored=True, stored_name=stored_name)
+        elif stored_on is not None and clause is outer and clause.close is True:
+            # A bare CLOSE beside the directive date: the "drop CLOSE"
+            # advice below would point at the end of the ledger, which a
+            # stored query's window never reaches (w5/746).
+            _refuse_window(
+                clause.open,
+                True,
+                ledger_errors,
+                file=file,
+                stored=True,
+                stored_on=stored_on,
+                stored_name=stored_name,
+            )
+        else:
+            _refuse_window(clause.open, clause.close, ledger_errors, file=file)
 
 
 def _refuse_window(
