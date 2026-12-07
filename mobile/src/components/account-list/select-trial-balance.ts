@@ -146,8 +146,8 @@ export function selectTrialBalanceAccount(
  * `units` read of the same trial balance — until it lands, commodities held at
  * cost stay money figures. `prices` says which basis each commodity's value was
  * read at, and each root, like a Home page, carries what it discloses about its
- * basis (see `selectValuation`). The tree values at the latest price, so no
- * date bounds the price lookup.
+ * basis (see `selectValuation`). The tree queries `throughToday(today)`, so
+ * `today` bounds both the price lookup and basis check (w23-routine/249).
  *
  * A folded chain row takes its deepest account, whose balance the whole chain
  * shares, so looking that account up gives the row's figure.
@@ -166,7 +166,7 @@ export function selectTrialBalanceDisplays(
   if (!currency || !valued?.getLedgerTrialBalance) {
     return displays;
   }
-  const basisOf = valueBasisOf(prices, currency);
+  const basisOf = valueBasisOf(prices, currency, today);
 
   for (const key of CATEGORY_KEYS) {
     const root = rootOf(valued, key);
@@ -201,6 +201,7 @@ export function selectTrialBalanceDisplays(
                 units: unitsByRow.get(row),
                 unitsByCost: byCostRoot?.balanceChildren,
                 currency,
+                date: today,
                 today,
                 prices,
                 managed,

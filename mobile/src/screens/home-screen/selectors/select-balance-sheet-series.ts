@@ -20,9 +20,8 @@ export type SheetSeries = "netWorthData" | "assetsData" | "liabilitiesData";
 /**
  * What the latest point of one Home curve discloses (see `selectValuation`):
  * its market figure, measured against the same point at cost and in units, and
- * valued at the ledger's latest prices. Home names what a
- * total holds rather than presenting a net worth whose basis the reader has to
- * guess.
+ * valued at prices on or before today. Home names what a total holds rather
+ * than presenting a net worth whose basis the reader has to guess.
  */
 export function selectSeriesValuation(
   currency: string,
@@ -44,12 +43,11 @@ export function selectSeriesValuation(
         ? undefined
         : latestBalance(basis.byCost[series], today),
     currency,
-    // No valuation date: the latest point is today's standing, valued at the
-    // ledger's latest prices as the Accounts tree is, so price age is measured
-    // against today. Against the point's date — the month-end of the last
-    // activity — a ledger idle since September never showed a stale price
-    // (w21/209).
-    date: undefined,
+    // Bounded by today: the latest point is today's standing, so price age is
+    // measured against today (not the month-end of the last activity, which
+    // hid stale prices on an idle ledger, w21/209) while future-dated price
+    // directives are excluded (w23-routine/249).
+    date: today,
     today,
     prices,
     managed,

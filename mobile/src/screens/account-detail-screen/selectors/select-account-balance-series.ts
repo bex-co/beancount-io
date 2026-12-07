@@ -63,7 +63,7 @@ export function selectAccountBalanceDisplay(
     hasCurrent ? current : latest?.balance,
     unitsBalance,
     currency,
-    valueBasisOf(prices, currency, hasCurrent ? undefined : latest?.date),
+    valueBasisOf(prices, currency, hasCurrent ? today : latest?.date),
   );
   // A commodity's figure discloses its prices as a total's does: a holding
   // left on a stale price, or one priced only in its cost currency, says so

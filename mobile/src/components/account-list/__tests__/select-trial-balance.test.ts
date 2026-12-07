@@ -564,6 +564,121 @@ describe("selectTrialBalanceDisplays", () => {
       ).size,
     ).toBe(0);
   });
+
+  // w23-routine/249: the Accounts tree queries `throughToday(today)`, so prices
+  // dated after today cannot override the active price or leaf basis.
+  it("ignores a future-dated price on root valuation and keeps the stale active price", () => {
+    const today = "2026-12-06";
+    const cutoffMarket = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { EUR: "99.00" },
+        children: [
+          { account: "Assets:QaCutoff", balanceChildren: { EUR: "99.00" } },
+        ],
+      },
+    });
+    const cutoffUnits = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { QACUTOFF: "1" },
+        children: [
+          { account: "Assets:QaCutoff", balanceChildren: { QACUTOFF: "1" } },
+        ],
+      },
+    });
+    const cutoffByCost = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { "QACUTOFF {EUR}": "1" },
+        children: [
+          {
+            account: "Assets:QaCutoff",
+            balanceChildren: { "QACUTOFF {EUR}": "1" },
+          },
+        ],
+      },
+    });
+    const prices = [
+      {
+        base: "QACUTOFF",
+        quote: "EUR",
+        prices: [
+          { date: "2026-07-15" },
+          { date: "2026-08-20" },
+          { date: "2026-12-31" },
+        ],
+      },
+    ];
+    const displays = selectTrialBalanceDisplays(
+      "EUR",
+      cutoffMarket,
+      cutoffUnits,
+      prices,
+      today,
+      undefined,
+      cutoffByCost,
+    );
+    const assets = displays.get("assets");
+    expect(assets?.valuation?.priced[0]?.priceDate).toBe("2026-08-20");
+    expect(assets?.valuation?.priced[0]?.stale).toBe(true);
+    expect(assets?.valuation?.atCostNoPrice).toEqual([]);
+    const leaf = displays.get("Assets:QaCutoff");
+    expect(leaf?.kind === "units" && leaf.value?.basis).toBe("market");
+  });
+
+  it("labels a commodity at cost when its only price is dated after today", () => {
+    const today = "2026-12-06";
+    const cutoffCost = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { EUR: "10.00" },
+        children: [
+          { account: "Assets:QaCutoff", balanceChildren: { EUR: "10.00" } },
+        ],
+      },
+    });
+    const cutoffUnits = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { QACUTOFF: "1" },
+        children: [
+          { account: "Assets:QaCutoff", balanceChildren: { QACUTOFF: "1" } },
+        ],
+      },
+    });
+    const cutoffByCost = createTrialBalance({
+      assets: {
+        account: "Assets",
+        total: { "QACUTOFF {EUR}": "1" },
+        children: [
+          {
+            account: "Assets:QaCutoff",
+            balanceChildren: { "QACUTOFF {EUR}": "1" },
+          },
+        ],
+      },
+    });
+    const futureOnly = [
+      { base: "QACUTOFF", quote: "EUR", prices: [{ date: "2026-12-31" }] },
+    ];
+    const displays = selectTrialBalanceDisplays(
+      "EUR",
+      cutoffCost,
+      cutoffUnits,
+      futureOnly,
+      today,
+      undefined,
+      cutoffByCost,
+    );
+    const leaf = displays.get("Assets:QaCutoff");
+    expect(leaf?.kind === "units" && leaf.value?.basis).toBe("cost");
+    const assets = displays.get("assets");
+    expect(assets?.valuation?.priced).toEqual([]);
+    expect(assets?.valuation?.atCostNoPrice).toEqual([
+      { currency: "QACUTOFF", costCurrency: "EUR", number: 1, scale: 0 },
+    ]);
+  });
 });
 
 describe("selectTrialBalanceAccount", () => {

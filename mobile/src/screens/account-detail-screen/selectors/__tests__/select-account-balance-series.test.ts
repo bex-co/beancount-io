@@ -186,6 +186,57 @@ describe("selectAccountBalanceDisplay", () => {
       false,
     );
   });
+
+  // w23-routine/249: prices dated after today do not override today's active
+  // price or turn an unpriced commodity's basis label from "cost" to "market".
+  it("ignores a future-dated price alongside an older stale price", () => {
+    const display = selectAccountBalanceDisplay(
+      "EUR",
+      createReport([{ date: "2026-07-01", balance: { EUR: "10.00" } }]),
+      createReport([{ date: "2026-07-01", balance: { QACUTOFF: "1" } }]),
+      [
+        {
+          base: "QACUTOFF",
+          quote: "EUR",
+          prices: [
+            { date: "2026-07-15" },
+            { date: "2026-08-20" },
+            { date: "2026-12-31" },
+          ],
+        },
+      ],
+      "2026-12-06",
+      { EUR: "99.00" },
+      undefined,
+      createReport([
+        { date: "2026-07-01", balance: { "QACUTOFF {EUR}": "1" } },
+      ]),
+    );
+    expect(display.kind === "units" && display.value?.basis).toBe("market");
+    expect(display.valuation?.priced[0]?.priceDate).toBe("2026-08-20");
+    expect(display.valuation?.priced[0]?.stale).toBe(true);
+    expect(display.valuation?.atCostNoPrice).toEqual([]);
+  });
+
+  it("labels a commodity at cost when its only price is dated after today", () => {
+    const display = selectAccountBalanceDisplay(
+      "EUR",
+      createReport([{ date: "2026-07-01", balance: { EUR: "10.00" } }]),
+      createReport([{ date: "2026-07-01", balance: { QACUTOFF: "1" } }]),
+      [{ base: "QACUTOFF", quote: "EUR", prices: [{ date: "2026-12-31" }] }],
+      "2026-12-06",
+      { EUR: "10.00" },
+      undefined,
+      createReport([
+        { date: "2026-07-01", balance: { "QACUTOFF {EUR}": "1" } },
+      ]),
+    );
+    expect(display.kind === "units" && display.value?.basis).toBe("cost");
+    expect(display.valuation?.priced).toEqual([]);
+    expect(display.valuation?.atCostNoPrice).toEqual([
+      { currency: "QACUTOFF", costCurrency: "EUR", number: 1, scale: 0 },
+    ]);
+  });
 });
 
 describe("selectAccountUnitsSeries", () => {

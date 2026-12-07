@@ -290,3 +290,88 @@ describe("selectSeriesValuation: entries booked for later months", () => {
     expect(valuation.cost).toBe(16881.51);
   });
 });
+
+// w23-routine/249: omitting `date: today` admitted future-dated price
+// directives, reporting "Price Dec 31, 2026" and hiding stale active prices.
+describe("selectSeriesValuation: future-dated prices", () => {
+  const today = "2026-12-06";
+  const market = createBalanceSheet({
+    netWorthData: [{ date: "2026-08-31", balance: { EUR: "99.00" } }],
+  });
+  const basis = {
+    cost: {
+      netWorthData: [{ date: "2026-08-31", balance: { EUR: "10.00" } }],
+      assetsData: [],
+      liabilitiesData: [],
+    },
+    units: {
+      netWorthData: [{ date: "2026-08-31", balance: { QACUTOFF: "1" } }],
+      assetsData: [],
+      liabilitiesData: [],
+    },
+    byCost: {
+      netWorthData: [
+        { date: "2026-08-31", balance: { "QACUTOFF {EUR}": "1" } },
+      ],
+      assetsData: [],
+      liabilitiesData: [],
+    },
+  } as unknown as BalanceSheetBasisQuery;
+
+  it("ignores a price dated after today and keeps the older stale price", () => {
+    const prices = [
+      {
+        base: "QACUTOFF",
+        quote: "EUR",
+        prices: [
+          { date: "2026-07-15" },
+          { date: "2026-08-20" },
+          { date: "2026-12-31" },
+        ],
+      },
+    ];
+    const valuation = selectSeriesValuation(
+      "USD",
+      "netWorthData",
+      market,
+      basis,
+      prices,
+      today,
+    );
+    expect(valuation.priced.map((holding) => holding.currency)).toEqual([
+      "QACUTOFF",
+    ]);
+    expect(valuation.priced[0]?.priceDate).toBe("2026-08-20");
+    expect(valuation.priced[0]?.stale).toBe(true);
+    expect(valuation.atCostNoPrice).toEqual([]);
+
+    // Once today reaches the scheduled price date, that price becomes active.
+    const onPriceDate = selectSeriesValuation(
+      "USD",
+      "netWorthData",
+      market,
+      basis,
+      prices,
+      "2026-12-31",
+    );
+    expect(onPriceDate.priced[0]?.priceDate).toBe("2026-12-31");
+    expect(onPriceDate.priced[0]?.stale).toBe(false);
+  });
+
+  it("leaves a holding at cost when its only price is dated after today", () => {
+    const valuation = selectSeriesValuation(
+      "USD",
+      "netWorthData",
+      createBalanceSheet({
+        netWorthData: [{ date: "2026-08-31", balance: { EUR: "10.00" } }],
+      }),
+      basis,
+      [{ base: "QACUTOFF", quote: "EUR", prices: [{ date: "2026-12-31" }] }],
+      today,
+    );
+    expect(valuation.priced).toEqual([]);
+    expect(valuation.atCostNoPrice).toEqual([
+      { currency: "QACUTOFF", costCurrency: "EUR", number: 1, scale: 0 },
+    ]);
+  });
+});
