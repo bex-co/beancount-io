@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { EntriesCountByType } from "../entries-count-by-type";
 import * as apolloClient from "@apollo/client/react";
 import type { GetLedgerEntriesCountPerTypeQuery } from "@/graphql/definitions";
@@ -126,7 +126,7 @@ describe("EntriesCountByType", () => {
       const markers = screen.getAllByLabelText("Not applicable");
       expect(markers).toHaveLength(ALL_TYPES.length);
       markers.forEach((marker) => expect(marker).toHaveTextContent("—"));
-      expect(screen.getByText("Entries: 0 · Types: 12")).toBeInTheDocument();
+      expect(screen.getByText("Entries: 0 · Types: 0")).toBeInTheDocument();
     });
 
     it("renders no rows and no NaN for an empty entries array", () => {
@@ -139,6 +139,43 @@ describe("EntriesCountByType", () => {
       expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
       expect(screen.queryAllByLabelText("Not applicable")).toHaveLength(0);
       expect(screen.getByText("Entries: 0 · Types: 0")).toBeInTheDocument();
+    });
+
+    it("counts only the types the ledger has, and lists them before the zero rows (w5/1250)", () => {
+      // The repro ledger: 12 Open, 16 Transaction and 1 Balance, with the
+      // other nine types zero-filled by the ledger service.
+      const counts: Record<string, number> = {
+        Open: 12,
+        Transaction: 16,
+        Balance: 1,
+      };
+      vi.mocked(apolloClient.useQuery).mockReturnValue(
+        createEntriesMockData(
+          ALL_TYPES.map((type) => ({ type, number: counts[type] ?? 0 })),
+        ),
+      );
+
+      render(<EntriesCountByType ledgerId="test-id" />);
+
+      expect(screen.getByText("Entries: 29 · Types: 3")).toBeInTheDocument();
+      const names = screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0].textContent);
+      expect(names).toEqual([
+        "Balance",
+        "Open",
+        "Transaction",
+        "Close",
+        "Commodity",
+        "Custom",
+        "Document",
+        "Event",
+        "Note",
+        "Pad",
+        "Price",
+        "Query",
+      ]);
     });
 
     it("switches from the marker to real percentages when counts arrive", () => {

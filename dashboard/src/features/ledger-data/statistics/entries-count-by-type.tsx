@@ -75,12 +75,20 @@ function EntriesCountTable({
 }) {
   const { t, i18n } = useTranslations();
   const formatNum = useFormatNumber();
-  // Ordered by the name the reader sees, not the English type name.
+  // The ledger service zero-fills every directive type, so the types the
+  // ledger has lead and the ones it has none of follow, each group ordered
+  // by the name the reader sees, not the English type name.
   const collator = new Intl.Collator(i18n.language);
   const entries = data.getLedgerEntriesCountPerType
     .map((entry) => ({ ...entry, label: directiveTypeLabel(entry.type, t) }))
-    .sort((a, b) => collator.compare(a.label, b.label));
+    .sort(
+      (a, b) =>
+        Number(b.number > 0) - Number(a.number > 0) ||
+        collator.compare(a.label, b.label),
+    );
   const totalCount = entries.reduce((sum, entry) => sum + entry.number, 0);
+  // "Types" counts the types this ledger uses, not every row (w5/1250).
+  const typesUsed = entries.filter((entry) => entry.number > 0).length;
   const formatPercent = useFormatPercent();
 
   return (
@@ -90,7 +98,7 @@ function EntriesCountTable({
       description={t("page.statistics.entriesByTypeSummary", {
         entries: formatNum(totalCount),
         // Both in the language's digits, not one of each (w2/125).
-        types: formatNum(entries.length),
+        types: formatNum(typesUsed),
       })}
     >
       <TableHeader>

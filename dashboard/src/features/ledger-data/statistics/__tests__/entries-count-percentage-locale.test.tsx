@@ -12,6 +12,7 @@ import { LocalizationProvider } from "@/i18n/provider";
 import { EntriesCountByType } from "../entries-count-by-type";
 import en from "../locales/en";
 import de from "../locales/de";
+import fa from "../locales/fa";
 import journalEn from "@/features/journal/locales/en";
 import journalDe from "@/features/journal/locales/de";
 
@@ -90,11 +91,20 @@ async function setup(language: SupportedLanguage, data = entries) {
       </MockedProvider>
     </LocalizationProvider>,
   );
-  await screen.findByText(language === "de" ? "Transaktion" : "Transaction");
+  await screen.findByText(
+    language === "de"
+      ? "Transaktion"
+      : language === "fa"
+        ? "تراکنش"
+        : "Transaction",
+  );
   return { localization, result };
 }
 
-/** The rows as the reader sees them: localized names in that language's order. */
+/**
+ * The rows as the reader sees them: the types the ledger has, then the
+ * zero-filled ones, each group by localized name in that language's order.
+ */
 function expectedRows(language: "en" | "de") {
   const labels = language === "en" ? journalEn : journalDe;
   const collator = new Intl.Collator(language);
@@ -103,7 +113,11 @@ function expectedRows(language: "en" | "de") {
       ...entry,
       label: labels[`journal.${entry.type.toLowerCase()}`].message,
     }))
-    .sort((a, b) => collator.compare(a.label, b.label));
+    .sort(
+      (a, b) =>
+        Number(b.number > 0) - Number(a.number > 0) ||
+        collator.compare(a.label, b.label),
+    );
 }
 
 function checkRows(table: HTMLElement, language: "en" | "de") {
@@ -146,8 +160,8 @@ describe("EntriesCountByType locale percentages", () => {
       expect(
         screen.getByText(
           language === "en"
-            ? "Entries: 180 · Types: 12"
-            : "Einträge: 180 · Typen: 12",
+            ? "Entries: 180 · Types: 4"
+            : "Einträge: 180 · Typen: 4",
         ),
       ).toBeInTheDocument();
       expect(
@@ -219,12 +233,26 @@ describe("EntriesCountByType locale percentages", () => {
       expect(
         screen.getByText(
           language === "en"
-            ? "Entries: 0 · Types: 12"
-            : "Einträge: 0 · Typen: 12",
+            ? "Entries: 0 · Types: 0"
+            : "Einträge: 0 · Typen: 0",
         ),
       ).toBeInTheDocument();
       expect(result).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe("EntriesCountByType summary in Persian digits (w2/125)", () => {
+  it("writes both counts in Persian digits, counting only the types used (w5/1250)", async () => {
+    await setup("fa");
+
+    expect(
+      screen.getByText(
+        fa["page.statistics.entriesByTypeSummary"].message
+          .replace("{entries}", "۱۸۰")
+          .replace("{types}", "۴"),
+      ),
+    ).toBeInTheDocument();
   });
 });
 
