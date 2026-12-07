@@ -59,6 +59,11 @@ const jaBudget: Record<string, TranslationEntry> = {
     message: "金額は必須です",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "金額は有効な数値でなければなりません",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "通貨",
     description: "Form label for budget currency field",

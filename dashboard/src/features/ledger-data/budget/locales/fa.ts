@@ -59,6 +59,11 @@ const faBudget: Record<string, TranslationEntry> = {
     message: "مبلغ الزامی است",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "مبلغ باید یک عدد معتبر باشد",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "ارز",
     description: "Form label for budget currency field",

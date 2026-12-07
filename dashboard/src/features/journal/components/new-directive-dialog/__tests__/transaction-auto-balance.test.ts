@@ -3,6 +3,7 @@ import {
   applyAutoBalanceToPostings,
   computeAutoBalance,
   findUnresolvedEligibleAmount,
+  isAmountWithoutAccount,
 } from "../transaction-auto-balance";
 
 describe("computeAutoBalance", () => {
@@ -72,6 +73,23 @@ describe("computeAutoBalance", () => {
     expect(multi.balances.get(3)?.amount).toBe("-5");
   });
 
+  it("infers nothing for a currency while one of its amounts is unread", () => {
+    const result = computeAutoBalance(
+      [
+        { account: "Expenses:A", amount: "10", currency: "USD" },
+        // An ambiguous amount, as its field hands it over (w5/1473).
+        { account: "Expenses:B", amount: "4,500", currency: "USD" },
+        { account: "Assets:Cash", amount: "", currency: "USD" },
+        { account: "Expenses:C", amount: "5", currency: "EUR" },
+        { account: "Assets:Euro", amount: "", currency: "EUR" },
+      ],
+      "USD",
+    );
+
+    expect(result.balances.has(2)).toBe(false);
+    expect(result.balances.get(4)?.amount).toBe("-5");
+  });
+
   it.each<[string[], string]>([
     [["0.1", "0.2"], "-0.3"],
     [["-0.12345", "0.00005"], "0.12340"],
@@ -127,5 +145,22 @@ describe("applyAutoBalanceToPostings", () => {
         { account: "B", amount: "-12", currency: "MUSD" },
       ]),
     ).toBe(0);
+  });
+});
+
+describe("isAmountWithoutAccount", () => {
+  it.each([
+    ["", "20.00", true],
+    ["   ", "5", true],
+    ["", "0", true],
+    ["", "4,500", true],
+    ["", "", false],
+    ["", "  ", false],
+    ["Assets:Cash", "20.00", false],
+  ])("account %j with amount %j: %s", (account, amount, expected) => {
+    // The currency is no amount: the extra row starts with one.
+    expect(isAmountWithoutAccount({ account, amount, currency: "USD" })).toBe(
+      expected,
+    );
   });
 });

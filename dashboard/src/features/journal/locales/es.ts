@@ -179,7 +179,7 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Placeholder for account field",
   },
   "journal.accountRequired": {
-    message: "Cuenta is required",
+    message: "La cuenta es obligatoria",
     description: "Validation error when account is missing",
   },
   "journal.addNewJournalEntry": {

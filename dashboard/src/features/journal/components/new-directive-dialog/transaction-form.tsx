@@ -51,6 +51,7 @@ import {
   applyAutoBalanceToPostings,
   computeAutoBalance,
   findUnresolvedEligibleAmount,
+  isAmountWithoutAccount,
   isEligiblePosting,
   postingCurrency,
 } from "./transaction-auto-balance";
@@ -58,6 +59,11 @@ import {
   exceedsLedgerDigits,
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
+import {
+  amountText,
+  isCommaDecimalLanguage,
+  readableAmount,
+} from "@/common/lib/beancount/typed-amount";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { AccountAvailabilityNotice } from "./account-availability-notice";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
@@ -100,7 +106,11 @@ export function TransactionForm({
   onPendingChange,
   onDirtyChange,
 }: TransactionFormProps) {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
+  const commaDecimal = useMemo(
+    () => isCommaDecimalLanguage(i18n.language),
+    [i18n.language],
+  );
   const formatError = useErrorMessage();
   const [addTransaction] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
@@ -111,31 +121,37 @@ export function TransactionForm({
   // placeholder there names the field in a word, where an example was cut.
   const postingCards = useIsMobile(1024);
 
-  // Zod validation schema for posting with translations
-  // Allow empty accounts and amounts for flexibility
+  // Zod validation schema for posting with translations. A row may leave
+  // its account and amount blank; it is then unused and not sent.
   const postingSchema = useMemo(
     () =>
-      z.object({
-        account: z.string().trim(),
-        amount: z
-          .string()
-          .refine(
-            (val) => val === "" || parseDecimalNumber(val) !== null,
-            t("journal.amountMustBeNumber"),
-          )
-          .refine(
-            (val) => !exceedsLedgerDigits(val),
-            t("common.amountTooLong"),
-          ),
-        // Blank takes the ledger's currency; anything typed must be one.
-        currency: z
-          .string()
-          .trim()
-          .refine(
-            (val) => val === "" || isCurrencyToken(val),
-            t("common.currencyFormat"),
-          ),
-      }),
+      z
+        .object({
+          account: z.string().trim(),
+          amount: amountText()
+            .refine(
+              (val) => val === "" || parseDecimalNumber(val) !== null,
+              t("journal.amountMustBeNumber"),
+            )
+            .refine(
+              (val) => !exceedsLedgerDigits(val),
+              t("common.amountTooLong"),
+            ),
+          // Blank takes the ledger's currency; anything typed must be one.
+          currency: z
+            .string()
+            .trim()
+            .refine(
+              (val) => val === "" || isCurrencyToken(val),
+              t("common.currencyFormat"),
+            ),
+        })
+        // A row without an account is not sent, so an amount on it would be
+        // dropped from an entry that still balances (w5/1300).
+        .refine((posting) => !isAmountWithoutAccount(posting), {
+          path: ["account"],
+          message: t("journal.accountRequired"),
+        }),
     [t],
   );
 
@@ -597,6 +613,9 @@ export function TransactionForm({
                         <FormField
                           control={form.control}
                           name={`postings.${index}.amount`}
+                          // Its row's account is checked with it, so "Account
+                          // is required" comes and goes with the amount.
+                          rules={{ deps: `postings.${index}.account` }}
                           render={({ field }) => (
                             <FormItem className="relative">
                               <FormLabel className="sr-only">
@@ -608,7 +627,10 @@ export function TransactionForm({
                                 <ExactAmountInput
                                   placeholder={
                                     autoBalance
-                                      ? autoBalance.amount
+                                      ? readableAmount(
+                                          autoBalance.amount,
+                                          commaDecimal,
+                                        )
                                       : postingCards
                                         ? t("journal.amountLabel")
                                         : t("journal.amountPlaceholder")

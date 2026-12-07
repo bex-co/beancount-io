@@ -38,6 +38,7 @@ import {
   isPositiveDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
 import { beancountString } from "@/common/lib/beancount/quoted-string";
+import { amountText } from "@/common/lib/beancount/typed-amount";
 import type {
   ParsedReceipt,
   ReviewFormData,
@@ -93,8 +94,7 @@ export function ReceiptReviewForm({
         date: z.iso.date({ message: t("receipt.review.dateRequired") }),
         payee: z.string().min(1, t("receipt.review.payeeRequired")),
         description: z.string().min(1, t("receipt.review.descriptionRequired")),
-        amount: z
-          .string()
+        amount: amountText()
           .refine(
             (v) => isPositiveDecimalNumber(v),
             t("receipt.review.amountPositive"),

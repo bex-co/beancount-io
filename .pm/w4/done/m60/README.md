@@ -1,6 +1,6 @@
 # w4 · m60 — New Entry books exactly the amount you meant
 
-**Worker:** worker1 **Goal:** a reader who types `1.234` in a comma-decimal language, or leaves one split row without an account, is stopped before a wrong amount is written, instead of seeing "Entry created successfully" over a figure no ledger check will ever flag. **Status:** todo
+**Worker:** worker1 **Goal:** a reader who types `1.234` in a comma-decimal language, or leaves one split row without an account, is stopped before a wrong amount is written, instead of seeing "Entry created successfully" over a figure no ledger check will ever flag. **Status:** done
 
 **Severity:** major (a wrong amount is written to the ledger with no error). **Estimate:** ~1¾h of implementation, ~1½h of closing tasks. Dashboard only; no API change.
 
@@ -8,12 +8,12 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | An ambiguous typed amount blocks Create in every amount form (w5/1473) | 60m | — |
-| [t002](./t002.md) | An amount on a row with no account refuses Create and names the row (w5/1300) | 45m | — |
-| [t003](./t003.md) | Adoption surface | 15m | t001, t002 |
-| [t004](./t004.md) | Simplify | 20m | t003 |
-| [t005](./t005.md) | Test coverage | 40m | t003 |
-| [t006](./t006.md) | Closeout | 15m | t005 |
+| [t001](./done/t001.md) | An ambiguous typed amount blocks Create in every amount form (w5/1473) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | An amount on a row with no account refuses Create and names the row (w5/1300) — **DONE** | 45m | — |
+| [t003](./done/t003.md) | Adoption surface — **DONE** | 15m | t001, t002 |
+| [t004](./done/t004.md) | Simplify — **DONE** | 20m | t003 |
+| [t005](./done/t005.md) | Test coverage — **DONE** | 40m | t003 |
+| [t006](./done/t006.md) | Closeout — **DONE** | 15m | t005 |
 
 ## Definition of done
 
@@ -21,7 +21,7 @@
 - New Entry → Transaction sends nothing while a row holds an amount but no account, marks that row and focuses it. Rows with no account and no amount are still ignored, and automatic balancing is unchanged.
 - Unambiguous input, English locales and the existing exact-amount guarantees are unchanged.
 - Rendered tests of the real forms fail on the pre-fix code, and dashboard gates pass.
-- [w3-routine/m26](../../w3-routine/done/m26/README.md)'s history records that the `100` half of its first definition-of-done bullet was changed here, by user decision of 2026-12-06.
+- [w3-routine/m26](../../../w3-routine/done/m26/README.md)'s history records that the `100` half of its first definition-of-done bullet was changed here, by user decision of 2026-12-06.
 
 ## Source + Goal linkage
 
@@ -33,4 +33,4 @@
 
 ## Scope and dedupe
 
-[w5/1476](../../w5/1476.md) (full-width digits) stays separate. t002 changes one clause of w3-routine/m26's recorded rule by user decision (see t002); the empty-row half of that rule stays.
+[w5/1476](../../../w5/1476.md) (full-width digits) stays separate. t002 changes one clause of w3-routine/m26's recorded rule by user decision (see t002); the empty-row half of that rule stays.

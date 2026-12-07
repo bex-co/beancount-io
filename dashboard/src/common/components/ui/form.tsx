@@ -128,10 +128,12 @@ function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
   } = useFormField();
 
   // Name only what is on the page: a field with no `FormDescription` used to
-  // point at an id that never existed, and every consumer inherited that.
+  // point at an id that never existed, and every consumer inherited that. A
+  // refusal with no message (an amount field that asks its own question)
+  // renders no `FormMessage` either.
   const describedBy = [
     hasDescription ? formDescriptionId : null,
-    error ? formMessageId : null,
+    error?.message ? formMessageId : null,
   ]
     .filter(Boolean)
     .join(" ");

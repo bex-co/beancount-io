@@ -8,6 +8,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
 } from "react";
+import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -16,8 +17,10 @@ import {
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
 import {
+  inCommaNotation,
   isCommaDecimalLanguage,
   parseTypedAmount,
+  readableAmount,
   type TypedAmount,
 } from "@/common/lib/beancount/typed-amount";
 import { cn } from "@/common/lib/utils/utils";
@@ -30,9 +33,29 @@ function isBelow(a: string, b: string): boolean {
 /** What the form receives for the field's text. */
 function formValue(parsed: TypedAmount, text: string): string {
   if (parsed.kind === "decimal") return parsed.decimal;
-  // Unreadable or ambiguous text stays as typed, so the form refuses it; a
-  // blank would let New Entry auto-balance a number the reader never chose.
-  return parsed.kind === "empty" ? "" : text;
+  if (parsed.kind === "empty") return "";
+  // An ambiguous amount goes in its comma notation, which no number check
+  // accepts: `4.500` is itself a ledger decimal, and every form booked it as
+  // 4.5 (w5/1473). Unreadable text stays as typed, so the form refuses it.
+  // A blank would let New Entry auto-balance a number the reader never chose.
+  return parsed.kind === "ambiguous" ? inCommaNotation(parsed.decimal) : text;
+}
+
+/**
+ * The text on screen, the value last handed to the form, and whether that
+ * value is a reading the reader settled, so the text is not asked about.
+ */
+type Draft = { text: string; sent: string; settled: boolean };
+
+/**
+ * How the field shows an amount it did not read from the keyboard: a reset,
+ * a prefill, a step or a chosen reading. Where that is not its ledger
+ * notation (`4,500` for `4.500` in German) it is settled, so the field never
+ * asks about an amount it was given.
+ */
+function shownDraft(decimal: string, commaDecimal: boolean): Draft {
+  const text = readableAmount(decimal, commaDecimal);
+  return { text, sent: decimal, settled: text !== decimal };
 }
 
 /**
@@ -44,7 +67,9 @@ function formValue(parsed: TypedAmount, text: string): string {
  * with `parseTypedAmount` (either decimal separator, the dashboard's language
  * deciding a lone `,`/`.` before three digits), and hands the form the plain
  * ledger decimal. When that differs from the text, "Recorded as 4.50" says
- * what will be booked; an ambiguous `4,500` asks which was meant.
+ * what will be booked. An ambiguous `4,500` or `4.500` asks which was meant
+ * and offers both readings; until one is chosen the form gets a value every
+ * amount check refuses (`isAmbiguousAmount`), so nothing is sent (w5/1473).
  *
  * ArrowUp/ArrowDown step by one in exact decimal arithmetic, held inside
  * `min`/`max` (w4/1017), and the wheel cannot step a focused amount. Used by
@@ -70,17 +95,19 @@ export function ExactAmountInput({
   const input = useRef<HTMLInputElement | null>(null);
   const hintId = useId();
 
-  // The text on screen, and the value last handed to the form. A value the
-  // form sets itself (a reset, a prefill) replaces the text; the echo of
-  // what this field sent keeps the reader's own spelling.
+  // A value the form sets itself (a reset, a prefill) replaces the text;
+  // the echo of what this field sent keeps the reader's own spelling.
   const external = value === undefined || value === null ? "" : String(value);
-  const [draft, setDraft] = useState({ text: external, sent: external });
-  let text = draft.text;
-  if (external !== draft.sent) {
-    text = external;
-    setDraft({ text: external, sent: external });
+  const [stored, setDraft] = useState(() => shownDraft(external, commaDecimal));
+  let draft = stored;
+  if (external !== stored.sent) {
+    draft = shownDraft(external, commaDecimal);
+    setDraft(draft);
   }
-  const parsed = parseTypedAmount(text, commaDecimal);
+  const { text, sent, settled } = draft;
+  const parsed: TypedAmount = settled
+    ? { kind: "decimal", decimal: sent }
+    : parseTypedAmount(text, commaDecimal);
 
   useEffect(() => {
     const node = input.current;
@@ -92,16 +119,32 @@ export function ExactAmountInput({
     return () => node.removeEventListener("wheel", holdWheel);
   }, []);
 
-  const send = (next: string, event: ChangeEvent<HTMLInputElement>) => {
-    const sent = formValue(parseTypedAmount(next, commaDecimal), next);
-    setDraft({ text: next, sent });
+  const commit = (next: Draft, event: ChangeEvent<HTMLInputElement>) => {
+    setDraft(next);
     // The form reads `target.value`; the field itself keeps the text.
     onChange?.({
       ...event,
-      target: { ...event.target, name: event.target.name, value: sent },
-      currentTarget: { ...event.currentTarget, value: sent },
+      target: { ...event.target, name: event.target.name, value: next.sent },
+      currentTarget: { ...event.currentTarget, value: next.sent },
     } as ChangeEvent<HTMLInputElement>);
   };
+
+  const type = (next: string, event: ChangeEvent<HTMLInputElement>) =>
+    commit(
+      {
+        text: next,
+        sent: formValue(parseTypedAmount(next, commaDecimal), next),
+        settled: false,
+      },
+      event,
+    );
+
+  /** Books `decimal`, shown so that it is not asked about again. */
+  const choose = (decimal: string, node: HTMLInputElement) =>
+    commit(shownDraft(decimal, commaDecimal), {
+      target: node,
+      currentTarget: node,
+    } as ChangeEvent<HTMLInputElement>);
 
   const step = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event);
@@ -124,20 +167,15 @@ export function ExactAmountInput({
     const high = max === undefined ? null : parseDecimalNumber(String(max));
     if (low !== null && isBelow(next, low)) next = low;
     if (high !== null && isBelow(high, next)) next = high;
-    send(next, {
-      target: event.currentTarget,
-      currentTarget: event.currentTarget,
-    } as ChangeEvent<HTMLInputElement>);
+    choose(next, event.currentTarget);
   };
 
+  // A settled reading says nothing more: its ledger notation (`4.500`) is
+  // the very spelling the reader was asked about.
   const hint =
     parsed.kind === "ambiguous"
-      ? t("common.amountAmbiguous", {
-          text: text.trim(),
-          grouped: parsed.grouped,
-          decimal: parsed.decimal,
-        })
-      : parsed.kind === "decimal" && parsed.decimal !== text.trim()
+      ? t("common.amountAmbiguous", { text: text.trim() })
+      : parsed.kind === "decimal" && !settled && parsed.decimal !== text.trim()
         ? t("common.amountRecordedAs", { value: parsed.decimal })
         : null;
   const describedBy =
@@ -161,7 +199,7 @@ export function ExactAmountInput({
         role="spinbutton"
         autoComplete="off"
         value={text}
-        onChange={(event) => send(event.target.value, event)}
+        onChange={(event) => type(event.target.value, event)}
         onKeyDown={step}
         aria-describedby={describedBy}
         aria-invalid={
@@ -182,6 +220,38 @@ export function ExactAmountInput({
         >
           {hint}
         </p>
+      )}
+      {parsed.kind === "ambiguous" && (
+        // Either reading in one press, written so it cannot be misread:
+        // the group without a separator, the decimal with the reader's
+        // comma. Typed, that `4,500` would be asked about again; pressed,
+        // it is booked as the decimal.
+        <div
+          role="group"
+          aria-labelledby={hintId}
+          className="mt-1 flex flex-wrap gap-1.5"
+        >
+          {[parsed.grouped, parsed.decimal].map((reading) => (
+            <Button
+              key={reading}
+              type="button"
+              variant="outline"
+              size="sm"
+              dir="ltr"
+              disabled={props.disabled}
+              className="h-7 px-2 text-xs tabular-nums pointer-coarse:h-11"
+              onClick={() => {
+                const node = input.current;
+                if (!node) return;
+                choose(reading, node);
+                // The choice removes these buttons; typing carries on.
+                node.focus();
+              }}
+            >
+              {readableAmount(reading, commaDecimal)}
+            </Button>
+          ))}
+        </div>
       )}
     </>
   );

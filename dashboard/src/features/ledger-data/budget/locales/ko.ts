@@ -59,6 +59,11 @@ const koBudget: Record<string, TranslationEntry> = {
     message: "금액은 필수입니다",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "금액은 유효한 숫자여야 합니다",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "통화",
     description: "Form label for budget currency field",

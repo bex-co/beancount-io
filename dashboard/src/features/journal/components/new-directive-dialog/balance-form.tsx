@@ -29,6 +29,7 @@ import {
   exceedsLedgerDigits,
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
+import { amountText } from "@/common/lib/beancount/typed-amount";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 
 import {
@@ -59,8 +60,7 @@ const createBalanceSchema = (t: (key: string) => string) =>
   z.object({
     date: z.iso.date(),
     account: z.string().trim().min(1, t("journal.accountRequired")),
-    amount: z
-      .string()
+    amount: amountText()
       .min(1, t("journal.amountRequired"))
       .refine(
         (val) => parseDecimalNumber(val) !== null,

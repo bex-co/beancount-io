@@ -59,6 +59,11 @@ const skBudget: Record<string, TranslationEntry> = {
     message: "Suma je povinná",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Suma musí byť platné číslo",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Mena",
     description: "Form label for budget currency field",

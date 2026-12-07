@@ -907,10 +907,9 @@ const enCommon: Record<string, TranslationEntry> = {
       "Shown under an amount field when the booked ledger decimal differs from what was typed, such as 4,50 recorded as 4.50; {value} is that decimal",
   },
   "common.amountAmbiguous": {
-    message:
-      "“{text}” could be {grouped} or {decimal}. Type {grouped} or {decimal}.",
+    message: "Which amount do you mean by “{text}”?",
     description:
-      "Shown under an amount field when a lone separator before three digits could be a thousands group or a decimal; {text} is what was typed",
+      "Question under an amount field when a lone separator before three digits could be a thousands group or a decimal, as in 4.500 in German; buttons with both readings follow it. {text} is what was typed",
   },
   "common.currencyFormat": {
     message: "Write the currency in capital letters, such as USD.",

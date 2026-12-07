@@ -39,9 +39,9 @@
 
 - ~~**1231**~~ — Holdings prices a lot from the ledger's own purchases — dropped 2026-12-06: promoted to [w4/m59](../w4/blocked/m59/README.md) (t003), with the full report kept as [source-w5-1231.md](../w4/blocked/m59/source-w5-1231.md); user routed it to w4 via `/pmx`.
 
-- ~~**1473**~~ — Comma-decimal languages book an ambiguous `1.234` as 1.234 — dropped 2026-12-06: promoted to [w4/m60](../w4/m60/README.md) (t001), with the full report kept as [source-w5-1473.md](../w4/m60/source-w5-1473.md); user routed it to w4 via `/pmx`.
+- ~~**1473**~~ — Comma-decimal languages book an ambiguous `1.234` as 1.234 — dropped 2026-12-06: promoted to [w4/m60](../w4/done/m60/README.md) (t001), with the full report kept as [source-w5-1473.md](../w4/done/m60/source-w5-1473.md); user routed it to w4 via `/pmx`.
 
-- ~~**1300**~~ — New Entry silently drops an amount typed on a row with no account — dropped 2026-12-06: promoted to [w4/m60](../w4/m60/README.md) (t002), with the full report kept as [source-w5-1300.md](../w4/m60/source-w5-1300.md); user routed it to w4 via `/pmx`.
+- ~~**1300**~~ — New Entry silently drops an amount typed on a row with no account — dropped 2026-12-06: promoted to [w4/m60](../w4/done/m60/README.md) (t002), with the full report kept as [source-w5-1300.md](../w4/done/m60/source-w5-1300.md); user routed it to w4 via `/pmx`.
 
 - ~~**1276**~~ — A refused Smart Import throws away the file and every account choice — dropped 2026-12-06: promoted to [w4/m61](../w4/m61/README.md) (t001), with the full report kept as [source-w5-1276.md](../w4/m61/source-w5-1276.md); user routed it to w4 via `/pmx`.
 

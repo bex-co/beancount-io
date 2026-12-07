@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import { isAmbiguousAmount } from "@/common/lib/beancount/typed-amount";
 import { ExactAmountInput } from "../exact-amount-input";
 
 /**
@@ -68,11 +69,100 @@ describe("ExactAmountInput reads typed separators", () => {
     type("4,500");
     // The form gets the text, which it refuses, rather than a number.
     expect(sent.at(-1)).toBe("4,500");
+    expect(isAmbiguousAmount(sent.at(-1)!)).toBe(true);
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription(
-      "„4,500“ kann 4500 oder 4.500 bedeuten. Geben Sie 4500 oder 4.500 ein.",
+      "Welchen Betrag meinen Sie mit „4,500“?",
     );
   });
+
+  // w5/1473: `4.500` is a ledger decimal, so handing it over as typed let
+  // every form book 4.5 for a reader who wrote four thousand five hundred.
+  it.each([
+    ["de", "Welchen Betrag meinen Sie mit „4.500“?"],
+    ["fr", "Quel montant entendez-vous par « 4.500 » ?"],
+    ["es", "¿Qué monto quieres decir con «4.500»?"],
+    ["ru", "Какую сумму вы имеете в виду под «4.500»?"],
+  ])(
+    "hands the form no number for 4.500 in %s, and asks",
+    async (language, question) => {
+      const { sent, type, input } = await field(language);
+      type("4.500");
+      expect(sent.at(-1)).toBe("4,500");
+      expect(isAmbiguousAmount(sent.at(-1)!)).toBe(true);
+      expect(input).toHaveValue("4.500");
+      expect(input).toHaveAccessibleDescription(question);
+      const readings = screen.getByRole("group", { name: question });
+      expect(
+        within(readings)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["4500", "4,500"]);
+    },
+  );
+
+  it("books the grouped reading in one press, and asks no more", async () => {
+    const { sent, type, input } = await field("de");
+    type("1.234");
+    fireEvent.click(screen.getByRole("button", { name: "1234" }));
+    expect(sent.at(-1)).toBe("1234");
+    expect(input).toHaveValue("1234");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(input).toHaveFocus();
+  });
+
+  it("books the decimal reading in the reader's notation, settled", async () => {
+    const { sent, type, input } = await field("de");
+    type("1.234");
+    fireEvent.click(screen.getByRole("button", { name: "1,234" }));
+    expect(sent.at(-1)).toBe("1.234");
+    // `1,234` would be asked about if typed; chosen, it is settled, and
+    // "Recorded as 1.234" would be the spelling just refused.
+    expect(input).toHaveValue("1,234");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    expect(input).toHaveFocus();
+
+    // Stepping keeps it exact and settled; typing such an amount asks again.
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(sent.at(-1)).toBe("2.234");
+    expect(input).toHaveValue("2,234");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    type("3,234");
+    expect(sent.at(-1)).toBe("3,234");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("shows an amount the form sets in German notation, not as a question", async () => {
+    const localization = createLocalization();
+    await localization.changeLanguage("de");
+    render(
+      <LocalizationProvider localization={localization}>
+        <ExactAmountInput aria-label="Amount" value="1.500" readOnly />
+      </LocalizationProvider>,
+    );
+    const input = screen.getByRole("spinbutton", { name: "Amount" });
+    expect(input).toHaveValue("1,500");
+    expect(input).not.toHaveAttribute("aria-describedby");
+  });
+
+  it.each([
+    ["en", "1.234", "1.234"],
+    ["en", "1,234", "1234"],
+    ["de", "1234", "1234"],
+    ["de", "12,5", "12.5"],
+  ])(
+    "still reads %s %s as %s without asking",
+    async (language, text, booked) => {
+      const { sent, type, input } = await field(language);
+      type(text);
+      expect(sent.at(-1)).toBe(booked);
+      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByRole("group")).toBeNull();
+    },
+  );
 
   it.each(["-12.50", "9007199254740993.01"])(
     "keeps %s as typed, with nothing to explain",

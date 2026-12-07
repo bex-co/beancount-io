@@ -59,6 +59,11 @@ const bgBudget: Record<string, TranslationEntry> = {
     message: "Сумата е задължителна",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Сумата трябва да бъде валидно число",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Валута",
     description: "Form label for budget currency field",

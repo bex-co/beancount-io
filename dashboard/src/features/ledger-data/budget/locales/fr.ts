@@ -59,6 +59,11 @@ const frBudget: Record<string, TranslationEntry> = {
     message: "Le montant est requis",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Le montant doit être un nombre valide",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Devise",
     description: "Form label for budget currency field",

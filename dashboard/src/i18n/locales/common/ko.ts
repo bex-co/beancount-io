@@ -892,10 +892,9 @@ const koCommon: Record<string, TranslationEntry> = {
       "Shown under an amount field when the booked ledger decimal differs from what was typed, such as 4,50 recorded as 4.50; {value} is that decimal",
   },
   "common.amountAmbiguous": {
-    message:
-      "“{text}”은(는) {grouped} 또는 {decimal}일 수 있습니다. {grouped} 또는 {decimal}(으)로 입력하세요.",
+    message: "“{text}”은(는) 어느 금액인가요?",
     description:
-      "Shown under an amount field when a lone separator before three digits could be a thousands group or a decimal; {text} is what was typed",
+      "Question under an amount field when a lone separator before three digits could be a thousands group or a decimal, as in 4.500 in German; buttons with both readings follow it. {text} is what was typed",
   },
   "common.currencyFormat": {
     message: "통화는 USD처럼 대문자로 입력하세요.",

@@ -907,10 +907,9 @@ const frCommon: Record<string, TranslationEntry> = {
       "Shown under an amount field when the booked ledger decimal differs from what was typed, such as 4,50 recorded as 4.50; {value} is that decimal",
   },
   "common.amountAmbiguous": {
-    message:
-      "« {text} » peut valoir {grouped} ou {decimal}. Saisissez {grouped} ou {decimal}.",
+    message: "Quel montant entendez-vous par « {text} » ?",
     description:
-      "Shown under an amount field when a lone separator before three digits could be a thousands group or a decimal; {text} is what was typed",
+      "Question under an amount field when a lone separator before three digits could be a thousands group or a decimal, as in 4.500 in German; buttons with both readings follow it. {text} is what was typed",
   },
   "common.currencyFormat": {
     message: "Écrivez la devise en majuscules, par exemple USD.",

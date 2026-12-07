@@ -59,6 +59,11 @@ const nlBudget: Record<string, TranslationEntry> = {
     message: "Bedrag is vereist",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Bedrag moet een geldig getal zijn",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Valuta",
     description: "Form label for budget currency field",

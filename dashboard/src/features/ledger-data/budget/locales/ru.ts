@@ -59,6 +59,11 @@ const ruBudget: Record<string, TranslationEntry> = {
     message: "Сумма обязательна",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Сумма должна быть допустимым числом",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Валюта",
     description: "Form label for budget currency field",

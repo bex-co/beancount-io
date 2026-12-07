@@ -87,6 +87,11 @@ const enBudget: Record<string, TranslationEntry> = {
     message: "Amount is required",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "Amount must be a valid number",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrencyRequired": {
     message: "Currency is required",
     description: "Validation error when currency field is empty",

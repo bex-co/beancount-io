@@ -58,6 +58,11 @@ const zhBudget: Record<string, TranslationEntry> = {
     message: "金额为必填项",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "金额必须是有效数字",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "货币",
     description: "Form label for budget currency field",

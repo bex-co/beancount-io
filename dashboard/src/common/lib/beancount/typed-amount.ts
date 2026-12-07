@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { parseDecimalNumber } from "./decimal-number";
 
 /** What an amount field's text means for the ledger. */
@@ -106,4 +107,48 @@ export function parseTypedAmount(
       : { kind: "invalid" };
   }
   return separator === "." ? asDecimal : asGroup;
+}
+
+/** A ledger decimal as a comma-decimal language writes it: `4.500` → `4,500`. */
+export function inCommaNotation(decimal: string): string {
+  return decimal.replace(".", ",");
+}
+
+/**
+ * A ledger decimal as the reader should see it: as is, unless the
+ * dashboard's language would read that spelling as either of two amounts.
+ * German reads `-1.234` as minus one thousand two hundred thirty-four, so
+ * there it shows as `-1,234` (w5/1473).
+ */
+export function readableAmount(decimal: string, commaDecimal: boolean): string {
+  const parsed = parseTypedAmount(decimal, commaDecimal);
+  return parsed.kind === "ambiguous" && parsed.decimal === decimal
+    ? inCommaNotation(decimal)
+    : decimal;
+}
+
+/**
+ * Whether an amount field handed its form an amount the reader has yet to
+ * settle. `4.500` is itself a ledger decimal, so handing the form the typed
+ * text let every amount check accept it, and German `1.234` was booked as
+ * 1.234 (w5/1473). The field hands such an amount over in its comma
+ * notation, which no ledger decimal has and every number check refuses;
+ * this tells a form it is that, not a typo.
+ */
+export function isAmbiguousAmount(value: string): boolean {
+  return (
+    value.includes(",") && parseTypedAmount(value, true).kind === "ambiguous"
+  );
+}
+
+/**
+ * The start of every schema for an `ExactAmountInput` value: it refuses an
+ * ambiguous amount before any number check can say "must be a number". The
+ * field already asks which amount was meant and offers both readings, so the
+ * refusal carries no message of its own and the form shows none.
+ */
+export function amountText() {
+  return z.string().refine((value) => !isAmbiguousAmount(value), {
+    message: "",
+  });
 }

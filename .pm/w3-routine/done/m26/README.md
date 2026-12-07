@@ -213,3 +213,14 @@ Ignored evidence: `inferred-amount-display-evidence.json` and four
 `inferred-amount-{0.0001,0.12345}-{1440,390}.png` under the same dashboard QA
 directory. The narrow0.0001 capture was visually inspected; later captures can
 contain the intentional aborted-request alert from a preceding control.
+
+## History
+
+- 2026-12-06 — [w4/m60](../../../w4/done/m60/README.md) changed the `100`
+  half of the first definition-of-done bullet, by user decision of
+  2026-12-06 (the user routed m60 via `/pmx` after its brainstorm stated the
+  reversal). A row with no account that holds an amount, an explicit `0`
+  included, is now refused and its account marked, instead of skipped and
+  dropped from the entry (w5/1300). The empty half stands: a row with no
+  account and no amount is still unused, and auto-balance still never
+  counts or fills a row without an account.

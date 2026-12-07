@@ -159,7 +159,7 @@ const nlJournal: Record<string, TranslationEntry> = {
     description: "Placeholder for account field",
   },
   "journal.accountRequired": {
-    message: "Rekening is required",
+    message: "Rekening is vereist",
     description: "Validation error when account is missing",
   },
   "journal.addNewJournalEntry": {

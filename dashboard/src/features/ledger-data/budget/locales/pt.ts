@@ -59,6 +59,11 @@ const ptBudget: Record<string, TranslationEntry> = {
     message: "O valor é obrigatório",
     description: "Validation error when amount field is empty",
   },
+  "page.budget.budgetAmountNumber": {
+    message: "O valor deve ser um número válido",
+    description:
+      "Validation error when the budget amount is not a number, such as 1,2,3",
+  },
   "page.budget.budgetCurrency": {
     message: "Moeda",
     description: "Form label for budget currency field",
