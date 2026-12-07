@@ -307,6 +307,62 @@ it("loads the context of a document the documents folder supplies", async () => 
   await expect(entry.load(client, entry.href)).resolves.toBeUndefined();
 });
 
+// w5/1244: the API resolves any revision, but the page, its history row and
+// its canonical are keyed by the full SHA, so an alias redirects there.
+describe("commit revision aliases", () => {
+  const fullSha = "deb272d41ba8224c747dfb1f8f4f90ded16ddf49";
+  const resolved = {
+    getCommitDetails: { ...commitData.getCommitDetails, sha: fullSha },
+  } satisfies GetCommitDetailsQuery;
+  const suffix = "?lang=de&time=2026#diff-file-main.bean";
+  const loadCommit = (client: ApolloClient, commitSha: string) =>
+    loadCommitRoute({
+      context: { client },
+      params: { ledgerOwner: owner, ledgerName: name, commitSha },
+      location: {
+        href: `/ledger/${owner}/${name}/commit/${encodeURIComponent(commitSha)}${suffix}`,
+      },
+    });
+
+  it.each(["deb272d", fullSha.toUpperCase(), "main"])(
+    "sends %s to the full SHA it resolves to, keeping search and hash",
+    async (alias) => {
+      const { client, requests } = network({ data: resolved });
+      let caught: unknown;
+      try {
+        await loadCommit(client, alias);
+      } catch (error) {
+        caught = error;
+      }
+      expect(isRedirect(caught)).toBe(true);
+      expect(caught).toMatchObject({
+        status: 307,
+        options: {
+          href: `/ledger/${owner}/${name}/commit/${fullSha}${suffix}`,
+        },
+      });
+      // The redirected load reads the full SHA from the cache, not the network.
+      await expect(loadCommit(client, fullSha)).resolves.toBeUndefined();
+      expect(requests).toEqual([
+        {
+          name: "GetCommitDetails",
+          variables: { ledgerId: `${owner}/${name}`, sha: alias },
+        },
+      ]);
+    },
+  );
+
+  it("loads the full SHA itself without a redirect", async () => {
+    const { client } = network({ data: resolved });
+    await expect(loadCommit(client, fullSha)).resolves.toBeUndefined();
+  });
+
+  it("keeps a revision that resolves to nothing not found", async () => {
+    const { client } = network({ data: { getCommitDetails: null } });
+    await expect(loadCommit(client, "main")).rejects.toSatisfy(isNotFound);
+  });
+});
+
 describe("pull request number validation before querying", () => {
   it.each([
     "",
