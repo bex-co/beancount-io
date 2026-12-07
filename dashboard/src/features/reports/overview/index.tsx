@@ -28,7 +28,12 @@ import {
   GetLedgerOverviewDocument,
   GetLedgerOverviewValuationDocument,
 } from "@/graphql/definitions";
-import { Link, useLoaderData, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useHydrated,
+  useLoaderData,
+  useParams,
+} from "@tanstack/react-router";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useLedger } from "@/common/hooks/use-ledger";
@@ -220,13 +225,21 @@ export default function LedgerOverviewPage() {
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
 
-  const today = toLocalISODate(new Date());
+  // A server render answers for the server's day, which can be a day apart
+  // from the reader's. The hydration render must draw the same page, so it
+  // uses the loader's day too; the reader's day follows once hydrated, and
+  // the loader's reads stand in until that day's arrive (w5/1217).
+  const hydrated = useHydrated();
+  const loadedToday = loaderData?.today;
+  const today =
+    !hydrated && loadedToday ? loadedToday : toLocalISODate(new Date());
   const dataThrough = useDataThrough({
     ledgerId,
     account: ledgerFilters.searchParams.account,
     filter: ledgerFilters.searchParams.filter,
     time: ledgerFilters.searchParams.time,
     today,
+    loadedToday,
   });
   // Dormancy is a fact about the ledger, not the view: a past Time filter
   // always ends long ago, so the "Last entry" line reads the newest
@@ -238,6 +251,7 @@ export default function LedgerOverviewPage() {
     filter: "",
     time: "",
     today,
+    loadedToday,
   });
   const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
   // One month for the whole page: the summary, the money cards, their
@@ -562,6 +576,7 @@ export default function LedgerOverviewPage() {
         filter={ledgerFilters.searchParams.filter}
         time={ledgerFilters.searchParams.time}
         today={today}
+        loadedToday={loadedToday}
         primaryCurrency={primaryCurrency}
         incomeRoot={ledgerData.options.nameIncome}
         expensesRoot={ledgerData.options.nameExpenses}

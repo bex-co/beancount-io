@@ -1,6 +1,4 @@
 import { useMemo } from "react";
-import { useQuery } from "@apollo/client/react";
-import { GetLedgerJournalDocument } from "@/graphql/definitions";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import {
@@ -13,38 +11,24 @@ import {
   dateForOverviewMonth,
   openingMonth,
 } from "../lib/overview-month";
-import { recentTransactionsVariables } from "../lib/recent-transactions";
+import {
+  type RecentTransactionsScope,
+  useRecentTransactions,
+} from "./use-recent-transactions";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 
 /**
  * The last day the ledger's data covers: its newest transaction, capped at
  * today. A month after it is incomplete, whether it is still running or the
- * ledger simply stops part-way through it.
+ * ledger simply stops part-way through it. While a read for a new day is in
+ * flight, the loader's answer keeps it (see `useRecentTransactions`).
  */
-export function useDataThrough({
-  ledgerId,
-  account,
-  filter,
-  time,
-  today,
-}: {
-  ledgerId: string;
-  account: string;
-  filter: string;
-  time: string;
-  today: string;
-}): string {
-  const { data } = useQuery(GetLedgerJournalDocument, {
-    variables: recentTransactionsVariables({
-      ledgerId,
-      account,
-      filter,
-      time,
-      today,
-    }),
+export function useDataThrough(scope: RecentTransactionsScope): string {
+  const { data } = useRecentTransactions({
+    ...scope,
     fetchPolicy: "cache-first",
   });
-  return dataThroughOf(data?.getLedgerJournal?.data, today);
+  return dataThroughOf(data?.getLedgerJournal?.data, scope.today);
 }
 
 /**

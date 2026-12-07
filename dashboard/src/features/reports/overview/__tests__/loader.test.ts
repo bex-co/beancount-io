@@ -63,8 +63,11 @@ describe("overviewLoader", () => {
         : pending(),
     );
 
+    // The day it read through, so the page hydrates with the same one
+    // (w5/1217).
     await expect(overviewLoader(loaderInput(query))).resolves.toEqual({
       readme: undefined,
+      today,
     });
 
     const requested = query.mock.calls.map(([options]) => options);
@@ -158,6 +161,7 @@ describe("overviewLoader", () => {
 
     await expect(overviewLoader(loaderInput(query))).resolves.toEqual({
       readme: undefined,
+      today: expect.any(String),
     });
   });
 
@@ -174,6 +178,7 @@ describe("overviewLoader", () => {
 
     await expect(overviewLoader(loaderInput(query))).resolves.toEqual({
       readme: undefined,
+      today: expect.any(String),
     });
   });
 

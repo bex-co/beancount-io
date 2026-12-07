@@ -1,5 +1,4 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
-import { useQuery } from "@apollo/client/react";
 import { ChevronRight, Plus } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
@@ -9,13 +8,12 @@ import {
   isJournalTransaction,
   type JournalDirectiveType,
 } from "@/common/types/journal";
-import { GetLedgerJournalDocument } from "@/graphql/definitions";
 import {
   JournalTable,
   type JournalTableItem,
 } from "@/features/journal/components/journal-table";
 import { NEW_TRANSACTION_ACTION_SEARCH } from "@/common/lib/ledger-action-search";
-import { recentTransactionsVariables } from "../lib/recent-transactions";
+import { useRecentTransactions } from "../hooks/use-recent-transactions";
 import { toLocalISODate } from "../lib/overview-utils";
 
 const EntryContextDialog = lazy(async () => {
@@ -32,6 +30,7 @@ export function RecentActivityCard({
   filter,
   time,
   today = toLocalISODate(new Date()),
+  loadedToday,
   primaryCurrency,
   incomeRoot,
   expensesRoot,
@@ -44,6 +43,8 @@ export function RecentActivityCard({
   filter: string;
   time: string;
   today?: string;
+  /** The day the route loader read the newest transactions through. */
+  loadedToday?: string;
   primaryCurrency: string;
   incomeRoot: string;
   expensesRoot: string;
@@ -55,14 +56,13 @@ export function RecentActivityCard({
   const [isEntryOpen, setIsEntryOpen] = useState(false);
   const entryOpenerRef = useRef<HTMLElement | null>(null);
   const entryFallbackRef = useRef<HTMLElement | null>(null);
-  const { data, loading, error, refetch } = useQuery(GetLedgerJournalDocument, {
-    variables: recentTransactionsVariables({
-      ledgerId,
-      account,
-      filter,
-      time,
-      today,
-    }),
+  const { data, loading, error, refetch } = useRecentTransactions({
+    ledgerId,
+    account,
+    filter,
+    time,
+    today,
+    loadedToday,
     fetchPolicy: "cache-and-network",
   });
 

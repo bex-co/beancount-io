@@ -26,12 +26,15 @@ import {
 
 export const overviewLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/",
-  { readme?: InitialLedgerReadme },
+  { readme?: InitialLedgerReadme; today: string },
   LedgerSearchParams & { month?: string }
 > = async ({ params, context, deps, abortController }) => {
   const { signal } = abortController;
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
   const { account, filter, time, month: requestedMonth } = deps;
+  // The day this load reads through: the server's on a server render. The
+  // page hydrates with this same day, so it draws what the server drew
+  // (w5/1217).
   const today = toLocalISODate(new Date());
   // A reader who has already left gets no read at all, and once they leave
   // no further read starts (w3-routine/680).
@@ -161,5 +164,5 @@ export const overviewLoader: RouteLoader<
   await whileOnPage(signal, () =>
     Promise.all([overview, market, journal, monthBalances]),
   );
-  return { readme: await readme };
+  return { readme: await readme, today };
 };
