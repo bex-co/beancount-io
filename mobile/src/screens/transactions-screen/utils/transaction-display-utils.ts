@@ -1,6 +1,7 @@
 import { formatLedgerDate } from "../../../common/date-format";
 import { foldForSearch } from "../../../common/search-fold";
 import { getAccountRoot, type RootNames } from "../../../common/account-root";
+import { NET_WORTH_SIGN } from "../../../components/account-list/select-account-list";
 import {
   currencyMinorUnits,
   isFiatCurrency,
@@ -108,6 +109,14 @@ export type EntryAmount = {
   /** Signed value, so callers decide the "+" prefix and the color. */
   value: number;
   currency: string;
+  /**
+   * Direction mapping `value` to favorable net-worth movement when scoped to
+   * an account filter (`1` for Assets/Liabilities, `-1` for
+   * Income/Expenses/Equity, `0` when matched postings span opposite directions
+   * or an unrecognized root). Omitted for unfiltered amounts, which are
+   * already net-worth-signed (`+1`).
+   */
+  netWorthSign?: -1 | 0 | 1;
 };
 
 /**
@@ -273,6 +282,7 @@ const selectAccountFilteredAmount = (
   let currency: string | null = null;
   let value = 0;
   let scale = 0;
+  let netWorthSign: -1 | 0 | 1 | null = null;
   const numbers: string[] = [];
   for (const p of matched) {
     const parsed = parseFloat(p.units.number);
@@ -282,12 +292,20 @@ const selectAccountFilteredAmount = (
     } else if (p.units.currency !== currency) {
       return { mixed: true };
     }
+    const root = getAccountRoot(p.account, roots);
+    const postingSign: -1 | 0 | 1 = root ? NET_WORTH_SIGN[root] : 0;
+    if (netWorthSign === null) {
+      netWorthSign = postingSign;
+    } else if (netWorthSign !== postingSign) {
+      netWorthSign = 0;
+    }
     value += parsed;
     scale = Math.max(scale, amountScale(p.units.number));
     numbers.push(p.units.number);
   }
   if (currency === null) return null;
 
+  const resolvedNetWorthSign: -1 | 0 | 1 = netWorthSign ?? 0;
   const exact = exactSum(numbers);
   const exactNumber = exact !== undefined ? Number(exact) : Number.NaN;
   const net = Number.isFinite(exactNumber) ? exactNumber : value;
@@ -303,6 +321,7 @@ const selectAccountFilteredAmount = (
       ),
       value: 0,
       currency,
+      netWorthSign: resolvedNetWorthSign,
     };
   }
   return {
@@ -316,6 +335,7 @@ const selectAccountFilteredAmount = (
     ),
     value: net,
     currency,
+    netWorthSign: resolvedNetWorthSign,
   };
 };
 

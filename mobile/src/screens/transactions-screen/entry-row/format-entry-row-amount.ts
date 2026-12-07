@@ -43,8 +43,9 @@ export function selectEntryRowAmount(
   if (isMixedPostingsAmount(amount)) {
     return { amountStr: mixedLabel, isPositive: null };
   }
+  const netWorthSign = amount.netWorthSign ?? 1;
   return {
     amountStr: formatEntryRowAmount(amount.text, amount.value),
-    isPositive: amount.value > 0,
+    isPositive: amount.value * netWorthSign > 0,
   };
 }

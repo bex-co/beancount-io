@@ -491,7 +491,7 @@ describe("selectEntryRowAmount with accountFilter", () => {
         esRoots,
         "Gastos:Comida",
       ),
-    ).toEqual({ amountStr: "+15.00 EUR", isPositive: true });
+    ).toEqual({ amountStr: "+15.00 EUR", isPositive: false });
 
     // Folded Turkish dotless ı matches ASCII i; regex filters work too.
     const folded = transaction([
@@ -500,7 +500,7 @@ describe("selectEntryRowAmount with accountFilter", () => {
     ]);
     expect(
       selectEntryRowAmount(folded, MIXED, "USD", undefined, "Akaryakit"),
-    ).toEqual({ amountStr: "+40.00 TRY", isPositive: true });
+    ).toEqual({ amountStr: "+40.00 TRY", isPositive: false });
 
     expect(
       selectEntryRowAmount(
@@ -537,5 +537,245 @@ describe("selectEntryRowAmount with accountFilter", () => {
     expect(
       selectEntryRowAmount(exactTx, MIXED, "USD", undefined, "Assets:QaWallet"),
     ).toEqual({ amountStr: "+1 ETH", isPositive: true });
+  });
+
+  // w23-routine/264: account-filtered amounts keep the ledger sign on the text
+  // but color by net-worth direction (NET_WORTH_SIGN: +1 for Assets/Liabilities,
+  // -1 for Income/Expenses/Equity), matching AccountDetailScreen (w0/033).
+  it("colors Expenses, Income, Equity, Assets and Liabilities by NET_WORTH_SIGN", () => {
+    const coffee = transaction([
+      ["Expenses:Food:Coffee", "6.75"],
+      ["Liabilities:CreditCard:Visa", "-6.75"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        coffee,
+        MIXED,
+        "USD",
+        undefined,
+        "Expenses:Food:Coffee",
+      ),
+    ).toEqual({ amountStr: "+$6.75", isPositive: false });
+    expect(
+      selectEntryRowAmount(coffee, MIXED, "USD", undefined, "Expenses:Food"),
+    ).toEqual({ amountStr: "+$6.75", isPositive: false });
+    expect(
+      selectEntryRowAmount(
+        coffee,
+        MIXED,
+        "USD",
+        undefined,
+        "Liabilities:CreditCard:Visa",
+      ),
+    ).toEqual({ amountStr: "-$6.75", isPositive: false });
+    // Unfiltered control keeps whole-transaction spend sign and neutral tone.
+    expect(selectEntryRowAmount(coffee, MIXED, "USD")).toEqual({
+      amountStr: "-$6.75",
+      isPositive: false,
+    });
+
+    const expenseRefund = transaction([
+      ["Expenses:Food", "-10.00"],
+      ["Assets:Bank:Checking", "10.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        expenseRefund,
+        MIXED,
+        "USD",
+        undefined,
+        "Expenses:Food",
+      ),
+    ).toEqual({ amountStr: "-$10.00", isPositive: true });
+
+    const cancelledExpense = transaction([
+      ["Expenses:Food", "10.00"],
+      ["Expenses:Food", "-10.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        cancelledExpense,
+        MIXED,
+        "USD",
+        undefined,
+        "Expenses:Food",
+      ),
+    ).toEqual({ amountStr: "$0.00", isPositive: false });
+
+    const salary = transaction([
+      ["Assets:Bank:Checking", "4000.00"],
+      ["Income:Salary", "-4000.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(salary, MIXED, "USD", undefined, "Income:Salary"),
+    ).toEqual({ amountStr: "-$4,000.00", isPositive: true });
+
+    const incomeLoss = transaction([
+      ["Assets:Brokerage:Cash", "-250.00"],
+      ["Income:CapitalGains", "250.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        incomeLoss,
+        MIXED,
+        "USD",
+        undefined,
+        "Income:CapitalGains",
+      ),
+    ).toEqual({ amountStr: "+$250.00", isPositive: false });
+
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "Equity:Opening-Balances",
+      ),
+    ).toEqual({ amountStr: "-$13,200.00", isPositive: true });
+
+    const equityDraw = transaction([
+      ["Equity:Draw", "500.00"],
+      ["Assets:Bank:Checking", "-500.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(equityDraw, MIXED, "USD", undefined, "Equity:Draw"),
+    ).toEqual({ amountStr: "+$500.00", isPositive: false });
+  });
+
+  it("honors renamed roots when applying NET_WORTH_SIGN", () => {
+    const esRoots = {
+      assets: "Activos",
+      liabilities: "Pasivos",
+      equity: "Patrimonio",
+      income: "Ingresos",
+      expenses: "Gastos",
+    };
+
+    const spend = transaction([
+      ["Gastos:Comida", "23.50", "EUR"],
+      ["Pasivos:Tarjeta", "-23.50", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(spend, MIXED, "EUR", esRoots, "Gastos:Comida"),
+    ).toEqual({ amountStr: "+23.50 EUR", isPositive: false });
+    expect(
+      selectEntryRowAmount(spend, MIXED, "EUR", esRoots, "Pasivos:Tarjeta"),
+    ).toEqual({ amountStr: "-23.50 EUR", isPositive: false });
+
+    const refund = transaction([
+      ["Gastos:Comida", "-10.00", "EUR"],
+      ["Activos:Banco", "10.00", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(refund, MIXED, "EUR", esRoots, "Gastos:Comida"),
+    ).toEqual({ amountStr: "-10.00 EUR", isPositive: true });
+
+    const paycheck = transaction([
+      ["Activos:Banco", "3000.00", "EUR"],
+      ["Ingresos:Salario", "-3000.00", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(paycheck, MIXED, "EUR", esRoots, "Ingresos:Salario"),
+    ).toEqual({ amountStr: "-3,000.00 EUR", isPositive: true });
+
+    const opening = transaction([
+      ["Activos:Banco", "3200.00", "EUR"],
+      ["Patrimonio:Apertura", "-3200.00", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        opening,
+        MIXED,
+        "EUR",
+        esRoots,
+        "Patrimonio:Apertura",
+      ),
+    ).toEqual({ amountStr: "-3,200.00 EUR", isPositive: true });
+
+    // Unrecognized root (e.g. before renamed roots load) stays neutral.
+    expect(
+      selectEntryRowAmount(spend, MIXED, "EUR", undefined, "Gastos:Comida"),
+    ).toEqual({ amountStr: "+23.50 EUR", isPositive: false });
+  });
+
+  it("uses shared NET_WORTH_SIGN for same-direction regex filters and neutral for cross-root patterns", () => {
+    // Opposite NET_WORTH_SIGN roots matched together -> neutral (isPositive: false).
+    const crossRootPositiveNet = transaction([
+      ["Assets:Cash", "20.00"],
+      ["Expenses:Food", "-5.00"],
+      ["Income:Rebate", "-15.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        crossRootPositiveNet,
+        MIXED,
+        "USD",
+        undefined,
+        "^(Assets:Cash|Expenses:Food)$",
+      ),
+    ).toEqual({ amountStr: "+$15.00", isPositive: false });
+
+    const crossRootNegativeNet = transaction([
+      ["Assets:Cash", "-20.00"],
+      ["Expenses:Food", "5.00"],
+      ["Expenses:Other", "15.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        crossRootNegativeNet,
+        MIXED,
+        "USD",
+        undefined,
+        "^(Assets:Cash|Expenses:Food)$",
+      ),
+    ).toEqual({ amountStr: "-$15.00", isPositive: false });
+
+    // Same NET_WORTH_SIGN (-1) across Expenses and Income -> uses -1.
+    const payrollWithFee = transaction([
+      ["Assets:Bank:Checking", "3990.00"],
+      ["Expenses:Payroll:Fee", "10.00"],
+      ["Income:Salary", "-4000.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        payrollWithFee,
+        MIXED,
+        "USD",
+        undefined,
+        "^(Expenses|Income):",
+      ),
+    ).toEqual({ amountStr: "-$3,990.00", isPositive: true });
+
+    const spendWithRebate = transaction([
+      ["Assets:Bank:Checking", "-40.00"],
+      ["Expenses:Food", "50.00"],
+      ["Income:Cashback", "-10.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        spendWithRebate,
+        MIXED,
+        "USD",
+        undefined,
+        "^(Expenses|Income):",
+      ),
+    ).toEqual({ amountStr: "+$40.00", isPositive: false });
+
+    // Same NET_WORTH_SIGN (+1) across Assets and Liabilities -> uses +1.
+    const cashAndCard = transaction([
+      ["Assets:Bank:Checking", "-100.00"],
+      ["Liabilities:CreditCard:Visa", "150.00"],
+      ["Income:Bonus", "-50.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        cashAndCard,
+        MIXED,
+        "USD",
+        undefined,
+        "^(Assets|Liabilities):",
+      ),
+    ).toEqual({ amountStr: "+$50.00", isPositive: true });
   });
 });
