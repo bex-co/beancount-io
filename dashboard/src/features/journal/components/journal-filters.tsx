@@ -463,6 +463,7 @@ export function JournalFilters({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        aria-label={t("journal.entryTypes")}
         className="w-[min(26rem,calc(100vw-1.5rem))] space-y-4 p-3"
       >
         {section(
@@ -499,6 +500,7 @@ export function JournalFilters({
             </PopoverTrigger>
             <PopoverContent
               align="end"
+              aria-label={t("journal.viewLabel")}
               className="w-[min(20rem,calc(100vw-1.5rem))] space-y-4 p-3"
             >
               {section(
