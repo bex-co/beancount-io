@@ -1224,6 +1224,22 @@ describe("a managed price include is loaded where the overlay wrote it (w5/1477)
     ]);
   });
 
+  it("reads a feed as prices only, not for includes", () => {
+    const feedWithInclude: FileMap = {
+      "main.bean": 'include "https://beancount.io/prices/BTC-USD"\n',
+      "https:/beancount.io/prices/BTC-USD": 'include "/b.bean"\n',
+      "b.bean": "",
+    };
+    expect(loadedFiles(feedWithInclude, "main.bean")).toEqual([
+      "main.bean",
+      "https:/beancount.io/prices/BTC-USD",
+    ]);
+    expect(stockLoadOrder(feedWithInclude, "main.bean")).toEqual([
+      "main.bean",
+      "https:/beancount.io/prices/BTC-USD",
+    ]);
+  });
+
   it("leaves out a URL include with no key, and never reads it as a path", () => {
     expect(loadedFiles(files, "main.bean")).not.toContain(
       "prices/https:/beancount.io/prices/ADA-USD",

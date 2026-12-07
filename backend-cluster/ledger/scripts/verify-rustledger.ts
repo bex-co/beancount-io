@@ -11808,28 +11808,26 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const emptyCost = (cell: unknown) =>
-    cell === null ||
-    (typeof (cell as { number?: unknown }).number === "string" &&
-      Number((cell as { number: string }).number) === 0);
   const zeroCosts = await queryLedgerFilesResult(
     zeroCostFiles,
     "main.bean",
     "SELECT account, cost(sum(position)) WHERE NOT account ~ 'Multi' GROUP BY account ORDER BY account",
   );
-  const zeroCostRow = (account: string) =>
-    zeroCosts.rows.find((row) => row[0] === account)?.[1];
+  // The engine's one Amount is 0 USD for the airdrop's {0 USD} lot and NULL
+  // for an account of zero postings; the shell shows both empty, as stock's ().
+  const usd = (number: string) => ({ number, currency: "USD" });
   assert(
     zeroCosts.errors.length === 0 &&
-      JSON.stringify(zeroCostRow("Assets:Qa:Brokerage")) ===
-        JSON.stringify({ number: "50.00", currency: "USD" }) &&
-      [
-        "Assets:Qa:Wallet",
-        "Assets:Qa:Statement",
-        "Income:Qa:Grants",
-        "Expenses:Qa:Zero",
-      ].every((account) => emptyCost(zeroCostRow(account))),
-    "cost(sum(position)) answers groups whose costs add up to nothing (w5/1450)",
+      JSON.stringify(zeroCosts.rows) ===
+        JSON.stringify([
+          ["Assets:Qa:Brokerage", usd("50.00")],
+          ["Assets:Qa:Statement", null],
+          ["Assets:Qa:Wallet", usd("0")],
+          ["Equity:Qa", usd("-50.00")],
+          ["Expenses:Qa:Zero", null],
+          ["Income:Qa:Grants", null],
+        ]),
+    `cost(sum(position)) answers groups whose costs add up to nothing (w5/1450; got ${JSON.stringify(zeroCosts)})`,
   );
   const zeroCostMixed = await queryLedgerFilesResult(
     zeroCostFiles,
