@@ -1,236 +1,202 @@
-import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
+import { ApolloProvider } from "@apollo/client/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RouterContext } from "@/common/types/router-context";
+import { createLocalization } from "@/i18n/init";
+import { LocalizationProvider } from "@/i18n/provider";
+import { Route as ProfileRoute } from "../ledger.$username";
 
-// Import the schema from the route file by reconstructing it
-// This tests the validation logic independently
-const userProfileSearchSchema = z.object({
-  tab: z.enum(["overview", "starred", "following", "followers"]).optional(),
+vi.unmock("react-i18next");
+vi.unmock("@/common/hooks/use-translations");
+
+// The social lists and Follow are not under test; nothing here writes.
+const emptyList = {
+  total: 0,
+  loading: false,
+  loadingMore: false,
+  hasMore: false,
+  error: null,
+  loadMoreError: null,
+  loadMore: vi.fn(),
+  retryLoadMore: vi.fn(),
+  refetch: vi.fn(),
+};
+vi.mock("@/features/user-profile/hooks/use-user-followers", () => ({
+  useUserFollowers: () => ({ ...emptyList, followers: [] }),
+}));
+vi.mock("@/features/user-profile/hooks/use-user-following", () => ({
+  useUserFollowing: () => ({ ...emptyList, following: [] }),
+}));
+vi.mock("@/features/user-profile/hooks/use-user-starred-repos", () => ({
+  useUserStarredRepos: () => ({ ...emptyList, starredRepos: [] }),
+}));
+vi.mock("@/features/user-profile/components/follow-button", () => ({
+  FollowButton: () => null,
+}));
+
+const clients: ApolloClient[] = [];
+
+afterEach(() => {
+  cleanup();
+  clients.splice(0).forEach((client) => client.stop());
 });
 
-describe("User Profile Route - Search Schema Validation", () => {
-  describe("Valid Tab Values", () => {
-    it("should accept 'overview' as a valid tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "overview" });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBe("overview");
-      }
-    });
+/** Opens `entry` through the real route's search validation and page. */
+async function mountProfile(entry: string) {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable((observer) => {
+          observer.next({
+            data: {
+              getUserProfile: {
+                __typename: "PublicUserProfileResponse",
+                isFollowing: false,
+                profile: {
+                  __typename: "UserProfile",
+                  username: "alice",
+                  fullName: "Alice",
+                  avatarUrl: null,
+                  bio: null,
+                  location: null,
+                  website: null,
+                  followersCount: 2,
+                  followingCount: 3,
+                  starredReposCount: 0,
+                  created: null,
+                },
+                activities: [],
+                repositories: ["house", "trip"].map((name) => ({
+                  __typename: "UserRepository",
+                  name,
+                  fullName: `alice/${name}`,
+                  description: null,
+                  isPrivate: false,
+                  createdAt: "2026-01-01T00:00:00Z",
+                  updatedAt: "2026-01-02T00:00:00Z",
+                })),
+              },
+            },
+          });
+          observer.complete();
+        }),
+    ),
+  });
+  clients.push(client);
+  const localization = createLocalization();
+  const rootRoute = createRootRouteWithContext<RouterContext>()({
+    component: Outlet,
+  });
+  const profileRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/ledger/$username",
+    validateSearch: ProfileRoute.options.validateSearch,
+    component: ProfileRoute.options.component,
+  });
+  const ledgerRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/ledger/$ledgerOwner/$ledgerName",
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([profileRoute, ledgerRoute]),
+    context: { client, localization, userProfile: null },
+    history: createMemoryHistory({ initialEntries: [entry] }),
+    isServer: false,
+  });
+  await router.load();
+  await act(async () => {
+    render(
+      <LocalizationProvider localization={localization}>
+        <ApolloProvider client={client}>
+          <RouterProvider router={router} />
+        </ApolloProvider>
+      </LocalizationProvider>,
+    );
+  });
+  await screen.findByRole("tablist");
+  return router;
+}
 
-    it("should accept 'starred' as a valid tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "starred" });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBe("starred");
-      }
-    });
+async function expectLedgersTab() {
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { selected: true })).toHaveAccessibleName(
+      "Ledgers",
+    ),
+  );
+  expect(screen.getByRole("tabpanel", { name: "Ledgers" })).toContainElement(
+    screen.getByRole("searchbox", { name: "Search ledgers…" }),
+  );
+}
 
-    it("should accept 'following' as a valid tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "following" });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBe("following");
-      }
-    });
+/**
+ * The router lays the validated search over the raw URL search, so a tab the
+ * schema could not read must not survive as the raw value and select nothing
+ * (w5/1249, the gap left by w3-routine/630).
+ */
+describe("/ledger/$username ?tab=", () => {
+  it.each(["follower", "bogus", "123", "%7B%7D"])(
+    "an unknown ?tab=%s opens the Ledgers tab and leaves the URL",
+    async (tab) => {
+      const router = await mountProfile(`/ledger/alice?tab=${tab}`);
+      await expectLedgersTab();
+      await waitFor(() => expect(router.state.location.search).toEqual({}));
+    },
+  );
 
-    it("should accept 'followers' as a valid tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "followers" });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBe("followers");
-      }
-    });
-
-    it("should accept undefined tab (no query param)", () => {
-      const result = userProfileSearchSchema.safeParse({});
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBeUndefined();
-      }
-    });
-
-    it("should accept empty object", () => {
-      const result = userProfileSearchSchema.safeParse({});
-      expect(result.success).toBe(true);
-    });
+  it("reads ?tab=ledgers, the name the tab shows, as the Ledgers tab", async () => {
+    const router = await mountProfile("/ledger/alice?tab=Ledgers");
+    await expectLedgersTab();
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ tab: "overview" }),
+    );
   });
 
-  describe("Invalid Tab Values", () => {
-    it("should reject invalid tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "invalid" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject numeric tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: 123 });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject boolean tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: true });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject null tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: null });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject array tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: ["starred"] });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject object tab value", () => {
-      const result = userProfileSearchSchema.safeParse({
-        tab: { value: "starred" },
-      });
-      expect(result.success).toBe(false);
-    });
+  it("keeps the collection's search and sort beside an unknown tab", async () => {
+    const router = await mountProfile(
+      "/ledger/alice?tab=follower&q=house&sort=name",
+    );
+    await expectLedgersTab();
+    expect(screen.getByRole("searchbox")).toHaveValue("house");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({
+        q: "house",
+        sort: "name",
+      }),
+    );
   });
 
-  describe("Case Sensitivity", () => {
-    it("should reject uppercase tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "STARRED" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject mixed case tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "Starred" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject tab value with spaces", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: " starred " });
-      expect(result.success).toBe(false);
-    });
-  });
-
-  describe("Edge Cases", () => {
-    it("should reject empty string tab value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject tab value with special characters", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "starred!" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject tab value with hyphen", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "star-red" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject tab value with underscore", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "star_red" });
-      expect(result.success).toBe(false);
-    });
-
-    it("should handle multiple invalid properties gracefully", () => {
-      const result = userProfileSearchSchema.safeParse({
-        tab: "invalid",
-        other: "value",
-      });
-      expect(result.success).toBe(false);
-    });
-  });
-
-  describe("Schema Type Inference", () => {
-    it("should infer correct TypeScript type", () => {
-      type SchemaType = z.infer<typeof userProfileSearchSchema>;
-
-      // This is a compile-time test - if it compiles, the type is correct
-      const validData: SchemaType = { tab: "starred" };
-      expect(validData.tab).toBe("starred");
-
-      const validDataWithUndefined: SchemaType = {};
-      expect(validDataWithUndefined.tab).toBeUndefined();
-    });
-
-    it("should ensure tab is optional in inferred type", () => {
-      type SchemaType = z.infer<typeof userProfileSearchSchema>;
-
-      // This should compile without errors
-      const dataWithoutTab: SchemaType = {};
-      expect(dataWithoutTab).toEqual({});
-    });
-  });
-
-  describe("Error Messages", () => {
-    it("should provide helpful error message for invalid value", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "invalid" });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues).toHaveLength(1);
-        // Zod uses different error codes depending on version
-        expect(["invalid_enum_value", "invalid_value"]).toContain(
-          result.error.issues[0].code,
-        );
-      }
-    });
-
-    it("should list valid options in error message", () => {
-      const result = userProfileSearchSchema.safeParse({ tab: "wrong" });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMessage = result.error.issues[0].message;
-        expect(errorMessage).toContain("overview");
-        expect(errorMessage).toContain("starred");
-        expect(errorMessage).toContain("following");
-        expect(errorMessage).toContain("followers");
-      }
-    });
-  });
-
-  describe("URL Query String Simulation", () => {
-    it("should validate URL pattern: ?tab=starred", () => {
-      // Simulating parsing URLSearchParams
-      const searchParams = new URLSearchParams("?tab=starred");
-      const tab = searchParams.get("tab");
-
-      const result = userProfileSearchSchema.safeParse({ tab });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.tab).toBe("starred");
-      }
-    });
-
-    it("should validate URL pattern: no query params", () => {
-      const searchParams = new URLSearchParams("");
-      const tab = searchParams.get("tab");
-
-      const result = userProfileSearchSchema.safeParse(tab ? { tab } : {});
-      expect(result.success).toBe(true);
-    });
-
-    it("should reject URL pattern: ?tab=invalid", () => {
-      const searchParams = new URLSearchParams("?tab=invalid");
-      const tab = searchParams.get("tab");
-
-      const result = userProfileSearchSchema.safeParse({ tab });
-      expect(result.success).toBe(false);
-    });
-  });
-
-  describe("Default Behavior", () => {
-    it("should not provide default value for missing tab", () => {
-      const result = userProfileSearchSchema.safeParse({});
-      expect(result.success).toBe(true);
-      if (result.success) {
-        // Schema doesn't have .default(), so tab should be undefined
-        expect(result.data.tab).toBeUndefined();
-      }
-    });
-
-    it("should require explicit handling of undefined tab", () => {
-      const result = userProfileSearchSchema.safeParse({});
-      expect(result.success).toBe(true);
-      if (result.success) {
-        // Application code should handle undefined with || "overview"
-        const activeTab = result.data.tab || "overview";
-        expect(activeTab).toBe("overview");
-      }
-    });
-  });
+  it.each([
+    ["", undefined, "Ledgers"],
+    ["?tab=overview", "overview", "Ledgers"],
+    ["?tab=Followers", "followers", /Followers/],
+  ])(
+    "opens /ledger/alice%s on its own tab, as before",
+    async (query, tab, name) => {
+      const router = await mountProfile(`/ledger/alice${query}`);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("tab", { selected: true }),
+        ).toHaveAccessibleName(name),
+      );
+      expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+      await waitFor(() =>
+        expect(router.state.location.search).toEqual(tab ? { tab } : {}),
+      );
+    },
+  );
 });

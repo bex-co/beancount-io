@@ -14,6 +14,9 @@ export const USER_PROFILE_TABS = [
 
 export type UserProfileTab = (typeof USER_PROFILE_TABS)[number];
 
+/** `overview` reads "Ledgers", so `?tab=ledgers` is the link a reader types. */
+const USER_PROFILE_TAB_SPELLINGS = [...USER_PROFILE_TABS, "ledgers"] as const;
+
 /** Ledgers revealed per "Show more" page in the public collection. */
 export const LEDGER_COLLECTION_PAGE_SIZE = 12;
 
@@ -61,14 +64,18 @@ export interface UserProfileSearch {
  */
 export const userProfileSearchSchema = z
   .object({
-    tab: searchEnum(USER_PROFILE_TABS),
+    tab: searchEnum(USER_PROFILE_TAB_SPELLINGS),
     q: z.unknown().optional(),
     sort: z.unknown().optional(),
     show: z.unknown().optional(),
   })
   .transform((raw): UserProfileSearch => {
-    const search: UserProfileSearch = {};
-    if (raw.tab !== undefined) search.tab = raw.tab;
+    const search: UserProfileSearch = {
+      // Present even when undefined: the router lays this result over the raw
+      // URL search, so leaving the key out kept a mistyped tab, which selected
+      // no tab and showed nothing (w5/1249).
+      tab: raw.tab === "ledgers" ? "overview" : raw.tab,
+    };
 
     const query = normalizeListSearchText(raw.q);
     if (query !== undefined) search.q = query;
