@@ -255,10 +255,11 @@ export function TimeRangePills<T extends PillKey>({
   }, [value]);
 
   // Brings a pill cut off at either edge whole into view, from where the row
-  // has been scrolled to: a tapped chip, or a range set from outside, after the
-  // first paint (w21/891). A right-to-left row's offsets are mirrored, which is
-  // left to the system.
-  const revealPill = useCallback((key: T) => {
+  // has been scrolled to: a tapped chip, a range set from outside, or the
+  // active pill re-laid out after a live text-size, locale, or viewport resize
+  // (w21/891, w23-routine/246). A right-to-left row's offsets are mirrored,
+  // which is left to the system.
+  const revealPill = useCallback((key: T, animated = true) => {
     if (I18nManager.isRTL) return;
     const layout = layouts.current[layoutKey(key)];
     if (!layout) return;
@@ -268,7 +269,7 @@ export function TimeRangePills<T extends PillKey>({
       offsetRef.current,
     );
     if (target !== null) {
-      scrollRef.current?.scrollTo({ x: target, animated: true });
+      scrollRef.current?.scrollTo({ x: target, animated });
     }
   }, []);
 
@@ -280,7 +281,11 @@ export function TimeRangePills<T extends PillKey>({
     layouts.current[layoutKey(key)] = event.nativeEvent.layout;
     if (key === value) {
       moveTo(key, placedRef.current);
-      revealSelected();
+      if (revealedRef.current) {
+        revealPill(key, false);
+      } else {
+        revealSelected();
+      }
     }
   };
 
@@ -351,8 +356,15 @@ export function TimeRangePills<T extends PillKey>({
       keyboardShouldPersistTaps="handled"
       style={styles.scrollView}
       onLayout={(event) => {
-        viewportRef.current = event.nativeEvent.layout.width;
-        revealSelected();
+        const nextWidth = event.nativeEvent.layout.width;
+        const resized =
+          viewportRef.current > 0 && nextWidth !== viewportRef.current;
+        viewportRef.current = nextWidth;
+        if (revealedRef.current) {
+          if (resized) revealPill(value, false);
+        } else {
+          revealSelected();
+        }
       }}
       onScroll={(event) => {
         offsetRef.current = event.nativeEvent.contentOffset.x;
