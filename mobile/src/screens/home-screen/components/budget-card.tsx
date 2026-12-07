@@ -190,7 +190,7 @@ export function BudgetCard({
         favorable={row.unjudged ? null : row.favorable}
       />
       {notInTotalNotes(row.notInTotal, t).map((note) => (
-        <Text key={note} style={styles.notInTotal}>
+        <Text key={`${note}-${fontScale}`} style={styles.notInTotal}>
           {note}
         </Text>
       ))}

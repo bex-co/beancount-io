@@ -318,7 +318,9 @@ export function BudgetGroupCard({
                 currency,
               })}
             >
-              <Text style={styles.updateText}>{t("budgetUpdate")}</Text>
+              <Text key={`update-${fontScale}`} style={styles.updateText}>
+                {t("budgetUpdate")}
+              </Text>
             </TouchableOpacity>
           )}
         </View>
@@ -403,7 +405,9 @@ export function BudgetGroupCard({
         </View>
       )}
       {notInTotalNote !== undefined && (
-        <Text style={styles.notInTotal}>{notInTotalNote}</Text>
+        <Text key={`not-in-total-${fontScale}`} style={styles.notInTotal}>
+          {notInTotalNote}
+        </Text>
       )}
 
       {stale ? <StaleDataBanner /> : null}
@@ -411,7 +415,9 @@ export function BudgetGroupCard({
         {loading && series.length === 0 ? (
           <LoadingTile height={CHART_HEIGHT + LEGEND_HEIGHT} />
         ) : error ? (
-          <Text style={styles.errorText}>{t("budgetLoadFailed")}</Text>
+          <Text key={`error-${fontScale}`} style={styles.errorText}>
+            {t("budgetLoadFailed")}
+          </Text>
         ) : (
           <FadeInView>
             <BudgetBarChartD3

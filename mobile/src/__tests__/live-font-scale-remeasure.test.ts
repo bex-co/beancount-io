@@ -6573,6 +6573,409 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
   });
 });
 
+describe("BudgetGroupCard live font-scale remeasurement", () => {
+  type ActualsState = {
+    series: {
+      date: string;
+      actual: number;
+      budget: number;
+      actualExact?: string;
+      budgetExact?: string;
+    }[];
+    loading: boolean;
+    error: Error | undefined;
+    stale: boolean;
+    settled: boolean;
+  };
+  let actualsState: ActualsState = {
+    series: [
+      {
+        date: "2026-12-01",
+        actual: 120,
+        budget: 500,
+        actualExact: "120.00",
+        budgetExact: "500.00",
+      },
+    ],
+    loading: false,
+    error: undefined,
+    stale: false,
+    settled: true,
+  };
+  let statsState = {
+    budgetExact: "500.00",
+    actualExact: "120.00" as string | null,
+    varianceExact: "-380.00" as string | null,
+    progressPercent: 24 as number | null,
+    startsOn: null as string | null,
+    status: "under" as "under" | null,
+    favorable: true,
+    unjudged: false,
+    notInTotal: ["Not in total: 25.00 EUR"],
+  };
+
+  const { BudgetGroupCard } = load(
+    "screens/budget-screen/components/budget-group-card.tsx",
+    {
+      "react-native": reactNative,
+      "@/common/bidi": bidi,
+      "@/common/date-format": { formatLedgerDate: (d: string) => d },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/common/theme": partial({
+        fontSizes: { xs: 12, md: 15, lg: 17 },
+        fontWeights: { medium: "500" },
+        gutter: 16,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        space: { xxs: 2, xs: 4, sm: 8, md: 12 },
+        useTheme: () => ({ colorTheme: {} }),
+      }),
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) =>
+            ({
+              budgetUpdate: "Update Budget",
+              budgetLoadFailed: "Couldn't load budget actuals.",
+              budget: "Budget",
+              budgetActual: "Actual",
+              budgetVariance: "Variance",
+              budgetIntervalMonthly: "Monthly",
+              budgetStatusBelowTarget: "Below target",
+            })[key] ?? key,
+          locale: "en",
+        }),
+      },
+      "@/common/number-utils": {
+        formatMoneyWithCurrency: (v: string, c: string) => `${v} ${c}`,
+        formatSignedMoneyWithCurrency: (v: string, c: string) => `${v} ${c}`,
+      },
+      "@/components": {
+        AmountText: "AmountText",
+        DashboardCard: "DashboardCard",
+        StaleDataBanner: "StaleDataBanner",
+      },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/common/d3/budget-bar-chart-d3": {
+        BudgetBarChartD3: "BudgetBarChartD3",
+        LEGEND_HEIGHT: 24,
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/common/hooks/use-account-close-dates": {
+        useAccountCloseDates: () => new Map(),
+      },
+      "@/common/account-close-dates": {
+        budgetEndsOn: () => undefined,
+        budgetHasEnded: () => false,
+      },
+      "@/screens/budget-screen/hooks/use-budget-actuals": {
+        useBudgetActuals: () => actualsState,
+      },
+      "@/screens/budget-screen/selectors/budget-selectors": {
+        groupDirection: () => "expense",
+        budgetDisplayScale: () => 2,
+      },
+      "@/screens/budget-screen/selectors/select-budget-card-stats": {
+        selectBudgetCardStats: () => statsState,
+        selectBudgetedPeriods: () => [true],
+        selectPointFavorability: () => [true],
+      },
+      "@/screens/budget-screen/selectors/budget-labels": {
+        budgetChartSummary: () => "chart summary",
+        intervalLabelKey: () => "budgetIntervalMonthly",
+        periodAxisLabel: (d: string) => d,
+        timeWindowEnd: () => undefined,
+        STATUS_LABEL_KEYS: { under: "budgetStatusBelowTarget" },
+      },
+      "@/common/d3/axis-year-marks": {
+        withYearMarks: (labels: string[]) => labels,
+      },
+      "@/screens/budget-screen/components/budget-history-rows": {
+        BudgetHistoryRows: "BudgetHistoryRows",
+      },
+      "@/screens/budget-screen/components/budget-meter": {
+        BudgetMeter: "BudgetMeter",
+      },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+      "@/common/balance-display": {
+        notInTotalNotes: (items: string[]) => items,
+      },
+    },
+  );
+
+  const sampleGroup = {
+    account: "Expenses:Food",
+    currency: "USD",
+    interval: "monthly",
+    budgetHistory: [],
+  };
+
+  afterEach(() => {
+    actualsState = {
+      series: [
+        {
+          date: "2026-12-01",
+          actual: 120,
+          budget: 500,
+          actualExact: "120.00",
+          budgetExact: "500.00",
+        },
+      ],
+      loading: false,
+      error: undefined,
+      stale: false,
+      settled: true,
+    };
+    statsState = {
+      budgetExact: "500.00",
+      actualExact: "120.00",
+      varianceExact: "-380.00",
+      progressPercent: 24,
+      startsOn: null,
+      status: "under",
+      favorable: true,
+      unjudged: false,
+      notInTotal: ["Not in total: 25.00 EUR"],
+    };
+  });
+
+  it("remounts updateText and notInTotal on same-band large -> XXXL and AX1 -> AX2 changes while keeping card, button, chart, and history mounted", () => {
+    const updated: unknown[] = [];
+    const props = {
+      group: sampleGroup,
+      ledgerId: "qa/mcp-agent-eval",
+      onUpdate: (group: unknown) => updated.push(group),
+    };
+
+    const textMatching = (tree: Node, label: string) =>
+      findAll(tree, ofType("Text")).find((node) => textOf(node) === label);
+
+    fontScale = 1;
+    const atLarge = render(BudgetGroupCard, props);
+    fontScale = 1.353;
+    const atXxxl = render(BudgetGroupCard, props);
+    fontScale = 1.786;
+    const atAx1 = render(BudgetGroupCard, props);
+    fontScale = 2.143;
+    const atAx2 = render(BudgetGroupCard, props);
+    fontScale = 1;
+    const restored = render(BudgetGroupCard, props);
+
+    for (const label of ["Update Budget", "Not in total: 25.00 EUR"]) {
+      const nLarge = textMatching(atLarge, label)!;
+      const nXxxl = textMatching(atXxxl, label)!;
+      const nAx1 = textMatching(atAx1, label)!;
+      const nAx2 = textMatching(atAx2, label)!;
+      const nRestored = textMatching(restored, label)!;
+
+      expect(Boolean(nLarge)).toBe(true);
+      expect(typeof nLarge.props.key).toBe("string");
+      expect(nXxxl.props.key).not.toEqual(nLarge.props.key);
+      expect(nAx1.props.key).not.toEqual(nXxxl.props.key);
+      expect(nAx2.props.key).not.toEqual(nAx1.props.key);
+      expect(nRestored.props.key).toEqual(nLarge.props.key);
+    }
+
+    // Card, update button, chart, and history rows stay unkeyed so expansion
+    // state and press handlers survive live scale transitions.
+    for (const tree of [atLarge, atXxxl, atAx1, atAx2, restored]) {
+      expect(tree.props.key).toBe(undefined);
+      const updateButton = findAll(tree, ofType("TouchableOpacity"))[0];
+      expect(updateButton.props.key).toBe(undefined);
+      const chart = findAll(tree, ofType("BudgetBarChartD3"))[0];
+      expect(chart.props.key).toBe(undefined);
+      const history = findAll(tree, ofType("BudgetHistoryRows"))[0];
+      expect(history.props.key).toBe(undefined);
+    }
+
+    findAll(atAx2, ofType("TouchableOpacity"))[0].props.onPress();
+    expect(updated).toEqual([sampleGroup]);
+  });
+
+  it("remounts errorText on live fontScale changes when actuals fail to load", () => {
+    actualsState = {
+      series: [],
+      loading: false,
+      error: new Error("timeout"),
+      stale: false,
+      settled: false,
+    };
+    const props = {
+      group: sampleGroup,
+      ledgerId: "qa/mcp-agent-eval",
+    };
+
+    const errorOf = (tree: Node) =>
+      findAll(tree, ofType("Text")).find(
+        (node) => textOf(node) === "Couldn't load budget actuals.",
+      );
+
+    fontScale = 1;
+    const atLarge = errorOf(render(BudgetGroupCard, props))!;
+    fontScale = 1.353;
+    const atXxxl = errorOf(render(BudgetGroupCard, props))!;
+    fontScale = 1.786;
+    const atAx1 = errorOf(render(BudgetGroupCard, props))!;
+    fontScale = 2.143;
+    const atAx2 = errorOf(render(BudgetGroupCard, props))!;
+    fontScale = 1;
+    const restored = errorOf(render(BudgetGroupCard, props))!;
+
+    expect(Boolean(atLarge)).toBe(true);
+    expect(typeof atLarge.props.key).toBe("string");
+    expect(atXxxl.props.key).not.toEqual(atLarge.props.key);
+    expect(atAx2.props.key).not.toEqual(atAx1.props.key);
+    expect(restored.props.key).toEqual(atLarge.props.key);
+  });
+});
+
+describe("Home BudgetCard live font-scale remeasurement", () => {
+  const pushed: unknown[] = [];
+  const sampleRows = [
+    {
+      account: "Expenses:Food",
+      shortAccount: "Food",
+      currency: "USD",
+      actual: 120,
+      budget: 500,
+      actualExact: "120.00",
+      budgetExact: "500.00",
+      scale: 2,
+      progressPercent: 24,
+      favorable: true,
+      unjudged: false,
+      notInTotal: ["Not in total: 25.00 EUR", "Not in total: 10.00 GBP"],
+    },
+  ];
+
+  const { BudgetCard } = load(
+    "screens/home-screen/components/budget-card.tsx",
+    {
+      "react-native": reactNative,
+      "../selectors/budget-panel-empty": {
+        budgetPanelEmptyKey: () => "budgetPanelEmpty",
+      },
+      "@/common/bidi": bidi,
+      "./home-skeletons": { BudgetSkeleton: "BudgetSkeleton" },
+      "@/common/apollo/card-load-state": {
+        selectCardLoadState: () => "ready",
+      },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "expo-router": {
+        useRouter: () => ({ push: (arg: unknown) => pushed.push(arg) }),
+      },
+      "@/common/theme": partial({
+        fontSizes: { xs: 12, sm: 13, md: 15 },
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        space: { xs: 4, sm: 8, md: 12 },
+      }),
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) => key,
+          locale: "en",
+        }),
+      },
+      "@/common/number-utils": {
+        formatMoneyWithCurrency: (v: string, c: string) => `${v} ${c}`,
+        formatSignedMoneyWithCurrency: (v: string, c: string) => `${v} ${c}`,
+      },
+      "@/components": {
+        AmountText: "AmountText",
+        DashboardCard: "DashboardCard",
+      },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/screens/budget-screen/components/budget-meter": {
+        BudgetMeter: "BudgetMeter",
+      },
+      "@/common/balance-display": {
+        notInTotalNotes: (items: string[]) => items,
+      },
+      "@/common/hooks/use-account-close-dates": {
+        useAccountCloseDates: () => new Map(),
+      },
+      "@/common/account-close-dates": { closedBefore: () => false },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/screens/budget-screen/hooks/use-budget-groups": {
+        useBudgetGroups: () => ({
+          groups: [],
+          loaded: true,
+          loading: false,
+          error: undefined,
+          refetch: () => {},
+        }),
+      },
+      "@/screens/home-screen/hooks/use-budget-panel": {
+        useBudgetPanel: () => ({
+          rows: sampleRows,
+          loading: false,
+          failed: false,
+          retry: () => {},
+        }),
+      },
+      "@/screens/home-screen/selectors/select-budget-panel": {
+        budgetPanelRowAccessibilityValue: () => "120 / 500",
+      },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+      "@/common/guest/guest-context": { useGuest: () => null },
+    },
+  );
+
+  afterEach(() => {
+    pushed.length = 0;
+  });
+
+  it("remounts notInTotal notes with distinct fontScale keys while keeping row TouchableOpacity mounted", () => {
+    const notesOf = (tree: Node) =>
+      findAll(tree, ofType("Text")).filter((node) =>
+        textOf(node).startsWith("Not in total:"),
+      );
+    const rowOf = (tree: Node) =>
+      findAll(tree, ofType("TouchableOpacity")).find(
+        (node) => node.props.testID === "budget-row-Expenses:Food-USD",
+      )!;
+
+    fontScale = 1;
+    const atLarge = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+    fontScale = 1.353;
+    const atXxxl = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+    fontScale = 1.786;
+    const atAx1 = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+    fontScale = 2.143;
+    const atAx2 = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+    fontScale = 1;
+    const restored = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+
+    const largeNotes = notesOf(atLarge);
+    const xxxlNotes = notesOf(atXxxl);
+    const ax1Notes = notesOf(atAx1);
+    const ax2Notes = notesOf(atAx2);
+    const restoredNotes = notesOf(restored);
+
+    expect(largeNotes.map(textOf)).toEqual([
+      "Not in total: 25.00 EUR",
+      "Not in total: 10.00 GBP",
+    ]);
+    expect(new Set(largeNotes.map((n) => n.props.key)).size).toBe(2);
+    expect(new Set(ax2Notes.map((n) => n.props.key)).size).toBe(2);
+
+    largeNotes.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(xxxlNotes[index].props.key).not.toEqual(node.props.key);
+      expect(ax2Notes[index].props.key).not.toEqual(ax1Notes[index].props.key);
+      expect(restoredNotes[index].props.key).toEqual(node.props.key);
+    });
+
+    // Row TouchableOpacity keeps its stable account::currency key across scales.
+    for (const tree of [atLarge, atXxxl, atAx1, atAx2, restored]) {
+      expect(rowOf(tree).props.key).toBe("Expenses:Food::USD");
+    }
+    rowOf(atAx2).props.onPress();
+    expect(pushed.map((arg) => (arg as { pathname: string }).pathname)).toEqual(
+      ["/budget"],
+    );
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -6593,7 +6996,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   [
     "screens/home-screen/components/budget-card.tsx",
-    ["{styles.account}", "{styles.emptyText}"],
+    ["{styles.account}", "{styles.notInTotal}", "{styles.emptyText}"],
   ],
   [
     "screens/home-screen/components/feed-card.tsx",
@@ -6622,13 +7025,16 @@ const KEYED_TEXTS: [string, string[]][] = [
     "common/d3/chart-chrome.tsx",
     ["{styles.placeholderText}", "{styles.legendText}"],
   ],
-  // A Budget card: the account title (keyed since w21/027), the interval and
-  // currency chips, the starts-on and status chips, and the Budget / Actual /
-  // Variance labels (w22/018). Their amounts are AmountText, keyed itself.
+  // A Budget card: the account title (keyed since w21/027), the Update Budget
+  // action, the interval and currency chips, the starts-on and status chips,
+  // the Budget / Actual / Variance labels (w22/018), and the multi-currency
+  // omission note and actuals load-failure message (w23-routine/273). Their
+  // amounts are AmountText, keyed itself.
   [
     "screens/budget-screen/components/budget-group-card.tsx",
     [
       "{[styles.account, stacked && styles.accountStacked]}",
+      "{styles.updateText}",
       "{styles.badgeText}",
       "{styles.badgeText}",
       "{styles.statusText}",
@@ -6636,6 +7042,8 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.statLabel}",
       "{styles.statLabel}",
       "{styles.statLabel}",
+      "{styles.notInTotal}",
+      "{styles.errorText}",
     ],
   ],
   // The "N entries" toggle and each entry's date and interval (w22/018).
