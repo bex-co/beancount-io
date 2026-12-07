@@ -2026,6 +2026,200 @@ describe("ProfileScreen live font-scale remeasurement", () => {
   });
 });
 
+describe("DatePickerModal live font-scale remeasurement", () => {
+  let themeName: "light" | "dark" = "light";
+  const tokens = {
+    primary: "#2f7d1c",
+    controlFill: "#1c1c1e",
+    controlSelected: "#2c2c2e",
+    controlBorder: "#3a3a3c",
+  };
+  const labels: Record<string, string> = {
+    confirm: "Confirm",
+    cancel: "Cancel",
+  };
+  const { DatePickerModal } = load(
+    "components/date-picker-modal/date-picker-modal.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        TouchableHighlight: "TouchableHighlight",
+      },
+      "react-native-modal-datetime-picker": {
+        __esModule: true,
+        default: "RNDateTimePickerModal",
+      },
+      "@apollo/client": { useReactiveVar: () => "en" },
+      "@/common/theme": {
+        useTheme: () => ({ name: themeName, colorTheme: tokens }),
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+      },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  afterEach(() => {
+    themeName = "light";
+  });
+
+  it("remounts only Confirm and Cancel Text nodes with distinct fontScale keys while keeping modal and cards mounted", () => {
+    const selectedDate = new Date("2026-11-01T00:00:00Z");
+    const calls: string[] = [];
+    const renderModal = () =>
+      render(DatePickerModal, {
+        isVisible: true,
+        mode: "date",
+        date: selectedDate,
+        onConfirm: () => calls.push("confirm"),
+        onCancel: () => calls.push("cancel"),
+      });
+
+    const modalBefore = renderModal();
+    const CancelButton = modalBefore.props.customCancelButtonIOS;
+    const ConfirmButton = modalBefore.props.customConfirmButtonIOS;
+
+    const cancelBefore = render(CancelButton, {
+      label: modalBefore.props.cancelTextIOS,
+      onPress: () => calls.push("cancel"),
+    });
+    const confirmBefore = render(ConfirmButton, {
+      label: modalBefore.props.confirmTextIOS,
+      onPress: () => calls.push("confirm"),
+    });
+
+    fontScale = 2.143;
+    const modalEnlarged = renderModal();
+    const cancelEnlarged = render(modalEnlarged.props.customCancelButtonIOS, {
+      label: modalEnlarged.props.cancelTextIOS,
+      onPress: () => calls.push("cancel"),
+    });
+    const confirmEnlarged = render(modalEnlarged.props.customConfirmButtonIOS, {
+      label: modalEnlarged.props.confirmTextIOS,
+      onPress: () => calls.push("confirm"),
+    });
+
+    fontScale = 1;
+    const modalRestored = renderModal();
+    const cancelRestored = render(modalRestored.props.customCancelButtonIOS, {
+      label: modalRestored.props.cancelTextIOS,
+      onPress: () => calls.push("cancel"),
+    });
+    const confirmRestored = render(modalRestored.props.customConfirmButtonIOS, {
+      label: modalRestored.props.confirmTextIOS,
+      onPress: () => calls.push("confirm"),
+    });
+
+    // Modal, native wheel props, and button component identities must stay
+    // stable across live scale changes so the wheel's selected date survives.
+    expect(modalBefore.type).toBe("RNDateTimePickerModal");
+    expect(modalBefore.props.key).toBe(undefined);
+    expect(modalEnlarged.props.key).toBe(undefined);
+    expect(modalRestored.props.key).toBe(undefined);
+    expect(modalEnlarged.props.date).toBe(selectedDate);
+    expect(modalEnlarged.props.customCancelButtonIOS).toBe(CancelButton);
+    expect(modalEnlarged.props.customConfirmButtonIOS).toBe(ConfirmButton);
+
+    // TouchableHighlight containers stay mounted.
+    for (const button of [
+      cancelBefore,
+      cancelEnlarged,
+      cancelRestored,
+      confirmBefore,
+      confirmEnlarged,
+      confirmRestored,
+    ]) {
+      expect(button.type).toBe("TouchableHighlight");
+      expect(button.props.key).toBe(undefined);
+    }
+
+    const cancelTextBefore = findAll(cancelBefore, ofType("Text"))[0];
+    const cancelTextEnlarged = findAll(cancelEnlarged, ofType("Text"))[0];
+    const cancelTextRestored = findAll(cancelRestored, ofType("Text"))[0];
+    const confirmTextBefore = findAll(confirmBefore, ofType("Text"))[0];
+    const confirmTextEnlarged = findAll(confirmEnlarged, ofType("Text"))[0];
+    const confirmTextRestored = findAll(confirmRestored, ofType("Text"))[0];
+
+    expect(textOf(cancelTextEnlarged)).toBe("Cancel");
+    expect(textOf(confirmTextEnlarged)).toBe("Confirm");
+
+    expect(typeof cancelTextBefore.props.key).toBe("string");
+    expect(typeof confirmTextBefore.props.key).toBe("string");
+    expect(cancelTextBefore.props.key).not.toEqual(confirmTextBefore.props.key);
+    expect(cancelTextEnlarged.props.key).not.toEqual(
+      confirmTextEnlarged.props.key,
+    );
+
+    expect(cancelTextEnlarged.props.key).not.toEqual(
+      cancelTextBefore.props.key,
+    );
+    expect(confirmTextEnlarged.props.key).not.toEqual(
+      confirmTextBefore.props.key,
+    );
+    expect(cancelTextRestored.props.key).toEqual(cancelTextBefore.props.key);
+    expect(confirmTextRestored.props.key).toEqual(confirmTextBefore.props.key);
+
+    confirmEnlarged.props.onPress();
+    cancelEnlarged.props.onPress();
+    expect(calls).toEqual(["confirm", "cancel"]);
+  });
+
+  it("preserves adaptive minHeight, dark-mode tokens, accessibility props, and locale defaults", () => {
+    themeName = "dark";
+    fontScale = 2.143;
+    const modal = render(DatePickerModal, {
+      isVisible: true,
+      mode: "date",
+      date: new Date("2026-12-01T00:00:00Z"),
+      onConfirm() {},
+      onCancel() {},
+    });
+
+    expect(modal.props.isDarkModeEnabled).toBe(true);
+    expect(modal.props.locale).toBe("en");
+    expect(modal.props.confirmTextIOS).toBe("Confirm");
+    expect(modal.props.cancelTextIOS).toBe("Cancel");
+    expect(modal.props.pickerContainerStyleIOS.backgroundColor).toBe(
+      tokens.controlFill,
+    );
+
+    const cancel = render(modal.props.customCancelButtonIOS, {
+      label: "Cancel",
+      onPress() {},
+    });
+    const confirm = render(modal.props.customConfirmButtonIOS, {
+      label: "Confirm",
+      onPress() {},
+    });
+
+    const cancelStyle = flatStyle(cancel.props.style);
+    const confirmStyle = flatStyle(confirm.props.style);
+    expect(cancelStyle.minHeight).toBe(57);
+    expect(cancelStyle.height).toBe(undefined);
+    expect(cancelStyle.backgroundColor).toBe(tokens.controlFill);
+    expect(cancel.props.underlayColor).toBe(tokens.controlSelected);
+    expect(cancel.props.accessible).toBe(true);
+    expect(cancel.props.accessibilityRole).toBe("button");
+    expect(cancel.props.accessibilityLabel).toBe("Cancel");
+
+    expect(confirmStyle.minHeight).toBe(57);
+    expect(confirmStyle.height).toBe(undefined);
+    expect(confirmStyle.backgroundColor).toBe(tokens.controlFill);
+    expect(confirmStyle.borderTopColor).toBe(tokens.controlBorder);
+    expect(confirm.props.underlayColor).toBe(tokens.controlSelected);
+    expect(confirm.props.accessible).toBe(true);
+    expect(confirm.props.accessibilityRole).toBe("button");
+    expect(confirm.props.accessibilityLabel).toBe("Confirm");
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -2425,6 +2619,15 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.hint}",
       "{styles.label}",
       "{[styles.input, styles.readOnlyValue]}",
+    ],
+  ],
+  // The shared DatePickerModal: Cancel and Confirm action button labels
+  // (w23-routine/258).
+  [
+    "components/date-picker-modal/date-picker-modal.tsx",
+    [
+      "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
+      "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
     ],
   ],
 ];

@@ -1,5 +1,10 @@
 import React from "react";
-import { StyleSheet, Text, TouchableHighlight } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TouchableHighlight,
+  useWindowDimensions,
+} from "react-native";
 import RNDateTimePickerModal, {
   CustomCancelButtonPropTypes,
   CustomConfirmButtonPropTypes,
@@ -39,6 +44,7 @@ const ThemedCancelButton: React.FC<CustomCancelButtonPropTypes> = ({
   label,
 }) => {
   const { colorTheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <TouchableHighlight
       style={[
@@ -51,7 +57,10 @@ const ThemedCancelButton: React.FC<CustomCancelButtonPropTypes> = ({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[actionButtonStyles.label, { color: colorTheme.primary }]}>
+      <Text
+        key={`cancel-${fontScale}`}
+        style={[actionButtonStyles.label, { color: colorTheme.primary }]}
+      >
         {label}
       </Text>
     </TouchableHighlight>
@@ -64,6 +73,7 @@ const ThemedConfirmButton: React.FC<CustomConfirmButtonPropTypes> = ({
   label,
 }) => {
   const { colorTheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <TouchableHighlight
       style={[
@@ -80,7 +90,10 @@ const ThemedConfirmButton: React.FC<CustomConfirmButtonPropTypes> = ({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[actionButtonStyles.label, { color: colorTheme.primary }]}>
+      <Text
+        key={`confirm-${fontScale}`}
+        style={[actionButtonStyles.label, { color: colorTheme.primary }]}
+      >
         {label}
       </Text>
     </TouchableHighlight>
