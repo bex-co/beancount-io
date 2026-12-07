@@ -762,6 +762,16 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "未找到匹配项",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "提交到 {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "已创建账本 {ledger}",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "概览",
     description: "Navigation label for overview/dashboard page",

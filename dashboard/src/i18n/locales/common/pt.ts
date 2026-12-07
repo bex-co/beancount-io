@@ -786,6 +786,16 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Nenhuma correspondência encontrada",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "Alteração em {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Livro {ledger} criado",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "Visão geral",
     description: "Navigation label for overview/dashboard page",

@@ -7,6 +7,8 @@ import {
   Plus,
 } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
+import { LedgerActivityText } from "@/common/components/ledger-activity";
+import { ledgerActivityFromType } from "@/common/lib/ledger-activity";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
 import { Link } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -79,6 +81,15 @@ export function ProfileActivity({
               const date = new Date(activity.createdAt);
               const ledgerOwner =
                 activity.repoFullName?.split("/")[0] || username;
+              const ledgerActivity = ledgerActivityFromType(
+                activity.type,
+                activity.repoName,
+              );
+              const content = ledgerActivity ? (
+                <LedgerActivityText {...ledgerActivity} />
+              ) : (
+                activity.content
+              );
               return (
                 <li
                   key={activity.id}
@@ -105,10 +116,10 @@ export function ProfileActivity({
                           }}
                           className="break-words rounded-sm hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                         >
-                          {activity.content}
+                          {content}
                         </Link>
                       ) : (
-                        activity.content
+                        content
                       )}
                     </p>
                     {!Number.isNaN(date.getTime()) && (

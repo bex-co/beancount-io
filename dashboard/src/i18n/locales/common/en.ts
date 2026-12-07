@@ -767,6 +767,17 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "No matches found",
     description: "Message when search returns no results in combobox",
   },
+  // component.ledgerActivity — ledger-activity.tsx
+  "component.ledgerActivity.committed": {
+    message: "Committed to {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Created ledger {ledger}",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   // component.searchControls — ledger-search-controls/
   "component.searchControls.failedToLoad": {
     message: "Failed to load filter options",

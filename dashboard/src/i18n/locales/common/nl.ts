@@ -784,6 +784,16 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Geen overeenkomsten gevonden",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "Commit in {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Grootboek {ledger} aangemaakt",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "Overzicht",
     description: "Navigation label for overview/dashboard page",

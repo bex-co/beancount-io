@@ -776,6 +776,16 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "一致するものが見つかりません",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "{ledger} にコミット",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "帳簿 {ledger} を作成",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "概要",
     description: "Navigation label for overview/dashboard page",

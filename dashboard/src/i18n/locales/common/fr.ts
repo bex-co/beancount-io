@@ -789,6 +789,16 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Aucune correspondance trouvée",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "Commit dans {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Livre {ledger} créé",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "Vue d'ensemble",
     description: "Navigation label for overview/dashboard page",

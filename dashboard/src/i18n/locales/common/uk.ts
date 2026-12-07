@@ -791,6 +791,16 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Збігів не знайдено",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "Зміна в {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Створено книгу {ledger}",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "Огляд",
     description: "Navigation label for overview/dashboard page",

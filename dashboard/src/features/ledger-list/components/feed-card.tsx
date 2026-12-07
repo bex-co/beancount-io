@@ -2,12 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, GitCommit, History } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { Button } from "@/common/components/ui/button";
+import { LedgerActivityText } from "@/common/components/ledger-activity";
+import { ledgerActivityFromTitle } from "@/common/lib/ledger-activity";
 import {
   useDateLocale,
   useFormatRelativeTime,
 } from "@/common/hooks/use-date-locale";
 import { useTranslations } from "@/common/hooks/use-translations";
-import type { GetFeedQuery } from "@/graphql/definitions";
+import { FeedSource, type GetFeedQuery } from "@/graphql/definitions";
 import { getLedgerDestination } from "../lib/feed-destination";
 
 type FeedItem = GetFeedQuery["getFeed"]["items"][number];
@@ -33,6 +35,11 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
   const { t } = useTranslations();
   const destination = getLedgerDestination(item);
   const ActivityIcon = destination?.commitSha ? GitCommit : History;
+  const activity =
+    item.source === FeedSource.LedgerRss
+      ? ledgerActivityFromTitle(item.title)
+      : null;
+  const title = activity ? <LedgerActivityText {...activity} /> : item.title;
 
   return (
     <article className="overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow duration-200 hover:shadow-md motion-reduce:transition-none">
@@ -55,9 +62,7 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
                 {destination.name}
               </Link>
             ) : (
-              <span className="font-semibold text-foreground">
-                {item.title}
-              </span>
+              <span className="font-semibold text-foreground">{title}</span>
             )}
             {item.author && (
               <span className="text-sm text-muted-foreground">
@@ -75,7 +80,7 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
             </span>
           </div>
           {destination && (
-            <p className="mt-1 text-sm text-muted-foreground">{item.title}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{title}</p>
           )}
         </div>
 

@@ -785,6 +785,16 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Keine Übereinstimmungen gefunden",
     description: "Message when search returns no results in combobox",
   },
+  "component.ledgerActivity.committed": {
+    message: "Commit in {ledger}",
+    description:
+      "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
+  "component.ledgerActivity.created": {
+    message: "Hauptbuch {ledger} erstellt",
+    description:
+      "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
+  },
   "common.overview": {
     message: "Übersicht",
     description: "Navigation label for overview/dashboard page",

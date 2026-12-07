@@ -423,7 +423,9 @@ describe("UserProfileTabs", () => {
     const user = userEvent.setup();
     const activities = Array.from({ length: 7 }, (_, index) => ({
       id: String(index),
-      type: "commit_repo",
+      // A line the dashboard shows as the server wrote it; commits and new
+      // ledgers are said in the reader's language (profile-activity-language).
+      type: "publish_release",
       content: `Update ${index}`,
       repoName: "shared",
       repoFullName: "another-owner/shared",
