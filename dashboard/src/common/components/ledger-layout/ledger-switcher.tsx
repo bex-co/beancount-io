@@ -173,7 +173,13 @@ function LedgerAuthenticatedSwitcher({
       const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
       const newPath = `/ledger/${ledgerOwner}/${ledgerName}${destination}`;
 
-      // Clear the current ledger's filters and any file selection.
+      // Clear what points into the current ledger's data: its filters, its
+      // Journal page (`offset`), its Accounts search text (`search`), its
+      // Overview month (`month`) and any file selection. The other ledger then
+      // opens on its own first page, full chart of accounts and latest month.
+      // Display choices that read the same on any ledger (`view`, `interval`,
+      // `mode`, `movement`, Accounts `type`) and the reader's own BQL `query`
+      // stay.
       void navigate({
         to: newPath,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -182,6 +188,9 @@ function LedgerAuthenticatedSwitcher({
           account: undefined,
           filter: undefined,
           time: undefined,
+          offset: undefined,
+          search: undefined,
+          month: undefined,
           ...(fileSelection && {
             path: undefined,
             type: undefined,

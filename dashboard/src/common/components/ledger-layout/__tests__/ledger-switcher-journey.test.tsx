@@ -30,6 +30,12 @@ import { LocalizationProvider } from "@/i18n/provider";
 import { ReactNativeContext } from "@/common/providers/react-native-bridge-provider/react-native-bridge-context";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
 import { Route as LedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName";
+import {
+  accountsActionSearchSchema,
+  journalActionSearchSchema,
+} from "@/common/lib/ledger-action-search";
+import { incomeStatementSearchSchema } from "@/features/reports/income-statement/search";
+import { overviewSearchSchema } from "@/features/reports/overview/search";
 import { LedgerSwitcher } from "../ledger-switcher";
 
 vi.unmock("@/common/hooks/use-translations");
@@ -149,9 +155,22 @@ async function setup(
   const journal = createRoute({
     getParentRoute: () => ledger,
     path: "/journal",
+    validateSearch: (search: Record<string, unknown>) =>
+      journalActionSearchSchema.parse(search),
     component: () => <h1>Journal destination</h1>,
   });
+  // The pages whose own search params the switch has to sort into the old
+  // ledger's positions and the reader's display choices.
+  const pageSearch: Record<
+    string,
+    (search: Record<string, unknown>) => object
+  > = {
+    "/": (search) => overviewSearchSchema.parse(search),
+    "/accounts": (search) => accountsActionSearchSchema.parse(search),
+    "/income-statement": (search) => incomeStatementSearchSchema.parse(search),
+  };
   const ledgerPages = [
+    "/",
     "/accounts",
     "/account/$accountName",
     "/entry/$entryHash",
@@ -170,6 +189,7 @@ async function setup(
     createRoute({
       getParentRoute: () => ledger,
       path,
+      validateSearch: pageSearch[path],
       component: () => <h1>Ledger destination</h1>,
     }),
   );
@@ -240,6 +260,50 @@ describe("ledger switcher names and real navigation", () => {
       `/ledger/alice/business${destination}`,
     );
   });
+
+  it.each([
+    ["/journal?offset=120", "/journal", {}],
+    ["/journal?offset=1080", "/journal", {}],
+    ["/accounts?search=Mercury", "/accounts", {}],
+    ["/accounts?search=Mercury&type=Assets", "/accounts", { type: "Assets" }],
+    ["/account/Assets:Bank:Checking?offset=60", "/accounts", {}],
+    ["?month=2025-06", "", {}],
+    [
+      "?month=2025-06&movement=trend&view=table",
+      "",
+      { movement: "trend", view: "table" },
+    ],
+    [
+      "/income-statement?view=expenses&interval=quarterly&mode=single",
+      "/income-statement",
+      { view: "expenses", interval: "quarterly", mode: "single" },
+    ],
+  ])(
+    "switches %s to the other ledger's own position, keeping only display choices",
+    async (source, destination, kept) => {
+      const { router } = await setup(
+        "en",
+        undefined,
+        `/ledger/alice/books${source}`,
+      );
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole("combobox", { name: "books — switch ledger" }),
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "Select a ledger",
+      });
+      await user.click(
+        await within(dialog).findByRole("option", { name: /^business/ }),
+      );
+
+      await screen.findByRole("combobox", { name: "business — switch ledger" });
+      expect(router.state.location.pathname).toBe(
+        `/ledger/alice/business${destination}`,
+      );
+      expect(router.state.location.search).toEqual(kept);
+    },
+  );
 
   it.each(["en", "de"] as const)(
     "%s names the ledger and dialog while preserving keyboard switching and owner navigation",
