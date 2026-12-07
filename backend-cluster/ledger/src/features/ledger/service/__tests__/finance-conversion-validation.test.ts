@@ -163,4 +163,60 @@ describe("report conversion validation", () => {
       USD: "1000",
     });
   });
+
+  describe('a currency `fava-option "conversion-currencies"` lists but no directive names', () => {
+    // Fava offers every listed currency in each conversion menu, so the
+    // dashboard does too; refusing one would swap the report for an error.
+    const listing: DirectiveJson = {
+      type: "custom",
+      date: "2024-01-01",
+      custom_type: "fava-option",
+      values: [
+        { type: "string", value: "conversion-currencies" },
+        { type: "string", value: "USD EUR CHF" },
+      ],
+    } as DirectiveJson;
+    beforeEach(() => configure([listing, ...LEDGER]));
+
+    it.each([
+      "getOverview",
+      "getIncomeStatement",
+      "getBalanceSheet",
+      "getTrialBalance",
+    ] as const)("%s accepts it", async (method) => {
+      await expect(
+        finance()[method]({ ...params, conversion: "CHF" }),
+      ).resolves.toBeDefined();
+    });
+
+    it.each(["getAccountReport", "getIntervalTotals"] as const)(
+      "%s accepts it",
+      async (method) => {
+        await expect(
+          data()[method]({
+            ...params,
+            accountName: "Assets:Usd",
+            conversion: "CHF",
+          }),
+        ).resolves.toBeDefined();
+      },
+    );
+
+    it("keeps units it cannot price in their own currencies", async () => {
+      const report = await finance().getBalanceSheet({
+        ...params,
+        conversion: "CHF",
+      });
+      expect(report.assets_hierarchy_data.balance_children).toEqual({
+        USD: "1000",
+        EUR: "100",
+      });
+    });
+
+    it("still refuses a currency the option does not list", async () => {
+      await expect(
+        finance().getBalanceSheet({ ...params, conversion: "JPY" }),
+      ).rejects.toThrow('Unsupported conversion "JPY"');
+    });
+  });
 });

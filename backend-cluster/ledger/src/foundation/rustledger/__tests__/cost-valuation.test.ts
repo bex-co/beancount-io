@@ -104,6 +104,24 @@ describe("resolveConversion", () => {
     },
   );
 
+  it('accepts a currency `fava-option "conversion-currencies"` lists though no directive names it', () => {
+    const listing = {
+      type: "custom",
+      date: "2015-01-01",
+      custom_type: "fava-option",
+      values: [
+        { type: "string", value: "conversion-currencies" },
+        { type: "string", value: "USD EUR CHF" },
+      ],
+    } as DirectiveJson;
+    const listed = collectLedgerCommodities([listing, BUY]);
+    expect(resolveConversion("CHF", [BUY], ["USD"], listed).target).toBe("CHF");
+    expect(resolveConversion("EUR", [BUY], ["USD"], listed).target).toBe("EUR");
+    expect(() => resolveConversion("JPY", [BUY], ["USD"], listed)).toThrow(
+      BadUserInputError,
+    );
+  });
+
   it("names the ledger's currencies in the refusal", () => {
     expect(() => resolveConversion("BOGUS", [BUY], ["USD"], known)).toThrow(
       'pass "units", "at_cost", "at_value", "units_by_cost", or a currency in this ledger (RGAGX, USD).',
@@ -151,5 +169,34 @@ describe("collectLedgerCommodities", () => {
     expect(collectLedgerCommodities(directives)).toEqual(
       new Set(["EUR", "USD", "HOOL", "JPY", "CHF"]),
     );
+  });
+
+  it("collects the codes `conversion-currencies` lists, split as Fava splits them, and no other option's", () => {
+    const option = (name: string, value: string) =>
+      ({
+        type: "custom",
+        date: "2024-01-01",
+        custom_type: "fava-option",
+        values: [
+          { type: "string", value: name },
+          { type: "string", value },
+        ],
+      }) as DirectiveJson;
+    expect(
+      collectLedgerCommodities([
+        option("conversion-currencies", " EUR  BTC "),
+        option("conversion_currencies", "CHF"),
+        option("default-page", "GBP"),
+        {
+          type: "custom",
+          date: "2024-01-01",
+          custom_type: "budget",
+          values: [
+            { type: "string", value: "conversion-currencies" },
+            { type: "string", value: "JPY" },
+          ],
+        } as DirectiveJson,
+      ]),
+    ).toEqual(new Set(["EUR", "BTC", "CHF"]));
   });
 });

@@ -17,7 +17,9 @@ import { BadUserInputError } from "@/shared/errors";
  *   cost currency, `EUR {}` when held without a cost (w4/m58).
  * - `undefined` / `""` → the first operating currency, or `"USD"` if absent.
  * - a declared operating currency or a commodity in the ledger → that code,
- *   a `convert_position` target.
+ *   a `convert_position` target. A code the ledger's `fava-option
+ *   "conversion-currencies"` lists counts as one, since Fava offers it in
+ *   every conversion menu (see {@link collectLedgerCommodities}).
  * - anything else → `BadUserInputError` (w23-routine/156): an unknown code used to
  *   pass through and degrade to units figures downstream without surfacing
  *   anything, so `?conversion=BOGUS` read as an honest USD report.
@@ -83,7 +85,11 @@ export function resolveConversion(
 /**
  * Every currency/commodity code named anywhere in the directives —
  * posting units, costs, and price annotations; balances; opens;
- * commodity and price directives; custom currency/amount values.
+ * commodity and price directives; custom currency/amount values; and the
+ * codes a `custom "fava-option" "conversion-currencies" "USD EUR BTC"`
+ * lists, split as Fava splits them. A listed code no other directive
+ * names is still a conversion the menus offer, so it must not be refused:
+ * positions it cannot price keep their own units.
  *
  * Conservative by construction: a missed source would refuse a working
  * conversion, while an extra code only preserves the old pass-through
@@ -120,10 +126,32 @@ export function collectLedgerCommodities(
           if (value.type === "currency") found.add(value.value);
           else if (value.type === "amount") found.add(value.value.currency);
         }
+        for (const listed of conversionCurrenciesListed(directive)) {
+          found.add(listed);
+        }
         break;
       default:
         break;
     }
   }
   return found;
+}
+
+/**
+ * The codes a `custom "fava-option" "conversion-currencies" "…"` entry
+ * lists: Fava's `tuple(value.strip().split(" "))`, without the empty
+ * entries a doubled space leaves. Any other directive lists none.
+ */
+function conversionCurrenciesListed(
+  directive: Extract<DirectiveJson, { type: "custom" }>,
+): string[] {
+  const [name, value] = directive.values ?? [];
+  if (
+    directive.custom_type !== "fava-option" ||
+    String(name?.value).replace(/-/g, "_") !== "conversion_currencies" ||
+    typeof value?.value !== "string"
+  ) {
+    return [];
+  }
+  return value.value.trim().split(" ").filter(Boolean);
 }
