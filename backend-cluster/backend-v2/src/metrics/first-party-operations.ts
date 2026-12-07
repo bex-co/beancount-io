@@ -110,6 +110,7 @@ const CURRENT_OPERATIONS = [
   "GetLedgerPlaintextJournal",
   "GetLedgerPostingsPerAccount",
   "GetLedgerSourceFiles",
+  "GetLedgerStatementAccounts",
   "GetLedgerTransactionContext",
   "GetLedgerTrialBalance",
   "GetPlaidAccounts",
