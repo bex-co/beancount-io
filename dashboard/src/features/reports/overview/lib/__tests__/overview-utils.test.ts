@@ -324,3 +324,123 @@ describe("Money movement averages are exact", () => {
     expect(averageOn("2026-01-31", income)).toEqual([]);
   });
 });
+
+/**
+ * Top spending and Top sources list only accounts that moved money the
+ * card's way, each a share of their sum (w5/1271). A −12.00 USD Groceries
+ * refund was listed at 35.8% of a 33.50 USD Money out, and Restaurants'
+ * 45.50 USD was capped at 100% of it.
+ */
+describe("Money movement leaves refunds out of its top categories", () => {
+  const snapshotOf = (
+    balance: Record<string, string>,
+    accountBalances: Record<string, Record<string, string>>,
+    inverted = false,
+  ) =>
+    getMovementSnapshot({
+      series: [{ date: "2026-11-30", balance, accountBalances }],
+      date: "2026-11-30",
+      preferredCurrency: "USD",
+      inverted,
+    });
+  const rows = (snapshot: ReturnType<typeof getMovementSnapshot>) =>
+    snapshot.categories.map(({ account, share }) => [account, share]);
+
+  it("lists the spending alone, at 100%, under a total the refund lowered", () => {
+    const snapshot = snapshotOf(
+      { USD: "33.50" },
+      {
+        "Expenses:Food:Restaurants": { USD: "45.50" },
+        "Expenses:Food:Groceries": { USD: "-12.00" },
+      },
+    );
+    expect(snapshot.total).toEqual([
+      { currency: "USD", value: 33.5, exact: "33.50" },
+    ]);
+    expect(rows(snapshot)).toEqual([["Expenses:Food:Restaurants", 1]]);
+  });
+
+  it("keeps a month without refunds as it was, its shares summing to 1", () => {
+    const snapshot = snapshotOf(
+      { USD: "65.50" },
+      {
+        "Expenses:Food:Groceries": { USD: "20.00" },
+        "Expenses:Food:Restaurants": { USD: "45.50" },
+      },
+    );
+    expect(rows(snapshot)).toEqual([
+      ["Expenses:Food:Restaurants", 45.5 / 65.5],
+      ["Expenses:Food:Groceries", 20 / 65.5],
+    ]);
+    expect(snapshot.categories[0]!.share).toBeCloseTo(0.695, 3);
+  });
+
+  it("never ranks a refund larger than the month's spending first", () => {
+    const snapshot = snapshotOf(
+      { USD: "80.00" },
+      {
+        "Expenses:Shopping": { USD: "-120.00" },
+        "Expenses:Rent": { USD: "150.00" },
+        "Expenses:Food": { USD: "50.00" },
+      },
+    );
+    expect(rows(snapshot)).toEqual([
+      ["Expenses:Rent", 0.75],
+      ["Expenses:Food", 0.25],
+    ]);
+  });
+
+  it("lists nothing in a month whose only spending account nets to a refund", () => {
+    const snapshot = snapshotOf(
+      { USD: "-12.00" },
+      { "Expenses:Food:Groceries": { USD: "-12.00" } },
+    );
+    expect(snapshot.total[0]!.value).toBe(-12);
+    expect(snapshot.categories).toEqual([]);
+  });
+
+  it("applies the same rule to Money in: a reversed income is no top source", () => {
+    // Income is recorded negative; the reversal is booked back positive.
+    const snapshot = snapshotOf(
+      { USD: "-420.00" },
+      {
+        "Income:Salary": { USD: "-400.00" },
+        "Income:Interest": { USD: "-100.00" },
+        "Income:Bonus": { USD: "80.00" },
+      },
+      true,
+    );
+    expect(snapshot.total[0]!.value).toBe(420);
+    expect(rows(snapshot)).toEqual([
+      ["Income:Salary", 0.8],
+      ["Income:Interest", 0.2],
+    ]);
+  });
+
+  it("shares only the total's unit and leaves other units unranked", () => {
+    const snapshot = snapshotOf(
+      { USD: "90.00", VACHR: "8" },
+      {
+        "Expenses:Vacation": { VACHR: "8" },
+        "Expenses:Travel": { USD: "-10.00", EUR: "300.00" },
+        "Expenses:Food": { USD: "60.00" },
+        "Expenses:Fuel": { USD: "40.00" },
+      },
+    );
+    expect(rows(snapshot)).toEqual([
+      ["Expenses:Food", 0.6],
+      ["Expenses:Fuel", 0.4],
+    ]);
+  });
+
+  it("lists a month with no comparable unit without shares, refunds still out", () => {
+    const snapshot = snapshotOf(
+      { EUR: "70.00", GBP: "-5.00" },
+      {
+        "Expenses:Hotel": { EUR: "70.00" },
+        "Expenses:Taxi": { GBP: "-5.00" },
+      },
+    );
+    expect(rows(snapshot)).toEqual([["Expenses:Hotel", undefined]]);
+  });
+});

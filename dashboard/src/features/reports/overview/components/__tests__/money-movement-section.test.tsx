@@ -17,7 +17,13 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({ ledgerData: { options: {} } }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({
+    children,
+    title,
+  }: {
+    children: React.ReactNode;
+    title?: string;
+  }) => <a title={title}>{children}</a>,
 }));
 vi.mock("@/common/hooks/use-url-view", async () => {
   const { useState } = await import("react");
@@ -279,5 +285,115 @@ describe("Money movement averages", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("9,007,199,254,740,993.00 USD");
     expect(text).not.toContain("9,007,199,254,740,992.00");
+  });
+});
+
+/**
+ * The cards' top rows are what moved money their way, each a share of their
+ * sum (w5/1271): a −12.00 USD Groceries refund was listed under Top spending
+ * at 35.8% of a 33.50 USD Money out, and Restaurants held at 100%.
+ */
+describe("Top spending and Top sources leave refunds out", () => {
+  const november = (
+    balance: Record<string, string>,
+    accountBalances: Record<string, Record<string, string>>,
+  ): IntervalDataSeries => [{ date: "2026-11-30", balance, accountBalances }];
+  const salary = november(
+    { USD: "-100.00" },
+    { "Income:Salary": { USD: "-100.00" } },
+  );
+  const card = (heading: "Money in" | "Money out") =>
+    screen
+      .getByRole("heading", { name: heading })
+      .closest<HTMLElement>('[data-slot="card"]')!;
+  /** The card's top rows: each account beside its amount and share. */
+  const topRows = (heading: "Money in" | "Money out") =>
+    Array.from(card(heading).querySelectorAll("a[title]"), (row) => [
+      row.getAttribute("title"),
+      row.lastElementChild?.textContent,
+    ]);
+
+  it("lists the spending alone at 100% under the net Money out", () => {
+    render(
+      <Section
+        {...props}
+        income={salary}
+        expenses={november(
+          { USD: "33.50" },
+          {
+            "Expenses:Food:Restaurants": { USD: "45.50" },
+            "Expenses:Food:Groceries": { USD: "-12.00" },
+          },
+        )}
+      />,
+    );
+    expect(screen.getAllByText("November 2026").length).toBeGreaterThan(0);
+    expect(card("Money out").textContent).toContain("33.50 USD");
+    expect(topRows("Money out")).toEqual([
+      ["Expenses:Food:Restaurants", "45.50 USD100%"],
+    ]);
+  });
+
+  it("keeps a month without refunds as it was", () => {
+    render(
+      <Section
+        {...props}
+        income={salary}
+        expenses={november(
+          { USD: "65.50" },
+          {
+            "Expenses:Food:Restaurants": { USD: "45.50" },
+            "Expenses:Food:Groceries": { USD: "20.00" },
+          },
+        )}
+      />,
+    );
+    expect(topRows("Money out")).toEqual([
+      ["Expenses:Food:Restaurants", "45.50 USD69.5%"],
+      ["Expenses:Food:Groceries", "20.00 USD30.5%"],
+    ]);
+  });
+
+  it("shows no movement when the month's only spending is a refund", () => {
+    render(
+      <Section
+        {...props}
+        income={salary}
+        expenses={november(
+          { USD: "-12.00" },
+          { "Expenses:Food:Groceries": { USD: "-12.00" } },
+        )}
+      />,
+    );
+    expect(topRows("Money out")).toEqual([]);
+    expect(card("Money out").textContent).toContain(
+      "No money movement for this period.",
+    );
+    expect(card("Money out").textContent).not.toContain("%");
+  });
+
+  it("leaves a reversed income out of Top sources", () => {
+    render(
+      <Section
+        {...props}
+        income={november(
+          { USD: "-420.00" },
+          {
+            "Income:Salary": { USD: "-400.00" },
+            "Income:Interest": { USD: "-100.00" },
+            "Income:Bonus": { USD: "80.00" },
+          },
+        )}
+        expenses={november(
+          { USD: "10.00" },
+          { "Expenses:Fees": { USD: "10.00" } },
+        )}
+      />,
+    );
+    expect(card("Money in").textContent).toContain("420.00 USD");
+    expect(topRows("Money in")).toEqual([
+      ["Income:Salary", "400.00 USD80%"],
+      ["Income:Interest", "100.00 USD20%"],
+    ]);
   });
 });

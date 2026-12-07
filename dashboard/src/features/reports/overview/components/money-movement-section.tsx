@@ -11,7 +11,6 @@ import type {
 } from "../lib/overview-utils";
 import {
   formatPeriodMonth,
-  getComparableAmount,
   getMovementSnapshot,
   isPeriodIncomplete,
   periodPage,
@@ -101,7 +100,6 @@ function MovementCard({
   ledgerOwner,
   ledgerName,
   timeFilter,
-  primaryCurrency,
 }: {
   kind: "in" | "out";
   snapshot: MovementSnapshot;
@@ -112,25 +110,15 @@ function MovementCard({
   ledgerOwner: string;
   ledgerName: string;
   timeFilter: string;
-  primaryCurrency: string;
 }) {
   const { t } = useTranslations();
   const isIncome = kind === "in";
   const topLabel = isIncome
     ? t("page.overview.topSources")
     : t("page.overview.topSpending");
-  // The month's total in the comparable unit, which each row's share is of.
-  const comparable = getComparableAmount(snapshot.total, primaryCurrency);
-  const monthTotal = Math.abs(comparable?.value ?? 0);
-  // The largest rows in the total's own unit: a 401k contribution counted in
-  // its plan's unit is not ranked among dollars. A month with no such unit
-  // lists what it has.
-  const inUnit = snapshot.categories.filter((category) =>
-    category.amounts.some((amount) => amount.currency === comparable?.currency),
-  );
-  const topCategories = (
-    inUnit.length > 0 ? inUnit : snapshot.categories
-  ).slice(0, 3);
+  // The month's largest spending or sources, already ranked in the total's
+  // unit, refunds left out (`getMovementSnapshot`).
+  const topCategories = snapshot.categories.slice(0, 3);
   const otherUnits = snapshot.total.slice(1);
 
   return (
@@ -167,54 +155,45 @@ function MovementCard({
               {t("page.overview.noMovement")}
             </div>
           ) : (
-            topCategories.map((category) => {
-              const share =
-                monthTotal > 0
-                  ? Math.min(category.sortValue / monthTotal, 1)
-                  : 0;
-              return (
-                <Link
-                  key={category.account}
-                  to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
-                  params={{
-                    ledgerOwner,
-                    ledgerName,
-                    accountName: category.account,
-                  }}
-                  search={(prev) => ({
-                    ...prev,
-                    time: toLedgerFilterSearchParam(timeFilter),
-                  })}
-                  // The whole name, where a narrow row cuts it short.
-                  title={category.account}
-                  className="flex w-full cursor-pointer items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
-                >
-                  {/* As in Accounts: Expenses:Taxes:…:Federal says what
-                      Federal is, on the amount's own line. */}
-                  <AccountName account={category.account} className="flex-1" />
-                  {/* The amount over its share of the month, as in the
-                      Accounts card: the rows read as a breakdown. */}
-                  <span className="shrink-0 text-right">
-                    <FormattedAmounts
-                      amounts={category.amounts}
-                      className="block text-sm"
+            topCategories.map((category) => (
+              <Link
+                key={category.account}
+                to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+                params={{
+                  ledgerOwner,
+                  ledgerName,
+                  accountName: category.account,
+                }}
+                search={(prev) => ({
+                  ...prev,
+                  time: toLedgerFilterSearchParam(timeFilter),
+                })}
+                // The whole name, where a narrow row cuts it short.
+                title={category.account}
+                className="flex w-full cursor-pointer items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
+              >
+                {/* As in Accounts: Expenses:Taxes:…:Federal says what
+                    Federal is, on the amount's own line. */}
+                <AccountName account={category.account} className="flex-1" />
+                {/* The amount over its share of the month, as in the
+                    Accounts card: the rows read as a breakdown. */}
+                <span className="shrink-0 text-right">
+                  <FormattedAmounts
+                    amounts={category.amounts}
+                    className="block text-sm"
+                  />
+                  {/* Only a row in the total's unit has a share of it:
+                      vacation hours are no part of a dollar total. */}
+                  {category.share !== undefined && (
+                    <ShareMeter
+                      share={category.share}
+                      className="mt-1 flex"
+                      fillClassName={isIncome ? "bg-chart-2" : "bg-chart-5"}
                     />
-                    {/* Only a row in the total's unit has a share of it:
-                        vacation hours are no part of a dollar total. */}
-                    {monthTotal > 0 &&
-                      category.amounts.some(
-                        (amount) => amount.currency === comparable?.currency,
-                      ) && (
-                        <ShareMeter
-                          share={share}
-                          className="mt-1 flex"
-                          fillClassName={isIncome ? "bg-chart-2" : "bg-chart-5"}
-                        />
-                      )}
-                  </span>
-                </Link>
-              );
-            })
+                  )}
+                </span>
+              </Link>
+            ))
           )}
         </div>
 
@@ -368,7 +347,6 @@ export function MoneyMovementSection({
           ledgerOwner={ledgerOwner}
           ledgerName={ledgerName}
           timeFilter={timeFilter}
-          primaryCurrency={primaryCurrency}
         />
         <MovementCard
           kind="out"
@@ -378,7 +356,6 @@ export function MoneyMovementSection({
           ledgerOwner={ledgerOwner}
           ledgerName={ledgerName}
           timeFilter={timeFilter}
-          primaryCurrency={primaryCurrency}
         />
       </div>
 

@@ -54,7 +54,11 @@ export type AccountBalanceRow = {
 export type MovementCategory = {
   account: string;
   amounts: CurrencyAmount[];
-  sortValue: number;
+  /**
+   * Its part of the listed rows' sum in the total's unit, 0 to 1. None for a
+   * row without that unit: vacation hours are no part of a dollar total.
+   */
+  share?: number;
 };
 
 export type MovementSnapshot = {
@@ -374,8 +378,20 @@ export function getMovementSnapshot({
     .filter((candidate) => candidate.date < date)
     .slice(-3);
 
-  const categories = Object.entries(point?.accountBalances ?? {})
-    .map(([account, rawBalance]): MovementCategory => {
+  const total = prioritizeCurrency(
+    getBalanceAmounts(point?.balance, inverted),
+    preferredCurrency,
+  );
+  // The unit the month's total is read in, which each share is of.
+  const unit = getComparableAmount(total, preferredCurrency)?.currency;
+
+  // Only accounts that moved money the card's way this month: spending, or
+  // income (`inverted` reads it positive). A refund booked back to an
+  // expense, or a reversed income, still lowers the total and is itemized in
+  // View all, but it is no top category and no share of one (w5/1271). Each
+  // account is measured in the total's unit, else in its own main unit.
+  const moving = Object.entries(point?.accountBalances ?? {})
+    .map(([account, rawBalance]) => {
       const balance =
         rawBalance && typeof rawBalance === "object"
           ? (rawBalance as Record<string, unknown>)
@@ -384,28 +400,39 @@ export function getMovementSnapshot({
         getBalanceAmounts(balance, inverted),
         preferredCurrency,
       );
-      const comparable = getComparableAmount(amounts, preferredCurrency);
-      const fallbackMagnitude = Math.max(
-        0,
-        ...amounts.map((amount) => Math.abs(amount.value)),
-      );
+      const unitAmount = amounts.find((amount) => amount.currency === unit);
+      const measure =
+        unitAmount ?? getComparableAmount(amounts, preferredCurrency);
       return {
         account,
         amounts,
-        sortValue: Math.abs(comparable?.value ?? fallbackMagnitude),
+        inUnit: unitAmount !== undefined,
+        size:
+          measure?.value ??
+          Math.max(0, ...amounts.map((amount) => amount.value)),
       };
     })
-    .filter((category) => category.amounts.some((amount) => amount.value !== 0))
-    .sort(
-      (a, b) => b.sortValue - a.sortValue || a.account.localeCompare(b.account),
-    );
+    .filter((category) => category.size > 0)
+    .sort((a, b) => b.size - a.size || a.account.localeCompare(b.account));
+
+  // The largest accounts in the total's own unit, each a share of their sum:
+  // the net total is smaller than what was spent whenever a refund lowers
+  // it. A 401k contribution counted in its plan's unit is not ranked among
+  // dollars; a month with nothing in the total's unit lists what it has.
+  const inUnit = moving.filter((category) => category.inUnit);
+  const gross = inUnit.reduce((sum, category) => sum + category.size, 0);
+  const categories: MovementCategory[] =
+    inUnit.length > 0
+      ? inUnit.map(({ account, amounts, size }) => ({
+          account,
+          amounts,
+          share: size / gross,
+        }))
+      : moving.map(({ account, amounts }) => ({ account, amounts }));
 
   return {
     date,
-    total: prioritizeCurrency(
-      getBalanceAmounts(point?.balance, inverted),
-      preferredCurrency,
-    ),
+    total,
     average: averageBalances(previousPoints, inverted, preferredCurrency),
     categories,
   };
