@@ -65,6 +65,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
             getModel: () => null,
             getValue: () => inputRef.current?.value ?? "",
             hasTextFocus: () => document.activeElement === inputRef.current,
+            layout: vi.fn(),
             onDidCompositionStart: vi.fn(),
             onDidCompositionEnd: vi.fn(),
           },

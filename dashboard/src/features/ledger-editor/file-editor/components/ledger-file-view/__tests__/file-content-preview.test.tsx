@@ -80,6 +80,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
           hasTextFocus: () => document.activeElement === input.current,
           focus: () => input.current?.focus(),
           addCommand() {},
+          layout() {},
           revealLine() {},
           revealLineInCenter() {},
           setPosition() {},

@@ -45,6 +45,7 @@ function makeEditor() {
       getContribution: () => ({
         getState: () => ({ isRevealed: findRevealed }),
       }),
+      layout: vi.fn(),
       revealLine: vi.fn(),
       revealLineInCenter: vi.fn(),
       setPosition: vi.fn(),

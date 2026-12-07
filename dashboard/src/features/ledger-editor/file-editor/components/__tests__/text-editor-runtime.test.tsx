@@ -86,6 +86,8 @@ function monacoSurface() {
       configured.push(listener);
       return subscription;
     },
+    // Measuring a box whose size has not changed reports no layout change.
+    layout: vi.fn(),
     onDidLayoutChange: (listener: () => void) => {
       layoutListeners.add(listener);
       return {

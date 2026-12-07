@@ -47,6 +47,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
           {
             getModel: () => model,
             getDomNode: () => null,
+            layout: () => {},
             revealLine: () => {},
             setPosition: () => {},
             onDidCompositionStart: noop,

@@ -52,6 +52,37 @@ export interface ContentEditorProps {
   errors?: FileError[];
 }
 
+/**
+ * Show a linked line: centred, lit, with the caret at its end (on its first
+ * word, the caret lit up every match of that word on screen). Returns the
+ * highlight's decorations, which replace `previous`.
+ */
+function showLine(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  monacoApi: typeof import("monaco-editor"),
+  line: number,
+  previous: string[],
+): string[] {
+  editor.revealLineInCenter(line);
+  const model = editor.getModel();
+  if (model) {
+    editor.setPosition({
+      lineNumber: line,
+      column: model.getLineMaxColumn(line),
+    });
+  }
+  return editor.deltaDecorations(previous, [
+    {
+      range: new monacoApi.Range(line, 1, line, 1),
+      options: {
+        isWholeLine: true,
+        className: "highlighted-line",
+        inlineClassName: "highlighted-line-inline",
+      },
+    },
+  ]);
+}
+
 export const TextEditor = ({
   content,
   filename,
@@ -70,6 +101,8 @@ export const TextEditor = ({
   const { t } = useTranslations();
   const isDarkTheme = useIsDarkTheme();
   const decorationsRef = useRef<string[]>([]);
+  // The linked line the editor last showed.
+  const shownLineRef = useRef(lineNumber);
   const errorLinesRef = useRef<string[]>([]);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof import("monaco-editor") | null>(null);
@@ -235,30 +268,26 @@ export const TextEditor = ({
       }
     }
 
+    // Monaco measured its box when it was created, before the page had given
+    // it a height. Centred in that 5px view, a linked line went to the top,
+    // under the sticky heading, and the resize that followed kept it there
+    // (w5/1242). Measure the box first, and centre the line again if it is
+    // resized before it shows.
+    editor.layout();
+    let stopCentring: monaco.IDisposable | undefined;
     const savedView = viewState?.read() ?? null;
+    shownLineRef.current = lineNumber;
     if (lineNumber && lineNumber > 0) {
-      editor.revealLineInCenter(lineNumber);
-      const model = editor.getModel();
-      if (model) {
-        editor.setPosition({
-          lineNumber,
-          column: model.getLineMaxColumn(lineNumber),
-        });
-      }
-      focusWhenShownRef.current = true;
-      decorationsRef.current = editor.deltaDecorations(
-        [],
-        [
-          {
-            range: new monaco.Range(lineNumber, 1, lineNumber, 1),
-            options: {
-              isWholeLine: true,
-              className: "highlighted-line",
-              inlineClassName: "highlighted-line-inline",
-            },
-          },
-        ],
+      decorationsRef.current = showLine(
+        editor,
+        monaco,
+        lineNumber,
+        decorationsRef.current,
       );
+      stopCentring = editor.onDidLayoutChange(() =>
+        editor.revealLineInCenter(lineNumber),
+      );
+      focusWhenShownRef.current = true;
     } else if (savedView) {
       // Opened before: continue where it was left.
       editor.restoreViewState(savedView);
@@ -285,8 +314,29 @@ export const TextEditor = ({
     onEditorMount?.(editor, monaco);
     setEditorMounted(true);
     // Monaco paints on the next frame; show it the frame after.
-    requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        stopCentring?.dispose();
+        setShown(true);
+      }),
+    );
   };
+
+  // A line linked while the file stays open (Back, a pasted link) shows the
+  // same way. A mode switch keeps the line, so it never moves the view.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monacoApi = monacoRef.current;
+    if (!editor || !monacoApi || lineNumber === shownLineRef.current) return;
+    shownLineRef.current = lineNumber;
+    if (!lineNumber || lineNumber <= 0) return;
+    decorationsRef.current = showLine(
+      editor,
+      monacoApi,
+      lineNumber,
+      decorationsRef.current,
+    );
+  }, [lineNumber]);
 
   useEffect(() => {
     if (!shown || !focusWhenShownRef.current) return;
@@ -334,7 +384,6 @@ export const TextEditor = ({
             setEditedContent?.(value || "");
           }}
           theme={theme}
-          line={lineNumber}
           loading={
             <span className="sr-only" role="status">
               {t("common.loadingData")}
