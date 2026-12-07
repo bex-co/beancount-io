@@ -1,4 +1,4 @@
-import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import { readTimeFilter } from "./relative-time-filter";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import {
   type IntervalDataSeries,
@@ -115,7 +115,7 @@ export function financialPositionPeriod({
   const first = `${month}-01`;
   if (month === current) {
     const date = selectedDate < today ? selectedDate : today;
-    const range = parseConcreteTimeFilter(time, fiscalYearEnd);
+    const range = readTimeFilter(time, fiscalYearEnd);
     const start =
       range && range.startDate > first && range.startDate <= date
         ? range.startDate
@@ -134,6 +134,6 @@ export function financialPositionPeriod({
   }
   return {
     date: selectedDate,
-    time: resolveMovementTimeFilter(selectedDate, time),
+    time: resolveMovementTimeFilter(selectedDate, time, fiscalYearEnd),
   };
 }

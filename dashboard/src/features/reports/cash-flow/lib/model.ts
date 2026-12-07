@@ -60,7 +60,7 @@ export class CashFlowReconciliationError extends Error {
 
 export interface CashAccountSnapshot {
   account: string;
-  /** Rollup balance at period end, per currency. */
+  /** The money the account itself holds at period end, per currency. */
   balance: Record<string, unknown>;
   /** Whether CCE membership came from ledger metadata or the name heuristics. */
   roleSource: RoleResolution["source"];
@@ -232,49 +232,68 @@ export function cashAccountMembership(
   roots?: AccountRoots,
 ): string[] {
   return [...accountMeta.keys()]
-    .filter((account) => isCashAccountByMembership(account, accountMeta, roots))
+    .filter(cashMembership(accountMeta, roots))
     .sort();
 }
 
 /**
- * Whether one account counts as cash, by the same declared, ancestor and
- * name rules `collectCashAccounts` snapshots with. The row loop gates on
- * this — not on the account's direct role — so a cash-matching ancestor's
- * inherited membership keeps a nested leaf out of the rows, exactly as it
- * keeps it in the closing balance. A leaf that explicitly declares a
- * non-cash role resolves non-cash here too, so the declaration still pulls
- * it out of the subtree and into its activity.
+ * Whether an account counts as cash, by the same declared, ancestor and name
+ * rules `collectCashAccounts` snapshots with. The row loop gates on this —
+ * not on the account's direct role — so a cash-matching ancestor's inherited
+ * membership keeps a nested leaf out of the rows, exactly as it keeps it in
+ * the closing balance. A leaf that explicitly declares a non-cash role
+ * resolves non-cash here too, so the declaration still pulls it out of the
+ * subtree and into its activity. Overview's cash-flow diagram decides cash by
+ * this rule too (w5/1289).
  *
  * A declared `cash-flow-role: "cash"` counts under any of the five roots
  * (w5/1057) — an overdraft declared cash is cash — while the name patterns
  * only ever match Assets. Accounts outside the five roots stay out.
+ *
+ * Each account's answer is kept, so an account reuses its parent's instead of
+ * walking every ancestor again: build one per tree walk or account list.
  */
-export function isCashAccountByMembership(
-  account: string,
+export function cashMembership(
   accountMeta?: AccountMetaMap,
   roots?: AccountRoots,
-): boolean {
-  const parts = account.split(":");
-  const root = accountAsRootType(parts[0]!, roots) as CashFlowRoot;
-  if ((CASH_FLOW_ACTIVITY_BY_ROOT[root] ?? null) === null) return false;
-  let source: CashSource = null;
-  for (let depth = 2; depth <= parts.length; depth += 1) {
-    const name = parts.slice(0, depth).join(":");
-    source = cashSourceOf(name, source, accountMeta, roots);
-  }
-  return source !== null;
+): (account: string) => boolean {
+  const sources = new Map<string, CashSource>();
+  const sourceOf = (account: string): CashSource => {
+    if (sources.has(account)) return sources.get(account)!;
+    const cut = account.lastIndexOf(":");
+    // A root holds no membership of its own; accounts below it start fresh.
+    const source =
+      cut < 0
+        ? null
+        : cashSourceOf(
+            account,
+            sourceOf(account.slice(0, cut)),
+            accountMeta,
+            roots,
+          );
+    sources.set(account, source);
+    return source;
+  };
+  return (account) => {
+    const root = accountAsRootType(
+      account.split(":")[0]!,
+      roots,
+    ) as CashFlowRoot;
+    if ((CASH_FLOW_ACTIVITY_BY_ROOT[root] ?? null) === null) return false;
+    return sourceOf(account) !== null;
+  };
 }
 
 /**
- * Collect the cash & equivalents accounts from the closing assets hierarchy,
- * with their rollup balances. Roles resolve per leaf account: a declared
+ * Collect the cash & equivalents accounts from a closing hierarchy, each with
+ * the money it holds itself, so a parent and its sub-accounts are listed side
+ * by side and nothing is counted twice. Roles resolve per account: a declared
  * `cash-flow-role` (via `accountMeta`) always decides for that account;
  * without a declaration, a cash-matching ancestor's heuristic membership
- * carries down the whole subtree (the pre-declaration wholesale behavior, so
- * nested cash accounts are never double-counted), and otherwise the account's
- * own name heuristic decides. This lets a declared activity role pull one
- * account (e.g. a CD) out of a cash-matching subtree, and keeps the snapshot
- * source honest when the leaf itself declared `"cash"`.
+ * carries down the whole subtree, and otherwise the account's own name
+ * heuristic decides. This lets a declared activity role pull one account
+ * (e.g. a CD) out of a cash-matching subtree, and keeps the snapshot source
+ * honest when the account itself declared `"cash"`.
  */
 export function collectCashAccounts(
   assetsHierarchy: SerializableTreeNode | null | undefined,
@@ -298,21 +317,23 @@ export function collectCashAccounts(
     );
 
     const children = (node.children ?? []) as unknown as SerializableTreeNode[];
-    if (children.length > 0) {
-      children.forEach((child) => visit(child, cashSource));
-      return;
+    if (cashSource !== null) {
+      // A parent's own money is its `balance`; its `balanceChildren` would
+      // count each sub-account a second time, and count one that declares a
+      // non-cash role as cash (w5/1288).
+      const balance =
+        children.length > 0
+          ? node.balance
+          : (node.balanceChildren ?? node.balance);
+      if (balance && Object.keys(balance).length > 0) {
+        snapshots.push({
+          account: node.account,
+          balance,
+          roleSource: cashSource,
+        });
+      }
     }
-    if (cashSource === null) {
-      return;
-    }
-    const balance = node.balanceChildren ?? node.balance;
-    if (balance && Object.keys(balance).length > 0) {
-      snapshots.push({
-        account: node.account,
-        balance,
-        roleSource: cashSource,
-      });
-    }
+    children.forEach((child) => visit(child, cashSource));
   };
 
   const topChildren = (assetsHierarchy.children ??
@@ -370,6 +391,7 @@ export function buildCashFlowStatement(input: {
     }
   });
 
+  const isCash = cashMembership(input.accountMeta, input.roots);
   const buckets: Record<CashFlowActivity, ActivityBucket> = {
     operating: { accountDeltas: new Map() },
     investing: { accountDeltas: new Map() },
@@ -397,8 +419,7 @@ export function buildCashFlowStatement(input: {
       // Membership gates rows: an inherited-cash leaf counts in closing, so
       // it must not also read as an investing row. Declared non-cash leaves
       // resolve non-cash above too, so their rows survive.
-      if (isCashAccountByMembership(account, input.accountMeta, input.roots))
-        return;
+      if (isCash(account)) return;
       const { role, source } = resolveCashFlowRole(typed, meta);
       if (role === "cash") return;
       const activity = role;

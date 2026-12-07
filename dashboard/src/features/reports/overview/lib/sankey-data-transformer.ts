@@ -1,11 +1,13 @@
 import {
   categorizeAccount,
   extractAccountAtDepth,
-  isExcludedAccount,
 } from "./account-categorizer";
 import type { AccountRoots } from "@/features/reports/cash-flow/lib/account-roots";
 import type { CashFlowRoot as RootType } from "@/features/reports/cash-flow/config";
-import type { AccountMetaMap } from "@/features/reports/cash-flow/lib/model";
+import {
+  cashMembership,
+  type AccountMetaMap,
+} from "@/features/reports/cash-flow/lib/model";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import {
   isPositiveDecimalNumber,
@@ -82,42 +84,59 @@ export function hierarchyRoots(trees: {
   return roots;
 }
 
-/** True when this account carries no cash-flow activity of its own. */
-function isSkipped(
-  account: string,
-  accountMeta?: AccountMetaMap,
-  roots?: AccountRoots,
-): boolean {
-  const meta = accountMeta?.get(account);
-  return (
-    categorizeAccount(account, meta, roots) === "exclude" ||
-    isExcludedAccount(account, meta, roots)
-  );
-}
+type CashRule = ReturnType<typeof cashRule>;
 
 /**
- * Total a node and everything beneath it, per unit.
- *
- * `balance` is read at every level: the producer stores an account's direct
- * postings there and rolls them into each ancestor's `balanceChildren`, so
- * descending and reading as you go double-counts nothing. Each descendant
- * resolves its own role, so a Cash leaf does not reach the investing bucket
- * on its parent's authority.
+ * Which accounts the diagram draws, by the Cash Flow page's rule: an account
+ * is cash by its own declaration, or else by a cash parent or its own name
+ * (`cashMembership`), and cash is never a flow. Income is always a source,
+ * even when declared cash; Equity and unknown roots are left out with
+ * everything under them (w5/1289). Answers are kept, so build one per diagram.
  */
-export function aggregateHierarchyBalance(
+function cashRule(accountMeta?: AccountMetaMap, roots?: AccountRoots) {
+  const membership = cashMembership(accountMeta, roots);
+  const answers = new Map<string, boolean>();
+  const isCash = (account: string) => {
+    let cash = answers.get(account);
+    if (cash === undefined) {
+      cash =
+        categorizeAccount(account, null, roots) !== "source" &&
+        membership(account);
+      answers.set(account, cash);
+    }
+    return cash;
+  };
+  return {
+    isCash,
+    isExcludedRoot: (account: string) =>
+      categorizeAccount(account, null, roots) === "exclude",
+    /**
+     * The name a contribution is drawn under at `depth`: the shortest part of
+     * the account's name, that deep or deeper, that is not itself cash, so a
+     * CD under `Assets:MyBank` is not drawn as money gone to the bank.
+     */
+    groupKey: (account: string, depth: number) => {
+      let name = extractAccountAtDepth(account, depth);
+      while (name !== account && isCash(name)) {
+        name = extractAccountAtDepth(account, name.split(":").length + 1);
+      }
+      return name;
+    },
+  };
+}
+
+/** The money in a node and everything beneath it that is not cash. */
+function sumNonCash(
   node: HierarchyNode,
-  inverse = false,
-  accountMeta?: AccountMetaMap,
-  rootTypes?: AccountRoots,
+  inverse: boolean,
+  { isCash }: CashRule,
 ): UnitAmounts {
   const totals: UnitAmounts = new Map();
 
   function collect(current: HierarchyNode): void {
-    readBalance(current.balance, inverse, totals);
+    if (!isCash(current.account)) readBalance(current.balance, inverse, totals);
     for (const child of current.children ?? []) {
-      if (!child?.account) continue;
-      if (isSkipped(child.account, accountMeta, rootTypes)) continue;
-      collect(child);
+      if (child?.account) collect(child);
     }
   }
 
@@ -126,14 +145,34 @@ export function aggregateHierarchyBalance(
 }
 
 /**
- * Extract nodes at specified depth from hierarchy
+ * Total the money in a node and everything beneath it that is not cash, per
+ * unit.
+ *
+ * `balance` is read at every level: the producer stores an account's direct
+ * postings there and rolls them into each ancestor's `balanceChildren`, so
+ * descending and reading as you go double-counts nothing. Each account is
+ * decided on its own, and a cash account's sub-accounts are still visited:
+ * a CD declared investing under `Assets:Bank` is counted, while undeclared
+ * sub-accounts of a cash account stay cash.
+ */
+export function aggregateHierarchyBalance(
+  node: HierarchyNode,
+  inverse = false,
+  accountMeta?: AccountMetaMap,
+  rootTypes?: AccountRoots,
+): UnitAmounts {
+  return sumNonCash(node, inverse, cashRule(accountMeta, rootTypes));
+}
+
+/**
+ * The diagram's nodes for one side: every account that is not cash, grouped
+ * under its name at `targetDepth` (see `groupKey`).
  */
 function extractNodesAtDepth(
   roots: SerializableTreeNode | undefined | null | HierarchyNode[],
   targetDepth: number,
-  inverse = false,
-  accountMeta?: AccountMetaMap,
-  rootTypes?: AccountRoots,
+  inverse: boolean,
+  rule: CashRule,
 ): Map<string, UnitAmounts> {
   const nodeMap = new Map<string, UnitAmounts>();
 
@@ -148,45 +187,38 @@ function extractNodesAtDepth(
     ? (roots as HierarchyNode[])
     : [roots as unknown as HierarchyNode];
 
-  function traverse(node: HierarchyNode, currentDepth: number) {
+  function traverse(node: HierarchyNode) {
     // Guard against nodes without account property
-    if (!node || !node.account) {
+    if (!node?.account) return;
+    const children = node.children ?? [];
+
+    // A cash account is no flow, but a sub-account may be: look beneath it.
+    if (rule.isCash(node.account)) {
+      children.forEach(traverse);
       return;
     }
 
-    const accountAtDepth = extractAccountAtDepth(node.account, targetDepth);
-
-    // Skip excluded accounts
-    if (isSkipped(node.account, accountMeta, rootTypes)) {
-      return;
-    }
-
+    const key = rule.groupKey(node.account, targetDepth);
     if (
-      currentDepth === targetDepth ||
-      !node.children ||
-      node.children.length === 0
+      node.account.split(":").length >= targetDepth ||
+      children.length === 0
     ) {
       // Reached target depth or leaf node
-      const balance = aggregateHierarchyBalance(
-        node,
-        inverse,
-        accountMeta,
-        rootTypes,
-      );
-      if (balance.size === 0) return;
-
-      addToGroup(nodeMap, accountAtDepth, balance);
+      addToGroup(nodeMap, key, sumNonCash(node, inverse, rule));
     } else {
       // An ancestor above the grouping depth can hold postings of its own, and
       // they belong to its own depth key rather than to any child's.
       const own: UnitAmounts = new Map();
       readBalance(node.balance, inverse, own);
-      addToGroup(nodeMap, accountAtDepth, own);
-      node.children?.forEach((child) => traverse(child, currentDepth + 1));
+      addToGroup(nodeMap, key, own);
+      children.forEach(traverse);
     }
   }
 
-  rootsArray.forEach((root) => traverse(root, 1));
+  // Equity and unknown roots are left out with everything under them.
+  rootsArray
+    .filter((root) => root?.account && !rule.isExcludedRoot(root.account))
+    .forEach(traverse);
   return nodeMap;
 }
 
@@ -259,6 +291,8 @@ export function transformToSankeyData(options: TransformOptions): SankeyData {
     liabilities: liabilitiesHierarchyData,
   });
 
+  const rule = cashRule(accountMeta, rootTypes);
+
   const nodes: SankeyNode[] = [];
   const links: SankeyLink[] = [];
 
@@ -277,38 +311,10 @@ export function transformToSankeyData(options: TransformOptions): SankeyData {
   const expandWhileSingle = (
     hierarchy: SerializableTreeNode | undefined,
     inverse: boolean,
-    keep: (key: string) => boolean = () => true,
   ) => {
-    const at = (level: number) => {
-      const group = new Map<string, UnitAmounts>();
-      extractNodesAtDepth(
-        hierarchy,
-        level,
-        inverse,
-        accountMeta,
-        rootTypes,
-      ).forEach((amounts, key) => {
-        if (keep(key)) group.set(key, amounts);
-      });
-      return group;
-    };
-    // Every unit's total, so a deeper level is taken only when it draws the
-    // same money: a name heuristic on an intermediate account (`…:Bank`)
-    // must not drop a descendant declared to be investing.
-    const totals = (group: Map<string, UnitAmounts>) => {
-      const byUnit = new Map<string, string[]>();
-      group.forEach((amounts) =>
-        amounts.forEach((amount, unit) =>
-          byUnit.set(unit, [...(byUnit.get(unit) ?? []), amount]),
-        ),
-      );
-      return [...byUnit]
-        .map(
-          ([unit, amounts]) => `${unit}=${Number(sumDecimalNumbers(amounts))}`,
-        )
-        .sort()
-        .join(";");
-    };
+    const at = (level: number) =>
+      extractNodesAtDepth(hierarchy, level, inverse, rule);
+    // Every level draws the same accounts, only grouped under longer names.
     let group = at(depth);
     for (
       let deeper = depth + 1;
@@ -318,9 +324,7 @@ export function transformToSankeyData(options: TransformOptions): SankeyData {
       deeper++
     ) {
       const next = at(deeper);
-      const nextNames = namesOf(next);
-      if (nextNames.length === 0 || totals(next) !== totals(group)) continue;
-      group = next;
+      if (namesOf(next).length > 0) group = next;
     }
     return group;
   };
@@ -331,16 +335,10 @@ export function transformToSankeyData(options: TransformOptions): SankeyData {
     expensesHierarchyData,
     depth,
     false,
-    accountMeta,
-    rootTypes,
+    rule,
   );
 
-  // Filter assets to only include investing (exclude cash-equivalent)
-  const assetAmounts = expandWhileSingle(
-    assetsHierarchyData,
-    false,
-    (key) => !isExcludedAccount(key, accountMeta?.get(key), rootTypes),
-  );
+  const assetAmounts = expandWhileSingle(assetsHierarchyData, false);
 
   const liabilityAmounts = expandWhileSingle(liabilitiesHierarchyData, false);
 

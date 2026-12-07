@@ -239,6 +239,7 @@ export default function LedgerOverviewPage() {
     time: "",
     today,
   });
+  const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
   // One month for the whole page: the summary, the money cards, their
   // history and the cash-flow diagram all answer for it.
   const month = useOverviewMonth({
@@ -247,11 +248,11 @@ export default function LedgerOverviewPage() {
     preferActiveMonth: publicReader,
     dataThrough,
     today,
+    fiscalYearEnd,
   });
   const selectedDate = month.selectedDate;
   const latestDate = month.dates.at(-1);
   const time = ledgerFilters.searchParams.time;
-  const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
   const positionPeriod = useMemo(
     () =>
       financialPositionPeriod({
@@ -474,7 +475,7 @@ export default function LedgerOverviewPage() {
       ledgerOwner={ledgerOwner}
       ledgerName={ledgerName}
       time={positionPeriod?.time ?? ledgerFilters.searchParams.time}
-      fiscalYearEnd={ledgerData.favaOptions?.fiscalYearEnd}
+      fiscalYearEnd={fiscalYearEnd}
       // The same day the Net Worth card names.
       asOf={positionDate}
       pending={Boolean(positionPeriod && !positionData)}

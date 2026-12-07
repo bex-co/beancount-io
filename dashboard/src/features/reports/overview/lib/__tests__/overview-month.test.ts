@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { financialPositionPeriod, openingMonth } from "../overview-month";
 import { recentTransactionsVariables } from "../recent-transactions";
 import {
@@ -130,6 +130,19 @@ describe("Overview valuation cutoffs", () => {
     ).toEqual({ date: "2026-11-18", time: "2026-11-08 - 2026-11-18" });
   });
 
+  it("reads a relative filter's start in the current month (w5/1322)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
+    try {
+      // day-10 - day is 2026-11-08 through 2026-11-18 on the server's day.
+      expect(
+        financialPositionPeriod({ ...month, time: "day-10 - day" }),
+      ).toEqual({ date: "2026-11-18", time: "2026-11-08 - 2026-11-18" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps an earlier close selected within the current month", () => {
     expect(
       financialPositionPeriod({
@@ -176,6 +189,20 @@ describe("Overview valuation cutoffs", () => {
     expect(
       financialPositionPeriod({ ...latest, selectedDate: "2026-08-31" }),
     ).toEqual({ date: "2026-08-31", time: "2026-08" });
+  });
+
+  it("reads an FY filter's first month by the ledger's year end (w5/1280)", () => {
+    // FY2025 under a 5 April year end starts on 2024-04-06.
+    expect(
+      financialPositionPeriod({
+        selectedDate: "2024-04-30",
+        latestDate: "2025-04-30",
+        dataThrough: "2025-04-05",
+        today: "2026-12-07",
+        time: "FY2025",
+        fiscalYearEnd: { month: 4, day: 5 },
+      }),
+    ).toEqual({ date: "2024-04-30", time: "2024-04-06 - 2024-04-30" });
   });
 });
 

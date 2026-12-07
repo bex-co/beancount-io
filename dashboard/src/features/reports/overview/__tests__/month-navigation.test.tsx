@@ -29,6 +29,7 @@ function Overview() {
       preferActiveMonth: false,
       dataThrough: "2025-04-14",
       today: "2026-02-01",
+      fiscalYearEnd: undefined,
     },
   );
   const previousDate = dates[dates.indexOf(selectedDate) - 1];

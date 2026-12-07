@@ -29,9 +29,9 @@ const ROOT_CATEGORIES: Record<string, AccountCategory> = {
  * - `Income` is always the `source` side (even when declared otherwise, e.g.
  *   `Income:X` with `cash-flow-role: "investing"` stays `source`);
  * - `Equity` and unknown roots stay `exclude`;
- * - a resolved `"cash"` role has no Sankey category — those accounts are
- *   dropped from the flow nodes via `isExcludedAccount`, so this falls back
- *   to the root's own category.
+ * - a resolved `"cash"` role has no Sankey category, so this falls back to
+ *   the root's own category; the diagram leaves cash accounts out by the
+ *   Cash Flow page's membership rule (`sankey-data-transformer.ts`).
  *
  * With no `meta`, every account resolves by heuristic and the result is
  * identical to the old root-prefix switch.
@@ -61,36 +61,6 @@ export function categorizeAccount(
 
   const { role } = resolveCashFlowRole(accountName, meta);
   return role === "cash" ? rootCategory : role;
-}
-
-/**
- * Check if an account should be excluded from cash flow visualization
- * (i.e. it resolves to the `"cash"` role and therefore is not a flow node).
- *
- * Resolves through `resolveCashFlowRole`: a declared `cash-flow-role: "cash"`
- * excludes an account the name heuristic misses, and a declared activity
- * role keeps an account the heuristic would have captured (e.g.
- * `cash-flow-role: "investing"` on `Assets:US:Bank:CD`). With no `meta`
- * this reduces to the `CASH_EQUIVALENT_PATTERNS` check, exactly as before.
- *
- * `Income`/`Equity` roots keep their fixed Sankey vocabulary — a declared
- * role never remaps them, so it cannot exclude them either. (The name
- * heuristic is anchored to `Assets:` and already never matches them.)
- */
-export function isExcludedAccount(
-  name: string,
-  meta?: Record<string, unknown> | null,
-  roots?: AccountRoots,
-): boolean {
-  if (!name) {
-    return false;
-  }
-
-  const accountName = accountAsRootType(name, roots);
-  const prefix = accountName.split(":")[0];
-  const effectiveMeta =
-    prefix === "Income" || prefix === "Equity" ? null : meta;
-  return resolveCashFlowRole(accountName, effectiveMeta).role === "cash";
 }
 
 /**

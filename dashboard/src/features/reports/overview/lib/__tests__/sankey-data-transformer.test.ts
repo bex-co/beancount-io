@@ -287,14 +287,28 @@ describe("sankey-data-transformer", () => {
     });
 
     it("should keep an account declared investing that the patterns capture", () => {
+      // A node for every parent, as the API serves it: the CD sits under a
+      // cash-named `Bank` (w5/1289).
       const assetsData = {
         account: "Assets",
         balance: null,
         children: [
           {
-            account: "Assets:US:Bank:CD",
-            balance: { USD: 10000 },
-            children: [],
+            account: "Assets:US",
+            balance: {},
+            children: [
+              {
+                account: "Assets:US:Bank",
+                balance: {},
+                children: [
+                  {
+                    account: "Assets:US:Bank:CD",
+                    balance: { USD: 10000 },
+                    children: [],
+                  },
+                ],
+              },
+            ],
           },
         ],
       };

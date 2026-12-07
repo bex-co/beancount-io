@@ -53,6 +53,7 @@ function Section({
     preferActiveMonth,
     dataThrough,
     today,
+    fiscalYearEnd: undefined,
   });
   return (
     <>

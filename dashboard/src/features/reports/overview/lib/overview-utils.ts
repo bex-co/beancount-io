@@ -15,6 +15,8 @@ import {
 export { type CurrencyAmount, prioritizeCurrency };
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
+import { readTimeFilter } from "./relative-time-filter";
 import {
   balanceToAmounts,
   chooseDisplayUnit,
@@ -493,17 +495,21 @@ function monthEndISODate(date: string): string {
  * the existing global time filter, so a selection spanning partial months (for
  * example `2026-01-15 - 2026-02-15`) is never widened to a whole month. Falls
  * back to the derived month only when the ranges are disjoint or unparseable.
+ *
+ * The filter is read as the server reads it (`readTimeFilter`), so `FY…`
+ * and relative words such as `day-30 - day` narrow the month too.
  */
 export function resolveMovementTimeFilter(
   selectedDate: string,
   existingTime: string | undefined,
+  fiscalYearEnd: FiscalYearEnd | undefined,
   now = new Date(),
 ): string {
   const derived = intervalDateToTimeFilter(selectedDate, now);
   const existing = existingTime?.trim();
   if (!existing) return derived;
 
-  const existingRange = parseConcreteTimeFilter(existing);
+  const existingRange = readTimeFilter(existing, fiscalYearEnd, now);
   const derivedRange = parseConcreteTimeFilter(derived);
   if (!existingRange || !derivedRange) return derived;
 

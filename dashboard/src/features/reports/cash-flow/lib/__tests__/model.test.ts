@@ -8,16 +8,22 @@ import {
 } from "../model";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 
+/**
+ * A node in the API's shape: `balance` is the account's own money and
+ * `balanceChildren` its rollup, so a parent without postings of its own has
+ * `balance: {}` (pass `own` when it holds money directly).
+ */
 function treeNode(
   account: string,
-  balance: Record<string, unknown>,
+  rollup: Record<string, unknown>,
   children: SerializableTreeNode[] = [],
+  own: Record<string, unknown> = {},
 ): SerializableTreeNode {
   return {
     __typename: "SerializableTreeNode",
     account,
-    balance,
-    balanceChildren: balance,
+    balance: children.length > 0 ? own : rollup,
+    balanceChildren: rollup,
     children: children as unknown as Record<string, unknown>[],
     cost: null,
     costChildren: null,

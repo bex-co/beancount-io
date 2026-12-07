@@ -22,60 +22,280 @@ describe("intervalDateToTimeFilter", () => {
 describe("resolveMovementTimeFilter", () => {
   it("uses the derived month when no global time is set", () => {
     const now = new Date("2026-09-08T12:00:00");
-    expect(resolveMovementTimeFilter("2025-10-31", undefined, now)).toBe(
-      "2025-10",
-    );
+    expect(
+      resolveMovementTimeFilter("2025-10-31", undefined, undefined, now),
+    ).toBe("2025-10");
   });
 
   it("keeps a narrower existing selection inside the selected month", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(
-      resolveMovementTimeFilter("2025-10-31", "2025-10-01 - 2025-10-10", now),
+      resolveMovementTimeFilter(
+        "2025-10-31",
+        "2025-10-01 - 2025-10-10",
+        undefined,
+        now,
+      ),
     ).toBe("2025-10-01 - 2025-10-10");
   });
 
   it("replaces an unrelated existing time with the selected month", () => {
     const now = new Date("2026-09-08T12:00:00");
-    expect(resolveMovementTimeFilter("2025-10-31", "2016", now)).toBe(
-      "2025-10",
-    );
+    expect(
+      resolveMovementTimeFilter("2025-10-31", "2016", undefined, now),
+    ).toBe("2025-10");
   });
 
   it("intersects the first partial month of a multi-month selection", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(
-      resolveMovementTimeFilter("2026-01-31", "2026-01-15 - 2026-02-15", now),
+      resolveMovementTimeFilter(
+        "2026-01-31",
+        "2026-01-15 - 2026-02-15",
+        undefined,
+        now,
+      ),
     ).toBe("2026-01-15 - 2026-01-31");
   });
 
   it("intersects the last partial month of a multi-month selection", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(
-      resolveMovementTimeFilter("2026-02-28", "2026-01-15 - 2026-02-15", now),
+      resolveMovementTimeFilter(
+        "2026-02-28",
+        "2026-01-15 - 2026-02-15",
+        undefined,
+        now,
+      ),
     ).toBe("2026-02-01 - 2026-02-15");
   });
 
   it("collapses an intermediate fully covered month to its month key", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(
-      resolveMovementTimeFilter("2026-02-28", "2026-01-15 - 2026-03-10", now),
+      resolveMovementTimeFilter(
+        "2026-02-28",
+        "2026-01-15 - 2026-03-10",
+        undefined,
+        now,
+      ),
     ).toBe("2026-02");
-    expect(resolveMovementTimeFilter("2026-02-28", "2026", now)).toBe(
-      "2026-02",
-    );
+    expect(
+      resolveMovementTimeFilter("2026-02-28", "2026", undefined, now),
+    ).toBe("2026-02");
   });
 
   it("keeps the derived month when the ranges are disjoint", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(
-      resolveMovementTimeFilter("2026-05-31", "2026-01-15 - 2026-02-15", now),
+      resolveMovementTimeFilter(
+        "2026-05-31",
+        "2026-01-15 - 2026-02-15",
+        undefined,
+        now,
+      ),
     ).toBe("2026-05");
   });
 
   it("intersects with an unfinished current month bounded by today", () => {
     const now = new Date("2026-07-15T12:00:00");
     expect(
-      resolveMovementTimeFilter("2026-07-31", "2026-07-10 - 2026-08-20", now),
+      resolveMovementTimeFilter(
+        "2026-07-31",
+        "2026-07-10 - 2026-08-20",
+        undefined,
+        now,
+      ),
     ).toBe("2026-07-10 - 2026-07-15");
+  });
+});
+
+describe("resolveMovementTimeFilter with a fiscal year (w5/1280)", () => {
+  const now = new Date("2026-09-08T12:00:00");
+  // A UK tax year: FY2025 runs from 2024-04-06 to 2025-04-05.
+  const april5 = { month: 4, day: 5 };
+
+  it("covers 1–5 April in the fiscal year's last month", () => {
+    expect(resolveMovementTimeFilter("2025-04-30", "FY2025", april5, now)).toBe(
+      "2025-04-01 - 2025-04-05",
+    );
+  });
+
+  it("covers 6–30 April in the fiscal year's first month", () => {
+    expect(resolveMovementTimeFilter("2024-04-30", "FY2025", april5, now)).toBe(
+      "2024-04-06 - 2024-04-30",
+    );
+  });
+
+  it("keeps an interior month whole", () => {
+    expect(resolveMovementTimeFilter("2024-09-30", "FY2025", april5, now)).toBe(
+      "2024-09",
+    );
+  });
+
+  it("reads a fiscal quarter by the year end", () => {
+    // FY2026-Q1 under a 31 March year end is April–June 2025.
+    const march31 = { month: 3, day: 31 };
+    expect(
+      resolveMovementTimeFilter("2025-05-31", "FY2026-Q1", march31, now),
+    ).toBe("2025-05");
+    expect(
+      resolveMovementTimeFilter("2026-02-28", "FY2026-Q1", march31, now),
+    ).toBe("2026-02");
+  });
+
+  it("keeps calendar years for the default and month-end year ends", () => {
+    expect(
+      resolveMovementTimeFilter("2025-04-30", "FY2025", undefined, now),
+    ).toBe("2025-04");
+    expect(
+      resolveMovementTimeFilter(
+        "2025-04-30",
+        "FY2025",
+        { month: 12, day: 31 },
+        now,
+      ),
+    ).toBe("2025-04");
+    const june30 = { month: 6, day: 30 };
+    expect(resolveMovementTimeFilter("2025-06-30", "FY2025", june30, now)).toBe(
+      "2025-06",
+    );
+    expect(resolveMovementTimeFilter("2024-07-31", "FY2025", june30, now)).toBe(
+      "2024-07",
+    );
+    // A month outside June's fiscal year is disjoint: the whole month.
+    expect(resolveMovementTimeFilter("2025-07-31", "FY2025", june30, now)).toBe(
+      "2025-07",
+    );
+  });
+
+  it("leaves explicit dates as they were", () => {
+    expect(
+      resolveMovementTimeFilter(
+        "2025-04-30",
+        "2024-04-06 - 2025-04-05",
+        april5,
+        now,
+      ),
+    ).toBe("2025-04-01 - 2025-04-05");
+  });
+});
+
+describe("resolveMovementTimeFilter with a relative filter (w5/1322)", () => {
+  // The server's day, 2026-12-01, in UTC.
+  const now = new Date("2026-12-01T12:00:00Z");
+
+  it("narrows both months a day range crosses", () => {
+    // day-45 - day-14 is 2026-10-17 through 2026-11-17.
+    expect(
+      resolveMovementTimeFilter(
+        "2026-10-31",
+        "day-45 - day-14",
+        undefined,
+        now,
+      ),
+    ).toBe("2026-10-17 - 2026-10-31");
+    expect(
+      resolveMovementTimeFilter(
+        "2026-11-30",
+        "day-45 - day-14",
+        undefined,
+        now,
+      ),
+    ).toBe("2026-11-01 - 2026-11-17");
+  });
+
+  it("narrows to the days an ISO week spends in each month", () => {
+    // week-561 is 2016-W09, 29 February through 6 March.
+    expect(
+      resolveMovementTimeFilter("2016-03-31", "week-561", undefined, now),
+    ).toBe("2016-03-01 - 2016-03-06");
+    expect(
+      resolveMovementTimeFilter("2016-02-29", "week-561", undefined, now),
+    ).toBe("2016-02-29 - 2016-02-29");
+  });
+
+  it("keeps a relative whole month whole", () => {
+    expect(
+      resolveMovementTimeFilter("2016-02-29", "month-130", undefined, now),
+    ).toBe("2016-02");
+  });
+
+  it("reads a range ending today", () => {
+    // day-31 - day is 2026-10-31 through 2026-12-01.
+    expect(
+      resolveMovementTimeFilter("2026-10-31", "day-31 - day", undefined, now),
+    ).toBe("2026-10-31 - 2026-10-31");
+    expect(
+      resolveMovementTimeFilter("2026-11-30", "day-31 - day", undefined, now),
+    ).toBe("2026-11");
+  });
+
+  it("reads a range that mixes words and dates, and a refined month", () => {
+    expect(
+      resolveMovementTimeFilter(
+        "2026-11-30",
+        "2026-11-15 - day",
+        undefined,
+        now,
+      ),
+    ).toBe("2026-11-15 - 2026-11-30");
+    // (month-130)-20 is the 20th of February 2016.
+    expect(
+      resolveMovementTimeFilter(
+        "2016-02-29",
+        "2016-02-10 - (month-130)-20",
+        undefined,
+        now,
+      ),
+    ).toBe("2016-02-10 - 2016-02-20");
+  });
+
+  it("reads the fiscal words by the ledger's year end", () => {
+    // fiscal_year-1 under a 5 April year end is FY2026, 2025-04-06 to 2026-04-05.
+    const april5 = { month: 4, day: 5 };
+    expect(
+      resolveMovementTimeFilter("2026-04-30", "fiscal_year-1", april5, now),
+    ).toBe("2026-04-01 - 2026-04-05");
+    expect(
+      resolveMovementTimeFilter("2025-04-30", "fiscal_year - 1", april5, now),
+    ).toBe("2025-04-06 - 2025-04-30");
+  });
+
+  it("reads today as the UTC date, the day the server resolves words on", () => {
+    // 03:00 UTC on 1 December is still 30 November west of UTC.
+    const lateEvening = new Date("2026-12-01T03:00:00Z");
+    expect(
+      resolveMovementTimeFilter(
+        "2026-11-30",
+        "day-1 - day",
+        undefined,
+        lateEvening,
+      ),
+    ).toBe("2026-11-30 - 2026-11-30");
+  });
+
+  it("falls back to the whole month for a filter it cannot read", () => {
+    // Four digits after `day-` are a year, not an offset, so this names
+    // nothing, as on the server; a 5 April year has no fiscal quarters.
+    expect(
+      resolveMovementTimeFilter(
+        "2026-10-31",
+        "day-3973 - day-3942",
+        undefined,
+        now,
+      ),
+    ).toBe("2026-10");
+    expect(
+      resolveMovementTimeFilter(
+        "2026-10-31",
+        "fiscal_quarter",
+        { month: 4, day: 5 },
+        now,
+      ),
+    ).toBe("2026-10");
+    expect(
+      resolveMovementTimeFilter("2026-10-31", "yesterday", undefined, now),
+    ).toBe("2026-10");
   });
 });

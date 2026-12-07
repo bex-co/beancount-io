@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   categorizeAccount,
   extractAccountAtDepth,
-  isExcludedAccount,
 } from "../account-categorizer";
 
 describe("account-categorizer", () => {
@@ -51,7 +50,7 @@ describe("account-categorizer", () => {
     });
 
     it("should fall back to the root category for a declared cash role", () => {
-      // "cash" has no Sankey category; exclusion happens via isExcludedAccount.
+      // "cash" has no Sankey category; the diagram leaves cash out itself.
       expect(
         categorizeAccount("Assets:Property:House", {
           "cash-flow-role": "cash",
@@ -71,54 +70,6 @@ describe("account-categorizer", () => {
           "cash-flow-role": "operating",
         }),
       ).toBe("exclude");
-    });
-  });
-
-  describe("isExcludedAccount", () => {
-    it("should exclude cash-equivalent accounts from investing", () => {
-      expect(isExcludedAccount("Assets:US:BofA:Checking")).toBe(true);
-      expect(isExcludedAccount("Assets:US:BofA:Savings")).toBe(true);
-      expect(isExcludedAccount("Assets:Cash")).toBe(true);
-    });
-
-    it("should not exclude investment accounts", () => {
-      expect(isExcludedAccount("Assets:Investments:Stocks")).toBe(false);
-      expect(isExcludedAccount("Assets:Crypto:BTC")).toBe(false);
-    });
-
-    it("should exclude an account declared cash that the patterns miss", () => {
-      expect(
-        isExcludedAccount("Assets:Property:House", {
-          "cash-flow-role": "cash",
-        }),
-      ).toBe(true);
-    });
-
-    it("should not exclude an account declared with an activity role", () => {
-      expect(
-        isExcludedAccount("Assets:US:Bank:CD", {
-          "cash-flow-role": "investing",
-        }),
-      ).toBe(false);
-    });
-
-    it("should ignore declarations on Income and Equity roots", () => {
-      expect(
-        isExcludedAccount("Income:Salary", { "cash-flow-role": "cash" }),
-      ).toBe(false);
-      expect(
-        isExcludedAccount("Equity:Opening-Balances", {
-          "cash-flow-role": "cash",
-        }),
-      ).toBe(false);
-    });
-
-    it("should treat an invalid declared value as absent", () => {
-      expect(
-        isExcludedAccount("Assets:US:BofA:Checking", {
-          "cash-flow-role": "Cash",
-        }),
-      ).toBe(true);
     });
   });
 

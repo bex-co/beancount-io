@@ -211,11 +211,14 @@ role and whether it was declared or heuristic; every consumer reads from it:
   disclosures, each shown only while a heuristic is still in play: the
   activity-classification notice while any activity row is heuristic, and the
   cash-equivalents notice while any CCE account is. CSV carries no notices.
-- Overview Sankey: `"cash"` excludes the account from flow nodes, and from any
-  ancestor's total — every descendant resolves its own role, so a cash account
-  nested under an investing parent stays out of the investing figure;
-  `operating` / `investing` / `financing` are honored for non-`Income`
-  accounts. The Sankey's own vocabulary is unchanged — `Income` stays the
+- Overview Sankey: an account is cash by the same rule as the report's CCE set
+  (its own declaration, else a cash parent or its own name), and cash is
+  excluded from flow nodes and from any ancestor's total, so a cash account
+  nested under an investing parent stays out of the investing figure. A cash
+  account's sub-accounts are still read: `Assets:US:Bank:CD` declared
+  `investing` is drawn under its own name, while an undeclared sub-account of
+  a cash account stays cash. `operating` / `investing` / `financing` are
+  honored for non-`Income` accounts. The Sankey's own vocabulary is unchanged — `Income` stays the
   `source` side and `Equity` stays excluded; declarations never remap those
   two.
 

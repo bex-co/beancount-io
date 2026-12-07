@@ -55,6 +55,7 @@ function Summary({
     preferActiveMonth: false,
     dataThrough,
     today,
+    fiscalYearEnd: undefined,
   });
   if (!month.selectedDate) return null;
   return (

@@ -1,6 +1,6 @@
 # w4 · m63 — Cash Flow and Overview count every cash account for the period you picked
 
-**Worker:** worker1 **Goal:** a reader closing a month gets the same opening cash, closing cash and money in/out on the Overview card, its diagram, its "View all" page and the Cash Flow page, with a sub-account under Checking, a CD declared investing, a fiscal year ending 5 April, or a typed relative filter. **Status:** todo
+**Worker:** worker1 **Goal:** a reader closing a month gets the same opening cash, closing cash and money in/out on the Overview card, its diagram, its "View all" page and the Cash Flow page, with a sub-account under Checking, a CD declared investing, a fiscal year ending 5 April, or a typed relative filter. **Status:** todo (t001–t004, t006–t008 done)
 
 **Severity:** major (wrong amounts on screen and in exports, with no warning). **Estimate:** ~3½h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -8,14 +8,14 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | A cash account with sub-accounts counts its own balance (w5/1288) | 40m | — |
-| [t002](./t002.md) | Overview's diagram uses the Cash Flow page's per-account cash rule (w5/1289) | 45m | t001 |
-| [t003](./t003.md) | Overview's links and diagram read the ledger's fiscal-year-end (w5/1280) | 45m | — |
-| [t004](./t004.md) | Relative Time filters resolve to dates before Overview compares them with the month (w5/1322) | 60m | t003 |
+| [t001](./done/t001.md) | A cash account with sub-accounts counts its own balance (w5/1288) — **DONE** | 40m | — |
+| [t002](./done/t002.md) | Overview's diagram uses the Cash Flow page's per-account cash rule (w5/1289) — **DONE** | 45m | t001 |
+| [t003](./done/t003.md) | Overview's links and diagram read the ledger's fiscal-year-end (w5/1280) — **DONE** | 45m | — |
+| [t004](./done/t004.md) | Relative Time filters resolve to dates before Overview compares them with the month (w5/1322) — **DONE** | 60m | t003 |
 | [t005](./t005.md) | Production check after the deploy | 20m | t001, t002, t003, t004 |
-| [t006](./t006.md) | Adoption surface | 15m | t002, t004 |
-| [t007](./t007.md) | Simplify | 20m | t006 |
-| [t008](./t008.md) | Test coverage | 40m | t006 |
+| [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t002, t004 |
+| [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
+| [t008](./done/t008.md) | Test coverage — **DONE** | 40m | t006 |
 | [t009](./t009.md) | Closeout | 15m | t005, t008 |
 
 ## Definition of done

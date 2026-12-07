@@ -14,6 +14,7 @@ import {
   openingMonth,
 } from "../lib/overview-month";
 import { recentTransactionsVariables } from "../lib/recent-transactions";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 
 /**
  * The last day the ledger's data covers: its newest transaction, capped at
@@ -60,6 +61,7 @@ export function useOverviewMonth({
   preferActiveMonth,
   dataThrough,
   today,
+  fiscalYearEnd,
 }: {
   income: IntervalDataSeries;
   expenses: IntervalDataSeries;
@@ -67,6 +69,8 @@ export function useOverviewMonth({
   /** The ledger's last day with data. */
   dataThrough: string;
   today: string;
+  /** The ledger's `fiscal-year-end`, which an `FY…` Time filter is read by. */
+  fiscalYearEnd: FiscalYearEnd | undefined;
 }) {
   const { searchParams } = useLedgerSearchParams();
   const dates = useMemo(
@@ -110,7 +114,11 @@ export function useOverviewMonth({
     dateForOverviewMonth(dates, selectedMonth) ?? defaultDate;
   // The month as a time filter, narrowed to the dashboard's own Time filter.
   const timeFilter = selectedDate
-    ? resolveMovementTimeFilter(selectedDate, searchParams.time || undefined)
+    ? resolveMovementTimeFilter(
+        selectedDate,
+        searchParams.time || undefined,
+        fiscalYearEnd,
+      )
     : "";
 
   return {
