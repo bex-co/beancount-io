@@ -37,25 +37,29 @@ import { LedgerAdminPermission } from "@/common/components/ledger-permission/adm
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useHydrated } from "@tanstack/react-router";
 
+// The attribution link sits below the 4:3 frame box, in normal flow: placed
+// over the frame, it covered the embedded sidebar's footer controls (w5/1245).
 function buildEmbedCode(
   shareableUrl: string,
   ledgerName: string,
   viewOnBeancountLabel: string,
 ): string {
-  return `<div style="position: relative; padding-bottom: 75%; height: 0; overflow: hidden; max-width: 100%; margin-bottom: 2rem;">
-  <iframe
-    src="${shareableUrl}"
-    style="position: absolute; top: 0; left: 0; width: 166.667%; height: 166.667%; transform: scale(0.6); transform-origin: top left; border: none;"
-    title="${ledgerName}"
-    frameborder="0"
-    loading="lazy">
-  </iframe>
+  return `<div style="max-width: 100%; margin-bottom: 2rem;">
+  <div style="position: relative; padding-bottom: 75%; height: 0; overflow: hidden;">
+    <iframe
+      src="${shareableUrl}"
+      style="position: absolute; top: 0; left: 0; width: 166.667%; height: 166.667%; transform: scale(0.6); transform-origin: top left; border: none;"
+      title="${ledgerName}"
+      frameborder="0"
+      loading="lazy">
+    </iframe>
+  </div>
   <a
     href="${shareableUrl}"
     target="_blank"
     rel="noopener noreferrer"
     aria-label="${viewOnBeancountLabel}"
-    style="position: absolute; bottom: 12px; left: 12px; z-index: 10; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; background: rgba(0, 0, 0, 0.8); color: white; font-size: 13px; font-weight: 500; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.3px; transition: background 0.2s ease;">
+    style="display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 14px; background: rgba(0, 0, 0, 0.8); color: white; font-size: 13px; font-weight: 500; border: none; border-radius: 4px; cursor: pointer; text-decoration: none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.3px; transition: background 0.2s ease;">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
       <polyline points="15 3 21 3 21 9"></polyline>
