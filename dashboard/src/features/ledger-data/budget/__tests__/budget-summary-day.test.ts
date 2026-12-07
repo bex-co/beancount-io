@@ -30,6 +30,14 @@ describe("a budget period's name", () => {
     expect(budgetPeriodName(start, interval, "en", quarter, week)).toBe(name);
   });
 
+  it("names a pre-100 monthly period in its own century, not the 1900s", () => {
+    // Date.UTC reads years 0–99 as 1900–1999 (w4/283, w4/1032): a ledger the
+    // engines accept can open a budget in year 50.
+    expect(budgetPeriodName("0050-03-01", "MONTHLY", "en", quarter, week)).toBe(
+      "March 50",
+    );
+  });
+
   it.each([
     ["2025-01-01", "YEARLY", "2025-12-31", "2025"],
     ["2025-12-01", "MONTHLY", "2025-12-31", "December 2025"],

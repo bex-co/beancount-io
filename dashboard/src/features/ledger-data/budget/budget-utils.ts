@@ -485,12 +485,17 @@ export function budgetPeriodName(
   }
   const [year, month] = start.split("-").map(Number);
   switch (interval.toUpperCase()) {
-    case "MONTHLY":
+    case "MONTHLY": {
+      // Not Date.UTC, which reads years 0–99 as 1900–1999: a budget opening
+      // in year 50 named "March 1950" (w4/283, w4/1032).
+      const first = new Date(0);
+      first.setUTCFullYear(year, month - 1, 1);
       return new Intl.DateTimeFormat(language, {
         month: "long",
         year: "numeric",
         timeZone: "UTC",
-      }).format(Date.UTC(year, month - 1, 1));
+      }).format(first);
+    }
     case "QUARTERLY":
       return quarterOf(Math.floor((month - 1) / 3) + 1, year);
     case "YEARLY":
