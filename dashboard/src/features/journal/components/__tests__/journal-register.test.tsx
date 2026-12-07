@@ -251,6 +251,119 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
     ).toEqual(["9.007.199.254.740.993,00 USD"]);
   });
 
+  describe("a balance the entry brings to zero (w5/1253)", () => {
+    // The ledger sends an empty inventory for a zero balance.
+    const payoff: JournalTransaction = {
+      ...paycheck,
+      entry_hash: "synthetic-payoff",
+      payee: "Synthetic Card",
+      narration: "Paying off credit card",
+      postings: [
+        {
+          account: "Liabilities:Card",
+          units: { number: "663.81", currency: "USD" },
+        },
+        { account, units: { number: "-663.81", currency: "USD" } },
+      ],
+    };
+
+    it.each([
+      ["en", "0 USD"],
+      ["fa", "۰ USD"],
+    ] as const)(
+      "reads 0 in the currency it moved, in %s",
+      async (language, zero) => {
+        const { t } = await renderRegister(
+          layout,
+          [{ directive: payoff, change: { USD: "663.81" }, balance: {} }],
+          { language, registerAccount: "Liabilities:Card" },
+        );
+
+        expect(
+          balanceIn(rowOf("Synthetic Card"), t("journal.balanceHeader")),
+        ).toEqual([zero]);
+      },
+    );
+
+    it("keeps the currencies the account still holds beside the zero", async () => {
+      const { t } = await renderRegister(
+        layout,
+        [
+          {
+            directive: payoff,
+            change: { USD: "663.81" },
+            balance: { EUR: "12.34" },
+          },
+        ],
+        { registerAccount: "Liabilities:Card" },
+      );
+
+      expect(
+        balanceIn(rowOf("Synthetic Card"), t("journal.balanceHeader")),
+      ).toEqual(["12.34 EUR", "0 USD"]);
+    });
+
+    it("reads a zero posting's own currency when nothing moved", async () => {
+      const contribution: JournalTransaction = {
+        ...paycheck,
+        entry_hash: "synthetic-zero-contribution",
+        payee: "Synthetic Payroll",
+        postings: [
+          {
+            account: "Assets:Retirement",
+            units: { number: "0.00", currency: "IRAUSD" },
+          },
+          {
+            account: "Income:Allowance",
+            units: { number: "0.00", currency: "IRAUSD" },
+          },
+        ],
+      };
+      const { t } = await renderRegister(
+        layout,
+        [{ directive: contribution, change: {}, balance: {} }],
+        { registerAccount: "Assets:Retirement" },
+      );
+
+      expect(
+        balanceIn(rowOf("Synthetic Payroll"), t("journal.balanceHeader")),
+      ).toEqual(["0 IRAUSD"]);
+    });
+
+    it("reads a lot received at zero cost in its cost's currency, never its units", async () => {
+      const grant: JournalTransaction = {
+        ...paycheck,
+        entry_hash: "synthetic-zero-cost-grant",
+        payee: "Synthetic Grant",
+        postings: [
+          {
+            account: "Assets:Brokerage",
+            units: { number: "100", currency: "QAZC" },
+            cost: {
+              number: "0",
+              currency: "USD",
+              date: "2026-11-01",
+              label: null,
+            },
+          },
+          {
+            account: "Income:Grants",
+            units: { number: "0", currency: "USD" },
+          },
+        ],
+      };
+      const { t } = await renderRegister(
+        layout,
+        [{ directive: grant, change: {}, balance: {} }],
+        { registerAccount: "Assets:Brokerage" },
+      );
+
+      const row = rowOf("Synthetic Grant");
+      expect(balanceIn(row, t("journal.balanceHeader"))).toEqual(["0 USD"]);
+      expect(amountsIn(row)).not.toContain("0 QAZC");
+    });
+  });
+
   it("names the units the account holds where they differ from the change", async () => {
     // Bought at cost: the change is in dollars, the account holds shares.
     const purchase: JournalTransaction = {
@@ -484,7 +597,7 @@ describe("an account's compact lines", () => {
       {
         directive: paycheck,
         change: { USD: "2550.60", VACHR: "8" },
-        balance: { USD: "2754.06" },
+        balance: { USD: "2754.06", VACHR: "16" },
       },
     ]);
 
@@ -498,7 +611,8 @@ describe("an account's compact lines", () => {
     for (const unit of currency("USD"))
       expect(unit).toHaveClass("max-sm:sr-only");
     // Any other unit stays, under its figure.
-    expect(currency("VACHR")).toHaveLength(1);
-    expect(currency("VACHR")[0]).toHaveClass("max-sm:block");
+    expect(currency("VACHR")).toHaveLength(2);
+    for (const unit of currency("VACHR"))
+      expect(unit).toHaveClass("max-sm:block");
   });
 });

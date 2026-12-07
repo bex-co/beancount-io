@@ -415,6 +415,7 @@ function DayEntryRows({
                     />
                     <RegisterBalance
                       item={item}
+                      register={register}
                       labelClassName=""
                       className="text-xs text-muted-foreground"
                     />
@@ -505,6 +506,7 @@ function DayEntryRows({
               <RegisterChange item={item} register={register} />
               <RegisterBalance
                 item={item}
+                register={register}
                 labelClassName=""
                 className="text-[13px] text-muted-foreground"
               />

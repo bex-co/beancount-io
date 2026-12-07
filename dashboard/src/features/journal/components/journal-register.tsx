@@ -11,7 +11,10 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { cn } from "@/common/lib/utils/utils";
-import { deriveAccountUnits } from "@/features/journal/lib/derive-account-units";
+import {
+  accountMatchesJournalSelection,
+  deriveAccountUnits,
+} from "@/features/journal/lib/derive-account-units";
 
 /** One journal row: the entry, and on an account's journal what it did there. */
 export type JournalTableItem = {
@@ -139,6 +142,49 @@ export function RegisterChange({
 }
 
 /**
+ * The currencies the entry's own postings to the account count in, in the
+ * page's conversion when its change is empty: a lot held at cost in its
+ * cost's currency (At Cost, and At Market Value, which values an unpriced lot
+ * at cost), anything else in its units.
+ */
+function postedCurrencies(
+  directive: JournalDirectiveType,
+  register: JournalRegister,
+): string[] {
+  if (!isJournalTransaction(directive)) return [];
+  return (directive.postings ?? [])
+    .filter((posting) =>
+      accountMatchesJournalSelection(
+        posting.account,
+        register.account,
+        register.withChildren,
+      ),
+    )
+    .map((posting) => posting.cost?.currency || posting.units?.currency)
+    .filter((currency): currency is string => Boolean(currency));
+}
+
+/**
+ * Where the account stood after a transaction. The ledger leaves a zero out
+ * of a balance, so every currency the entry moved that the balance no longer
+ * holds reads 0 there: the card paid off in full (w5/1253).
+ */
+function balanceAfter(item: JournalTableItem, register: JournalRegister) {
+  const balance = item.balance ?? {};
+  const moved = Object.keys(item.change ?? {});
+  const zeroed = new Set(
+    (moved.length > 0
+      ? moved
+      : postedCurrencies(item.directive, register)
+    ).filter((currency) => !(currency in balance)),
+  );
+  return [
+    ...amountsOf(balance),
+    ...Array.from(zeroed, (currency) => [currency, "0"] as const),
+  ];
+}
+
+/**
  * Where the account stood after the entry. Only a transaction moves it, so
  * any other entry leaves the place empty. `labelClassName` shows or hides the
  * word "Balance" before the figures: a phone, with no column heading in
@@ -146,20 +192,22 @@ export function RegisterChange({
  */
 export function RegisterBalance({
   item,
+  register,
   className,
   labelClassName = "sr-only",
   quietCurrencyOnPhone,
 }: {
   item: JournalTableItem;
+  register: JournalRegister;
   className?: string;
   labelClassName?: string;
   /** The currency the column heading names on a phone. */
   quietCurrencyOnPhone?: string;
 }) {
   const { t } = useTranslations();
-  const balance = amountsOf(item.balance);
-  if (!isJournalTransaction(item.directive) || balance.length === 0)
-    return null;
+  if (!isJournalTransaction(item.directive)) return null;
+  const balance = balanceAfter(item, register);
+  if (balance.length === 0) return null;
   return (
     // The word beside the figure it names, and further units beneath.
     <span

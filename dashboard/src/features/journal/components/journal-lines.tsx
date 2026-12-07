@@ -531,6 +531,7 @@ function LineRows({
                 <div className="text-end max-sm:text-xs max-sm:text-muted-foreground max-sm:empty:hidden sm:w-36 sm:whitespace-nowrap">
                   <RegisterBalance
                     item={item}
+                    register={register}
                     labelClassName="sm:sr-only"
                     quietCurrencyOnPhone={money.primaryCurrency}
                   />
