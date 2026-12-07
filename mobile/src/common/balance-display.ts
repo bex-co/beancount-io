@@ -38,6 +38,12 @@ export type Holding = {
    * ledger wrote it (w21/594).
    */
   exact?: string;
+  /**
+   * The currency the lot was bought in, when read from `units_by_cost`.
+   * Present only when known; a commodity bought in two currencies becomes two
+   * holdings so each is priced against its own cost currency (w23-routine/248).
+   */
+  costCurrency?: string;
 };
 
 /**

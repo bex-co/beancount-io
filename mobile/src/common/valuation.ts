@@ -257,33 +257,24 @@ export type Valuation = {
 };
 
 /**
- * The `units_by_cost` balance read split into what selectValuation needs: the
- * units held without a cost per commodity, and the currencies lots were bought
- * in. Keys read `<commodity> {<cost currency>}`, or `<commodity> {}` for units
- * held without a cost (w21/554, w21/556).
+ * Costed lots from a `units_by_cost` balance map: one entry per non-zero
+ * `<commodity> {<cost currency>}` pair, preserving its recorded scale and
+ * exact decimal while skipping cost-less `<commodity> {}` units and the
+ * operating currency (w21/554, w21/556, w23-routine/248).
  */
-function splitUnitsByCost(byCost: BalanceMap): {
-  costless: Map<string, { number: number; scale: number }>;
-  costCurrencies: string[];
-} {
-  const costless = new Map<string, { number: number; scale: number }>();
-  const costCurrencies = new Set<string>();
+function costedHoldingsOf(byCost: BalanceMap, currency: string): Holding[] {
+  const holdings: Holding[] = [];
   for (const key of Object.keys(byCost ?? {})) {
-    const match = /^(.+?) \{(.*)\}$/.exec(key);
+    const match = /^(.+?) \{([^{}]*)\}$/.exec(key);
     if (!match) continue;
-    const [, commodity, cost] = match;
-    if (cost.trim() !== "") {
-      costCurrencies.add(cost.trim());
-      continue;
-    }
-    const { number, scale } = amountIn(byCost, key);
-    const before = costless.get(commodity);
-    costless.set(commodity, {
-      number: (before?.number ?? 0) + number,
-      scale: Math.max(before?.scale ?? 0, scale),
-    });
+    const commodity = match[1];
+    const costCurrency = match[2].trim();
+    if (costCurrency === "" || commodity === currency) continue;
+    const amount = amountIn(byCost, key);
+    if (amount.number === 0) continue;
+    holdings.push({ currency: commodity, costCurrency, ...amount });
   }
-  return { costless, costCurrencies: [...costCurrencies] };
+  return holdings;
 }
 
 /**
@@ -310,9 +301,8 @@ export function selectValuation({
   /**
    * The same balance in `units_by_cost`: which units were held with a cost, and
    * in which currency. When it has landed, it — not the market map — says what
-   * was converted and which currencies are cost currencies; a commodity that is
-   * also another lot's cost currency, or cash beside lots, no longer confuses
-   * the two (w21/554, w21/556).
+   * was converted and which currency each lot was bought in, so unrelated lots'
+   * cost currencies or cash never collide (w21/554, w21/556, w23-routine/248).
    */
   unitsByCost?: BalanceMap;
   currency: string;
@@ -324,55 +314,58 @@ export function selectValuation({
   const marketValue = resolveCurrencyBalance(market, currency);
   const costValue =
     cost == null ? null : resolveCurrencyBalance(cost, currency);
-  // A commodity is converted when more of it is held than the market map
-  // still carries: a cost-less lot beside lots with a cost stays in the map,
-  // and used to switch the valuation off for all of it (w21/278). What is
-  // priced is the converted part.
-  const split =
-    unitsByCost === undefined ? null : splitUnitsByCost(unitsByCost);
-  const converted = holdingsOf(units).flatMap((holding) => {
-    if (holding.currency === currency) return [];
-    // With the by-cost read, what is left unconverted is exactly the units
-    // held without a cost; otherwise it is read back from the market map.
-    const { number: left, scale } = split
-      ? (split.costless.get(holding.currency) ?? { number: 0, scale: 0 })
-      : amountIn(market, holding.currency);
-    if (Math.abs(holding.number) <= Math.abs(left)) return [];
-    // Rounded at the recorded scale: 2.05 − 0.05 is not 2 in floating point.
-    const part = Number(
-      (holding.number - left).toFixed(
-        Math.min(100, Math.max(holding.scale, scale)),
-      ),
-    );
-    return [{ ...holding, number: part }];
-  });
+  // With `units_by_cost`, every costed lot keeps its own cost currency so
+  // mixed-cost holdings stay separate and each is priced only in its cost
+  // currency (w23-routine/248). Without it (guest mode, or before the basis
+  // read lands), fall back to subtracting what the market map kept in units
+  // (w21/278).
+  const converted =
+    unitsByCost != null
+      ? costedHoldingsOf(unitsByCost, currency)
+      : holdingsOf(units).flatMap((holding) => {
+          if (holding.currency === currency) return [];
+          const { number: left, scale } = amountIn(market, holding.currency);
+          if (Math.abs(holding.number) <= Math.abs(left)) return [];
+          // Rounded at the recorded scale: 2.05 − 0.05 is not 2 in floating point.
+          const part = Number(
+            (holding.number - left).toFixed(
+              Math.min(100, Math.max(holding.scale, scale)),
+            ),
+          );
+          return [{ ...holding, number: part }];
+        });
   const reference = date !== undefined && date < today ? date : today;
 
   const priced: PricedHolding[] = [];
   const atCostNoPrice: Holding[] = [];
   // The ledger values a lot at a price in its cost currency, else at cost;
-  // it never hops through another currency. The cost map's currencies are
-  // those cost currencies, so a lot bought in EUR is priced by an EUR price,
-  // not the operating currency's: the caption said "at cost (no price)" over
-  // a market value, and "priced" over a cost (w21/124).
-  // Callers that read no `at_cost` map (the Accounts root, the account detail)
-  // pass none: the market map then names them, since a lot priced against its
-  // cost currency is left in that currency there (w21/291).
-  const costCurrencies =
-    split?.costCurrencies ??
-    holdingsOf(cost ?? market).map((holding) => holding.currency);
+  // it never hops through another currency. When `unitsByCost` gave each lot
+  // its own cost currency, look up only `(holding.currency, costCurrency)`.
+  // Without `unitsByCost`, fall back to the currencies present in `at_cost`
+  // (or `market` when callers read no `at_cost`, w21/124, w21/291).
+  const fallbackCostCurrencies =
+    unitsByCost != null
+      ? []
+      : holdingsOf(cost ?? market).map((holding) => holding.currency);
   if (prices !== undefined) {
     for (const holding of converted) {
-      const candidates = costCurrencies.filter(
-        (candidate) => candidate !== holding.currency,
-      );
       let priceCurrency = currency;
       let dates: string[] = [];
-      for (const candidate of candidates.length > 0 ? candidates : [currency]) {
-        const found = priceDates(prices, holding.currency, candidate, date);
-        if ((found.at(-1) ?? "") > (dates.at(-1) ?? "")) {
-          dates = found;
-          priceCurrency = candidate;
+      if (holding.costCurrency !== undefined) {
+        priceCurrency = holding.costCurrency;
+        dates = priceDates(prices, holding.currency, priceCurrency, date);
+      } else {
+        const candidates = fallbackCostCurrencies.filter(
+          (candidate) => candidate !== holding.currency,
+        );
+        for (const candidate of candidates.length > 0
+          ? candidates
+          : [currency]) {
+          const found = priceDates(prices, holding.currency, candidate, date);
+          if ((found.at(-1) ?? "") > (dates.at(-1) ?? "")) {
+            dates = found;
+            priceCurrency = candidate;
+          }
         }
       }
       const priceDate = dates.at(-1);

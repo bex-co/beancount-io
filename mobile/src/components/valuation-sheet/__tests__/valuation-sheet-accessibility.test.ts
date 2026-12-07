@@ -286,3 +286,88 @@ describe("ValuationSheet for a balance that only leaves holdings out", () => {
     expect(rows[0].includes("valuationNotInTotalTag")).toBe(true);
   });
 });
+
+// w23-routine/248: a commodity held in two cost currencies renders two
+// disambiguated rows with distinct keys while single-cost-currency rows stay clean.
+describe("ValuationSheet with mixed-cost lots (w23-routine/248)", () => {
+  it("labels repeated commodities by cost currency and leaves single-cost rows clean", () => {
+    const tree = ValuationSheet({
+      valuation: {
+        priced: [
+          {
+            currency: "VTI",
+            costCurrency: "USD",
+            number: 4,
+            scale: 0,
+            priceDate: "2026-10-21",
+            stale: true,
+            managed: false,
+          },
+          {
+            currency: "BTC",
+            costCurrency: "USD",
+            number: 1,
+            scale: 0,
+            priceDate: "2026-12-05",
+            stale: false,
+            managed: false,
+          },
+        ],
+        atCostNoPrice: [
+          { currency: "QAMIRROR", costCurrency: "EUR", number: 1, scale: 0 },
+          { currency: "VTI", costCurrency: "EUR", number: 27, scale: 0 },
+          { currency: "VEUR", costCurrency: "EUR", number: 10, scale: 0 },
+        ],
+        notInTotal: [{ currency: "EUR", number: 50, scale: 2 }],
+      },
+      ledgerId: "open_ledger/example",
+      canWrite: true,
+      onClose() {},
+    });
+    const rows = findAll(tree, (node) => node.props.accessible === true);
+    const texts = rows.map(
+      (row) => ((row.children[0] as Node).children[0] as string) ?? "",
+    );
+    expect(texts).toEqual([
+      "4 VTI {USD}",
+      "1 BTC",
+      "1 QAMIRROR",
+      "27 VTI {EUR}",
+      "10 VEUR",
+      "50 EUR",
+    ]);
+    expect(rows[0].props.accessibilityLabel.startsWith("4 VTI {USD}, ")).toBe(
+      true,
+    );
+    expect(rows[3].props.accessibilityLabel.startsWith("27 VTI {EUR}, ")).toBe(
+      true,
+    );
+    expect(rows[2].props.accessibilityLabel.startsWith("1 QAMIRROR, ")).toBe(
+      true,
+    );
+    expect(new Set(rows.map((row) => row.props.key)).size).toBe(rows.length);
+  });
+
+  it("keeps keys distinct when two lots of the same commodity share the same detail", () => {
+    const tree = ValuationSheet({
+      valuation: {
+        priced: [],
+        atCostNoPrice: [
+          { currency: "VTI", costCurrency: "EUR", number: 27, scale: 0 },
+          { currency: "VTI", costCurrency: "GBP", number: 3, scale: 0 },
+        ],
+        notInTotal: [{ currency: "VTI", number: 1, scale: 0 }],
+      },
+      ledgerId: "open_ledger/example",
+      canWrite: false,
+      onClose() {},
+    });
+    const rows = findAll(tree, (node) => node.props.accessible === true);
+    const keys = rows.map((row) => row.props.key as string);
+    expect(new Set(keys).size).toBe(3);
+    const texts = rows.map(
+      (row) => ((row.children[0] as Node).children[0] as string) ?? "",
+    );
+    expect(texts).toEqual(["27 VTI {EUR}", "3 VTI {GBP}", "1 VTI"]);
+  });
+});

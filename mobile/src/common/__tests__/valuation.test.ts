@@ -757,6 +757,134 @@ describe("a valuation read with units_by_cost", () => {
     });
     expect(valuation.priced.map((h) => h.currency)).toEqual(["VTI"]);
   });
+
+  // w23-routine/248: cost currencies belong to their own lots, not a global pool.
+  it("isolates an unpriced EUR-cost lot from another holding's USD cost currency (w23-routine/248)", () => {
+    const valuation = selectValuation({
+      market: { EUR: "10.00", USD: "60000" },
+      cost: { EUR: "10.00", USD: "30000" },
+      units: { QAMIRROR: "1", BTC: "1" },
+      unitsByCost: { "QAMIRROR {EUR}": "1", "BTC {USD}": "1" },
+      currency: "USD",
+      today: "2026-12-06",
+      prices: [
+        pair("QAMIRROR", "USD", ["2026-07-15", "2026-08-20", "2026-12-31"]),
+        pair("BTC", "USD", ["2026-12-05"]),
+      ],
+    });
+    expect(
+      valuation.priced.map((h) => [
+        h.currency,
+        h.costCurrency,
+        h.number,
+        h.priceDate,
+      ]),
+    ).toEqual([["BTC", "USD", 1, "2026-12-05"]]);
+    expect(
+      valuation.atCostNoPrice.map((h) => [
+        h.currency,
+        h.costCurrency,
+        h.number,
+      ]),
+    ).toEqual([["QAMIRROR", "EUR", 1]]);
+  });
+
+  it("splits mixed-cost lots of the same commodity by cost currency (w23-routine/248)", () => {
+    // Repro ledger shape: Home/Accounts Assets and Assets:Mixed.
+    const portfolio = selectValuation({
+      market: { USD: "840.00", EUR: "5980.00" },
+      cost: { USD: "800.00", EUR: "5980.00" },
+      units: { QAMIRROR: "1", VTI: "31", VEUR: "10", EUR: "50.00" },
+      unitsByCost: {
+        "QAMIRROR {EUR}": "1",
+        "VTI {EUR}": "27",
+        "VTI {USD}": "4",
+        "VEUR {EUR}": "10",
+        "EUR {}": "50.00",
+      },
+      currency: "USD",
+      today: "2026-12-06",
+      prices: [
+        pair("QAMIRROR", "USD", ["2026-07-15", "2026-08-20", "2026-12-31"]),
+        pair("VTI", "USD", ["2026-10-21"]),
+      ],
+    });
+    expect(
+      portfolio.priced.map((h) => [
+        h.currency,
+        h.costCurrency,
+        h.number,
+        h.priceDate,
+        h.stale,
+      ]),
+    ).toEqual([["VTI", "USD", 4, "2026-10-21", true]]);
+    expect(
+      portfolio.atCostNoPrice.map((h) => [
+        h.currency,
+        h.costCurrency,
+        h.number,
+      ]),
+    ).toEqual([
+      ["QAMIRROR", "EUR", 1],
+      ["VTI", "EUR", 27],
+      ["VEUR", "EUR", 10],
+    ]);
+
+    // Single mixed-cost account (Assets:Mixed) reports both priced USD lot and
+    // unpriced EUR lot in the status line.
+    const mixed = selectValuation({
+      market: { EUR: "1020.00", USD: "840.00" },
+      units: { VTI: "9", EUR: "50.00" },
+      unitsByCost: { "VTI {EUR}": "5", "VTI {USD}": "4", "EUR {}": "50.00" },
+      currency: "USD",
+      date: "2026-12-06",
+      today: "2026-12-06",
+      prices: [pair("VTI", "USD", ["2026-10-21"])],
+    });
+    expect(
+      mixed.priced.map((h) => [h.currency, h.costCurrency, h.number]),
+    ).toEqual([["VTI", "USD", 4]]);
+    expect(
+      mixed.atCostNoPrice.map((h) => [h.currency, h.costCurrency, h.number]),
+    ).toEqual([["VTI", "EUR", 5]]);
+    expect(valuationStatus(mixed, t, "en")).toBe(
+      'atMarketValue · pricesNotUpdatedSince({"count":1,"date":"Oct 21, 2026"}) · atCostNoPriceCount({"count":1}) · notInTotalCount({"count":1})',
+    );
+  });
+
+  it("matches managed feeds and exact decimals per lot (w23-routine/248)", () => {
+    const valuation = selectValuation({
+      market: { USD: "1000", EUR: "500" },
+      units: { VTI: "9", ETH: "1.234567890123456789" },
+      unitsByCost: {
+        "VTI {USD}": "4",
+        "VTI {EUR}": "5",
+        "ETH {USD}": "1.234567890123456789",
+      },
+      currency: "USD",
+      today: "2026-12-06",
+      prices: [
+        pair("VTI", "USD", ["2026-12-05"]),
+        pair("VTI", "EUR", ["2026-12-05"]),
+      ],
+      managed: [{ commodity: "VTI", quote: "USD", freshness: "recent" }],
+    });
+    expect(
+      valuation.priced.map((h) => [h.currency, h.costCurrency, h.managed]),
+    ).toEqual([
+      ["VTI", "USD", true],
+      ["VTI", "EUR", false],
+    ]);
+    expect(valuation.atCostNoPrice).toEqual([
+      {
+        currency: "ETH",
+        costCurrency: "USD",
+        number: 1.2345678901234567,
+        scale: 18,
+        exact: "1.234567890123456789",
+      },
+    ]);
+  });
 });
 
 describe("valuationStatus counts in the language's digits (w21/1020)", () => {

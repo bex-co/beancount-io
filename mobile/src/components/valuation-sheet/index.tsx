@@ -115,6 +115,7 @@ const getStyles = (theme: ColorTheme) =>
   });
 
 type Entry = {
+  kind: "priced" | "atCost" | "notInTotal";
   holding: Holding;
   /** What the row says about the holding's price. */
   detail: string;
@@ -154,9 +155,35 @@ export function ValuationSheet({
   const stale = stalePrices(valuation);
   const fresh = valuation.priced
     .filter((holding) => !holding.stale)
-    .sort((a, b) => a.currency.localeCompare(b.currency));
+    .sort(
+      (a, b) =>
+        a.currency.localeCompare(b.currency) ||
+        (a.costCurrency ?? "").localeCompare(b.costCurrency ?? ""),
+    );
+  // When the same commodity is held in more than one cost currency (e.g.
+  // `27 VTI {EUR}` and `4 VTI {USD}`), name each lot's cost currency in
+  // beancount's notation so the rows tell themselves apart while
+  // single-cost-currency rows (`1 BTC`, `10 VEUR`) stay clean (w23-routine/248).
+  const costCurrenciesByCommodity = new Map<string, Set<string>>();
+  for (const holding of [...valuation.priced, ...valuation.atCostNoPrice]) {
+    if (!holding.costCurrency) continue;
+    let costs = costCurrenciesByCommodity.get(holding.currency);
+    if (!costs) {
+      costs = new Set();
+      costCurrenciesByCommodity.set(holding.currency, costs);
+    }
+    costs.add(holding.costCurrency);
+  }
+  const holdingLabel = (holding: Holding): string => {
+    const base = formatHolding(holding);
+    return holding.costCurrency &&
+      (costCurrenciesByCommodity.get(holding.currency)?.size ?? 0) > 1
+      ? `${base} {${holding.costCurrency}}`
+      : base;
+  };
   const entries: Entry[] = [
     ...[...stale, ...fresh].map((holding) => ({
+      kind: "priced" as const,
       holding,
       detail: holding.managed
         ? `${t("valuationLivePrice")} · ${formatLedgerDateShort(holding.priceDate, locale)}`
@@ -166,11 +193,13 @@ export function ValuationSheet({
       stale: holding.stale,
     })),
     ...valuation.atCostNoPrice.map((holding) => ({
+      kind: "atCost" as const,
       holding,
       detail: `${t("valuationNoPrice")} · ${t("valuationAtCostTag")}`,
       stale: false,
     })),
     ...valuation.notInTotal.map((holding) => ({
+      kind: "notInTotal" as const,
       holding,
       detail: t("valuationNotInTotalTag"),
       stale: false,
@@ -220,43 +249,48 @@ export function ValuationSheet({
             </Pressable>
           </View>
           <ScrollView>
-            {entries.map(({ holding, detail, stale: behind }) => (
-              <View
-                key={`${holding.currency}-${detail}`}
-                style={[styles.row, stacked && styles.rowStacked]}
-                accessible
-                accessibilityLabel={[
-                  formatHolding(holding),
-                  detail,
-                  behind ? t("valuationNotUpdated") : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-              >
-                <Text
-                  style={[styles.holding, stacked && styles.holdingStacked]}
+            {entries.map(({ kind, holding, detail, stale: behind }) => {
+              const label = holdingLabel(holding);
+              return (
+                <View
+                  key={`${kind}-${holding.currency}-${holding.costCurrency ?? ""}`}
+                  style={[styles.row, stacked && styles.rowStacked]}
+                  accessible
+                  accessibilityLabel={[
+                    label,
+                    detail,
+                    behind ? t("valuationNotUpdated") : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 >
-                  {formatHolding(holding)}
-                </Text>
-                <View style={[styles.detail, stacked && styles.detailStacked]}>
-                  <Text style={[styles.date, stacked && styles.dateStacked]}>
-                    {detail}
+                  <Text
+                    style={[styles.holding, stacked && styles.holdingStacked]}
+                  >
+                    {label}
                   </Text>
-                  {behind && (
-                    <View style={styles.stale}>
-                      <Ionicons
-                        name="warning-outline"
-                        size={14}
-                        color={theme.warning}
-                      />
-                      <Text style={styles.staleText}>
-                        {t("valuationNotUpdated")}
-                      </Text>
-                    </View>
-                  )}
+                  <View
+                    style={[styles.detail, stacked && styles.detailStacked]}
+                  >
+                    <Text style={[styles.date, stacked && styles.dateStacked]}>
+                      {detail}
+                    </Text>
+                    {behind && (
+                      <View style={styles.stale}>
+                        <Ionicons
+                          name="warning-outline"
+                          size={14}
+                          color={theme.warning}
+                        />
+                        <Text style={styles.staleText}>
+                          {t("valuationNotUpdated")}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </ScrollView>
           {/* A guest reads a public example: signing in does not let them update
               its prices, so a "Sign In" here read as a way to (w21/633). */}
