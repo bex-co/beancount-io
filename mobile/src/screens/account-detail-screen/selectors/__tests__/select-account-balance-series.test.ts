@@ -743,6 +743,22 @@ describe("an account first funded this month", () => {
   });
 });
 
+// The ledger accepts entries before year 100 (see calendar-date), and the
+// dashboard hit `Date.UTC`'s remap of those years to 1900–1999 twice (a real
+// 0099-08 selection at w4/283, a 0099-12-30 quote at w4/1032).
+describe("an account first funded before year 100", () => {
+  const ancient = createReport([
+    { date: "0050-03-15", balance: { USD: 1000 } },
+  ]);
+
+  it("dates the zero point the month before the posting, not in the 1900s", () => {
+    expect(selectAccountUnitsSeries("USD", ancient)).toEqual([
+      { date: "0050-02-28", value: 0 },
+      { date: "0050-03-15", value: 1000 },
+    ]);
+  });
+});
+
 // w21/907: a buy dated after today turned a cash account into "0 VOO".
 describe("selectAccountBalanceDisplay with a stock buy still to come", () => {
   const today = "2026-10-23";
