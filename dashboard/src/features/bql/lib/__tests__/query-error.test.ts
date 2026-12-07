@@ -159,6 +159,195 @@ describe("getQueryErrorFeedback", () => {
     ).toEqual(feedback);
   });
 
+  // The ledger's other refusals, which the page reduced to "information
+  // provided is invalid" (w5/1239). Recorded from production on
+  // open_ledger/example, each after the query that drew it.
+  it.each([
+    [
+      "PRINT FROM year = 2016",
+      "Invalid BQL query: This engine cannot apply PRINT FROM predicates to non-transaction directives. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the complete ledger in Beancount syntax.",
+      {
+        key: "bql.errors.printFrom",
+        params: {
+          printFrom: "PRINT FROM",
+          print: "PRINT",
+          select: "SELECT … FROM entries WHERE …",
+        },
+      },
+    ],
+    [
+      "PRINT FROM OPEN ON 2016-01-01",
+      "Invalid BQL query: This engine does not apply PRINT FROM OPEN ON: it would print every directive in the ledger. Use plain PRINT for the complete ledger in Beancount syntax, or SELECT … FROM entries WHERE date … for the entries in a date range, without OPEN ON's opening balances.",
+      {
+        key: "bql.errors.printFrom",
+        params: {
+          printFrom: "PRINT FROM",
+          print: "PRINT",
+          select: "SELECT … FROM entries WHERE …",
+        },
+      },
+    ],
+    [
+      "SELECT account, sum(position) FROM CLEAR GROUP BY account",
+      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Income and Expenses keep their balances and no Equity:Earnings:Current row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Equity:Earnings:Current, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'.",
+      {
+        key: "bql.errors.clearScope",
+        params: {
+          clear: "CLEAR",
+          earnings:
+            "SELECT sum(position) FROM … WHERE account ~ '^(Income|Expenses):'",
+        },
+      },
+    ],
+    [
+      "BALANCES AT value",
+      "Invalid BQL query: BALANCES … AT value is not supported by this query engine: it would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
+      {
+        key: "bql.errors.atValue",
+        params: {
+          atValue: "AT value",
+          statement: "BALANCES",
+          replacement: "SELECT account, sum(value(position)) GROUP BY account",
+        },
+      },
+    ],
+    [
+      "JOURNAL 'Assets:US:BofA:Checking' AT value",
+      "Invalid BQL query: JOURNAL … AT value is not supported by this query engine: it would return units, not market values. Use SELECT date, account, value(position), value(balance) WHERE account ~ '…' instead.",
+      {
+        key: "bql.errors.atValue",
+        params: {
+          atValue: "AT value",
+          statement: "JOURNAL",
+          replacement:
+            "SELECT date, account, value(position), value(balance) WHERE account ~ '…'",
+        },
+      },
+    ],
+    [
+      "SELECT date WHERE date = '2016-01-01' LIMIT 1",
+      "Invalid BQL query: Mixed-type comparison (date compared to str with =) is not supported by this query engine: it would silently answer FALSE (TRUE for !=) without coercing. Compare same-typed values instead — date('…') for dates, bare 3000 for decimals.",
+      {
+        key: "bql.errors.mixedComparison",
+        params: { date: "date('…')", number: "3000" },
+      },
+    ],
+    [
+      'SELECT "date" LIMIT 1',
+      "Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: \"date\" reads as the string literal 'date' here, while stock beanquery resolves the date column. Use the bare column name (date) instead of the quoted spelling.",
+      {
+        key: "bql.errors.quotedColumn",
+        params: { quoted: '"date"', column: "date" },
+      },
+    ],
+    [
+      "SELECT * AS x LIMIT 1",
+      "Invalid BQL query: SELECT * AS <alias> is not supported by this query engine: it would return every star column under the single alias. Use SELECT * … (no alias), or name the columns explicitly instead.",
+      {
+        key: "bql.errors.starAlias",
+        params: { starAlias: "SELECT * AS", star: "SELECT *" },
+      },
+    ],
+    [
+      "SELECT date WHERE tags = tags LIMIT 1",
+      "Invalid BQL query: Comparing composite BQL values (sets, positions, inventories, amounts, metadata, entries) with = or != is not supported by this query engine: it would silently answer False. Compare scalar values instead — lengths, numbers, or names — rather than the composite values.",
+      { key: "bql.errors.compositeComparison" },
+    ],
+    ...[
+      [
+        "SELECT balance, count(date) GROUP BY balance",
+        "Invalid BQL query: Grouping by the inventory column balance is not supported by this query engine: it would collapse every row into one group. List distinct inventories with SELECT DISTINCT balance, or group by a scalar column such as account, instead.",
+      ],
+      [
+        "SELECT tags, count(date) GROUP BY tags",
+        "Invalid BQL query: GROUP-BY a non-hashable type is not supported: tags is a set, and stock beanquery refuses to group by one. This engine would key each set by the order its members were written in, so one set written in two orders would read as two groups that print alike. List each set once with SELECT DISTINCT tags, or total the rows whose tags hold given members with one IN test per member (WHERE 'trip' IN tags AND 'work' IN tags).",
+      ],
+    ].map(([query, message]) => [
+      query,
+      message,
+      {
+        key: "bql.errors.inventoryGroupBy",
+        params: {
+          groupBy: "GROUP BY",
+          distinct: "SELECT DISTINCT",
+          column: "account",
+        },
+      },
+    ]),
+    // The query-size limits (w31-routine/382–386), behind either prefix.
+    [
+      "SELECT narration, … (1,100 items) ORDER BY date, … (200 keys) LIMIT 1",
+      "Query refused: ORDER BY looks up each of its 200 keys across 13,312 characters of SELECT, GROUP BY and ORDER BY lists (a * counts as the columns it stands for), and 200 × 13,312 is over the limit of 2,000,000. Order by fewer keys, or select fewer columns.",
+      { key: "bql.errors.orderByLookups", params: { orderBy: "ORDER BY" } },
+    ],
+    [
+      "SELECT *, … (1,400 stars) FROM (SELECT date, … (100 columns)) LIMIT 1",
+      "Query refused: a SELECT asks for 140,000 columns, each * counting as every column of the table or FROM (SELECT …) it reads, over the limit of 131,072. Name the columns you need, or write one * per SELECT.",
+      {
+        key: "bql.errors.selectColumns",
+        params: { star: "*", select: "SELECT" },
+      },
+    ],
+    [
+      "SELECT date, … (700 columns) LIMIT 1",
+      "Invalid BQL query: Query refused: it does 6,303 units of work on each row it reads, and this ledger's tables hold up to 3,209 rows: 20,226,327 units, more than the limit of 16,777,216. Each word, literal and operator is a unit, each element of an IN (…) list included and a string literal one more for each 16 bytes past its first 64 (703 units here), and each column and GROUP BY or ORDER BY key its SELECTs build is 8 more, a * building the columns of the table or FROM (SELECT …) it reads (5,600 units here). Shorten its IN (…) lists, literals and expressions, or build fewer columns and keys (1,024 units or fewer run over any ledger), or split it across queries.",
+      { key: "bql.errors.rowWork", params: { in: "IN (…)" } },
+    ],
+    [
+      "the same, refused on the request thread",
+      "Query refused: it does 6,303 units of work on each row it reads, and this ledger's tables hold up to 3,209 rows: 20,226,327 units, more than the limit of 16,777,216.",
+      { key: "bql.errors.rowWork", params: { in: "IN (…)" } },
+    ],
+    [
+      "SELECT subst('', '<4,100 × x>', '<4,100 × y>') LIMIT 1",
+      "Query refused: its subst() at position 7 can build a string of up to 16,818,200 bytes on each row, more than the limit of 16,777,216. subst(pattern, replacement, text) can write its replacement before every character of its text, (text + 1) × (replacement + 1) bytes, upper() and lower() three bytes for each one, and joinstr() all of its arguments; a literal counts as its bytes, a nested call as what it can build, and a column or other value read from the ledger as 64 bytes. Shorten the replacement or the text it is written into, nest fewer string calls, or build the string outside the query.",
+      { key: "bql.errors.callBytes", params: { name: "subst" } },
+    ],
+    [
+      "the same, refused by the worker",
+      "Invalid BQL query: Query refused: its subst() at position 7 can build a string of up to 16,818,200 bytes on each row, more than the limit of 16,777,216.",
+      { key: "bql.errors.callBytes", params: { name: "subst" } },
+    ],
+  ])("explains the refusal of %s", (_query, message, feedback) => {
+    expect(
+      getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
+    ).toEqual(feedback);
+  });
+
+  it("never interpolates a refused name that is not a plain identifier", () => {
+    for (const message of [
+      'Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: "<b>x</b>" reads as the string literal',
+      "Query refused: its <img src=x>() at position 7 can build a string of up to 9 bytes",
+    ]) {
+      expect(
+        getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
+      ).toEqual({ key: "common.errors.badUserInput" });
+    }
+  });
+
+  it("has an English message for every refusal, with its BQL placeholders", () => {
+    for (const [key, placeholders] of Object.entries({
+      printFrom: ["{printFrom}", "{select}", "{print}"],
+      clearScope: ["{clear}", "{earnings}"],
+      atValue: ["{atValue}", "{statement}", "{replacement}"],
+      mixedComparison: ["{date}", "{number}"],
+      quotedColumn: ["{quoted}", "{column}"],
+      starAlias: ["{starAlias}", "{star}"],
+      compositeComparison: [],
+      inventoryGroupBy: ["{groupBy}", "{distinct}", "{column}"],
+      orderByLookups: ["{orderBy}"],
+      selectColumns: ["{star}", "{select}"],
+      rowWork: ["{in}"],
+      callBytes: ["{name}"],
+    })) {
+      const message = enBql[`bql.errors.${key}`]?.message;
+      expect(message, key).toBeDefined();
+      for (const placeholder of placeholders) {
+        expect(message, key).toContain(placeholder);
+      }
+    }
+  });
+
   it("states argument counts as plural messages with a numeric count", () => {
     expect(enBql["bql.errors.argumentCount_one"].message).toContain("{count}");
     expect(enBql["bql.errors.argumentCount_other"].message).toContain(
@@ -243,6 +432,43 @@ describe("getQueryErrorFeedback", () => {
       expect(generic.key).not.toBe("bql.errors.syntaxError");
       expect(getQueryErrorFeedback(found(30), "SELECT 1")).toEqual(generic);
       expect(getQueryErrorFeedback(found(26)).key).toBe(generic.key);
+    });
+
+    // Recorded from production; these lost their token and position (w5/1239).
+    it.each([
+      [
+        'SELECT date FROM #"x"',
+        "Invalid BQL query: syntax error at position 17: found '#' expected identifier, '*', ' ', '\t', '\\u000d', '\n', ';', or end of input",
+        { token: "#", position: "18" },
+      ],
+      [
+        "SELECT 'a' 'b'",
+        "Invalid BQL query: syntax error at position 11: found ''' expected identifier, ' ', '\t', '\\u000d', '\n', ';', or end of input",
+        { token: "'", position: "12" },
+      ],
+      [
+        'SELECT "a" "b"',
+        "Invalid BQL query: syntax error at position 11: found '\"' expected identifier, ' ', '\t', '\\u000d', '\n', ';', or end of input",
+        { token: '"', position: "12" },
+      ],
+    ])("names the token of %s", (query, message, params) => {
+      expect(
+        getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT"), query),
+      ).toEqual({ key: "bql.errors.syntaxError", params });
+    });
+
+    it("quotes a quote character only on its own", () => {
+      for (const token of [`'a`, `"a`, `a"`, `''`]) {
+        expect(
+          getQueryErrorFeedback(
+            graphQLError(
+              `Invalid BQL query: syntax error at position 7: found '${token}' expected identifier`,
+              "BAD_USER_INPUT",
+            ),
+            `SELECT ${token}`,
+          ).key,
+        ).not.toBe("bql.errors.syntaxError");
+      }
     });
 
     it("never shows the expected-token list", () => {

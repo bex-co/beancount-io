@@ -100,6 +100,78 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "此查询引擎无法用 {printFrom} 筛选。要筛选行，请用 {select}；要以 Beancount 语法输出整个账本，请用不带条件的 {print}。",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "此查询引擎会忽略 {clear}：收入和支出的余额会保持不变，也不会出现收益行。请删除 {clear}，并用 {earnings} 查看该期间的收益。",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "此查询引擎无法应用 {atValue}：{statement} 会返回数量而不是市值。请改用 {replacement}。",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "此查询引擎无法比较不同类型的值，例如日期与文本：结果会在没有提示的情况下为假。请比较同类型的值，例如日期用 {date}，数字直接写不带引号的 {number}。",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "双引号会让 {quoted} 在这里成为文本，而不是 {column} 列。请写不带引号的列名：{column}。",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "此处不支持 {starAlias}：所有列都会以这一个名称返回。请使用不带别名的 {star}，或写出你需要的列。",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "此查询引擎无法用 = 或 != 比较集合、持仓、库存、金额、元数据或条目：结果总会为假。请改为比较简单的值，例如长度、数字或名称。",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} 在这里不能用库存或集合作为键。请用 {distinct} 将每个值列出一次，或按 {column} 等简单列分组。",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "此查询太大，无法排序：对于这么多已选列，{orderBy} 的键太多。请减少排序键，或少选一些列。",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "此查询请求的列太多：每个 {star} 都算作它代表的所有列。请写出你需要的列，或每个 {select} 只写一个 {star}。",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "此查询对此账本的每一行要做的工作太多。请缩短其中的 {in} 列表、文本和表达式，少选一些列，或拆分成多个查询。",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() 可能在每一行生成过长的字符串。请缩短它处理的文本，减少嵌套的文本函数，或在查询之外生成该字符串。",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "查询",
     description: "Sidebar navigation label for the BQL query page",

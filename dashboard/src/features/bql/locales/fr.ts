@@ -117,6 +117,78 @@ const frBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Ce moteur de requêtes ne peut pas filtrer avec {printFrom}. Utilisez {select} pour obtenir des lignes filtrées, ou {print} seul pour tout le grand livre en syntaxe Beancount.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Ce moteur de requêtes ignore {clear} : les soldes de produits et de charges resteraient tels quels, sans ligne de résultat. Retirez {clear} et lisez le résultat de la période avec {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Ce moteur de requêtes ne peut pas appliquer {atValue} : {statement} renverrait des unités, pas des valeurs de marché. Utilisez plutôt {replacement}.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Ce moteur de requêtes ne peut pas comparer des valeurs de types différents, comme une date et un texte : il répondrait faux sans prévenir. Comparez des valeurs du même type, comme {date} pour une date ou {number} sans guillemets pour un nombre.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Les guillemets doubles font ici de {quoted} un texte, et non la colonne {column}. Écrivez le nom de la colonne sans guillemets : {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} n’est pas pris en charge ici : toutes les colonnes reviendraient sous ce seul nom. Utilisez {star} sans alias, ou nommez les colonnes dont vous avez besoin.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Ce moteur de requêtes ne peut pas comparer des ensembles, des positions, des inventaires, des montants, des métadonnées ou des écritures avec = ou != : il répondrait toujours faux. Comparez plutôt des valeurs simples, comme des longueurs, des nombres ou des noms.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} ne peut pas utiliser ici un inventaire ou un ensemble comme clé. Listez chaque valeur une seule fois avec {distinct}, ou regroupez par une colonne simple comme {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Cette requête est trop volumineuse pour être triée : {orderBy} a trop de clés pour autant de colonnes sélectionnées. Triez sur moins de clés, ou sélectionnez moins de colonnes.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Cette requête demande trop de colonnes : chaque {star} compte pour toutes les colonnes qu’il représente. Nommez les colonnes dont vous avez besoin, ou écrivez un seul {star} par {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Cette requête demande trop de travail pour chaque ligne de ce grand livre. Raccourcissez ses listes {in}, ses textes et ses expressions, sélectionnez moins de colonnes, ou répartissez-la sur plusieurs requêtes.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() pourrait construire une chaîne trop longue sur chaque ligne. Raccourcissez le texte qu’elle traite, imbriquez moins de fonctions de texte, ou construisez la chaîne en dehors de la requête.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Requête",
     description: "Sidebar navigation label for the BQL query page",

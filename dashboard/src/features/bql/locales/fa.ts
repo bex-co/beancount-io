@@ -111,6 +111,78 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "این موتور پرس‌وجو نمی‌تواند با {printFrom} فیلتر کند. برای ردیف‌های فیلترشده از {select} و برای کل دفترکل با نحو Beancount از {print} ساده استفاده کنید.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "این موتور پرس‌وجو {clear} را نادیده می‌گیرد: مانده‌های درآمد و هزینه همان‌طور می‌مانند و ردیفی برای سود ظاهر نمی‌شود. {clear} را حذف کنید و سود دوره را با {earnings} بخوانید.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "این موتور پرس‌وجو نمی‌تواند {atValue} را اعمال کند: {statement} به‌جای ارزش بازار، تعداد واحدها را برمی‌گرداند. به‌جای آن از {replacement} استفاده کنید.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "این موتور پرس‌وجو نمی‌تواند مقدارهایی از نوع‌های مختلف را مقایسه کند، مثلاً تاریخ را با متن: بی‌صدا پاسخ «نادرست» می‌دهد. مقدارهای هم‌نوع را مقایسه کنید، مثلاً {date} برای تاریخ یا {number} بدون علامت نقل‌قول برای عدد.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "علامت نقل‌قول دوتایی در اینجا {quoted} را به متن تبدیل می‌کند، نه به ستون {column}. نام ستون را بدون علامت نقل‌قول بنویسید: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} در اینجا پشتیبانی نمی‌شود: همهٔ ستون‌ها با همان یک نام برمی‌گردند. از {star} بدون نام مستعار استفاده کنید یا ستون‌های لازم را نام ببرید.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "این موتور پرس‌وجو نمی‌تواند مجموعه‌ها، موقعیت‌ها، موجودی‌ها، مبلغ‌ها، فراداده‌ها یا ورودی‌ها را با = یا != مقایسه کند: همیشه پاسخ «نادرست» می‌دهد. به‌جای آن مقدارهای ساده مانند طول، عدد یا نام را مقایسه کنید.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} در اینجا نمی‌تواند موجودی یا مجموعه را به‌عنوان کلید به کار ببرد. هر مقدار را با {distinct} یک بار فهرست کنید یا بر اساس ستونی ساده مانند {column} گروه‌بندی کنید.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "این پرس‌وجو برای مرتب‌سازی بیش از حد بزرگ است: {orderBy} برای این تعداد ستون انتخاب‌شده کلیدهای زیادی دارد. بر اساس کلیدهای کمتری مرتب کنید یا ستون‌های کمتری انتخاب کنید.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "این پرس‌وجو ستون‌های بیش از حدی می‌خواهد: هر {star} به اندازهٔ همهٔ ستون‌هایی که نمایندگی می‌کند شمرده می‌شود. ستون‌های لازم را نام ببرید یا در هر {select} فقط یک {star} بنویسید.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "این پرس‌وجو برای هر ردیف این دفترکل کار بیش از حدی انجام می‌دهد. فهرست‌های {in}، متن‌ها و عبارت‌های آن را کوتاه کنید، ستون‌های کمتری انتخاب کنید یا آن را به چند پرس‌وجو تقسیم کنید.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() ممکن است در هر ردیف رشته‌ای بیش از حد بلند بسازد. متنی را که پردازش می‌کند کوتاه کنید، تابع‌های متنی کمتری را تودرتو کنید یا رشته را بیرون از پرس‌وجو بسازید.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "پرس‌وجو",
     description: "Sidebar navigation label for the BQL query page",

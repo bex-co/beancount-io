@@ -102,6 +102,78 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "このクエリエンジンでは {printFrom} で絞り込めません。絞り込んだ行には {select} を、Beancount 構文の帳簿全体には条件なしの {print} を使用してください。",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "このクエリエンジンは {clear} を無視します。収益と費用の残高はそのまま残り、利益の行も表示されません。{clear} を削除し、期間の利益は {earnings} で確認してください。",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "このクエリエンジンでは {atValue} を適用できません。{statement} は時価ではなく数量を返します。代わりに {replacement} を使用してください。",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "このクエリエンジンでは、日付とテキストのように型の異なる値を比較できません。比較すると、何も知らせずに偽を返します。日付なら {date}、数値なら引用符なしの {number} のように、同じ型の値を比較してください。",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "二重引用符で囲むと、{quoted} はここでは {column} 列ではなくテキストになります。列名は引用符なしで {column} と書いてください。",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "ここでは {starAlias} はサポートされていません。すべての列がその 1 つの名前で返されます。別名なしの {star} を使うか、必要な列を指定してください。",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "このクエリエンジンでは、集合、ポジション、インベントリ、金額、メタデータ、エントリを = や != で比較できません。結果は常に偽になります。代わりに長さ、数値、名前などの単純な値を比較してください。",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} では、インベントリや集合をキーとして使えません。{distinct} で各値を 1 回ずつ一覧にするか、{column} などの単純な列でグループ化してください。",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "このクエリは大きすぎて並べ替えられません。選択した列の数に対して {orderBy} のキーが多すぎます。キーを減らすか、選択する列を減らしてください。",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "このクエリは列を多く要求しすぎています。{star} はそれぞれ、それが表すすべての列として数えられます。必要な列を指定するか、{star} は {select} ごとに 1 つにしてください。",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "このクエリは、この帳簿の各行に対する処理が多すぎます。{in} のリスト、テキスト、式を短くするか、選択する列を減らすか、複数のクエリに分けてください。",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() は各行で長すぎる文字列を作る可能性があります。処理するテキストを短くするか、テキスト関数の入れ子を減らすか、クエリの外で文字列を作成してください。",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "クエリ",
     description: "Sidebar navigation label for the BQL query page",

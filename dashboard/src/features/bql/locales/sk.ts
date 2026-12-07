@@ -121,6 +121,78 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Tento dotazovací nástroj nedokáže filtrovať pomocou {printFrom}. Na filtrované riadky použite {select}, na celú účtovnú knihu v syntaxi Beancount samotné {print}.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Tento dotazovací nástroj ignoruje {clear}: zostatky výnosov a nákladov by zostali tak, ako sú, bez riadka so ziskom. Odstráňte {clear} a zisk za obdobie zistite pomocou {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Tento dotazovací nástroj nedokáže použiť {atValue}: {statement} by vrátil počty jednotiek, nie trhové hodnoty. Namiesto toho použite {replacement}.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Tento dotazovací nástroj nedokáže porovnávať hodnoty rôznych typov, napríklad dátum s textom: potichu by odpovedal „nepravda“. Porovnávajte hodnoty rovnakého typu, napríklad {date} pre dátum alebo samotné {number} pre číslo.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Dvojité úvodzovky tu z {quoted} robia text, nie stĺpec {column}. Napíšte názov stĺpca bez úvodzoviek: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} sa tu nepodporuje: všetky stĺpce by sa vrátili pod týmto jediným názvom. Použite {star} bez aliasu alebo uveďte stĺpce, ktoré potrebujete.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Tento dotazovací nástroj nedokáže porovnávať množiny, pozície, inventáre, sumy, metadáta ani záznamy pomocou = alebo !=: vždy by odpovedal „nepravda“. Porovnávajte radšej jednoduché hodnoty, napríklad dĺžky, čísla alebo názvy.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} tu nemôže použiť inventár ani množinu ako kľúč. Vypíšte každú hodnotu raz pomocou {distinct} alebo zoskupte podľa jednoduchého stĺpca, napríklad {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Tento dotaz je príliš veľký na zoradenie: {orderBy} má príliš veľa kľúčov na toľko vybraných stĺpcov. Zoraďte podľa menšieho počtu kľúčov alebo vyberte menej stĺpcov.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Tento dotaz žiada príliš veľa stĺpcov: každá {star} sa počíta ako všetky stĺpce, ktoré zastupuje. Uveďte stĺpce, ktoré potrebujete, alebo napíšte jednu {star} na každý {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Tento dotaz robí príliš veľa práce na každom riadku tejto účtovnej knihy. Skráťte jeho zoznamy {in}, texty a výrazy, vyberte menej stĺpcov alebo ho rozdeľte na viac dotazov.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() by mohla na každom riadku vytvoriť príliš dlhý reťazec. Skráťte text, ktorý spracúva, vnárajte menej textových funkcií alebo reťazec vytvorte mimo dotazu.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Dotaz",
     description: "Sidebar navigation label for the BQL query page",

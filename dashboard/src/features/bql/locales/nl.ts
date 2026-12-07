@@ -112,6 +112,78 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Deze query-engine kan niet filteren met {printFrom}. Gebruik {select} voor gefilterde rijen, of alleen {print} voor het hele grootboek in Beancount-syntaxis.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Deze query-engine negeert {clear}: de saldi van opbrengsten en kosten zouden blijven zoals ze zijn, zonder rij voor het resultaat. Verwijder {clear} en lees het resultaat van de periode af met {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Deze query-engine kan {atValue} niet toepassen: {statement} zou eenheden teruggeven, geen marktwaarden. Gebruik in plaats daarvan {replacement}.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Deze query-engine kan geen waarden van verschillende typen vergelijken, zoals een datum met tekst: het antwoord zou ongemerkt onwaar zijn. Vergelijk waarden van hetzelfde type, zoals {date} voor een datum of een kale {number} voor een getal.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Dubbele aanhalingstekens maken van {quoted} hier tekst, niet de kolom {column}. Schrijf de kolomnaam zonder aanhalingstekens: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} wordt hier niet ondersteund: alle kolommen zouden onder die ene naam terugkomen. Gebruik {star} zonder alias, of noem de kolommen die je nodig hebt.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Deze query-engine kan verzamelingen, posities, inventarissen, bedragen, metadata of boekingen niet vergelijken met = of !=: het antwoord zou altijd onwaar zijn. Vergelijk in plaats daarvan eenvoudige waarden, zoals lengtes, getallen of namen.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} kan hier geen inventaris of verzameling als sleutel gebruiken. Toon elke waarde één keer met {distinct}, of groepeer op een eenvoudige kolom zoals {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Deze query is te groot om te sorteren: {orderBy} heeft te veel sleutels voor zoveel geselecteerde kolommen. Sorteer op minder sleutels, of selecteer minder kolommen.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Deze query vraagt te veel kolommen: elke {star} telt als alle kolommen waarvoor die staat. Noem de kolommen die je nodig hebt, of schrijf één {star} per {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Deze query doet te veel werk per rij van dit grootboek. Maak de {in}-lijsten, teksten en expressies korter, selecteer minder kolommen, of splits de query op in meerdere query’s.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() zou op elke rij een te lange tekenreeks kunnen maken. Maak de tekst die de functie verwerkt korter, nest minder tekstfuncties, of maak de tekenreeks buiten de query.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Query",
     description: "Sidebar navigation label for the BQL query page",

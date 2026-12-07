@@ -101,6 +101,78 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "이 쿼리 엔진은 {printFrom}(으)로 필터링할 수 없습니다. 필터링된 행에는 {select}을(를), Beancount 구문의 전체 원장에는 조건 없는 {print}을(를) 사용하세요.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "이 쿼리 엔진은 {clear}을(를) 무시합니다. 수익과 비용 잔액이 그대로 남고 이익 행도 나타나지 않습니다. {clear}을(를) 제거하고 기간 이익은 {earnings}(으)로 확인하세요.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "이 쿼리 엔진은 {atValue}을(를) 적용할 수 없습니다. {statement}은(는) 시장 가치가 아니라 수량을 반환합니다. 대신 {replacement}을(를) 사용하세요.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "이 쿼리 엔진은 날짜와 텍스트처럼 형식이 다른 값을 비교할 수 없습니다. 아무 경고 없이 거짓으로 답하게 됩니다. 날짜에는 {date}, 숫자에는 따옴표 없는 {number}처럼 같은 형식의 값을 비교하세요.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "큰따옴표를 쓰면 {quoted}은(는) 여기서 {column} 열이 아니라 텍스트가 됩니다. 열 이름은 따옴표 없이 {column}(으)로 쓰세요.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "여기서는 {starAlias}을(를) 지원하지 않습니다. 모든 열이 그 하나의 이름으로 반환됩니다. 별칭 없이 {star}을(를) 사용하거나 필요한 열을 지정하세요.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "이 쿼리 엔진은 집합, 포지션, 인벤토리, 금액, 메타데이터, 항목을 = 또는 !=로 비교할 수 없습니다. 결과는 항상 거짓이 됩니다. 대신 길이, 숫자, 이름 같은 단순한 값을 비교하세요.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy}에서는 인벤토리나 집합을 키로 쓸 수 없습니다. {distinct}(으)로 각 값을 한 번씩 나열하거나 {column} 같은 단순한 열로 그룹화하세요.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "이 쿼리는 너무 커서 정렬할 수 없습니다. 선택한 열 수에 비해 {orderBy} 키가 너무 많습니다. 정렬 키를 줄이거나 선택하는 열을 줄이세요.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "이 쿼리는 열을 너무 많이 요청합니다. 각 {star}은(는) 그것이 나타내는 모든 열로 계산됩니다. 필요한 열을 지정하거나 {select}마다 {star}을(를) 하나만 쓰세요.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "이 쿼리는 이 원장의 각 행에서 처리할 작업이 너무 많습니다. {in} 목록, 텍스트, 식을 줄이거나, 선택하는 열을 줄이거나, 여러 쿼리로 나누세요.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}()이(가) 각 행에서 너무 긴 문자열을 만들 수 있습니다. 처리하는 텍스트를 줄이거나, 텍스트 함수를 덜 중첩하거나, 쿼리 밖에서 문자열을 만드세요.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "쿼리",
     description: "Sidebar navigation label for the BQL query page",

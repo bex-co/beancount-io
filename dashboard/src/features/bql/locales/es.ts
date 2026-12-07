@@ -117,6 +117,78 @@ const esBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Este motor de consultas no puede filtrar con {printFrom}. Usa {select} para obtener filas filtradas, o {print} a secas para el libro completo en sintaxis de Beancount.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Este motor de consultas ignora {clear}: los saldos de ingresos y gastos quedarían como están, sin ninguna fila de ganancias. Quita {clear} y consulta las ganancias del periodo con {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Este motor de consultas no puede aplicar {atValue}: {statement} devolvería unidades, no valores de mercado. Usa {replacement} en su lugar.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Este motor de consultas no puede comparar valores de tipos distintos, como una fecha con un texto: respondería falso sin avisar. Compara valores del mismo tipo, como {date} para una fecha o un {number} sin comillas para un número.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Las comillas dobles convierten {quoted} en texto aquí, no en la columna {column}. Escribe el nombre de la columna sin comillas: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} no se admite aquí: todas las columnas volverían con ese único nombre. Usa {star} sin alias o indica las columnas que necesitas.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Este motor de consultas no puede comparar conjuntos, posiciones, inventarios, importes, metadatos ni entradas con = o !=: siempre respondería falso. Compara valores simples, como longitudes, números o nombres.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} no puede usar aquí un inventario ni un conjunto como clave. Enumera cada uno una sola vez con {distinct} o agrupa por una columna simple como {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Esta consulta es demasiado grande para ordenarla: {orderBy} tiene demasiadas claves para tantas columnas seleccionadas. Ordena por menos claves o selecciona menos columnas.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Esta consulta pide demasiadas columnas: cada {star} cuenta como todas las columnas que representa. Indica las columnas que necesitas o escribe un solo {star} por {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Esta consulta hace demasiado trabajo en cada fila de este libro. Acorta sus listas {in}, textos y expresiones, selecciona menos columnas o divídela en varias consultas.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() podría crear una cadena demasiado larga en cada fila. Acorta el texto con el que trabaja, anida menos funciones de texto o crea la cadena fuera de la consulta.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Consulta",
     description: "Sidebar navigation label for the BQL query page",

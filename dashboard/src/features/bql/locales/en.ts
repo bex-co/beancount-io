@@ -110,6 +110,78 @@ const enBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "This query engine can't filter with {printFrom}. Use {select} for filtered rows, or plain {print} for the whole ledger in Beancount syntax.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "This query engine ignores {clear}: income and expense balances would stay as they are, with no earnings row. Remove {clear} and read the period's earnings with {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "This query engine can't apply {atValue}: {statement} would return units, not market values. Use {replacement} instead.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "This query engine can't compare values of different types, such as a date with text: it would silently answer false. Compare values of the same type, such as {date} for a date or a bare {number} for a number.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Double quotes make {quoted} text here, not the {column} column. Write the column name without quotes: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} isn't supported here: every column would come back under that one name. Use {star} without an alias, or name the columns you need.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "This query engine can't compare sets, positions, inventories, amounts, metadata or entries with = or !=: it would always answer false. Compare simple values instead, such as lengths, numbers or names.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} can't use an inventory or a set as a key here. List each one once with {distinct}, or group by a simple column such as {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "This query is too large to sort: {orderBy} has too many keys for this many selected columns. Order by fewer keys, or select fewer columns.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "This query asks for too many columns: each {star} counts as every column it stands for. Name the columns you need, or write one {star} per {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "This query does too much work on each row of this ledger. Shorten its {in} lists, text and expressions, select fewer columns, or split it into several queries.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() could build too long a string on each row. Shorten the text it works on, nest fewer text functions, or build the string outside the query.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Query",
     description: "Sidebar navigation label for the BQL query page",

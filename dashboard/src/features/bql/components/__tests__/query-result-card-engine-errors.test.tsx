@@ -88,6 +88,23 @@ describe("QueryResultCard engine diagnostics", () => {
       "Query execution error: type error: EMPTY expects an inventory",
       "A value has the wrong type for this comparison or function. Check what the column or function returns.",
     ],
+    // The ledger's other refusals, as production words them (w5/1239).
+    [
+      "This engine cannot apply PRINT FROM predicates to non-transaction directives. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the complete ledger in Beancount syntax.",
+      "This query engine can't filter with PRINT FROM. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the whole ledger in Beancount syntax.",
+    ],
+    [
+      "BALANCES … AT value is not supported by this query engine: it would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
+      "This query engine can't apply AT value: BALANCES would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
+    ],
+    [
+      "Quoted identifiers are not supported by this query engine outside FROM: \"date\" reads as the string literal 'date' here, while stock beanquery resolves the date column. Use the bare column name (date) instead of the quoted spelling.",
+      'Double quotes make "date" text here, not the date column. Write the column name without quotes: date.',
+    ],
+    [
+      "Query refused: its subst() at position 7 can build a string of up to 16,818,200 bytes on each row, more than the limit of 16,777,216.",
+      "subst() could build too long a string on each row. Shorten the text it works on, nest fewer text functions, or build the string outside the query.",
+    ],
   ])("explains %s without offering the same query again", (message, text) => {
     renderCard(refused(message));
     expect(screen.getByText(text)).toBeInTheDocument();

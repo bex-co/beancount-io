@@ -111,6 +111,78 @@ const bgBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Тази машина за заявки не може да филтрира с {printFrom}. Използвайте {select} за филтрирани редове или само {print} за целия леджър в синтаксиса на Beancount.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Тази машина за заявки пренебрегва {clear}: салдата на приходите и разходите ще останат както са, без ред с печалбата. Премахнете {clear} и вижте печалбата за периода с {earnings}.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Тази машина за заявки не може да приложи {atValue}: {statement} ще върне количества, а не пазарни стойности. Използвайте вместо това {replacement}.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Тази машина за заявки не може да сравнява стойности от различни типове, например дата с текст: ще отговори тихо „невярно“. Сравнявайте стойности от един и същи тип, например {date} за дата или само {number} за число.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Двойните кавички превръщат {quoted} тук в текст, а не в колоната {column}. Напишете името на колоната без кавички: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} не се поддържа тук: всички колони ще се върнат под това едно име. Използвайте {star} без псевдоним или изброете нужните колони.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Тази машина за заявки не може да сравнява множества, позиции, инвентари, суми, метаданни или записи с = или !=: винаги ще отговаря „невярно“. Сравнявайте прости стойности, например дължини, числа или имена.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} не може да използва тук инвентар или множество като ключ. Изброете всяка стойност по веднъж с {distinct} или групирайте по проста колона като {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Тази заявка е твърде голяма за сортиране: {orderBy} има твърде много ключове за толкова избрани колони. Сортирайте по по-малко ключове или изберете по-малко колони.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Тази заявка иска твърде много колони: всяка {star} се брои за всички колони, които замества. Изброете нужните колони или пишете по една {star} на {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Тази заявка извършва твърде много работа за всеки ред от този леджър. Съкратете списъците {in}, текстовете и изразите, изберете по-малко колони или я разделете на няколко заявки.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() може да създаде твърде дълъг текст на всеки ред. Съкратете текста, който обработва, влагайте по-малко текстови функции или създайте текста извън заявката.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Заявка",
     description: "Sidebar navigation label for the BQL query page",

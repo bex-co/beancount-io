@@ -112,6 +112,78 @@ const deBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.printFrom": {
+    message:
+      "Diese Abfrage-Engine kann nicht mit {printFrom} filtern. Verwenden Sie {select} für gefilterte Zeilen oder ein einfaches {print} für das ganze Hauptbuch in Beancount-Syntax.",
+    description:
+      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
+  },
+  "bql.errors.clearScope": {
+    message:
+      "Diese Abfrage-Engine ignoriert {clear}: Die Salden der Erträge und Aufwendungen blieben unverändert, und es gäbe keine Zeile für den Gewinn. Entfernen Sie {clear} und lesen Sie den Gewinn des Zeitraums mit {earnings} ab.",
+    description:
+      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
+  },
+  "bql.errors.atValue": {
+    message:
+      "Diese Abfrage-Engine kann {atValue} nicht anwenden: {statement} würde Einheiten statt Marktwerten liefern. Verwenden Sie stattdessen {replacement}.",
+    description:
+      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+  },
+  "bql.errors.mixedComparison": {
+    message:
+      "Diese Abfrage-Engine kann keine Werte unterschiedlichen Typs vergleichen, etwa ein Datum mit Text: Die Antwort wäre stillschweigend „falsch“. Vergleichen Sie Werte desselben Typs, etwa {date} für ein Datum oder eine bloße {number} für eine Zahl.",
+    description:
+      "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
+  },
+  "bql.errors.quotedColumn": {
+    message:
+      "Doppelte Anführungszeichen machen {quoted} hier zu Text statt zur Spalte {column}. Schreiben Sie den Spaltennamen ohne Anführungszeichen: {column}.",
+    description:
+      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.starAlias": {
+    message:
+      "{starAlias} wird hier nicht unterstützt: Alle Spalten kämen unter diesem einen Namen zurück. Verwenden Sie {star} ohne Alias oder nennen Sie die benötigten Spalten.",
+    description:
+      "Query error for an alias on SELECT *; {starAlias} and {star} are BQL left untranslated",
+  },
+  "bql.errors.compositeComparison": {
+    message:
+      "Diese Abfrage-Engine kann Mengen, Positionen, Inventare, Beträge, Metadaten oder Einträge nicht mit = oder != vergleichen: Die Antwort wäre immer „falsch“. Vergleichen Sie stattdessen einfache Werte wie Längen, Zahlen oder Namen.",
+    description:
+      "Query error for comparing composite values with = or !=; = and != are BQL operators left untranslated",
+  },
+  "bql.errors.inventoryGroupBy": {
+    message:
+      "{groupBy} kann hier kein Inventar und keine Menge als Schlüssel verwenden. Listen Sie jeden Wert einmal mit {distinct} auf oder gruppieren Sie nach einer einfachen Spalte wie {column}.",
+    description:
+      "Query error for grouping by an inventory or set; {groupBy}, {distinct} and {column} are BQL left untranslated",
+  },
+  "bql.errors.orderByLookups": {
+    message:
+      "Diese Abfrage ist zu groß zum Sortieren: {orderBy} hat zu viele Schlüssel für so viele ausgewählte Spalten. Sortieren Sie nach weniger Schlüsseln oder wählen Sie weniger Spalten aus.",
+    description:
+      "Query error when ORDER BY has too many keys for the selected columns; {orderBy} is BQL left untranslated",
+  },
+  "bql.errors.selectColumns": {
+    message:
+      "Diese Abfrage verlangt zu viele Spalten: Jedes {star} zählt als alle Spalten, für die es steht. Nennen Sie die benötigten Spalten oder schreiben Sie ein {star} pro {select}.",
+    description:
+      "Query error when a query selects too many columns; {star} and {select} are BQL left untranslated",
+  },
+  "bql.errors.rowWork": {
+    message:
+      "Diese Abfrage erfordert zu viel Arbeit für jede Zeile dieses Hauptbuchs. Kürzen Sie ihre {in}-Listen, Texte und Ausdrücke, wählen Sie weniger Spalten aus oder teilen Sie sie auf mehrere Abfragen auf.",
+    description:
+      "Query error when a query is too large for the ledger it runs on; {in} is BQL left untranslated",
+  },
+  "bql.errors.callBytes": {
+    message:
+      "{name}() könnte in jeder Zeile eine zu lange Zeichenkette erzeugen. Kürzen Sie den verarbeiteten Text, verschachteln Sie weniger Textfunktionen oder erzeugen Sie die Zeichenkette außerhalb der Abfrage.",
+    description:
+      "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
+  },
   "page.bql.query": {
     message: "Abfrage",
     description: "Sidebar navigation label for the BQL query page",

@@ -19,13 +19,19 @@ const UNKNOWN_COLUMN_PATTERN =
   /\bcolumn '([A-Za-z_][A-Za-z0-9_.]{0,63})' not found\b/;
 
 /**
- * The engine's parser diagnostic: `… syntax error at position 16: unexpected
- * token 'FROM'`. The position is a 0-based character offset. Only a short,
- * quote- and angle-bracket-free token is accepted, so the interpolated value
- * cannot carry arbitrary server text into the page.
+ * A syntax-error token the page may quote: short and free of angle brackets
+ * and quotes, so it cannot carry arbitrary server text, or one lone quote
+ * character (`SELECT 'a' 'b'` fails at its second `'`, w5/1239).
  */
-const SYNTAX_ERROR_PATTERN =
-  /\bsyntax error at position (\d{1,6}): unexpected token '([A-Za-z0-9_.,;()*=!~+-]{1,32})'(?!\S)/;
+const TOKEN = String.raw`([A-Za-z0-9_.,;()*=!~+#-]{1,32}|['"])`;
+
+/**
+ * The engine's parser diagnostic: `… syntax error at position 16: unexpected
+ * token 'FROM'`. The position is a 0-based character offset.
+ */
+const SYNTAX_ERROR_PATTERN = new RegExp(
+  String.raw`\bsyntax error at position (\d{1,6}): unexpected token '${TOKEN}'(?!\S)`,
+);
 
 /**
  * The current parser's form: `… syntax error at position 26: found ')'
@@ -33,8 +39,9 @@ const SYNTAX_ERROR_PATTERN =
  * (30 for the `)` after `'日本'`), and the expected-token list is never
  * shown. The token rules match the legacy form's.
  */
-const FOUND_TOKEN_PATTERN =
-  /\bsyntax error at position (\d{1,6}): found '([A-Za-z0-9_.,;()*=!~+-]{1,32})' expected\b/;
+const FOUND_TOKEN_PATTERN = new RegExp(
+  String.raw`\bsyntax error at position (\d{1,6}): found '${TOKEN}' expected\b`,
+);
 
 /**
  * The engine's refusal of a column that is neither grouped nor aggregated:
@@ -72,6 +79,22 @@ const STRING_CONCAT_PATTERN =
 const ID_COLUMN_PATTERN =
   /\bThe `id` column is not supported by this query engine\b/;
 
+/**
+ * The rest of the ledger's refusals (w5/1239), matched on the stable start of
+ * each. Only a validated column or function name is captured.
+ */
+const AT_VALUE_PATTERN =
+  /\b(BALANCES|JOURNAL) … AT value is not supported by this query engine\b/;
+const QUOTED_COLUMN_PATTERN =
+  /\bQuoted identifiers are not supported by this query engine outside FROM: "([A-Za-z_][A-Za-z0-9_]{0,63})" reads as\b/;
+/**
+ * The string-size limit (w31-routine/386). Like every query-size limit it
+ * arrives behind `Query refused:` alone from the request thread or after
+ * `Invalid BQL query:` from the worker; no count is ever shown.
+ */
+const CALL_BYTES_PATTERN =
+  /\bQuery refused: its ([a-z_][a-z0-9_]{0,31})\(\) at position \d{1,7} can build a string\b/;
+
 /** The engine's own words for these stay in the query language. */
 const BQL_TOKENS = {
   groupBy: "GROUP BY",
@@ -81,6 +104,85 @@ const BQL_TOKENS = {
   accounts: "#accounts",
   prices: "#prices",
 };
+
+/** What each statement's `AT value` is written as on this engine. */
+const AT_VALUE_REPLACEMENTS = {
+  BALANCES: "SELECT account, sum(value(position)) GROUP BY account",
+  JOURNAL:
+    "SELECT date, account, value(position), value(balance) WHERE account ~ '…'",
+};
+
+/** Refusals whose feedback takes nothing from the message: BQL spellings only. */
+const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
+  [
+    /\bThis engine (?:cannot|does not) apply PRINT FROM\b/,
+    {
+      key: "bql.errors.printFrom",
+      params: {
+        printFrom: "PRINT FROM",
+        print: "PRINT",
+        select: "SELECT … FROM entries WHERE …",
+      },
+    },
+  ],
+  [
+    /\bCLEAR is not supported by this query engine\b/,
+    {
+      key: "bql.errors.clearScope",
+      params: {
+        clear: "CLEAR",
+        earnings:
+          "SELECT sum(position) FROM … WHERE account ~ '^(Income|Expenses):'",
+      },
+    },
+  ],
+  [
+    /\bMixed-type comparison \([^)]{1,80}\) is not supported by this query engine\b/,
+    {
+      key: "bql.errors.mixedComparison",
+      params: { date: "date('…')", number: "3000" },
+    },
+  ],
+  [
+    /\bSELECT \* AS <alias> is not supported by this query engine\b/,
+    {
+      key: "bql.errors.starAlias",
+      params: { starAlias: "SELECT * AS", star: "SELECT *" },
+    },
+  ],
+  [
+    /\bComparing composite BQL values \([^)]{1,120}\) with = or != is not supported by this query engine\b/,
+    { key: "bql.errors.compositeComparison" },
+  ],
+  [
+    // An inventory column by name; a set or computed inventory in stock's words.
+    /\bGrouping by the inventory column [A-Za-z_]\w{0,63} is not supported by this query engine\b|\bGROUP-BY a non-hashable type is not supported:/,
+    {
+      key: "bql.errors.inventoryGroupBy",
+      params: {
+        groupBy: BQL_TOKENS.groupBy,
+        distinct: "SELECT DISTINCT",
+        column: "account",
+      },
+    },
+  ],
+  // The query-size limits (w31-routine/382–385).
+  [
+    /\bQuery refused: ORDER BY looks up each of its [\d,]{1,16} keys\b/,
+    { key: "bql.errors.orderByLookups", params: { orderBy: "ORDER BY" } },
+  ],
+  [
+    /\bQuery refused: a SELECT asks for [\d,]{1,16} columns\b/,
+    {
+      key: "bql.errors.selectColumns",
+      params: { star: "*", select: "SELECT" },
+    },
+  ],
+  [
+    /\bQuery refused: it does [\d,]{1,16} units of work on each row\b/,
+    { key: "bql.errors.rowWork", params: { in: "IN (…)" } },
+  ],
+];
 
 const utf8 = new TextEncoder();
 
@@ -112,7 +214,8 @@ function characterAtByteOffset(
 /**
  * Resolve a query error to editor feedback. A recognized engine diagnostic —
  * an unknown column, function or table, a parser error, an ungrouped column,
- * a wrong argument count or a type error — is explained with only validated
+ * a wrong argument count, a type error or one of the ledger's refusals of BQL
+ * it cannot run or of a query too large — is explained with only validated
  * short identifiers and counts interpolated; everything else falls back to
  * the shared, generic mapping — raw server messages are never shown.
  */
@@ -220,6 +323,33 @@ export function getQueryErrorFeedback(
           },
         };
       }
+      const atValue = AT_VALUE_PATTERN.exec(gqlError.message);
+      if (atValue) {
+        const statement = atValue[1] as keyof typeof AT_VALUE_REPLACEMENTS;
+        return {
+          key: "bql.errors.atValue",
+          params: {
+            atValue: "AT value",
+            statement,
+            replacement: AT_VALUE_REPLACEMENTS[statement],
+          },
+        };
+      }
+      const quoted = QUOTED_COLUMN_PATTERN.exec(gqlError.message);
+      if (quoted) {
+        return {
+          key: "bql.errors.quotedColumn",
+          params: { quoted: `"${quoted[1]}"`, column: quoted[1] },
+        };
+      }
+      const call = CALL_BYTES_PATTERN.exec(gqlError.message);
+      if (call) {
+        return { key: "bql.errors.callBytes", params: { name: call[1] } };
+      }
+      const refusal = FIXED_REFUSALS.find(([pattern]) =>
+        pattern.test(gqlError.message),
+      );
+      if (refusal) return refusal[1];
     }
   }
   return { key: getErrorMessageKey(error) };
