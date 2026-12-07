@@ -1,8 +1,15 @@
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { useMemo } from "react";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useThemeStyle, useTheme } from "@/common/hooks";
-import { fontSizes, fontWeights } from "@/common/theme";
+import { fontSizes, fontWeights, relaxLineHeights } from "@/common/theme";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useKeyboardHeight } from "@/components/keyboard-accessory-bar/use-keyboard-height";
@@ -39,7 +46,12 @@ const getStyles = (theme: ColorTheme) =>
  * Shown when the ledger has transactions but the search matched none of them.
  */
 export const NoResultsState = () => {
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
   const insets = useSafeAreaInsets();
@@ -70,7 +82,9 @@ export const NoResultsState = () => {
           color={theme.black60}
         />
       </View>
-      <Text style={styles.message}>{t("transactionsNoSearchResults")}</Text>
+      <Text key={`message-${fontScale}`} style={styles.message}>
+        {t("transactionsNoSearchResults")}
+      </Text>
     </View>
   );
 };

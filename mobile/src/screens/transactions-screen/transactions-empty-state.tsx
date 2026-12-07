@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useMemo } from "react";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useThemeStyle, useTheme } from "@/common/hooks";
-import { fontSizes, fontWeights } from "@/common/theme";
+import { fontSizes, fontWeights, relaxLineHeights } from "@/common/theme";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
@@ -93,7 +94,12 @@ export const TransactionsEmptyState = ({
 }: {
   onAddTransaction?: () => void;
 }) => {
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
 
@@ -109,13 +115,15 @@ export const TransactionsEmptyState = ({
         />
       </View>
 
-      <Text style={styles.title}>
+      <Text key={`title-${fontScale}`} style={styles.title}>
         {t(onAddTransaction ? "transactionsWelcomeTitle" : "noEntries")}
       </Text>
 
       {onAddTransaction ? (
         <>
-          <Text style={styles.message}>{t("transactionsWelcomeMessage")}</Text>
+          <Text key={`message-${fontScale}`} style={styles.message}>
+            {t("transactionsWelcomeMessage")}
+          </Text>
 
           <Button
             testID="transactions-empty-add-transaction"
@@ -126,26 +134,39 @@ export const TransactionsEmptyState = ({
           </Button>
 
           <View style={styles.instructionsContainer}>
-            <Text style={styles.instructionsTitle}>
+            <Text
+              key={`instructions-title-${fontScale}`}
+              style={styles.instructionsTitle}
+            >
               {t("transactionsWelcomeInstructions")}
             </Text>
 
             <View style={styles.instructionItem}>
-              <Text style={styles.bullet}>•</Text>
-              <Text style={styles.instructionText}>
+              <Text key={`bullet-1-${fontScale}`} style={styles.bullet}>
+                •
+              </Text>
+              <Text
+                key={`instruction-1-${fontScale}`}
+                style={styles.instructionText}
+              >
                 {t("transactionsWelcomeInstruction2")}
               </Text>
             </View>
 
             <View style={styles.instructionItem}>
-              <Text style={styles.bullet}>•</Text>
-              <Text style={styles.instructionText}>
+              <Text key={`bullet-2-${fontScale}`} style={styles.bullet}>
+                •
+              </Text>
+              <Text
+                key={`instruction-2-${fontScale}`}
+                style={styles.instructionText}
+              >
                 {t("transactionsWelcomeInstruction3")}
               </Text>
             </View>
           </View>
 
-          <Text style={styles.finalMessage}>
+          <Text key={`final-${fontScale}`} style={styles.finalMessage}>
             {t("transactionsWelcomeInstructionFinal")}
           </Text>
         </>

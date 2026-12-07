@@ -2220,6 +2220,228 @@ describe("DatePickerModal live font-scale remeasurement", () => {
   });
 });
 
+describe("NoResultsState live font-scale remeasurement", () => {
+  let keyboardHeight = 0;
+  let bottomInset = 34;
+  const tokens = { black10: "#f5f5f5", black60: "#666666", black80: "#333333" };
+  const labels: Record<string, string> = {
+    transactionsNoSearchResults:
+      "No transactions match your search or filters.",
+  };
+  const { NoResultsState } = load(
+    "screens/transactions-screen/no-results-state.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        Platform: { OS: "ios" },
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({
+          top: 0,
+          right: 0,
+          bottom: bottomInset,
+          left: 0,
+        }),
+      },
+      "@/common/hooks": {
+        ...themeHooks,
+        useTheme: () => ({ colorTheme: tokens }),
+      },
+      "@/common/theme": {
+        fontSizes: { lg: 16 },
+        fontWeights: { medium: "500" },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+      },
+      "@/components/keyboard-accessory-bar/use-keyboard-height": {
+        useKeyboardHeight: () => keyboardHeight,
+      },
+      "@/components/keyboard-accessory-bar/utils": {
+        getKeyboardOverlap: (kh: number, bottom: number) =>
+          Math.max(0, kh - bottom),
+      },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  afterEach(() => {
+    keyboardHeight = 0;
+    bottomInset = 34;
+  });
+
+  it("remounts only the message Text on fontScale changes and drops fixed lineHeight above 1x while keeping keyboard margin", () => {
+    keyboardHeight = 300;
+    const before = render(NoResultsState, {});
+    fontScale = 2.143;
+    const enlarged = render(NoResultsState, {});
+    fontScale = 1;
+    const restored = render(NoResultsState, {});
+
+    const messageBefore = findAll(before, ofType("Text"))[0];
+    const messageEnlarged = findAll(enlarged, ofType("Text"))[0];
+    const messageRestored = findAll(restored, ofType("Text"))[0];
+
+    expect(textOf(messageBefore)).toBe(
+      "No transactions match your search or filters.",
+    );
+    expect(textOf(messageEnlarged)).toBe(
+      "No transactions match your search or filters.",
+    );
+    expect(typeof messageBefore.props.key).toBe("string");
+    expect(messageEnlarged.props.key).not.toEqual(messageBefore.props.key);
+    expect(messageRestored.props.key).toEqual(messageBefore.props.key);
+
+    // Default scale keeps the designed lineHeight; AX2 relaxes it so iOS
+    // natural line height applies without clipping or double-scaling.
+    expect(flatStyle(messageBefore.props.style).lineHeight).toBe(24);
+    expect(flatStyle(messageEnlarged.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(messageEnlarged.props.style).fontSize).toBe(16);
+    expect(flatStyle(messageRestored.props.style).lineHeight).toBe(24);
+
+    // Outer container and keyboard-overlap margin stay mounted across scales.
+    for (const view of findAll(enlarged, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+    expect(flatStyle(enlarged.props.style).marginBottom).toBe(266);
+  });
+});
+
+describe("TransactionsEmptyState live font-scale remeasurement", () => {
+  const tokens = {
+    primary: "#2f7d1c",
+    black80: "#333333",
+    black90: "#111111",
+  };
+  const labels: Record<string, string> = {
+    transactionsWelcomeTitle: "Welcome to your transactions!",
+    noEntries: "No entries",
+    transactionsWelcomeMessage: "You haven't recorded any transactions yet.",
+    addTransaction: "Add Transaction",
+    transactionsWelcomeInstructions: "To get started:",
+    transactionsWelcomeInstruction2:
+      "Upload beancount files through the web interface",
+    transactionsWelcomeInstruction3: "Import existing accounting data",
+    transactionsWelcomeInstructionFinal:
+      "Once you add some transactions, they'll appear here.",
+  };
+  const { TransactionsEmptyState } = load(
+    "screens/transactions-screen/transactions-empty-state.tsx",
+    {
+      "react-native": reactNative,
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/hooks": {
+        ...themeHooks,
+        useTheme: () => ({ colorTheme: tokens }),
+      },
+      "@/common/theme": {
+        fontSizes: { md: 14, lg: 16, xxl: 24 },
+        fontWeights: { regular: "400", medium: "500" },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+      },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+      "@/components/button": { Button: "Button" },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  it("remounts every Text with distinct fontScale keys and relaxes fixed lineHeights at AX2 while keeping Button and containers mounted", () => {
+    let added = 0;
+    const onAddTransaction = () => {
+      added += 1;
+    };
+
+    const before = render(TransactionsEmptyState, { onAddTransaction });
+    fontScale = 2.143;
+    const enlarged = render(TransactionsEmptyState, { onAddTransaction });
+    fontScale = 1;
+    const restored = render(TransactionsEmptyState, { onAddTransaction });
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Welcome to your transactions!",
+      "You haven't recorded any transactions yet.",
+      "To get started:",
+      "•",
+      "Upload beancount files through the web interface",
+      "•",
+      "Import existing accounting data",
+      "Once you add some transactions, they'll appear here.",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const keysBefore = textsBefore.map((node) => node.props.key);
+    const keysEnlarged = textsEnlarged.map((node) => node.props.key);
+    expect(new Set(keysBefore).size).toBe(textsBefore.length);
+    expect(new Set(keysEnlarged).size).toBe(textsEnlarged.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Fixed lineHeights (message: 24, instructionText: 22, finalMessage: 20)
+    // hold at default scale and are dropped at AX2.
+    expect(flatStyle(textsBefore[1].props.style).lineHeight).toBe(24);
+    expect(flatStyle(textsBefore[4].props.style).lineHeight).toBe(22);
+    expect(flatStyle(textsBefore[6].props.style).lineHeight).toBe(22);
+    expect(flatStyle(textsBefore[7].props.style).lineHeight).toBe(20);
+
+    for (const index of [1, 4, 6, 7]) {
+      expect(flatStyle(textsEnlarged[index].props.style).lineHeight).toBe(
+        undefined,
+      );
+    }
+    expect(flatStyle(textsRestored[1].props.style).lineHeight).toBe(24);
+    expect(flatStyle(textsRestored[4].props.style).lineHeight).toBe(22);
+    expect(flatStyle(textsRestored[7].props.style).lineHeight).toBe(20);
+
+    // Containers and Button stay mounted across live scale changes.
+    for (const type of ["View", "Button"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    const button = findAll(enlarged, ofType("Button"))[0];
+    button.props.onPress();
+    expect(added).toBe(1);
+  });
+
+  it("remounts the read-only noEntries title on fontScale changes without rendering writer copy", () => {
+    const before = render(TransactionsEmptyState, {});
+    fontScale = 2.143;
+    const enlarged = render(TransactionsEmptyState, {});
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    expect(textsBefore.map(textOf)).toEqual(["No entries"]);
+    expect(textsEnlarged.map(textOf)).toEqual(["No entries"]);
+    expect(textsEnlarged[0].props.key).not.toEqual(textsBefore[0].props.key);
+    expect(findAll(enlarged, ofType("Button"))).toEqual([]);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -2628,6 +2850,21 @@ const KEYED_TEXTS: [string, string[]][] = [
     [
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
+    ],
+  ],
+  // Transactions empty and no-results states (w23-routine/259).
+  ["screens/transactions-screen/no-results-state.tsx", ["{styles.message}"]],
+  [
+    "screens/transactions-screen/transactions-empty-state.tsx",
+    [
+      "{styles.title}",
+      "{styles.message}",
+      "{styles.instructionsTitle}",
+      "{styles.bullet}",
+      "{styles.instructionText}",
+      "{styles.bullet}",
+      "{styles.instructionText}",
+      "{styles.finalMessage}",
     ],
   ],
 ];
