@@ -1,7 +1,18 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { OtpForm } from "../index";
+
+beforeAll(() => {
+  // input-otp's selection-sync timers call document.elementFromPoint, which
+  // jsdom does not implement. The stub must exist before any test runs: left
+  // inside the first test, a shuffle that runs another test first lets the
+  // timer throw an unhandled TypeError and fail the run with every test green.
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: vi.fn(() => null),
+  });
+});
 
 afterAll(async () => {
   // input-otp queues 0/10/50 ms selection-sync callbacks without exposing
@@ -12,10 +23,6 @@ afterAll(async () => {
 
 describe("OtpForm signup contract", () => {
   it("accepts and submits exactly four digits", async () => {
-    Object.defineProperty(document, "elementFromPoint", {
-      configurable: true,
-      value: vi.fn(() => null),
-    });
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
