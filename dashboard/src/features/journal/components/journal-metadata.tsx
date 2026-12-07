@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { JournalDirectiveType } from "@/common/types/journal";
-import { displayableMetadataEntries } from "./journal-metadata-entries";
+import {
+  displayableMetadataEntries,
+  metadataValueText,
+} from "./journal-metadata-entries";
 
 interface JournalMetadataProps {
   directive: JournalDirectiveType;
@@ -17,14 +20,14 @@ export function JournalMetadata({
 }: JournalMetadataProps) {
   if (!showMetadata) return null;
 
-  const filteredEntries = displayableMetadataEntries(directive);
+  const filteredEntries = displayableMetadataEntries(directive.meta);
 
   if (filteredEntries.length === 0) return null;
 
   return (
     <ul className="metadata bg-muted/50 text-sm">
       {filteredEntries.map(([key, value]) => {
-        const text = typeof value === "string" ? value : JSON.stringify(value);
+        const text = metadataValueText(value);
         // The ledger names the file a `document*` value links to, as Fava's
         // statement link does; a value no `document` entry matches has none.
         const file = directive.document_files?.[key];

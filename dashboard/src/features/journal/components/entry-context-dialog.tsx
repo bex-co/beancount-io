@@ -277,7 +277,13 @@ export function EntryContextDialog({
             // What the entry did, readable at a phone's width; its source
             // stays one tap away.
             <div className="mb-4 overflow-hidden rounded-lg border">
-              <JournalPostings directive={entry} showPostings compact card />
+              <JournalPostings
+                directive={entry}
+                showPostings
+                showMetadata
+                compact
+                card
+              />
             </div>
           )}
           <EntryContextPanel

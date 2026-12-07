@@ -1,14 +1,24 @@
-import type { JournalCost, JournalTransaction } from "@/common/types/journal";
+import type {
+  JournalCost,
+  JournalPosting,
+  JournalTransaction,
+} from "@/common/types/journal";
 import { Link } from "@tanstack/react-router";
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { cn } from "@/common/lib/utils/utils";
+import {
+  displayableMetadataEntries,
+  metadataValueText,
+} from "./journal-metadata-entries";
 
 interface JournalPostingsProps {
   directive: JournalTransaction;
   showPostings: boolean;
+  /** Each posting's own metadata under it, as the entry's shows under the entry. */
+  showMetadata?: boolean;
   ledgerOwner?: string;
   ledgerName?: string;
   /**
@@ -48,9 +58,26 @@ function PostingCost({ cost }: { cost: JournalCost }) {
   );
 }
 
+/**
+ * A posting's own metadata (`lot-note: "…"` written under the posting), a key
+ * and its value a line under the account, as the entry's metadata reads.
+ * Spans, as the cost line is: the account column holds phrasing content.
+ */
+function PostingMetadata({ meta }: { meta: JournalPosting["meta"] }) {
+  return displayableMetadataEntries(meta).map(([key, value]) => (
+    <span key={key} className="mt-0.5 flex gap-2 font-sans">
+      <span className="shrink-0 text-muted-foreground">{key}</span>{" "}
+      <bdi className="min-w-0 [overflow-wrap:anywhere]">
+        {metadataValueText(value)}
+      </bdi>
+    </span>
+  ));
+}
+
 export function JournalPostings({
   directive,
   showPostings,
+  showMetadata = false,
   ledgerOwner,
   ledgerName,
   compact = false,
@@ -128,6 +155,7 @@ export function JournalPostings({
                   )}
                 </span>
               )}
+              {showMetadata && <PostingMetadata meta={posting.meta} />}
             </span>
             <span
               className={cn(
@@ -194,6 +222,7 @@ export function JournalPostings({
                   />
                 </span>
               )}
+              {showMetadata && <PostingMetadata meta={posting.meta} />}
             </span>
             <span className="w-20 sm:w-32 text-end font-mono text-xs sm:text-sm hidden sm:block">
               {posting.units && (

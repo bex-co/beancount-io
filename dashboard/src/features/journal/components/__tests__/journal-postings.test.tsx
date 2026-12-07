@@ -347,6 +347,50 @@ describe("JournalPostings cost and price details", () => {
     expect(screen.getByText("!", { exact: true })).toBeInTheDocument();
   });
 
+  it.each([true, false])(
+    "lists a posting's own metadata under that posting only with Metadata on, never an internal key (compact=%s)",
+    async (compact) => {
+      // w5/1264: `lot-note: "…"` under a posting was on no Journal row.
+      const lot: JournalPosting = {
+        account: "Assets:Broker:QAXX",
+        units: { number: "10", currency: "QAXX" },
+        meta: { "lot-note": "x", __dunder__: "y", reconciled: true },
+      };
+      const cash: JournalPosting = {
+        account: "Assets:Bank:Checking",
+        units: { number: "-1000.00", currency: "USD" },
+        meta: { filename: "main.bean", lineno: 7 },
+        flag: "!",
+      };
+      const on = await setup([lot, cash], "en", {
+        compact,
+        showMetadata: true,
+      });
+      const [lotRow, cashRow] = screen.getAllByRole("listitem");
+      const key = within(lotRow!).getByText("lot-note", { exact: true });
+      expect(key.nextElementSibling).toHaveTextContent(/^x$/);
+      expect(key.parentElement).toHaveTextContent(/^lot-note x$/);
+      expect(
+        within(lotRow!).getByText("reconciled").parentElement,
+      ).toHaveTextContent(/^reconciled true$/);
+      expect(screen.queryByText(/__dunder__/)).not.toBeInTheDocument();
+      expect(screen.queryByText("y", { exact: true })).not.toBeInTheDocument();
+      // Its location is internal, as an entry's is: the row reads as before.
+      expect(cashRow).not.toHaveTextContent(/filename|lineno|main\.bean/);
+      on.unmount();
+
+      for (const showMetadata of [false, undefined]) {
+        const off = await setup([lot, cash], "en", { compact, showMetadata });
+        expect(screen.getAllByRole("listitem")).toHaveLength(2);
+        expect(screen.queryByText("lot-note")).not.toBeInTheDocument();
+        expect(
+          screen.queryByText("x", { exact: true }),
+        ).not.toBeInTheDocument();
+        off.unmount();
+      }
+    },
+  );
+
   it("withholds all posting details when disabled or when there are no postings", async () => {
     const hidden = await setup([bitcoinDisposal], "en", {
       showPostings: false,

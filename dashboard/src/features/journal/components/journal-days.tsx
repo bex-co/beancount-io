@@ -300,7 +300,7 @@ function DayEntryRows({
     postingsVisible &&
     (transaction.postings?.length ?? 0) > 0;
   const hasVisibleMetadata =
-    showMetadata && displayableMetadataEntries(directive).length > 0;
+    showMetadata && displayableMetadataEntries(directive.meta).length > 0;
 
   const title = transaction
     ? transaction.payee?.trim() ||
@@ -558,6 +558,7 @@ function DayEntryRows({
                 <JournalPostings
                   directive={transaction}
                   showPostings={postingsVisible}
+                  showMetadata={showMetadata}
                   ledgerOwner={ledgerOwner}
                   ledgerName={ledgerName}
                   compact
