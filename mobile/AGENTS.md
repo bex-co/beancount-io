@@ -14,7 +14,7 @@ Rules for the Expo app in `mobile/` that its tests and lint cannot check.
 - Pull-to-refresh keeps content visible; `refreshing` tracks only the user's pull, never query loading.
 - Labels that must survive a live text-size change key their `<Text>` (only the Text) on `useWindowDimensions().fontScale`.
 - Icon-only controls take `accessibilityRole="button"`; a chart gets one summarizing `accessibilityLabel` instead of exposing its SVG nodes.
-- French copy addresses the user as _vous_.
+- French copy addresses the user as _vous_, Catalan as _vós_ (`form-of-address.test.ts`), with commands on buttons and menus kept impersonal (_Desa_, _Torna-ho a provar_).
 - Tab screens use `LedgerDrawerHeader` and its `action` descriptor: no custom header buttons or height overrides.
 - `src/generated-graphql/` is `yarn codegen` output: re-run it after schema changes, never hand-edit.
 - Store builds meet older servers: never add a field or argument to an existing GraphQL document. Add a separate document, fall back via `isUnsupportedDocumentError`, deploy the backend first.

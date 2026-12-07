@@ -11,7 +11,7 @@ export const ca: Translations = {
     "Exemple de només lectura. Inicieu la sessió per editar el vostre llibre.",
   guestExit: "Surt dels exemples",
   guestIntroduction:
-    "Explora informes reals sense compte. Aquests llibres són de només lectura.",
+    "Exploreu informes reals sense compte. Aquests llibres són de només lectura.",
   guestExample0: "Finances quotidianes",
   guestExample1: "Finances d’empresa",
   guestExample2: "Cartera de criptomonedes",
@@ -19,13 +19,13 @@ export const ca: Translations = {
   guestExampleDescription1: "Els estats financers públics de NVIDIA.",
   guestExampleDescription2: "Actius digitals, preus i valors de mercat.",
   guestConnectionError:
-    "No s’ha pogut carregar aquest exemple. Comprova la connexió i torna-ho a provar.",
+    "No s’ha pogut carregar aquest exemple. Comproveu la connexió i torneu-ho a provar.",
   guestUnavailable:
-    "Aquest exemple ja no és públic o no està disponible. Tria’n un altre.",
+    "Aquest exemple ja no és públic o no està disponible. Trieu-ne un altre.",
   guestNoExamples:
-    "No hi ha exemples públics disponibles en aquest servidor. Torna-ho a provar o tria un altre servidor a la pantalla de benvinguda.",
+    "No hi ha exemples públics disponibles en aquest servidor. Torneu-ho a provar o trieu un altre servidor a la pantalla de benvinguda.",
   discoveryTitle: "Explora els llibres",
-  discoveryTab_yours: "Els teus llibres",
+  discoveryTab_yours: "Els vostres llibres",
   discoveryTab_starred: "Preferits",
   discoveryTab_explore: "Explora",
   discoverySearch: "Cerca llibres",
@@ -42,24 +42,25 @@ export const ca: Translations = {
   discoveryRetry: "Torna-ho a provar",
   discoveryNoMatches: "Cap llibre coincideix amb la cerca.",
   discoveryEmpty_yours:
-    "Els teus llibres apareixeran aquí. Explora llibres públics per començar.",
+    "Els vostres llibres apareixeran aquí. Exploreu llibres públics per començar.",
   discoveryEmpty_starred:
-    "Desa un llibre als preferits per trobar-lo aquí la propera vegada.",
+    "Deseu un llibre als preferits per trobar-lo aquí la propera vegada.",
   discoveryEmpty_explore: "No s’han trobat llibres públics.",
-  discoveryLoadError: "No s’han pogut carregar els llibres. Torna-ho a provar.",
+  discoveryLoadError:
+    "No s’han pogut carregar els llibres. Torneu-ho a provar.",
   discoveryActionError:
-    "No s’ha pogut completar l’acció. Comprova la connexió i l’accés al llibre i torna-ho a provar.",
+    "No s’ha pogut completar l’acció. Comproveu la connexió i l’accés al llibre i torneu-ho a provar.",
   ledgerReadOnly:
-    "Aquest llibre és de només lectura. Tria un llibre que puguis editar per fer-hi canvis.",
+    "Aquest llibre és de només lectura. Trieu un llibre que pugueu editar per fer-hi canvis.",
   ledgerGoneTitle: "Aquest llibre ja no està disponible",
   ledgerGoneMessage:
-    "S’ha eliminat, reanomenat o deixat de compartir. Tria un altre llibre per continuar.",
+    "S’ha eliminat, reanomenat o deixat de compartir. Trieu un altre llibre per continuar.",
   ledgerEditorNotUtf8:
-    "Aquest fitxer no és text UTF-8. Editar-lo aquí en canviaria alguns caràcters, així que s’obre només en lectura. Edita’l en un ordinador.",
+    "Aquest fitxer no és text UTF-8. Editar-lo aquí en canviaria alguns caràcters, així que s’obre només en lectura. Editeu-lo en un ordinador.",
   ledgerEditorTooLarge:
-    "Aquest fitxer és massa gran per obrir-lo al telèfon, així que és només de lectura. Edita'l en un ordinador.",
+    "Aquest fitxer és massa gran per obrir-lo al telèfon, així que és només de lectura. Editeu-lo en un ordinador.",
   ledgerEditorTooLargeToEdit:
-    "Aquest fitxer supera 1 MiB, més del que es pot desar des del telèfon, així que és només de lectura. Edita'l al web o amb la CLI.",
+    "Aquest fitxer supera 1 MiB, més del que es pot desar des del telèfon, així que és només de lectura. Editeu-lo al web o amb la CLI.",
 
   // bottom tab bar
   home: "Inici",
@@ -90,7 +91,7 @@ export const ca: Translations = {
   },
   merchantsEmptyTitle: "Encara no hi ha comerciants",
   merchantsEmptyMessage:
-    "Els beneficiaris de les teves transaccions apareixeran aquí com un directori cercable.",
+    "Els beneficiaris de les vostres transaccions apareixeran aquí com un directori cercable.",
   merchantsNoSearchResults: "Cap comerciant coincideix amb la cerca.",
   merchantsLoadError: "No s'han pogut carregar els comerciants",
   merchantsSortByCount: "Ordena per nombre de transaccions",
@@ -125,7 +126,7 @@ export const ca: Translations = {
     "Cap transacció no coincideix exactament amb aquest comerç.",
   merchantDetailLoadingMore: "S'està carregant més…",
   // mine
-  reviewApp: "T'agrada? Deixa una ressenya :)",
+  reviewApp: "Us agrada? Deixeu una ressenya :)",
   helpCenter: "Centre d'ajuda",
   currentLanguage: "Idioma",
   currentVersion: "Versió",
@@ -139,7 +140,7 @@ export const ca: Translations = {
     "{{language}} es llegeix en l'altra direcció, així que el Beancount s'ha de reiniciar per disposar-se correctament. Si ho ometeu, l'idioma canvia ara i la disposició ho farà el pròxim cop que obriu l'aplicació.",
   restartNow: "Reinicia ara",
   // logout alert
-  logoutAlertMsg: "Estàs segur que vols tancar la sessió?",
+  logoutAlertMsg: "Esteu segur que voleu tancar la sessió?",
   logoutAlertCancel: "Cancel·lar",
   logoutAlertConfirm: "Tancar sessió",
   logout: "Tancar sessió",
@@ -148,7 +149,7 @@ export const ca: Translations = {
     "Es mostren xifres en memòria cau — poden no estar actualitzades",
   // delete account alert
   deleteAccountAlertMsg:
-    "Estàs segur que vols eliminar el teu compte? Aquesta acció no es pot desfer i eliminarà permanentment totes les teves dades.",
+    "Esteu segur que voleu eliminar el vostre compte? Aquesta acció no es pot desfer i eliminarà permanentment totes les vostres dades.",
   deleteAccountAlertCancel: "Cancel·lar",
   deleteAccountAlertConfirm: "Eliminar compte",
   deleteAccount: "Eliminar compte",
@@ -156,12 +157,12 @@ export const ca: Translations = {
   ledgers: "Llibres",
   deleteAccountConfirmTitle: "Confirmar eliminació del compte",
   deleteAccountConfirmMessage:
-    'Per confirmar, si us plau escriu "sudo delete my account" a continuació:',
+    'Per confirmar, escriviu "sudo delete my account" a continuació:',
   deleteAccountConfirmPhrase: "sudo delete my account",
   deleteAccountConfirmMismatch: "Escriviu la frase exactament com es mostra.",
   deleteAccountConfirmPlaceholder: "Escriu la frase aquí",
   deleteAccountSuccess: "Compte eliminat",
-  deleteAccountFailed: "No s'ha pogut eliminar el compte. Torna-ho a provar.",
+  deleteAccountFailed: "No s'ha pogut eliminar el compte. Torneu-ho a provar.",
   deleteAccountInProgress: "S'està eliminant el compte…",
   // settings sections
   appSettings: "Configuració de l'aplicació",
@@ -186,7 +187,7 @@ export const ca: Translations = {
   supportSettings: "Suport",
   signIn: "Iniciar sessió",
   sessionEndedNotice:
-    "La sessió ha finalitzat. Torna a iniciar la sessió per continuar.",
+    "La sessió ha finalitzat. Torneu a iniciar la sessió per continuar.",
   signUp: "Registrar-se",
   serverSettings: "Servidor",
   serverSettingsDescription:
@@ -210,7 +211,7 @@ export const ca: Translations = {
   serverConnectionIncompatible:
     "Aquest servidor no ofereix l'API necessària de Beancount.io.",
   serverConnectionOlder:
-    "Aquest servidor és més antic que l'aplicació. Pots connectar-te, però algunes funcions potser no funcionen.",
+    "Aquest servidor és més antic que l'aplicació. Podeu connectar-vos, però potser algunes funcions no funcionen.",
   serverConnectionNotConfigured:
     "Aquest servidor encara no està configurat per iniciar la sessió.",
   serverConnectionMismatch:
@@ -221,8 +222,9 @@ export const ca: Translations = {
     "Podeu desar igualment aquest URL i provar d'iniciar sessió quan el servidor estigui disponible.",
   restoreDefaultServer: "Restaura el valor predeterminat de Beancount.io",
   backToSignIn: "Torna a l'inici de sessió",
-  signInFailed: "No s'ha pogut completar l'inici de sessió. Torna-ho a provar.",
-  signUpFailed: "No s'ha pogut completar el registre. Torna-ho a provar.",
+  signInFailed:
+    "No s'ha pogut completar l'inici de sessió. Torneu-ho a provar.",
+  signUpFailed: "No s'ha pogut completar el registre. Torneu-ho a provar.",
   addTransaction: "Afegir transacció",
   assets: "Actius",
   expenses: "Despeses",
@@ -238,7 +240,7 @@ export const ca: Translations = {
   multiPostingsMissingAccount: "Cada apunt necessita un compte",
   multiPostingsZeroAmount: "Cada apunt necessita un import diferent de zero",
   multiPostingsAmountFormat:
-    "Fes servir xifres i un sol punt decimal, com 1234.56",
+    "Feu servir xifres i un sol punt decimal, com 1234.56",
   accountPicker: "Selector de compte",
   accountPickerSearchPlaceholder: "Cerca comptes",
   accountPickerRecent: "Recents",
@@ -312,17 +314,17 @@ export const ca: Translations = {
   to: "A",
   date: "Data",
   save: "Guardar",
-  pleaseInput: "Si us plau, introdueix…",
+  pleaseInput: "Si us plau, introduïu…",
   inviteFriends: "Convida amics",
   inviteSummary:
-    "Comparteix aquesta eina professional de gestió financera i ajuda altres a construir el seu futur financer.",
+    "Compartiu aquesta eina professional de gestió financera i ajudeu altres a construir el seu futur financer.",
   referral: "Recomanació",
   copy: "Copiar",
   copied: "Copiat",
   share: "Compartir",
   rewardSummary: "Convida amics",
   rewardDetail:
-    "Comparteix aquesta eina professional de gestió financera i ajuda altres a construir el seu futur financer.",
+    "Compartiu aquesta eina professional de gestió financera i ajudeu altres a construir el seu futur financer.",
   recommend:
     "M'agradaria compartir aquesta eina professional de gestió financera que m'ha ajudat a organitzar les meves finances de manera eficaç.",
   shareError: "Error en compartir",
@@ -340,14 +342,14 @@ export const ca: Translations = {
   "11": "NOV",
   "12": "DES",
   // transactions screen
-  transactionsWelcomeTitle: "Benvingut a les teves transaccions! 🧾",
-  transactionsWelcomeMessage: "Encara no has registrat cap transacció.",
+  transactionsWelcomeTitle: "Benvingut a les vostres transaccions! 🧾",
+  transactionsWelcomeMessage: "Encara no heu registrat cap transacció.",
   transactionsWelcomeInstructions: "Per començar:",
   transactionsWelcomeInstruction2:
-    "Puja fitxers beancount des de la interfície web",
-  transactionsWelcomeInstruction3: "Importa dades comptables existents",
+    "Pugeu fitxers beancount des de la interfície web",
+  transactionsWelcomeInstruction3: "Importeu dades comptables existents",
   transactionsWelcomeInstructionFinal:
-    "Quan afegeixis transaccions, apareixeran aquí.",
+    "Quan afegiu transaccions, apareixeran aquí.",
   transactionsNoSearchResults:
     "Cap transacció coincideix amb la cerca o els filtres.",
   transactionsLoadError: "No s'han pogut carregar les transaccions",
@@ -385,39 +387,39 @@ export const ca: Translations = {
   openAccountCurrencyInvalid:
     "Feu servir majúscules, dígits i ' . _ -, començant per una lletra, com EUR o VTI.",
   openAccountSaving: "S'està obrint…",
-  openAccountFailed: "No s'ha pogut obrir el compte. Torna-ho a provar.",
-  ledgerWouldBreak: "Això afegiria un error al teu llibre: {{detail}}",
+  openAccountFailed: "No s'ha pogut obrir el compte. Torneu-ho a provar.",
+  ledgerWouldBreak: "Això afegiria un error al vostre llibre: {{detail}}",
   ledgerRefusalLine: "línia {{line}}",
   ledgerRefusalNearEntry: "a prop d'aquesta entrada",
   ledgerRefusalQuoteHint:
     "Per posar unes cometes dins d'un text, escriviu-les com \\\".",
-  ledgerWriteOffline: "No tens connexió. No s'ha desat res.",
+  ledgerWriteOffline: "No teniu connexió. No s'ha desat res.",
   ledgerWriteUnconfirmed:
     "El servidor no ha confirmat el desat. Comproveu-ho abans de tornar-ho a provar.",
-  ledgerDeleteOffline: "No tens connexió. No s'ha suprimit res.",
+  ledgerDeleteOffline: "No teniu connexió. No s'ha suprimit res.",
   ledgerDeleteUnconfirmed:
     "El servidor no ha confirmat la supressió. Comproveu-ho abans de tornar-ho a provar.",
   ledgerWriteRateLimited:
-    "Massa canvis alhora. Espera un moment i torna-ho a provar.",
+    "Massa canvis alhora. Espereu un moment i torneu-ho a provar.",
   ledgerInvalidAccount: "{{value}} no és un nom de compte vàlid.",
   ledgerInvalidCurrency: "{{value}} no és una moneda vàlida.",
   ledgerInvalidTag:
-    "#{{value}} no es pot fer servir com a etiqueta. Fes servir només les lletres A–Z, xifres i - _ . /",
+    "#{{value}} no es pot fer servir com a etiqueta. Feu servir només les lletres A–Z, xifres i - _ . /",
   ledgerInvalidLink:
-    "^{{value}} no es pot fer servir com a enllaç. Fes servir només les lletres A–Z, xifres i - _ . /",
+    "^{{value}} no es pot fer servir com a enllaç. Feu servir només les lletres A–Z, xifres i - _ . /",
   ledgerInvalidFlag: "{{value}} no es pot fer servir com a marca.",
-  ledgerEntryOneAtATime: "Edita una sola entrada alhora.",
-  ledgerEntryIndent: "Sagna els apunts sota la línia de la data.",
+  ledgerEntryOneAtATime: "Editeu una sola entrada alhora.",
+  ledgerEntryIndent: "Sagneu els apunts sota la línia de la data.",
   ledgerEntryDashedDate:
-    "Escriu la data com a {{date}}. És la mateixa data, en la forma que desa l'aplicació.",
+    "Escriviu la data com a {{date}}. És la mateixa data, en la forma que desa l'aplicació.",
   ledgerEntryDateIndented:
-    "La data ha de començar la línia: elimina l'espai que té davant.",
+    "La data ha de començar la línia: elimineu l'espai que té davant.",
   ledgerEntryNotAnEntry:
-    "Les opcions, els connectors i les inclusions no són entrades. Canvia-les a l'editor de fitxers del llibre.",
+    "Les opcions, els connectors i les inclusions no són entrades. Canvieu-les a l'editor de fitxers del llibre.",
   ledgerEntryControlCharacter:
     "Aquesta edició afegeix un caràcter de control invisible ({{code}}). Traieu-lo i torneu a desar.",
-  openAccountInvalidRoot: "Tria un tipus de compte vàlid.",
-  openAccountNameRequired: "Escriu almenys un component del nom.",
+  openAccountInvalidRoot: "Trieu un tipus de compte vàlid.",
+  openAccountNameRequired: "Escriviu almenys un component del nom.",
   openAccountEmptyComponent: "Els components del nom no poden ser buits.",
   openAccountNamePreview: "Es crearà com a {{account}}",
   openAccountAlreadyOpen: "{{account}} ja està obert en aquest llibre.",
@@ -432,7 +434,7 @@ export const ca: Translations = {
   openAccountUppercaseComponent:
     "Cada component del nom ha de començar amb majúscula o xifra.",
   openAccountInvalidCharacters:
-    "Als noms de compte, fes servir només lletres, xifres i guions.",
+    "Als noms de compte, feu servir només lletres, xifres i guions.",
   transaction: "Transacció",
   transactionActions: "Accions de la transacció",
   loadingMore: "Carregant més…",
@@ -446,7 +448,7 @@ export const ca: Translations = {
   transactionDetailUnavailable:
     "Aquesta transacció no està disponible al llibre seleccionat.",
   transactionDetailRemoved:
-    "Aquesta transacció s'ha canviat o eliminat. Torna enrere per veure la llista actual.",
+    "Aquesta transacció s'ha canviat o eliminat. Torneu enrere per veure la llista actual.",
   transactionErrorOpenFile: "Obre a l'editor de fitxers",
   pluginCopyNotice:
     "Un connector ha generat aquesta entrada a partir d'una altra, per això no es pot editar ni suprimir aquí.",
@@ -548,7 +550,7 @@ export const ca: Translations = {
   deleteTransaction: "Elimina",
   deleteTransactionTitle: "Elimina la transacció",
   deleteTransactionMessage:
-    "Segur que vols eliminar aquesta transacció? L'acció no es pot desfer.",
+    "Segur que voleu eliminar aquesta transacció? L'acció no es pot desfer.",
   deleteSuccess: "Transacció eliminada",
   deleteFailed: "No s'ha pogut eliminar la transacció",
   deleteTransactionChanged:
@@ -556,12 +558,12 @@ export const ca: Translations = {
   editSuccess: "Transacció desada",
   editFailed: "No s'ha pogut desar la transacció",
   editTransactionEmpty:
-    "No es pot desar una entrada buida. Per treure la transacció, fes servir Elimina al seu detall.",
+    "No es pot desar una entrada buida. Per treure la transacció, feu servir Elimina al seu detall.",
   editTransactionLoadFailed: "No s'ha pogut carregar la transacció",
   editTransactionSource:
-    "Edita a sota el codi beancount original. Una suma de verificació obsoleta o un beancount no vàlid es rebutjarà amb un error.",
+    "Editeu a sota el codi beancount original. Una suma de verificació obsoleta o un beancount no vàlid es rebutjarà amb un error.",
   editConflict:
-    "La transacció s'ha modificat en un altre lloc. Torna a carregar-la i prova-ho de nou.",
+    "La transacció s'ha modificat en un altre lloc. Torneu a carregar-la i proveu-ho de nou.",
   // receipt capture
   scanReceipt: "Escaneja un rebut",
   receiptTakePhoto: "Fes una foto",
@@ -577,22 +579,22 @@ export const ca: Translations = {
   receiptCancel: "Cancel·la",
   receiptUploading: "S'està pujant la foto…",
   receiptUploadingProgress: "S'està pujant la foto… {{percent}}%",
-  receiptParsing: "La IA està llegint el teu rebut…",
+  receiptParsing: "La IA està llegint el vostre rebut…",
   receiptRevealTitle: "Això és el que hem llegit",
   receiptRevealSpoken: "Rebut llegit: {{summary}}",
   // Deliberately a proposal: nothing is written to the ledger until the user
   // saves on the next screen.
   receiptRevealHint:
-    "Encara no s'ha desat res: revisa els detalls a la pantalla següent.",
+    "Encara no s'ha desat res: reviseu els detalls a la pantalla següent.",
   total: "Total",
-  receiptParseFailed: "No s'ha pogut llegir el rebut. Torna-ho a provar.",
+  receiptParseFailed: "No s'ha pogut llegir el rebut. Torneu-ho a provar.",
   receiptNotAvailable:
     "L'escaneig de rebuts no està configurat en aquest servidor.",
-  receiptUploadFailed: "No s'ha pogut pujar. Torna-ho a provar.",
+  receiptUploadFailed: "No s'ha pogut pujar. Torneu-ho a provar.",
   receiptCameraPermission:
-    "Cal accés a la càmera per fotografiar el rebut. Activa'l a la Configuració.",
+    "Cal accés a la càmera per fotografiar el rebut. Activeu-lo a la Configuració.",
   receiptLibraryPermission:
-    "Cal accés a la galeria per triar un rebut. Activa'l a la Configuració.",
+    "Cal accés a la galeria per triar un rebut. Activeu-lo a la Configuració.",
   receiptCameraNotReady:
     "La càmera no està a punt. Torneu-ho a provar o trieu de les fotos.",
   receiptTooLarge:
@@ -635,12 +637,12 @@ export const ca: Translations = {
   ledgerLoadError: "No s'ha pogut carregar",
   ledgerEmpty: "Cap fitxer",
   ledgerEmptyHint:
-    "Crea aquí un fitxer del llibre, o estira cap avall per actualitzar.",
-  ledgerRefreshHint: "Estira cap avall per tornar a carregar aquesta carpeta.",
+    "Creeu aquí un fitxer del llibre, o estireu cap avall per actualitzar.",
+  ledgerRefreshHint: "Estireu cap avall per tornar a carregar aquesta carpeta.",
   ledgerCreateFile: "Crea un fitxer",
   ledgerCreateFileTitle: "Fitxer nou del llibre",
   ledgerCreateFileMessage:
-    "Escriu un nom únic de fitxer .bean o .beancount. Si no poses extensió, s'hi afegeix .bean.",
+    "Escriviu un nom únic de fitxer .bean o .beancount. Si no poseu extensió, s'hi afegeix .bean.",
   ledgerCreateFilePlaceholder: "investments.bean",
   ledgerCreateFileSuccess: "S'ha creat {{name}}",
   ledgerCreateFileSuccessIn: "S'ha creat {{name}} a {{ledger}}",
@@ -650,21 +652,21 @@ export const ca: Translations = {
     "S'ha creat {{name}}, però no s'ha pogut afegir a main.bean. Els seus apunts no comptaran fins que s'hi inclogui.",
   ledgerFileNameExists: "Ja existeix un fitxer anomenat {{name}}",
   ledgerFolderNameExists: "Ja existeix una carpeta anomenada {{name}}",
-  ledgerFileNameExtension: "Fes servir un nom .bean o .beancount",
-  ledgerFileNamePath: "Fes servir un nom sense \\, .. ni noms de carpeta buits",
+  ledgerFileNameExtension: "Feu servir un nom .bean o .beancount",
+  ledgerFileNamePath: "Feu servir un nom sense \\, .. ni noms de carpeta buits",
   ledgerFileNameGit: "No es poden crear fitxers dins de .git",
   ledgerFileNamePortable:
-    'Evita < > : " | ? *, parts que acabin en punt o espai i noms com con o nul',
+    'Eviteu < > : " | ? *, parts que acabin en punt o espai i noms com con o nul',
   ledgerDeleteFile: "Elimina {{name}}",
   ledgerFilesFolderLabel: "{{name}}, carpeta",
   ledgerFilesFileLabel: "{{name}}, fitxer",
   ledgerFileNotText: "No es pot obrir a l'app",
   ledgerDeleteFileTitle: "Elimina el fitxer del llibre",
   ledgerDeleteFileMessage:
-    'Vols eliminar "{{name}}"? L\'acció no es pot desfer.',
+    'Voleu eliminar "{{name}}"? L\'acció no es pot desfer.',
   ledgerDeleteFileConfirm: "Elimina",
   ledgerDeleteFileIncludedMessage:
-    "«{{name}}» està inclòs a {{includers}}. Vols treure la inclusió i eliminar el fitxer? Aquesta acció no es pot desfer.",
+    "«{{name}}» està inclòs a {{includers}}. Voleu treure la inclusió i eliminar el fitxer? Aquesta acció no es pot desfer.",
   ledgerDeleteFileRemoveInclude: "Treu la inclusió i elimina",
   ledgerDeleteFileSuccess: "S'ha eliminat {{name}}",
   ledgerDeleteFileFailed: "No s'ha pogut eliminar el fitxer",
@@ -678,13 +680,13 @@ export const ca: Translations = {
   ledgerEditorSaveFailed: "No s'ha pogut desar",
   ledgerEditorSaveLeftErrorsTitle: "Desat, amb un error nou al llibre",
   ledgerEditorSaveLeftErrors:
-    "El fitxer s'ha desat, però el teu llibre ara té un error que abans no tenia: {{error}}",
+    "El fitxer s'ha desat, però el vostre llibre ara té un error que abans no tenia: {{error}}",
   ledgerEditorViewErrors: "Mostra els errors",
   ledgerEditorLoadFailed: "No s'ha pogut carregar el fitxer",
   ledgerEditorFileUnavailable: "Aquest fitxer ja no és al llibre.",
   ledgerEditorBackToFiles: "Torna als fitxers",
   ledgerEditorUnsavedTitle: "Canvis sense desar",
-  ledgerEditorUnsavedMessage: "Vols descartar els canvis?",
+  ledgerEditorUnsavedMessage: "Voleu descartar els canvis?",
   ledgerEditorDiscardChanges: "Descarta",
   ledgerEditorConflictTitle: "El fitxer ha canviat",
   ledgerEditorConflictMessage:
@@ -739,14 +741,14 @@ export const ca: Translations = {
   },
   budgetNoBudgetsFound: "No s'ha trobat cap pressupost",
   budgetNoBudgetsFoundDescription:
-    "Defineix un objectiu per a qualsevol compte per començar-ne el seguiment.",
-  budgetEmptyStateCta: "Afegeix el teu primer pressupost",
+    "Definiu un objectiu per a qualsevol compte per començar-ne el seguiment.",
+  budgetEmptyStateCta: "Afegeix el vostre primer pressupost",
   budgetPanelEmpty: "Defineix un objectiu per a un compte",
   budgetPanelEmptyGuest: "Inicieu la sessió per fixar objectius de despesa",
   budgetPanelEmptyReader: "Aquest llibre no té pressupostos",
   budgetNoBudgetsFoundReader:
     "No s'ha definit cap objectiu de despesa en aquest llibre.",
-  ledgerEmptyHintReader: "Llisca cap avall per actualitzar.",
+  ledgerEmptyHintReader: "Llisqueu cap avall per actualitzar.",
   budgetPanelRowValue:
     "{{actual}} de {{budget}}, {{percent}}% utilitzat, {{status}}",
   budgetPanelRowValueIncome:
@@ -775,7 +777,7 @@ export const ca: Translations = {
   budgetInterval: "Interval",
   budgetSelectInterval: "Selecciona un interval",
   budgetAmount: "Import",
-  budgetAmountInvalid: "Introdueix un número, com ara 500 o 49.99.",
+  budgetAmountInvalid: "Introduïu un número, com ara 500 o 49.99.",
   budgetSaveFailed: "No s'ha pogut desar el pressupost",
   // delete
   budgetDelete: "Elimina",
@@ -784,7 +786,7 @@ export const ca: Translations = {
     "Suprimeix l'entrada de pressupost del {{date}}, {{amount}}",
   budgetDeleteTitle: "Elimina el pressupost",
   budgetDeleteMessage:
-    "Vols eliminar el pressupost {{interval}} de {{amount}} per a {{account}} vigent des del {{date}}? Això elimina una sola entrada i no es pot desfer.",
+    "Voleu eliminar el pressupost {{interval}} de {{amount}} per a {{account}} vigent des del {{date}}? Això elimina una sola entrada i no es pot desfer.",
   budgetDeleteFailed: "No s'ha pogut eliminar el pressupost",
   budgetDeleteChanged:
     "Aquesta entrada de pressupost ha canviat en un altre lloc. S'ha actualitzat l'historial; torneu-ho a provar.",
@@ -792,29 +794,29 @@ export const ca: Translations = {
   // Ask Beancount.io — the agent chat
   agentTitle: "Pregunta a Beancount.io",
   agentWelcome:
-    "Pregunta'm el que vulguis sobre el teu llibre: saldos, despeses o d'on surt una xifra.",
-  agentPlaceholder: "Pregunta sobre el teu llibre",
+    "Pregunteu-me el que vulgueu sobre el vostre llibre: saldos, despeses o d'on surt una xifra.",
+  agentPlaceholder: "Pregunta sobre el vostre llibre",
   agentReadOnlyTitle: "Assistent de només lectura",
   agentReadOnlyBody:
-    "Pots fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a tu.",
+    "Podeu fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a vós.",
   agentThinking: "Pensant…",
-  agentWorking: "Consultant el teu llibre…",
+  agentWorking: "Consultant el vostre llibre…",
   agentSend: "Envia",
   agentStop: "Atura",
   agentNewChat: "Xat nou",
   agentRetry: "Torna-ho a provar",
   agentErrorBody: "Aquesta pregunta no s'ha enviat.",
   agentNoAnswerBody:
-    "He consultat el teu llibre, però m'he quedat sense passos abans de respondre. Una pregunta més concreta sol funcionar.",
+    "He consultat el vostre llibre, però m'he quedat sense passos abans de respondre. Una pregunta més concreta sol funcionar.",
   agentNotConfiguredTitle:
     "Aquesta funció no està configurada en aquest servidor.",
   agentQuotaTitle: "Límit mensual d'IA exhaurit",
   agentQuotaBody:
-    "Has exhaurit l'ús d'IA d'aquest mes. Es restableix el mes vinent.",
+    "Heu exhaurit l'ús d'IA d'aquest mes. Es restableix el mes vinent.",
   agentApprovalTitle: "Aprova-ho al web",
   agentApprovalBody:
-    "Aquest canvi necessita la teva revisió abans de tocar el llibre, i l'aplicació encara no pot mostrar-te el diff complet. Obre aquest llibre a beancount.io per aprovar-lo.",
-  agentAskCard: "Pregunta sobre el teu llibre",
+    "Aquest canvi necessita la vostra revisió abans de tocar el llibre, i l'aplicació encara no us pot mostrar el diff complet. Obriu aquest llibre a beancount.io per aprovar-lo.",
+  agentAskCard: "Pregunta sobre el vostre llibre",
   agentPresetNetWorth: "Quin és el meu patrimoni net?",
   agentPresetTopSpending: "En què he gastat més aquest mes?",
   agentPresetThisMonth: "Com va aquest mes comparat amb l'anterior?",
@@ -831,7 +833,7 @@ export const ca: Translations = {
     "El nom ha d'incloure almenys una lletra o un número.",
   createLedgerNameConflict: "Ja existeix un llibre amb aquest nom.",
   createLedgerNameReserved:
-    "Aquest nom era d'un llibre reanomenat i encara hi redirigeix. Tria un altre nom.",
+    "Aquest nom era d'un llibre reanomenat i encara hi redirigeix. Trieu un altre nom.",
   createLedgerCreated: "S'ha creat {{name}}",
   createLedgerSlugPreview: "Es crearà com a {{slug}}",
   createLedgerDescription: "Descripció",
@@ -846,14 +848,14 @@ export const ca: Translations = {
     "Transaccions d'exemple per explorar l'aplicació.",
   createLedgerCurrency: "Moneda",
   createLedgerCurrencyHint:
-    "La moneda en què es presenten els teus llibres. Els comptes poden contenir altres monedes.",
-  createLedgerCurrencyInvalid: "Tria un codi de moneda com USD o EUR.",
+    "La moneda en què es presenten els vostres llibres. Els comptes poden contenir altres monedes.",
+  createLedgerCurrencyInvalid: "Trieu un codi de moneda com USD o EUR.",
   createLedgerCurrencyUnsupported:
-    "Aquest servidor encara no pot definir una moneda. Tria USD o actualitza el servidor.",
+    "Aquest servidor encara no pot definir una moneda. Trieu USD o actualitzeu el servidor.",
   ledgerOwnerLimitReached:
     "Aquest llibre ha assolit el límit de {{limit}} assentaments del propietari. Només el propietari el pot augmentar.",
   createLedgerPlanLimit:
-    "Has assolit el límit de llibres del teu pla {{plan}} ({{limit}}).",
+    "Heu assolit el límit de llibres del vostre pla {{plan}} ({{limit}}).",
   createLedgerTierLimit:
     "S'ha arribat al límit de llibres. No se'n pot crear cap més.",
   createLedgerGenericError:
@@ -864,7 +866,7 @@ export const ca: Translations = {
   createLedgerEmptyCreate: "Crea",
   createLedgerEmptyDiscover: "Descobreix",
   ledgerGuardTitle: "Cap llibre seleccionat",
-  ledgerGuardMessage: "Creeu un llibre o descubriu-ne un per continuar.",
+  ledgerGuardMessage: "Creeu un llibre o descobriu-ne un per continuar.",
   removePosting: "Elimina l'assentament",
   toggleAmountSign: "Canvia el signe de l'import",
   postingSignToggle: "Signe de {{account}}",
@@ -891,7 +893,7 @@ export const ca: Translations = {
   postingAmountLabel: "Import de {{account}}",
   postingNumber: "Apunt {{number}}",
   postingAmountHint:
-    "Introdueix l'import. Fes servir el botó de signe per canviar entre positiu i negatiu.",
+    "Introduïu l'import. Feu servir el botó de signe per canviar entre positiu i negatiu.",
   expandAccount: "Desplega {{account}}",
   collapseAccount: "Plega {{account}}",
   breakdownRowShareSpending: "{{amount}}, {{percent}}% de les despeses",
@@ -919,17 +921,17 @@ export const ca: Translations = {
     other: "{{count}} canvis",
   },
   profile: "Perfil",
-  signedInAs: "Has iniciat la sessió com a {{name}}, {{email}}",
+  signedInAs: "Heu iniciat la sessió com a {{name}}, {{email}}",
   openSettings: "Obre la configuració",
   profileFirstName: "Nom",
   profileLastName: "Cognoms",
   profileUsername: "Nom d'usuari",
   profileUsernameHint:
-    "Les adreces web dels teus llibres comencen amb el teu nom d'usuari, així que canviar-lo també les canvia.",
-  profileUsernameRequired: "Introdueix un nom d'usuari",
+    "Les adreces web dels vostres llibres comencen amb el vostre nom d'usuari, així que canviar-lo també les canvia.",
+  profileUsernameRequired: "Introduïu un nom d'usuari",
   profileNameTooLong: "Com a màxim 100 caràcters.",
   profileUsernameRule:
-    "Fes servir d'1 a 20 caràcters: minúscules a–z, xifres 0–9 o guions baixos.",
+    "Feu servir d'1 a 20 caràcters: minúscules a–z, xifres 0–9 o guions baixos.",
   profileUsernameTaken: "Aquest nom d'usuari ja està agafat",
   profileEmail: "Correu electrònic",
   profileEmailReadOnly: "El correu electrònic no es pot canviar aquí",
