@@ -1,0 +1,179 @@
+import { getAccountRoot, type RootNames } from "../../../common/account-root";
+import { foldArabicScript } from "../../../common/arabic-script-fold";
+import { foldDottedI } from "../../../common/merchant-key";
+import { foldWidth } from "../../../common/width-fold";
+
+/** Characters that make an account filter a pattern rather than an account name. */
+const ACCOUNT_REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Search-equivalent folding that preserves ASCII case (and therefore regex
+ * escapes like `\A`, `\Z`, `(?P<name>…)`). Case-insensitivity is handled by
+ * the regex `i` flag, keeping parity with the ledger's `directive-filter.ts`
+ * and dashboard's `transaction-summary.ts`.
+ */
+function foldForAccountMatch(text: string): string {
+  return foldArabicScript(foldDottedI(foldWidth(text)));
+}
+
+/**
+ * Whether `account` is a plain path starting from one of the ledger's roots
+ * (e.g. `Assets:Bank:Checking` or `Gastos:Comida`), which matches that account
+ * and its children rather than a run of components found anywhere in a name.
+ */
+export function isAnchoredRootAccount(
+  account: string,
+  roots: RootNames = {},
+): boolean {
+  return (
+    account.includes(":") &&
+    !ACCOUNT_REGEX_SYNTAX.test(account) &&
+    getAccountRoot(account, roots) !== null
+  );
+}
+
+/**
+ * Translate Python-only regex constructs the ledger accepts (`\A`, `\Z`,
+ * `{,n}`, `(?#…)`, `(?i:…)`, `(?s:…)`, `(?m:…)`, global `(?x)`) so patterns
+ * honored by the server select the same postings client-side.
+ */
+function translatePythonOnly(source: string): string {
+  let rest = source;
+  const verbosePrefix = /^\(\?([imsx]*)\)/u.exec(rest);
+  const verbose = verbosePrefix !== null && verbosePrefix[1].includes("x");
+  if (verbosePrefix !== null && verbose) {
+    rest = rest.slice(verbosePrefix[0].length);
+  }
+  let out = "";
+  let inClass = false;
+  let classOpen = false;
+  let index = 0;
+  const take = (length: number): void => {
+    out += rest.slice(index, index + length);
+    index += length;
+  };
+  while (index < rest.length) {
+    const char = rest[index];
+    if (char === "\\" && index + 1 < rest.length) {
+      const next = rest[index + 1];
+      if (!inClass && (next === "A" || next === "Z")) {
+        out += next === "A" ? "^" : "$";
+      } else {
+        out += char + next;
+      }
+      index += 2;
+      continue;
+    }
+    if (!inClass) {
+      if (rest.startsWith("(?#", index)) {
+        const end = rest.indexOf(")", index + 3);
+        if (end === -1) throw new Error(`unclosed (?# comment in ${source}`);
+        index = end + 1;
+        continue;
+      }
+      if (
+        rest.startsWith("(?i:", index) ||
+        rest.startsWith("(?s:", index) ||
+        rest.startsWith("(?m:", index)
+      ) {
+        out += "(?:";
+        index += 4;
+        continue;
+      }
+      if (char === "{") {
+        const bounded = /^\{,(\d+)\}/u.exec(rest.slice(index));
+        if (bounded) {
+          out += `{0,${bounded[1]}}`;
+          index += bounded[0].length;
+          continue;
+        }
+      }
+      if (verbose && (char === "#" || " \t\n\r\v\f".includes(char))) {
+        if (char === "#") {
+          const newline = rest.indexOf("\n", index);
+          index = newline === -1 ? rest.length : newline;
+        } else {
+          index += 1;
+        }
+        continue;
+      }
+      if (char === "[") {
+        inClass = true;
+        classOpen = true;
+        take(1);
+        continue;
+      }
+    } else if (char === "]" && !classOpen) {
+      inClass = false;
+      take(1);
+      continue;
+    } else {
+      classOpen = false;
+      take(1);
+      continue;
+    }
+    take(1);
+  }
+  return out;
+}
+
+function compilePattern(pattern: string): RegExp {
+  try {
+    return new RegExp(translatePythonOnly(pattern), "i");
+  } catch (originalError) {
+    let source = pattern;
+    const flags = new Set(["i"]);
+    const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
+    if (inlineFlags) {
+      for (const flag of inlineFlags[1]) flags.add(flag);
+      source = source.slice(inlineFlags[0].length);
+    }
+    source = translatePythonOnly(source);
+    source = source
+      .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
+      .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
+    if (source === pattern) throw originalError;
+    return new RegExp(source, [...flags].join(""));
+  }
+}
+
+/**
+ * Predicate matching postings against an active `filters.account` value, using
+ * the same rules as `toFilterQuery` and the ledger's `directive-filter.ts`:
+ *
+ * - A value with regex syntax runs as a case-insensitive unanchored regex
+ *   (translating Fava/Python constructs, falling back to literal equality if
+ *   invalid).
+ * - A plain path from a ledger root matches that account and its descendants
+ *   only (`^Assets:Cash(:|$)`).
+ * - A bare component or non-root name matches any whole component run
+ *   (`(^|:)Cash(:|$)`), never a longer sibling like `CashApp`.
+ */
+export function makeAccountMatcher(
+  filter: string,
+  roots: RootNames = {},
+): (account: string) => boolean {
+  if (ACCOUNT_REGEX_SYNTAX.test(filter)) {
+    const search = foldForAccountMatch(filter);
+    let pattern: RegExp | null = null;
+    try {
+      pattern = compilePattern(search);
+    } catch {
+      pattern = null;
+    }
+    return (account: string): boolean =>
+      pattern
+        ? pattern.test(foldForAccountMatch(account))
+        : foldForAccountMatch(account) === search;
+  }
+  const escaped = escapeRegExp(foldForAccountMatch(filter));
+  const pattern = isAnchoredRootAccount(filter, roots)
+    ? new RegExp(`^${escaped}(:|$)`, "i")
+    : new RegExp(`(^|:)${escaped}(:|$)`, "i");
+  return (account: string): boolean =>
+    pattern.test(foldForAccountMatch(account));
+}

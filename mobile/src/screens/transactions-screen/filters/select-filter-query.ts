@@ -1,5 +1,6 @@
 import { getFormatDate } from "../../../common/format-util";
-import { getAccountRoot, type RootNames } from "../../../common/account-root";
+import { type RootNames } from "../../../common/account-root";
+import { isAnchoredRootAccount } from "./account-matcher";
 import {
   NO_FILTERS,
   ScopedTransactionFilters,
@@ -130,9 +131,6 @@ const statusFilterActive = (filters: TransactionFilters): boolean =>
   filters.statuses.length > 0 &&
   !TRANSACTION_STATUSES.every((status) => filters.statuses.includes(status));
 
-/** Characters that make an account filter a pattern rather than a name. */
-const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
-
 /**
  * Translates filter state into query fields, omitting whatever is inactive so
  * the variables stay identical to an unfiltered query when nothing is set.
@@ -161,12 +159,9 @@ export const toFilterQuery = (
     // syntax is the server's own Fava regex, as a dashboard link writes it
     // (`^Expenses:(Food|Rent)`, `Expenses:Food.*`), and passes through as it
     // is, the same split the server makes (w21/983).
-    query.account =
-      filters.account.includes(":") &&
-      !REGEX_SYNTAX.test(filters.account) &&
-      getAccountRoot(filters.account, roots) !== null
-        ? `^${filters.account}(:|$)`
-        : filters.account;
+    query.account = isAnchoredRootAccount(filters.account, roots)
+      ? `^${filters.account}(:|$)`
+      : filters.account;
   }
 
   return query;

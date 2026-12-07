@@ -227,3 +227,315 @@ describe("a transaction with a leg the ledger could not interpolate", () => {
     ).toBe(MIXED);
   });
 });
+
+// w23-routine/245: when Transactions is filtered to an account, each row shows
+// the signed change of the postings matching that filter, not the whole
+// transaction summed across unrelated accounts or an unsigned transfer.
+describe("selectEntryRowAmount with accountFilter", () => {
+  const openingBalances = transaction([
+    ["Assets:Bank:Checking", "3000.00"],
+    ["Assets:Bank:Savings", "10000.00"],
+    ["Assets:Cash", "200.00"],
+    ["Equity:Opening-Balances", "-13200.00"],
+  ]);
+
+  const cardPayment = transaction([
+    ["Assets:Bank:Checking", "-120.40"],
+    ["Liabilities:CreditCard:Visa", "120.40"],
+  ]);
+
+  const transferToSavings = transaction([
+    ["Assets:Bank:Checking", "-500.00"],
+    ["Assets:Bank:Savings", "500.00"],
+  ]);
+
+  it("scopes multi-account opening balances to the filtered account", () => {
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Cash",
+      ),
+    ).toEqual({ amountStr: "+$200.00", isPositive: true });
+
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank:Checking",
+      ),
+    ).toEqual({ amountStr: "+$3,000.00", isPositive: true });
+
+    // Unfiltered control keeps whole-transaction balance-sheet total.
+    expect(selectEntryRowAmount(openingBalances, MIXED, "USD")).toEqual({
+      amountStr: "+$13,200.00",
+      isPositive: true,
+    });
+  });
+
+  it("signs transfers and card payments from the filtered account's perspective", () => {
+    expect(
+      selectEntryRowAmount(
+        cardPayment,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank:Checking",
+      ),
+    ).toEqual({ amountStr: "-$120.40", isPositive: false });
+
+    expect(
+      selectEntryRowAmount(
+        cardPayment,
+        MIXED,
+        "USD",
+        undefined,
+        "Liabilities:CreditCard:Visa",
+      ),
+    ).toEqual({ amountStr: "+$120.40", isPositive: true });
+
+    expect(
+      selectEntryRowAmount(
+        transferToSavings,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank:Checking",
+      ),
+    ).toEqual({ amountStr: "-$500.00", isPositive: false });
+
+    expect(
+      selectEntryRowAmount(
+        transferToSavings,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank:Savings",
+      ),
+    ).toEqual({ amountStr: "+$500.00", isPositive: true });
+
+    // Unfiltered controls remain unsigned transfers.
+    expect(selectEntryRowAmount(cardPayment, MIXED, "USD")).toEqual({
+      amountStr: "$120.40",
+      isPositive: false,
+    });
+    expect(selectEntryRowAmount(transferToSavings, MIXED, "USD")).toEqual({
+      amountStr: "$500.00",
+      isPositive: false,
+    });
+  });
+
+  it("sums matching descendants for a subtree parent filter and nets internal moves to unsigned zero", () => {
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank",
+      ),
+    ).toEqual({ amountStr: "+$13,000.00", isPositive: true });
+
+    expect(
+      selectEntryRowAmount(
+        transferToSavings,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank",
+      ),
+    ).toEqual({ amountStr: "$0.00", isPositive: false });
+  });
+
+  it("sums split postings to the same account and isolates split-funded payments", () => {
+    const splitPayment = transaction([
+      ["Expenses:Travel:Hotel", "100.00"],
+      ["Assets:Bank:Checking", "-60.00"],
+      ["Assets:Bank:Checking", "-40.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        splitPayment,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Bank:Checking",
+      ),
+    ).toEqual({ amountStr: "-$100.00", isPositive: false });
+
+    const splitFunding = transaction([
+      ["Expenses:Dining", "75.00"],
+      ["Assets:Bank:Checking", "-50.00"],
+      ["Assets:Cash", "-25.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        splitFunding,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Cash",
+      ),
+    ).toEqual({ amountStr: "-$25.00", isPositive: false });
+  });
+
+  it("falls back to mixedLabel when matching postings span multiple currencies", () => {
+    const multiCurrency = transaction([
+      ["Assets:Wallet", "100.00", "USD"],
+      ["Assets:Wallet", "50.00", "EUR"],
+      ["Income:Client", "-100.00", "USD"],
+      ["Income:Client", "-50.00", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        multiCurrency,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Wallet",
+      ),
+    ).toEqual({ amountStr: MIXED, isPositive: null });
+
+    const stockBuy: JournalTransaction = {
+      ...transaction([
+        ["Assets:Brokerage:Cash", "-1200.00", "USD"],
+        ["Assets:Brokerage:VTI", "10", "VTI"],
+      ]),
+      postings: [
+        {
+          account: "Assets:Brokerage:Cash",
+          units: { number: "-1200.00", currency: "USD" },
+        },
+        {
+          account: "Assets:Brokerage:VTI",
+          units: { number: "10", currency: "VTI" },
+          cost: { number: "120.00", currency: "USD", date: "2026-03-31" },
+        },
+      ],
+    };
+    expect(
+      selectEntryRowAmount(
+        stockBuy,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Brokerage",
+      ),
+    ).toEqual({ amountStr: MIXED, isPositive: null });
+    expect(
+      selectEntryRowAmount(
+        stockBuy,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Brokerage:VTI",
+      ),
+    ).toEqual({ amountStr: "+10 VTI", isPositive: true });
+    expect(
+      selectEntryRowAmount(
+        stockBuy,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Brokerage:Cash",
+      ),
+    ).toEqual({ amountStr: "-$1,200.00", isPositive: false });
+  });
+
+  it("honors root anchoring, renamed roots, folded spelling and regex patterns", () => {
+    const siblingCollision = transaction([
+      ["Assets:Cash", "20.00"],
+      ["Assets:CashApp", "80.00"],
+      ["Liabilities:Assets:Cash", "10.00"],
+      ["Income:Misc", "-110.00"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        siblingCollision,
+        MIXED,
+        "USD",
+        undefined,
+        "Assets:Cash",
+      ),
+    ).toEqual({ amountStr: "+$20.00", isPositive: true });
+
+    const renamed = transaction([
+      ["Activos:Efectivo", "200.00", "EUR"],
+      ["Activos:Banco", "3000.00", "EUR"],
+      ["Patrimonio:Apertura", "-3200.00", "EUR"],
+    ]);
+    const esRoots = {
+      assets: "Activos",
+      equity: "Patrimonio",
+      expenses: "Gastos",
+    };
+    expect(
+      selectEntryRowAmount(renamed, MIXED, "EUR", esRoots, "Activos:Efectivo"),
+    ).toEqual({ amountStr: "+200.00 EUR", isPositive: true });
+
+    // Renamed root path is anchored just like English roots.
+    const nestedRenamed = transaction([
+      ["Gastos:Comida", "15.00", "EUR"],
+      ["Activos:Reembolsable:Gastos:Comida", "45.00", "EUR"],
+      ["Activos:Banco", "-60.00", "EUR"],
+    ]);
+    expect(
+      selectEntryRowAmount(
+        nestedRenamed,
+        MIXED,
+        "EUR",
+        esRoots,
+        "Gastos:Comida",
+      ),
+    ).toEqual({ amountStr: "+15.00 EUR", isPositive: true });
+
+    // Folded Turkish dotless ı matches ASCII i; regex filters work too.
+    const folded = transaction([
+      ["Expenses:Akaryakıt", "40.00", "TRY"],
+      ["Assets:Bank", "-40.00", "TRY"],
+    ]);
+    expect(
+      selectEntryRowAmount(folded, MIXED, "USD", undefined, "Akaryakit"),
+    ).toEqual({ amountStr: "+40.00 TRY", isPositive: true });
+
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "^Assets:(Cash|Bank:Checking)$",
+      ),
+    ).toEqual({ amountStr: "+$3,200.00", isPositive: true });
+
+    expect(
+      selectEntryRowAmount(
+        openingBalances,
+        MIXED,
+        "USD",
+        undefined,
+        "\\AAssets:Cash\\Z",
+      ),
+    ).toEqual({ amountStr: "+$200.00", isPositive: true });
+
+    // Bare component from a link matches whole component only.
+    expect(
+      selectEntryRowAmount(cardPayment, MIXED, "USD", undefined, "Checking"),
+    ).toEqual({ amountStr: "-$120.40", isPositive: false });
+  });
+
+  it("keeps exact digits past double precision under an account filter", () => {
+    const exactTx = transaction([
+      ["Assets:QaWallet", "9007199254740993", "ETH"],
+      ["Assets:QaWallet", "-9007199254740992", "ETH"],
+      ["Income:QaAirdrop", "-1", "ETH"],
+    ]);
+    expect(
+      selectEntryRowAmount(exactTx, MIXED, "USD", undefined, "Assets:QaWallet"),
+    ).toEqual({ amountStr: "+1 ETH", isPositive: true });
+  });
+});

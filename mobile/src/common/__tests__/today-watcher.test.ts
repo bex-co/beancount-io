@@ -77,7 +77,7 @@ describe("the today watcher", () => {
       "transactions-screen.tsx",
     );
     expect(transactions.includes("const today = useToday();")).toBe(true);
-    expect(transactions.includes("[filters, today],")).toBe(true);
+    expect(transactions.includes("[filters, today, roots],")).toBe(true);
     for (const screen of [
       ["screens", "accounts-screen", "accounts-screen.tsx"],
       ["screens", "home-screen", "home-screen.tsx"],

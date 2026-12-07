@@ -9,6 +9,7 @@ import {
 import { amountScale } from "../../../common/number-utils";
 import { isEquityConversion } from "../../../common/tx-category";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
+import { makeAccountMatcher } from "../filters/account-matcher";
 import {
   JournalDirectiveType,
   JournalPosting,
@@ -248,6 +249,77 @@ const corporateActionAmount = (
 };
 
 /**
+ * Signed net change across the postings matching an active account filter.
+ *
+ * When Transactions is filtered to an account (e.g. `Assets:Cash` or
+ * `Assets:Bank:Checking`), each row should reflect that account's own change
+ * rather than the whole transaction summed across other accounts or treated as
+ * an unsigned transfer (w23-routine/245). Matching postings spanning multiple
+ * currencies fall back to `{ mixed: true }`.
+ */
+const selectAccountFilteredAmount = (
+  postings: JournalPosting[],
+  accountFilter: string,
+  roots: RootNames,
+  operatingCurrency?: string,
+): TransactionAmount | null => {
+  const matchesAccount = makeAccountMatcher(accountFilter, roots);
+  const matched = postings.filter((p) => matchesAccount(p.account));
+  if (matched.length === 0) return null;
+
+  const heldAtCost = new Set(
+    postings.filter((p) => p.cost?.currency).map((p) => p.units.currency),
+  );
+  let currency: string | null = null;
+  let value = 0;
+  let scale = 0;
+  const numbers: string[] = [];
+  for (const p of matched) {
+    const parsed = parseFloat(p.units.number);
+    if (!Number.isFinite(parsed)) continue;
+    if (currency === null) {
+      currency = p.units.currency;
+    } else if (p.units.currency !== currency) {
+      return { mixed: true };
+    }
+    value += parsed;
+    scale = Math.max(scale, amountScale(p.units.number));
+    numbers.push(p.units.number);
+  }
+  if (currency === null) return null;
+
+  const exact = exactSum(numbers);
+  const exactNumber = exact !== undefined ? Number(exact) : Number.NaN;
+  const net = Number.isFinite(exactNumber) ? exactNumber : value;
+  const netsToZero = Math.abs(net) < 0.5 * 10 ** -scale;
+  if (netsToZero) {
+    return {
+      text: formatAmount(
+        0,
+        currency,
+        scale,
+        heldAtCost.has(currency),
+        operatingCurrency,
+      ),
+      value: 0,
+      currency,
+    };
+  }
+  return {
+    text: formatAmount(
+      net,
+      currency,
+      scale,
+      heldAtCost.has(currency),
+      operatingCurrency,
+      exact,
+    ),
+    value: net,
+    currency,
+  };
+};
+
+/**
  * The one number to show for a transaction, in a single currency.
  *
  * Netting Assets/Liabilities postings answers "what moved in or out", but the
@@ -280,14 +352,18 @@ const corporateActionAmount = (
  * @param operatingCurrency - The ledger's first `operating_currency`, when known.
  * @param roots - The ledger's renamed roots, so `Activos:Banco` counts as a
  *   balance-sheet leg and `Gastos:…` as spending (w21/073).
+ * @param accountFilter - Active account filter on the list (e.g. `Assets:Cash`).
+ *   When set, the returned amount is the signed sum of postings matching that
+ *   filter (or `{ mixed: true }` when matching postings span multiple currencies).
  * @returns The amount; `{ mixed: true }` for a trade whose money side spans
- *   several balance-sheet accounts; or null when the transaction has no usable
- *   posting.
+ *   several balance-sheet accounts (or multi-currency matched postings); or
+ *   null when the transaction has no usable posting.
  */
 export const selectTransactionAmount = (
   txn: JournalTransaction,
   operatingCurrency?: string,
   roots: RootNames = {},
+  accountFilter?: string,
 ): TransactionAmount | null => {
   const postings = txn.postings ?? [];
   if (!postings.length) return null;
@@ -296,6 +372,16 @@ export const selectTransactionAmount = (
   // sign (w21/971).
   if (postings.some((p) => p.units.number.trim() === "")) {
     return { mixed: true };
+  }
+
+  const activeAccountFilter = accountFilter?.trim();
+  if (activeAccountFilter) {
+    return selectAccountFilteredAmount(
+      postings,
+      activeAccountFilter,
+      roots,
+      operatingCurrency,
+    );
   }
 
   const corporateAction = corporateActionAmount(

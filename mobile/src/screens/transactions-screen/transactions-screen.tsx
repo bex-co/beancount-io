@@ -8,6 +8,7 @@ import { useGuest } from "@/common/guest/guest-context";
 import { parseFormatDate } from "@/common/format-util";
 import { useToday } from "@/common/hooks/use-today";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
+import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useMemo, useCallback, useRef, useState } from "react";
 import { LoadMoreFailed } from "@/components/load-more-failed";
 import { useRouter, useScrollToTop } from "expo-router";
@@ -164,10 +165,11 @@ const TransactionList = () => {
   // Relative ranges (1M, 3M, YTD) end today, which moves at midnight and on
   // a return to the app; captured once, they hid newer entries (w21/078).
   const today = useToday();
+  const roots = useLedgerRootNames();
   const activeFilterCount = countActiveFilters(filters, parseFormatDate(today));
   const filterQuery = useMemo(
-    () => toFilterQuery(filters, parseFormatDate(today)),
-    [filters, today],
+    () => toFilterQuery(filters, parseFormatDate(today), roots),
+    [filters, today, roots],
   );
 
   const { data, loading, error, refetch, fetchMore, networkStatus } =
@@ -340,6 +342,7 @@ const TransactionList = () => {
       entry={item}
       onPress={() => handleEntryPress(item)}
       upcomingAfter={today}
+      accountFilter={filters.account}
     />
   );
 
@@ -383,6 +386,7 @@ const TransactionList = () => {
         contentInsetAdjustmentBehavior="automatic"
         alwaysBounceVertical
         sections={isInitialLoading ? [] : sections}
+        extraData={filters.account}
         renderSectionHeader={renderSectionHeader}
         renderItem={renderItem}
         // Unique per row: identical twins share a hash (w21/419).

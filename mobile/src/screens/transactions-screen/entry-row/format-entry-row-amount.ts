@@ -31,8 +31,14 @@ export function selectEntryRowAmount(
   mixedLabel: string,
   operatingCurrency?: string,
   roots?: RootNames,
+  accountFilter?: string,
 ): { amountStr: string; isPositive: boolean | null } {
-  const amount = selectTransactionAmount(txn, operatingCurrency, roots);
+  const amount = selectTransactionAmount(
+    txn,
+    operatingCurrency,
+    roots,
+    accountFilter,
+  );
   if (!amount) return { amountStr: "", isPositive: null };
   if (isMixedPostingsAmount(amount)) {
     return { amountStr: mixedLabel, isPositive: null };

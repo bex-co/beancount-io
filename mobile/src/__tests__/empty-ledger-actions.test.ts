@@ -7,6 +7,7 @@ import {
   runAddTransactionCallback,
 } from "../common/globalFnFactory";
 import {
+  NO_FILTERS,
   NO_SCOPED_FILTERS,
   type ScopedTransactionFilters,
 } from "../screens/transactions-screen/filters/types";
@@ -200,6 +201,7 @@ function load(relative: string): any {
             data: { getLedger: { id: permissionLedgerId, permissions } },
             error: permissionError,
           }),
+          useLedgerReadContextQuery: () => ({ data: undefined }),
         };
       if (id === "@/common/theme")
         return { ...typography, ...spacing, ...dynamicType, useTheme };
@@ -596,5 +598,28 @@ describe("merchant detail load-more across a list change", () => {
     expect(
       source.includes("if (listKeyRef.current !== requestedFor) return prev;"),
     ).toBe(true);
+  });
+});
+
+// w23-routine/245: Transactions rows must receive the active account filter so
+// amounts reflect that account's postings instead of whole-entry totals.
+describe("Transactions accountFilter wiring", () => {
+  it("passes filters.account to EntryRow and clears it on reset", () => {
+    journal.data!.getLedgerJournal = { data: [transaction], total: 1 };
+    filters = {
+      ledgerId,
+      filters: { ...NO_FILTERS, account: "Assets:Cash" },
+    };
+    const filtered = render(TransactionsScreen);
+    expect(find(filtered, "EntryRow")[0].props.accountFilter).toBe(
+      "Assets:Cash",
+    );
+    expect(find(filtered, "SectionList")[0].props.extraData).toBe(
+      "Assets:Cash",
+    );
+
+    filters = NO_SCOPED_FILTERS;
+    const cleared = render(TransactionsScreen);
+    expect(find(cleared, "EntryRow")[0].props.accountFilter).toBe(undefined);
   });
 });

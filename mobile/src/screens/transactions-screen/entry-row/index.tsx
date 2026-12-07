@@ -137,6 +137,7 @@ const getDisplayInfo = (
   untitledLabel: string,
   operatingCurrency: string | undefined,
   roots: RootNames,
+  accountFilter: string | undefined,
 ): { name: string; amountStr: string; isPositive: boolean | null } => {
   if (isJournalOpen(entry)) {
     const currencies = entry.currencies?.join(", ") ?? "";
@@ -161,7 +162,13 @@ const getDisplayInfo = (
 
   return {
     name,
-    ...selectEntryRowAmount(entry, mixedLabel, operatingCurrency, roots),
+    ...selectEntryRowAmount(
+      entry,
+      mixedLabel,
+      operatingCurrency,
+      roots,
+      accountFilter,
+    ),
   };
 };
 
@@ -178,6 +185,12 @@ interface EntryRowProps {
    * headers already name the day (Transactions; w21/746).
    */
   upcomingAfter?: string;
+  /**
+   * Active account filter on the list (e.g. `Assets:Cash`). When set, the row
+   * shows the signed net change of the matching postings rather than the whole
+   * transaction's headline amount (w23-routine/245).
+   */
+  accountFilter?: string;
 }
 
 export const EntryRow: React.FC<EntryRowProps> = ({
@@ -185,6 +198,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
   onPress,
   dateToday,
   upcomingAfter,
+  accountFilter,
 }) => {
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
@@ -200,6 +214,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
     t("transaction"),
     operatingCurrency,
     roots,
+    accountFilter,
   );
   const narration = isJournalTransaction(entry)
     ? entryRowSecondaryText(entry)
