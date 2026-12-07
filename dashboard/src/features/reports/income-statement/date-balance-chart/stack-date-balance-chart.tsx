@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { useTranslations } from "@/common/hooks/use-translations";
 import type {
   EChartsOption,
   BarSeriesOption,
@@ -35,6 +36,7 @@ export function StackDateBalanceChart({
 }: BaseChartProps) {
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
+  const { language } = useTranslations().i18n;
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -175,6 +177,7 @@ export function StackDateBalanceChart({
       periodSeries,
       chartOption: createStatementChartOption({
         dates,
+        language,
         interval,
         fiscalYearEnd,
         tooltip,
@@ -182,7 +185,15 @@ export function StackDateBalanceChart({
         series: seriesData,
       }),
     };
-  }, [data, interval, fiscalYearEnd, primarySeries, inverted, formatNum]);
+  }, [
+    data,
+    interval,
+    fiscalYearEnd,
+    language,
+    primarySeries,
+    inverted,
+    formatNum,
+  ]);
 
   return (
     <ReportChartFrame

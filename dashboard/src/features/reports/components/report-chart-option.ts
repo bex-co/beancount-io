@@ -40,6 +40,7 @@ export function createEmptyStatementChart(): BuiltStatementChart {
  */
 export function createStatementChartOption({
   dates,
+  language,
   interval,
   fiscalYearEnd,
   tooltip,
@@ -47,6 +48,8 @@ export function createStatementChartOption({
   series,
 }: {
   dates: string[];
+  /** The reader's language, for the value axis' ticks. */
+  language: string;
   interval?: ChartInterval;
   fiscalYearEnd?: FiscalYearEnd;
   tooltip: TooltipComponentOption;
@@ -55,6 +58,7 @@ export function createStatementChartOption({
 }): EChartsOption {
   const { xAxis, yAxis } = createCommonAxisConfig(
     dates,
+    language,
     interval,
     fiscalYearEnd,
   );

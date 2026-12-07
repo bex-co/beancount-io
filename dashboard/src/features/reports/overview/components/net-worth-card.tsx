@@ -30,7 +30,7 @@ import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { CHART_PALETTE } from "@/common/lib/chart/color";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
-import { formatDateAxis } from "@/common/lib/chart/chart";
+import { compactTickFormatter, formatDateAxis } from "@/common/lib/chart/chart";
 import type { DataSeries } from "../lib/overview-utils";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import {
@@ -38,7 +38,6 @@ import {
   type CurrencyAmount,
   getBalanceAmounts,
   getComparableAmount,
-  netWorthTickFormatter,
   periodPage,
   prioritizeCurrency,
   toLocalISODate,
@@ -483,7 +482,7 @@ export function NetWorthCard({
       yAxis: {
         type: "value",
         splitLine: defaultSplitLine,
-        axisLabel: { formatter: netWorthTickFormatter(language) },
+        axisLabel: { formatter: compactTickFormatter(language) },
         scale: true,
       },
       series: displayedCurrencies.map((currency) => {

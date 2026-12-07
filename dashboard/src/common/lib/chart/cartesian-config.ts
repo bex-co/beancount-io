@@ -1,16 +1,18 @@
 import type { EChartsOption } from "echarts";
 import type { ChartInterval } from "@/common/types/chart";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
-import { formatDateAxis, formatYAxisNumber } from "@/common/lib/chart/chart";
+import { formatDateAxis, yAxisTickFormatter } from "@/common/lib/chart/chart";
 import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 
 /**
  * Shared helper to create common chart axis configuration.
  * Used by statement charts in `features/reports` and by the ledger-data
  * budget card, so it lives in common rather than inside one feature.
+ * `language` is the reader's, for the value axis' ticks (w5/1257).
  */
 export function createCommonAxisConfig(
   dates: string[],
+  language: string,
   interval?: ChartInterval,
   fiscalYearEnd?: FiscalYearEnd,
 ): {
@@ -37,9 +39,7 @@ export function createCommonAxisConfig(
     yAxis: {
       type: "value",
       axisLabel: {
-        formatter: (value: number) => {
-          return formatYAxisNumber(value);
-        },
+        formatter: yAxisTickFormatter(language),
         fontSize: 12,
       },
       axisLine: {

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { ReactECharts } from "@/common/components/react-echarts";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { useTranslations } from "@/common/hooks/use-translations";
 import {
   negateDecimalNumber,
   parseDecimalNumber,
@@ -17,7 +18,7 @@ import type { DateAndBalance } from "@/graphql/definitions";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { getChartColors } from "@/common/lib/chart/color";
 import type { ChartInterval } from "@/common/types/chart";
-import { formatYAxisNumber, formatDateAxis } from "@/common/lib/chart/chart";
+import { yAxisTickFormatter, formatDateAxis } from "@/common/lib/chart/chart";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import {
   ChartPeriodTable,
@@ -55,6 +56,7 @@ export function LineChart({
 }: LineChartProps) {
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
+  const { language } = useTranslations().i18n;
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -190,11 +192,7 @@ export function LineChart({
         yAxis: {
           type: "value",
           splitLine: defaultSplitLine,
-          axisLabel: {
-            formatter: (value: number) => {
-              return formatYAxisNumber(value);
-            },
-          },
+          axisLabel: { formatter: yAxisTickFormatter(language) },
           axisPointer: {
             snap: true,
           },
@@ -207,7 +205,15 @@ export function LineChart({
         animationEasing: "cubicOut",
       },
     };
-  }, [data, interval, fiscalYearEnd, primarySeries, inverted, formatNum]);
+  }, [
+    data,
+    interval,
+    fiscalYearEnd,
+    language,
+    primarySeries,
+    inverted,
+    formatNum,
+  ]);
 
   const { chartOption, onLegendSelectChanged } = useLegendSelection(
     built.chartOption,

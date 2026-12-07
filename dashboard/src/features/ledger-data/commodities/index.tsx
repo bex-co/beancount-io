@@ -67,11 +67,13 @@ function priceAxisEnds(values: readonly number[]): {
  */
 function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
   const pairLabel = commodityPairLabel(commodity);
+  const { language } = useTranslations().i18n;
   const { chartData, formatTooltip, formatAxisTick } =
     buildCommodityChartLabels(
       commodity.prices,
       pairLabel,
       (date: string) => formatDateISO(date) ?? date,
+      language,
     );
 
   const tooltip: TooltipComponentOption = {

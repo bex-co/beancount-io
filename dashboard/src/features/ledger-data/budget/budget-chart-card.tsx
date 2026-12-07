@@ -26,7 +26,6 @@ import { ReactECharts } from "@/common/components/react-echarts";
 import { AccountName } from "@/common/components/account-name";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { formatYAxisNumber } from "@/common/lib/chart/chart";
 import {
   getChartColors,
   getShadcnThemeTokens,
@@ -113,6 +112,7 @@ export function BudgetChartCard({
   const [periodsOpen, setPeriodsOpen] = useState({ ledgerId, open: false });
   const showPeriods = periodsOpen.ledgerId === ledgerId && periodsOpen.open;
   const { t, i18n } = useTranslations();
+  const { language } = i18n;
   const currentInterval = toIntervalEnum(group.interval);
   const intervalLabels = useMemo(
     () => ({
@@ -168,7 +168,7 @@ export function BudgetChartCard({
       : budgetPeriodName(
           headlineStart,
           group.interval,
-          i18n.language,
+          language,
           (quarter, year) =>
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
@@ -232,7 +232,11 @@ export function BudgetChartCard({
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
-    const { xAxis, yAxis } = createCommonAxisConfig(dates, chartInterval);
+    const { xAxis, yAxis } = createCommonAxisConfig(
+      dates,
+      language,
+      chartInterval,
+    );
 
     return {
       tooltip,
@@ -272,13 +276,7 @@ export function BudgetChartCard({
           hideOverlap: true,
         },
       },
-      yAxis: {
-        ...(yAxis as object),
-        axisLabel: {
-          formatter: (value: number) => formatYAxisNumber(value),
-          fontSize: 12,
-        },
-      },
+      yAxis,
       color: colors,
       series: [
         {
@@ -341,6 +339,7 @@ export function BudgetChartCard({
     chartData.length,
     chartInterval,
     displayDirection,
+    language,
     t,
     showAmount,
   ]);

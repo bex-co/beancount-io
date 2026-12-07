@@ -6,6 +6,8 @@ import {
 } from "../format-commodity-price";
 import { buildCommodityChartLabels } from "../build-commodity-chart-labels";
 
+const asWritten = (date: string) => date;
+
 describe("formatCommodityPriceLabel", () => {
   it("preserves distinct low-price CUSDC quotes without 2dp rounding", () => {
     expect(formatCommodityPriceLabel("0.0225")).toBe("0.0225");
@@ -44,7 +46,8 @@ describe("buildCommodityChartLabels", () => {
         { date: "2024-12-31", value: "0.0230" },
       ],
       "CUSDC/USD",
-      (date) => date,
+      asWritten,
+      "en",
     );
 
     expect(labels.formatTooltip(0)).toBe("2024-01-01<br/>CUSDC/USD: 0.0225");
@@ -59,11 +62,79 @@ describe("buildCommodityChartLabels", () => {
     const labels = buildCommodityChartLabels(
       [{ date: "2024-08-01", value: "59000.00" }],
       "BTC/USD",
-      (date) => date,
+      asWritten,
+      "en",
     );
 
     expect(labels.formatTooltip(0)).toBe("2024-08-01<br/>BTC/USD: 59000");
     expect(labels.formatAxisTick(59000)).toBe("59000.00");
+  });
+
+  /**
+   * The axis read 150.00 … 300.00 and the tooltip GLD/USD: 221.08 in German,
+   * beside German tooltips on every report (w5/1257).
+   */
+  it("writes the reproduced GLD axis and tooltip in German", () => {
+    const prices = [
+      { date: "2016-01-01", value: "150.00" },
+      { date: "2016-06-01", value: "221.08" },
+      { date: "2016-12-01", value: "300.00" },
+    ];
+    const de = buildCommodityChartLabels(prices, "GLD/USD", asWritten, "de");
+
+    expect(de.formatTooltip(1)).toBe("2016-06-01<br/>GLD/USD: 221,08");
+    expect([150, 250, 300].map(de.formatAxisTick)).toEqual([
+      "150,00",
+      "250,00",
+      "300,00",
+    ]);
+    // Every source digit, never rounded to the axis' places.
+    expect(
+      buildCommodityChartLabels(
+        [{ date: "2024-08-01", value: "59000.1234" }],
+        "BTC/EUR",
+        asWritten,
+        "de",
+      ).formatTooltip(0),
+    ).toBe("2024-08-01<br/>BTC/EUR: 59000,1234");
+
+    // English reads as before.
+    const en = buildCommodityChartLabels(prices, "GLD/USD", asWritten, "en");
+    expect(en.formatTooltip(1)).toBe("2016-06-01<br/>GLD/USD: 221.08");
+    expect(en.formatAxisTick(300)).toBe("300.00");
+  });
+
+  it("writes Persian ticks and tooltips in Persian digits", () => {
+    const fa = buildCommodityChartLabels(
+      [
+        { date: "2016-01-01", value: "0.0225" },
+        { date: "2016-06-01", value: "-0.0230" },
+      ],
+      "CUSDC/USD",
+      asWritten,
+      "fa",
+    );
+
+    expect(fa.formatTooltip(0)).toBe("2016-01-01<br/>CUSDC/USD: ۰٫۰۲۲۵");
+    // `Intl`'s minus, marked left to right.
+    expect(fa.formatTooltip(1)).toBe(
+      "2016-06-01<br/>CUSDC/USD: \u{200e}−۰٫۰۲۳",
+    );
+    expect(fa.formatAxisTick(-0.02)).not.toMatch(/[0-9]/);
+    expect(fa.formatAxisTick(-0.02)).toMatch(/^\u{200e}−۰٫۰۲/u);
+  });
+
+  it("keeps an exponent quote's form in the reader's separators", () => {
+    const prices = [{ date: "2016-01-01", value: "2.50e-10" }];
+    const tooltip = (language: string) =>
+      buildCommodityChartLabels(
+        prices,
+        "QAMICRO/USD",
+        asWritten,
+        language,
+      ).formatTooltip(0);
+    expect(tooltip("en")).toBe("2016-01-01<br/>QAMICRO/USD: 2.5e-10");
+    expect(tooltip("de")).toBe("2016-01-01<br/>QAMICRO/USD: 2,5e-10");
   });
 });
 
@@ -86,7 +157,8 @@ describe("tiny and exponent quotes (w4/1003)", () => {
         { date: "2016-03-01", value: "0.000000003" },
       ],
       "QAMICRO/USD",
-      (date) => date,
+      asWritten,
+      "en",
     );
     // ECharts' nice ticks for this series, float noise included.
     const ticks = [0, 5e-10, 1e-9, 1.5000000000000002e-9, 2e-9, 2.5e-9, 3e-9];

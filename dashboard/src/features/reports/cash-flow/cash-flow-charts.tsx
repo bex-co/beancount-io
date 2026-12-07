@@ -55,6 +55,7 @@ export function NetCashFlowChart({
 }: CashFlowChartProps) {
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
+  const { language } = useTranslations().i18n;
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -117,6 +118,7 @@ export function NetCashFlowChart({
       })),
       chartOption: createStatementChartOption({
         dates,
+        language,
         interval,
         fiscalYearEnd,
         tooltip,
@@ -124,7 +126,7 @@ export function NetCashFlowChart({
         series: seriesData,
       }),
     };
-  }, [data, interval, fiscalYearEnd, primarySeries, formatNum]);
+  }, [data, interval, fiscalYearEnd, language, primarySeries, formatNum]);
 
   return (
     <ReportChartFrame
@@ -155,7 +157,8 @@ export function ActivityBreakdownChart({
 }: CashFlowChartProps) {
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
+  const { language } = i18n;
   // The labels, not `t`, feed the option: `t` is new on every render, and an
   // option rebuilt on every render never settles its legend choice (w4/1024).
   const operating = t("page.cashFlow.operating");
@@ -268,6 +271,7 @@ export function ActivityBreakdownChart({
       ),
       chartOption: createStatementChartOption({
         dates,
+        language,
         interval,
         fiscalYearEnd,
         tooltip,
@@ -279,6 +283,7 @@ export function ActivityBreakdownChart({
     data,
     interval,
     fiscalYearEnd,
+    language,
     primarySeries,
     formatNum,
     operating,

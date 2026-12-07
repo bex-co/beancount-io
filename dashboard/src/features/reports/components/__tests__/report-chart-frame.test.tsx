@@ -34,6 +34,7 @@ describe("createStatementChartOption", () => {
   it("frames a chart's own tooltip and series with the shared legend, grid, axes, colors and animation", () => {
     const option = createStatementChartOption({
       dates: ["2026-01-01", "2026-02-01"],
+      language: "en",
       interval: "monthly",
       tooltip: { ...tooltip },
       legendData: ["USD", "EUR"],
@@ -80,6 +81,7 @@ describe("ReportChartFrame", () => {
       data={[{ date: "2026-01-01" }, { date: "2026-02-01" }]}
       chartOption={createStatementChartOption({
         dates: ["2026-01-01", "2026-02-01"],
+        language: "en",
         interval: "monthly",
         tooltip: { ...tooltip },
         legendData: ["USD", "EUR"],

@@ -1,4 +1,5 @@
 import { ledgerDateToUtcMs } from "@/common/lib/chart/calendar-time-axis";
+import { localizeNumberText } from "@/common/lib/chart/chart";
 import {
   formatCommodityAxisTick,
   formatCommodityPriceLabel,
@@ -12,11 +13,14 @@ export type CommodityPricePoint = {
 /**
  * Shared chart label plumbing for CommodityChart tooltips and y-axis ticks.
  * Keeps source decimal strings for display while plotting with numbers.
+ * Both keep their digits and take the reader's numerals: `GLD/USD: 221,08`
+ * over a `300,00` tick in German, which read 221.08 and 300.00 (w5/1257).
  */
 export function buildCommodityChartLabels(
   prices: CommodityPricePoint[],
   pairLabel: string,
   formatDate: (date: string) => string,
+  language: string,
 ) {
   const numericPrices = prices.map((point) => parseFloat(point.value));
   // ECharts rounds nice ticks to 20 fractional places, so a series around
@@ -42,11 +46,18 @@ export function buildCommodityChartLabels(
   const formatTooltip = (index: number): string => {
     const point = prices[index];
     if (point === undefined) return "";
-    return `${formatDate(point.date)}<br/>${pairLabel}: ${formatCommodityPriceLabel(point.value)}`;
+    const price = localizeNumberText(
+      formatCommodityPriceLabel(point.value),
+      language,
+    );
+    return `${formatDate(point.date)}<br/>${pairLabel}: ${price}`;
   };
 
   const formatAxisTick = (value: number): string =>
-    formatCommodityAxisTick(value / scale, numericPrices);
+    localizeNumberText(
+      formatCommodityAxisTick(value / scale, numericPrices),
+      language,
+    );
 
   return { chartData, numericPrices, formatTooltip, formatAxisTick };
 }

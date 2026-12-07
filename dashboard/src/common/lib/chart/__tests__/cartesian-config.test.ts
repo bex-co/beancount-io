@@ -7,7 +7,8 @@ import {
 // Mock chart utilities to avoid numbro dependency issues
 vi.mock("@/common/lib/chart/chart", () => ({
   formatDateAxis: (value: string) => value,
-  formatYAxisNumber: (value: number) => String(value),
+  yAxisTickFormatter: (language: string) => (value: number) =>
+    `${language}:${value}`,
 }));
 
 describe("cartesian-config", () => {
@@ -54,37 +55,37 @@ describe("cartesian-config", () => {
     const sampleDates = ["2024-01", "2024-02", "2024-03"];
 
     it("should return xAxis and yAxis configurations", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       expect(config).toHaveProperty("xAxis");
       expect(config).toHaveProperty("yAxis");
     });
 
     it("should set xAxis type to category", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const xAxis = config.xAxis as { type: string };
       expect(xAxis.type).toBe("category");
     });
 
     it("should use provided dates as xAxis data", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const xAxis = config.xAxis as { data: string[] };
       expect(xAxis.data).toEqual(sampleDates);
     });
 
     it("should set yAxis type to value", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const yAxis = config.yAxis as { type: string };
       expect(yAxis.type).toBe("value");
     });
 
     it("should handle empty dates array", () => {
-      const config = createCommonAxisConfig([]);
+      const config = createCommonAxisConfig([], "en");
       const xAxis = config.xAxis as { data: string[] };
       expect(xAxis.data).toEqual([]);
     });
 
     it("should configure xAxis axis line with gray color", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const xAxis = config.xAxis as {
         axisLine: { lineStyle: { color: string } };
       };
@@ -92,7 +93,7 @@ describe("cartesian-config", () => {
     });
 
     it("should configure yAxis split lines", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const yAxis = config.yAxis as {
         splitLine: { show: boolean };
       };
@@ -100,7 +101,7 @@ describe("cartesian-config", () => {
     });
 
     it("should configure yAxis axis label formatter", () => {
-      const config = createCommonAxisConfig(sampleDates);
+      const config = createCommonAxisConfig(sampleDates, "en");
       const yAxis = config.yAxis as {
         axisLabel: { formatter: (val: number) => string; fontSize: number };
       };
@@ -108,8 +109,16 @@ describe("cartesian-config", () => {
       expect(yAxis.axisLabel.fontSize).toBe(12);
     });
 
+    it("writes the value axis in the given language (w5/1257)", () => {
+      const config = createCommonAxisConfig(sampleDates, "de");
+      const yAxis = config.yAxis as {
+        axisLabel: { formatter: (val: number) => string };
+      };
+      expect(yAxis.axisLabel.formatter(20000)).toBe("de:20000");
+    });
+
     it("should configure xAxis label formatter", () => {
-      const config = createCommonAxisConfig(sampleDates, "monthly");
+      const config = createCommonAxisConfig(sampleDates, "en", "monthly");
       const xAxis = config.xAxis as {
         axisLabel: { formatter: (val: string) => string };
       };
@@ -117,7 +126,7 @@ describe("cartesian-config", () => {
     });
 
     it("should use 'monthly' as default interval in formatter", () => {
-      const config = createCommonAxisConfig(sampleDates); // no interval
+      const config = createCommonAxisConfig(sampleDates, "en"); // no interval
       const xAxis = config.xAxis as {
         axisLabel: { formatter: (val: string) => string };
       };
@@ -131,7 +140,7 @@ describe("cartesian-config", () => {
       > = ["yearly", "quarterly", "monthly", "weekly", "daily"];
 
       intervals.forEach((interval) => {
-        const config = createCommonAxisConfig(sampleDates, interval);
+        const config = createCommonAxisConfig(sampleDates, "en", interval);
         expect(config.xAxis).toBeDefined();
         expect(config.yAxis).toBeDefined();
       });

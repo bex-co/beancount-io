@@ -1,12 +1,16 @@
 import { afterEach, describe, it, expect } from "vitest";
 import {
-  formatYAxisNumber,
+  yAxisTickFormatter,
   formatDateAxis,
+  localizeNumberText,
   type ChartInterval,
 } from "../chart";
 
+/** Every English case below reads exactly as before w5/1257. */
+const formatYAxisNumber = yAxisTickFormatter("en");
+
 describe("Chart Utils", () => {
-  describe("formatYAxisNumber", () => {
+  describe("yAxisTickFormatter in English", () => {
     it("should format large numbers with 'k' suffix", () => {
       expect(formatYAxisNumber(1000)).toBe("1.0k");
       expect(formatYAxisNumber(5000)).toBe("5.0k");
@@ -136,6 +140,126 @@ describe("Chart Utils", () => {
     it("should handle decimal numbers", () => {
       expect(formatYAxisNumber(1234.56)).toBe("1.2k");
       expect(formatYAxisNumber(999.9)).toBe("999.9");
+    });
+  });
+
+  /**
+   * numbro wrote English in every language: a German Income Statement read
+   * "-3.0k" over a "-3.125,74" tooltip, Japanese "8.0k" where Overview says
+   * "8万", Persian Latin digits beside Persian tooltips (w5/1257).
+   */
+  describe("yAxisTickFormatter in the reader's language", () => {
+    const NBSP = "\u{a0}";
+    const LRM = "\u{200e}";
+
+    it("writes German with Overview's notation", () => {
+      const de = yAxisTickFormatter("de");
+      // The reproduced Net Profit and net worth axes.
+      expect([0, -1000, -3000, -7000].map(de)).toEqual([
+        "0",
+        "-1000",
+        "-3000",
+        "-7000",
+      ]);
+      expect([20_000, 100_000, 117_500].map(de)).toEqual([
+        "20.000",
+        "100.000",
+        "117.500",
+      ]);
+      expect(de(1_000_000)).toBe(`1${NBSP}Mio.`);
+      expect(de(-1_500_000)).toBe(`-1,5${NBSP}Mio.`);
+      expect(de(1e9)).toBe(`1${NBSP}Mrd.`);
+    });
+
+    it("rounds a balance line's padded ends as English does", () => {
+      // The example ledger's Balance Sheet, 80% and 110% of its net worth:
+      // English reads 7.9k and 117.5k.
+      expect(
+        [7857.289416, 117508.654384].map(yAxisTickFormatter("de")),
+      ).toEqual(["7857", "117.500"]);
+      expect(yAxisTickFormatter("ja")(117508.654384)).toBe("11.75万");
+      expect(yAxisTickFormatter("fa")(117508.654384)).toBe(`۱۱۷٫۵${NBSP}هزار`);
+      // A double's own noise: 117500 × 1.1.
+      expect(yAxisTickFormatter("de")(117500 * 1.1)).toBe("129.300");
+    });
+
+    it("keeps German's full-unit boundaries (w5/1175)", () => {
+      const de = yAxisTickFormatter("de");
+      expect([999, 1000, 999_900, 1_000_000].map(de)).toEqual([
+        "999",
+        "1000",
+        "999.900",
+        `1${NBSP}Mio.`,
+      ]);
+    });
+
+    it("writes Japanese in 万 the way Overview does", () => {
+      const ja = yAxisTickFormatter("ja");
+      expect([0, 166, 2000, 8800].map(ja)).toEqual([
+        "0",
+        "166",
+        "2000",
+        "8800",
+      ]);
+      expect([20_000, 72_000, 80_000, -20_000].map(ja)).toEqual([
+        "2万",
+        "7.2万",
+        "8万",
+        "-2万",
+      ]);
+      expect(ja(999_900)).toBe("99.99万");
+      expect(ja(1_000_000)).toBe("100万");
+      expect(ja(1e8)).toBe("1億");
+    });
+
+    it("writes Persian digits with the minus before them", () => {
+      const fa = yAxisTickFormatter("fa");
+      expect(fa(0)).toBe("۰");
+      expect(fa(20_000)).toBe(`۲۰${NBSP}هزار`);
+      expect(fa(999_900)).toBe(`۹۹۹٫۹${NBSP}هزار`);
+      expect(fa(1_000_000)).toBe(`۱${NBSP}میلیون`);
+      // `Intl`'s own minus, marked left to right as Overview's ticks are.
+      expect(fa(-6000)).toBe(`${LRM}−۶${NBSP}هزار`);
+      expect(fa(-0.003)).toBe(`${LRM}−۰٫۰۰۳`);
+      for (const tick of [-6000, -1_000_000, -0.04, 0.003, 1e-5]) {
+        expect(fa(tick)).not.toMatch(/[0-9]/);
+      }
+    });
+
+    it("keeps fractional and exponential ticks distinct (w4/117)", () => {
+      const de = yAxisTickFormatter("de");
+      expect([0.003, 0.006, 0.009, 0.01663].map(de)).toEqual([
+        "0,003",
+        "0,006",
+        "0,009",
+        "0,017",
+      ]);
+      expect(de(-0.04)).toBe("-0,04");
+      expect(de(0.00001)).toBe("1,0e-5");
+      expect(yAxisTickFormatter("ja")(0.04)).toBe("0.04");
+      expect(yAxisTickFormatter("fa")(0.00001)).toBe("۱٫۰e\u{200e}−۵");
+    });
+
+    it("reads a tick given as a string the same way", () => {
+      expect(yAxisTickFormatter("de")("20000")).toBe("20.000");
+      expect(yAxisTickFormatter("de")("0.003")).toBe("0,003");
+    });
+  });
+
+  describe("localizeNumberText", () => {
+    it("leaves English as JavaScript wrote it", () => {
+      for (const text of ["-0.003", "300.00", "2.5e-9", "2e+20", "0"]) {
+        expect(localizeNumberText(text, "en")).toBe(text);
+      }
+    });
+
+    it("rewrites separators, digits and minus without rounding", () => {
+      expect(localizeNumberText("300.00", "de")).toBe("300,00");
+      expect(localizeNumberText("0.000001005", "de")).toBe("0,000001005");
+      expect(localizeNumberText("-2.5e-9", "de")).toBe("-2,5e-9");
+      expect(localizeNumberText("221.08", "fa")).toBe("۲۲۱٫۰۸");
+      expect(localizeNumberText("-0.40", "fa")).toBe("\u{200e}−۰٫۴۰");
+      expect(localizeNumberText("59000.00", "ja")).toBe("59000.00");
     });
   });
 

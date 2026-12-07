@@ -9,6 +9,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { ECharts } from "echarts/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useTranslations } from "@/common/hooks/use-translations";
 import { ThemeProvider } from "@/common/providers/theme-provider";
 import CommoditiesPage from "../index";
 
@@ -319,5 +320,37 @@ describe("Commodity chart over time (w5/1216)", () => {
     const labels = yAxisLabels(instance).map(Number);
     const steps = labels.slice(1).map((label, index) => label - labels[index]);
     for (const each of steps) expect(each).toBeCloseTo(step, 6);
+  });
+});
+
+/**
+ * In German the price axis read 150.00 … 300.00 and the tooltip
+ * GLD/USD: 221.08, beside German tooltips on every report (w5/1257).
+ */
+describe("Commodity chart in the reader's language", () => {
+  afterEach(async () => {
+    await useTranslations().i18n.changeLanguage("en");
+  });
+
+  it("writes the price axis and tooltip in German", async () => {
+    await useTranslations().i18n.changeLanguage("de");
+    renderPage(["150.00", "221.08", "300.00"]);
+    const instance = await chart();
+    const labels = yAxisLabels(instance);
+
+    expect(labels).toEqual(expect.arrayContaining(["150,00", "300,00"]));
+    for (const label of labels) expect(label).toMatch(/^\d+,00$/);
+    expect(tooltips(instance)(1)).toContain("QAMICRO/USD: 221,08");
+  });
+
+  it("writes the price axis and tooltip in Persian digits", async () => {
+    await useTranslations().i18n.changeLanguage("fa");
+    renderPage(["150.00", "221.08", "300.00"]);
+    const instance = await chart();
+    const labels = yAxisLabels(instance);
+
+    expect(labels).toEqual(expect.arrayContaining(["۱۵۰٫۰۰", "۳۰۰٫۰۰"]));
+    for (const label of labels) expect(label).not.toMatch(/[0-9]/);
+    expect(tooltips(instance)(1)).toContain("QAMICRO/USD: ۲۲۱٫۰۸");
   });
 });

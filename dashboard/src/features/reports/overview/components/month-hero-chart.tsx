@@ -22,6 +22,7 @@ import {
   getMoneyFlowColors,
   opacity,
 } from "@/common/lib/chart/color";
+import { compactTickFormatter } from "@/common/lib/chart/chart";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
@@ -30,7 +31,6 @@ import {
   type DataSeries,
   type IntervalDataSeries,
   isPeriodIncomplete,
-  netWorthTickFormatter,
   periodPage,
 } from "../lib/overview-utils";
 import {
@@ -292,7 +292,7 @@ export function MonthHeroChart({
         scale: true,
         ...worthScale,
         splitLine: defaultSplitLine,
-        axisLabel: { formatter: netWorthTickFormatter(language) },
+        axisLabel: { formatter: compactTickFormatter(language) },
       },
       {
         type: "value" as const,
