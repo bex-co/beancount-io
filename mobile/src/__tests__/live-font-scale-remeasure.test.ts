@@ -380,10 +380,11 @@ describe("TimeRangePills live font-scale remeasurement", () => {
   });
 });
 
-describe("read-only file notice live font-scale remeasurement", () => {
-  // The editor session owns the document, buffer and revision state, so the
-  // notice must remount alone. Mounting the whole session needs Apollo and
-  // the DOM editor; this checks the rendered tree's keys in the source.
+describe("LedgerFileEditorScreen live font-scale remeasurement", () => {
+  // The editor session owns the document, buffer and revision state, so only
+  // the header actions and read-only notice may remount. Mounting the whole
+  // session needs Apollo and the DOM editor; this checks the rendered tree's
+  // keys in the source.
   const source = fs.readFileSync(
     path.join(__dirname, "..", "screens/ledger-file-editor-screen/index.tsx"),
     "utf8",
@@ -408,6 +409,8 @@ describe("read-only file notice live font-scale remeasurement", () => {
       .filter(ts.isJsxAttribute)
       .find((attr) => attr.name.getText() === name)
       ?.initializer?.getText();
+  const squash = (text?: string) =>
+    text?.replace(/\s+/g, "").replace(/,(?=[\]})])/g, "");
 
   it("keys the notice text on the live scale", () => {
     const banner = elements.find(
@@ -424,11 +427,40 @@ describe("read-only file notice live font-scale remeasurement", () => {
     );
   });
 
+  it("keys headerRight Save and Saving texts with distinct fontScale keys and caps both", () => {
+    const savingText = elements.find(
+      (element) =>
+        element.tagName.getText() === "Text" &&
+        squash(attribute(element, "style")) === "{styles.savingText}",
+    );
+    const saveText = elements.find(
+      (element) =>
+        element.tagName.getText() === "Text" &&
+        squash(attribute(element, "style")) ===
+          "{[styles.saveBtnText,!hasUnsavedChanges&&styles.saveBtnTextDisabled]}",
+    );
+    expect(Boolean(savingText)).toBe(true);
+    expect(Boolean(saveText)).toBe(true);
+    const savingKey = attribute(savingText!, "key") ?? "";
+    const saveKey = attribute(saveText!, "key") ?? "";
+    expect(savingKey.includes("fontScale")).toBe(true);
+    expect(saveKey.includes("fontScale")).toBe(true);
+    expect(savingKey).not.toEqual(saveKey);
+    expect(attribute(savingText!, "maxFontSizeMultiplier")).toBe(
+      "{headerActionMaxFontSizeMultiplier}",
+    );
+    expect(attribute(saveText!, "maxFontSizeMultiplier")).toBe(
+      "{headerActionMaxFontSizeMultiplier}",
+    );
+  });
+
   it("never keys the editor session or its editor on the scale", () => {
     const scaleKeyed = elements.filter((element) =>
       (attribute(element, "key") ?? "").includes("fontScale"),
     );
     expect(scaleKeyed.map((element) => element.tagName.getText())).toEqual([
+      "Text",
+      "Text",
       "Text",
     ]);
   });
@@ -1472,6 +1504,285 @@ describe("TextInputScreen live font-scale remeasurement", () => {
   });
 });
 
+describe("CreateLedgerScreen live font-scale remeasurement", () => {
+  const HEADER_CAP = 1.4;
+  const labels: Record<string, string> = {
+    createLedgerTitle: "New ledger",
+    createLedgerSubmit: "Create",
+    createLedgerName: "Name",
+    createLedgerNamePlaceholder: "my-ledger",
+    createLedgerDescription: "Description",
+    createLedgerDescriptionPlaceholder: "Optional",
+    createLedgerPrivate: "Private",
+    createLedgerTemplate: "Template",
+    createLedgerTemplateStarter: "Starter",
+    createLedgerTemplateStarterHint:
+      "Empty books with a standard chart of accounts.",
+    createLedgerTemplateSample: "Sample",
+    createLedgerTemplateSampleHint:
+      "Example transactions so you can explore the app.",
+    createLedgerCurrency: "Currency",
+    createLedgerCurrencyHint:
+      "The currency your books report in. Accounts can still hold other currencies.",
+  };
+
+  const { CreateLedgerScreen } = load(
+    "screens/create-ledger-screen/create-ledger-screen.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        ActivityIndicator: "ActivityIndicator",
+        Platform: { OS: "ios" },
+        Pressable: "Pressable",
+        Switch: "Switch",
+        TextInput: "TextInput",
+      },
+      "expo-localization": {
+        getLocales: () => [{ currencyCode: "USD", regionCode: "US" }],
+      },
+      "expo-router": {
+        Stack: { Screen: "StackScreen" },
+        router: { dismissTo() {} },
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+      "react-hook-form": {
+        useForm: ({
+          defaultValues,
+        }: {
+          defaultValues: Record<string, unknown>;
+        }) => {
+          const state = hooks.useRef({
+            values: { ...defaultValues },
+            dirty: {} as Record<string, boolean>,
+          }).current as {
+            values: Record<string, unknown>;
+            dirty: Record<string, boolean>;
+          };
+          return {
+            control: state,
+            handleSubmit: (fn: unknown) => fn,
+            setValue: (field: string, val: unknown) => {
+              state.values[field] = val;
+            },
+            setError() {},
+            trigger: () => Promise.resolve(true),
+            watch: (field: string) => state.values[field],
+            getFieldState: (field: string) => ({
+              isDirty: Boolean(state.dirty[field]),
+            }),
+            formState: { errors: {}, isSubmitting: false },
+          };
+        },
+        Controller: ({
+          control,
+          name,
+          render: renderField,
+        }: {
+          control: {
+            values: Record<string, unknown>;
+            dirty: Record<string, boolean>;
+          };
+          name: string;
+          render: (arg: {
+            field: {
+              value: unknown;
+              onChange: (next: unknown) => void;
+              onBlur: () => void;
+            };
+          }) => Node;
+        }) =>
+          renderField({
+            field: {
+              value: control.values[name],
+              onChange: (next: unknown) => {
+                control.values[name] = next;
+                control.dirty[name] = true;
+              },
+              onBlur() {},
+            },
+          }),
+      },
+      "@hookform/resolvers/zod": { zodResolver: () => () => ({}) },
+      zod: stubModule,
+      "@/generated-graphql/graphql": {
+        LedgerTemplate: { Sample: "SAMPLE" },
+        useCreateLedgerMutation: () => [
+          () => Promise.resolve({}),
+          { loading: false },
+        ],
+        useCreateLedgerInCurrencyMutation: () => [
+          () => Promise.resolve({}),
+          { loading: false },
+        ],
+      },
+      "@/common/hooks/use-current-user": {
+        useSavedDefaultCurrency: () => null,
+      },
+      "@/common/graphql-unsupported": {
+        isUnsupportedDocumentError: () => false,
+      },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: Record<string, string>) =>
+            key === "createLedgerSlugPreview"
+              ? `URL: ${params?.slug ?? ""}`
+              : (labels[key] ?? key),
+        }),
+      },
+      "@/common/hooks/use-toast": { useToast: () => ({ showToast() {} }) },
+      "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+      "@/common/theme": partial({
+        fontSizes: { sm: 13, md: 15, lg: 16 },
+        fontWeights: { medium: "500" },
+        gutter: 16,
+        headerActionMaxFontSizeMultiplier: HEADER_CAP,
+        headerActionStyle: () => ({ fontSize: 16 }),
+        space: { xs: 4, sm: 8, md: 16, xl: 32 },
+        useTheme: () => ({ colorTheme: {} }),
+      }),
+      "@/common/theme/switch-colors": { switchTrackProps: () => ({}) },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/ledger-directory/ledger-directory-provider": {
+        useLedgerDirectory: () => ({
+          ledgers: [],
+          loading: false,
+          refresh: () => Promise.resolve(),
+        }),
+      },
+      "@/common/vars": { ledgerVar() {} },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        leadingInputTextAlign: () => "left",
+      },
+      "@/components/inline-error": { InlineError: "InlineError" },
+      "../plan-screen/plan-card": { planKey: () => "plan" },
+      "./revalidate-on-edit": {
+        revalidateOnEdit: ({
+          onChange,
+        }: {
+          onChange: (text: string) => void;
+        }) => onChange,
+      },
+      "./ledger-name": {
+        LEDGER_DESCRIPTION_MAX: 200,
+        classifyCreateLedgerError: () => "generic",
+        generateDefaultLedgerName: () => "my-ledger",
+        isNewLedgerName: () => true,
+        ledgerNameWithinLimit: () => true,
+        ledgerSlugPreview: (raw: string) =>
+          raw.includes(" ") ? raw.toLowerCase().replace(/\s+/g, "-") : null,
+        slugifyLedgerName: (raw: string) => raw,
+        tierLimitDetail: () => null,
+      },
+      "./ledger-currency": {
+        SERVER_DEFAULT_CURRENCY: "USD",
+        currencyToSend: () => null,
+        defaultLedgerCurrency: () => "USD",
+        isLedgerCurrency: () => true,
+      },
+    },
+  );
+
+  // Execute Controller nodes so their rendered children are inspected too.
+  const expandControllers = (node: Node | string): Node | string => {
+    if (typeof node === "string") return node;
+    if (typeof node.type === "function") {
+      return expandControllers((node.type as (p: unknown) => Node)(node.props));
+    }
+    return {
+      ...node,
+      children: node.children.map(expandControllers),
+    };
+  };
+  const renderForm = (): Node =>
+    expandControllers(render(CreateLedgerScreen, {})) as Node;
+
+  const createButtonOf = (tree: Node): Node => {
+    const stackScreen = findAll(tree, ofType("StackScreen"))[0];
+    const button: Node = stackScreen.props.options.headerRight();
+    return findAll(button, ofType("Text"))[0];
+  };
+
+  it("remounts Create and every label/hint with distinct keys across live scale changes while preserving inputs and Switch", () => {
+    const initial = renderForm();
+    const inputs = findAll(initial, ofType("TextInput"));
+    inputs[0].props.onChangeText("My Books");
+    inputs[1].props.onChangeText("Household finances");
+    inputs[2].props.onChangeText("eur");
+    findAll(initial, ofType("Switch"))[0].props.onValueChange(false);
+
+    const before = renderForm();
+    fontScale = 2.143;
+    const enlarged = renderForm();
+    fontScale = 1;
+    const restored = renderForm();
+
+    const headerBefore = createButtonOf(before);
+    const headerEnlarged = createButtonOf(enlarged);
+    const headerRestored = createButtonOf(restored);
+
+    expect(textOf(headerEnlarged)).toBe("Create");
+    expect(headerEnlarged.props.maxFontSizeMultiplier).toBe(HEADER_CAP);
+    expect(typeof headerBefore.props.key).toBe("string");
+    expect(headerEnlarged.props.key).not.toEqual(headerBefore.props.key);
+    expect(headerRestored.props.key).toEqual(headerBefore.props.key);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Name",
+      "URL: my-books",
+      "Description",
+      "Private",
+      "Template",
+      "Starter",
+      "Empty books with a standard chart of accounts.",
+      "Sample",
+      "Example transactions so you can explore the app.",
+      "Currency",
+      "The currency your books report in. Accounts can still hold other currencies.",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const allKeysBefore = [
+      headerBefore.props.key,
+      ...textsBefore.map((node) => node.props.key),
+    ];
+    const allKeysEnlarged = [
+      headerEnlarged.props.key,
+      ...textsEnlarged.map((node) => node.props.key),
+    ];
+    expect(new Set(allKeysBefore).size).toBe(allKeysBefore.length);
+    expect(new Set(allKeysEnlarged).size).toBe(allKeysEnlarged.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Container, ScrollView, TextInputs, and Switch stay mounted across live
+    // scale changes so unsaved form entries survive.
+    for (const type of ["SafeAreaView", "ScrollView", "TextInput", "Switch"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    expect(
+      findAll(enlarged, ofType("TextInput")).map((n) => n.props.value),
+    ).toEqual(["My Books", "Household finances", "EUR"]);
+    expect(findAll(enlarged, ofType("Switch"))[0].props.value).toBe(false);
+    expect(
+      findAll(restored, ofType("TextInput")).map((n) => n.props.value),
+    ).toEqual(["My Books", "Household finances", "EUR"]);
+    expect(findAll(restored, ofType("Switch"))[0].props.value).toBe(false);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -1839,6 +2150,26 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "components/text-input-screen/index.tsx",
     ["{styles.sectionTitle}", "{styles.suggestionText}", "{styles.doneButton}"],
+  ],
+  // Create Ledger: header Create, field labels, slug preview, Private,
+  // Template, Starter/Sample titles and hints, Currency label and hint
+  // (w23-routine/256).
+  [
+    "screens/create-ledger-screen/create-ledger-screen.tsx",
+    [
+      "{[styles.doneButton, busy ? styles.doneButtonDisabled : null]}",
+      "{styles.label}",
+      "{styles.hint}",
+      "{styles.label}",
+      "{styles.label}",
+      "{styles.label}",
+      "{styles.templateTitle}",
+      '{[styles.hint, value === "STARTER" ? styles.templateHintSelected : null]}',
+      "{styles.templateTitle}",
+      '{[styles.hint, value === "SAMPLE" ? styles.templateHintSelected : null]}',
+      "{styles.label}",
+      "{styles.hint}",
+    ],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

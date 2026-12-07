@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Stack, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -187,6 +188,9 @@ const getStyles = (theme: ColorTheme) =>
 
 export function CreateLedgerScreen(): JSX.Element {
   const { t } = useTranslations();
+  // Keys re-measure the Texts, the header's Create included, after a live
+  // text-size change (w23-routine/256).
+  const { fontScale } = useWindowDimensions();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
   const { ledgers, loading: directoryLoading, refresh } = useLedgerDirectory();
@@ -396,6 +400,7 @@ export function CreateLedgerScreen(): JSX.Element {
                 <ActivityIndicator color={theme.primary} />
               ) : (
                 <Text
+                  key={`create-${fontScale}`}
                   style={[
                     styles.doneButton,
                     busy ? styles.doneButtonDisabled : null,
@@ -416,7 +421,9 @@ export function CreateLedgerScreen(): JSX.Element {
       >
         <View style={styles.card}>
           <View style={styles.row}>
-            <Text style={styles.label}>{t("createLedgerName")}</Text>
+            <Text key={`name-label-${fontScale}`} style={styles.label}>
+              {t("createLedgerName")}
+            </Text>
             <Controller
               control={control}
               name="name"
@@ -435,7 +442,7 @@ export function CreateLedgerScreen(): JSX.Element {
               )}
             />
             {slugPreview ? (
-              <Text style={styles.hint}>
+              <Text key={`slug-preview-${fontScale}`} style={styles.hint}>
                 {t("createLedgerSlugPreview", { slug: slugPreview })}
               </Text>
             ) : null}
@@ -445,7 +452,9 @@ export function CreateLedgerScreen(): JSX.Element {
           ) : null}
 
           <View style={[styles.row, styles.rowDivider]}>
-            <Text style={styles.label}>{t("createLedgerDescription")}</Text>
+            <Text key={`description-label-${fontScale}`} style={styles.label}>
+              {t("createLedgerDescription")}
+            </Text>
             <Controller
               control={control}
               name="description"
@@ -471,7 +480,9 @@ export function CreateLedgerScreen(): JSX.Element {
           ) : null}
 
           <View style={[styles.switchRow, styles.rowDivider]}>
-            <Text style={styles.label}>{t("createLedgerPrivate")}</Text>
+            <Text key={`private-label-${fontScale}`} style={styles.label}>
+              {t("createLedgerPrivate")}
+            </Text>
             <Controller
               control={control}
               name="private"
@@ -487,7 +498,9 @@ export function CreateLedgerScreen(): JSX.Element {
           </View>
         </View>
 
-        <Text style={styles.label}>{t("createLedgerTemplate")}</Text>
+        <Text key={`template-label-${fontScale}`} style={styles.label}>
+          {t("createLedgerTemplate")}
+        </Text>
         <View style={styles.card}>
           <Controller
             control={control}
@@ -508,10 +521,14 @@ export function CreateLedgerScreen(): JSX.Element {
                   accessibilityHint={t("createLedgerTemplateStarterHint")}
                 >
                   <View style={styles.templateText}>
-                    <Text style={styles.templateTitle}>
+                    <Text
+                      key={`starter-title-${fontScale}`}
+                      style={styles.templateTitle}
+                    >
                       {t("createLedgerTemplateStarter")}
                     </Text>
                     <Text
+                      key={`starter-hint-${fontScale}`}
                       style={[
                         styles.hint,
                         value === "STARTER"
@@ -548,10 +565,14 @@ export function CreateLedgerScreen(): JSX.Element {
                   accessibilityHint={t("createLedgerTemplateSampleHint")}
                 >
                   <View style={styles.templateText}>
-                    <Text style={styles.templateTitle}>
+                    <Text
+                      key={`sample-title-${fontScale}`}
+                      style={styles.templateTitle}
+                    >
                       {t("createLedgerTemplateSample")}
                     </Text>
                     <Text
+                      key={`sample-hint-${fontScale}`}
                       style={[
                         styles.hint,
                         value === "SAMPLE" ? styles.templateHintSelected : null,
@@ -581,7 +602,9 @@ export function CreateLedgerScreen(): JSX.Element {
         {templateValue === "STARTER" ? (
           <View style={styles.card}>
             <View style={styles.row}>
-              <Text style={styles.label}>{t("createLedgerCurrency")}</Text>
+              <Text key={`currency-label-${fontScale}`} style={styles.label}>
+                {t("createLedgerCurrency")}
+              </Text>
               <Controller
                 control={control}
                 name="currency"
@@ -601,7 +624,9 @@ export function CreateLedgerScreen(): JSX.Element {
                   />
                 )}
               />
-              <Text style={styles.hint}>{t("createLedgerCurrencyHint")}</Text>
+              <Text key={`currency-hint-${fontScale}`} style={styles.hint}>
+                {t("createLedgerCurrencyHint")}
+              </Text>
             </View>
             {errors.currency?.message ? (
               <InlineError

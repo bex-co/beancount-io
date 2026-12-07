@@ -54,6 +54,7 @@ function screen(
           return {
             Platform: { OS: "ios" },
             StyleSheet: { create: (x: unknown) => x },
+            useWindowDimensions: () => ({ fontScale: 1 }),
           };
         if (id === "react-native-safe-area-context") return {};
         if (id === "expo-router")

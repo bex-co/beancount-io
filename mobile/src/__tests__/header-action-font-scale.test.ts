@@ -22,7 +22,7 @@ describe("header action font scaling coverage", () => {
     expect(matches.length >= 2).toBe(true);
   });
 
-  it("applies the same cap on Create Ledger and File Editor Save", () => {
+  it("applies the same cap and live fontScale keys on Create Ledger and File Editor Save", () => {
     const createLedger = fs.readFileSync(
       path.join(
         __dirname,
@@ -46,7 +46,12 @@ describe("header action font scaling coverage", () => {
     expect(createLedger.includes("headerActionMaxFontSizeMultiplier")).toBe(
       true,
     );
+    expect(createLedger.includes("useWindowDimensions")).toBe(true);
+    expect(createLedger.includes("key={`create-${fontScale}`}")).toBe(true);
     expect(fileEditor.includes("headerActionMaxFontSizeMultiplier")).toBe(true);
+    expect(fileEditor.includes("useWindowDimensions")).toBe(true);
+    expect(fileEditor.includes("key={`saving-${fontScale}`}")).toBe(true);
+    expect(fileEditor.includes("key={`save-${fontScale}`}")).toBe(true);
   });
 
   it("caps and keys TextInputScreen header Save on live fontScale", () => {

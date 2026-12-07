@@ -1118,7 +1118,15 @@ function LedgerFileEditorSession({
 
   const headerRight =
     saving || restoring
-      ? () => <Text style={styles.savingText}>{t("ledgerEditorSaving")}</Text>
+      ? () => (
+          <Text
+            key={`saving-${fontScale}`}
+            style={styles.savingText}
+            maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
+          >
+            {t("ledgerEditorSaving")}
+          </Text>
+        )
       : () => (
           <TouchableOpacity
             style={styles.saveBtn}
@@ -1127,6 +1135,7 @@ function LedgerFileEditorSession({
             onPress={() => editorRef.current?.requestSave()}
           >
             <Text
+              key={`save-${fontScale}`}
               style={[
                 styles.saveBtnText,
                 !hasUnsavedChanges && styles.saveBtnTextDisabled,
