@@ -41,9 +41,15 @@ const enHoldings: Record<string, TranslationEntry> = {
     message: "Query Result",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "row",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} row",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} rows",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Unknown result type",

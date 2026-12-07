@@ -91,13 +91,15 @@ const nlCommits: Record<string, TranslationEntry> = {
       "Waarschuwing: Dit verschil is zeer groot ({totalLines} regels). Syntaxismarkering wordt uitgeschakeld voor prestaties.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "bestand",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} bestand",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "bestanden",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} bestanden",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

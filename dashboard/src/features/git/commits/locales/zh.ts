@@ -86,13 +86,10 @@ const zhCommits: Record<string, TranslationEntry> = {
       "警告：此差异非常大（{totalLines} 行）。为了性能，将禁用语法高亮。",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "个文件",
-    description: "Singular form of file count",
-  },
-  "commits.files": {
-    message: "个文件",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} 个文件",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

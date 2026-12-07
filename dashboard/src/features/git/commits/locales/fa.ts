@@ -91,13 +91,15 @@ const faCommits: Record<string, TranslationEntry> = {
       "هشدار: این تفاوت بسیار بزرگ است ({totalLines} خط). برجسته‌سازی نحوی برای عملکرد غیرفعال خواهد شد.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "فایل",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} فایل",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "فایل‌ها",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} فایل",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

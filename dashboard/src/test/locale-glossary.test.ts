@@ -93,7 +93,7 @@ describe("Catalan ledger pages name their own content", () => {
     ["page.holdings.holdingsByCostCurrency", /moneda de cost/i],
     ["page.holdings.holdingsByCurrency", /per moneda$/i],
     ["page.holdings.queryResult", /^Resultat de la consulta$/],
-    ["page.holdings.row", /^fila$/i],
+    ["page.holdings.rowCount_one", /^\{count\} fila$/],
     ["page.holdings.unknownResultType", /tipus de resultat desconegut/i],
     ["page.statistics.statistics", /^Estadístiques$/],
     ["page.statistics.lastEntryDate", /data.*últim.*assentament/i],

@@ -255,9 +255,7 @@ describe("DatasetTable", () => {
         />,
       );
 
-      // Should show "2 Rows" (text split in DOM)
-      expect(screen.getByText(/2/)).toBeInTheDocument();
-      expect(screen.getByText(/Rows/)).toBeInTheDocument();
+      expect(screen.getByText("2 rows")).toBeInTheDocument();
     });
 
     it("should display singular row text for single row", () => {
@@ -284,9 +282,7 @@ describe("DatasetTable", () => {
         />,
       );
 
-      // The row count is displayed
-      expect(screen.getByText(/1/)).toBeInTheDocument();
-      expect(screen.getByText(/row/)).toBeInTheDocument();
+      expect(screen.getByText("1 row")).toBeInTheDocument();
     });
   });
 

@@ -24,7 +24,6 @@ import { ReportErrorState } from "@/common/components/state-components";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 import { Amount } from "@/common/components/amount";
-import { useFormatCount } from "@/common/hooks/use-format-count";
 import { holdingsPricesStatement } from "./holdings-statement";
 import type { HoldingsValuation, ValuedHoldings } from "./holdings-valuation";
 
@@ -151,7 +150,6 @@ export const DatasetTable = React.memo(
     valuation,
   }: DatasetTableProps) => {
     const { t } = useTranslations();
-    const formatCount = useFormatCount();
     const navigate = useNavigate();
 
     const { data, loading, error, refetch } = useQuery(QueryShellDocument, {
@@ -251,8 +249,7 @@ export const DatasetTable = React.memo(
                 {t("common.results")}
               </div>
               <div className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-                {formatCount(rows.length)}{" "}
-                {rows.length === 1 ? t("page.holdings.row") : t("common.rows")}
+                {t("page.holdings.rowCount", { count: rows.length })}
               </div>
             </div>
             <Button
@@ -372,7 +369,7 @@ export const DatasetTable = React.memo(
           </ScrollableTableFrame>
         </div>
       );
-    }, [table, handleExportCSV, ledgerId, navigate, t, formatCount, ariaLabel]);
+    }, [table, handleExportCSV, ledgerId, navigate, t, ariaLabel]);
 
     const renderTextData = React.useMemo(() => {
       if (!data?.queryShell?.text) return null;

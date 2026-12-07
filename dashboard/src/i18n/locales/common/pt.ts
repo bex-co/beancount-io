@@ -609,10 +609,6 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Resultados",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Linhas",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Sucesso",
     description: "Auto-generated from code usage",

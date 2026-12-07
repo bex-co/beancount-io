@@ -41,9 +41,25 @@ const ukHoldings: Record<string, TranslationEntry> = {
     message: "Результат запиту",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "рядок",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} рядок",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_few": {
+    message: "{count} рядки",
+    description:
+      "Count of result rows beside the Holdings table title (few form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} рядків",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} рядка",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Невідомий тип результату",

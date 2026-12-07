@@ -91,13 +91,15 @@ const enCommits: Record<string, TranslationEntry> = {
       "Warning: This diff is very large ({totalLines} lines). Syntax highlighting will be disabled for performance.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "file",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} file",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "files",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} files",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

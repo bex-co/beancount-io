@@ -613,10 +613,6 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Výsledky",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Riadky",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Úspech",
     description: "Auto-generated from code usage",

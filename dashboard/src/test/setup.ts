@@ -56,8 +56,14 @@ vi.mock("@/common/hooks/use-translations", async () => {
   return {
     useTranslations: () => ({
       t: (key: string, params?: Record<string, string | number>) => {
-        // Get the translation entry from English translations
-        const entry = en[key];
+        // Get the translation entry from English translations; a plural key
+        // exists only as its variants, chosen from `count` as i18next would.
+        const count = params?.count;
+        const entry =
+          en[key] ??
+          (typeof count === "number"
+            ? en[`${key}_${new Intl.PluralRules("en").select(count)}`]
+            : undefined);
 
         // Extract message from structured format or use key as fallback
         let text: string;

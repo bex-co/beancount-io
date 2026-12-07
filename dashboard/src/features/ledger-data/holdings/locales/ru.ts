@@ -42,9 +42,25 @@ const ruHoldings: Record<string, TranslationEntry> = {
     message: "Результат запроса",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "строка",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} строка",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_few": {
+    message: "{count} строки",
+    description:
+      "Count of result rows beside the Holdings table title (few form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} строк",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} строки",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Неизвестный тип результата",

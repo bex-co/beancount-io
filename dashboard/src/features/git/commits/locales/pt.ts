@@ -96,13 +96,20 @@ const ptCommits: Record<string, TranslationEntry> = {
       "Aviso: Esta diferença é muito grande ({totalLines} linhas). O destaque de sintaxe será desativado por desempenho.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "arquivo",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} arquivo",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "arquivos",
-    description: "Plural form of file count",
+  "commits.fileCount_many": {
+    message: "{count} de arquivos",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} arquivos",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

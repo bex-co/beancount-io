@@ -91,13 +91,15 @@ const bgCommits: Record<string, TranslationEntry> = {
       "Внимание: Тази разлика е много голяма ({totalLines} реда). Синтактичното оцветяване ще бъде деактивирано за производителност.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "файл",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} файл",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "файлове",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} файла",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

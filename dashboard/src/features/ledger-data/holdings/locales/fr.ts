@@ -42,9 +42,20 @@ const frHoldings: Record<string, TranslationEntry> = {
     message: "Résultat de la requête",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "ligne",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} ligne",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} de lignes",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} lignes",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Type de résultat inconnu",

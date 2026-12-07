@@ -599,10 +599,6 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "결과",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "행",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "성공",
     description: "Auto-generated from code usage",

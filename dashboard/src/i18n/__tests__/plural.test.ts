@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "fs";
+import { join, relative } from "path";
 import { describe, expect, it } from "vitest";
 import * as locales from "../locales";
 import {
@@ -87,6 +89,33 @@ describe("shipped locales", () => {
           !pluralFamily(key, (variant) => Object.hasOwn(locales.en, variant)),
       )
       .map(([key]) => key);
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** Every non-test `.ts`/`.tsx` file under `dir`, relative to `src/`. */
+function sourceFiles(dir: string, root: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return entry.name === "__tests__" ? [] : sourceFiles(path, root);
+    }
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+      ? [relative(root, path)]
+      : [];
+  });
+}
+
+describe("source", () => {
+  it("never picks a count's noun with an English one/other test", () => {
+    // `{n} {n === 1 ? t("…file") : t("…files")}` holds no `{count}` for the
+    // catalog guard above to see, and reads "31 файлов" in Russian (w5/1219).
+    // A branch that names the single item and counts the rest is fine.
+    const nounPick = /[!=]==\s*1\s*\?\s*t\("[^"]+"\)\s*:\s*t\("[^"]+"\)/;
+    const src = join(__dirname, "../..");
+    const offenders = ["features", "common"]
+      .flatMap((dir) => sourceFiles(join(src, dir), src))
+      .filter((file) => nounPick.test(readFileSync(join(src, file), "utf8")));
     expect(offenders).toEqual([]);
   });
 });

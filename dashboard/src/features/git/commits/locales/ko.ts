@@ -86,13 +86,10 @@ const koCommits: Record<string, TranslationEntry> = {
       "경고: 이 차이는 매우 큽니다({totalLines}줄). 성능을 위해 구문 강조가 비활성화됩니다.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "파일",
-    description: "Singular form of file count",
-  },
-  "commits.files": {
-    message: "파일",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "파일 {count}개",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

@@ -609,10 +609,6 @@ const esCommon: Record<string, TranslationEntry> = {
     message: "Resultados",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Filas",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Éxito",
     description: "Auto-generated from code usage",

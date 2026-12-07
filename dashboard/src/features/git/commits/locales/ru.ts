@@ -101,13 +101,25 @@ const ruCommits: Record<string, TranslationEntry> = {
       "Внимание: Эта разница очень большая ({totalLines} строк). Подсветка синтаксиса будет отключена для производительности.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "файл",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} файл",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "файлов",
-    description: "Plural form of file count",
+  "commits.fileCount_few": {
+    message: "{count} файла",
+    description:
+      "Number of files a commit changed, in its metadata line (few form)",
+  },
+  "commits.fileCount_many": {
+    message: "{count} файлов",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} файла",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

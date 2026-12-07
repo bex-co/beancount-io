@@ -605,10 +605,6 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Резултати",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Редове",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Успех",
     description: "Auto-generated from code usage",

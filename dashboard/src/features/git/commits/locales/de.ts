@@ -92,13 +92,15 @@ const deCommits: Record<string, TranslationEntry> = {
       "Warnung: Diese Differenz ist sehr groß ({totalLines} Zeilen). Syntaxhervorhebung wird aus Leistungsgründen deaktiviert.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "Datei",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} Datei",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "Dateien",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} Dateien",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

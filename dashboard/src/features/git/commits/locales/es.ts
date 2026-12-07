@@ -96,13 +96,20 @@ const esCommits: Record<string, TranslationEntry> = {
       "Advertencia: Esta diferencia es muy grande ({totalLines} líneas). El resaltado de sintaxis se desactivará por rendimiento.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "archivo",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} archivo",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "archivos",
-    description: "Plural form of file count",
+  "commits.fileCount_many": {
+    message: "{count} de archivos",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} archivos",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

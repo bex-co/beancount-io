@@ -97,13 +97,20 @@ const frCommits: Record<string, TranslationEntry> = {
       "Attention: Cette différence est très grande ({totalLines} lignes). La coloration syntaxique sera désactivée pour les performances.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "fichier",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} fichier",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "fichiers",
-    description: "Plural form of file count",
+  "commits.fileCount_many": {
+    message: "{count} de fichiers",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} fichiers",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

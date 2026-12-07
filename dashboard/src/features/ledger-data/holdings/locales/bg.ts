@@ -42,9 +42,15 @@ const bgHoldings: Record<string, TranslationEntry> = {
     message: "Резултат от заявка",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "ред",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} ред",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} реда",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Неизвестен тип резултат",

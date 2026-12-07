@@ -607,10 +607,6 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Ergebnisse",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Zeilen",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Erfolg",
     description: "Auto-generated from code usage",

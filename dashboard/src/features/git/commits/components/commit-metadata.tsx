@@ -117,9 +117,7 @@ export function CommitMetadata({
           </span>
         </div>
         <span aria-hidden="true">·</span>
-        <span>
-          {fileCount} {fileCount === 1 ? t("commits.file") : t("commits.files")}
-        </span>
+        <span>{t("commits.fileCount", { count: fileCount })}</span>
         <span className="text-green-700 dark:text-green-400">
           {t("commits.additions", { count: stats.additions })}
         </span>

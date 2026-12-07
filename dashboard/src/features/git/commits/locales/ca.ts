@@ -96,13 +96,20 @@ const caCommits: Record<string, TranslationEntry> = {
       "Atenció: Aquesta diferència és molt gran ({totalLines} línies). El ressaltat de sintaxi es desactivarà per al rendiment.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "fitxer",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} fitxer",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "fitxers",
-    description: "Plural form of file count",
+  "commits.fileCount_many": {
+    message: "{count} de fitxers",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} fitxers",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

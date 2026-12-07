@@ -42,9 +42,20 @@ const ptHoldings: Record<string, TranslationEntry> = {
     message: "Resultado da consulta",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "linha",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} linha",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} de linhas",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} linhas",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Tipo de resultado desconhecido",

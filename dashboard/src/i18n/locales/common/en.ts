@@ -604,10 +604,6 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Results",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Rows",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Success",
     description: "Auto-generated from code usage",

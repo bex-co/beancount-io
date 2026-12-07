@@ -613,10 +613,6 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Результати",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Рядки",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Успіх",
     description: "Auto-generated from code usage",

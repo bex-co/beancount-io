@@ -101,13 +101,25 @@ const ukCommits: Record<string, TranslationEntry> = {
       "Увага: Ця різниця дуже велика ({totalLines} рядків). Підсвічування синтаксису буде вимкнено для продуктивності.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "файл",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} файл",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "файлів",
-    description: "Plural form of file count",
+  "commits.fileCount_few": {
+    message: "{count} файли",
+    description:
+      "Number of files a commit changed, in its metadata line (few form)",
+  },
+  "commits.fileCount_many": {
+    message: "{count} файлів",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} файлу",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

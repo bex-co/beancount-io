@@ -612,10 +612,6 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Результаты",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Строки",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Успешно",
     description: "Auto-generated from code usage",

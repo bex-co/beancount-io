@@ -42,9 +42,15 @@ const nlHoldings: Record<string, TranslationEntry> = {
     message: "Query resultaat",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "rij",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} rij",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} rijen",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Onbekend resultaattype",

@@ -606,10 +606,6 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Resultaten",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Rijen",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Succes",
     description: "Auto-generated from code usage",

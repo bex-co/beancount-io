@@ -42,9 +42,25 @@ const skHoldings: Record<string, TranslationEntry> = {
     message: "Výsledok dotazu",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "riadok",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} riadok",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_few": {
+    message: "{count} riadky",
+    description:
+      "Count of result rows beside the Holdings table title (few form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} riadka",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} riadkov",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Neznámy typ výsledku",

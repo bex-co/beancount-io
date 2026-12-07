@@ -42,9 +42,20 @@ const caHoldings: Record<string, TranslationEntry> = {
     message: "Resultat de la consulta",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "fila",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} fila",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_many": {
+    message: "{count} de files",
+    description:
+      "Count of result rows beside the Holdings table title (many form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} files",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "Tipus de resultat desconegut",

@@ -86,13 +86,10 @@ const jaCommits: Record<string, TranslationEntry> = {
       "警告：この差分は非常に大きいです（{totalLines}行）。パフォーマンスのためにシンタックスハイライトが無効になります。",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "ファイル",
-    description: "Singular form of file count",
-  },
-  "commits.files": {
-    message: "ファイル",
-    description: "Plural form of file count",
+  "commits.fileCount_other": {
+    message: "{count} ファイル",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",

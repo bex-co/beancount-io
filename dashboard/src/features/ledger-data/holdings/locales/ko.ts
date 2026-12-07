@@ -41,9 +41,10 @@ const koHoldings: Record<string, TranslationEntry> = {
     message: "쿼리 결과",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "행",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_other": {
+    message: "{count}행",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "알 수 없는 결과 유형",

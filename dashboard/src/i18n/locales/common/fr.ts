@@ -610,10 +610,6 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Résultats",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Lignes",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Succès",
     description: "Auto-generated from code usage",

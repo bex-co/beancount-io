@@ -609,10 +609,6 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Resultats",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "Files",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "Correcte",
     description: "Auto-generated from code usage",

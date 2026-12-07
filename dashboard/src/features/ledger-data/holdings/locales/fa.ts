@@ -42,9 +42,15 @@ const faHoldings: Record<string, TranslationEntry> = {
     message: "نتیجه پرس‌وجو",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "ردیف",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_one": {
+    message: "{count} ردیف",
+    description:
+      "Count of result rows beside the Holdings table title (one form)",
+  },
+  "page.holdings.rowCount_other": {
+    message: "{count} ردیف",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "نوع نتیجه نامشخص",

@@ -605,10 +605,6 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "نتایج",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "ردیف‌ها",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "موفقیت",
     description: "Auto-generated from code usage",

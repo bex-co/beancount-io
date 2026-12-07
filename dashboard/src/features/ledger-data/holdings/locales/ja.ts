@@ -42,9 +42,10 @@ const jaHoldings: Record<string, TranslationEntry> = {
     message: "クエリ結果",
     description: "Section title for query result",
   },
-  "page.holdings.row": {
-    message: "行",
-    description: "Singular form for row count",
+  "page.holdings.rowCount_other": {
+    message: "{count} 行",
+    description:
+      "Count of result rows beside the Holdings table title (other form)",
   },
   "page.holdings.unknownResultType": {
     message: "不明な結果タイプ",

@@ -586,10 +586,6 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "结果",
     description: "Auto-generated from code usage",
   },
-  "common.rows": {
-    message: "行",
-    description: "Auto-generated from code usage",
-  },
   "common.success": {
     message: "成功",
     description: "Auto-generated from code usage",

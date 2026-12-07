@@ -101,13 +101,25 @@ const skCommits: Record<string, TranslationEntry> = {
       "Upozornenie: Tento rozdiel je veľmi veľký ({totalLines} riadkov). Zvýrazňovanie syntaxe bude deaktivované kvôli výkonu.",
     description: "Warning message for very large diffs (10000+ lines)",
   },
-  "commits.file": {
-    message: "súbor",
-    description: "Singular form of file count",
+  "commits.fileCount_one": {
+    message: "{count} súbor",
+    description:
+      "Number of files a commit changed, in its metadata line (one form)",
   },
-  "commits.files": {
-    message: "súbory",
-    description: "Plural form of file count",
+  "commits.fileCount_few": {
+    message: "{count} súbory",
+    description:
+      "Number of files a commit changed, in its metadata line (few form)",
+  },
+  "commits.fileCount_many": {
+    message: "{count} súboru",
+    description:
+      "Number of files a commit changed, in its metadata line (many form)",
+  },
+  "commits.fileCount_other": {
+    message: "{count} súborov",
+    description:
+      "Number of files a commit changed, in its metadata line (other form)",
   },
   "commits.additions": {
     message: "+{count}",
