@@ -86,6 +86,13 @@ export function openingMonth({
  * The extra valuation needed when the selected period has its own cutoff.
  * A current month ends today or at the filter's earlier close. Historical
  * selections and explicitly selected future months use their own close.
+ *
+ * The month the data ends in, before the current one, needs one only with no
+ * Time filter: the page's own read is then unbounded, and its account rows are
+ * valued at the ledger's latest prices, those dated after the month and after
+ * today included, as Fava's balance sheet is. It reads through the day
+ * Financial position names, the ledger's last day with data (w4/1120). A Time
+ * filter's read already ends at its own close.
  */
 export function financialPositionPeriod({
   selectedDate,
@@ -105,9 +112,9 @@ export function financialPositionPeriod({
   if (!selectedDate) return;
   const month = selectedDate.slice(0, 7);
   const current = today.slice(0, 7);
+  const first = `${month}-01`;
   if (month === current) {
     const date = selectedDate < today ? selectedDate : today;
-    const first = `${month}-01`;
     const range = parseConcreteTimeFilter(time, fiscalYearEnd);
     const start =
       range && range.startDate > first && range.startDate <= date
@@ -115,14 +122,18 @@ export function financialPositionPeriod({
         : first;
     return { date, time: `${start} - ${date}` };
   }
-  if (
-    month > current ||
-    month < dataThrough.slice(0, 7) ||
-    (latestDate && month < latestDate.slice(0, 7))
-  ) {
-    return {
-      date: selectedDate,
-      time: resolveMovementTimeFilter(selectedDate, time),
-    };
+  const dataEndsInMonth =
+    month < current &&
+    month >= dataThrough.slice(0, 7) &&
+    !(latestDate && month < latestDate.slice(0, 7));
+  if (dataEndsInMonth) {
+    if (time) return;
+    if (dataThrough >= first && dataThrough < selectedDate) {
+      return { date: dataThrough, time: `${first} - ${dataThrough}` };
+    }
   }
+  return {
+    date: selectedDate,
+    time: resolveMovementTimeFilter(selectedDate, time),
+  };
 }

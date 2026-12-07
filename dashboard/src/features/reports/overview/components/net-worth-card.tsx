@@ -339,7 +339,10 @@ export function NetWorthCard({
   staleNoticeShown?: boolean;
   /** Net worth at market value (`at_value`), one point per month. */
   data: DataSeries;
-  /** What the latest point discloses; null when it holds nothing to value. */
+  /**
+   * What `positionPoint` discloses when it is given, else the latest point;
+   * null when it holds nothing to value.
+   */
   valuation: NetWorthValuation | null;
   primaryCurrency: string;
   ledgerOwner: string;
@@ -430,7 +433,11 @@ export function NetWorthCard({
         }).format(Number(change) / Math.abs(previousValue))
       : null;
   const [headline, ...otherUnits] = latestAmounts;
-  const headlineValuation = !past && !projected ? valuation : null;
+  // The page describes `positionPoint` from its own read, so a past month's
+  // close keeps its valuation then. Without it the valuation describes the
+  // latest point, which a past month's close is not (w4/1120).
+  const headlineValuation =
+    !projected && (positionPoint !== undefined || !past) ? valuation : null;
   const leftOutListed = headlineValuation?.holdings.some(
     (holding) => holding.basis === "notInTotal",
   );
@@ -593,8 +600,8 @@ export function NetWorthCard({
       className="mt-1 block text-sm text-muted-foreground"
     />
   );
-  // What the latest valuation discloses (its basis, cost, stale prices) is
-  // about today's holdings, not a past month's.
+  // What the valuation discloses (its basis, cost, stale prices) is about the
+  // holdings of the figure above it; see `headlineValuation`.
   const valuationNote = headlineValuation && (
     <NetWorthValuationNote
       valuation={headlineValuation}

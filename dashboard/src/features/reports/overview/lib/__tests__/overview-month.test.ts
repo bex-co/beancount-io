@@ -139,6 +139,44 @@ describe("Overview valuation cutoffs", () => {
       }),
     ).toEqual({ date: "2026-11-12", time: "2026-11-08 - 2026-11-12" });
   });
+
+  // w4/1120: unbounded, the page's read values its rows at prices dated after
+  // the month and after today.
+  const latest = {
+    selectedDate: "2026-09-30",
+    latestDate: "2026-09-30",
+    dataThrough: "2026-09-15",
+    today: "2026-12-07",
+    time: "",
+  };
+
+  it("reads the month the data ends in through its last day, with no Time filter", () => {
+    expect(financialPositionPeriod(latest)).toEqual({
+      date: "2026-09-15",
+      time: "2026-09-01 - 2026-09-15",
+    });
+  });
+
+  it("reads that month whole when the data runs to its close", () => {
+    expect(
+      financialPositionPeriod({ ...latest, dataThrough: "2026-09-30" }),
+    ).toEqual({ date: "2026-09-30", time: "2026-09" });
+  });
+
+  it("leaves that month to a Time filter's read, which ends at its close", () => {
+    expect(
+      financialPositionPeriod({ ...latest, time: "2026-09" }),
+    ).toBeUndefined();
+    expect(
+      financialPositionPeriod({ ...latest, time: "2026-07 - 2026-09" }),
+    ).toBeUndefined();
+  });
+
+  it("still reads an earlier month at its own close", () => {
+    expect(
+      financialPositionPeriod({ ...latest, selectedDate: "2026-08-31" }),
+    ).toEqual({ date: "2026-08-31", time: "2026-08" });
+  });
 });
 
 describe("Recent activity query", () => {

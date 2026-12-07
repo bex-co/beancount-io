@@ -280,10 +280,9 @@ export default function LedgerOverviewPage() {
     ? undefined
     : positionValuation.data;
   const positionMarket = positionPeriod ? positionData?.market : market;
-  const noteValuationData =
-    positionPeriod?.date.slice(0, 7) === today.slice(0, 7)
-      ? positionData
-      : valuationData;
+  // Valuation details describe the figure they sit under: the scoped read's,
+  // when Financial position has one, priced as of its own day (w4/1120).
+  const noteValuationData = positionPeriod ? positionData : valuationData;
   const costNetWorth = data?.getLedgerOverview?.netWorthData;
   const netWorthValuation = useMemo(
     () =>
