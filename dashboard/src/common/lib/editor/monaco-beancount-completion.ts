@@ -18,6 +18,11 @@ export interface BeancountSuggestions {
   load: (names: LedgerNames) => Promise<readonly string[]>;
   /** Today in the reader's time zone, `yyyy-MM-dd`. */
   today: () => string;
+  /**
+   * The column the ledger lines currencies up at (Fava's `currency-column`),
+   * read each time amounts are aligned; undefined keeps Fava's default.
+   */
+  currencyColumn: () => number | undefined;
   /** The transaction template's description in the list. */
   newTransactionLabel: string;
   /**
@@ -85,11 +90,13 @@ const TRANSACTION_STARTED = "beancount.transactionStarted";
 
 /**
  * Once the caret leaves the transaction that starts on `startLine`, line its
- * amounts up with the file's. Only that entry's lines change, and only once.
+ * amounts up at the ledger's currency column, as Align Amounts does. Only
+ * that entry's lines change, and only once.
  */
 function alignWhenLeft(
   editor: monaco.editor.IStandaloneCodeEditor,
   startLine: number,
+  currencyColumn: () => number | undefined,
 ): void {
   const model = editor.getModel();
   if (!model || startLine < 1 || startLine > model.getLineCount()) return;
@@ -126,10 +133,11 @@ function alignWhenLeft(
       }
       if (position.lineNumber >= first && position.lineNumber <= last) return;
       stop();
+      const column = currencyColumn();
       const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
       for (let line = first + 1; line <= last; line += 1) {
         const text = model.getLineContent(line);
-        const aligned = alignLine(text);
+        const aligned = alignLine(text, column);
         if (aligned === text) continue;
         edits.push({
           range: {
@@ -258,8 +266,11 @@ export function registerBeancountCompletions(
       const editor = monacoInstance.editor
         .getEditors()
         .find((item) => item.getModel()?.uri.toString() === uri);
-      if (!editor) return;
-      alignWhenLeft(editor as monaco.editor.IStandaloneCodeEditor, line);
+      const model = editor?.getModel();
+      if (!editor || !model) return;
+      alignWhenLeft(editor as monaco.editor.IStandaloneCodeEditor, line, () =>
+        sources.get(model)?.currencyColumn(),
+      );
       editor.trigger("new-transaction", "editor.action.triggerSuggest", {});
     },
   );
@@ -312,6 +323,6 @@ export async function insertTransaction(
     });
   const first = last === 0 ? 1 : last + 2;
   editor.revealLinesInCenterIfOutsideViewport(first, first + 3);
-  alignWhenLeft(editor, first);
+  alignWhenLeft(editor, first, suggestions.currencyColumn);
   editor.trigger("new-transaction", "editor.action.triggerSuggest", {});
 }

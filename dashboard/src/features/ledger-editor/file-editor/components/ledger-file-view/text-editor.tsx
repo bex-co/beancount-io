@@ -210,6 +210,11 @@ export const TextEditor = ({
     if (!editorMounted || !editorRef.current || !suggestions) return;
     attachBeancountSuggestions(editorRef.current, suggestions);
   }, [editorMounted, suggestions]);
+  // ⌘D, registered once on mount, aligns at the ledger's column as it is now.
+  const suggestionsRef = useRef(suggestions);
+  useLayoutEffect(() => {
+    suggestionsRef.current = suggestions;
+  }, [suggestions]);
 
   // Keep the reader's place for when they come back to this file. A layout
   // effect's cleanup runs before the editor is disposed.
@@ -248,7 +253,9 @@ export const TextEditor = ({
     // Register once on mount so the shortcuts are available in edit mode even
     // when the (persistent) editor first mounted in read-only mode. In
     // read-only mode the edit-oriented commands are effectively no-ops.
-    registerEditorShortcuts(editor, monaco);
+    registerEditorShortcuts(editor, monaco, () =>
+      suggestionsRef.current?.currencyColumn(),
+    );
 
     // Force-set language after mount for Beancount files
     if (language === "beancount") {

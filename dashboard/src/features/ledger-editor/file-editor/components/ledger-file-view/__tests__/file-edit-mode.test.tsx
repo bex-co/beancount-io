@@ -182,6 +182,32 @@ describe("EditModeToolbar's tools", () => {
     await waitFor(() => expect(focus).toHaveBeenCalled());
   });
 
+  it("align amounts at the ledger's currency column as it is when chosen", async () => {
+    const user = userEvent.setup();
+    let column: number | undefined = 50;
+    render(toolbar({ currencyColumn: () => column }));
+    const align = async () => {
+      await openMenu(user);
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: /ledgerEditor\.alignAmounts/,
+        }),
+      );
+    };
+    await align();
+    expect(alignAmounts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ focus }),
+      50,
+    );
+    column = undefined;
+    await align();
+    // alignAmounts falls back to Fava's default, column 61.
+    expect(alignAmounts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ focus }),
+      undefined,
+    );
+  });
+
   it("return focus to the menu's button when it is only closed", async () => {
     const user = userEvent.setup();
     render(toolbar());

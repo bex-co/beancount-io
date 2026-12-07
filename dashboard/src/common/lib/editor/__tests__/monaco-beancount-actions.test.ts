@@ -289,6 +289,37 @@ describe("Monaco Beancount Actions", () => {
       expect(editor.addCommand).toHaveBeenCalledTimes(4);
     });
 
+    it("aligns at the currency column read each time the shortcut runs", () => {
+      const { editor, model } = createMockEditor();
+      model.getLineCount.mockReturnValue(1);
+      model.getLineContent.mockReturnValue("  Assets:Checking  100 USD");
+      let column: number | undefined = 50;
+      registerEditorShortcuts(
+        editor as unknown as monaco.editor.IStandaloneCodeEditor,
+        mockMonaco,
+        () => column,
+      );
+      const align = editor.addCommand.mock.calls.find(
+        (call) =>
+          call[0] === (mockMonaco.KeyMod.CtrlCmd | mockMonaco.KeyCode.KeyD),
+      )![1] as () => void;
+      const currencyAt = () => {
+        const [, edits] = editor.executeEdits.mock.lastCall!;
+        const text = (edits as { text: string }[])[0]!.text;
+        return text.indexOf("USD") + 1;
+      };
+
+      align();
+      expect(currencyAt()).toBe(50);
+      // An option refreshed after mounting applies on the next press.
+      column = 40;
+      align();
+      expect(currencyAt()).toBe(40);
+      column = undefined;
+      align();
+      expect(currencyAt()).toBe(61);
+    });
+
     it("should call alignAmounts when align shortcut is executed", () => {
       const { editor, model } = createMockEditor();
 

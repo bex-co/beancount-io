@@ -455,6 +455,7 @@ export const TextFileView = ({
               onDiscard={handleDiscardEdit}
               onDone={finePointer ? undefined : handleDone}
               onNewTransaction={handleNewTransaction}
+              currencyColumn={suggestions?.currencyColumn}
               compact={actionBar}
               onDelete={onDelete}
             />

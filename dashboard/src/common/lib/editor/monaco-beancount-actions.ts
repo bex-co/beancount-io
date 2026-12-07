@@ -9,7 +9,10 @@ const ALIGN_RE = new RegExp(
   `^([^";]*?)\\s+([-+]?\\s*[\\d,]+(?:\\.\\d*)?)\\s+(${CURRENCY_RE}\\b.*)`,
 );
 
-/** The column (1-based) currencies line up at, as in Fava. */
+/**
+ * The column (1-based) currencies line up at when the ledger sets no
+ * `currency-column`, Fava's default.
+ */
 const CURRENCY_COLUMN = 61;
 
 /** `line` with its amount's currency at the column; others unchanged. */
@@ -114,14 +117,18 @@ export function unfoldAll(editor: monaco.editor.IStandaloneCodeEditor): void {
 /**
  * Register keyboard shortcuts for editor actions
  * Should be called in the editor's onMount callback
+ *
+ * `currencyColumn` is read on every Align Amounts, as Fava reads its
+ * `currency-column` option, so a value refreshed after mounting applies.
  */
 export function registerEditorShortcuts(
   editor: monaco.editor.IStandaloneCodeEditor,
   monaco: typeof import("monaco-editor"),
+  currencyColumn: () => number | undefined = () => undefined,
 ): void {
   // Cmd+d or Ctrl+d - Align Amounts
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyD, () => {
-    alignAmounts(editor);
+    alignAmounts(editor, currencyColumn());
   });
 
   // Cmd+/ or Ctrl+/ - Toggle Comment

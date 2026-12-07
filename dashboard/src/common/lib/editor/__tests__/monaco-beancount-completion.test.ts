@@ -4,6 +4,7 @@ import {
   attachBeancountSuggestions,
   beancountCompletions,
   insertTransaction,
+  registerBeancountCompletions,
   type BeancountSuggestions,
 } from "../monaco-beancount-completion";
 
@@ -48,6 +49,7 @@ function setup(
   const suggestions: BeancountSuggestions = {
     load,
     today: () => "2026-11-30",
+    currencyColumn: () => undefined,
     newTransactionLabel: "New Transaction",
   };
   const insert = vi.fn();
@@ -205,5 +207,115 @@ describe("insertTransaction", () => {
       expect.objectContaining({ startColumn: 1, endColumn: 3 }),
     );
     expect(insert).toHaveBeenCalledWith(template, expect.anything());
+  });
+});
+
+describe("a started transaction's alignment", () => {
+  const entry = ["2026-01-01 open Assets:Cash", ""];
+  // The template once the reader has filled it in.
+  const filled = [
+    ...entry,
+    "",
+    '2026-11-30 * "SUSHI PLACE" "Dinner"',
+    "  Expenses:Food:Restaurants  25.00 USD",
+    "  Liabilities:CreditCard:Visa",
+  ];
+  const START = 4;
+
+  /** An editor that applies its edits and reports where the caret goes. */
+  function liveEditor(currencyColumn: number | undefined) {
+    const lines = [...entry];
+    let moveCaret = (_line: number) => {};
+    const model = {
+      uri: { toString: () => "inmemory://live" },
+      getValue: () => lines.join("\n"),
+      getLineCount: () => lines.length,
+      getLineContent: (line: number) => lines[line - 1]!,
+      getLineMaxColumn: (line: number) => lines[line - 1]!.length + 1,
+    };
+    const editor = {
+      getModel: () => model,
+      setSelection: vi.fn(),
+      focus: vi.fn(),
+      trigger: vi.fn(),
+      revealLinesInCenterIfOutsideViewport: vi.fn(),
+      getContribution: () => ({
+        insert: () => lines.splice(0, lines.length, ...filled),
+      }),
+      createDecorationsCollection: () => ({
+        clear: vi.fn(),
+        getRange: () => ({ startLineNumber: START }),
+      }),
+      onDidChangeModel: () => ({ dispose: vi.fn() }),
+      onDidDispose: () => ({ dispose: vi.fn() }),
+      onDidChangeCursorPosition: (
+        listener: (event: { position: { lineNumber: number } }) => void,
+      ) => {
+        moveCaret = (lineNumber) => listener({ position: { lineNumber } });
+        return { dispose: vi.fn() };
+      },
+      pushUndoStop: vi.fn(),
+      executeEdits: (
+        _source: string,
+        edits: { range: { startLineNumber: number }; text: string }[],
+      ) => {
+        for (const { range, text } of edits) {
+          lines[range.startLineNumber - 1] = text;
+        }
+      },
+    } as unknown as monaco.editor.IStandaloneCodeEditor;
+    const suggestions: BeancountSuggestions = {
+      load: async () => ["USD"],
+      today: () => "2026-11-30",
+      currencyColumn: () => currencyColumn,
+      newTransactionLabel: "New Transaction",
+    };
+    attachBeancountSuggestions(editor, suggestions);
+    return {
+      editor,
+      suggestions,
+      lines,
+      moveCaret: (to: number) => moveCaret(to),
+    };
+  }
+
+  /** The 1-based column each posting's currency starts at. */
+  const currencyColumns = (lines: string[]) =>
+    lines
+      .filter((line) => / USD$/.test(line))
+      .map((line) => line.lastIndexOf("USD") + 1);
+
+  it.each([
+    ["the ledger's currency-column", 50, 50],
+    ["Fava's default without one", undefined, 61],
+  ])(
+    "lines New Transaction's amounts up at %s",
+    async (_case, option, column) => {
+      const { editor, suggestions, lines, moveCaret } = liveEditor(option);
+      await insertTransaction(editor, suggestions);
+      moveCaret(1);
+      expect(currencyColumns(lines)).toEqual([column]);
+    },
+  );
+
+  it("lines the txn template's amounts up at the ledger's currency-column", () => {
+    const { editor, lines, moveCaret } = liveEditor(50);
+    const register = vi.fn();
+    registerBeancountCompletions({
+      editor: { registerCommand: register, getEditors: () => [editor] },
+      languages: { registerCompletionItemProvider: vi.fn() },
+    } as unknown as typeof monaco);
+    const transactionStarted = register.mock.calls[0]![1] as (
+      accessor: unknown,
+      uri: string,
+      line: number,
+    ) => void;
+
+    lines.splice(0, lines.length, ...filled);
+    transactionStarted(undefined, "inmemory://live", START);
+    moveCaret(START + 1);
+    expect(currencyColumns(lines)).toEqual([36]);
+    moveCaret(1);
+    expect(currencyColumns(lines)).toEqual([50]);
   });
 });

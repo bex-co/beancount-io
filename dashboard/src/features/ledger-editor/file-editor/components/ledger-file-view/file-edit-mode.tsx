@@ -147,6 +147,11 @@ export interface EditModeToolbarProps {
   onDone?: () => void;
   /** Start a transaction; absent for a file that holds none. */
   onNewTransaction?: RunInEditor;
+  /**
+   * The ledger's currency column (Fava's `currency-column`), read each time
+   * Align Amounts runs; absent or undefined keeps Fava's default.
+   */
+  currencyColumn?: () => number | undefined;
   /** Save and New Transaction are in `EditActionBar` instead. */
   compact?: boolean;
   /** Absent when the file cannot be deleted (the ledger's root main.bean). */
@@ -168,6 +173,7 @@ export function EditModeToolbar({
   onDiscard,
   onDone,
   onNewTransaction,
+  currencyColumn,
   compact = false,
   onDelete,
 }: EditModeToolbarProps) {
@@ -218,7 +224,13 @@ export function EditModeToolbar({
         }}
         menuItems={
           <>
-            <DropdownMenuItem onClick={() => runInEditor(alignAmounts)}>
+            <DropdownMenuItem
+              onClick={() =>
+                runInEditor((editor) =>
+                  alignAmounts(editor, currencyColumn?.()),
+                )
+              }
+            >
               <AlignLeft className="h-4 w-4" />
               {t("ledgerEditor.alignAmounts")}
               <DropdownMenuShortcut className="pointer-coarse:hidden">
