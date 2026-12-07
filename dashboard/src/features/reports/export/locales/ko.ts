@@ -35,6 +35,7 @@ export default createExportLocale({
   netCashOperating: "영업활동 순현금흐름",
   netCashInvesting: "투자활동 순현금흐름",
   netCashFinancing: "재무활동 순현금흐름",
+  roundingResidual: "단수 차이",
   netChangeInCash: "현금 및 현금성자산 순변동",
   openingCash: "기초 현금 및 현금성자산",
   closingCash: "기말 현금 및 현금성자산",

@@ -27,6 +27,7 @@ vi.unmock("react-i18next");
 const operating = "Net Cash from Operating Activities";
 const investing = "Net Cash from Investing Activities";
 const financing = "Net Cash from Financing Activities";
+const rounding = "Rounding Residual";
 const opening = "Cash & Equivalents at Period Start";
 const netChange = "Net Change in Cash & Equivalents";
 const closing = "Cash & Equivalents at Period End";
@@ -62,6 +63,7 @@ function buildDocument(statement: CashFlowStatement, primaryCurrency = "USD") {
       operating: "Operating Activities",
       investing: "Investing Activities",
       financing: "Financing Activities",
+      rounding,
       net_change: netChange,
       openingCash: opening,
       closingCash: closing,
@@ -222,10 +224,13 @@ describe("sparse Cash Flow summary amounts in actual renderers", () => {
       expect(statement.closing).toEqual({});
       const document = buildDocument(statement, "EUR");
       expect(getStatementUnits(document)).toEqual(["USD"]);
+      // The row is the salary's cash at cents; the cash account's own
+      // 0.00001 beyond it is the rounding line, never a row's digits.
       expectUnchanged(document, renderer, [
         [operating, "USD", "10.00"],
         [investing, "USD", "0.00"],
         [financing, "USD", "0.00"],
+        [rounding, "USD", "0.00"],
         [opening, "USD", "(10.00)"],
         [netChange, "USD", "10.00"],
         [closing, "USD", "0.00"],
@@ -291,6 +296,7 @@ describe("sparse Cash Flow summary amounts in actual renderers", () => {
         [investing, "VACHR", "0.00"],
         [financing, "USD", "0.00"],
         [financing, "VACHR", "0.00"],
+        [rounding, "USD", "0.00"],
         [opening, "USD", "9,007,199,254,740,994.12"],
         [opening, "VACHR", "3.00000000000000000001"],
         [netChange, "USD", "(9,007,199,254,740,993.12)"],

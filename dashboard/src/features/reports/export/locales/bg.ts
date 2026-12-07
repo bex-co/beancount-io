@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Нетен паричен поток от оперативна дейност",
   netCashInvesting: "Нетен паричен поток от инвестиционна дейност",
   netCashFinancing: "Нетен паричен поток от финансова дейност",
+  roundingResidual: "Разлика от закръгляване",
   netChangeInCash: "Нетна промяна в паричните средства и еквиваленти",
   openingCash: "Парични средства и еквиваленти в началото на периода",
   closingCash: "Парични средства и еквиваленти в края на периода",

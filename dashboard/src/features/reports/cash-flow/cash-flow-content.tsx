@@ -183,6 +183,7 @@ export function CashFlowContent({
       statement,
       labels: {
         ...activityTitles,
+        rounding: t(cashFlowSummaryLabelKey("rounding")),
         net_change: t("page.cashFlow.netChangeInCash"),
         openingCash: t("page.cashFlow.openingCash"),
         closingCash: t("page.cashFlow.closingCash"),
@@ -209,6 +210,8 @@ export function CashFlowContent({
     () => buildCashAccountForest(closingCashAccounts, primaryCurrency),
     [closingCashAccounts, primaryCurrency],
   );
+  const hasRounding =
+    statement !== undefined && Object.keys(statement.rounding).length > 0;
 
   const activitySection = (
     activity: CashFlowActivity,
@@ -382,13 +385,21 @@ export function CashFlowContent({
               <HierarchyListCard
                 data={cashAccountForest}
                 title={t("page.cashFlow.netChangeInCash")}
-                description={t("page.cashFlow.netChangeDescription", {
-                  ledgerName: ledgerDisplayName,
-                })}
+                description={
+                  hasRounding
+                    ? t("page.cashFlow.netChangeWithRoundingDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })
+                    : t("page.cashFlow.netChangeDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })
+                }
                 primaryCurrency={primaryCurrency}
                 collapsePatterns={collapsePatterns}
                 // Account rows show closing balances, so their total (period end)
                 // comes first; then period start and the net change they explain.
+                // The rounding residual, when there is one, is what the three
+                // activity totals leave of that net change (w5/1258).
                 summaryRows={[
                   {
                     label: t(cashFlowSummaryLabelKey("closing_cash")),
@@ -403,6 +414,14 @@ export function CashFlowContent({
                     balance: statement.netChange,
                     bold: true,
                   },
+                  ...(hasRounding
+                    ? [
+                        {
+                          label: t(cashFlowSummaryLabelKey("rounding")),
+                          balance: statement.rounding,
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>

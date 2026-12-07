@@ -39,6 +39,7 @@ export type CashFlowSummaryKey =
   | "net_cash_operating"
   | "net_cash_investing"
   | "net_cash_financing"
+  | "rounding"
   | "net_change"
   | "opening_cash"
   | "closing_cash";
@@ -52,6 +53,8 @@ export function cashFlowSummaryLabelKey(key: CashFlowSummaryKey): string {
       return "reports.export.netCashInvesting";
     case "net_cash_financing":
       return "reports.export.netCashFinancing";
+    case "rounding":
+      return "reports.export.roundingResidual";
     case "opening_cash":
       return "reports.export.openingCash";
     case "closing_cash":
@@ -227,8 +230,9 @@ export function getProfitAndLossSupportingSections(
 }
 
 /**
- * Direct-method statement face: per-activity net cash totals, then the
- * opening → net change → closing cash & equivalents reconciliation.
+ * Direct-method statement face: per-activity net cash totals and the
+ * rounding residual they leave, then the opening → net change → closing cash
+ * & equivalents reconciliation.
  */
 export function getCashFlowSummaryItems(
   document: StatementExportDocument,
@@ -243,6 +247,7 @@ export function getCashFlowSummaryItems(
       ["operating", "net_cash_operating"],
       ["investing", "net_cash_investing"],
       ["financing", "net_cash_financing"],
+      ["rounding", "rounding"],
     ] as const
   ).map(([sectionKey, summaryKey]) => {
     const row = totalRow(sections.get(sectionKey));

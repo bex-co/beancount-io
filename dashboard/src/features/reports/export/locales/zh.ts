@@ -35,6 +35,7 @@ export default createExportLocale({
   netCashOperating: "经营活动产生的现金流量净额",
   netCashInvesting: "投资活动产生的现金流量净额",
   netCashFinancing: "筹资活动产生的现金流量净额",
+  roundingResidual: "舍入差额",
   netChangeInCash: "现金及现金等价物净变动",
   openingCash: "期初现金及现金等价物",
   closingCash: "期末现金及现金等价物",

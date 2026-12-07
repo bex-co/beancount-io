@@ -88,6 +88,12 @@ const nlCashFlow: Record<string, TranslationEntry> = {
       "Kasmiddelen en equivalenten aan het begin en einde van de periode voor {ledgerName} met de netto verandering over de periode",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Kasmiddelen en equivalenten aan het begin en einde van de periode voor {ledgerName} met de netto verandering over de periode. Het afrondingsverschil is de afronding van de kostprijs die Beancount binnen de tolerantie van elke transactie accepteert: het hoort bij de netto verandering, maar bij geen enkele activiteit.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Geen rekening onder {assets} heeft een naam als {names}, en geen enkele vermeldt {role} in haar openingsdirectief. Voeg {role} toe onder het openingsdirectief van elke bank- of walletrekening.",

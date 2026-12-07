@@ -40,6 +40,7 @@ export interface StatementSection {
     | "operating"
     | "investing"
     | "financing"
+    | "rounding"
     | "net_change";
   label: string;
   rows: StatementRow[];
@@ -110,7 +111,7 @@ interface CashFlowDocumentInput extends StatementContextInput {
   statement: CashFlowStatement;
   labels: Pick<
     Record<StatementSection["key"], string>,
-    "operating" | "investing" | "financing" | "net_change"
+    "operating" | "investing" | "financing" | "rounding" | "net_change"
   > & {
     openingCash: string;
     closingCash: string;
@@ -407,6 +408,25 @@ export function buildCashFlowDocument(
       activitySection("operating"),
       activitySection("investing"),
       activitySection("financing"),
+      // What the activities leave of the net change, only when there is
+      // some: tolerated cost rounding, never a cash movement (w5/1258).
+      ...(Object.keys(statement.rounding).length > 0
+        ? [
+            {
+              key: "rounding" as const,
+              label: labels.rounding,
+              rows: [
+                {
+                  accountPath: labels.rounding,
+                  label: labels.rounding,
+                  depth: 0,
+                  rowKind: "total" as const,
+                  amounts: amountsFromBalance(statement.rounding, normal),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         key: "net_change",
         label: labels.net_change,

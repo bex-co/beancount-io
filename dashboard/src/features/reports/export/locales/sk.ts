@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Čistý peňažný tok z prevádzkovej činnosti",
   netCashInvesting: "Čistý peňažný tok z investičnej činnosti",
   netCashFinancing: "Čistý peňažný tok z finančnej činnosti",
+  roundingResidual: "Rozdiel zo zaokrúhlenia",
   netChangeInCash: "Čistá zmena peňažných prostriedkov a ich ekvivalentov",
   openingCash: "Peňažné prostriedky a ich ekvivalenty na začiatku obdobia",
   closingCash: "Peňažné prostriedky a ich ekvivalenty na konci obdobia",

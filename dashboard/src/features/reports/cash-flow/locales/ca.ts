@@ -88,6 +88,12 @@ const caCashFlow: Record<string, TranslationEntry> = {
       "Efectiu i equivalents a l'inici i al final del període de {ledgerName} amb la variació neta del període",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Efectiu i equivalents a l'inici i al final del període de {ledgerName} amb la variació neta del període. La diferència d'arrodoniment és l'arrodoniment del cost que Beancount accepta dins la tolerància de cada transacció: forma part de la variació neta, però no de cap activitat.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Cap compte de {assets} no té un nom com {names}, i cap no declara {role} a la seva directiva d'obertura. Afegiu {role} sota la directiva d'obertura de cada compte bancari o moneder.",

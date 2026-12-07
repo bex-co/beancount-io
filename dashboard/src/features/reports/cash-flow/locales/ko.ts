@@ -83,6 +83,12 @@ const koCashFlow: Record<string, TranslationEntry> = {
     message: "{ledgerName}의 기초·기말 현금 및 현금성자산과 기간 순변동",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "{ledgerName}의 기초·기말 현금 및 현금성자산과 기간 순변동. 단수 차이는 Beancount가 각 거래의 허용 오차 안에서 인정하는 원가 반올림으로, 순변동에는 포함되지만 어떤 활동에도 속하지 않습니다.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "{assets} 아래에 {names} 같은 이름의 계정이 없고, 개설 지시문에서 {role}을(를) 선언한 계정도 없습니다. 각 은행 계좌나 지갑 계정의 개설 지시문 아래에 {role}을(를) 추가하세요.",

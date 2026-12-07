@@ -86,6 +86,12 @@ const deCashFlow: Record<string, TranslationEntry> = {
       "Zahlungsmittel und -äquivalente zu Beginn und Ende der Periode für {ledgerName} mit der Nettoveränderung im Verlauf der Periode",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Zahlungsmittel und -äquivalente zu Beginn und Ende der Periode für {ledgerName} mit der Nettoveränderung im Verlauf der Periode. Die Rundungsdifferenz ist die Rundung der Anschaffungskosten, die Beancount innerhalb der Toleranz jeder Transaktion zulässt; sie gehört zur Nettoveränderung, aber zu keiner Tätigkeit.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Kein Konto unter {assets} trägt einen Namen wie {names}, und keines deklariert {role} in seiner Eröffnungsdirektive. Fügen Sie {role} unter der Eröffnungsdirektive jedes Bank- oder Wallet-Kontos hinzu.",

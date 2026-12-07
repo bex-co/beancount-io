@@ -38,6 +38,7 @@ const labels = {
   operating: "Operating Activities",
   investing: "Investing Activities",
   financing: "Financing Activities",
+  rounding: "Rounding residual",
   net_change: "Net change in cash & equivalents",
   openingCash: "Cash & equivalents at period start",
   closingCash: "Cash & equivalents at period end",

@@ -183,7 +183,11 @@ describe("cash flow reconciliation precondition", () => {
       closingCashAccounts: [],
       primaryCurrency: "USD",
     });
-    expect(statement.netChange).toEqual({ USD: "0.2", EUR: "0.00" });
+    // The net is what the cash account moved, digit for digit; the zero-only
+    // EUR leg moved no cash and leaves no rounding behind.
+    expect(statement.netChange).toEqual({ USD: "0.20000000000000000000" });
+    expect(statement.totals.operating).toEqual({ EUR: "0.00", USD: "0.2" });
+    expect(statement.rounding).toEqual({});
   });
 
   it("rejects a filtered sale whose cash counterpart is absent", () => {

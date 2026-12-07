@@ -35,6 +35,7 @@ export default createExportLocale({
   netCashOperating: "Flux net de caixa de les activitats operatives",
   netCashInvesting: "Flux net de caixa de les activitats d'inversió",
   netCashFinancing: "Flux net de caixa de les activitats de finançament",
+  roundingResidual: "Diferència d'arrodoniment",
   netChangeInCash: "Variació neta de l'efectiu i equivalents",
   openingCash: "Efectiu i equivalents a l'inici del període",
   closingCash: "Efectiu i equivalents al final del període",

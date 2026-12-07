@@ -42,7 +42,11 @@ import {
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
 import { CASH_FLOW_VIEWS, DEFAULT_VIEW } from "./search";
-import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
+import {
+  cashFlowRootVariables,
+  ledgerAccountRoots,
+  ledgerConversionsAccount,
+} from "./lib/account-roots";
 import { CASH_FLOW_ROLE_META_KEY } from "./lib/role-resolver";
 import { CASH_ACCOUNT_NAMES } from "./config";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
@@ -99,6 +103,7 @@ export default function LedgerCashFlowPage() {
     () => ledgerAccountRoots(ledgerData.options),
     [ledgerData.options],
   );
+  const conversionsAccount = ledgerConversionsAccount(ledgerData.options);
   // Cash membership first, from every account the ledger defines: only a
   // transaction that posts to cash is cash activity (w4/m56). Until it is
   // known the activity read waits, rather than reading every transaction.
@@ -195,6 +200,7 @@ export default function LedgerCashFlowPage() {
           primaryCurrency,
           accountMeta,
           roots,
+          conversionsAccount,
         }),
         reconciliationError: null,
       };
@@ -202,7 +208,14 @@ export default function LedgerCashFlowPage() {
       if (!(error instanceof CashFlowReconciliationError)) throw error;
       return { statement: null, reconciliationError: error };
     }
-  }, [cashFlowData, closingCashAccounts, primaryCurrency, accountMeta, roots]);
+  }, [
+    cashFlowData,
+    closingCashAccounts,
+    primaryCurrency,
+    accountMeta,
+    roots,
+    conversionsAccount,
+  ]);
 
   const cashAccountRows = useMemo(
     () =>

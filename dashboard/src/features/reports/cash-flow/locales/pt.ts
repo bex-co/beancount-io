@@ -87,6 +87,12 @@ const ptCashFlow: Record<string, TranslationEntry> = {
       "Caixa e equivalentes no início e no fim do período de {ledgerName} com a variação líquida do período",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Caixa e equivalentes no início e no fim do período de {ledgerName} com a variação líquida do período. A diferença de arredondamento é o arredondamento do custo que o Beancount aceita dentro da tolerância de cada transação: faz parte da variação líquida, mas de nenhuma atividade.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Nenhuma conta de {assets} tem um nome como {names}, e nenhuma declara {role} em sua diretiva de abertura. Adicione {role} sob a diretiva de abertura de cada conta bancária ou carteira.",

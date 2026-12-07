@@ -35,6 +35,7 @@ export default createExportLocale({
   netCashOperating: "営業活動によるネットキャッシュフロー",
   netCashInvesting: "投資活動によるネットキャッシュフロー",
   netCashFinancing: "財務活動によるネットキャッシュフロー",
+  roundingResidual: "端数差額",
   netChangeInCash: "現金および現金同等物の純増減",
   openingCash: "期首の現金および現金同等物",
   closingCash: "期末の現金および現金同等物",

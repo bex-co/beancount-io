@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Flux net de trésorerie des activités opérationnelles",
   netCashInvesting: "Flux net de trésorerie des activités d'investissement",
   netCashFinancing: "Flux net de trésorerie des activités de financement",
+  roundingResidual: "Écart d'arrondi",
   netChangeInCash: "Variation nette de la trésorerie et équivalents",
   openingCash: "Trésorerie et équivalents en début de période",
   closingCash: "Trésorerie et équivalents en fin de période",

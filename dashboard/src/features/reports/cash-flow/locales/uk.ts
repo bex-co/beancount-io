@@ -88,6 +88,12 @@ const ukCashFlow: Record<string, TranslationEntry> = {
       "Грошові кошти та їх еквіваленти на початок і на кінець періоду для {ledgerName} з чистою зміною за період",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Грошові кошти та їх еквіваленти на початок і на кінець періоду для {ledgerName} з чистою зміною за період. Різниця від округлення — це округлення вартості, яке Beancount допускає в межах допуску кожної транзакції: вона входить до чистої зміни, але не належить до жодного виду діяльності.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Жоден рахунок у {assets} не має назви на кшталт {names}, і жоден не оголошує {role} у своїй директиві відкриття. Додайте {role} під директиву відкриття кожного банківського рахунку чи гаманця.",

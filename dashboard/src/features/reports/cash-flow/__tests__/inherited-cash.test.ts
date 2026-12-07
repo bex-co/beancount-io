@@ -97,8 +97,10 @@ describe("Cash Flow with an inherited-cash leaf", () => {
       ["Assets:Cash:Petty", "investing", { USD: "-100.00" }],
       ["Income:Salary", "operating", { USD: "100.00" }],
     ]);
-    expect(statement.netChange).toEqual({ USD: "0.00" });
+    // No cash account moved: the salary went straight into the investment.
+    expect(statement.netChange).toEqual({});
+    expect(statement.rounding).toEqual({});
     expect(statement.closing).toEqual({});
-    expect(statement.opening).toEqual({ USD: "0.00" });
+    expect(statement.opening).toEqual({});
   });
 });

@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Netto-Cashflow aus betrieblicher Tätigkeit",
   netCashInvesting: "Netto-Cashflow aus Investitionstätigkeit",
   netCashFinancing: "Netto-Cashflow aus Finanzierungstätigkeit",
+  roundingResidual: "Rundungsdifferenz",
   netChangeInCash: "Nettoveränderung der Zahlungsmittel und -äquivalente",
   openingCash: "Zahlungsmittel und -äquivalente zu Periodenbeginn",
   closingCash: "Zahlungsmittel und -äquivalente zu Periodenende",

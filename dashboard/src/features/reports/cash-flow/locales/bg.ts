@@ -88,6 +88,12 @@ const bgCashFlow: Record<string, TranslationEntry> = {
       "Парични средства и еквиваленти в началото и края на периода за {ledgerName} с нетната промяна за периода",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Парични средства и еквиваленти в началото и края на периода за {ledgerName} с нетната промяна за периода. Разликата от закръгляване е закръгляването на себестойността, което Beancount допуска в рамките на толеранса на всяка транзакция: тя е част от нетната промяна, но не принадлежи към никоя дейност.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Нито една сметка в {assets} няма име като {names} и нито една не декларира {role} в директивата си за откриване. Добавете {role} под директивата за откриване на всяка банкова сметка или портфейл.",

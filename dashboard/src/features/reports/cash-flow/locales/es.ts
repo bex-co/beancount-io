@@ -88,6 +88,12 @@ const esCashFlow: Record<string, TranslationEntry> = {
       "Efectivo y equivalentes al inicio y al final del período de {ledgerName} con el cambio neto del período",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Efectivo y equivalentes al inicio y al final del período de {ledgerName} con el cambio neto del período. La diferencia de redondeo es el redondeo del costo que Beancount acepta dentro de la tolerancia de cada transacción: forma parte del cambio neto, pero de ninguna actividad.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Ninguna cuenta de {assets} tiene un nombre como {names}, y ninguna declara {role} en su directiva de apertura. Añade {role} bajo la directiva de apertura de cada cuenta bancaria o monedero.",

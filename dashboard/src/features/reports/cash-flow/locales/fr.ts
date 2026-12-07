@@ -88,6 +88,12 @@ const frCashFlow: Record<string, TranslationEntry> = {
       "Trésorerie et équivalents en début et en fin de période pour {ledgerName}, avec la variation nette sur la période",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Trésorerie et équivalents en début et en fin de période pour {ledgerName}, avec la variation nette sur la période. L'écart d'arrondi est l'arrondi du coût que Beancount accepte dans la tolérance de chaque transaction : il fait partie de la variation nette, mais d'aucune activité.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Aucun compte de {assets} ne porte un nom comme {names}, et aucun ne déclare {role} dans sa directive d'ouverture. Ajoutez {role} sous la directive d'ouverture de chaque compte bancaire ou portefeuille.",

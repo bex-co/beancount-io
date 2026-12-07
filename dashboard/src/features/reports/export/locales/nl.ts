@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Netto kasstroom uit operationele activiteiten",
   netCashInvesting: "Netto kasstroom uit investeringsactiviteiten",
   netCashFinancing: "Netto kasstroom uit financieringsactiviteiten",
+  roundingResidual: "Afrondingsverschil",
   netChangeInCash: "Netto verandering in kasmiddelen en equivalenten",
   openingCash: "Kasmiddelen en equivalenten aan het begin van de periode",
   closingCash: "Kasmiddelen en equivalenten aan het einde van de periode",

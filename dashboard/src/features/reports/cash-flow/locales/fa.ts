@@ -87,6 +87,12 @@ const faCashFlow: Record<string, TranslationEntry> = {
       "وجه نقد و معادل‌های آن در ابتدا و پایان دوره برای {ledgerName} به همراه تغییر خالص طی دوره",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "وجه نقد و معادل‌های آن در ابتدا و پایان دوره برای {ledgerName} به همراه تغییر خالص طی دوره. اختلاف گردکردن، گردکردن بهای تمام‌شده‌ای است که Beancount در حد مجاز هر تراکنش می‌پذیرد: بخشی از تغییر خالص است، اما به هیچ فعالیتی تعلق ندارد.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "هیچ حسابی زیر {assets} نامی مانند {names} ندارد و هیچ‌کدام {role} را در دستور افتتاح خود اعلام نکرده است. {role} را زیر دستور افتتاح هر حساب بانکی یا کیف پول اضافه کنید.",

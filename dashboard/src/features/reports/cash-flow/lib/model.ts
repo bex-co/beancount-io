@@ -2,6 +2,8 @@ import {
   invertDecimal,
   sumBalanceRecords,
 } from "@/features/reports/export/model";
+import { formatUnits } from "@/common/lib/beancount/decimal-number";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { CASH_FLOW_ACTIVITY_BY_ROOT, type CashFlowRoot } from "../config";
 import { resolveCashFlowRole, type RoleResolution } from "./role-resolver";
 import { accountAsRootType, type AccountRoots } from "./account-roots";
@@ -73,8 +75,9 @@ export interface CashFlowRow {
   /** Whether the activity came from ledger metadata or the name heuristics. */
   roleSource: RoleResolution["source"];
   /**
-   * Cash impact per currency as exact decimal strings: the inverse of the
-   * account's change over the period (+ = cash inflow, - = cash outflow).
+   * Cash impact per currency as decimal strings: the inverse of the account's
+   * change over the period (+ = cash inflow, - = cash outflow), at the
+   * currency's minor units (`atMinorUnits`).
    */
   amounts: Record<string, string>;
 }
@@ -91,22 +94,34 @@ export interface InvalidCashFlowRoleValue {
 
 export interface CashFlowIntervalPoint {
   date: string;
-  /** Per-activity net cash impact per currency for this interval. */
+  /**
+   * Per-activity cash impact per currency for this interval: the sum of its
+   * accounts' impacts, each at the currency's minor units.
+   */
   activities: Record<CashFlowActivity, Record<string, string>>;
-  /** Net cash flow per currency for this interval (sum of the activities). */
+  /** What the cash accounts moved in this interval, per nonzero currency. */
   net: Record<string, string>;
+  /** `net` less the activities: the interval's rounding residual, nonzero only. */
+  rounding: Record<string, string>;
 }
 
 export interface CashFlowStatement {
   /** Period rows for non-cash accounts with nonzero movement, by activity. */
   rows: CashFlowRow[];
-  /** Per-activity totals per currency. */
+  /** Per-activity totals per currency: the sum of the activity's rows. */
   totals: Record<CashFlowActivity, Record<string, string>>;
   /**
-   * Net change in cash & equivalents per currency. Equals the sum of all row
-   * amounts exactly, by the double-entry identity (every interval's changes
-   * across all roots sum to zero, so the change in cash accounts is the
-   * negated sum of every other account's change).
+   * What the activity totals leave of the net change, per nonzero currency:
+   * the cost rounding Beancount accepts in each transaction (a fund bought at
+   * `{139.94 USD}` costs 479.9942 for 479.99 of cash), and the activity rows'
+   * own rounding to minor units. Not cash: no cash account moved by it, and
+   * it belongs to no activity (w5/1258).
+   */
+  rounding: Record<string, string>;
+  /**
+   * Net change in cash & equivalents per currency: what the cash accounts
+   * themselves moved over the period, so it never carries a fraction of a
+   * cent they did not hold. Equals the activity totals plus `rounding`.
    */
   netChange: Record<string, string>;
   /** CCE balance at period start (closing - netChange), per currency. */
@@ -138,13 +153,68 @@ function isZeroAmounts(amounts: Record<string, string>): boolean {
   return Object.values(amounts).every((amount) => isZeroDecimal(amount));
 }
 
+function nonZeroAmounts(
+  amounts: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(amounts).filter(([, amount]) => !isZeroDecimal(amount)),
+  );
+}
+
+/**
+ * `value` at `digits` fraction digits, half away from zero as
+ * `Intl.NumberFormat` shows it; a value already that short is unchanged.
+ */
+function roundDecimal(value: string, digits: number): string {
+  const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match || (match[3] ?? "").length <= digits) return value;
+  const [, sign, whole, fraction = ""] = match;
+  let units = BigInt(whole + fraction.slice(0, digits));
+  if (fraction.charCodeAt(digits) >= "5".charCodeAt(0)) units += 1n;
+  return formatUnits(sign === "-" ? -units : units, digits);
+}
+
+/**
+ * Cash impacts at the currency's minor units (cents for USD), as cash moves
+ * and as the statement shows them, so every subtotal is the sum of the rows
+ * it is shown under. What the rounding leaves goes to the statement's
+ * `rounding` line, not into a row. Units without ISO minor units (shares,
+ * `IRAUSD`, crypto) keep every digit.
+ */
+function atMinorUnits(amounts: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(amounts).map(([currency, amount]) => {
+      const digits = currencyMinorDigits(currency);
+      return [
+        currency,
+        digits === undefined ? amount : roundDecimal(amount, digits),
+      ];
+    }),
+  );
+}
+
+/** The cash impact of `changes`, the inverse of their sum, at minor units. */
+function cashImpact(
+  changes: ReadonlyArray<Record<string, unknown>>,
+): Record<string, string> {
+  return atMinorUnits(
+    Object.fromEntries(
+      Object.entries(sumBalanceRecords(changes)).map(([currency, value]) => [
+        currency,
+        invertDecimal(value),
+      ]),
+    ),
+  );
+}
+
 /**
  * Beancount accepts each transaction within a tolerance (half a cent for
  * two-decimal amounts), so at-cost movements over an interval carry small
- * residuals that the ledger itself books to `Equity:Conversions` only at the
- * end of a clamped period (w0/022). An interval's residual is tolerated up to
- * that half-cent per contributing account change; a valuation difference —
- * the 60 USD w4/198 guards against — stays far outside it.
+ * residuals that the ledger itself books to its conversions account only at
+ * the end of a clamped period (w0/022). An interval's residual is tolerated up
+ * to that half-cent per contributing account change; a valuation difference —
+ * the 60 USD w4/198 guards against — stays far outside it. The statement
+ * shows the tolerated residual on its rounding line (w5/1258).
  */
 const BALANCING_TOLERANCE_PER_CHANGE = 0.005;
 
@@ -365,6 +435,11 @@ interface ActivityBucket {
  * Transfers between cash accounts net to zero by construction: they touch
  * only CCE accounts, which never appear as rows, and they do not change the
  * CCE total — so they are never counted as inflow or outflow.
+ *
+ * The net is what the cash accounts moved, not the inverse of every other
+ * account: cost rounding Beancount tolerates (w0/022) is in the latter but
+ * moved no cash, so it read as fractions of a cent in every net figure and
+ * in opening cash (w5/1258). It is the statement's rounding line instead.
  */
 export function buildCashFlowStatement(input: {
   intervals: IntervalAccountChanges[];
@@ -373,6 +448,12 @@ export function buildCashFlowStatement(input: {
   accountMeta?: AccountMetaMap;
   /** The ledger's root names; English when omitted (w4/1022). */
   roots?: AccountRoots;
+  /**
+   * Where a time filter's clamp books the period's cost rounding
+   * (`ledgerConversionsAccount`). Its movement is the rounding line, not a
+   * financing row.
+   */
+  conversionsAccount?: string;
 }): CashFlowStatement {
   // Valuation can change security movements without changing actual cash.
   // Check every interval and unit independently before deriving cash from
@@ -400,11 +481,12 @@ export function buildCashFlowStatement(input: {
   const intervalPoints: CashFlowIntervalPoint[] = [];
 
   input.intervals.forEach((interval) => {
-    const perActivity: Record<CashFlowActivity, Record<string, unknown>[]> = {
+    const perActivity: Record<CashFlowActivity, Record<string, string>[]> = {
       operating: [],
       investing: [],
       financing: [],
     };
+    const cashChanges: Record<string, unknown>[] = [];
 
     // Interval totals are direct postings per exact account — parent and child
     // rows are independent, so count every key once (do not drop parents).
@@ -416,16 +498,22 @@ export function buildCashFlowStatement(input: {
       const typed = accountAsRootType(account, input.roots);
       const prefix = typed.split(":")[0] as CashFlowRoot;
       if ((CASH_FLOW_ACTIVITY_BY_ROOT[prefix] ?? null) === null) return;
+      const change = interval.accountChanges[account];
       // Membership gates rows: an inherited-cash leaf counts in closing, so
       // it must not also read as an investing row. Declared non-cash leaves
       // resolve non-cash above too, so their rows survive.
-      if (isCash(account)) return;
+      if (isCash(account)) {
+        cashChanges.push(change);
+        return;
+      }
+      // The clamp's conversions entry, on the period's last day, only offsets
+      // the whole period's tolerated cost rounding: as a financing row it put
+      // that residue into the last interval (w5/1258). It moved no cash, and
+      // the rounding line already accounts for it.
+      if (account === input.conversionsAccount) return;
       const { role, source } = resolveCashFlowRole(typed, meta);
       if (role === "cash") return;
       const activity = role;
-      const change = interval.accountChanges[account];
-      // Row amounts are the inverse of the account's change.
-      const cashImpact = invertBalanceRecord(change);
       const entry = buckets[activity].accountDeltas.get(account) ?? {
         changes: [],
         roleSource: source,
@@ -434,7 +522,7 @@ export function buildCashFlowStatement(input: {
         buckets[activity].accountDeltas.set(account, entry);
       }
       entry.changes.push(change);
-      perActivity[activity].push(cashImpact);
+      perActivity[activity].push(cashImpact([change]));
     });
 
     const activities = Object.fromEntries(
@@ -443,10 +531,17 @@ export function buildCashFlowStatement(input: {
         sumBalanceRecords(perActivity[activity]),
       ]),
     ) as Record<CashFlowActivity, Record<string, string>>;
+    const net = nonZeroAmounts(sumBalanceRecords(cashChanges));
     intervalPoints.push({
       date: interval.date,
       activities,
-      net: sumBalanceRecords(Object.values(activities)),
+      net,
+      rounding: nonZeroAmounts(
+        subtractBalanceRecords(
+          net,
+          sumBalanceRecords(Object.values(activities)),
+        ),
+      ),
     });
   });
 
@@ -456,13 +551,9 @@ export function buildCashFlowStatement(input: {
       const bucket = buckets[activity];
       const activityRows: CashFlowRow[] = [];
       bucket.accountDeltas.forEach((entry, account) => {
-        const delta = sumBalanceRecords(entry.changes);
-        const amounts = Object.fromEntries(
-          Object.entries(delta).map(([currency, value]) => [
-            currency,
-            invertDecimal(value),
-          ]),
-        );
+        // Rounded once, over the period: a row does not depend on the
+        // chart's interval.
+        const amounts = cashImpact(entry.changes);
         if (isZeroAmounts(amounts)) return;
         activityRows.push({
           accountPath: account,
@@ -487,7 +578,10 @@ export function buildCashFlowStatement(input: {
     }),
   ) as Record<CashFlowActivity, Record<string, string>>;
 
-  const netChange = sumBalanceRecords(Object.values(totals));
+  const netChange = sumBalanceRecords(intervalPoints.map((point) => point.net));
+  const rounding = nonZeroAmounts(
+    subtractBalanceRecords(netChange, sumBalanceRecords(Object.values(totals))),
+  );
   const closing = sumBalanceRecords(
     input.closingCashAccounts.map((snapshot) => snapshot.balance),
   );
@@ -507,6 +601,7 @@ export function buildCashFlowStatement(input: {
   return {
     rows,
     totals,
+    rounding,
     netChange,
     opening,
     closing,

@@ -35,6 +35,7 @@ export default createExportLocale({
   netCashOperating: "جریان نقد خالص فعالیت‌های عملیاتی",
   netCashInvesting: "جریان نقد خالص فعالیت‌های سرمایه‌گذاری",
   netCashFinancing: "جریان نقد خالص فعالیت‌های تامین مالی",
+  roundingResidual: "اختلاف گردکردن",
   netChangeInCash: "تغییر خالص در وجه نقد و معادل‌های آن",
   openingCash: "وجه نقد و معادل‌های آن در ابتدای دوره",
   closingCash: "وجه نقد و معادل‌های آن در پایان دوره",

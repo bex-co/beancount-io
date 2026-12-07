@@ -83,6 +83,12 @@ const zhCashFlow: Record<string, TranslationEntry> = {
     message: "{ledgerName}的期初和期末现金及现金等价物，以及本期净变动额",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "{ledgerName}的期初和期末现金及现金等价物，以及本期净变动额。舍入差额是 Beancount 在每笔交易容差范围内接受的成本舍入：它计入净变动额，但不属于任何活动。",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "{assets} 下没有名称类似 {names} 的账户，也没有账户在开户指令中声明 {role}。请在每个银行或钱包账户的开户指令下添加 {role}。",

@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Net Cash from Operating Activities",
   netCashInvesting: "Net Cash from Investing Activities",
   netCashFinancing: "Net Cash from Financing Activities",
+  roundingResidual: "Rounding Residual",
   netChangeInCash: "Net Change in Cash & Equivalents",
   openingCash: "Cash & Equivalents at Period Start",
   closingCash: "Cash & Equivalents at Period End",

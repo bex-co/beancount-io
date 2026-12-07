@@ -60,6 +60,20 @@ export function cashFlowRootVariables(options?: RootOptions | null) {
 }
 
 /**
+ * The account a time filter's clamp books the period's cost rounding to
+ * (`option "account_current_conversions"`, `Conversions:Current` unless the
+ * ledger renames it), under the ledger's equity root.
+ */
+export function ledgerConversionsAccount(
+  options?:
+    | (RootOptions & { accountCurrentConversions?: string | null })
+    | null,
+): string {
+  const leaf = options?.accountCurrentConversions || "Conversions:Current";
+  return `${rootNames(options).Equity}:${leaf}`;
+}
+
+/**
  * An account under a renamed root, read under its type's English name
  * (`Revenus:Salary` as `Income:Salary`), so the root tables and the cash
  * heuristics apply to it (w4/1020, w4/1022). Other accounts are unchanged.

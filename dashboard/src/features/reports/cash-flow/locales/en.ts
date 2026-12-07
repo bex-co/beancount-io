@@ -86,6 +86,12 @@ const enCashFlow: Record<string, TranslationEntry> = {
       "Opening and closing cash and equivalents for {ledgerName} with the net change over the period",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Opening and closing cash and equivalents for {ledgerName} with the net change over the period. The rounding residual is the cost rounding Beancount accepts within each transaction's tolerance: it is part of the net change but of no activity.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "No {assets} account is named like {names}, and none declares {role} on its open directive. Add {role} under the open directive of each bank or wallet account.",

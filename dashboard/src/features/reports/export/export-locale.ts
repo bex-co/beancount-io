@@ -33,6 +33,7 @@ interface ExportLocaleMessages {
   netCashOperating: string;
   netCashInvesting: string;
   netCashFinancing: string;
+  roundingResidual: string;
   netChangeInCash: string;
   openingCash: string;
   closingCash: string;
@@ -205,6 +206,11 @@ export function createExportLocale(messages: ExportLocaleMessages) {
     "reports.export.netCashFinancing": {
       message: messages.netCashFinancing,
       description: "Cash flow statement net financing activities line",
+    },
+    "reports.export.roundingResidual": {
+      message: messages.roundingResidual,
+      description:
+        "Cash flow statement line for the cost rounding Beancount accepts in each transaction: part of the net change in cash, but of no operating, investing or financing activity",
     },
     "reports.export.netChangeInCash": {
       message: messages.netChangeInCash,

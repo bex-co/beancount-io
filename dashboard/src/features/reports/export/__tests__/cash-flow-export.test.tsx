@@ -59,6 +59,7 @@ const statement: CashFlowStatement = {
     investing: { USD: "-1000.00" },
     financing: { USD: "-200.00" },
   },
+  rounding: {},
   netChange: { USD: "2300.00" },
   opening: { USD: "1000.00" },
   closing: { USD: "3300.00" },
@@ -83,6 +84,7 @@ const labels = {
   operating: "Operating Activities",
   investing: "Investing Activities",
   financing: "Financing Activities",
+  rounding: "Rounding residual",
   net_change: "Net change in cash & equivalents",
   openingCash: "Cash & equivalents at period start",
   closingCash: "Cash & equivalents at period end",
@@ -177,6 +179,58 @@ describe("cash flow presentation", () => {
     const other = { ...document, kind: "profit_and_loss" as const };
     expect(getCashFlowSummaryItems(other)).toEqual([]);
     expect(getCashFlowSupportingSections(other)).toEqual([]);
+  });
+
+  it("lists a rounding residual beside the activity totals it completes (w5/1258)", () => {
+    const rounded = buildCashFlowDocument({
+      title: "Cash Flow",
+      statement: {
+        ...statement,
+        rounding: { USD: "-0.02" },
+        netChange: { USD: "2299.98" },
+        opening: { USD: "1000.02" },
+      },
+      labels,
+      ...baseContext,
+    });
+    expect(rounded.sections.map((section) => section.key)).toEqual([
+      "operating",
+      "investing",
+      "financing",
+      "rounding",
+      "net_change",
+    ]);
+    const items = getCashFlowSummaryItems(rounded);
+    expect(items.map((item) => item.key)).toEqual([
+      "net_cash_operating",
+      "net_cash_investing",
+      "net_cash_financing",
+      "rounding",
+      "opening_cash",
+      "net_change",
+      "closing_cash",
+    ]);
+    // The activity totals and the residual add up to the net change.
+    expect(
+      sumBalanceRecords(
+        items
+          .slice(0, 4)
+          .map((item) =>
+            Object.fromEntries(
+              item.row.amounts.map((amount) => [amount.unit, amount.rawAmount]),
+            ),
+          ),
+      ),
+    ).toEqual({ USD: "2299.98" });
+    const roundingLine = statementToCSV(rounded)
+      .split("\n")
+      .find((line) => line.includes(",rounding,"));
+    expect(roundingLine).toContain("Rounding residual");
+    expect(roundingLine).toContain("-0.02");
+    // A supporting section is account detail; the residual has none.
+    expect(
+      getCashFlowSupportingSections(rounded).map((section) => section.key),
+    ).toEqual(["operating", "investing", "financing"]);
   });
 });
 

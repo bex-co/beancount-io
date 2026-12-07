@@ -36,6 +36,7 @@ export default createExportLocale({
   netCashOperating: "Flujo de caja neto de actividades operativas",
   netCashInvesting: "Flujo de caja neto de actividades de inversión",
   netCashFinancing: "Flujo de caja neto de actividades de financiación",
+  roundingResidual: "Diferencia de redondeo",
   netChangeInCash: "Cambio neto en efectivo y equivalentes",
   openingCash: "Efectivo y equivalentes al inicio del período",
   closingCash: "Efectivo y equivalentes al final del período",

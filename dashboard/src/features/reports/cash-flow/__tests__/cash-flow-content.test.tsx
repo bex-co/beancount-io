@@ -117,6 +117,7 @@ const statement: CashFlowStatement = {
     investing: { USD: "-1000.00" },
     financing: {},
   },
+  rounding: {},
   netChange: { USD: "2500.00" },
   opening: { USD: "1000.00" },
   closing: { USD: "3500.00" },
@@ -259,6 +260,32 @@ describe("CashFlowContent statement tables", () => {
     expect(closingAt).toBeGreaterThan(checkingAt);
     expect(openingAt).toBeGreaterThan(closingAt);
     expect(netChangeAt).toBeGreaterThan(openingAt);
+    // No residual, no rounding line and no word of it.
+    expect(text).not.toContain("reports.export.roundingResidual");
+    expect(text).toContain("page.cashFlow.netChangeDescription");
+  });
+
+  it("shows the rounding residual the activity totals leave of the net change (w5/1258)", () => {
+    const { container } = renderContent({
+      statement: {
+        ...statement,
+        rounding: { USD: "-0.02" },
+        netChange: { USD: "2499.98" },
+        opening: { USD: "1000.02" },
+      },
+    });
+    const text = container.textContent ?? "";
+    const netChangeAt = text.indexOf("reports.export.netChangeInCash");
+    const roundingAt = text.indexOf("reports.export.roundingResidual");
+    expect(roundingAt).toBeGreaterThan(netChangeAt);
+    // The card's row; the printable statement repeats it in its own summary.
+    const row = screen
+      .getAllByText("reports.export.roundingResidual")[0]
+      .closest("tr")!;
+    expect(row.textContent).toContain("-0.02");
+    // The card says what the line is.
+    expect(text).toContain("page.cashFlow.netChangeWithRoundingDescription");
+    expect(text).not.toContain("page.cashFlow.netChangeDescription");
   });
 });
 

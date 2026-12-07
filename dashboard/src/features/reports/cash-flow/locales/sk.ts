@@ -86,6 +86,12 @@ const skCashFlow: Record<string, TranslationEntry> = {
       "Peňažné prostriedky a ich ekvivalenty na začiatku a na konci obdobia pre {ledgerName} s čistou zmenou za obdobie",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "Peňažné prostriedky a ich ekvivalenty na začiatku a na konci obdobia pre {ledgerName} s čistou zmenou za obdobie. Rozdiel zo zaokrúhlenia je zaokrúhlenie obstarávacej ceny, ktoré Beancount pripúšťa v rámci tolerancie každej transakcie: je súčasťou čistej zmeny, ale nepatrí k žiadnej činnosti.",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "Žiadny účet v {assets} nemá názov ako {names} a žiadny nedeklaruje {role} vo svojej direktíve otvorenia. Pridajte {role} pod direktívu otvorenia každého bankového účtu alebo peňaženky.",

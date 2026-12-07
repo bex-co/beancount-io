@@ -85,6 +85,12 @@ const jaCashFlow: Record<string, TranslationEntry> = {
     message: "{ledgerName}の期首・期末の現金および現金同等物と期間中の純増減",
     description: "Description for the net change in cash summary card",
   },
+  "page.cashFlow.netChangeWithRoundingDescription": {
+    message:
+      "{ledgerName}の期首・期末の現金および現金同等物と期間中の純増減。端数差額は、Beancountが各取引の許容誤差内で認める取得原価の端数で、純増減には含まれますが、どの活動にも属しません。",
+    description:
+      "Description for the net change in cash summary card when it shows a rounding residual line: the cost rounding Beancount accepts in each transaction, which moved no cash and belongs to no operating, investing or financing activity",
+  },
   "page.cashFlow.noCashAccounts": {
     message:
       "{assets} に {names} のような名前の勘定科目がなく、開設ディレクティブで {role} を宣言している勘定科目もありません。各銀行口座やウォレットの開設ディレクティブの下に {role} を追加してください。",

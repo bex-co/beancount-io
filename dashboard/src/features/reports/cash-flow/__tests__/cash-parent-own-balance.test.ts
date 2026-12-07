@@ -157,6 +157,7 @@ describe("Cash Flow counts a cash parent's own money (w5/1288)", () => {
         operating: "Operating Activities",
         investing: "Investing Activities",
         financing: "Financing Activities",
+        rounding: "Rounding residual",
         net_change: "Net change in cash & equivalents",
         openingCash: "Cash & equivalents at period start",
         closingCash: "Cash & equivalents at period end",
