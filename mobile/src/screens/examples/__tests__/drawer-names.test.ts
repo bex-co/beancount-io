@@ -27,8 +27,8 @@ describe("the guest drawer's example names", () => {
     expect(selector.includes("consttitles=EXAMPLE_TITLE_KEYS;")).toBe(true);
     const drawer = read("components", "ledger-drawer", "ledger-drawer.tsx");
     expect(
-      drawer.includes(
-        "{item.subtitle?(<Textstyle={styles.caption}>{item.subtitle}</Text>):null}",
+      /\{item\.subtitle\?\(<Text[^>]*style=\{styles\.caption\}[^>]*>\{item\.subtitle\}<\/Text>\):null\}/.test(
+        drawer,
       ),
     ).toBe(true);
   });

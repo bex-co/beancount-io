@@ -351,6 +351,7 @@ function useDrawerStyles() {
  * state: a skeleton while the profile loads, a plain Settings row if it can't. */
 function DrawerIdentityRow({ onPress }: { onPress: () => void }): JSX.Element {
   const styles = useDrawerStyles();
+  const { fontScale } = useWindowDimensions();
   const { t } = useTranslations();
   const { user, displayName, loading } = useCurrentUser();
 
@@ -396,7 +397,11 @@ function DrawerIdentityRow({ onPress }: { onPress: () => void }): JSX.Element {
         )}
       </View>
       {user ? (
-        <Text style={styles.menuItemText} numberOfLines={1}>
+        <Text
+          key={`identity-name-${fontScale}`}
+          style={styles.menuItemText}
+          numberOfLines={1}
+        >
           {displayName}
         </Text>
       ) : (
@@ -423,6 +428,7 @@ function DrawerMenuRow({
   disabled?: boolean;
 }): JSX.Element {
   const styles = useDrawerStyles();
+  const { fontScale } = useWindowDimensions();
   const theme = useTheme().colorTheme;
 
   return (
@@ -440,7 +446,9 @@ function DrawerMenuRow({
       accessibilityLabel={label}
     >
       <Ionicons name={icon} size={20} color={theme.black80} />
-      <Text style={styles.menuItemText}>{label}</Text>
+      <Text key={`menu-label-${fontScale}`} style={styles.menuItemText}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -815,6 +823,7 @@ export function LedgerDrawer({
               accessible={false}
             />
             <Text
+              key={`brand-${fontScale}`}
               style={styles.brandText}
               numberOfLines={1}
               maxFontSizeMultiplier={1.3}
@@ -825,13 +834,21 @@ export function LedgerDrawer({
 
           {guest && (
             <View style={styles.guestIdentity}>
-              <Text style={styles.caption}>{t("guestReadOnly")}</Text>
-              <Text style={styles.caption}>{guest.serverUrl}</Text>
+              <Text key={`guest-readonly-${fontScale}`} style={styles.caption}>
+                {t("guestReadOnly")}
+              </Text>
+              <Text key={`guest-server-${fontScale}`} style={styles.caption}>
+                {guest.serverUrl}
+              </Text>
             </View>
           )}
 
           <View style={styles.sectionHeader}>
-            <Text accessibilityRole="header" style={styles.sectionLabel}>
+            <Text
+              key={`section-label-${fontScale}`}
+              accessibilityRole="header"
+              style={styles.sectionLabel}
+            >
               {t("ledgers")}
             </Text>
             {!guest && (
@@ -843,7 +860,12 @@ export function LedgerDrawer({
                 accessibilityLabel={t("createLedgerDrawerRow")}
               >
                 <Ionicons name="add" size={20} color={theme.primary} />
-                <Text style={styles.newButtonText}>{t("drawerNew")}</Text>
+                <Text
+                  key={`new-button-${fontScale}`}
+                  style={styles.newButtonText}
+                >
+                  {t("drawerNew")}
+                </Text>
               </TouchableOpacity>
             )}
           </View>
@@ -866,11 +888,12 @@ export function LedgerDrawer({
             alwaysBounceVertical
             stickySectionHeadersEnabled={!stacked}
             sections={drawerSections}
-            extraData={ledgerId}
+            extraData={`${ledgerId ?? ""}:${fontScale}`}
             keyExtractor={(item) => item.fullName}
             renderSectionHeader={({ section }) => (
               <View style={styles.ownerHeader}>
                 <Text
+                  key={`owner-header-${fontScale}`}
                   accessibilityRole="header"
                   style={styles.ownerHeaderText}
                   numberOfLines={1}
@@ -891,7 +914,10 @@ export function LedgerDrawer({
             ListEmptyComponent={
               filteredEmpty ? (
                 <View style={styles.stateContainer}>
-                  <Text style={styles.stateText}>
+                  <Text
+                    key={`filtered-empty-${fontScale}`}
+                    style={styles.stateText}
+                  >
                     {t("discoveryNoMatches")}
                   </Text>
                 </View>
@@ -909,7 +935,10 @@ export function LedgerDrawer({
                 </View>
               ) : (
                 <View style={styles.stateContainer}>
-                  <Text style={styles.stateTitle}>
+                  <Text
+                    key={`empty-title-${fontScale}`}
+                    style={styles.stateTitle}
+                  >
                     {t(
                       error
                         ? "discoveryLoadError"
@@ -919,7 +948,10 @@ export function LedgerDrawer({
                     )}
                   </Text>
                   {canCreate ? (
-                    <Text style={styles.stateText}>
+                    <Text
+                      key={`empty-body-${fontScale}`}
+                      style={styles.stateText}
+                    >
                       {t("createLedgerEmptyBody")}
                     </Text>
                   ) : null}
@@ -930,7 +962,10 @@ export function LedgerDrawer({
                     accessibilityRole="button"
                     accessibilityLabel={emptyActionLabel}
                   >
-                    <Text style={styles.emptyActionText}>
+                    <Text
+                      key={`empty-action-${fontScale}`}
+                      style={styles.emptyActionText}
+                    >
                       {emptyActionLabel}
                     </Text>
                   </TouchableOpacity>
@@ -968,6 +1003,7 @@ export function LedgerDrawer({
                     }}
                   >
                     <Text
+                      key={`item-name-${fontScale}`}
                       style={[
                         styles.listItemName,
                         isSelected && styles.selectedName,
@@ -976,10 +1012,20 @@ export function LedgerDrawer({
                       {item.name}
                     </Text>
                     {item.subtitle ? (
-                      <Text style={styles.caption}>{item.subtitle}</Text>
+                      <Text
+                        key={`item-subtitle-${fontScale}`}
+                        style={styles.caption}
+                      >
+                        {item.subtitle}
+                      </Text>
                     ) : null}
                     {item.statusLabel && (
-                      <Text style={styles.caption}>{item.statusLabel}</Text>
+                      <Text
+                        key={`item-status-${fontScale}`}
+                        style={styles.caption}
+                      >
+                        {item.statusLabel}
+                      </Text>
                     )}
                   </TouchableOpacity>
                   {isSelected && !guest ? (
@@ -1064,7 +1110,10 @@ export function LedgerDrawer({
                   // carries its own label in white. Gray text on the green fill
                   // was 1.01:1 (w21/382).
                   <View style={styles.stateContainer}>
-                    <Text style={styles.stateText}>
+                    <Text
+                      key={`footer-retry-error-${fontScale}`}
+                      style={styles.stateText}
+                    >
                       {t("discoveryLoadError")}
                     </Text>
                     <TouchableOpacity
@@ -1075,7 +1124,10 @@ export function LedgerDrawer({
                       accessibilityLabel={t("discoveryRetry")}
                       accessibilityHint={t("discoveryLoadError")}
                     >
-                      <Text style={styles.emptyActionText}>
+                      <Text
+                        key={`footer-retry-action-${fontScale}`}
+                        style={styles.emptyActionText}
+                      >
                         {t("discoveryRetry")}
                       </Text>
                     </TouchableOpacity>

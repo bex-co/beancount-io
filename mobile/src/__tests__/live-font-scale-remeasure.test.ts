@@ -10,6 +10,7 @@ import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
 import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
 import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
+import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -5278,6 +5279,481 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
   });
 });
 
+describe("LedgerDrawer live font-scale remeasurement", () => {
+  type CurrentUserState = {
+    user: { email: string; avatarUrl?: string | null } | null;
+    displayName: string;
+    loading: boolean;
+  };
+  let currentUserState: CurrentUserState = {
+    user: { email: "qa@example.com", avatarUrl: null },
+    displayName: "qa-owner",
+    loading: false,
+  };
+  const chainableGesture = () => {
+    const gesture: any = new Proxy(
+      {},
+      {
+        get: () => () => gesture,
+      },
+    );
+    return gesture;
+  };
+
+  const { LedgerDrawer, DrawerIdentityRow, DrawerMenuRow } = load(
+    "components/ledger-drawer/ledger-drawer.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        BackHandler: { addEventListener: () => ({ remove() {} }) },
+        Image: "Image",
+        Linking: { openURL: async () => undefined },
+        Platform: { OS: "ios" },
+        Pressable: "Pressable",
+        useWindowDimensions: () => ({ width: 390, fontScale }),
+      },
+      "react-native-gesture-handler": {
+        Gesture: { Pan: chainableGesture },
+        GestureDetector: "GestureDetector",
+      },
+      "react-native-reanimated": {
+        __esModule: true,
+        default: { View: "Animated.View" },
+        SnappySpringConfig: {},
+        cancelAnimation: () => undefined,
+        runOnJS: (fn: unknown) => fn,
+        runOnUI: (fn: () => void) => fn,
+        useAnimatedReaction: () => undefined,
+        useAnimatedStyle: (fn: () => unknown) => fn(),
+        useSharedValue: (initial: number) =>
+          hooks.useRef({ value: initial }).current,
+        withSpring: (target: number) => target,
+      },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+      },
+      "expo-router": { router: { push() {} } },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/theme": {
+        fontSizes: { sm: 13, md: 14, lg: 16, xl: 18 },
+        fontWeights: { regular: "400", medium: "500" },
+        gutter: 16,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/hooks": {
+        ...themeHooks,
+        useToast: () => ({ showToast() {} }),
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) =>
+            (
+              ({
+                ledgers: "Ledgers",
+                drawerNew: "New",
+                drawerCurrentLedger: "Current",
+                discoveryTitle: "Browse ledgers",
+                merchants: "Merchants",
+                settings: "Settings",
+                discoverySearch: "Filter ledgers",
+                discoveryNoMatches: "No matching ledgers",
+                discoveryLoadError: "Couldn't load ledgers.",
+                discoveryRetry: "Try again",
+                createLedgerEmptyTitle: "No ledgers yet",
+                createLedgerEmptyBody:
+                  "Create your first ledger to get started.",
+                createLedgerEmptyCreate: "Create ledger",
+                guestReadOnly: "Read-only example",
+                guestNoExamples: "No example ledgers available.",
+                guestExit: "Exit examples",
+                discoveryPrivate: "Private",
+                discoveryPublic: "Public",
+                drawerPrivateLinkHint: "Only collaborators can open this link.",
+                drawerPublicLinkHint: "Anyone with this link can view it.",
+                shareLink: "Share link",
+                copyLink: "Copy link",
+                openInBrowser: "Open in browser",
+              }) as Record<string, string>
+            )[key] ?? key,
+        }),
+      },
+      "@/common/hooks/use-current-user": {
+        useCurrentUser: () => currentUserState,
+      },
+      "@/common/rtl": {
+        isRtlLayout: () => false,
+        layoutDirectionFactor: () => 1,
+        LEADING_TEXT_ALIGN: "left",
+        letterSpacing: (n: number) => n,
+      },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/components/menu-button": { MenuButton: "MenuButton" },
+      "@/components/search-bar": { SearchBar: "SearchBar" },
+      "@/components/user-avatar": { UserAvatar: "UserAvatar" },
+      "@/components/inline-error": { InlineError: "InlineError" },
+      "./drawer-ledgers": drawerLedgersModule,
+      "./drawer-motion": {
+        clampProgress: (v: number) => v,
+        settleTarget: () => 1,
+      },
+      "@/assets/images/icon.png": 1,
+    },
+    "exports.DrawerIdentityRow = DrawerIdentityRow; exports.DrawerMenuRow = DrawerMenuRow;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  const makeDrawerProps = (
+    overrides: Partial<{
+      ledgerId: string | null;
+      ledgers: drawerLedgersModule.DrawerLedger[];
+      loading: boolean;
+      error: boolean;
+      guest: {
+        serverUrl: string;
+        signInLabel: string;
+        signInPending: boolean;
+        signInFailure: string | null;
+        onSignIn: () => void;
+        onExit: () => void;
+      };
+    }> = {},
+  ) => ({
+    open: true,
+    onOpen() {},
+    onClose() {},
+    edgeSwipeRef: { current: undefined },
+    children: null,
+    data: {
+      ledgerId: "qa-owner/mcp-agent-eval",
+      ledgers: [
+        {
+          id: "qa-owner/mcp-agent-eval",
+          name: "mcp-agent-eval",
+          fullName: "qa-owner/mcp-agent-eval",
+          private: true,
+        },
+        {
+          id: "qa-owner/qa-20261026-lifecycle",
+          name: "qa-20261026-lifecycle",
+          fullName: "qa-owner/qa-20261026-lifecycle",
+          subtitle: "example subtitle",
+          statusLabel: "Read-only",
+        },
+      ],
+      loading: false,
+      error: false,
+      refetch: async () => undefined,
+      onSelect() {},
+      ...overrides,
+    },
+  });
+
+  afterEach(() => {
+    currentUserState = {
+      user: { email: "qa@example.com", avatarUrl: null },
+      displayName: "qa-owner",
+      loading: false,
+    };
+  });
+
+  it("remounts DrawerMenuRow label across AX1 -> AX2 -> AX1 -> large while keeping row and icon mounted", () => {
+    const props = {
+      testID: "drawer-discovery-row",
+      icon: "compass-outline",
+      label: "Browse ledgers",
+      onPress() {},
+    };
+    fontScale = 1.643;
+    const ax1 = render(DrawerMenuRow, props);
+    fontScale = 2.143;
+    const ax2 = render(DrawerMenuRow, props);
+    fontScale = 1.643;
+    const backAx1 = render(DrawerMenuRow, props);
+    fontScale = 1;
+    const large = render(DrawerMenuRow, props);
+
+    const textAx1 = findAll(ax1, ofType("Text"))[0];
+    const textAx2 = findAll(ax2, ofType("Text"))[0];
+    const textBackAx1 = findAll(backAx1, ofType("Text"))[0];
+    const textLarge = findAll(large, ofType("Text"))[0];
+
+    expect(textOf(textAx2)).toBe("Browse ledgers");
+    expect(textAx2.props.key).not.toEqual(textAx1.props.key);
+    expect(textBackAx1.props.key).toEqual(textAx1.props.key);
+    expect(textLarge.props.key).not.toEqual(textAx1.props.key);
+
+    expect(flatStyle(textLarge.props.style).lineHeight).toBe(24);
+    expect(flatStyle(textAx1.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textAx2.props.style).lineHeight).toBe(undefined);
+
+    expect(ax2.props.key).toBe(undefined);
+    expect(findAll(ax2, ofType("Ionicons"))[0].props.key).toBe(undefined);
+  });
+
+  it("remounts DrawerIdentityRow displayName across AX1 -> AX2 -> AX1 -> large while keeping row and avatar mounted", () => {
+    const props = { onPress() {} };
+    fontScale = 1.643;
+    const ax1 = render(DrawerIdentityRow, props);
+    fontScale = 2.143;
+    const ax2 = render(DrawerIdentityRow, props);
+    fontScale = 1.643;
+    const backAx1 = render(DrawerIdentityRow, props);
+    fontScale = 1;
+    const large = render(DrawerIdentityRow, props);
+
+    const textAx1 = findAll(ax1, ofType("Text"))[0];
+    const textAx2 = findAll(ax2, ofType("Text"))[0];
+    const textBackAx1 = findAll(backAx1, ofType("Text"))[0];
+    const textLarge = findAll(large, ofType("Text"))[0];
+
+    expect(textOf(textAx2)).toBe("qa-owner");
+    expect(textAx2.props.key).not.toEqual(textAx1.props.key);
+    expect(textBackAx1.props.key).toEqual(textAx1.props.key);
+    expect(textLarge.props.key).not.toEqual(textAx1.props.key);
+
+    expect(ax2.props.key).toBe(undefined);
+    expect(findAll(ax2, ofType("UserAvatar"))[0].props.key).toBe(undefined);
+  });
+
+  it("remounts LedgerDrawer header, section headers, and ledger row texts and updates SectionList extraData on AX1 -> AX2 -> AX1 -> large", () => {
+    const props = makeDrawerProps();
+    const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
+    const directTexts = (tree: Node) =>
+      findAll(tree, ofType("Text")).filter(
+        (node) =>
+          textOf(node) === "Beancount.io" ||
+          textOf(node) === "Ledgers" ||
+          textOf(node) === "New",
+      );
+
+    fontScale = 1.643;
+    const ax1 = render(LedgerDrawer, props);
+    fontScale = 2.143;
+    const ax2 = render(LedgerDrawer, props);
+    fontScale = 1.643;
+    const backAx1 = render(LedgerDrawer, props);
+    fontScale = 1;
+    const large = render(LedgerDrawer, props);
+
+    // Header labels: Beancount.io, Ledgers, + New
+    const headerAx1 = directTexts(ax1);
+    const headerAx2 = directTexts(ax2);
+    const headerBackAx1 = directTexts(backAx1);
+    const headerLarge = directTexts(large);
+    expect(headerAx1.map(textOf)).toEqual(["Beancount.io", "Ledgers", "New"]);
+    headerAx1.forEach((node, i) => {
+      expect(headerAx2[i].props.key).not.toEqual(node.props.key);
+      expect(headerBackAx1[i].props.key).toEqual(node.props.key);
+      expect(headerLarge[i].props.key).not.toEqual(node.props.key);
+    });
+
+    // SectionList stays mounted (no key) and updates extraData on fontScale and ledgerId changes
+    const listAx1 = listOf(ax1);
+    const listAx2 = listOf(ax2);
+    const listBackAx1 = listOf(backAx1);
+    const listLarge = listOf(large);
+    expect(listAx2.props.key).toBe(undefined);
+    expect(listAx2.props.extraData).not.toEqual(listAx1.props.extraData);
+    expect(listBackAx1.props.extraData).toEqual(listAx1.props.extraData);
+    expect(listLarge.props.extraData).not.toEqual(listAx1.props.extraData);
+
+    const otherLedgerList = listOf(
+      render(
+        LedgerDrawer,
+        makeDrawerProps({ ledgerId: "qa-owner/qa-20261026-lifecycle" }),
+      ),
+    );
+    expect(otherLedgerList.props.extraData).not.toEqual(
+      listLarge.props.extraData,
+    );
+
+    // Section header text
+    const section = listAx1.props.sections[0];
+    const secAx1 = listAx1.props.renderSectionHeader({ section });
+    const secAx2 = listAx2.props.renderSectionHeader({ section });
+    const secBackAx1 = listBackAx1.props.renderSectionHeader({ section });
+    const secLarge = listLarge.props.renderSectionHeader({ section });
+    const secTextAx1 = findAll(secAx1, ofType("Text"))[0];
+    const secTextAx2 = findAll(secAx2, ofType("Text"))[0];
+    const secTextBackAx1 = findAll(secBackAx1, ofType("Text"))[0];
+    const secTextLarge = findAll(secLarge, ofType("Text"))[0];
+    expect(secAx2.props.key).toBe(undefined);
+    expect(secTextAx2.props.key).not.toEqual(secTextAx1.props.key);
+    expect(secTextBackAx1.props.key).toEqual(secTextAx1.props.key);
+    expect(secTextLarge.props.key).not.toEqual(secTextAx1.props.key);
+
+    // Ledger item row: name, subtitle, statusLabel have distinct fontScale keys; container stays mounted
+    const item = props.data.ledgers[1];
+    const rowAx1 = listAx1.props.renderItem({ item });
+    const rowAx2 = listAx2.props.renderItem({ item });
+    const rowBackAx1 = listBackAx1.props.renderItem({ item });
+    const rowLarge = listLarge.props.renderItem({ item });
+    const rowTextsAx1 = findAll(rowAx1, ofType("Text"));
+    const rowTextsAx2 = findAll(rowAx2, ofType("Text"));
+    const rowTextsBackAx1 = findAll(rowBackAx1, ofType("Text"));
+    const rowTextsLarge = findAll(rowLarge, ofType("Text"));
+
+    expect(rowAx2.props.key).toBe(undefined);
+    expect(findAll(rowAx2, ofType("TouchableOpacity"))[0].props.key).toBe(
+      undefined,
+    );
+    expect(rowTextsAx1.map(textOf)).toEqual([
+      "qa-20261026-lifecycle",
+      "example subtitle",
+      "Read-only",
+    ]);
+    expect(new Set(rowTextsAx2.map((n) => n.props.key)).size).toBe(3);
+    rowTextsAx1.forEach((node, i) => {
+      expect(rowTextsAx2[i].props.key).not.toEqual(node.props.key);
+      expect(rowTextsBackAx1[i].props.key).toEqual(node.props.key);
+      expect(rowTextsLarge[i].props.key).not.toEqual(node.props.key);
+    });
+  });
+
+  it("remounts guest captions, filtered-empty, empty-creatable, and footer retry texts while keeping filter query state", () => {
+    const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
+
+    // 1. Guest captions
+    const guestProps = makeDrawerProps({
+      guest: {
+        serverUrl: "https://beancount.io",
+        signInLabel: "Sign in",
+        signInPending: false,
+        signInFailure: null,
+        onSignIn() {},
+        onExit() {},
+      },
+    });
+    fontScale = 1.643;
+    const guestAx1 = findAll(
+      render(LedgerDrawer, guestProps),
+      ofType("Text"),
+    ).filter(
+      (n) =>
+        textOf(n) === "Read-only example" ||
+        textOf(n) === "https://beancount.io",
+    );
+    fontScale = 2.143;
+    const guestAx2 = findAll(
+      render(LedgerDrawer, guestProps),
+      ofType("Text"),
+    ).filter(
+      (n) =>
+        textOf(n) === "Read-only example" ||
+        textOf(n) === "https://beancount.io",
+    );
+    expect(guestAx1.map(textOf)).toEqual([
+      "Read-only example",
+      "https://beancount.io",
+    ]);
+    expect(new Set(guestAx2.map((n) => n.props.key)).size).toBe(2);
+    guestAx1.forEach((n, i) => {
+      expect(guestAx2[i].props.key).not.toEqual(n.props.key);
+    });
+
+    // 2. Filter input keeps typed query across live AX1 -> AX2 and keys filtered-empty text
+    unmount();
+    const manyLedgers = Array.from({ length: 10 }, (_, idx) => ({
+      id: `qa-owner/book-${idx}`,
+      name: `book-${idx}`,
+      fullName: `qa-owner/book-${idx}`,
+    }));
+    const filterProps = makeDrawerProps({
+      ledgerId: manyLedgers[0].id,
+      ledgers: manyLedgers,
+    });
+    fontScale = 1.643;
+    const initialFilterTree = render(LedgerDrawer, filterProps);
+    const searchBar = findAll(initialFilterTree, ofType("SearchBar"))[0];
+    expect(searchBar.props.key).toBe(undefined);
+    searchBar.props.onChangeText("no-match-xyz");
+
+    const filteredAx1 = render(LedgerDrawer, filterProps);
+    fontScale = 2.143;
+    const filteredAx2 = render(LedgerDrawer, filterProps);
+    const searchBarAx2 = findAll(filteredAx2, ofType("SearchBar"))[0];
+    expect(searchBarAx2.props.key).toBe(undefined);
+    expect(searchBarAx2.props.value).toBe("no-match-xyz");
+
+    const noMatchAx1 = findAll(
+      listOf(filteredAx1).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    const noMatchAx2 = findAll(
+      listOf(filteredAx2).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    expect(textOf(noMatchAx2)).toBe("No matching ledgers");
+    expect(noMatchAx2.props.key).not.toEqual(noMatchAx1.props.key);
+
+    // 3. Empty creatable state
+    unmount();
+    const emptyProps = makeDrawerProps({
+      ledgerId: null,
+      ledgers: [],
+      loading: false,
+      error: false,
+    });
+    fontScale = 1.643;
+    const emptyAx1 = findAll(
+      listOf(render(LedgerDrawer, emptyProps)).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    fontScale = 2.143;
+    const emptyTreeAx2 = listOf(render(LedgerDrawer, emptyProps)).props
+      .ListEmptyComponent;
+    const emptyAx2 = findAll(emptyTreeAx2, ofType("Text"));
+    expect(emptyAx1.map(textOf)).toEqual([
+      "No ledgers yet",
+      "Create your first ledger to get started.",
+      "Create ledger",
+    ]);
+    expect(new Set(emptyAx2.map((n) => n.props.key)).size).toBe(3);
+    emptyAx1.forEach((n, i) => {
+      expect(emptyAx2[i].props.key).not.toEqual(n.props.key);
+    });
+    expect(findAll(emptyTreeAx2, ofType("TouchableOpacity"))[0].props.key).toBe(
+      undefined,
+    );
+
+    // 4. Footer retry state (listFooter === "retry")
+    unmount();
+    const retryProps = makeDrawerProps({ error: true, loading: false });
+    fontScale = 1.643;
+    const retryAx1 = findAll(
+      listOf(render(LedgerDrawer, retryProps)).props.ListFooterComponent,
+      ofType("Text"),
+    );
+    fontScale = 2.143;
+    const retryFooterAx2 = listOf(render(LedgerDrawer, retryProps)).props
+      .ListFooterComponent;
+    const retryAx2 = findAll(retryFooterAx2, ofType("Text"));
+    expect(retryAx1.map(textOf)).toEqual([
+      "Couldn't load ledgers.",
+      "Try again",
+    ]);
+    expect(new Set(retryAx2.map((n) => n.props.key)).size).toBe(2);
+    retryAx1.forEach((n, i) => {
+      expect(retryAx2[i].props.key).not.toEqual(n.props.key);
+    });
+    expect(
+      findAll(retryFooterAx2, ofType("TouchableOpacity"))[0].props.key,
+    ).toBe(undefined);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -5828,6 +6304,29 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.amount, stacked && styles.amountStacked]}",
       "{[styles.meta, trailingOverdue && styles.overdueMeta, stacked && styles.metaStacked]}",
       "{[styles.date, stacked && styles.dateStacked]}",
+    ],
+  ],
+  // LedgerDrawer, DrawerIdentityRow, and DrawerMenuRow (w23-routine/269).
+  [
+    "components/ledger-drawer/ledger-drawer.tsx",
+    [
+      "{styles.menuItemText}",
+      "{styles.menuItemText}",
+      "{styles.brandText}",
+      "{styles.caption}",
+      "{styles.caption}",
+      "{styles.sectionLabel}",
+      "{styles.newButtonText}",
+      "{styles.ownerHeaderText}",
+      "{styles.stateText}",
+      "{styles.stateTitle}",
+      "{styles.stateText}",
+      "{styles.emptyActionText}",
+      "{[styles.listItemName, isSelected && styles.selectedName]}",
+      "{styles.caption}",
+      "{styles.caption}",
+      "{styles.stateText}",
+      "{styles.emptyActionText}",
     ],
   ],
 ];

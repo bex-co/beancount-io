@@ -20,16 +20,16 @@ describe("the drawer's retry button", () => {
       .replace(/\s+/g, "");
     const retry = src.indexOf('testID="drawer-directory-retry"');
     const block = src.slice(retry, retry + 400);
-    expect(block.includes("<Textstyle={styles.emptyActionText}>")).toBe(true);
+    expect(
+      /<Text[^>]*style=\{styles\.emptyActionText\}[^>]*>/.test(block),
+    ).toBe(true);
     expect(block.includes('{t("discoveryRetry")}')).toBe(true);
     expect(block.includes("styles.stateText")).toBe(false);
     // The message stays visible, as a caption before the button.
     expect(
-      src
-        .slice(retry - 300, retry)
-        .includes(
-          '<Textstyle={styles.stateText}>{t("discoveryLoadError")}</Text>',
-        ),
+      /<Text[^>]*style=\{styles\.stateText\}[^>]*>\{t\("discoveryLoadError"\)\}<\/Text>/.test(
+        src.slice(retry - 300, retry),
+      ),
     ).toBe(true);
   });
 });
