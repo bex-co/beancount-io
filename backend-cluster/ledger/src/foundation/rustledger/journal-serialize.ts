@@ -30,6 +30,7 @@ import {
   TransactionSubtype,
 } from "@/foundation/ledger-api-types";
 import BigNumber from "bignumber.js";
+import { subtractDecimal } from "./balance-residual";
 import { isIsoDate } from "./directive-filter";
 import type { EntryDocumentFiles } from "./document-files";
 import { documentFilePath } from "./document-validation";
@@ -258,17 +259,6 @@ const BALANCE_FAILED =
 const TOLERANCE_FAILED = withStockLines(
   /^Balance exceeds explicit tolerance for (\S+): expected (-?[\d.]+) (\S+) ~ ([\d.]+), got (-?[\d.]+) (\S+)(?: \(difference: .*\))?$/,
 );
-
-/** `got − expected`, exactly, at the finer of the two written scales. */
-function subtractDecimal(got: string, expected: string): string {
-  const scale = Math.max(
-    new BigNumber(got).decimalPlaces() ?? 0,
-    new BigNumber(expected).decimalPlaces() ?? 0,
-    (got.split(".")[1] ?? "").length,
-    (expected.split(".")[1] ?? "").length,
-  );
-  return new BigNumber(got).minus(expected).toFixed(scale);
-}
 
 /** The same quantity however it was written: `50`, `50.0` and `50.00`. */
 function decimalKey(number: string): string {

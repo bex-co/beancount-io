@@ -218,7 +218,7 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
       0,
       [
         [10, "Invalid token: 'bank'"],
-        [14, "Balance failed for Assets:Cash: expected 44.75 USD, got 49.75 USD"],
+        [14, "Balance failed for Assets:Cash: expected 44.75 USD, got 49.75 USD (5.00 too much)"],
       ],
     ],
     "the note's append previews stock's invalid token and its failed balance (w31-routine/255)",

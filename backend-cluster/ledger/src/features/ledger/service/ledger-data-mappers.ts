@@ -14,6 +14,7 @@ import type {
   PostingsPerAccountPublic,
 } from "@/foundation/ledger-api-types";
 import type { ManagedPriceSource } from "@/foundation/managed-prices";
+import { withStockResidual } from "@/foundation/rustledger/balance-residual";
 
 /** Map engine {@link LedgerAttributes} → the fava `AttributesPublic` DTO. */
 export function toAttributesPublic(
@@ -45,6 +46,9 @@ export function toAttributesPublic(
  * them phase by phase, so an option error on line 2 came after a plugin error
  * on line 27 (w21/901). The sort is stable, so errors on one line keep the
  * engine's order.
+ *
+ * A failed balance assertion's message ends with its residual in stock's
+ * words, `(0.25 too little)`, which the engine leaves out (w31-routine/422).
  */
 export function toBeancountErrorsPublic(
   errors: BeancountError[],
@@ -60,7 +64,7 @@ export function toBeancountErrorsPublic(
     );
   });
   return ordered.map((error) => ({
-    message: error.message,
+    message: withStockResidual(error.message, error.code),
     source:
       error.file && error.line !== null && error.line !== undefined
         ? { filename: error.file, lineno: error.line }

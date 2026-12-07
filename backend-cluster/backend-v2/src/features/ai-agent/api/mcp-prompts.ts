@@ -269,7 +269,8 @@ const reconcileAccount = (
     "   balance at the start of its date, so it leaves out that day's transactions (a",
     "   statement ending 2026-05-31 is asserted on 2026-06-01). Tell the user that date and",
     "   why when you show the proposal. A failing assertion shows in the preview's",
-    "   `validation.newErrors` with its residual, and `valid` is `false`. Show the user a table",
+    "   `validation.newErrors`, its message ending in the residual as bean-check words it",
+    "   (`… got 49.75 USD (0.25 too little)`), and `valid` is `false`. Show the user a table",
     "   of every discrepancy and exactly what you will append. If the preview's assertion",
     "   fails, or unresolved suspects or mismatches remain, withhold the assertion and say",
     "   why — a partial reconciliation reported honestly beats a green one that is wrong.",
@@ -279,8 +280,8 @@ const reconcileAccount = (
     "   `partial`). A commit whose assertion fails is refused `VALIDATION_FAILED` and writes",
     "   nothing, the transactions included; never pass allowInvalid to land it. Then read",
     "   `validation` from the result, or call `checkLedger`. The assertion passing is what",
-    "   reconciliation means; if it fails, report the residual rather than adjusting anything",
-    "   to make it pass.",
+    "   reconciliation means; if it fails, report the residual its error states rather than",
+    "   adjusting anything to make it pass.",
   ]
     .filter((line) => line !== "")
     .join("\n");

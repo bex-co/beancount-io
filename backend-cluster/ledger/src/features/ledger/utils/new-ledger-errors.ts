@@ -82,13 +82,15 @@ const placedAcrossFiles = (message: string) =>
  * still makes a second broken entry count as introduced.
  *
  * A failed balance assertion quotes the figure the account actually reached
- * ("expected 40.00 USD, got 49.75 USD"), which any edit to an amount above it
- * changes, so correcting an entry while an assertion was off was refused as a
- * new error unless the edit fixed it exactly. The assertion is the same one:
- * matching keeps its account and expected amount and ignores "got" (w21/618).
+ * and the residual ("expected 40.00 USD, got 49.75 USD (9.75 too much)",
+ * w31-routine/422), which any edit to an amount above it changes, so
+ * correcting an entry while an assertion was off was refused as a new error
+ * unless the edit fixed it exactly. The assertion is the same one: matching
+ * keeps its account and expected amount and ignores everything from "got"
+ * on (w21/618).
  * The explicit-tolerance wording ("Balance exceeds explicit tolerance for A:
- * expected 100 USD ~ 0.01, got 0 USD (difference: 100)") also quotes the
- * reached figure and its difference, so it is trimmed the same way (w21/681).
+ * expected 100 USD ~ 0.01, got 0 USD (100 too little)") also quotes the
+ * reached figure and its residual, so it is trimmed the same way (w21/681).
  * `check_drained`'s zero balance on a close is in Beancount's words
  * ("Balance failed for 'A': expected 0 USD != accumulated 49.75 USD (49.75
  * too much)"), so its accumulated figure is trimmed too (w31-routine/156).

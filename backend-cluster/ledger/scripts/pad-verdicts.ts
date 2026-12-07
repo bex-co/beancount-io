@@ -216,8 +216,8 @@ export async function verifyPadVerdicts(): Promise<void> {
     await preview(UNUSED_PAD),
     [
       "5 Unused Pad entry",
-      "7 Balance failed for Assets:Bank:Checking: expected 50.00 USD, got 0 USD",
-      "8 Balance failed for Assets:Bank:Checking: expected 30.00 USD, got 0 USD",
+      "7 Balance failed for Assets:Bank:Checking: expected 50.00 USD, got 0 USD (50.00 too little)",
+      "8 Balance failed for Assets:Bank:Checking: expected 30.00 USD, got 0 USD (30.00 too little)",
     ],
     "a write adding an unused pad previews stock's three errors, each balance once (w31-routine/273)",
   );

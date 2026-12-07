@@ -91,7 +91,7 @@ export async function verifyEditErrorLines(): Promise<void> {
     () => fail("the breaking edit committed"),
     (error: Error) => error.message,
   );
-  if (!refused.includes(`got 48.75 USD (main.bean:${current})`))
+  if (!refused.includes(`got 48.75 USD (1.00 too little) (main.bean:${current})`))
     fail(`the refusal says: ${refused}`);
   if (commits.length !== 0) fail("the preview or the refusal committed");
   console.log(
@@ -143,7 +143,7 @@ export async function verifyProjectedEditLines(): Promise<void> {
   if (
     JSON.stringify(named) !==
     JSON.stringify([
-      `main.bean:${written} Balance failed for Assets:Cash: expected 49.75 USD, got 48.75 USD`,
+      `main.bean:${written} Balance failed for Assets:Cash: expected 49.75 USD, got 48.75 USD (1.00 too little)`,
     ])
   )
     fail(`the projected edit names ${JSON.stringify(named)}`);

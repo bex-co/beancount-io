@@ -226,7 +226,7 @@ export async function verifyRefusedDates(): Promise<void> {
       0,
       [
         [12, DAY],
-        [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD"],
+        [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD (9.75 too much)"],
       ],
     ],
     "the append previews stock's ValueError and its failed balance (w31-routine/259)",

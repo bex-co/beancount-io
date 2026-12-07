@@ -199,7 +199,9 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
   );
 
   // Every write preview (updateLedgerFiles' dry run on MCP and REST,
-  // GraphQL's updateLedgerFile) diffs this error list.
+  // GraphQL's updateLedgerFile) diffs this error list, the balance's with
+  // its residual (w31-routine/422).
+  const PREVIEWED: [number, string] = [FAILED[0], `${FAILED[1]} (4.50 too much)`];
   const { factory } = committingRepo({ "main.bean": ledger("") });
   const service = new LedgerDataService(factory as never, {} as never);
   const params = { ledgerId: "synthetic/refused-line", userId: undefined };
@@ -222,12 +224,12 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
     );
   deepStrictEqual(
     await preview(REPRO_A),
-    byLine([...invalid(12, ...RECEIPT_TOKENS), FAILED]),
+    byLine([...invalid(12, ...RECEIPT_TOKENS), PREVIEWED]),
     "repro A's dry run previews stock's seven errors (w31-routine/270)",
   );
   deepStrictEqual(
     await preview(REPRO_D),
-    byLine([[10, TRAILING], ...invalid(12, ...RECEIPT_TOKENS), FAILED]),
+    byLine([[10, TRAILING], ...invalid(12, ...RECEIPT_TOKENS), PREVIEWED]),
     "repro D's dry run previews the coffee's error with the line's (w31-routine/344)",
   );
   console.log(

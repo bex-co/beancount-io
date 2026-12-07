@@ -234,7 +234,7 @@ export async function verifyLowercaseBools(): Promise<void> {
       0,
       [
         [12, "Invalid token: 'true'"],
-        [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD"],
+        [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD (9.75 too much)"],
       ],
     ],
     "the note's append previews stock's invalid token and its failed balance (w31-routine/248)",

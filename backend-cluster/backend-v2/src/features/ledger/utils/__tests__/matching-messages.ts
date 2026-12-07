@@ -90,14 +90,14 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "a failed balance's reached figure (w21/618)",
+    rule: "a failed balance's reached figure and residual (w21/618, w31-routine/422)",
     before: at(
-      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD",
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD (9.75 too much)",
       "main.bean",
       89,
     ),
     after: at(
-      "Balance failed for Assets:Cash: expected 40.00 USD, got 44.75 USD",
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 44.75 USD (4.75 too much)",
       "main.bean",
       93,
     ),
@@ -106,26 +106,26 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
   {
     rule: "a failed balance's expected amount (w21/618)",
     before: at(
-      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD",
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD (9.75 too much)",
       "main.bean",
       89,
     ),
     after: at(
-      "Balance failed for Assets:Cash: expected 41.00 USD, got 44.75 USD",
+      "Balance failed for Assets:Cash: expected 41.00 USD, got 44.75 USD (3.75 too much)",
       "main.bean",
       89,
     ),
     matches: false,
   },
   {
-    rule: "an explicit tolerance's reached figure and difference (w21/681)",
+    rule: "an explicit tolerance's reached figure and residual (w21/681, w31-routine/422)",
     before: at(
-      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got 0 USD (difference: 100)",
+      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got 0 USD (100 too little)",
       "main.bean",
       9,
     ),
     after: at(
-      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got -5.00 USD (difference: 105.00)",
+      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got -5.00 USD (105.00 too little)",
       "main.bean",
       9,
     ),

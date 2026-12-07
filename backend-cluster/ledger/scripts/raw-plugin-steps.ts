@@ -133,7 +133,7 @@ async function verifyPadAndBalanceSteps(): Promise<void> {
       await projectNewLedgerErrors(preview, () => service.getErrors(params))
     ).newErrors.map((error) => `${error.source?.lineno} ${error.message}`),
     [
-      "12 Balance failed for Assets:Bank: expected 90.00 USD, got 88.00 USD",
+      "12 Balance failed for Assets:Bank: expected 90.00 USD, got 88.00 USD (2.00 too little)",
     ],
     "a write to a raw-mode ledger that names the pad and balance steps previews stock's one balance failure (w31-routine/371)",
   );

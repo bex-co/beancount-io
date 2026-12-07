@@ -185,12 +185,13 @@ const placedAcrossFiles = (message: string) =>
  * and narration, `(2026-08-30, "Groceries")`, so editing either one rewrote
  * an existing error's message.
  *
- * A failed balance assertion quotes the figure the account reached ("expected
- * 40.00 USD, got 49.75 USD"), and the explicit-tolerance wording quotes it with
- * its difference. Any write above the assertion changes that figure, so while
- * an assertion was off a valid append was refused for the error the ledger
- * already had (w31-routine/113). The assertion is the same one: matching keeps its
- * account and expected amount and ignores "got", as the ledger service's
+ * A failed balance assertion quotes the figure the account reached and the
+ * residual ("expected 40.00 USD, got 49.75 USD (9.75 too much)",
+ * w31-routine/422), as does the explicit-tolerance wording. Any write above
+ * the assertion changes them, so while an assertion was off a valid append
+ * was refused for the error the ledger already had (w31-routine/113). The
+ * assertion is the same one: matching keeps its account and expected amount
+ * and ignores everything from "got" on, as the ledger service's
  * `newLedgerErrors` does (w21/618, w21/681).
  * `check_drained`'s zero balance on a close is in Beancount's words
  * ("expected 0 USD != accumulated 49.75 USD (49.75 too much)"), so its

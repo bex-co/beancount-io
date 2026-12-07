@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { stockResidual } from "./balance-residual";
 import { deriveReportAccounts } from "./beancount-options";
 import { closeLocations } from "./block-index";
 import type { ClosingPosting } from "./check-closing";
@@ -17,8 +18,6 @@ const ENGINE =
   /^Balance failed for (\S+): expected (-?[\d.]+) (\S+), got (-?[\d.]+) (\S+)(?:\n|$)/u;
 
 const key = (...parts: string[]) => parts.join("\u0000");
-
-const scaleOf = (number: string) => (number.split(".")[1] ?? "").length;
 
 function push<T>(map: Map<string, T[]>, at: string, item: T): void {
   const list = map.get(at);
@@ -291,15 +290,10 @@ export function reconcileCheckDrainedErrors(
     }
     closes ??= closeLocations(files, entryPoint);
     const at = closes.get(account);
-    // Decimal's difference, at the finer scale of the two.
-    const diff = new BigNumber(got).minus(expected);
-    const amount = diff
-      .abs()
-      .toFixed(Math.max(scaleOf(got), scaleOf(expected)));
     return [
       {
         ...error,
-        message: `Balance failed for '${account}': expected ${expected} ${currency} != accumulated ${got} ${gotCurrency} (${amount} ${diff.isPositive() ? "too much" : "too little"})`,
+        message: `Balance failed for '${account}': expected ${expected} ${currency} != accumulated ${got} ${gotCurrency} (${stockResidual(got, expected)})`,
         file: at?.file ?? null,
         line: at?.line ?? null,
         column: at ? 1 : null,
