@@ -26,7 +26,7 @@ const caGeneralSettingsSection: Record<string, TranslationEntry> = {
     description: "Section title for general settings",
   },
   "page.settings.generalSettingsDescription": {
-    message: "Actualitza el nom del teu llibre i la informació bàsica",
+    message: "Actualitzeu el nom del vostre llibre i la informació bàsica",
     description: "Description for general settings section",
   },
   "page.settings.ledgerDescriptionDescription": {

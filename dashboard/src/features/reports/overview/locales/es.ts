@@ -33,7 +33,7 @@ const esOverview: Record<string, TranslationEntry> = {
   },
   "page.overview.failedToLoad": {
     message:
-      "Error al cargar la información general del libro mayor. Por favor, inténtelo de nuevo más tarde.",
+      "Error al cargar la información general del libro mayor. Por favor, inténtalo de nuevo más tarde.",
     description: "Error description for overview page",
   },
   "page.overview.loading": {

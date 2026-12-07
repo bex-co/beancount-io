@@ -175,7 +175,7 @@ const deUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.resumeSubscriptionDescription": {
     message:
-      "Möchtest du dein Abonnement wirklich fortsetzen? Dein Abonnement verlängert sich weiterhin automatisch und dir wird am Ende des aktuellen Abrechnungszeitraums erneut eine Rechnung gestellt.",
+      "Möchten Sie Ihr Abonnement wirklich fortsetzen? Ihr Abonnement verlängert sich weiterhin automatisch und Ihnen wird am Ende des aktuellen Abrechnungszeitraums erneut eine Rechnung gestellt.",
     description: "Confirmation dialog description for resuming subscription",
   },
   "userSettings.confirmResume": {

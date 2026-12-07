@@ -10,7 +10,7 @@ export type { TranslationEntry } from "../general-settings-section/locales/en";
 const esSettings: Record<string, { message: string; description: string }> = {
   "page.settings.failedToLoadLedgerSettings": {
     message:
-      "Error al cargar la configuración del libro mayor. Por favor, inténtelo de nuevo.",
+      "Error al cargar la configuración del libro mayor. Por favor, inténtalo de nuevo.",
     description: "Error message when ledger settings fail to load",
   },
 };

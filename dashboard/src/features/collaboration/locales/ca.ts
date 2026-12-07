@@ -59,7 +59,7 @@ const caCollaboration: Record<string, TranslationEntry> = {
     description: "Error message when removing collaborator fails",
   },
   "collaboration.leftLedgerSuccess": {
-    message: "Has sortit del repositori correctament",
+    message: "Heu sortit del repositori correctament",
     description: "Success message when user exits the repository",
   },
   "collaboration.failedToLeaveLedger": {

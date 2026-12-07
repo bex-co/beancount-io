@@ -63,7 +63,7 @@ const messages = {
   de: {
     suffix: "Hauptbuch wechseln",
     dialog: "Hauptbuch auswählen",
-    owner: "Gehe zum Konto von alice",
+    owner: "Zum Konto von alice",
   },
 };
 

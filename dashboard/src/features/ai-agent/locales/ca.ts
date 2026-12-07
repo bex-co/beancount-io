@@ -10,7 +10,7 @@ const caAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.placeholder": {
     message:
-      "Pregunta sobre el teu llibre major o adjunta un rebut o extracte…",
+      "Pregunta sobre el vostre llibre major o adjunta un rebut o extracte…",
     description: "Input placeholder text",
   },
   "aiAgent.readOnlyTitle": {
@@ -19,22 +19,22 @@ const caAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.readOnlyDescription": {
     message:
-      "Pots fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a tu.",
+      "Podeu fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a vós.",
     description: "Explanation shown when the agent cannot change the ledger",
   },
   "aiAgent.welcome": {
     message:
-      "Hola! Sóc el teu assistent d'IA per a Beancount, aquí per ajudar-te amb la teva comptabilitat en text pla.\n\n" +
+      "Hola! Sóc el vostre assistent d'IA per a Beancount, aquí per ajudar-vos amb la vostra comptabilitat en text pla.\n\n" +
       "Puc:\n" +
       "• Explicar la sintaxi de Beancount i depurar errors\n" +
-      "• Guiar-te en l'escriptura de transaccions, comptes i directives\n" +
-      "• Respondre preguntes de comptabilitat i teneduría de llibres\n" +
+      "• Guiar-vos en l'escriptura de transaccions, comptes i directives\n" +
+      "• Respondre preguntes de comptabilitat i teneduria de llibres\n" +
       "• Ajudar amb consultes, informes i bones pràctiques\n\n" +
-      "Què vols saber?",
+      "Què voleu saber?",
     description: "Welcome message shown when chat loads",
   },
   "aiAgent.quickAskPlaceholder": {
-    message: "Pregunta'm qualsevol cosa sobre aquest llibre major...",
+    message: "Pregunteu-me qualsevol cosa sobre aquest llibre major...",
     description: "Placeholder for quick ask input on overview page",
   },
   "aiAgent.ask": {
@@ -168,7 +168,7 @@ const caAiAgent: Record<string, TranslationEntry> = {
     description: "Chip label when an attachment failed to upload",
   },
   "aiAgent.scrollToBottom": {
-    message: "Desplaça't al final",
+    message: "Desplaçar-se al final",
     description: "Aria label for the scroll to bottom button in the chat",
   },
   "aiAgent.attachment": {

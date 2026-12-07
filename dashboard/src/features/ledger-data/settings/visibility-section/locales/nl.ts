@@ -24,7 +24,7 @@ const nlVisibilitySection: Record<string, TranslationEntry> = {
   },
   "page.settings.publicLedgerDescription": {
     message:
-      "Uw grootboek is openbaar. Iedereen met de link kan het bekijken, ook de volledige wijzigingsgeschiedenis: elke eerdere versie van elk bestand en de naam en het e-mailadres van de auteur van elke wijziging.",
+      "Je grootboek is openbaar. Iedereen met de link kan het bekijken, ook de volledige wijzigingsgeschiedenis: elke eerdere versie van elk bestand en de naam en het e-mailadres van de auteur van elke wijziging.",
     description: "Description for public ledger state",
   },
   "page.settings.embedCode": {
@@ -40,11 +40,11 @@ const nlVisibilitySection: Record<string, TranslationEntry> = {
     description: "Section title for visibility settings",
   },
   "page.settings.visibilityDescription": {
-    message: "Bepaal wie toegang heeft tot uw grootboek",
+    message: "Bepaal wie toegang heeft tot je grootboek",
     description: "Description for visibility settings section",
   },
   "page.settings.sharingDescription": {
-    message: "Deel uw openbare grootboek met anderen",
+    message: "Deel je openbare grootboek met anderen",
     description: "Description for sharing settings section",
   },
   "page.settings.shareableUrl": {
@@ -57,7 +57,7 @@ const nlVisibilitySection: Record<string, TranslationEntry> = {
   },
   "page.settings.privateLedgerDescription": {
     message:
-      "Uw grootboek is privé. Alleen u en medewerkers hebben er toegang toe.",
+      "Je grootboek is privé. Alleen jij en medewerkers hebben er toegang toe.",
     description: "Description for private ledger state",
   },
   "page.settings.privateLedger": {

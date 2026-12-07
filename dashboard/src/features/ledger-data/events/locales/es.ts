@@ -29,7 +29,7 @@ const esEvents: Record<string, TranslationEntry> = {
     description: "Empty state description for no events",
   },
   "page.events.noEventsMatchFilters": {
-    message: "Ningún evento coincide con sus filtros actuales.",
+    message: "Ningún evento coincide con tus filtros actuales.",
     description: "Message when filters produce no results",
   },
   "page.events.searchEvents": {

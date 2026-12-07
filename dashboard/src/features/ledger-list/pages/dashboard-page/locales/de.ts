@@ -180,7 +180,7 @@ const deDashboardPage: Record<string, TranslationEntry> = {
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {
-    message: "Gehe zum Konto von {owner}",
+    message: "Zum Konto von {owner}",
     description: "Tooltip for navigating to owner's account page",
   },
   "page.dashboard.activity": {
@@ -189,12 +189,12 @@ const deDashboardPage: Record<string, TranslationEntry> = {
       "Heading of the user's ledger activity feed on the dashboard home",
   },
   "page.dashboard.activityEmpty": {
-    message: "Änderungen an deinen Büchern erscheinen hier.",
+    message: "Änderungen an Ihren Büchern erscheinen hier.",
     description:
       "Empty state of the activity feed when the user has no ledger commits yet",
   },
   "page.dashboard.activityDescription": {
-    message: "Änderungen in allen Büchern, die du sehen kannst",
+    message: "Änderungen in allen Büchern, die Sie sehen können",
     description: "Description under the Activity heading on the dashboard home",
   },
   "page.dashboard.activityRefreshFailed": {

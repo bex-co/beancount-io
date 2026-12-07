@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const caAuth: Record<string, TranslationEntry> = {
   "auth.alreadyHaveAccountQuestion": {
-    message: "Ja tens un compte?",
+    message: "Ja teniu un compte?",
     description: "Prompt asking if user has existing account",
   },
   "auth.and": {
@@ -54,7 +54,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button to submit registration",
   },
   "auth.createYourAccount": {
-    message: "Crea el teu compte",
+    message: "Crea el vostre compte",
     description: "Registration page title",
   },
   "auth.creatingAccount": {
@@ -62,11 +62,11 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button state while creating account",
   },
   "auth.didNotReceiveOtp": {
-    message: "No has rebut el codi?",
+    message: "No heu rebut el codi?",
     description: "Prompt asking if user didn't receive OTP",
   },
   "auth.dontHaveAccount": {
-    message: "No tens un compte?",
+    message: "No teniu un compte?",
     description: "Prompt text asking if user doesn't have account",
   },
   "auth.email": {
@@ -212,7 +212,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.lovedByUsersDescription": {
     message:
-      "Uneix-te a milers d'usuaris satisfets que confien en Beancount per a les seves necessitats comptables",
+      "Uniu-vos a milers d'usuaris satisfets que confien en Beancount per a les seves necessitats comptables",
     description: "Loved by users feature description",
   },
   "auth.selfHosted": {
@@ -265,7 +265,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.otpSentToYourEmail": {
     message:
-      "Hem enviat un codi de 4 dígits a la teva adreça de correu electrònic",
+      "Hem enviat un codi de 4 dígits a la vostra adreça de correu electrònic",
     description: "Message showing OTP was sent to email",
   },
   "auth.otpVerificationError": {
@@ -323,7 +323,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.realTimeInsightsDescription": {
     message:
-      "Obtén visibilitat instantània de la teva posició financera i tendències",
+      "Obteniu visibilitat instantània de la vostra posició financera i tendències",
     description: "Real-time insights feature description",
   },
   "auth.redirectingToLogin": {
@@ -339,7 +339,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button text to reset password",
   },
   "auth.resetYourPassword": {
-    message: "Restableix la teva contrasenya",
+    message: "Restableix la vostra contrasenya",
     description: "Title for reset password page",
   },
   "auth.resettingPassword": {
@@ -352,7 +352,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.secureAccessDescription": {
     message:
-      "Les teves dades financeres estan protegides amb seguretat de nivell empresarial",
+      "Les vostres dades financeres estan protegides amb seguretat de nivell empresarial",
     description: "Secure access feature description",
   },
   "auth.requestNewResetLink": {
@@ -378,7 +378,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.sessionExpiredMessage": {
     message:
-      "Aquesta sessió de registre ha caducat. Si us plau, inicia el procés de registre de nou.",
+      "Aquesta sessió de registre ha caducat. Si us plau, inicieu el procés de registre de nou.",
     description: "Alert message for expired session",
   },
   "auth.scriptRequired": {
@@ -398,12 +398,12 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oidcErrorEmailInUse": {
     message:
-      "Ja hi ha un compte amb aquest correu. Inicia la sessió amb la contrasenya i enllaça'l a Configuració.",
+      "Ja hi ha un compte amb aquest correu. Inicieu la sessió amb la contrasenya i enllaceu-lo a Configuració.",
     description:
       "Error after provider sign-in when the email already belongs to an account",
   },
   "auth.oidcErrorEmailUnverified": {
-    message: "El teu proveïdor d'inici de sessió no ha verificat el correu.",
+    message: "El vostre proveïdor d'inici de sessió no ha verificat el correu.",
     description:
       "Error after provider sign-in when the provider has not verified the email",
   },
@@ -427,16 +427,17 @@ const caAuth: Record<string, TranslationEntry> = {
       "Error when the operator has not allowed this email to sign in with the provider",
   },
   "auth.oidcErrorFailed": {
-    message: "No s'ha pogut iniciar la sessió. Torna-ho a provar.",
+    message: "No s'ha pogut iniciar la sessió. Torneu-ho a provar.",
     description: "Generic error when provider sign-in fails",
   },
   "auth.oidcLinked": {
-    message: "El compte està enllaçat. Pots iniciar la sessió amb {name}.",
+    message: "El compte està enllaçat. Podeu iniciar la sessió amb {name}.",
     description:
       "Settings text when the account is linked to the provider; {name} is its name",
   },
   "auth.oidcNotLinked": {
-    message: "Enllaça el teu compte de {name} per iniciar la sessió amb ell.",
+    message:
+      "Enllaceu el vostre compte de {name} per iniciar la sessió amb ell.",
     description:
       "Settings text when the account is not linked to the provider; {name} is its name",
   },
@@ -450,11 +451,11 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oidcUnlinkNeedsPassword": {
     message:
-      'El compte no té contrasenya. Defineix-ne una amb "He oblidat la contrasenya" abans de desenllaçar.',
+      'El compte no té contrasenya. Definiu-ne una amb "He oblidat la contrasenya" abans de desenllaçar.',
     description: "Error when unlinking an account that has no password",
   },
   "auth.signInToAccount": {
-    message: "Inicia sessió al teu compte de Beancount",
+    message: "Inicieu sessió al vostre compte de Beancount",
     description: "Login page subtitle",
   },
   "auth.signUp": {
@@ -483,7 +484,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.tokenValidationUnavailableDescription": {
     message:
-      "No hem pogut contactar amb el servidor per verificar l'enllaç de restabliment de contrasenya. Potser encara és vàlid: torna-ho a provar.",
+      "No hem pogut contactar amb el servidor per verificar l'enllaç de restabliment de contrasenya. Potser encara és vàlid: torneu-ho a provar.",
     description: "Explanation shown when reset-token validation is unavailable",
   },
   "auth.tokenExpiredMessage": {
@@ -518,7 +519,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {
-    message: "Verifica el teu correu electrònic",
+    message: "Verifica el vostre correu electrònic",
     description: "OTP verification page title",
   },
   "auth.verifying": {
@@ -543,18 +544,18 @@ const caAuth: Record<string, TranslationEntry> = {
       "OAuth consent: label of the section naming the requesting app",
   },
   "auth.oauthRequesterRedirect": {
-    message: "Després d’aprovar, tornaràs a {host}.",
+    message: "Després d’aprovar, tornareu a {host}.",
     description:
       "OAuth consent: where the authorization code is sent ({host} is the redirect host)",
   },
   "auth.oauthRequesterName": {
     message:
-      "L’aplicació s’anomena a si mateixa «{name}». Les aplicacions trien el seu propi nom, així que comprova l’adreça de dalt.",
+      "L’aplicació s’anomena a si mateixa «{name}». Les aplicacions trien el seu propi nom, així que comproveu l’adreça de dalt.",
     description:
       "OAuth consent: the app's self-asserted name ({name}), labelled as its own claim",
   },
   "auth.oauthRequesterUnnamed": {
-    message: "L’aplicació no ha indicat cap nom. Comprova l’adreça de dalt.",
+    message: "L’aplicació no ha indicat cap nom. Comproveu l’adreça de dalt.",
     description: "OAuth consent: shown when the app gave no name",
   },
   "auth.oauthRequesterVouchedBy": {
@@ -564,13 +565,13 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterLoopbackWarning": {
     message:
-      "Aquesta aplicació només torna al teu propi ordinador. Qualsevol programa que s’hi executi podria haver iniciat aquesta sol·licitud: aprova-la només si acabes de començar a connectar una aplicació.",
+      "Aquesta aplicació només torna al vostre propi ordinador. Qualsevol programa que s’hi executi podria haver iniciat aquesta sol·licitud: aproveu-la només si acabeu de començar a connectar una aplicació.",
     description:
       "OAuth consent: warning when every redirect is the user's own computer (loopback)",
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "No s’ha pogut identificar aquesta sol·licitud. Potser ha caducat: torna a la teva aplicació i connecta’t de nou.",
+      "No s’ha pogut identificar aquesta sol·licitud. Potser ha caducat: torneu a la vostra aplicació i connecteu-vos de nou.",
     description:
       "OAuth consent: the requesting app could not be identified; approval is disabled",
   },
@@ -608,7 +609,8 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "OAuth consent page OTP step title",
   },
   "auth.loginSessionExpiredMessage": {
-    message: "La teva sessió ha caducat. Si us plau, torna a iniciar sessió.",
+    message:
+      "La vostra sessió ha caducat. Si us plau, torneu a iniciar sessió.",
     description:
       "Banner shown on the login page when redirected here because the previous session's token expired or was revoked",
   },
@@ -617,7 +619,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Title of the CLI device authorization card",
   },
   "auth.cliAuthDescription": {
-    message: "La CLI de Beancount sol·licita accés al teu compte.",
+    message: "La CLI de Beancount sol·licita accés al vostre compte.",
     description: "Description under the CLI authorization title",
   },
   "auth.cliAuthPermissionsIntro": {
@@ -625,11 +627,11 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Intro line above the list of CLI permissions",
   },
   "auth.cliAuthPermissionLedgers": {
-    message: "Llegir i escriure els teus llibres",
+    message: "Llegir i escriure els vostres llibres",
     description: "CLI permission list item for reading and writing ledgers",
   },
   "auth.cliAuthPermissionAccount": {
-    message: "Accedir a la informació del teu compte",
+    message: "Accedir a la informació del vostre compte",
     description: "CLI permission list item for accessing account information",
   },
   "auth.cliAuthAuthorize": {
@@ -663,7 +665,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Title shown after the CLI session was authorized",
   },
   "auth.cliAuthSuccessDescription": {
-    message: "Pots tancar aquesta pestanya i tornar a la CLI.",
+    message: "Podeu tancar aquesta pestanya i tornar a la CLI.",
     description: "Hint shown after successful CLI authorization",
   },
   "auth.cliAuthDeniedTitle": {
@@ -671,7 +673,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Title shown after the CLI session was denied",
   },
   "auth.cliAuthDeniedDescription": {
-    message: "Pots tancar aquesta pestanya.",
+    message: "Podeu tancar aquesta pestanya.",
     description: "Hint shown after the CLI session was denied",
   },
   "auth.cliAuthCodeEntryTitle": {
@@ -679,7 +681,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Title of the CLI device code entry card",
   },
   "auth.cliAuthCodeEntryDescription": {
-    message: "Introdueix el codi d'un sol ús que es mostra al teu terminal.",
+    message: "Introduïu el codi d'un sol ús que es mostra al vostre terminal.",
     description: "Description under the CLI device code entry title",
   },
   "auth.cliAuthCodeLabel": {
@@ -691,7 +693,8 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button to submit the entered CLI one-time code",
   },
   "auth.cliAuthCodeInvalid": {
-    message: "Introdueix el codi de 8 caràcters que es mostra al teu terminal.",
+    message:
+      "Introduïu el codi de 8 caràcters que es mostra al vostre terminal.",
     description: "Error shown when the entered CLI code is not the right shape",
   },
   "auth.cliAuthRequestedBy": {
@@ -716,7 +719,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthSelfReported": {
     message:
-      "Dades facilitades pel mateix dispositiu. Autoritza-ho només si és el terminal que acabes d'utilitzar.",
+      "Dades facilitades pel mateix dispositiu. Autoritzeu-ho només si és el terminal que acabeu d'utilitzar.",
     description:
       "Warning that the requesting device's details are self-reported",
   },
@@ -731,7 +734,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthIdentityWantsAccess": {
     message:
-      "Una aplicació vol que iniciïs sessió amb el teu compte de Beancount.",
+      "Una aplicació vol que inicieu sessió amb el vostre compte de Beancount.",
     description: "Identity OAuth consent page login step description",
   },
   "auth.oauthIdentityApproveTitle": {
@@ -740,7 +743,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthIdentityApproveDescription": {
     message:
-      "Això compartirà el teu nom, correu electrònic i nom d'usuari amb l'aplicació.",
+      "Això compartirà el vostre nom, correu electrònic i nom d'usuari amb l'aplicació.",
     description: "Identity OAuth consent page approve step description",
   },
   "auth.oauthIdentitySignedInAs": {
@@ -766,7 +769,7 @@ const caAuth: Record<string, TranslationEntry> = {
       "Mobile OAuth login step title — first-party app, so it names the product rather than asking for access",
   },
   "auth.oauthMobileRegisterTitle": {
-    message: "Crea el teu compte de Beancount",
+    message: "Crea el vostre compte de Beancount",
     description: "Mobile OAuth register step title",
   },
   "auth.oauthMobileChooseAccountTitle": {
@@ -785,7 +788,7 @@ const caAuth: Record<string, TranslationEntry> = {
       "Mobile OAuth button that signs the browser out and opens registration",
   },
   "auth.oauthMobileAllowTitle": {
-    message: "Vols permetre Beancount Mobile?",
+    message: "Voleu permetre Beancount Mobile?",
     description: "Mobile OAuth approval title",
   },
   "auth.oauthMobileGrantDescription": {
@@ -793,7 +796,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Introduction to mobile OAuth permissions",
   },
   "auth.oauthSwitchAccountFailed": {
-    message: "No s'ha pogut canviar de compte. Si us plau, torna-ho a provar.",
+    message: "No s'ha pogut canviar de compte. Si us plau, torneu-ho a provar.",
     description: "Error shown when OAuth account switching fails",
   },
   "auth.oauthUseAnotherAccount": {
@@ -810,7 +813,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Description of the offline access mobile permission",
   },
   "auth.oauthMobileScopeRead": {
-    message: "Llegeix els teus llibres",
+    message: "Llegeix els vostres llibres",
     description: "Description of the ledger read mobile permission",
   },
   "auth.oauthMobileScopeWrite": {
@@ -828,7 +831,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.recoveryDescription": {
     message:
-      "Obre l’enllaç del correu de recuperació i introdueix-ne el codi i la contrasenya actual.",
+      "Obriu l’enllaç del correu de recuperació i introduïu-ne el codi i la contrasenya actual.",
     description: "Instructions for continuing from the sign-in recovery email",
   },
   "auth.recoverySendEmail": {
@@ -841,7 +844,7 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.recoverySent": {
     message:
-      "Si aquesta adreça té un compte, aviat rebràs un correu de recuperació. Obre’n l’enllaç per continuar. Un correu de recuperació recent encara és vàlid.",
+      "Si aquesta adreça té un compte, aviat rebreu un correu de recuperació. Obriu-ne l’enllaç per continuar. Un correu de recuperació recent encara és vàlid.",
     description:
       "Uniform confirmation after requesting recovery; previous valid recovery emails remain usable",
   },
@@ -850,7 +853,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button requesting another sign-in recovery email",
   },
   "auth.recoveryRetryAt": {
-    message: "Torna-ho a provar a les {time}.",
+    message: "Torneu-ho a provar a les {time}.",
     description:
       "Absolute local retry time after throttling; {time} is formatted using the active locale",
   },
@@ -859,24 +862,24 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Accessible label for the sign-in recovery email code",
   },
   "auth.recoveryCodeInvalid": {
-    message: "Introdueix el codi de sis dígits del correu de recuperació.",
+    message: "Introduïu el codi de sis dígits del correu de recuperació.",
     description:
       "Validation error when the recovery code is not exactly six digits",
   },
   "auth.recoveryFailed": {
     message:
-      "El correu, el codi o la contrasenya són incorrectes, o el codi ha caducat. Pots demanar un nou correu de recuperació.",
+      "El correu, el codi o la contrasenya són incorrectes, o el codi ha caducat. Podeu demanar un nou correu de recuperació.",
     description:
       "Uniform invalid-credentials or expired-code error during sign-in recovery",
   },
   "auth.recoveryRequestFailed": {
     message:
-      "No s’ha pogut demanar el correu de recuperació. Torna-ho a provar.",
+      "No s’ha pogut demanar el correu de recuperació. Torneu-ho a provar.",
     description: "Error when requesting a sign-in recovery email fails",
   },
   "auth.recoveryUnavailable": {
     message:
-      "L’inici de sessió no està disponible temporalment. Torna-ho a provar.",
+      "L’inici de sessió no està disponible temporalment. Torneu-ho a provar.",
     description: "Temporary service outage during sign-in recovery",
   },
   "auth.recoveryExpiry": {

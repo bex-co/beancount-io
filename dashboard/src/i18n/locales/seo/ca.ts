@@ -40,7 +40,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.forgotPassword.description": {
     message:
-      "Restableix la teva contrasenya de Beancount.io de forma segura. T'enviarem un enllaç únic — després torna als teus llibres.",
+      "Restabliu la vostra contrasenya de Beancount.io de forma segura. Us enviarem un enllaç únic — després torneu als vostres llibres.",
     description: "Forgot password page meta description",
   },
   "seo.forgotPassword.title": {
@@ -85,7 +85,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerAsk.description": {
     message:
-      "Fes preguntes sobre les dades financeres de {ledgerName} utilitzant IA. Analitza transaccions, explora saldos de comptes, comprèn tendències i obtén informació comptable instantània.",
+      "Feu preguntes sobre les dades financeres de {ledgerName} utilitzant IA. Analitzeu transaccions, exploreu saldos de comptes, compreneu tendències i obteniu informació comptable instantània.",
     description: "Ask AI page meta description for SEO",
   },
   "seo.ledgerAsk.title": {
@@ -103,7 +103,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerCashFlow.description": {
     message:
-      "Estat de fluxos de caixa de {ledgerName}. Segueix els moviments de caixa operatius, d'inversió i de finançament al llarg del temps.",
+      "Estat de fluxos de caixa de {ledgerName}. Seguiu els moviments de caixa operatius, d'inversió i de finançament al llarg del temps.",
     description: "Cash flow page meta description",
   },
   "seo.ledgerCashFlow.title": {
@@ -140,7 +140,7 @@ const caSeo: Record<string, TranslationEntry> = {
 
   "seo.ledgerEntry.description": {
     message:
-      "Obre un assentament compartit a {ledgerName}. Mostra el context de font autoritzat.",
+      "Obriu un assentament compartit a {ledgerName}. Mostra el context de font autoritzat.",
     description:
       "Entry page meta description — generic; never include entry source",
   },
@@ -267,7 +267,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.plaidSettings.description": {
     message:
-      "Connecta comptes bancaris a {ledgerName} amb Plaid. Importa transaccions automàticament i sincronitza dades financeres.",
+      "Connecteu comptes bancaris a {ledgerName} amb Plaid. Importeu transaccions automàticament i sincronitzeu dades financeres.",
     description: "Plaid settings page meta description",
   },
   "seo.plaidSettings.title": {
@@ -285,7 +285,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerReceipt.description": {
     message:
-      "Puja una imatge o un PDF d'un rebut per registrar una transacció al teu llibre — {ledgerName}",
+      "Pugeu una imatge o un PDF d'un rebut per registrar una transacció al vostre llibre — {ledgerName}",
     description: "Upload Receipt page meta description",
   },
   "seo.ledgerReceipt.title": {
@@ -330,7 +330,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.login.description": {
     message:
-      "Inicia sessió a Beancount.io — comptabilitat en text pla de codi obert amb Git. Gestiona llibres, importa bancs i mantén els teus llibres auditables.",
+      "Inicieu sessió a Beancount.io — comptabilitat en text pla de codi obert amb Git. Gestioneu llibres, importeu bancs i mantingueu els vostres llibres auditables.",
     description: "Login page meta description",
   },
   "seo.login.title": {
@@ -391,7 +391,7 @@ const caSeo: Record<string, TranslationEntry> = {
   },
   "seo.signUp.description": {
     message:
-      "Crea el teu compte Beancount.io gratuït. Fes seguiment de les teves finances amb llibres en text pla, informes Fava, importació bancària i control de versions — sense dependència.",
+      "Creeu el vostre compte Beancount.io gratuït. Feu seguiment de les vostres finances amb llibres en text pla, informes Fava, importació bancària i control de versions — sense dependència.",
     description: "Sign up page meta description",
   },
   "seo.signUp.title": {

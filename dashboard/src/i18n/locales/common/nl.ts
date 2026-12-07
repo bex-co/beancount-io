@@ -79,7 +79,7 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Unit label for beancount directive count (e.g. '842 / 1000 directives')",
   },
   "common.directivesLimitApproaching": {
-    message: "U nadert de limiet van uw gratis abonnement",
+    message: "Je nadert de limiet van je gratis abonnement",
     description:
       "Secondary text shown when a ledger's directive usage is between 90% and 100% of the free-tier limit",
   },
@@ -226,7 +226,7 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.networkErrorDescription": {
     message:
-      "Kan geen verbinding maken met de server. Controleer uw internetverbinding en probeer het opnieuw.",
+      "Kan geen verbinding maken met de server. Controleer je internetverbinding en probeer het opnieuw.",
     description: "Detailed description of network error",
   },
   "common.next": {
@@ -277,7 +277,7 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.pageNotFoundDescription": {
     message:
-      "De pagina die u zoekt bestaat niet of is verplaatst naar een andere locatie.",
+      "De pagina die je zoekt bestaat niet of is verplaatst naar een andere locatie.",
     description: "Description for 404 page",
   },
   "common.paginationNav": {
@@ -491,12 +491,12 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.files": {
     message:
-      "Bekijk en bewerk Beancount-bronbestanden in {ledgerName}. Beheer uw rekeningschema en transactiegeschiedenis.",
+      "Bekijk en bewerk Beancount-bronbestanden in {ledgerName}. Beheer je rekeningschema en transactiegeschiedenis.",
     description: "Description for files page",
   },
   "common.pageDescription.holdings": {
     message:
-      "Analyseer uw huidige bezittingen en portefeuille in {ledgerName}. Bekijk activaspreiding, marktwaarden en niet-gerealiseerde winsten.",
+      "Analyseer je huidige bezittingen en portefeuille in {ledgerName}. Bekijk activaspreiding, marktwaarden en niet-gerealiseerde winsten.",
     description: "Description for holdings page",
   },
   "common.pageDescription.import": {
@@ -516,7 +516,7 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.query": {
     message:
-      "Voer BQL (Beancount Query Language) query's uit tegen {ledgerName}. Filter en analyseer uw financiële gegevens met SQL-achtige syntaxis.",
+      "Voer BQL (Beancount Query Language) query's uit tegen {ledgerName}. Filter en analyseer je financiële gegevens met SQL-achtige syntaxis.",
     description: "Description for query page",
   },
   "common.pageDescription.settings": {

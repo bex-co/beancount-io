@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const esSeo: Record<string, TranslationEntry> = {
   "seo.authCallback.description": {
-    message: "Completando su inicio de sesión en Beancount.",
+    message: "Completando tu inicio de sesión en Beancount.",
     description: "Auth callback page meta description",
   },
   "seo.authCallback.title": {
@@ -13,7 +13,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Auth callback page title",
   },
   "seo.deviceAuth.description": {
-    message: "Autorice el acceso de la CLI a su cuenta de Beancount.",
+    message: "Autoriza el acceso de la CLI a tu cuenta de Beancount.",
     description: "Device auth page meta description",
   },
   "seo.deviceAuth.title": {
@@ -22,7 +22,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.dashboard.description": {
     message:
-      "Su panel de control de Beancount. Acceda a sus libros contables y gestione sus datos financieros.",
+      "Tu panel de control de Beancount. Accede a tus libros contables y gestiona tus datos financieros.",
     description: "Dashboard page meta description",
   },
   "seo.dashboard.title": {
@@ -31,7 +31,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.error.description": {
     message:
-      "Se produjo un error al cargar esta página. Por favor, inténtelo de nuevo o vuelva a la página principal.",
+      "Se produjo un error al cargar esta página. Por favor, inténtalo de nuevo o vuelve a la página principal.",
     description: "Error page meta description",
   },
   "seo.error.title": {
@@ -49,7 +49,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.home.description": {
     message:
-      "Contabilidad profesional en texto plano con Beancount. Realice seguimiento de finanzas, gestione libros contables y genere informes con contabilidad potente, precisa y auditable.",
+      "Contabilidad profesional en texto plano con Beancount. Realiza seguimiento de finanzas, gestiona libros contables y genera informes con contabilidad potente, precisa y auditable.",
     description: "Home page meta description",
   },
   "seo.home.title": {
@@ -67,7 +67,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerAccounts.description": {
     message:
-      "Todas las cuentas de {ledgerName}. Explore el plan de cuentas y abra el diario de cualquier cuenta.",
+      "Todas las cuentas de {ledgerName}. Explora el plan de cuentas y abre el diario de cualquier cuenta.",
     description: "Accounts list page meta description",
   },
   "seo.ledgerAccounts.title": {
@@ -76,7 +76,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerBudget.description": {
     message:
-      "Objetivos de presupuesto y gasto de {ledgerName}. Compare presupuestos con valores reales por cuenta y periodo.",
+      "Objetivos de presupuesto y gasto de {ledgerName}. Compara presupuestos con valores reales por cuenta y periodo.",
     description: "Budget page meta description",
   },
   "seo.ledgerBudget.title": {
@@ -94,7 +94,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerBalanceSheet.description": {
     message:
-      "Informe de balance general de {ledgerName}. Vea activos, pasivos y patrimonio de un vistazo.",
+      "Informe de balance general de {ledgerName}. Ve activos, pasivos y patrimonio de un vistazo.",
     description: "Balance sheet page meta description",
   },
   "seo.ledgerBalanceSheet.title": {
@@ -103,7 +103,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerCashFlow.description": {
     message:
-      "Estado de flujo de efectivo de {ledgerName}. Siga los movimientos de efectivo operativos, de inversión y de financiación a lo largo del tiempo.",
+      "Estado de flujo de efectivo de {ledgerName}. Sigue los movimientos de efectivo operativos, de inversión y de financiación a lo largo del tiempo.",
     description: "Cash flow page meta description",
   },
   "seo.ledgerCashFlow.title": {
@@ -112,7 +112,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerCommodities.description": {
     message:
-      "Lista de productos y precios de {ledgerName}. Realice seguimiento de monedas, acciones y otros activos.",
+      "Lista de productos y precios de {ledgerName}. Realiza seguimiento de monedas, acciones y otros activos.",
     description: "Commodities page meta description",
   },
   "seo.ledgerCommodities.title": {
@@ -130,7 +130,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerCommit.description": {
     message:
-      "Cambios en el commit {shortSha} de {ledgerName}. Revise los archivos modificados y las diferencias.",
+      "Cambios en el commit {shortSha} de {ledgerName}. Revisa los archivos modificados y las diferencias.",
     description: "Commit detail page meta description",
   },
   "seo.ledgerCommit.title": {
@@ -151,7 +151,7 @@ const esSeo: Record<string, TranslationEntry> = {
 
   "seo.ledgerDocuments.description": {
     message:
-      "Adjuntos de documentos y recibos de {ledgerName}. Organice archivos de respaldo para sus transacciones.",
+      "Adjuntos de documentos y recibos de {ledgerName}. Organiza archivos de respaldo para tus transacciones.",
     description: "Documents page meta description",
   },
   "seo.ledgerDocuments.title": {
@@ -160,7 +160,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerErrors.description": {
     message:
-      "Errores de validación y advertencias de {ledgerName}. Revise y corrija problemas en su libro contable.",
+      "Errores de validación y advertencias de {ledgerName}. Revisa y corrige problemas en tu libro contable.",
     description: "Errors page meta description",
   },
   "seo.ledgerErrors.title": {
@@ -169,7 +169,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerEvents.description": {
     message:
-      "Línea de tiempo de eventos de {ledgerName}. Realice seguimiento de eventos financieros importantes e hitos.",
+      "Línea de tiempo de eventos de {ledgerName}. Realiza seguimiento de eventos financieros importantes e hitos.",
     description: "Events page meta description",
   },
   "seo.ledgerEvents.title": {
@@ -177,7 +177,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Events page title with ledger name",
   },
   "seo.ledgerFiles.description": {
-    message: "Explore los archivos contables de Beancount de {ledgerName}.",
+    message: "Explora los archivos contables de Beancount de {ledgerName}.",
     description: "Ledger file browser meta description",
   },
   "seo.ledgerFiles.title": {
@@ -186,7 +186,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerFilesCreate.description": {
     message:
-      "Cree un nuevo archivo en {ledgerName}. Agregue cuentas, transacciones u otras entradas de Beancount.",
+      "Crea un nuevo archivo en {ledgerName}. Agrega cuentas, transacciones u otras entradas de Beancount.",
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
@@ -195,7 +195,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerFilesUpload.description": {
     message:
-      "Suba archivos a {ledgerName}. Importe archivos o documentos de Beancount existentes.",
+      "Sube archivos a {ledgerName}. Importa archivos o documentos de Beancount existentes.",
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
@@ -204,7 +204,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerGallery.description": {
     message:
-      "Explore ejemplos y plantillas públicas de libros contables de Beancount. Encuentre inspiración para su propia configuración de seguimiento financiero.",
+      "Explora ejemplos y plantillas públicas de libros contables de Beancount. Encuentra inspiración para tu propia configuración de seguimiento financiero.",
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
@@ -213,7 +213,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerHoldings.description": {
     message:
-      "Tenencias de inversión y cartera de {ledgerName}. Vea posiciones actuales y valoraciones.",
+      "Tenencias de inversión y cartera de {ledgerName}. Ve posiciones actuales y valoraciones.",
     description: "Holdings page meta description",
   },
   "seo.ledgerHoldings.title": {
@@ -222,7 +222,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerImport.description": {
     message:
-      "Importe transacciones a {ledgerName} desde CSV, PDF, OFX o imágenes. Análisis con IA para extractos bancarios y recibos.",
+      "Importa transacciones a {ledgerName} desde CSV, PDF, OFX o imágenes. Análisis con IA para extractos bancarios y recibos.",
     description: "Import page meta description",
   },
   "seo.ledgerImport.title": {
@@ -231,7 +231,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerIncomeStatement.description": {
     message:
-      "Informe de estado de resultados de {ledgerName}. Realice seguimiento de ingresos, gastos e ingreso neto a lo largo del tiempo.",
+      "Informe de estado de resultados de {ledgerName}. Realiza seguimiento de ingresos, gastos e ingreso neto a lo largo del tiempo.",
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
@@ -240,7 +240,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerJournal.description": {
     message:
-      "Diario de transacciones de {ledgerName}. Vea, busque y filtre todas sus entradas contables.",
+      "Diario de transacciones de {ledgerName}. Ve, busca y filtra todas tus entradas contables.",
     description: "Journal page meta description",
   },
   "seo.ledgerJournal.title": {
@@ -249,7 +249,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerOverview.description": {
     message:
-      "Resumen financiero e informes de {ledgerName}. Vea patrimonio neto, ingresos, gastos y saldos de cuentas.",
+      "Resumen financiero e informes de {ledgerName}. Ve patrimonio neto, ingresos, gastos y saldos de cuentas.",
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
@@ -276,7 +276,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.plaidConnections.description": {
     message:
-      "Administre las cuentas bancarias conectadas de {ledgerName} — vincule nuevos bancos, actualice las asignaciones de cuentas, sincronice o desconecte.",
+      "Administra las cuentas bancarias conectadas de {ledgerName} — vincula nuevos bancos, actualiza las asignaciones de cuentas, sincroniza o desconecta.",
     description: "Plaid connections management page meta description",
   },
   "seo.plaidConnections.title": {
@@ -294,7 +294,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerQuery.description": {
     message:
-      "Consulte {ledgerName} con sintaxis BQL. Ejecute consultas personalizadas y analice sus datos financieros.",
+      "Consulta {ledgerName} con sintaxis BQL. Ejecuta consultas personalizadas y analiza tus datos financieros.",
     description: "BQL query page meta description",
   },
   "seo.ledgerQuery.title": {
@@ -303,7 +303,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerSettings.description": {
     message:
-      "Configure ajustes del libro {ledgerName}. Gestione preferencias, acceso y opciones del libro contable.",
+      "Configura ajustes del libro {ledgerName}. Gestiona preferencias, acceso y opciones del libro contable.",
     description: "Ledger settings page meta description",
   },
   "seo.ledgerSettings.title": {
@@ -312,7 +312,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerStatistics.description": {
     message:
-      "Análisis estadístico de {ledgerName}. Vea métricas, tendencias e información de sus datos financieros.",
+      "Análisis estadístico de {ledgerName}. Ve métricas, tendencias e información de tus datos financieros.",
     description: "Statistics page meta description",
   },
   "seo.ledgerStatistics.title": {
@@ -321,7 +321,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerTrialBalance.description": {
     message:
-      "Informe de balance de comprobación de {ledgerName}. Verifique la igualdad de débitos y créditos en sus cuentas.",
+      "Informe de balance de comprobación de {ledgerName}. Verifica la igualdad de débitos y créditos en tus cuentas.",
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
@@ -338,7 +338,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Login page title",
   },
   "seo.logout.description": {
-    message: "Cerrando sesión de su cuenta de Beancount.",
+    message: "Cerrando sesión de tu cuenta de Beancount.",
     description: "Logout page meta description",
   },
   "seo.logout.title": {
@@ -347,7 +347,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.notFound.description": {
     message:
-      "La página que busca no existe. Es posible que haya sido movida o eliminada.",
+      "La página que buscas no existe. Es posible que haya sido movida o eliminada.",
     description: "404 page meta description",
   },
   "seo.notFound.title": {
@@ -355,7 +355,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "404 page title",
   },
   "seo.resetPassword.description": {
-    message: "Cree una nueva contraseña para su cuenta de Beancount.",
+    message: "Crea una nueva contraseña para tu cuenta de Beancount.",
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
@@ -364,7 +364,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsGeneral.description": {
     message:
-      "Actualice su información de perfil, preferencias de idioma y configuración general de la cuenta.",
+      "Actualiza tu información de perfil, preferencias de idioma y configuración general de la cuenta.",
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
@@ -373,7 +373,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsSshKeys.description": {
     message:
-      "Gestione las claves SSH para acceso seguro a sus libros contables de Beancount a través de Git.",
+      "Gestiona las claves SSH para acceso seguro a tus libros contables de Beancount a través de Git.",
     description: "SSH keys settings page meta description",
   },
   "seo.settingsSshKeys.title": {
@@ -386,7 +386,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsDangerZone.description": {
     message:
-      "Gestione acciones destructivas de la cuenta como eliminar permanentemente su cuenta y todos los datos.",
+      "Gestiona acciones destructivas de la cuenta como eliminar permanentemente tu cuenta y todos los datos.",
     description: "Danger zone settings page meta description",
   },
   "seo.signUp.description": {
@@ -400,7 +400,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.signUpOtp.description": {
     message:
-      "Verifique su dirección de correo electrónico para completar el registro de su cuenta de Beancount.",
+      "Verifica tu dirección de correo electrónico para completar el registro de tu cuenta de Beancount.",
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
@@ -409,7 +409,7 @@ const esSeo: Record<string, TranslationEntry> = {
   },
   "seo.welcome.description": {
     message:
-      "¡Bienvenido a Beancount! Comience con la contabilidad en texto plano y la gestión financiera.",
+      "¡Bienvenido a Beancount! Comienza con la contabilidad en texto plano y la gestión financiera.",
     description: "Welcome page meta description",
   },
   "seo.welcome.title": {

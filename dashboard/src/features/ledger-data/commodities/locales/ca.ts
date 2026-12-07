@@ -25,7 +25,7 @@ const caCommodities: Record<string, TranslationEntry> = {
   },
   "page.commodities.noPricesInPeriod": {
     message:
-      "Aquest llibre no registra cap preu en el període seleccionat. Esborra el filtre de temps per veure'n tot l'historial de preus.",
+      "Aquest llibre no registra cap preu en el període seleccionat. Esborreu el filtre de temps per veure'n tot l'historial de preus.",
     description:
       "Empty state description when the Time filter selects a period with no commodity prices",
   },

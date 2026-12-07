@@ -33,19 +33,19 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Label for password confirmation input field",
   },
   "auth.confirmPasswordRequired": {
-    message: "Por favor confirme su contraseña",
+    message: "Por favor confirma tu contraseña",
     description: "Validation error when password confirmation is missing",
   },
   "auth.confirmYourNewPassword": {
-    message: "Confirme su nueva contraseña",
+    message: "Confirma tu nueva contraseña",
     description: "Placeholder for confirm password input",
   },
   "auth.confirmYourPassword": {
-    message: "Confirme su contraseña",
+    message: "Confirma tu contraseña",
     description: "Placeholder for password confirmation",
   },
   "auth.chooseYourPassword": {
-    message: "Elija una contraseña (mínimo 8 caracteres)",
+    message: "Elige una contraseña (mínimo 8 caracteres)",
     description:
       "Placeholder for the password a new account chooses, with the minimum length",
   },
@@ -54,7 +54,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Button to submit registration",
   },
   "auth.createYourAccount": {
-    message: "Cree su cuenta",
+    message: "Crea tu cuenta",
     description: "Registration page title",
   },
   "auth.creatingAccount": {
@@ -78,7 +78,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Email address field label",
   },
   "auth.emailInvalid": {
-    message: "Por favor ingrese una dirección de correo electrónico válida",
+    message: "Por favor ingresa una dirección de correo electrónico válida",
     description: "Validation error when email format is invalid",
   },
   "auth.emailRequired": {
@@ -91,7 +91,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.emailSentDescription": {
     message:
-      "Hemos enviado un enlace para restablecer la contraseña a su dirección de correo electrónico. Por favor revise su bandeja de entrada y siga las instrucciones para restablecer su contraseña.",
+      "Hemos enviado un enlace para restablecer la contraseña a tu dirección de correo electrónico. Por favor revisa tu bandeja de entrada y sigue las instrucciones para restablecer tu contraseña.",
     description: "Detailed success message after reset email sent",
   },
   "auth.emailUnavailable": {
@@ -101,29 +101,29 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.emailUnavailableDescription": {
     message:
-      "Este servidor no puede enviar correos para restablecer la contraseña. Pida a la persona que administra este servidor de Beancount.io (su operador) un enlace de un solo uso para restablecer su contraseña.",
+      "Este servidor no puede enviar correos para restablecer la contraseña. Pide a la persona que administra este servidor de Beancount.io (su operador) un enlace de un solo uso para restablecer tu contraseña.",
     description:
       "Forgot-password page text when the server cannot send email; tells the user to ask the server operator for a reset link",
   },
   "auth.enterDetailsToGetStarted": {
-    message: "Ingrese sus datos para comenzar con su panel",
+    message: "Ingresa tus datos para comenzar con tu panel",
     description: "Registration page description",
   },
   "auth.enterEmailForReset": {
     message:
-      "Ingrese su dirección de correo electrónico y le enviaremos un enlace para restablecer su contraseña",
+      "Ingresa tu dirección de correo electrónico y te enviaremos un enlace para restablecer tu contraseña",
     description: "Instructions on forgot password page",
   },
   "auth.enterFirstName": {
-    message: "Ingrese su nombre",
+    message: "Ingresa tu nombre",
     description: "Placeholder for first name input",
   },
   "auth.enterLastName": {
-    message: "Ingrese su apellido",
+    message: "Ingresa tu apellido",
     description: "Placeholder for last name input",
   },
   "auth.enterNewPasswordBelow": {
-    message: "Ingrese su nueva contraseña a continuación",
+    message: "Ingresa tu nueva contraseña a continuación",
     description: "Instruction for reset password form",
   },
   "auth.enterOtpCode": {
@@ -131,29 +131,29 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Label for OTP input field",
   },
   "auth.enterUsername": {
-    message: "Ingrese su nombre de usuario (máximo 20 caracteres)",
+    message: "Ingresa tu nombre de usuario (máximo 20 caracteres)",
     description: "Placeholder for username input with character limit",
   },
   "auth.enterYourEmail": {
-    message: "Ingrese su correo electrónico",
+    message: "Ingresa tu correo electrónico",
     description: "Placeholder for email input",
   },
   "auth.enterYourNewPassword": {
-    message: "Ingrese su nueva contraseña",
+    message: "Ingresa tu nueva contraseña",
     description: "Placeholder for new password input",
   },
   "auth.enterYourPassword": {
-    message: "Ingrese su contraseña",
+    message: "Ingresa tu contraseña",
     description: "Placeholder for password input with requirement",
   },
   "auth.failedToResetPassword": {
     message:
-      "Error al restablecer la contraseña. Por favor, inténtelo de nuevo.",
+      "Error al restablecer la contraseña. Por favor, inténtalo de nuevo.",
     description: "Error message when password reset fails",
   },
   "auth.failedToSendResetEmail": {
     message:
-      "Error al enviar el correo electrónico de restablecimiento de contraseña. Por favor, inténtelo de nuevo.",
+      "Error al enviar el correo electrónico de restablecimiento de contraseña. Por favor, inténtalo de nuevo.",
     description: "Error when reset email fails to send",
   },
   "auth.firstName": {
@@ -169,7 +169,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Link text for forgot password feature",
   },
   "auth.forgotYourPassword": {
-    message: "¿Olvidó su contraseña?",
+    message: "¿Olvidaste tu contraseña?",
     description: "Forgot password page title",
   },
   "auth.lastName": {
@@ -185,7 +185,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Title shown while logging out",
   },
   "auth.loggingOutMessage": {
-    message: "Por favor espere mientras cerramos su sesión...",
+    message: "Por favor espera mientras cerramos tu sesión...",
     description: "Message shown while logging out",
   },
   "auth.login": {
@@ -198,7 +198,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.loginRateLimited": {
     message:
-      "Demasiados intentos de inicio de sesión. Espere unos minutos e inténtelo de nuevo, o restablezca su contraseña.",
+      "Demasiados intentos de inicio de sesión. Espera unos minutos e inténtalo de nuevo, o restablece tu contraseña.",
     description:
       "Shown on any password sign-in form when sign-in is rate limited, by address or by too many wrong passwords for the account",
   },
@@ -222,7 +222,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.selfHostedDescription": {
     message:
-      "Este Beancount.io lo gestiona su propietario, no el servicio Beancount.io. Su contabilidad se guarda en su propio servidor.",
+      "Este Beancount.io lo gestiona su propietario, no el servicio Beancount.io. Tu contabilidad se guarda en su propio servidor.",
     description:
       "Feature description on a self-hosted deployment: who runs it, and where the books are stored",
   },
@@ -233,7 +233,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.plainTextBooksDescription": {
     message:
-      "Su libro es texto plano de Beancount en un repositorio Git, así que puede clonarlo, hacer una copia de seguridad o moverlo cuando quiera.",
+      "Tu libro es texto plano de Beancount en un repositorio Git, así que puedes clonarlo, hacer una copia de seguridad o moverlo cuando quieras.",
     description:
       "Feature description on a self-hosted deployment: the ledger is plain text in Git the user can take",
   },
@@ -247,7 +247,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.newPasswordMaxLength": {
     message:
-      "La contraseña es demasiado larga. Use como máximo 72 caracteres; las letras acentuadas, los alfabetos no latinos y los emojis cuentan como 2 a 4 cada uno.",
+      "La contraseña es demasiado larga. Usa como máximo 72 caracteres; las letras acentuadas, los alfabetos no latinos y los emojis cuentan como 2 a 4 cada uno.",
     description:
       "Validation error when new password exceeds the maximum length",
   },
@@ -290,19 +290,19 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.passwordBreached": {
     message:
-      "Esta contraseña ha aparecido en una filtración de datos. Elija una que no use en ningún otro sitio.",
+      "Esta contraseña ha aparecido en una filtración de datos. Elige una que no uses en ningún otro sitio.",
     description:
       "Error when the server finds the new password in a known data breach (Have I Been Pwned)",
   },
   "auth.passwordTooSimilar": {
     message:
-      "La contraseña se parece demasiado a su correo electrónico o nombre de usuario.",
+      "La contraseña se parece demasiado a tu correo electrónico o nombre de usuario.",
     description:
       "Error when the new password is too close to the account's email or username",
   },
   "auth.passwordResetSuccessMessage": {
     message:
-      "Su contraseña ha sido restablecida y se ha cerrado la sesión en todos los dispositivos y aplicaciones conectadas. Redirigiendo al inicio de sesión...",
+      "Tu contraseña ha sido restablecida y se ha cerrado la sesión en todos los dispositivos y aplicaciones conectadas. Redirigiendo al inicio de sesión...",
     description: "Success message description",
   },
   "auth.passwordResetSuccessful": {
@@ -339,7 +339,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Button text to reset password",
   },
   "auth.resetYourPassword": {
-    message: "Restablezca su contraseña",
+    message: "Restablece tu contraseña",
     description: "Title for reset password page",
   },
   "auth.resettingPassword": {
@@ -490,7 +490,7 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.tokenExpiredMessage": {
     message:
-      "Este token de restablecimiento de contraseña está expirado. Por favor solicite uno nuevo.",
+      "Este token de restablecimiento de contraseña está expirado. Por favor solicita uno nuevo.",
     description: "Alert message for expired token",
   },
   "auth.username": {
@@ -760,7 +760,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Accessible label for showing a password",
   },
   "auth.oauthLedgerRequired": {
-    message: "Seleccione un libro mayor.",
+    message: "Selecciona un libro mayor.",
     description: "Validation shown when OAuth consent has no selected ledger",
   },
   "auth.oauthMobileSignInTitle": {
@@ -804,15 +804,16 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Button for switching OAuth accounts",
   },
   "auth.oauthMobileScopeIdentity": {
-    message: "Identifique la cuenta que aprueba",
+    message: "Identificar la cuenta que apruebas",
     description: "Description of the OpenID mobile permission",
   },
   "auth.oauthMobileScopeOfflineAccess": {
-    message: "Manténgase conectado de forma segura hasta que revoque el acceso",
+    message:
+      "Mantenerse conectada de forma segura hasta que revoques el acceso",
     description: "Description of the offline access mobile permission",
   },
   "auth.oauthMobileScopeRead": {
-    message: "Lea sus libros de contabilidad",
+    message: "Leer tus libros de contabilidad",
     description: "Description of the ledger read mobile permission",
   },
   "auth.oauthMobileScopeWrite": {

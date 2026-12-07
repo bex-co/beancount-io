@@ -146,7 +146,7 @@ const nlJournal: Record<string, TranslationEntry> = {
   },
   "journal.readFailedLedgerUnchanged": {
     message:
-      "Er is niets veranderd in uw grootboek. Probeer het opnieuw of kom over een minuut terug.",
+      "Er is niets veranderd in je grootboek. Probeer het opnieuw of kom over een minuut terug.",
     description:
       "Under the Journal's error heading when its entries could not be read because of a server error, beside a Try Again button",
   },

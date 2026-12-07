@@ -26,16 +26,16 @@ const esGeneralSettingsSection: Record<string, TranslationEntry> = {
     description: "Section title for general settings",
   },
   "page.settings.generalSettingsDescription": {
-    message: "Actualice el nombre de su libro mayor e información básica",
+    message: "Actualiza el nombre de tu libro mayor e información básica",
     description: "Description for general settings section",
   },
   "page.settings.ledgerDescriptionDescription": {
     message:
-      "Esta descripción se utilizará para etiquetas meta SEO y ayuda a otros a comprender el propósito de su libro mayor.",
+      "Esta descripción se utilizará para etiquetas meta SEO y ayuda a otros a comprender el propósito de tu libro mayor.",
     description: "Help text explaining the description field",
   },
   "page.settings.ledgerDescriptionPlaceholder": {
-    message: "Ingrese una descripción para su libro mayor (opcional)",
+    message: "Ingresa una descripción para tu libro mayor (opcional)",
     description: "Placeholder text for description field",
   },
   "page.settings.generalSettingsDescriptionReadOnly": {

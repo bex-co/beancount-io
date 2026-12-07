@@ -6,11 +6,11 @@ export interface TranslationEntry {
 const esWelcomePage: Record<string, TranslationEntry> = {
   "page.welcome.createNewLedgerDescription": {
     message:
-      "Cree un nuevo libro mayor de Beancount para comenzar a administrar sus finanzas.",
+      "Crea un nuevo libro mayor de Beancount para comenzar a administrar tus finanzas.",
     description: "Description in create ledger dialog",
   },
   "page.welcome.createYourFirstLedger": {
-    message: "Cree su Primer Libro Mayor",
+    message: "Crea tu Primer Libro Mayor",
     description: "Button text to create first ledger",
   },
   "page.welcome.ledgerCreatedSuccess": {

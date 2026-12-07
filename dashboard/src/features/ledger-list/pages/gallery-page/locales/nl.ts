@@ -61,7 +61,7 @@ const nlGalleryPage: Record<string, TranslationEntry> = {
     description: "Placeholder for ledger search input",
   },
   "page.gallery.tryAdjustingSearchQuery": {
-    message: "Pas uw zoekopdracht aan om meer grootboeken te vinden.",
+    message: "Pas je zoekopdracht aan om meer grootboeken te vinden.",
     description: "Suggestion to adjust search query",
   },
 };

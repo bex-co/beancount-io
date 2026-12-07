@@ -10,7 +10,7 @@ const nlBeancountOptionsSection: Record<string, TranslationEntry> = {
   },
   "page.settings.beancountOptionsDescription": {
     message:
-      "Basisconfiguratieopties van beancount geparseerd uit option richtlijnen in uw beancount-bestand",
+      "Basisconfiguratieopties van beancount geparseerd uit option richtlijnen in je beancount-bestand",
     description: "Description for beancount options section",
   },
 };

@@ -21,7 +21,7 @@ const esCreateFile: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.nameNewFileHint": {
     message:
-      "Escriba el nombre del archivo nuevo en el árbol de archivos y pulse Intro para empezar a escribir.",
+      "Escribe el nombre del archivo nuevo en el árbol de archivos y pulsa Intro para empezar a escribir.",
     description:
       "Shown in the editor pane while a new file is named in the Files tree, VS Code style; Enter there opens the draft",
   },

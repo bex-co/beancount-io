@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const esGalleryPage: Record<string, TranslationEntry> = {
   "page.gallery.minimumSearchCharacters": {
-    message: "Escriba al menos 2 caracteres para buscar.",
+    message: "Escribe al menos 2 caracteres para buscar.",
     description:
       "Polite search status when fewer than two characters have been entered",
   },
@@ -58,7 +58,7 @@ const esGalleryPage: Record<string, TranslationEntry> = {
   },
   "page.gallery.ledgerGalleryDescription": {
     message:
-      "Descubra y explore todos los libros mayores disponibles. Busque por nombre para encontrar rápidamente y navegar a cualquier libro mayor.",
+      "Descubre y explora todos los libros mayores disponibles. Busca por nombre para encontrar rápidamente y navegar a cualquier libro mayor.",
     description: "Description for gallery page",
   },
   "page.gallery.noLedgersFound": {
@@ -67,12 +67,12 @@ const esGalleryPage: Record<string, TranslationEntry> = {
   },
   "page.gallery.searchLedgersPlaceholder": {
     message:
-      "Busque libros mayores y navegue a ellos. Escriba al menos 2 caracteres para buscar.",
+      "Busca libros mayores y navega a ellos. Escribe al menos 2 caracteres para buscar.",
     description: "Placeholder for ledger search input",
   },
   "page.gallery.tryAdjustingSearchQuery": {
     message:
-      "Intente ajustar su consulta de búsqueda para encontrar más libros mayores.",
+      "Intenta ajustar tu consulta de búsqueda para encontrar más libros mayores.",
     description: "Suggestion to adjust search query",
   },
 };

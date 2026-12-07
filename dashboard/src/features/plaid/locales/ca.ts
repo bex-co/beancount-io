@@ -33,18 +33,18 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.subtitle": {
     message:
-      "Importa transaccions automàticament amb xifratge segur de nivell bancari",
+      "Importeu transaccions automàticament amb xifratge segur de nivell bancari",
     description: "Subtitle for onboarding page",
   },
 
   // Onboarding State - Hero Section
   "plaid.onboarding.hero.title": {
-    message: "Simplifica el teu flux de treball comptable",
+    message: "Simplifica el vostre flux de treball comptable",
     description: "Hero section title",
   },
   "plaid.onboarding.hero.description": {
     message:
-      "Connecta els teus comptes bancaris a través de Plaid per importar transaccions automàticament, estalviar hores d'entrada manual de dades i mantenir el teu llibre major actualitzat en temps real.",
+      "Connecteu els vostres comptes bancaris a través de Plaid per importar transaccions automàticament, estalviar hores d'entrada manual de dades i mantenir el vostre llibre major actualitzat en temps real.",
     description: "Hero section description",
   },
   "plaid.onboarding.hero.institutionsCount": {
@@ -66,7 +66,7 @@ const caPlaid: Record<string, TranslationEntry> = {
 
   // Onboarding State - Benefits
   "plaid.onboarding.benefits.title": {
-    message: "Per què connectar el teu banc?",
+    message: "Per què connectar el vostre banc?",
     description: "Benefits section title",
   },
   "plaid.onboarding.benefits.automaticImport.title": {
@@ -75,7 +75,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.benefits.automaticImport.description": {
     message:
-      "Estalvia hores d'entrada manual important automàticament les transaccions dels teus comptes bancaris en temps real. Centra't en l'anàlisi, no en l'entrada de dades.",
+      "Estalvieu hores d'entrada manual important automàticament les transaccions dels vostres comptes bancaris en temps real. Centreu-vos en l'anàlisi, no en l'entrada de dades.",
     description: "Benefit card description for automatic import",
   },
   "plaid.onboarding.benefits.bankLevelSecurity.title": {
@@ -84,7 +84,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.benefits.bankLevelSecurity.description": {
     message:
-      "Plaid utilitza xifratge de 256 bits i milers d'institucions financeres hi confien. Les teves credencials mai no s'emmagatzemen als nostres servidors.",
+      "Plaid utilitza xifratge de 256 bits i milers d'institucions financeres hi confien. Les vostres credencials mai no s'emmagatzemen als nostres servidors.",
     description: "Benefit card description for security",
   },
   "plaid.onboarding.benefits.privacyFirst.title": {
@@ -93,7 +93,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.benefits.privacyFirst.description": {
     message:
-      "Mai no emmagatzemem les teves credencials bancàries ni venem les teves dades. La teva informació financera està protegida per estàndards de privadesa líders del sector.",
+      "Mai no emmagatzemem les vostres credencials bancàries ni venem les vostres dades. La vostra informació financera està protegida per estàndards de privadesa líders del sector.",
     description: "Benefit card description for privacy",
   },
 
@@ -103,15 +103,15 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "How it works section title",
   },
   "plaid.onboarding.howItWorks.description": {
-    message: "Connecta el teu compte bancari en uns quants passos senzills",
+    message: "Connecteu el vostre compte bancari en uns quants passos senzills",
     description: "How it works section description",
   },
   "plaid.onboarding.howItWorks.step1.title": {
-    message: "Selecciona el teu banc",
+    message: "Selecciona el vostre banc",
     description: "Step 1 title",
   },
   "plaid.onboarding.howItWorks.step1.description": {
-    message: "Cerca entre més d'11.000 institucions financeres compatibles",
+    message: "Cerqueu entre més d'11.000 institucions financeres compatibles",
     description: "Step 1 description",
   },
   "plaid.onboarding.howItWorks.step2.title": {
@@ -120,7 +120,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.howItWorks.step2.description": {
     message:
-      "Inicia sessió de manera segura mitjançant el sistema d'autenticació del teu banc",
+      "Inicieu sessió de manera segura mitjançant el sistema d'autenticació del vostre banc",
     description: "Step 2 description",
   },
   "plaid.onboarding.howItWorks.step3.title": {
@@ -129,7 +129,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.onboarding.howItWorks.step3.description": {
     message:
-      "Les teves transaccions se sincronitzaran automàticament amb el teu llibre major",
+      "Les vostres transaccions se sincronitzaran automàticament amb el vostre llibre major",
     description: "Step 3 description",
   },
 
@@ -150,7 +150,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.management.connectionsSubtitle": {
     message:
-      "Gestiona les assignacions de comptes, sincronitza i desconnecta bancs.",
+      "Gestioneu les assignacions de comptes, sincronitzeu i desconnecteu bancs.",
     description: "Section subtitle for the list of connected banks",
   },
   "plaid.management.noConnectionsTitle": {
@@ -159,7 +159,7 @@ const caPlaid: Record<string, TranslationEntry> = {
       "Empty state title on the connections page when no bank is connected",
   },
   "plaid.management.noConnectionsDescription": {
-    message: "Connecta un banc per importar transaccions automàticament.",
+    message: "Connecteu un banc per importar transaccions automàticament.",
     description:
       "Empty state description on the connections page when no bank is connected",
   },
@@ -250,7 +250,8 @@ const caPlaid: Record<string, TranslationEntry> = {
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - plural form",
   },
   "plaid.management.toast.syncAllFailedDescription": {
-    message: "No s'han pogut sincronitzar les transaccions. Torna-ho a provar.",
+    message:
+      "No s'han pogut sincronitzar les transaccions. Torneu-ho a provar.",
     description: "Toast description when Sync All fails",
   },
 
@@ -316,7 +317,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Segur que vols desconnectar {institutionName}? S'eliminaran tots els comptes connectats i s'aturarà la sincronització automàtica de transaccions.",
+      "Segur que voleu desconnectar {institutionName}? S'eliminaran tots els comptes connectats i s'aturarà la sincronització automàtica de transaccions.",
     description:
       "Alert dialog description for disconnect - interpolation: {institutionName}",
   },
@@ -347,7 +348,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   // Account Mapping
   "plaid.accountMapping.selectAccount": {
     message:
-      "Selecciona un compte bancari per configurar les assignacions de comptes",
+      "Seleccioneu un compte bancari per configurar les assignacions de comptes",
     description: "Placeholder message when no account is selected",
   },
   "plaid.accountMapping.noAccounts": {
@@ -382,7 +383,7 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Loading label while the Plaid link token is being created",
   },
   "plaid.accountMapping.manageAccountsWaiting": {
-    message: "S'està esperant el teu banc...",
+    message: "S'està esperant el vostre banc...",
     description: "Loading label while the user is inside the Plaid Link dialog",
   },
   "plaid.accountMapping.manageAccountsReconciling": {
@@ -413,7 +414,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.accountMapping.manageAccountsFailed": {
     message:
-      "És possible que el teu banc hagi desat el canvi. Torna a obrir Gestiona els comptes per provar-ho de nou.",
+      "És possible que el vostre banc hagi desat el canvi. Torneu a obrir Gestiona els comptes per provar-ho de nou.",
     description: "Toast body when the manage accounts flow failed",
   },
   "plaid.accountMapping.manageAccountsCancelledTitle": {
@@ -494,7 +495,7 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Toast title for invalid account",
   },
   "plaid.accountMapping.toast.invalidAccountDescription": {
-    message: "Introdueix un nom de compte de Beancount vàlid.",
+    message: "Introduïu un nom de compte de Beancount vàlid.",
     description: "Toast description for invalid account",
   },
   "plaid.accountMapping.toast.mappingSaved": {
@@ -549,7 +550,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.noPendingDescription": {
     message:
-      "Totes les transaccions s'han sincronitzat amb el teu llibre major o no hi ha transaccions noves.",
+      "Totes les transaccions s'han sincronitzat amb el vostre llibre major o no hi ha transaccions noves.",
     description: "Description when no pending transactions",
   },
   "plaid.transactionReview.title": {
@@ -558,22 +559,25 @@ const caPlaid: Record<string, TranslationEntry> = {
       "Card title for the list of unsynced bank transactions awaiting review before submission to the ledger",
   },
   "plaid.transactionReview.description": {
-    message: "Revisa i envia {count} moviments bancaris al teu llibre major",
+    message:
+      "Reviseu i envieu {count} moviments bancaris al vostre llibre major",
     description:
       "Card description for the transaction review table - interpolation: {count} (base key for pluralization)",
   },
   "plaid.transactionReview.description_one": {
-    message: "Revisa i envia {count} moviment bancari al teu llibre major",
+    message: "Reviseu i envieu {count} moviment bancari al vostre llibre major",
     description:
       "Card description for the transaction review table - interpolation: {count} - singular form",
   },
   "plaid.transactionReview.description_many": {
-    message: "Revisa i envia {count} moviments bancaris al teu llibre major",
+    message:
+      "Reviseu i envieu {count} moviments bancaris al vostre llibre major",
     description:
       "Card description for the transaction review table - interpolation: {count} - form for large round counts such as millions",
   },
   "plaid.transactionReview.description_other": {
-    message: "Revisa i envia {count} moviments bancaris al teu llibre major",
+    message:
+      "Reviseu i envieu {count} moviments bancaris al vostre llibre major",
     description:
       "Card description for the transaction review table - interpolation: {count} - plural form",
   },
@@ -884,7 +888,8 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Toast title when AI categorization fails",
   },
   "plaid.transactionReview.toast.categorizationFailedDescription": {
-    message: "No s'han pogut categoritzar les transaccions. Torna-ho a provar.",
+    message:
+      "No s'han pogut categoritzar les transaccions. Torneu-ho a provar.",
     description: "Toast description for categorization failure",
   },
   "plaid.transactionReview.toast.noTransactionsSelected": {
@@ -892,7 +897,7 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Toast title when no transactions are selected",
   },
   "plaid.transactionReview.toast.noTransactionsSelectedDescription": {
-    message: "Selecciona almenys una transacció per enviar.",
+    message: "Seleccioneu almenys una transacció per enviar.",
     description: "Toast description for no transactions selected",
   },
   "plaid.transactionReview.toast.missingTargetAccounts": {
@@ -928,17 +933,17 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Toast title when transactions are submitted",
   },
   "plaid.transactionReview.toast.transactionsSubmittedDescription_one": {
-    message: "S'ha afegit {count} transacció al teu llibre major.",
+    message: "S'ha afegit {count} transacció al vostre llibre major.",
     description:
       "Toast description for submitted transactions - interpolation: {count}",
   },
   "plaid.transactionReview.toast.transactionsSubmittedDescription_many": {
-    message: "S'han afegit {count} transaccions al teu llibre major.",
+    message: "S'han afegit {count} transaccions al vostre llibre major.",
     description:
       "Toast description for submitted transactions - interpolation: {count}",
   },
   "plaid.transactionReview.toast.transactionsSubmittedDescription_other": {
-    message: "S'han afegit {count} transaccions al teu llibre major.",
+    message: "S'han afegit {count} transaccions al vostre llibre major.",
     description:
       "Toast description for submitted transactions - interpolation: {count}",
   },
@@ -947,7 +952,7 @@ const caPlaid: Record<string, TranslationEntry> = {
     description: "Toast title when submission fails",
   },
   "plaid.transactionReview.toast.submissionFailedDescription": {
-    message: "No s'han pogut enviar les transaccions. Torna-ho a provar.",
+    message: "No s'han pogut enviar les transaccions. Torneu-ho a provar.",
     description: "Toast description for submission failure",
   },
   "plaid.transactionReview.delete": {
@@ -1044,7 +1049,7 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "Ja teniu una connexió activa a {institution}. Desenllaçeu primer la connexió existent.",
+      "Ja teniu una connexió activa a {institution}. Desenllaceu primer la connexió existent.",
     description: "Toast description for a duplicate Plaid connection",
   },
   "plaid.connection.failed": {

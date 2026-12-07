@@ -269,7 +269,7 @@ const nlBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetReadFailedLedgerUnchanged": {
     message:
-      "Er is niets veranderd in uw grootboek. Probeer het opnieuw of kom over een minuut terug.",
+      "Er is niets veranderd in je grootboek. Probeer het opnieuw of kom over een minuut terug.",
     description:
       "Message when the Budget page could not read its budgets, above Try Again: nothing was changed",
   },

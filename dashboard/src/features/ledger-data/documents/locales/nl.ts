@@ -26,7 +26,7 @@ const nlDocuments: Record<string, TranslationEntry> = {
   },
   "page.documents.noDocumentsFoundDescription": {
     message:
-      "Voeg documenten toe aan uw grootboekbestanden om ze hier te zien.",
+      "Voeg documenten toe aan je grootboekbestanden om ze hier te zien.",
     description: "Empty state description for no documents",
   },
   "page.documents.tags": {

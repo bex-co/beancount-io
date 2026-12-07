@@ -25,7 +25,7 @@
 
 - [x] **m13** — [Install the ledger skills and reach a first query on native Windows](./done/m13/README.md) (8 tasks, ~5½h) ← `/pm-brainstorm for w5`, both proposals approved with `$pm for all for w5` on 2026-09-28
 
-- [ ] **m14** — [Use one form of address per locale in the dashboard](./m14/README.md) (8 tasks, ~4h) ← routine dashboard-qa 2026-11-27; dashboard half of [w21/012](../w21/done/012.md)
+- [x] **m14** — [Use one form of address per locale in the dashboard](./done/m14/README.md) (8 tasks, ~4h) ← routine dashboard-qa 2026-11-27; dashboard half of [w21/012](../w21/done/012.md)
 
 - [ ] **m15** — [Open a document that `option "documents"` found](./m15/README.md) (7 tasks, ~2¾h) ← routine dashboard-qa 2026-12-03; follow-up to [w21/738](../w21/done/738.md)
 

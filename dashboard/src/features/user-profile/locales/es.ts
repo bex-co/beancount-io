@@ -78,7 +78,7 @@ const esUserProfile: Record<string, TranslationEntry> = {
   },
   "seo.userProfile.description": {
     message:
-      "Vea el perfil, los libros y la actividad de {username} en beancount.io.",
+      "Ve el perfil, los libros y la actividad de {username} en beancount.io.",
     description: "SEO description for user profile page",
   },
   "userProfile.tabs.overview": {

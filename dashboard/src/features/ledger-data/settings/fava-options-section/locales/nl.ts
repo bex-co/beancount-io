@@ -10,7 +10,7 @@ const nlFavaOptionsSection: Record<string, TranslationEntry> = {
   },
   "page.settings.favaOptionsDescription": {
     message:
-      "Configuratieopties geparseerd uit fava-option richtlijnen in uw beancount-bestand",
+      "Configuratieopties geparseerd uit fava-option richtlijnen in je beancount-bestand",
     description: "Description for fava options section",
   },
 };

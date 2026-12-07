@@ -96,23 +96,23 @@ const messages: Record<
   ca: {
     "page.overview.emptyLedgerTitle": "Configura el llibre major",
     "page.overview.emptyLedgerDescription":
-      "Comença amb un compte i després afegeix el primer assentament.",
+      "Comenceu amb un compte i després afegiu el primer assentament.",
     "page.overview.emptyLedgerReadOnlyTitle": "Llibre major buit",
     "page.overview.emptyLedgerReadOnlyDescription":
-      "Aquest llibre major encara no té activitat. Pots consultar els comptes, el diari o el fitxer font.",
+      "Aquest llibre major encara no té activitat. Podeu consultar els comptes, el diari o el fitxer font.",
     "page.overview.emptyLedgerOpenAccountStep": "Obre un compte",
     "page.overview.emptyLedgerOpenAccountDescription":
-      "Crea el compte que faràs servir per a la primera transacció.",
+      "Creeu el compte que fareu servir per a la primera transacció.",
     "page.overview.emptyLedgerOpenAccountAction": "Obre un compte",
     "page.overview.emptyLedgerAddEntryStep": "Afegeix el primer assentament",
     "page.overview.emptyLedgerAddEntryDescription":
-      "Registra una transacció al diari o edita directament el fitxer Beancount.",
+      "Registreu una transacció al diari o editeu directament el fitxer Beancount.",
     "page.overview.emptyLedgerAddEntryAction": "Afegeix el primer assentament",
     "page.overview.emptyLedgerEditFileAction": "Edita el fitxer del llibre",
     "page.overview.filteredEmptyTitle":
       "Sense activitat amb els filtres actuals",
     "page.overview.filteredEmptyDescription":
-      "Res no coincideix amb el temps, el compte o l'expressió seleccionats. Esborra els filtres per veure la vista general completa.",
+      "Res no coincideix amb el temps, el compte o l'expressió seleccionats. Esborreu els filtres per veure la vista general completa.",
   },
   de: {
     "page.overview.emptyLedgerTitle": "Hauptbuch einrichten",

@@ -49,9 +49,9 @@ export default createExportLocale({
   reportingEntity: "Entidad informante",
   netIncome: "Resultado neto",
   reportingEntityFallbackNotice:
-    'No se configuró una entidad informante. Se usa el nombre del libro de origen; defina la option "title" de Beancount antes del uso externo.',
+    'No se configuró una entidad informante. Se usa el nombre del libro de origen; define la option "title" de Beancount antes del uso externo.',
   placeholderDataNotice:
-    "La entidad informante o el libro de origen parece contener datos de ejemplo. Sustitúyalos antes del uso externo.",
+    "La entidad informante o el libro de origen parece contener datos de ejemplo. Sustitúyelos antes del uso externo.",
   inferredPeriodNotice:
     "Este informe abarca la actividad del libro desde {startDate} hasta {endDate}. Las fechas se derivaron de los datos disponibles del informe.",
   periodNotExplicitNotice:
@@ -67,16 +67,16 @@ export default createExportLocale({
   balanceSheetClassificationNotice:
     "El libro de origen no proporciona clasificaciones corrientes y no corrientes; las cuentas se presentan en el orden del libro.",
   balanceSheetDoesNotReconcileNotice:
-    "La ecuación contable no concilia para una o más unidades. Revise los resultados no cerrados, filtros parciales, efectos de valoración o conversión y errores del libro antes de usarlo externamente. Este estado sigue siendo un borrador interno.",
+    "La ecuación contable no concilia para una o más unidades. Revisa los resultados no cerrados, filtros parciales, efectos de valoración o conversión y errores del libro antes de usarlo externamente. Este estado sigue siendo un borrador interno.",
   cashFlowClassificationNotice:
     "Las actividades operativas, de inversión y de financiación se infieren de los tipos y nombres de las cuentas sin un cash-flow-role declarado; las cuentas que lo declaran se clasifican tal como está escrito.",
   cashFlowCashEquivalentsNotice:
-    "El conjunto de efectivo y equivalentes se infiere de los nombres de las cuentas (cuentas corrientes, de ahorro y similares). Revise las cuentas incluidas antes de su uso externo.",
+    "El conjunto de efectivo y equivalentes se infiere de los nombres de las cuentas (cuentas corrientes, de ahorro y similares). Revisa las cuentas incluidas antes de su uso externo.",
   customUnitsNotice: "Unidades personalizadas que requieren revisión:",
   customUnitsDefinitionNotice:
-    "Sus significados no están disponibles en esta exportación; documéntelos en una nota adjunta antes del uso externo.",
+    "Sus significados no están disponibles en esta exportación; documéntalos en una nota adjunta antes del uso externo.",
   multiUnitScheduleNotice:
-    "Este informe multiunidad es un anexo de gestión, no un estado financiero en una sola moneda de presentación. No sume importes entre unidades; seleccione una moneda de presentación antes del uso externo.",
+    "Este informe multiunidad es un anexo de gestión, no un estado financiero en una sola moneda de presentación. No sumes importes entre unidades; selecciona una moneda de presentación antes del uso externo.",
   noAssurance:
     "No se proporciona aseguramiento. Se preparó con registros aportados por el usuario; no se verificaron la identidad, integridad, valoración ni el cumplimiento contable.",
   generatedBy: "Generado por Beancount.io el {generatedAt}",

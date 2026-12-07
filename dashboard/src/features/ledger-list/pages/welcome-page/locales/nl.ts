@@ -6,11 +6,11 @@ export interface TranslationEntry {
 const nlWelcomePage: Record<string, TranslationEntry> = {
   "page.welcome.createNewLedgerDescription": {
     message:
-      "Maak een nieuw Beancount grootboek aan om uw financiën te beheren.",
+      "Maak een nieuw Beancount grootboek aan om je financiën te beheren.",
     description: "Description in create ledger dialog",
   },
   "page.welcome.createYourFirstLedger": {
-    message: "Maak uw eerste grootboek aan",
+    message: "Maak je eerste grootboek aan",
     description: "Button text to create first ledger",
   },
   "page.welcome.ledgerCreatedSuccess": {

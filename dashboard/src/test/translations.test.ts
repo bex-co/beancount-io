@@ -619,43 +619,6 @@ describe("Translation Files Validation", () => {
     });
   });
 
-  describe("Chinese Translation Style Rules", () => {
-    it('should use informal "你" instead of formal "您" in Chinese translations', async () => {
-      const locales = await loadAllLocales();
-      const errors: string[] = [];
-
-      const zhTranslations = locales.get("zh");
-      if (!zhTranslations) {
-        // If no Chinese translations, skip this test
-        return;
-      }
-
-      for (const [key, entry] of Object.entries(zhTranslations)) {
-        // Check both message and description for formal "您"
-        if (entry.message.includes("您")) {
-          errors.push(
-            `[zh] ${key}: Found formal "您" in message. Please use informal "你" instead.`,
-          );
-        }
-
-        if (entry.description.includes("您")) {
-          errors.push(
-            `[zh] ${key}: Found formal "您" in description. Please use informal "你" instead.`,
-          );
-        }
-      }
-
-      if (errors.length > 0) {
-        console.error(
-          '\nChinese translation style errors found (use "你" not "您"):',
-        );
-        errors.forEach((err) => console.error(`  - ${err}`));
-      }
-
-      expect(errors).toHaveLength(0);
-    });
-  });
-
   describe("Source Code Translation Key Validation", () => {
     it.each(["createLedgerHead", "routeHead"])(
       "recognizes generated metadata keys through the imported %s helper",

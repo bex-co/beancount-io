@@ -13,7 +13,7 @@ const esUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Arrastre archivos aquí para agregarlos a esta carpeta",
+      message: "Arrastra archivos aquí para agregarlos a esta carpeta",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {

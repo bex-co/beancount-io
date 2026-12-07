@@ -68,7 +68,7 @@ const nlCollaboration: Record<string, TranslationEntry> = {
   },
   "collaboration.leaveLedgerConfirmation": {
     message:
-      "Weet u zeker dat u dit grootboek wilt verlaten? U verliest toegang en moet opnieuw worden uitgenodigd om weer toegang te krijgen.",
+      "Weet je zeker dat je dit grootboek wilt verlaten? Je verliest toegang en moet opnieuw worden uitgenodigd om weer toegang te krijgen.",
     description: "Confirmation message for leaving a shared ledger",
   },
   "collaboration.confirmLeave": {
@@ -118,7 +118,7 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     description: "Dialog title and button text for removing collaborator",
   },
   "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Weet u zeker dat u wilt verwijderen",
+    message: "Weet je zeker dat je wilt verwijderen",
     description: "Prefix for remove collaborator confirmation",
   },
   "collaboration.removeCollaboratorConfirmationSuffix": {

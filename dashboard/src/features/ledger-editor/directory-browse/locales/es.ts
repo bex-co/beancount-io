@@ -12,7 +12,7 @@ const esDirectoryBrowse: Record<
   },
   "ledgerEditor.downloadZipBlocked": {
     message:
-      "Su navegador bloqueó la descarga. Use el enlace de abajo para iniciarla.",
+      "Tu navegador bloqueó la descarga. Usa el enlace de abajo para iniciarla.",
     description:
       "Shown when the browser blocks the automatic ZIP download popup",
   },

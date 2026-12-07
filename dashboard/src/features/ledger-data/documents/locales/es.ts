@@ -26,7 +26,7 @@ const esDocuments: Record<string, TranslationEntry> = {
   },
   "page.documents.noDocumentsFoundDescription": {
     message:
-      "Agregue documentos a sus archivos de libro mayor para verlos aquí.",
+      "Agrega documentos a tus archivos de libro mayor para verlos aquí.",
     description: "Empty state description for no documents",
   },
   "page.documents.tags": {

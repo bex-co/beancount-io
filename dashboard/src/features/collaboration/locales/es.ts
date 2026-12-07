@@ -89,7 +89,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
   },
   "collaboration.inviteCollaboratorsDescription": {
     message:
-      "Busque y seleccione usuarios para invitar como colaboradores a este libro mayor.",
+      "Busca y selecciona usuarios para invitar como colaboradores a este libro mayor.",
     description: "Dialog description for inviting collaborators",
   },
   "collaboration.joined": {
@@ -122,7 +122,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Dialog title and button text for removing collaborator",
   },
   "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "¿Está seguro de que desea eliminar a",
+    message: "¿Estás seguro de que quieres eliminar a",
     description: "Prefix for remove collaborator confirmation",
   },
   "collaboration.removeCollaboratorConfirmationSuffix": {
@@ -146,11 +146,11 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
-    message: "Escriba al menos 2 caracteres para buscar",
+    message: "Escribe al menos 2 caracteres para buscar",
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Escriba para buscar usuarios...",
+    message: "Escribe para buscar usuarios...",
     description: "Placeholder for user search input",
   },
   "collaboration.unknownUser": {

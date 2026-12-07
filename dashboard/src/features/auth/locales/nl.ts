@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const nlAuth: Record<string, TranslationEntry> = {
   "auth.alreadyHaveAccountQuestion": {
-    message: "Heeft u al een account?",
+    message: "Heb je al een account?",
     description: "Prompt asking if user has existing account",
   },
   "auth.and": {
@@ -33,15 +33,15 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Label for password confirmation input field",
   },
   "auth.confirmPasswordRequired": {
-    message: "Bevestig uw wachtwoord alstublieft",
+    message: "Bevestig je wachtwoord alsjeblieft",
     description: "Validation error when password confirmation is missing",
   },
   "auth.confirmYourNewPassword": {
-    message: "Bevestig uw nieuwe wachtwoord",
+    message: "Bevestig je nieuwe wachtwoord",
     description: "Placeholder for confirm password input",
   },
   "auth.confirmYourPassword": {
-    message: "Bevestig uw wachtwoord",
+    message: "Bevestig je wachtwoord",
     description: "Placeholder for password confirmation",
   },
   "auth.chooseYourPassword": {
@@ -54,7 +54,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button to submit registration",
   },
   "auth.createYourAccount": {
-    message: "Maak uw account aan",
+    message: "Maak je account aan",
     description: "Registration page title",
   },
   "auth.creatingAccount": {
@@ -66,7 +66,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Prompt asking if user didn't receive OTP",
   },
   "auth.dontHaveAccount": {
-    message: "Heeft u nog geen account?",
+    message: "Heb je nog geen account?",
     description: "Prompt text asking if user doesn't have account",
   },
   "auth.email": {
@@ -91,7 +91,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.emailSentDescription": {
     message:
-      "We hebben een link om uw wachtwoord te resetten naar uw e-mailadres verzonden. Controleer uw inbox en volg de instructies om uw wachtwoord te resetten.",
+      "We hebben een link om je wachtwoord te resetten naar je e-mailadres verzonden. Controleer je inbox en volg de instructies om je wachtwoord te resetten.",
     description: "Detailed success message after reset email sent",
   },
   "auth.emailUnavailable": {
@@ -101,29 +101,29 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.emailUnavailableDescription": {
     message:
-      "Deze server kan geen e-mails voor het resetten van uw wachtwoord versturen. Vraag de persoon die deze Beancount.io-server beheert (de beheerder) om een eenmalige link om uw wachtwoord te resetten.",
+      "Deze server kan geen e-mails voor het resetten van je wachtwoord versturen. Vraag de persoon die deze Beancount.io-server beheert (de beheerder) om een eenmalige link om je wachtwoord te resetten.",
     description:
       "Forgot-password page text when the server cannot send email; tells the user to ask the server operator for a reset link",
   },
   "auth.enterDetailsToGetStarted": {
-    message: "Voer uw gegevens in om aan de slag te gaan met uw dashboard",
+    message: "Voer je gegevens in om aan de slag te gaan met je dashboard",
     description: "Registration page description",
   },
   "auth.enterEmailForReset": {
     message:
-      "Voer uw e-mailadres in en we sturen u een link om uw wachtwoord te resetten",
+      "Voer je e-mailadres in en we sturen je een link om je wachtwoord te resetten",
     description: "Instructions on forgot password page",
   },
   "auth.enterFirstName": {
-    message: "Voer uw voornaam in",
+    message: "Voer je voornaam in",
     description: "Placeholder for first name input",
   },
   "auth.enterLastName": {
-    message: "Voer uw achternaam in",
+    message: "Voer je achternaam in",
     description: "Placeholder for last name input",
   },
   "auth.enterNewPasswordBelow": {
-    message: "Voer hieronder uw nieuwe wachtwoord in",
+    message: "Voer hieronder je nieuwe wachtwoord in",
     description: "Instruction for reset password form",
   },
   "auth.enterOtpCode": {
@@ -131,19 +131,19 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Label for OTP input field",
   },
   "auth.enterUsername": {
-    message: "Voer uw gebruikersnaam in (max. 20 tekens)",
+    message: "Voer je gebruikersnaam in (max. 20 tekens)",
     description: "Placeholder for username input with character limit",
   },
   "auth.enterYourEmail": {
-    message: "Voer uw e-mailadres in",
+    message: "Voer je e-mailadres in",
     description: "Placeholder for email input",
   },
   "auth.enterYourNewPassword": {
-    message: "Voer uw nieuwe wachtwoord in",
+    message: "Voer je nieuwe wachtwoord in",
     description: "Placeholder for new password input",
   },
   "auth.enterYourPassword": {
-    message: "Voer uw wachtwoord in",
+    message: "Voer je wachtwoord in",
     description: "Placeholder for password input with requirement",
   },
   "auth.failedToResetPassword": {
@@ -184,7 +184,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Title shown while logging out",
   },
   "auth.loggingOutMessage": {
-    message: "Een moment geduld terwijl we u uitloggen...",
+    message: "Een moment geduld terwijl we je uitloggen...",
     description: "Message shown while logging out",
   },
   "auth.login": {
@@ -197,7 +197,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.loginRateLimited": {
     message:
-      "Te veel inlogpogingen. Wacht een paar minuten en probeer het opnieuw, of reset uw wachtwoord.",
+      "Te veel inlogpogingen. Wacht een paar minuten en probeer het opnieuw, of reset je wachtwoord.",
     description:
       "Shown on any password sign-in form when sign-in is rate limited, by address or by too many wrong passwords for the account",
   },
@@ -211,7 +211,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.lovedByUsersDescription": {
     message:
-      "Sluit u aan bij duizenden tevreden gebruikers die Beancount vertrouwen voor hun boekhoudbehoeften",
+      "Sluit je aan bij duizenden tevreden gebruikers die Beancount vertrouwen voor hun boekhoudbehoeften",
     description: "Loved by users feature description",
   },
   "auth.selfHosted": {
@@ -221,7 +221,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.selfHostedDescription": {
     message:
-      "Deze Beancount.io wordt beheerd door de eigenaar, niet door de Beancount.io-dienst. Uw boekhouding staat op deze eigen server.",
+      "Deze Beancount.io wordt beheerd door de eigenaar, niet door de Beancount.io-dienst. Je boekhouding staat op deze eigen server.",
     description:
       "Feature description on a self-hosted deployment: who runs it, and where the books are stored",
   },
@@ -232,7 +232,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.plainTextBooksDescription": {
     message:
-      "Uw grootboek is platte Beancount-tekst in een Git-repository, dus u kunt het klonen, er een back-up van maken of het verhuizen wanneer u maar wilt.",
+      "Je grootboek is platte Beancount-tekst in een Git-repository, dus je kunt het klonen, er een back-up van maken of het verhuizen wanneer je maar wilt.",
     description:
       "Feature description on a self-hosted deployment: the ledger is plain text in Git the user can take",
   },
@@ -263,7 +263,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Validation error when OTP is missing",
   },
   "auth.otpSentToYourEmail": {
-    message: "We hebben een 4-cijferige code naar uw e-mailadres gestuurd",
+    message: "We hebben een 4-cijferige code naar je e-mailadres gestuurd",
     description: "Message showing OTP was sent to email",
   },
   "auth.otpVerificationError": {
@@ -288,18 +288,18 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.passwordBreached": {
     message:
-      "Dit wachtwoord is aangetroffen in een datalek. Kies er een dat u nergens anders gebruikt.",
+      "Dit wachtwoord is aangetroffen in een datalek. Kies er een dat je nergens anders gebruikt.",
     description:
       "Error when the server finds the new password in a known data breach (Have I Been Pwned)",
   },
   "auth.passwordTooSimilar": {
-    message: "Wachtwoord lijkt te veel op uw e-mailadres of gebruikersnaam.",
+    message: "Wachtwoord lijkt te veel op je e-mailadres of gebruikersnaam.",
     description:
       "Error when the new password is too close to the account's email or username",
   },
   "auth.passwordResetSuccessMessage": {
     message:
-      "Uw wachtwoord is gereset en u bent op alle apparaten en in gekoppelde apps uitgelogd. Doorverwijzen naar inlogpagina...",
+      "Je wachtwoord is gereset en je bent op alle apparaten en in gekoppelde apps uitgelogd. Doorverwijzen naar inlogpagina...",
     description: "Success message description",
   },
   "auth.passwordResetSuccessful": {
@@ -319,7 +319,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Real-time insights feature title",
   },
   "auth.realTimeInsightsDescription": {
-    message: "Krijg direct inzicht in uw financiële positie en trends",
+    message: "Krijg direct inzicht in je financiële positie en trends",
     description: "Real-time insights feature description",
   },
   "auth.redirectingToLogin": {
@@ -335,7 +335,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button text to reset password",
   },
   "auth.resetYourPassword": {
-    message: "Reset uw wachtwoord",
+    message: "Reset je wachtwoord",
     description: "Title for reset password page",
   },
   "auth.resettingPassword": {
@@ -348,7 +348,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.secureAccessDescription": {
     message:
-      "Uw financiële gegevens zijn beschermd met beveiliging op bedrijfsniveau",
+      "Je financiële gegevens zijn beschermd met beveiliging op bedrijfsniveau",
     description: "Secure access feature description",
   },
   "auth.requestNewResetLink": {
@@ -450,7 +450,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Error when unlinking an account that has no password",
   },
   "auth.signInToAccount": {
-    message: "Log in op uw Beancount-account",
+    message: "Log in op je Beancount-account",
     description: "Login page subtitle",
   },
   "auth.signUp": {
@@ -514,7 +514,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {
-    message: "Verifieer uw e-mail",
+    message: "Verifieer je e-mail",
     description: "OTP verification page title",
   },
   "auth.verifying": {
@@ -577,7 +577,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthAllLedgersDescription": {
     message:
-      "Sta de gevraagde acties toe voor boeken waartoe u nu of later toegang hebt, plus accountacties die deze rechten toestaan.",
+      "Sta de gevraagde acties toe voor boeken waartoe je nu of later toegang hebt, plus accountacties die deze rechten toestaan.",
     description: "MCP account-wide consent explanation",
   },
   "auth.oauthChooseLedger": {
@@ -605,7 +605,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "OAuth consent page OTP step title",
   },
   "auth.loginSessionExpiredMessage": {
-    message: "Uw sessie is verlopen. Log opnieuw in.",
+    message: "Je sessie is verlopen. Log opnieuw in.",
     description:
       "Banner shown on the login page when redirected here because the previous session's token expired or was revoked",
   },
@@ -614,7 +614,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Title of the CLI device authorization card",
   },
   "auth.cliAuthDescription": {
-    message: "De Beancount CLI vraagt toegang tot uw account.",
+    message: "De Beancount CLI vraagt toegang tot je account.",
     description: "Description under the CLI authorization title",
   },
   "auth.cliAuthPermissionsIntro": {
@@ -622,11 +622,11 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Intro line above the list of CLI permissions",
   },
   "auth.cliAuthPermissionLedgers": {
-    message: "Uw grootboeken lezen en schrijven",
+    message: "Je grootboeken lezen en schrijven",
     description: "CLI permission list item for reading and writing ledgers",
   },
   "auth.cliAuthPermissionAccount": {
-    message: "Toegang tot uw accountgegevens",
+    message: "Toegang tot je accountgegevens",
     description: "CLI permission list item for accessing account information",
   },
   "auth.cliAuthAuthorize": {
@@ -660,7 +660,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Title shown after the CLI session was authorized",
   },
   "auth.cliAuthSuccessDescription": {
-    message: "U kunt dit tabblad sluiten en teruggaan naar de CLI.",
+    message: "Je kunt dit tabblad sluiten en teruggaan naar de CLI.",
     description: "Hint shown after successful CLI authorization",
   },
   "auth.cliAuthDeniedTitle": {
@@ -668,7 +668,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Title shown after the CLI session was denied",
   },
   "auth.cliAuthDeniedDescription": {
-    message: "U kunt dit tabblad sluiten.",
+    message: "Je kunt dit tabblad sluiten.",
     description: "Hint shown after the CLI session was denied",
   },
   "auth.cliAuthCodeEntryTitle": {
@@ -676,7 +676,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Title of the CLI device code entry card",
   },
   "auth.cliAuthCodeEntryDescription": {
-    message: "Voer de eenmalige code in die in uw terminal wordt getoond.",
+    message: "Voer de eenmalige code in die in je terminal wordt getoond.",
     description: "Description under the CLI device code entry title",
   },
   "auth.cliAuthCodeLabel": {
@@ -688,7 +688,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button to submit the entered CLI one-time code",
   },
   "auth.cliAuthCodeInvalid": {
-    message: "Voer de code van 8 tekens uit uw terminal in.",
+    message: "Voer de code van 8 tekens uit je terminal in.",
     description: "Error shown when the entered CLI code is not the right shape",
   },
   "auth.cliAuthRequestedBy": {
@@ -713,7 +713,7 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthSelfReported": {
     message:
-      "Deze gegevens komen van het apparaat zelf. Keur alleen goed als dit de terminal is die u zojuist gebruikte.",
+      "Deze gegevens komen van het apparaat zelf. Keur alleen goed als dit de terminal is die je zojuist gebruikte.",
     description:
       "Warning that the requesting device's details are self-reported",
   },
@@ -797,15 +797,15 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button for switching OAuth accounts",
   },
   "auth.oauthMobileScopeIdentity": {
-    message: "Identificeer het account dat u goedkeurt",
+    message: "Identificeer het account dat je goedkeurt",
     description: "Description of the OpenID mobile permission",
   },
   "auth.oauthMobileScopeOfflineAccess": {
-    message: "Blijf veilig aangemeld totdat u de toegang intrekt",
+    message: "Blijf veilig aangemeld totdat je de toegang intrekt",
     description: "Description of the offline access mobile permission",
   },
   "auth.oauthMobileScopeRead": {
-    message: "Lees uw grootboeken",
+    message: "Lees je grootboeken",
     description: "Description of the ledger read mobile permission",
   },
   "auth.oauthMobileScopeWrite": {

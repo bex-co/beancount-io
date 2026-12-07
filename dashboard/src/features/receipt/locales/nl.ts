@@ -9,17 +9,17 @@ const nlReceipt: Record<string, TranslationEntry> = {
     description: "Title when the receipt upload cannot be used",
   },
   "receipt.access.signedOut": {
-    message: "Meld u aan om bonnen naar dit grootboek te uploaden.",
+    message: "Meld je aan om bonnen naar dit grootboek te uploaden.",
     description: "Explanation when a signed-out visitor opens receipt upload",
   },
   "receipt.access.readOnly": {
     message:
-      "Dit grootboek is voor u alleen-lezen. Voor het boeken van een bon is schrijftoegang nodig. U kunt het journaal, de bestanden en de query's nog steeds bekijken.",
+      "Dit grootboek is voor jou alleen-lezen. Voor het boeken van een bon is schrijftoegang nodig. Je kunt het journaal, de bestanden en de query's nog steeds bekijken.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "receipt.access.unresolved": {
     message:
-      "Schrijftoegang kon niet worden bevestigd. Bonnen uploaden is niet beschikbaar totdat uw grootboekrechten zijn vastgesteld.",
+      "Schrijftoegang kon niet worden bevestigd. Bonnen uploaden is niet beschikbaar totdat je grootboekrechten zijn vastgesteld.",
     description: "Explanation when ledger write permissions are unavailable",
   },
   // Page
@@ -237,7 +237,7 @@ const nlReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.workflow.recordUnconfirmed": {
     message:
-      "Mogelijk is deze toch vastgelegd. Controleer het Dagboek voordat u deze opnieuw vastlegt.",
+      "Mogelijk is deze toch vastgelegd. Controleer het Dagboek voordat je deze opnieuw vastlegt.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
   },

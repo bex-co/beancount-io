@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const nlSeo: Record<string, TranslationEntry> = {
   "seo.authCallback.description": {
-    message: "Voltooien van uw inloggen bij Beancount.",
+    message: "Voltooien van je inloggen bij Beancount.",
     description: "Auth callback page meta description",
   },
   "seo.authCallback.title": {
@@ -13,7 +13,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Auth callback page title",
   },
   "seo.deviceAuth.description": {
-    message: "Autoriseer CLI-toegang tot uw Beancount-account.",
+    message: "Autoriseer CLI-toegang tot je Beancount-account.",
     description: "Device auth page meta description",
   },
   "seo.deviceAuth.title": {
@@ -22,7 +22,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.dashboard.description": {
     message:
-      "Uw Beancount-dashboard. Open uw grootboeken en beheer uw financiële gegevens.",
+      "Je Beancount-dashboard. Open je grootboeken en beheer je financiële gegevens.",
     description: "Dashboard page meta description",
   },
   "seo.dashboard.title": {
@@ -121,7 +121,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerCommits.description": {
     message:
-      "Bekijk de commit-geschiedenis en versiebeheer voor {ledgerName}. Volg wijzigingen aan uw boekhoudsbestanden.",
+      "Bekijk de commit-geschiedenis en versiebeheer voor {ledgerName}. Volg wijzigingen aan je boekhoudsbestanden.",
     description: "Commits page meta description with ledger name",
   },
   "seo.ledgerCommits.title": {
@@ -151,7 +151,7 @@ const nlSeo: Record<string, TranslationEntry> = {
 
   "seo.ledgerDocuments.description": {
     message:
-      "Documentbijlagen en bonnen voor {ledgerName}. Organiseer ondersteunende bestanden voor uw transacties.",
+      "Documentbijlagen en bonnen voor {ledgerName}. Organiseer ondersteunende bestanden voor je transacties.",
     description: "Documents page meta description",
   },
   "seo.ledgerDocuments.title": {
@@ -160,7 +160,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerErrors.description": {
     message:
-      "Validatiefouten en waarschuwingen voor {ledgerName}. Controleer en los problemen in uw grootboek op.",
+      "Validatiefouten en waarschuwingen voor {ledgerName}. Controleer en los problemen in je grootboek op.",
     description: "Errors page meta description",
   },
   "seo.ledgerErrors.title": {
@@ -204,7 +204,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerGallery.description": {
     message:
-      "Blader door publieke Beancount-grootboekvoorbeelden en sjablonen. Vind inspiratie voor uw eigen financiële tracking-setup.",
+      "Blader door publieke Beancount-grootboekvoorbeelden en sjablonen. Vind inspiratie voor je eigen financiële tracking-setup.",
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
@@ -240,7 +240,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerJournal.description": {
     message:
-      "Transactiejournaal voor {ledgerName}. Bekijk, zoek en filter al uw boekhoudgegevens.",
+      "Transactiejournaal voor {ledgerName}. Bekijk, zoek en filter al je boekhoudgegevens.",
     description: "Journal page meta description",
   },
   "seo.ledgerJournal.title": {
@@ -258,7 +258,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerPullRequest.description": {
     message:
-      "Controleer pull request-wijzigingen voor {ledgerName}. Keur voorgestelde aanpassingen aan uw grootboek goed of wijs ze af.",
+      "Controleer pull request-wijzigingen voor {ledgerName}. Keur voorgestelde aanpassingen aan je grootboek goed of wijs ze af.",
     description: "Pull request page meta description",
   },
   "seo.ledgerPullRequest.title": {
@@ -294,7 +294,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerQuery.description": {
     message:
-      "Bevraag {ledgerName} met BQL-syntax. Voer aangepaste queries uit en analyseer uw financiële gegevens.",
+      "Bevraag {ledgerName} met BQL-syntax. Voer aangepaste queries uit en analyseer je financiële gegevens.",
     description: "BQL query page meta description",
   },
   "seo.ledgerQuery.title": {
@@ -312,7 +312,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerStatistics.description": {
     message:
-      "Statistische analyse voor {ledgerName}. Bekijk metrieken, trends en inzichten uit uw financiële gegevens.",
+      "Statistische analyse voor {ledgerName}. Bekijk metrieken, trends en inzichten uit je financiële gegevens.",
     description: "Statistics page meta description",
   },
   "seo.ledgerStatistics.title": {
@@ -321,7 +321,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerTrialBalance.description": {
     message:
-      "Proefbalansrapport voor {ledgerName}. Verifieer de gelijkheid van debiteringen en crediteringen in uw accounts.",
+      "Proefbalansrapport voor {ledgerName}. Verifieer de gelijkheid van debiteringen en crediteringen in je accounts.",
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
@@ -339,7 +339,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Login page title",
   },
   "seo.logout.description": {
-    message: "Uitloggen bij uw Beancount-account.",
+    message: "Uitloggen bij je Beancount-account.",
     description: "Logout page meta description",
   },
   "seo.logout.title": {
@@ -348,7 +348,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.notFound.description": {
     message:
-      "De pagina die u zoekt bestaat niet. Deze is mogelijk verplaatst of verwijderd.",
+      "De pagina die je zoekt bestaat niet. Deze is mogelijk verplaatst of verwijderd.",
     description: "404 page meta description",
   },
   "seo.notFound.title": {
@@ -356,7 +356,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "404 page title",
   },
   "seo.resetPassword.description": {
-    message: "Maak een nieuw wachtwoord voor uw Beancount-account.",
+    message: "Maak een nieuw wachtwoord voor je Beancount-account.",
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
@@ -365,7 +365,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsGeneral.description": {
     message:
-      "Update uw profielinformatie, taalvoorkeuren en algemene accountinstellingen.",
+      "Update je profielinformatie, taalvoorkeuren en algemene accountinstellingen.",
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
@@ -374,7 +374,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsSshKeys.description": {
     message:
-      "Beheer SSH-sleutels voor veilige toegang tot uw Beancount-grootboeken via Git.",
+      "Beheer SSH-sleutels voor veilige toegang tot je Beancount-grootboeken via Git.",
     description: "SSH keys settings page meta description",
   },
   "seo.settingsSshKeys.title": {
@@ -387,7 +387,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.settingsDangerZone.description": {
     message:
-      "Beheer destructieve accountacties zoals het permanent verwijderen van uw account en alle gegevens.",
+      "Beheer destructieve accountacties zoals het permanent verwijderen van je account en alle gegevens.",
     description: "Danger zone settings page meta description",
   },
   "seo.signUp.description": {
@@ -401,7 +401,7 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.signUpOtp.description": {
     message:
-      "Verifieer uw e-mailadres om de registratie van uw Beancount-account te voltooien.",
+      "Verifieer je e-mailadres om de registratie van je Beancount-account te voltooien.",
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {

@@ -40,11 +40,11 @@ const caVisibilitySection: Record<string, TranslationEntry> = {
     description: "Section title for visibility settings",
   },
   "page.settings.visibilityDescription": {
-    message: "Controla qui pot accedir al teu llibre",
+    message: "Controleu qui pot accedir al vostre llibre",
     description: "Description for visibility settings section",
   },
   "page.settings.sharingDescription": {
-    message: "Comparteix el teu llibre públic amb altres",
+    message: "Compartiu el vostre llibre públic amb altres",
     description: "Description for sharing settings section",
   },
   "page.settings.shareableUrl": {
@@ -57,7 +57,7 @@ const caVisibilitySection: Record<string, TranslationEntry> = {
   },
   "page.settings.privateLedgerDescription": {
     message:
-      "El vostre llibre és privat. Només tu i els col·laboradors poden accedir-hi.",
+      "El vostre llibre és privat. Només vós i els col·laboradors podeu accedir-hi.",
     description: "Description for private ledger state",
   },
   "page.settings.privateLedger": {

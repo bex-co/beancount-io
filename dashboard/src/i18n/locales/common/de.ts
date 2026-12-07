@@ -374,7 +374,7 @@ const deCommon: Record<string, TranslationEntry> = {
     description: "Placeholder for unknown or missing values",
   },
   "common.updating": {
-    message: "aktualisiere...",
+    message: "Wird aktualisiert...",
     description: "Updating state message",
   },
   "common.upgradeToPro": {
@@ -858,7 +858,7 @@ const deCommon: Record<string, TranslationEntry> = {
   },
   "common.draftSessionSignedOut": {
     message:
-      "Du wurdest abgemeldet. Melde dich in einem neuen Tab erneut an und kehre hierher zurück, um deine Eingaben zu speichern.",
+      "Sie wurden abgemeldet. Melden Sie sich in einem neuen Tab erneut an und kehren Sie hierher zurück, um Ihre Eingaben zu speichern.",
     description:
       "Notice next to an unsaved draft kept open when the user is signed out",
   },
@@ -1187,12 +1187,12 @@ const deCommon: Record<string, TranslationEntry> = {
       "Section heading and header control label for product releases",
   },
   "common.whatsNewUnread_one": {
-    message: "{count} Neuerung seit deinem letzten Besuch",
+    message: "{count} Neuerung seit Ihrem letzten Besuch",
     description:
       "Count of releases published since the user's last visit (singular, contains {count})",
   },
   "common.whatsNewUnread_other": {
-    message: "{count} Neuerungen seit deinem letzten Besuch",
+    message: "{count} Neuerungen seit Ihrem letzten Besuch",
     description:
       "Count of releases published since the user's last visit (plural, contains {count})",
   },
@@ -1225,12 +1225,12 @@ const deCommon: Record<string, TranslationEntry> = {
       "Aria label of the chevron that collapses the expanded What's new block",
   },
   "common.whatsNewUnread": {
-    message: "{count} Neuerungen seit deinem letzten Besuch",
+    message: "{count} Neuerungen seit Ihrem letzten Besuch",
     description:
       "Base key for plural selection; i18next picks the _one or _other variant",
   },
   "common.whatsNewUpToDate": {
-    message: "Du bist auf dem neuesten Stand",
+    message: "Sie sind auf dem neuesten Stand",
     description:
       "Description under the What's new heading when every release has been read",
   },

@@ -26,7 +26,7 @@ const esDangerZoneSection: Record<string, TranslationEntry> = {
     description: "Description for danger zone section",
   },
   "page.settings.typeToConfirm": {
-    message: "Escriba",
+    message: "Escribe",
     description: "Label prefix for type to confirm",
   },
   "page.settings.deleteLedgerWarning": {

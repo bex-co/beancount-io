@@ -18,7 +18,7 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.queryShortcutHint": {
     message:
-      "Presione Cmd+Enter (Mac) o Ctrl+Enter (Windows/Linux) para ejecutar la consulta",
+      "Presiona Cmd+Enter (Mac) o Ctrl+Enter (Windows/Linux) para ejecutar la consulta",
     description: "Hint text for query keyboard shortcut",
   },
   "bql.queryHistory": {
@@ -31,7 +31,7 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.noQueryHistory": {
     message:
-      "Aún no se han ejecutado consultas. Ingrese una consulta arriba para comenzar.",
+      "Aún no se han ejecutado consultas. Ingresa una consulta arriba para comenzar.",
     description: "Empty state message when no queries have been executed",
   },
   "bql.deleteQuery": {
@@ -44,7 +44,7 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.unknownColumn": {
     message:
-      "Columna desconocida «{column}». Revise su ortografía frente a las columnas que esta consulta puede seleccionar.",
+      "Columna desconocida «{column}». Revisa su ortografía frente a las columnas que esta consulta puede seleccionar.",
     description:
       "Query error naming a column the query referenced that does not exist; {column} is the identifier from the query",
   },
@@ -56,25 +56,25 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.invalidRegex": {
     message:
-      "El patrón después de ~ no es una expresión regular válida. Revise los corchetes y los caracteres de escape.",
+      "El patrón después de ~ no es una expresión regular válida. Revisa los corchetes y los caracteres de escape.",
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
   "bql.errors.dateArithmetic": {
     message:
-      "Este motor de consultas no puede sumar ni restar días con + o -. Use {dateAdd} para desplazar una fecha y {dateDiff} para contar los días entre dos fechas.",
+      "Este motor de consultas no puede sumar ni restar días con + o -. Usa {dateAdd} para desplazar una fecha y {dateDiff} para contar los días entre dos fechas.",
     description:
       "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
   },
   "bql.errors.stringConcat": {
     message:
-      "Este motor de consultas no puede unir texto con +. Combine los valores fuera de la consulta.",
+      "Este motor de consultas no puede unir texto con +. Combina los valores fuera de la consulta.",
     description:
       "Query error for joining text with +, which this query engine does not support",
   },
   "bql.errors.idColumn": {
     message:
-      "La columna «{column}» aquí solo funciona como clave de {groupBy} o dentro de {count}. Use {groupBy} {column} para obtener una fila por transacción.",
+      "La columna «{column}» aquí solo funciona como clave de {groupBy} o dentro de {count}. Usa {groupBy} {column} para obtener una fila por transacción.",
     description:
       "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
@@ -86,7 +86,7 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.unknownFunction": {
     message:
-      "No existe ninguna función BQL llamada «{name}». Revise su ortografía.",
+      "No existe ninguna función BQL llamada «{name}». Revisa su ortografía.",
     description:
       "Query error naming a BQL function that does not exist; {name} is the function name from the query",
   },
@@ -113,7 +113,7 @@ const esBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.typeError": {
     message:
-      "Un valor tiene un tipo incorrecto para esta comparación o función. Revise qué devuelve la columna o la función.",
+      "Un valor tiene un tipo incorrecto para esta comparación o función. Revisa qué devuelve la columna o la función.",
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },

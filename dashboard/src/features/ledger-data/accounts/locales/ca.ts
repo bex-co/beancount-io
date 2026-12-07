@@ -241,7 +241,7 @@ const caAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.closeInLedgerFile": {
     message:
-      "Aquí només es poden tancar comptes d’actiu i de passiu. Per tancar aquest compte, afegeix una directiva {directive} al fitxer del llibre.",
+      "Aquí només es poden tancar comptes d’actiu i de passiu. Per tancar aquest compte, afegiu una directiva {directive} al fitxer del llibre.",
     description:
       "Why the Close action is unavailable for an account with no computed balance. {directive} is the literal Beancount close keyword.",
   },

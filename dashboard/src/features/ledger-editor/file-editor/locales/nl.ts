@@ -17,7 +17,7 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.deleteFileConfirmation": {
     message:
-      'Weet u zeker dat u "{filename}" wilt verwijderen? Deze actie kan niet ongedaan gemaakt worden.',
+      'Weet je zeker dat je "{filename}" wilt verwijderen? Deze actie kan niet ongedaan gemaakt worden.',
     description:
       "Confirmation message for file deletion (contains {filename} placeholder)",
   },
@@ -60,7 +60,7 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.saveConflict": {
     message:
-      "Dit bestand is gewijzigd sinds u het opende, dus uw bewerking is niet opgeslagen. Kopieer uw bewerking, laad daarna de nieuwste versie en breng de bewerking daar opnieuw aan.",
+      "Dit bestand is gewijzigd sinds je het opende, dus je bewerking is niet opgeslagen. Kopieer je bewerking, laad daarna de nieuwste versie en breng de bewerking daar opnieuw aan.",
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
@@ -75,13 +75,13 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
       "Opens a confirmation to replace the unsaved edit with the file's latest revision",
   },
   "ledgerEditor.loadLatestTitle": {
-    message: "Uw bewerking vervangen door de nieuwste versie?",
+    message: "Je bewerking vervangen door de nieuwste versie?",
     description:
       "Title of the confirmation before replacing the unsaved edit with the latest revision",
   },
   "ledgerEditor.loadLatestDescription": {
     message:
-      "De editor toont het bestand zoals het nu is. Uw niet-opgeslagen bewerking gaat verloren als u die niet hebt gekopieerd.",
+      "De editor toont het bestand zoals het nu is. Je niet-opgeslagen bewerking gaat verloren als je die niet hebt gekopieerd.",
     description:
       "Explains that loading the latest revision replaces the unsaved edit",
   },
@@ -119,7 +119,7 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.unsavedChangesMessage": {
     message:
-      "U heeft niet-opgeslagen wijzigingen. Weet u zeker dat u wilt vertrekken? Uw wijzigingen gaan verloren.",
+      "Je hebt niet-opgeslagen wijzigingen. Weet je zeker dat je wilt vertrekken? Je wijzigingen gaan verloren.",
     description: "Warning message about losing unsaved changes",
   },
   "ledgerEditor.unsupportedFileFormat": {
@@ -128,7 +128,7 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.unsavedChangesInFile": {
     message:
-      "Uw wijzigingen in {filename} zijn niet opgeslagen. Als u nu vertrekt, gaan ze verloren.",
+      "Je wijzigingen in {filename} zijn niet opgeslagen. Als je nu vertrekt, gaan ze verloren.",
     description:
       "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
   },
@@ -148,13 +148,13 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
       "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
   },
   "ledgerEditor.discardChangesTitle": {
-    message: "Uw wijzigingen weggooien?",
+    message: "Je wijzigingen weggooien?",
     description:
       "Title of the question asked before a file's unsaved edits are dropped",
   },
   "ledgerEditor.discardChangesDescription": {
     message:
-      "Uw wijzigingen in {filename} sinds de laatste keer opslaan gaan verloren.",
+      "Je wijzigingen in {filename} sinds de laatste keer opslaan gaan verloren.",
     description:
       "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
   },
@@ -175,7 +175,7 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.goneFileDraft": {
     message:
-      "Uw niet-opgeslagen bewerking van dit bestand is er nog. Kopieer haar voordat u haar weggooit.",
+      "Je niet-opgeslagen bewerking van dit bestand is er nog. Kopieer haar voordat je haar weggooit.",
     description:
       "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },

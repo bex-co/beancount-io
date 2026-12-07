@@ -9,17 +9,17 @@ const caReceipt: Record<string, TranslationEntry> = {
     description: "Title when the receipt upload cannot be used",
   },
   "receipt.access.signedOut": {
-    message: "Inicia la sessió per pujar rebuts a aquest llibre comptable.",
+    message: "Inicieu la sessió per pujar rebuts a aquest llibre comptable.",
     description: "Explanation when a signed-out visitor opens receipt upload",
   },
   "receipt.access.readOnly": {
     message:
-      "Aquest llibre comptable és només de lectura per a tu. Registrar un rebut requereix accés d’escriptura. Encara pots explorar-ne el diari, els fitxers i les consultes.",
+      "Aquest llibre comptable és només de lectura per a vós. Registrar un rebut requereix accés d’escriptura. Encara podeu explorar-ne el diari, els fitxers i les consultes.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "receipt.access.unresolved": {
     message:
-      "No s’ha pogut confirmar l’accés d’escriptura. La pujada de rebuts no estarà disponible fins que es resolguin els teus permisos del llibre comptable.",
+      "No s’ha pogut confirmar l’accés d’escriptura. La pujada de rebuts no estarà disponible fins que es resolguin els vostres permisos del llibre comptable.",
     description: "Explanation when ledger write permissions are unavailable",
   },
   // Page
@@ -29,7 +29,7 @@ const caReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.page.description": {
     message:
-      "Puja una imatge o un PDF d'un rebut per registrar una transacció al teu llibre",
+      "Pugeu una imatge o un PDF d'un rebut per registrar una transacció al vostre llibre",
     description: "Page description for the receipt upload page",
   },
   "receipt.page.parsing": {
@@ -56,7 +56,7 @@ const caReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.upload.unsupportedType": {
     message:
-      "Tipus de fitxer no compatible. Puja un PDF, PNG, JPG, JPEG o WebP.",
+      "Tipus de fitxer no compatible. Pugeu un PDF, PNG, JPG, JPEG o WebP.",
     description: "Validation error when file type is not supported",
   },
   "receipt.upload.uploading": {
@@ -68,7 +68,7 @@ const caReceipt: Record<string, TranslationEntry> = {
     description: "Button text to replace the currently selected file",
   },
   "receipt.upload.dragAndDrop": {
-    message: "Arrossega i deixa anar el rebut aquí",
+    message: "Arrossegueu i deixeu anar el rebut aquí",
     description: "Instruction text in the drag-and-drop upload zone",
   },
   "receipt.upload.supports": {
@@ -194,7 +194,7 @@ const caReceipt: Record<string, TranslationEntry> = {
     description: "Heading shown after transaction is successfully recorded",
   },
   "receipt.success.description": {
-    message: "El teu rebut s'ha desat al teu llibre.",
+    message: "El vostre rebut s'ha desat al vostre llibre.",
     description: "Description shown after transaction is successfully recorded",
   },
   "receipt.success.payee": {

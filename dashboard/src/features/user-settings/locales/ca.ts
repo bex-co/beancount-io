@@ -69,7 +69,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.createNewApiKeyDescription": {
     message:
-      "Afegeix una clau pública SSH nova per a l’accés al repositori Git.",
+      "Afegiu una clau pública SSH nova per a l’accés al repositori Git.",
     description:
       "Dialog description for creating an SSH public key for Git access",
   },
@@ -86,7 +86,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Label showing current language selection",
   },
   "userSettings.customizeAppearance": {
-    message: "Personalitza com es veu i se sent l'aplicació",
+    message: "Personalitzeu com es veu i se sent l'aplicació",
     description: "Description for appearance settings",
   },
   "userSettings.dangerZone": {
@@ -122,7 +122,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.deleteAccountWarning": {
     message:
-      "Elimina permanentment el teu compte i totes les dades associades. Aquesta acció no es pot desfer.",
+      "Elimineu permanentment el vostre compte i totes les dades associades. Aquesta acció no es pot desfer.",
     description: "Warning text for account deletion",
   },
   "userSettings.deleteKey": {
@@ -241,7 +241,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.keyTitleDescription": {
     message:
-      "Un nom descriptiu per a aquesta clau per ajudar-te a identificar-la més endavant.",
+      "Un nom descriptiu per a aquesta clau per ajudar-vos a identificar-la més endavant.",
     description: "Description for key title field",
   },
   "userSettings.keyTitlePlaceholder": {
@@ -293,7 +293,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for theme settings",
   },
   "userSettings.manageActiveSession": {
-    message: "Gestiona la teva sessió activa",
+    message: "Gestioneu la vostra sessió activa",
     description: "Description for session section",
   },
   "userSettings.manageBilling": {
@@ -301,7 +301,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Button text to manage billing portal",
   },
   "userSettings.manageSubscription": {
-    message: "Gestiona la teva subscripció i facturació",
+    message: "Gestioneu la vostra subscripció i facturació",
     description: "Description for subscription section",
   },
   "userSettings.monthly": {
@@ -393,22 +393,22 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.deferredStartAppStore": {
     message:
-      "El teu pla de l’App Store acaba el {date}. Aquest pla comença llavors.",
+      "El vostre pla de l’App Store acaba el {date}. Aquest pla comença llavors.",
     description: "A Stripe plan that starts when an App Store plan ends",
   },
   "userSettings.deferredStartGooglePlay": {
     message:
-      "El teu pla de Google Play acaba el {date}. Aquest pla comença llavors.",
+      "El vostre pla de Google Play acaba el {date}. Aquest pla comença llavors.",
     description: "A Stripe plan that starts when a Google Play plan ends",
   },
   "userSettings.overlapAppStore": {
     message:
-      "El teu pla de l’App Store continua fins al {date}, i aquest pla es cobra avui.",
+      "El vostre pla de l’App Store continua fins al {date}, i aquest pla es cobra avui.",
     description: "A Stripe plan charged today beside a running App Store plan",
   },
   "userSettings.overlapGooglePlay": {
     message:
-      "El teu pla de Google Play continua fins al {date}, i aquest pla es cobra avui.",
+      "El vostre pla de Google Play continua fins al {date}, i aquest pla es cobra avui.",
     description:
       "A Stripe plan charged today beside a running Google Play plan",
   },
@@ -426,7 +426,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.appStoreManagePath": {
     message:
-      "Gestiona-ho al teu iPhone o iPad: Configuració → el teu nom → Subscripcions.",
+      "Gestioneu-ho al vostre iPhone o iPad: Configuració → el vostre nom → Subscripcions.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
   },
@@ -689,7 +689,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.aiUsageUpgradeNudge": {
     message:
-      "Estàs utilitzant el {percentage}% dels teus fitxes d'IA mensuals. Actualitza per evitar interrupcions.",
+      "Esteu utilitzant el {percentage}% de les vostres fitxes d'IA mensuals. Actualitzeu per evitar interrupcions.",
     description: "Upgrade suggestion when AI token usage is high",
   },
   "userSettings.fingerprint": {
@@ -734,7 +734,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.payYearlyOffer": {
     message:
-      "Paga anualment: {yearly} l'any en lloc de {monthlyTotal}, i estalvia {saving} cada any.",
+      "Pagueu anualment: {yearly} l'any en lloc de {monthlyTotal}, i estalvieu {saving} cada any.",
     description:
       "Offer on a monthly plan; {yearly}, {monthlyTotal} and {saving} are formatted prices",
   },
@@ -872,22 +872,22 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.planChangeRefusalNoSubscription": {
     message:
-      "No hi ha cap subscripció activa per canviar. Actualitza la pàgina per triar un pla.",
+      "No hi ha cap subscripció activa per canviar. Actualitzeu la pàgina per triar un pla.",
     description: "The subscription ended before the change was confirmed",
   },
   "userSettings.planChangeRefusalPastDue": {
     message:
-      "L'últim pagament de renovació no s'ha completat. Actualitza el mètode de pagament a Gestiona la facturació i després canvia de pla.",
+      "L'últim pagament de renovació no s'ha completat. Actualitzeu el mètode de pagament a Gestiona la facturació i després canvieu de pla.",
     description:
       "A plan change is refused until a failed renewal payment is fixed",
   },
   "userSettings.planChangeStartsOn": {
-    message: "Comença el {date}. Conserves {plan} fins aleshores.",
+    message: "Comença el {date}. Conserveu {plan} fins aleshores.",
     description:
       "When a scheduled change takes effect and the plan kept until then",
   },
   "userSettings.planChangeNothingToday": {
-    message: "Avui no has de pagar res.",
+    message: "Avui no heu de pagar res.",
     description: "A scheduled change charges nothing today",
   },
   "userSettings.planChangeWhatChanges": {
@@ -904,12 +904,12 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Row label: AI tokens allowed per month",
   },
   "userSettings.planChangeYouHave": {
-    message: "en tens {count}",
+    message: "en teniu {count}",
     description: "The reader's current usage beside a limit row",
   },
   "userSettings.planChangeOverLimit": {
     message:
-      "Tots els teus llibres segueixen sent teus i funcionant. No en podràs crear un de nou fins que estiguis per sota del nou límit de {max}.",
+      "Tots els vostres llibres segueixen sent vostres i funcionant. No en podreu crear un de nou fins que estigueu per sota del nou límit de {max}.",
     description:
       "Explains what happens when usage is above the lower plan's ledger limit",
   },
@@ -941,12 +941,12 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.planChangeLegacyEnds": {
     message:
-      "El teu preu actual ja no s'ofereix, així que s'acaba amb aquest canvi.",
+      "El vostre preu actual ja no s'ofereix, així que s'acaba amb aquest canvi.",
     description: "Note for a subscriber on a price that is no longer offered",
   },
   "userSettings.planChangeSplitIntro": {
     message:
-      "{plan} amb facturació mensual pot començar a la renovació del {date}. Vols {plan} avui?",
+      "{plan} amb facturació mensual pot començar a la renovació del {date}. Voleu {plan} avui?",
     description:
       "Introduces the two options when choosing a higher tier on monthly while on yearly",
   },
@@ -991,26 +991,26 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Button that undoes a scheduled plan change",
   },
   "userSettings.scheduledKept": {
-    message: "El teu pla es queda com està.",
+    message: "El vostre pla es queda com està.",
     description: "Toast after undoing a scheduled plan change",
   },
   "userSettings.scheduledKeepFailed": {
-    message: "No s'ha pogut desfer el canvi programat. Torna-ho a provar.",
+    message: "No s'ha pogut desfer el canvi programat. Torneu-ho a provar.",
     description: "Toast when undoing a scheduled plan change fails",
   },
   "userSettings.cancelSheetTitle": {
-    message: "Vols cancel·lar {plan}?",
+    message: "Voleu cancel·lar {plan}?",
     description: "Title of the sheet shown before cancelling",
   },
   "userSettings.cancelSheetKeepUntil": {
     message:
-      "Conserves {plan} fins al {date}. Després passes al pla gratuït: {limits}.",
+      "Conserveu {plan} fins al {date}. Després passeu al pla gratuït: {limits}.",
     description:
       "What the reader keeps until the period ends, and the Free limits afterwards",
   },
   "userSettings.cancelSheetPlainText": {
     message:
-      "Els teus llibres són text pla: exporta'ls quan vulguis. No s'esborra res.",
+      "Els vostres llibres són text pla: exporteu-los quan vulgueu. No s'esborra res.",
     description: "Reassurance that cancelling deletes nothing",
   },
   "userSettings.cancelSheetOtherOptions": {

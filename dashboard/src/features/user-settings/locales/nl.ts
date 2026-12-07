@@ -24,7 +24,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Item in delete account list",
   },
   "userSettings.allLedgersAndTransactions": {
-    message: "Al uw grootboeken en transactiegeschiedenis",
+    message: "Al je grootboeken en transactiegeschiedenis",
     description: "Item in delete account list",
   },
   "userSettings.allPreferencesAndSettings": {
@@ -102,17 +102,17 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Button or menu item to delete user account",
   },
   "userSettings.deleteAccountConfirmMessage": {
-    message: 'Om te bevestigen, typ uw gebruikersnaam "{username}" hieronder:',
+    message: 'Om te bevestigen, typ je gebruikersnaam "{username}" hieronder:',
     description:
       "Instructions for confirming account deletion by typing username",
   },
   "userSettings.deleteAccountConfirmPlaceholder": {
-    message: "Voer uw gebruikersnaam in",
+    message: "Voer je gebruikersnaam in",
     description: "Placeholder text for deletion confirmation input",
   },
   "userSettings.deleteAccountDialogDescription": {
     message:
-      "Deze actie kan niet ongedaan gemaakt worden. Dit verwijdert uw account en al uw gegevens permanent.",
+      "Deze actie kan niet ongedaan gemaakt worden. Dit verwijdert je account en al je gegevens permanent.",
     description: "Detailed warning in delete account dialog",
   },
   "userSettings.deleteAccountQuestion": {
@@ -121,7 +121,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.deleteAccountWarning": {
     message:
-      "Verwijder uw account en alle bijbehorende gegevens permanent. Deze actie kan niet ongedaan gemaakt worden.",
+      "Verwijder je account en alle bijbehorende gegevens permanent. Deze actie kan niet ongedaan gemaakt worden.",
     description: "Warning text for account deletion",
   },
   "userSettings.deleteKey": {
@@ -133,7 +133,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Weet u zeker dat u de sleutel wilt verwijderen",
+    message: "Weet je zeker dat je de sleutel wilt verwijderen",
     description: "Confirmation message for deleting SSH key",
   },
   "userSettings.deletingKey": {
@@ -141,11 +141,11 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Button text while deleting key",
   },
   "userSettings.enterNewName": {
-    message: "Voer hieronder uw naam in",
+    message: "Voer hieronder je naam in",
     description: "Instructions in change name dialog",
   },
   "userSettings.enterNewUsername": {
-    message: "Voer hieronder uw nieuwe gebruikersnaam in",
+    message: "Voer hieronder je nieuwe gebruikersnaam in",
     description: "Instructions in change username dialog",
   },
   "userSettings.enterNewUsernamePlaceholder": {
@@ -203,7 +203,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.failedToLoadKeysDescription": {
     message:
-      "Er is een fout opgetreden bij het laden van uw SSH-sleutels. Probeer het opnieuw.",
+      "Er is een fout opgetreden bij het laden van je SSH-sleutels. Probeer het opnieuw.",
     description: "Error description when keys fail to load",
   },
   "userSettings.failedToLoadSettings": {
@@ -272,7 +272,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Light theme option",
   },
   "userSettings.loadingAccountInformation": {
-    message: "Uw accountinformatie laden...",
+    message: "Je accountinformatie laden...",
     description: "Loading message for account information",
   },
   "userSettings.loadingSessionInformation": {
@@ -280,7 +280,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for session data",
   },
   "userSettings.loadingSshKeys": {
-    message: "Uw SSH-sleutels laden...",
+    message: "Je SSH-sleutels laden...",
     description: "Loading state message for SSH keys",
   },
   "userSettings.loadingSubscriptionDetails": {
@@ -292,7 +292,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for theme settings",
   },
   "userSettings.manageActiveSession": {
-    message: "Beheer uw actieve sessie",
+    message: "Beheer je actieve sessie",
     description: "Description for session section",
   },
   "userSettings.manageBilling": {
@@ -300,7 +300,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Button text to manage billing portal",
   },
   "userSettings.manageSubscription": {
-    message: "Beheer uw abonnement en facturering",
+    message: "Beheer je abonnement en facturering",
     description: "Description for subscription section",
   },
   "userSettings.monthly": {
@@ -325,7 +325,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.noSshKeysDescription": {
     message:
-      "U heeft nog geen SSH-sleutels aangemaakt. Maak uw eerste sleutel aan om aan de slag te gaan met beveiligde repository-toegang.",
+      "Je hebt nog geen SSH-sleutels aangemaakt. Maak je eerste sleutel aan om aan de slag te gaan met beveiligde repository-toegang.",
     description: "Empty state description for SSH keys",
   },
   "userSettings.notSet": {
@@ -342,7 +342,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.publicKeyDescription": {
     message:
-      "Plak hier uw openbare sleutel. Deze begint meestal met ssh-ed25519 of ssh-rsa; toon hem met cat ~/.ssh/id_ed25519.pub. Openbare PEM-sleutels worden ook geaccepteerd.",
+      "Plak hier je openbare sleutel. Deze begint meestal met ssh-ed25519 of ssh-rsa; toon hem met cat ~/.ssh/id_ed25519.pub. Openbare PEM-sleutels worden ook geaccepteerd.",
     description: "Description for public key field",
   },
   "userSettings.publicKeyPlaceholder": {
@@ -355,12 +355,12 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.privateKeyPasted": {
     message:
-      "Dit is een privésleutel en die is niet verzonden. Houd hem op uw computer en plak in plaats daarvan uw openbare sleutel, zoals de uitvoer van cat ~/.ssh/id_ed25519.pub.",
+      "Dit is een privésleutel en die is niet verzonden. Houd hem op je computer en plak in plaats daarvan je openbare sleutel, zoals de uitvoer van cat ~/.ssh/id_ed25519.pub.",
     description:
       "Validation error when a private key is pasted into the public key field; nothing was sent",
   },
   "userSettings.keyTitleInUse": {
-    message: "U hebt al een sleutel met deze titel. Kies een andere titel.",
+    message: "Je hebt al een sleutel met deze titel. Kies een andere titel.",
     description:
       "Error when the server refuses a new SSH key because another key of the user has the same title",
   },
@@ -378,7 +378,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.keyRefused": {
     message:
-      "De sleutel is niet geaccepteerd. Controleer of het een geldige openbare sleutel is, of hij nog niet aan een account is toegevoegd en of geen van uw andere sleutels deze titel heeft.",
+      "De sleutel is niet geaccepteerd. Controleer of het een geldige openbare sleutel is, of hij nog niet aan een account is toegevoegd en of geen van je andere sleutels deze titel heeft.",
     description:
       "Error when the server refuses a new SSH key without saying why; lists the likely causes",
   },
@@ -442,11 +442,11 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Plan card: a store plan with a scheduled change",
   },
   "userSettings.selectColorTheme": {
-    message: "Selecteer uw voorkeur kleurthema",
+    message: "Selecteer je voorkeur kleurthema",
     description: "Label for theme selection",
   },
   "userSettings.selectLanguage": {
-    message: "Selecteer uw voorkeur taal",
+    message: "Selecteer je voorkeur taal",
     description: "Label for language selection",
   },
   "userSettings.session": {
@@ -454,7 +454,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Session management section title",
   },
   "userSettings.signOutDescription": {
-    message: "Log uit van uw account en wis uw sessie.",
+    message: "Log uit van je account en wis je sessie.",
     description: "Description for logout action",
   },
   "userSettings.sshKeys": {
@@ -566,7 +566,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Confirmation button for account deletion",
   },
   "userSettings.yourAccountInformation": {
-    message: "Uw accountinformatie",
+    message: "Je accountinformatie",
     description: "Description for user profile section",
   },
   "userSettings.aiCfoUsage": {

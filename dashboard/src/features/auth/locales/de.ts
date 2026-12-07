@@ -396,12 +396,12 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.oidcErrorEmailInUse": {
     message:
-      "Diese E-Mail gehört bereits zu einem Konto. Melde dich mit deinem Passwort an und verknüpfe es dann in den Einstellungen.",
+      "Diese E-Mail gehört bereits zu einem Konto. Melden Sie sich mit Ihrem Passwort an und verknüpfen Sie es dann in den Einstellungen.",
     description:
       "Error after provider sign-in when the email already belongs to an account",
   },
   "auth.oidcErrorEmailUnverified": {
-    message: "Dein Anmeldeanbieter hat deine E-Mail nicht bestätigt.",
+    message: "Ihr Anmeldeanbieter hat Ihre E-Mail nicht bestätigt.",
     description:
       "Error after provider sign-in when the provider has not verified the email",
   },
@@ -425,16 +425,16 @@ const deAuth: Record<string, TranslationEntry> = {
       "Error when the operator has not allowed this email to sign in with the provider",
   },
   "auth.oidcErrorFailed": {
-    message: "Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
+    message: "Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.",
     description: "Generic error when provider sign-in fails",
   },
   "auth.oidcLinked": {
-    message: "Dein Konto ist verknüpft. Du kannst dich mit {name} anmelden.",
+    message: "Ihr Konto ist verknüpft. Sie können sich mit {name} anmelden.",
     description:
       "Settings text when the account is linked to the provider; {name} is its name",
   },
   "auth.oidcNotLinked": {
-    message: "Verknüpfe dein {name}-Konto, um dich damit anzumelden.",
+    message: "Verknüpfen Sie Ihr {name}-Konto, um sich damit anzumelden.",
     description:
       "Settings text when the account is not linked to the provider; {name} is its name",
   },
@@ -448,7 +448,7 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.oidcUnlinkNeedsPassword": {
     message:
-      "Dein Konto hat kein Passwort. Lege über „Passwort vergessen“ eines fest, bevor du trennst.",
+      "Ihr Konto hat kein Passwort. Legen Sie über „Passwort vergessen“ eines fest, bevor Sie trennen.",
     description: "Error when unlinking an account that has no password",
   },
   "auth.signInToAccount": {
@@ -731,7 +731,7 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthIdentityWantsAccess": {
     message:
-      "Eine App möchte, dass du dich mit deinem Beancount-Konto anmeldest.",
+      "Eine App möchte, dass Sie sich mit Ihrem Beancount-Konto anmelden.",
     description: "Identity OAuth consent page login step description",
   },
   "auth.oauthIdentityApproveTitle": {
@@ -740,7 +740,7 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthIdentityApproveDescription": {
     message:
-      "Dadurch werden dein Name, deine E-Mail-Adresse und dein Benutzername an die App weitergegeben.",
+      "Dadurch werden Ihr Name, Ihre E-Mail-Adresse und Ihr Benutzername an die App weitergegeben.",
     description: "Identity OAuth consent page approve step description",
   },
   "auth.oauthIdentitySignedInAs": {
@@ -828,7 +828,7 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.recoveryDescription": {
     message:
-      "Öffne den Link in deiner E-Mail zur Anmeldehilfe und gib anschließend den darin enthaltenen Code und dein aktuelles Passwort ein.",
+      "Öffnen Sie den Link in Ihrer E-Mail zur Anmeldehilfe und geben Sie anschließend den darin enthaltenen Code und Ihr aktuelles Passwort ein.",
     description: "Instructions for continuing from the sign-in recovery email",
   },
   "auth.recoverySendEmail": {
@@ -841,7 +841,7 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.recoverySent": {
     message:
-      "Falls für diese Adresse ein Konto besteht, erhältst du in Kürze eine E-Mail zur Anmeldehilfe. Öffne den Link darin, um fortzufahren. Eine kürzlich erhaltene E-Mail zur Anmeldehilfe ist weiterhin gültig.",
+      "Falls für diese Adresse ein Konto besteht, erhalten Sie in Kürze eine E-Mail zur Anmeldehilfe. Öffnen Sie den Link darin, um fortzufahren. Eine kürzlich erhaltene E-Mail zur Anmeldehilfe ist weiterhin gültig.",
     description:
       "Uniform confirmation after requesting recovery; previous valid recovery emails remain usable",
   },
@@ -850,7 +850,7 @@ const deAuth: Record<string, TranslationEntry> = {
     description: "Button requesting another sign-in recovery email",
   },
   "auth.recoveryRetryAt": {
-    message: "Versuche es um {time} erneut.",
+    message: "Versuchen Sie es um {time} erneut.",
     description:
       "Absolute local retry time after throttling; {time} is formatted using the active locale",
   },
@@ -859,24 +859,25 @@ const deAuth: Record<string, TranslationEntry> = {
     description: "Accessible label for the sign-in recovery email code",
   },
   "auth.recoveryCodeInvalid": {
-    message: "Gib den sechsstelligen Code aus der E-Mail zur Anmeldehilfe ein.",
+    message:
+      "Geben Sie den sechsstelligen Code aus der E-Mail zur Anmeldehilfe ein.",
     description:
       "Validation error when the recovery code is not exactly six digits",
   },
   "auth.recoveryFailed": {
     message:
-      "E-Mail-Adresse, Code oder Passwort sind falsch oder der Code ist abgelaufen. Du kannst eine neue E-Mail zur Anmeldehilfe anfordern.",
+      "E-Mail-Adresse, Code oder Passwort sind falsch oder der Code ist abgelaufen. Sie können eine neue E-Mail zur Anmeldehilfe anfordern.",
     description:
       "Uniform invalid-credentials or expired-code error during sign-in recovery",
   },
   "auth.recoveryRequestFailed": {
     message:
-      "Die E-Mail zur Anmeldehilfe konnte nicht angefordert werden. Versuche es erneut.",
+      "Die E-Mail zur Anmeldehilfe konnte nicht angefordert werden. Versuchen Sie es erneut.",
     description: "Error when requesting a sign-in recovery email fails",
   },
   "auth.recoveryUnavailable": {
     message:
-      "Die Anmeldung ist vorübergehend nicht verfügbar. Versuche es erneut.",
+      "Die Anmeldung ist vorübergehend nicht verfügbar. Versuchen Sie es erneut.",
     description: "Temporary service outage during sign-in recovery",
   },
   "auth.recoveryExpiry": {

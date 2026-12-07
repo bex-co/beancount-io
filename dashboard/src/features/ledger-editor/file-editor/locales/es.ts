@@ -16,7 +16,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.deleteFileConfirmation": {
     message:
-      '¿Está seguro de que desea eliminar "{filename}"? Esta acción no se puede deshacer.',
+      '¿Estás seguro de que quieres eliminar "{filename}"? Esta acción no se puede deshacer.',
     description:
       "Confirmation message for file deletion (contains {filename} placeholder)",
   },
@@ -59,7 +59,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.saveConflict": {
     message:
-      "Este archivo cambió desde que lo abrió, así que su edición no se guardó. Copie su edición, cargue la versión más reciente y aplíquela allí.",
+      "Este archivo cambió desde que lo abriste, así que tu edición no se guardó. Copia tu edición, carga la versión más reciente y aplícala allí.",
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
@@ -74,13 +74,13 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
       "Opens a confirmation to replace the unsaved edit with the file's latest revision",
   },
   "ledgerEditor.loadLatestTitle": {
-    message: "¿Reemplazar su edición por la versión más reciente?",
+    message: "¿Reemplazar tu edición por la versión más reciente?",
     description:
       "Title of the confirmation before replacing the unsaved edit with the latest revision",
   },
   "ledgerEditor.loadLatestDescription": {
     message:
-      "El editor mostrará el archivo tal como está ahora. Su edición sin guardar se perderá si no la copió.",
+      "El editor mostrará el archivo tal como está ahora. Tu edición sin guardar se perderá si no la copiaste.",
     description:
       "Explains that loading the latest revision replaces the unsaved edit",
   },
@@ -118,7 +118,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.unsavedChangesMessage": {
     message:
-      "Tiene cambios sin guardar. ¿Está seguro de que desea salir? Sus cambios se perderán.",
+      "Tienes cambios sin guardar. ¿Estás seguro de que quieres salir? Tus cambios se perderán.",
     description: "Warning message about losing unsaved changes",
   },
   "ledgerEditor.unsupportedFileFormat": {
@@ -127,7 +127,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.unsavedChangesInFile": {
     message:
-      "Sus cambios en {filename} no se han guardado. Si sale ahora, se perderán.",
+      "Tus cambios en {filename} no se han guardado. Si sales ahora, se perderán.",
     description:
       "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
   },
@@ -158,7 +158,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
       "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
   },
   "ledgerEditor.leaveEditorHint": {
-    message: "Pulse Escape y después Tab para salir del editor.",
+    message: "Pulsa Escape y después Tab para salir del editor.",
     description:
       "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
   },
@@ -174,7 +174,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.goneFileDraft": {
     message:
-      "Su edición sin guardar de este archivo sigue aquí. Cópiela antes de descartarla.",
+      "Tu edición sin guardar de este archivo sigue aquí. Cópiala antes de descartarla.",
     description:
       "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },

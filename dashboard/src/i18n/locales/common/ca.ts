@@ -98,7 +98,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.editorFailedToLoad": {
     message:
-      "No s'ha pogut carregar l'editor. Torna a carregar la pàgina per tornar-ho a provar.",
+      "No s'ha pogut carregar l'editor. Torneu a carregar la pàgina per tornar-ho a provar.",
     description:
       "Message shown when editor initialization fails, with page reload as recovery",
   },
@@ -318,7 +318,7 @@ const caCommon: Record<string, TranslationEntry> = {
       "Accessible name for the dashboard sidebar navigation landmark",
   },
   "common.dateInputFormat": {
-    message: "Introdueix una data amb el format {pattern} o {iso}",
+    message: "Introduïu una data amb el format {pattern} o {iso}",
     description:
       "Tooltip on date inputs naming the accepted formats. {pattern} is the active language's date order and {iso} is the ISO fallback.",
   },
@@ -387,23 +387,23 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.billedTwiceAppStore": {
     message:
-      "Estàs pagant dues vegades: a través de Stripe i l’App Store. Cancel·la’n una a Facturació o al teu iPhone o iPad.",
+      "Esteu pagant dues vegades: a través de Stripe i l’App Store. Cancel·leu-ne una a Facturació o al vostre iPhone o iPad.",
     description:
       "Banner: an account billed by Stripe and the App Store at once",
   },
   "common.billedTwiceGooglePlay": {
     message:
-      "Estàs pagant dues vegades: a través de Stripe i Google Play. Cancel·la’n una a Facturació o a Google Play.",
+      "Esteu pagant dues vegades: a través de Stripe i Google Play. Cancel·leu-ne una a Facturació o a Google Play.",
     description: "Banner: an account billed by Stripe and Google Play at once",
   },
   "common.billedTwiceByStores": {
     message:
-      "Estàs pagant dues vegades: es renoven dues subscripcions de botiga. Cancel·la’n una on la vas comprar.",
+      "Esteu pagant dues vegades: es renoven dues subscripcions de botiga. Cancel·leu-ne una on la vau comprar.",
     description: "Banner: an account with two store subscriptions renewing",
   },
   "common.googlePlayPaymentProblem": {
     message:
-      "Google Play no t’ha pogut cobrar aquest pla. Actualitza el mètode de pagament per conservar-lo.",
+      "Google Play no us ha pogut cobrar aquest pla. Actualitzeu el mètode de pagament per conservar-lo.",
     description: "Banner: Google Play could not collect a renewal",
   },
   "common.upgradeInIosApp": {
@@ -459,7 +459,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.ask": {
     message:
-      "Consulta saldos, revisa moviments o adjunta rebuts i extractes (PDF, CSV, imatges) per actualitzar {ledgerName}.",
+      "Consulteu saldos, reviseu moviments o adjunteu rebuts i extractes (PDF, CSV, imatges) per actualitzar {ledgerName}.",
     description: "Description for AI ask page",
   },
   "common.pageDescription.balanceSheet": {
@@ -469,7 +469,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.cashFlow": {
     message:
-      "Consulta l'estat de fluxos de caixa de {ledgerName}. Segueix els moviments de caixa operatius, d'inversió i de finançament al llarg del temps.",
+      "Consulteu l'estat de fluxos de caixa de {ledgerName}. Seguiu els moviments de caixa operatius, d'inversió i de finançament al llarg del temps.",
     description: "Description for cash flow page",
   },
   "common.pageDescription.commodities": {
@@ -684,7 +684,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "component.searchControls.filtersDescription": {
     message:
-      "Canvia el període, el compte o el payee/etiqueta d'aquesta pàgina.",
+      "Canvieu el període, el compte o el payee/etiqueta d'aquesta pàgina.",
     description: "Description under the narrow filters sheet title",
   },
   "component.searchControls.clearAll": {
@@ -862,7 +862,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.draftSessionSignedOut": {
     message:
-      "S’ha tancat la teva sessió. Torna a iniciar-la en una pestanya nova i torna aquí per desar el que has escrit.",
+      "S’ha tancat la vostra sessió. Torneu a iniciar-la en una pestanya nova i torneu aquí per desar el que heu escrit.",
     description:
       "Notice next to an unsaved draft kept open when the user is signed out",
   },
@@ -988,13 +988,13 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.errors.billedByAppStore": {
     message:
-      "Aquest pla es factura a través de l’App Store. Gestiona'l al teu iPhone o iPad: Configuració → el teu nom → Subscripcions.",
+      "Aquest pla es factura a través de l’App Store. Gestioneu-lo al vostre iPhone o iPad: Configuració → el vostre nom → Subscripcions.",
     description:
       "A Stripe action refused because the App Store bills this plan (BILLED_BY_STORE)",
   },
   "common.errors.billedByGooglePlay": {
     message:
-      "Aquest pla es factura a través de Google Play. Gestiona'l a la pàgina de subscripcions de Google Play.",
+      "Aquest pla es factura a través de Google Play. Gestioneu-lo a la pàgina de subscripcions de Google Play.",
     description:
       "A Stripe action refused because Google Play bills this plan (BILLED_BY_STORE)",
   },
@@ -1005,7 +1005,7 @@ const caCommon: Record<string, TranslationEntry> = {
       "A limit set by the ledger owner's plan (RESOURCE_LIMIT_REACHED, LEDGER_OWNER)",
   },
   "common.errors.limitReached": {
-    message: "Has assolit un límit que no canvia en actualitzar el pla.",
+    message: "Heu assolit un límit que no canvia en actualitzar el pla.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
   },
   "common.errors.entryMaybeSaved": {
@@ -1072,7 +1072,7 @@ const caCommon: Record<string, TranslationEntry> = {
     description: "Action that opens the ledger's Errors page",
   },
   "common.errors.wouldBreakLedger": {
-    message: "Això afegiria un error al teu llibre: {detail}",
+    message: "Això afegiria un error al vostre llibre: {detail}",
     description:
       "Error shown when the ledger refuses entries that would add bean-check errors; {detail} is the ledger’s own error text, e.g. Duplicate open directive for Assets:Cash (main.bean:74)",
   },
@@ -1186,16 +1186,16 @@ const caCommon: Record<string, TranslationEntry> = {
       "Section heading and header control label for product releases",
   },
   "common.whatsNewUnread_one": {
-    message: "{count} novetat des de la teva última visita",
+    message: "{count} novetat des de la vostra última visita",
     description:
       "Count of releases published since the user's last visit (singular, contains {count})",
   },
   "common.whatsNewUnread_many": {
-    message: "{count} novetats des de la teva última visita",
+    message: "{count} novetats des de la vostra última visita",
     description: "Unread release count (many plural form)",
   },
   "common.whatsNewUnread_other": {
-    message: "{count} novetats des de la teva última visita",
+    message: "{count} novetats des de la vostra última visita",
     description:
       "Count of releases published since the user's last visit (plural, contains {count})",
   },
@@ -1228,18 +1228,18 @@ const caCommon: Record<string, TranslationEntry> = {
       "Aria label of the chevron that collapses the expanded What's new block",
   },
   "common.whatsNewUnread": {
-    message: "{count} novetats des de la teva última visita",
+    message: "{count} novetats des de la vostra última visita",
     description:
       "Base key for plural selection; i18next picks the _one or _other variant",
   },
   "common.whatsNewUpToDate": {
-    message: "Estàs al dia",
+    message: "Esteu al dia",
     description:
       "Description under the What's new heading when every release has been read",
   },
   "common.failedRenewal": {
     message:
-      "No hem pogut cobrar {plan} a {card}. Actualitza-la abans del {date} per conservar {plan}.",
+      "No hem pogut cobrar {plan} a {card}. Actualitzeu-la abans del {date} per conservar {plan}.",
     description:
       "Banner while a renewal payment is past due: the card, the plan and the next retry date",
   },
@@ -1248,7 +1248,7 @@ const caCommon: Record<string, TranslationEntry> = {
     description: "Button that opens the billing portal to fix a failed renewal",
   },
   "common.failedRenewalYourCard": {
-    message: "la teva targeta",
+    message: "la vostra targeta",
     description: "Stands in for the card name when it is unknown",
   },
   "common.failedRenewalDismiss": {

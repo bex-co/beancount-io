@@ -76,7 +76,7 @@ const caCashFlow: Record<string, TranslationEntry> = {
   },
   "page.cashFlow.netCashFlowDescription": {
     message:
-      "Segueix el flux de caixa net de {ledgerName} per moneda al llarg del temps",
+      "Seguiu el flux de caixa net de {ledgerName} per moneda al llarg del temps",
     description: "Description for the net cash flow chart",
   },
   "page.cashFlow.netChangeInCash": {
@@ -113,7 +113,7 @@ const caCashFlow: Record<string, TranslationEntry> = {
   },
   "page.cashFlow.reconciliationDescription": {
     message:
-      "La conversió o els filtres seleccionats no quadren amb els moviments de caixa registrats. Prova {atCost} o ajusta els filtres de l'informe. L'exportació no està disponible fins que l'informe quadri.",
+      "La conversió o els filtres seleccionats no quadren amb els moviments de caixa registrats. Proveu {atCost} o ajusteu els filtres de l'informe. L'exportació no està disponible fins que l'informe quadri.",
     description:
       "Recovery guidance when conversion or filtering prevents cash-flow reconciliation",
   },

@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const nlImporter: Record<string, TranslationEntry> = {
   "importer.access.signedOut": {
-    message: "Meld u aan om transacties in dit grootboek te importeren.",
+    message: "Meld je aan om transacties in dit grootboek te importeren.",
     description: "Explanation when a signed-out visitor opens the importer",
   },
   "importer.access.title": {
@@ -42,7 +42,7 @@ const nlImporter: Record<string, TranslationEntry> = {
       "Refusal of a spreadsheet upload, with how to save it as CSV; {extension} is the file's extension such as .xlsx",
   },
   "importer.upload.parsingFile": {
-    message: "Uw bestand wordt gelezen\u2026",
+    message: "Je bestand wordt gelezen\u2026",
     description: "Loading message while parsing file",
   },
   "importer.upload.chooseDifferentFile": {
@@ -50,7 +50,7 @@ const nlImporter: Record<string, TranslationEntry> = {
     description: "Button to select a different file",
   },
   "importer.upload.dragAndDrop": {
-    message: "Laat uw bestand hier vallen",
+    message: "Laat je bestand hier vallen",
     description: "Instructions for drag and drop upload",
   },
   "importer.upload.supportedFormats": {
@@ -82,7 +82,7 @@ const nlImporter: Record<string, TranslationEntry> = {
     description: "Message while detecting file format",
   },
   "importer.parsing.clientParsing": {
-    message: "CSV wordt geanalyseerd op uw apparaat...",
+    message: "CSV wordt geanalyseerd op je apparaat...",
     description: "Message during client-side CSV parsing",
   },
   "importer.parsing.serverParsing": {
@@ -94,7 +94,7 @@ const nlImporter: Record<string, TranslationEntry> = {
     description: "Generic processing message",
   },
   "importer.parsing.serverParsingDescription": {
-    message: "AI gebruiken om transactiegegevens uit uw bestand te extraheren",
+    message: "AI gebruiken om transactiegegevens uit je bestand te extraheren",
     description: "Description of AI parsing process",
   },
   "importer.parsing.clientParsingDescription": {
@@ -201,7 +201,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.error.serverError": {
     message:
-      "Er is een serverfout opgetreden tijdens het verwerken van uw bestand. Probeer het over een paar seconden opnieuw.",
+      "Er is een serverfout opgetreden tijdens het verwerken van je bestand. Probeer het over een paar seconden opnieuw.",
     description: "Description of server error",
   },
   // Preview Table
@@ -211,7 +211,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.description": {
     message:
-      "Controleer de geanalyseerde transacties voordat u accounts configureert",
+      "Controleer de geanalyseerde transacties voordat je accounts configureert",
     description: "Description for preview table",
   },
   "importer.preview.validCount": {
@@ -300,7 +300,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.validationErrorsMessage": {
     message:
-      "Sommige rijen bevatten validatiefouten. Corrigeer deze voordat u doorgaat, anders worden ze overgeslagen tijdens het importeren.",
+      "Sommige rijen bevatten validatiefouten. Corrigeer deze voordat je doorgaat, anders worden ze overgeslagen tijdens het importeren.",
     description: "Alert message explaining validation errors",
   },
   "importer.preview.uploadDifferentFile": {
@@ -350,7 +350,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.emptyFileDescription": {
     message:
-      "Het bestand is succesvol geparseerd, maar er zijn geen transactiegegevens gevonden. Controleer uw bestand en probeer het opnieuw.",
+      "Het bestand is succesvol geparseerd, maar er zijn geen transactiegegevens gevonden. Controleer je bestand en probeer het opnieuw.",
     description: "Description when file is parsed but contains no data",
   },
   "importer.preview.retryUpload": {
@@ -491,7 +491,7 @@ const nlImporter: Record<string, TranslationEntry> = {
     description: "Button text for AI categorization",
   },
   "importer.accountMapping.noMatch": {
-    message: "Geen transacties komen overeen met uw filters",
+    message: "Geen transacties komen overeen met je filters",
     description: "Empty state when filters return no results",
   },
   "importer.accountMapping.noConfigure": {
@@ -513,18 +513,18 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.accountMapping.missingAccountAlert": {
     message:
-      "{count} transacties missen doelrekeningen. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat u importeert.",
+      "{count} transacties missen doelrekeningen. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat je importeert.",
     description:
       "Alert message for transactions missing target accounts (base key for pluralization)",
   },
   "importer.accountMapping.missingAccountAlert_one": {
     message:
-      "{count} transactie mist een doelrekening. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat u importeert.",
+      "{count} transactie mist een doelrekening. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat je importeert.",
     description: "Alert message for single transaction missing target account",
   },
   "importer.accountMapping.missingAccountAlert_other": {
     message:
-      "{count} transacties missen doelrekeningen. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat u importeert.",
+      "{count} transacties missen doelrekeningen. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat je importeert.",
     description:
       "Alert message for multiple transactions missing target accounts",
   },
@@ -563,7 +563,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.importing.description": {
     message:
-      "Even geduld terwijl we uw transacties aan het grootboek toevoegen",
+      "Even geduld terwijl we je transacties aan het grootboek toevoegen",
     description: "Description shown during import process",
   },
 

@@ -5,7 +5,7 @@ const nlUploadFiles: Record<string, { message: string; description: string }> =
       description: "Placeholder for commit message when uploading files",
     },
     "ledgerEditor.chooseYourFiles": {
-      message: "Kies uw bestanden",
+      message: "Kies je bestanden",
       description: "Button label to choose files for upload",
     },
     "ledgerEditor.commitMessage": {

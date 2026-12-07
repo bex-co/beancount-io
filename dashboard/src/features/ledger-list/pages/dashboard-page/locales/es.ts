@@ -14,7 +14,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.createNewLedgerDescription": {
     message:
-      "Cree un nuevo libro mayor de Beancount para comenzar a administrar sus finanzas.",
+      "Crea un nuevo libro mayor de Beancount para comenzar a administrar tus finanzas.",
     description: "Description in create ledger dialog",
   },
   "page.dashboard.dashboard": {
@@ -32,7 +32,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.deleteLedgerConfirm": {
     message:
-      '¿Está seguro de que desea eliminar "{name}"? Esta acción no se puede deshacer.',
+      '¿Estás seguro de que quieres eliminar "{name}"? Esta acción no se puede deshacer.',
     description:
       "Confirmation message for ledger deletion (contains {name} placeholder)",
   },
@@ -53,11 +53,11 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Dialog title for editing ledger",
   },
   "page.dashboard.enterDescription": {
-    message: "Ingrese la descripción",
+    message: "Ingresa la descripción",
     description: "Placeholder for description input",
   },
   "page.dashboard.enterLedgerName": {
-    message: "Ingrese el nombre del libro mayor",
+    message: "Ingresa el nombre del libro mayor",
     description: "Placeholder for ledger name input",
   },
   "page.dashboard.failedToLoadLedgers": {
@@ -78,7 +78,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.ledgerLimitReached": {
     message:
-      "Ha alcanzado su límite de libros. Actualice para crear más libros.",
+      "Has alcanzado tu límite de libros. Actualiza para crear más libros.",
     description: "Tooltip shown when save button is disabled due to limit",
   },
   "page.dashboard.ledgerName": {
@@ -99,7 +99,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Message shown while loading ledgers",
   },
   "page.dashboard.manageLedgers": {
-    message: "Administre sus libros mayores de Beancount",
+    message: "Administra tus libros mayores de Beancount",
     description: "Description of ledger management",
   },
   "page.dashboard.nameInvalid": {
@@ -127,7 +127,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.noLedgersDescription": {
     message:
-      "Cree su primer libro mayor para comenzar a hacer un seguimiento de sus finanzas.",
+      "Crea tu primer libro mayor para comenzar a hacer un seguimiento de tus finanzas.",
     description:
       "Empty state description prompting the user to create their first ledger",
   },
@@ -136,7 +136,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Privacy status: private/not public",
   },
   "page.dashboard.privateAccess": {
-    message: "Solo usted y los colaboradores pueden acceder",
+    message: "Solo tú y los colaboradores pueden acceder",
     description: "Description of private access level",
   },
   "page.dashboard.public": {
@@ -144,7 +144,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Privacy status: public/visible to all",
   },
   "page.dashboard.publicWarning": {
-    message: "Cualquiera con el enlace puede ver sus datos financieros",
+    message: "Cualquiera con el enlace puede ver tus datos financieros",
     description: "Warning about public access level",
   },
   "page.dashboard.repositoryName": {
@@ -160,7 +160,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Placeholder for ledger search input",
   },
   "page.dashboard.selectLedger": {
-    message: "Seleccione un libro mayor",
+    message: "Selecciona un libro mayor",
     description: "Accessible name for the ledger selection dialog",
   },
   "page.dashboard.switchLedgerFrom": {
@@ -173,11 +173,11 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {
-    message: "Actualice los detalles de su libro mayor.",
+    message: "Actualiza los detalles de tu libro mayor.",
     description: "Description in edit ledger dialog",
   },
   "page.dashboard.yourLedgers": {
-    message: "Sus Libros Mayores",
+    message: "Tus Libros Mayores",
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {

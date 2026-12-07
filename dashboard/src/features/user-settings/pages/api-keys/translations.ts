@@ -159,27 +159,27 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
   ca: {
     "userSettings.apiKeys": "Tokens d'accés personal",
     "userSettings.apiKeysDescription":
-      "Crea credencials limitades per a scripts i integracions que utilitzen l'API de Beancount.io. Fes servir un token com a contrasenya de Git per HTTPS.",
+      "Creeu credencials limitades per a scripts i integracions que utilitzen l'API de Beancount.io. Feu servir un token com a contrasenya de Git per HTTPS.",
     "userSettings.apiKeyNew": "Token nou",
     "userSettings.apiKeysLoading": "S'estan carregant els tokens…",
     "userSettings.apiKeysLoadFailed": "No s'han pogut carregar els tokens",
     "userSettings.apiKeysLoadFailedDescription":
-      "No hem pogut carregar els teus tokens. Torna-ho a provar.",
+      "No hem pogut carregar els vostres tokens. Torneu-ho a provar.",
     "userSettings.apiKeysRetry": "Torna-ho a provar",
     "userSettings.apiKeysEmpty": "No hi ha tokens d'accés personal",
     "userSettings.apiKeysEmptyDescription":
-      "Crea un token quan un script o una integració necessiti accés a l'API.",
+      "Creeu un token quan un script o una integració necessiti accés a l'API.",
     "userSettings.createPersonalAccessToken": "Crea un token d'accés personal",
     "userSettings.createPersonalAccessTokenDescription":
-      "Tria només l'accés necessari. Cal un pla de pagament. Fes servir aquest token com a contrasenya de Git per HTTPS.",
+      "Trieu només l'accés necessari. Cal un pla de pagament. Feu servir aquest token com a contrasenya de Git per HTTPS.",
     "userSettings.apiKeyCreateFailed": "No s'ha pogut crear el token",
     "userSettings.apiKeyName": "Nom del token",
     "userSettings.apiKeyNamePlaceholder": "p. ex. Script d'informes mensuals",
     "userSettings.apiKeyNameDescription":
-      "Utilitza un nom que identifiqui on s'utilitzarà.",
+      "Utilitzeu un nom que identifiqui on s'utilitzarà.",
     "userSettings.apiKeyScopes": "Permisos",
     "userSettings.apiKeyScopesDescription":
-      "Comença amb lectura i concedeix més accés només quan calgui.",
+      "Comenceu amb lectura i concediu més accés només quan calgui.",
     "userSettings.apiKeyReadScopeDescription":
       "Llegeix les dades del llibre. Clona i descarrega canvis amb Git per HTTPS.",
     "userSettings.apiKeyWriteScopeDescription":
@@ -189,7 +189,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyLedgerScope": "Restricció de llibre (opcional)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Limita el token a un llibre amb owner/ledger.",
+      "Limiteu el token a un llibre amb owner/ledger.",
     "userSettings.apiKeyExpiration": "Data de caducitat (opcional)",
     "userSettings.apiKeyExpirationDescription":
       "El token és vàlid fins al final d'aquesta data UTC.",
@@ -199,20 +199,21 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyCreate": "Crea el token",
     "userSettings.apiKeyCreated": "Token creat",
     "userSettings.apiKeyCreatedDescription":
-      "El teu token d'accés personal està a punt.",
-    "userSettings.apiKeyCopyNow": "Copia aquest token ara",
+      "El vostre token d'accés personal està a punt.",
+    "userSettings.apiKeyCopyNow": "Copieu aquest token ara",
     "userSettings.apiKeySecretWarning":
-      "Per seguretat, Beancount.io no el tornarà a mostrar. Desa'l en un gestor de secrets.",
+      "Per seguretat, Beancount.io no el tornarà a mostrar. Deseu-lo en un gestor de secrets.",
     "userSettings.personalAccessToken": "Token d'accés personal",
     "userSettings.apiKeyDone": "Fet",
-    "userSettings.apiKeyNameRequired": "Introdueix un nom per al token.",
+    "userSettings.apiKeyNameRequired": "Introduïu un nom per al token.",
     "userSettings.apiKeyNameTooLong":
       "El nom ha de tenir 100 caràcters o menys.",
-    "userSettings.apiKeyScopeRequired": "Selecciona almenys un permís.",
-    "userSettings.apiKeyLedgerScopeInvalid": "Utilitza el format owner/ledger.",
-    "userSettings.apiKeyExpirationFuture": "Tria una data futura.",
+    "userSettings.apiKeyScopeRequired": "Seleccioneu almenys un permís.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "Utilitzeu el format owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Trieu una data futura.",
     "userSettings.apiKeySecretMissing":
-      "El servidor no ha retornat el token. Torna-ho a provar.",
+      "El servidor no ha retornat el token. Torneu-ho a provar.",
     "userSettings.apiKeyActive": "Actiu",
     "userSettings.apiKeyExpired": "Caducat",
     "userSettings.apiKeyRevoked": "Revocat",
@@ -226,38 +227,38 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyRevokeNamed": "Revoca el testimoni {name}",
     "userSettings.apiKeyRevokeNamedWithId":
       "Revoca el testimoni {name} (ID: {id})",
-    "userSettings.apiKeyRevokeTitle": "Vols revocar el token?",
+    "userSettings.apiKeyRevokeTitle": "Voleu revocar el token?",
     "userSettings.apiKeyRevokeDescription":
-      "Vols revocar «{name}» immediatament? Els clients perdran l'accés.",
+      "Voleu revocar «{name}» immediatament? Els clients perdran l'accés.",
     "userSettings.apiKeyRevoking": "S'està revocant…",
     "userSettings.apiKeyRevokedSuccess": "Token d'accés personal revocat",
   },
   de: {
     "userSettings.apiKeys": "Persönliche Zugriffstoken",
     "userSettings.apiKeysDescription":
-      "Erstelle eingeschränkte Zugangsdaten für Skripte und Integrationen mit der Beancount.io-API. Verwende ein Token als Git-Passwort über HTTPS.",
+      "Erstellen Sie eingeschränkte Zugangsdaten für Skripte und Integrationen mit der Beancount.io-API. Verwenden Sie ein Token als Git-Passwort über HTTPS.",
     "userSettings.apiKeyNew": "Neues Token",
     "userSettings.apiKeysLoading": "Zugriffstoken werden geladen…",
     "userSettings.apiKeysLoadFailed":
       "Zugriffstoken konnten nicht geladen werden",
     "userSettings.apiKeysLoadFailedDescription":
-      "Deine Token konnten nicht geladen werden. Versuche es erneut.",
+      "Ihre Token konnten nicht geladen werden. Versuchen Sie es erneut.",
     "userSettings.apiKeysRetry": "Erneut versuchen",
     "userSettings.apiKeysEmpty": "Keine persönlichen Zugriffstoken",
     "userSettings.apiKeysEmptyDescription":
-      "Erstelle ein Token, wenn ein Skript oder eine Integration API-Zugriff benötigt.",
+      "Erstellen Sie ein Token, wenn ein Skript oder eine Integration API-Zugriff benötigt.",
     "userSettings.createPersonalAccessToken":
       "Persönliches Zugriffstoken erstellen",
     "userSettings.createPersonalAccessTokenDescription":
-      "Wähle nur den nötigen Zugriff. Die Erstellung erfordert einen kostenpflichtigen Plan. Verwende dieses Token als Git-Passwort über HTTPS.",
+      "Wählen Sie nur den nötigen Zugriff. Die Erstellung erfordert einen kostenpflichtigen Plan. Verwenden Sie dieses Token als Git-Passwort über HTTPS.",
     "userSettings.apiKeyCreateFailed": "Token konnte nicht erstellt werden",
     "userSettings.apiKeyName": "Tokenname",
     "userSettings.apiKeyNamePlaceholder": "z. B. Monatliches Berichtsskript",
     "userSettings.apiKeyNameDescription":
-      "Wähle einen Namen, der den Einsatzort des Tokens beschreibt.",
+      "Wählen Sie einen Namen, der den Einsatzort des Tokens beschreibt.",
     "userSettings.apiKeyScopes": "Berechtigungen",
     "userSettings.apiKeyScopesDescription":
-      "Beginne mit Lesezugriff und gewähre mehr nur bei Bedarf.",
+      "Beginnen Sie mit Lesezugriff und gewähren Sie mehr nur bei Bedarf.",
     "userSettings.apiKeyReadScopeDescription":
       "Hauptbuchdaten lesen. Mit Git über HTTPS klonen und Änderungen abrufen.",
     "userSettings.apiKeyWriteScopeDescription":
@@ -277,21 +278,22 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyCreate": "Token erstellen",
     "userSettings.apiKeyCreated": "Token erstellt",
     "userSettings.apiKeyCreatedDescription":
-      "Dein persönliches Zugriffstoken ist bereit.",
+      "Ihr persönliches Zugriffstoken ist bereit.",
     "userSettings.apiKeyCopyNow": "Token jetzt kopieren",
     "userSettings.apiKeySecretWarning":
-      "Aus Sicherheitsgründen zeigt Beancount.io dieses Token nicht erneut. Speichere es in einem Secret Manager.",
+      "Aus Sicherheitsgründen zeigt Beancount.io dieses Token nicht erneut. Speichern Sie es in einem Secret Manager.",
     "userSettings.personalAccessToken": "Persönliches Zugriffstoken",
     "userSettings.apiKeyDone": "Fertig",
-    "userSettings.apiKeyNameRequired": "Gib einen Tokennamen ein.",
+    "userSettings.apiKeyNameRequired": "Geben Sie einen Tokennamen ein.",
     "userSettings.apiKeyNameTooLong":
       "Tokennamen dürfen höchstens 100 Zeichen lang sein.",
-    "userSettings.apiKeyScopeRequired": "Wähle mindestens eine Berechtigung.",
+    "userSettings.apiKeyScopeRequired":
+      "Wählen Sie mindestens eine Berechtigung.",
     "userSettings.apiKeyLedgerScopeInvalid":
-      "Verwende das Format owner/ledger.",
-    "userSettings.apiKeyExpirationFuture": "Wähle ein zukünftiges Datum.",
+      "Verwenden Sie das Format owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Wählen Sie ein zukünftiges Datum.",
     "userSettings.apiKeySecretMissing":
-      "Der Server hat kein Token zurückgegeben. Versuche es erneut.",
+      "Der Server hat kein Token zurückgegeben. Versuchen Sie es erneut.",
     "userSettings.apiKeyActive": "Aktiv",
     "userSettings.apiKeyExpired": "Abgelaufen",
     "userSettings.apiKeyRevoked": "Widerrufen",

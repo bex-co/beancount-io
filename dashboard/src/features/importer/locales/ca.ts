@@ -6,7 +6,7 @@ export interface TranslationEntry {
 const caImporter: Record<string, TranslationEntry> = {
   "importer.access.signedOut": {
     message:
-      "Inicia la sessió per importar transaccions a aquest llibre comptable.",
+      "Inicieu la sessió per importar transaccions a aquest llibre comptable.",
     description: "Explanation when a signed-out visitor opens the importer",
   },
   "importer.access.title": {
@@ -15,12 +15,12 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.access.readOnly": {
     message:
-      "Aquest llibre és de només lectura per a tu. Importar transaccions requereix accés d’escriptura. Pots continuar explorant el diari, els fitxers i les consultes.",
+      "Aquest llibre és de només lectura per a vós. Importar transaccions requereix accés d’escriptura. Podeu continuar explorant el diari, els fitxers i les consultes.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "importer.access.unresolved": {
     message:
-      "No s’ha pogut confirmar l’accés d’escriptura. La importació no està disponible fins que es resolguin els teus permisos del llibre.",
+      "No s’ha pogut confirmar l’accés d’escriptura. La importació no està disponible fins que es resolguin els vostres permisos del llibre.",
     description: "Explanation when ledger write permissions are unavailable",
   },
   // Premium Banner
@@ -426,7 +426,7 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.configure.currencyConflictRemedy": {
     message:
-      "Una importació registra una sola moneda. Tria la moneda d’aquestes files, o desmarca-les i importa-les per separat. No s’ha importat res.",
+      "Una importació registra una sola moneda. Trieu la moneda d’aquestes files, o desmarqueu-les i importeu-les per separat. No s’ha importat res.",
     description:
       "How to resolve a currency conflict before importing: no conversion happens, so the user picks the matching currency or splits the file",
   },

@@ -14,7 +14,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.createNewLedgerDescription": {
     message:
-      "Maak een nieuw Beancount grootboek aan om uw financiën te beheren.",
+      "Maak een nieuw Beancount grootboek aan om je financiën te beheren.",
     description: "Description in create ledger dialog",
   },
   "page.dashboard.dashboard": {
@@ -32,7 +32,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.deleteLedgerConfirm": {
     message:
-      'Weet u zeker dat u "{name}" wilt verwijderen? Deze actie kan niet ongedaan gemaakt worden.',
+      'Weet je zeker dat je "{name}" wilt verwijderen? Deze actie kan niet ongedaan gemaakt worden.',
     description:
       "Confirmation message for ledger deletion (contains {name} placeholder)",
   },
@@ -78,7 +78,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.ledgerLimitReached": {
     message:
-      "U heeft uw grootboeklimiet bereikt. Upgrade om meer grootboeken te maken.",
+      "Je hebt je grootboeklimiet bereikt. Upgrade om meer grootboeken te maken.",
     description: "Tooltip shown when save button is disabled due to limit",
   },
   "page.dashboard.ledgerName": {
@@ -99,7 +99,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Message shown while loading ledgers",
   },
   "page.dashboard.manageLedgers": {
-    message: "Beheer uw Beancount grootboeken",
+    message: "Beheer je Beancount grootboeken",
     description: "Description of ledger management",
   },
   "page.dashboard.nameInvalid": {
@@ -125,7 +125,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Message when user has no ledgers",
   },
   "page.dashboard.noLedgersDescription": {
-    message: "Maak uw eerste grootboek aan om uw financiën bij te houden.",
+    message: "Maak je eerste grootboek aan om je financiën bij te houden.",
     description:
       "Empty state description prompting the user to create their first ledger",
   },
@@ -134,7 +134,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Privacy status: private/not public",
   },
   "page.dashboard.privateAccess": {
-    message: "Alleen u en medewerkers hebben toegang",
+    message: "Alleen jij en medewerkers hebben toegang",
     description: "Description of private access level",
   },
   "page.dashboard.public": {
@@ -142,7 +142,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Privacy status: public/visible to all",
   },
   "page.dashboard.publicWarning": {
-    message: "Iedereen met de link kan uw financiële gegevens bekijken",
+    message: "Iedereen met de link kan je financiële gegevens bekijken",
     description: "Warning about public access level",
   },
   "page.dashboard.repositoryName": {
@@ -171,11 +171,11 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {
-    message: "Werk de details van uw grootboek bij.",
+    message: "Werk de details van je grootboek bij.",
     description: "Description in edit ledger dialog",
   },
   "page.dashboard.yourLedgers": {
-    message: "Uw grootboeken",
+    message: "Je grootboeken",
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {

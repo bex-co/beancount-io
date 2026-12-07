@@ -35,7 +35,7 @@ const esLedgerEditor: Record<string, { message: string; description: string }> =
     },
     "ledgerEditor.portableFileName": {
       message:
-        'Evite < > : " | ? *, nombres como {con} o {nul}, una parte que termine en punto o espacio y partes de más de 255 bytes',
+        'Evita < > : " | ? *, nombres como {con} o {nul}, una parte que termine en punto o espacio y partes de más de 255 bytes',
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
@@ -46,7 +46,7 @@ const esLedgerEditor: Record<string, { message: string; description: string }> =
     },
     "ledgerEditor.removeNonPortableFiles": {
       message:
-        "Quite los archivos cuyos nombres Windows no puede guardar para subirlos",
+        "Quita los archivos cuyos nombres Windows no puede guardar para subirlos",
       description:
         "Explains why Upload Files is disabled while a staged file has a name Windows cannot store",
     },
@@ -82,19 +82,19 @@ const esLedgerEditor: Record<string, { message: string; description: string }> =
     },
     "ledgerEditor.unsavedChangesInFiles_one": {
       message:
-        "{count} archivo tiene cambios sin guardar. Si sale ahora, se perderán.",
+        "{count} archivo tiene cambios sin guardar. Si sales ahora, se perderán.",
       description:
         "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
     },
     "ledgerEditor.unsavedChangesInFiles_many": {
       message:
-        "{count} de archivos tienen cambios sin guardar. Si sale ahora, se perderán.",
+        "{count} de archivos tienen cambios sin guardar. Si sales ahora, se perderán.",
       description:
         "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category many",
     },
     "ledgerEditor.unsavedChangesInFiles_other": {
       message:
-        "{count} archivos tienen cambios sin guardar. Si sale ahora, se perderán.",
+        "{count} archivos tienen cambios sin guardar. Si sales ahora, se perderán.",
       description:
         "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },

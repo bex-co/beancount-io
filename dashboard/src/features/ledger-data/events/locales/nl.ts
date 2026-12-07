@@ -29,7 +29,7 @@ const nlEvents: Record<string, TranslationEntry> = {
     description: "Empty state description for no events",
   },
   "page.events.noEventsMatchFilters": {
-    message: "Geen gebeurtenissen komen overeen met uw huidige filters.",
+    message: "Geen gebeurtenissen komen overeen met je huidige filters.",
     description: "Message when filters produce no results",
   },
   "page.events.searchEvents": {

@@ -84,7 +84,7 @@ const esCommits: Record<string, TranslationEntry> = {
     description: "Error message when commit doesn't exist",
   },
   "commits.selectCommitToView": {
-    message: "Seleccione un commit para ver los detalles",
+    message: "Selecciona un commit para ver los detalles",
     description: "Placeholder text shown when no commit is selected",
   },
   "commits.loadingDiff": {

@@ -10,7 +10,7 @@ const esBeancountOptionsSection: Record<string, TranslationEntry> = {
   },
   "page.settings.beancountOptionsDescription": {
     message:
-      "Opciones de configuración principales de beancount analizadas de las directivas option en su archivo beancount",
+      "Opciones de configuración principales de beancount analizadas de las directivas option en tu archivo beancount",
     description: "Description for beancount options section",
   },
 };

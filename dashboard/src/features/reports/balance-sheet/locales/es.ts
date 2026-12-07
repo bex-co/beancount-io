@@ -19,7 +19,7 @@ const esBalanceSheet: Record<string, TranslationEntry> = {
   },
   "page.balanceSheet.equityDescription": {
     message:
-      "Realice un seguimiento de {ledgerName} patrimonio en diferentes productos a lo largo del tiempo",
+      "Realiza un seguimiento de {ledgerName} patrimonio en diferentes productos a lo largo del tiempo",
     description: "Description for equity chart",
   },
   "page.balanceSheet.liabilitiesBreakdown": {

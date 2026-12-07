@@ -239,7 +239,7 @@ const caJournal: Record<string, TranslationEntry> = {
     description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
-    message: "Crea una entrada de diari nova per a aquest llibre",
+    message: "Creeu una entrada de diari nova per a aquest llibre",
     description: "Dialog description for new entry",
   },
   "journal.createAccountEntry": {
@@ -534,7 +534,7 @@ const caJournal: Record<string, TranslationEntry> = {
   },
   "journal.entryDeleteDescription": {
     message:
-      "Vols suprimir l'assentament de {location}? S'eliminarà del llibre i no es pot desfer des de l'aplicació.",
+      "Voleu suprimir l'assentament de {location}? S'eliminarà del llibre i no es pot desfer des de l'aplicació.",
     description:
       "Confirmation message for deleting a journal entry. {location} is replaced with the entry's source location.",
   },
@@ -763,7 +763,7 @@ const caJournal: Record<string, TranslationEntry> = {
   },
   "journal.pluginCopyExplanation": {
     message:
-      "Un connector ha generat aquesta entrada a partir d'una altra, així que no es pot editar ni eliminar aquí. Canvia l'entrada d'origen.",
+      "Un connector ha generat aquesta entrada a partir d'una altra, així que no es pot editar ni eliminar aquí. Canvieu l'entrada d'origen.",
     description:
       "Shown on an entry a plugin generated as a copy of another one.",
   },

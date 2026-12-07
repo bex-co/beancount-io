@@ -24,7 +24,7 @@ const esVisibilitySection: Record<string, TranslationEntry> = {
   },
   "page.settings.publicLedgerDescription": {
     message:
-      "Su libro mayor es público. Cualquiera con el enlace puede verlo, incluido el historial completo de cambios: cada versión anterior de cada archivo y el nombre y el correo electrónico del autor de cada cambio.",
+      "Tu libro mayor es público. Cualquiera con el enlace puede verlo, incluido el historial completo de cambios: cada versión anterior de cada archivo y el nombre y el correo electrónico del autor de cada cambio.",
     description: "Description for public ledger state",
   },
   "page.settings.embedCode": {
@@ -40,7 +40,7 @@ const esVisibilitySection: Record<string, TranslationEntry> = {
     description: "Section title for visibility settings",
   },
   "page.settings.visibilityDescription": {
-    message: "Controle quién puede acceder a su libro mayor",
+    message: "Controla quién puede acceder a tu libro mayor",
     description: "Description for visibility settings section",
   },
   "page.settings.sharingDescription": {
@@ -57,7 +57,7 @@ const esVisibilitySection: Record<string, TranslationEntry> = {
   },
   "page.settings.privateLedgerDescription": {
     message:
-      "Su libro mayor es privado. Solo usted y los colaboradores pueden acceder a él.",
+      "Tu libro mayor es privado. Solo tú y los colaboradores pueden acceder a él.",
     description: "Description for private ledger state",
   },
   "page.settings.privateLedger": {

@@ -10,7 +10,7 @@ const esFavaOptionsSection: Record<string, TranslationEntry> = {
   },
   "page.settings.favaOptionsDescription": {
     message:
-      "Opciones de configuración analizadas de las directivas fava-option en su archivo beancount",
+      "Opciones de configuración analizadas de las directivas fava-option en tu archivo beancount",
     description: "Description for fava options section",
   },
 };

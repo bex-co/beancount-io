@@ -113,8 +113,8 @@ const messages: Record<
       "Un libro detallado con varios archivos y actividad de ejemplo realista.",
     "page.dashboard.ledgerCurrency": "Moneda",
     "page.dashboard.ledgerCurrencyDescription":
-      "La moneda en la que se presentan sus libros. Las cuentas pueden contener otras monedas.",
-    "page.dashboard.ledgerCurrencyInvalid": "Elija una moneda de la lista.",
+      "La moneda en la que se presentan tus libros. Las cuentas pueden contener otras monedas.",
+    "page.dashboard.ledgerCurrencyInvalid": "Elige una moneda de la lista.",
   },
   fa: {
     "page.dashboard.ledgerTemplate": "الگو",
@@ -179,7 +179,7 @@ const messages: Record<
       "Een gedetailleerd grootboek met meerdere bestanden en realistische voorbeeldactiviteit.",
     "page.dashboard.ledgerCurrency": "Valuta",
     "page.dashboard.ledgerCurrencyDescription":
-      "De valuta waarin uw boeken rapporteren. Rekeningen kunnen ook andere valuta bevatten.",
+      "De valuta waarin je boeken rapporteren. Rekeningen kunnen ook andere valuta bevatten.",
     "page.dashboard.ledgerCurrencyInvalid": "Kies een valuta uit de lijst.",
   },
   pt: {

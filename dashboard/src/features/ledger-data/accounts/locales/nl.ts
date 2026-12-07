@@ -164,7 +164,7 @@ const nlAccounts: Record<string, TranslationEntry> = {
     description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
-    message: "Geen rekeningen komen overeen met uw huidige filters.",
+    message: "Geen rekeningen komen overeen met je huidige filters.",
     description:
       "Empty state description when no accounts match the current search/filter",
   },
@@ -262,7 +262,7 @@ const nlAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.readFailedLedgerUnchanged": {
     message:
-      "Er is niets veranderd in uw grootboek. Probeer het opnieuw of kom over een minuut terug.",
+      "Er is niets veranderd in je grootboek. Probeer het opnieuw of kom over een minuut terug.",
     description:
       "Message when the Accounts list could not be read, above Try Again: nothing was changed",
   },
@@ -272,7 +272,7 @@ const nlAccounts: Record<string, TranslationEntry> = {
       "Under a parent account's figure on the Accounts page: the total is what its sub-accounts hold, the parent itself holding nothing",
   },
   "page.accounts.liabilitiesOwed": {
-    message: "Een negatief saldo is wat u verschuldigd bent",
+    message: "Een negatief saldo is wat je verschuldigd bent",
     description:
       "Note in the Liabilities heading on the Accounts page: Beancount records money owed as a negative balance",
   },

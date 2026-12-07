@@ -76,7 +76,7 @@ const esCashFlow: Record<string, TranslationEntry> = {
   },
   "page.cashFlow.netCashFlowDescription": {
     message:
-      "Siga el flujo de caja neto de {ledgerName} por moneda a lo largo del tiempo",
+      "Sigue el flujo de caja neto de {ledgerName} por moneda a lo largo del tiempo",
     description: "Description for the net cash flow chart",
   },
   "page.cashFlow.netChangeInCash": {

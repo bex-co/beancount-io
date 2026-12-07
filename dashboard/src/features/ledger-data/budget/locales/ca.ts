@@ -125,7 +125,7 @@ const caBudget: Record<string, TranslationEntry> = {
     description: "Page description for the budget feature",
   },
   "page.budget.budgetEmptyStateCta": {
-    message: "Afegeix el teu primer pressupost",
+    message: "Afegeix el vostre primer pressupost",
     description: "Empty state call-to-action button",
   },
   "page.budget.budgetFailedToAdd": {

@@ -58,7 +58,7 @@ const caGalleryPage: Record<string, TranslationEntry> = {
   },
   "page.gallery.ledgerGalleryDescription": {
     message:
-      "Descobreix i explora tots els llibres disponibles. Cerca per nom per trobar i navegar ràpidament a qualsevol llibre.",
+      "Descobriu i exploreu tots els llibres disponibles. Cerqueu per nom per trobar i navegar ràpidament a qualsevol llibre.",
     description: "Description for gallery page",
   },
   "page.gallery.noLedgersFound": {

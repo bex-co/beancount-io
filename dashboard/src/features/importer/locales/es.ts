@@ -27,12 +27,12 @@ const esImporter: Record<string, TranslationEntry> = {
   // File Upload
   "importer.upload.fileSizeError": {
     message:
-      "Este archivo supera el límite de 10 MB. Por favor, intente con un archivo más pequeño.",
+      "Este archivo supera el límite de 10 MB. Por favor, intenta con un archivo más pequeño.",
     description: "Error message when file size exceeds limit",
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Este tipo de archivo no es compatible. Por favor, use un archivo CSV, PDF, OFX o imagen (PNG, JPG).",
+      "Este tipo de archivo no es compatible. Por favor, usa un archivo CSV, PDF, OFX o imagen (PNG, JPG).",
     description: "Error message for unsupported file format",
   },
   "importer.upload.spreadsheetFormatError": {
@@ -67,7 +67,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Use columnas para Fecha (AAAA-MM-DD), Beneficiario, Descripción y Monto. Los valores negativos representan gastos.",
+      "Usa columnas para Fecha (AAAA-MM-DD), Beneficiario, Descripción y Monto. Los valores negativos representan gastos.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -365,7 +365,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.emptyFileDescription": {
     message:
-      "El archivo se analizó correctamente, pero no se encontraron datos de transacciones. Por favor, revise su archivo e intente nuevamente.",
+      "El archivo se analizó correctamente, pero no se encontraron datos de transacciones. Por favor, revisa tu archivo e intenta nuevamente.",
     description: "Description when file is parsed but contains no data",
   },
   "importer.preview.retryUpload": {
@@ -690,7 +690,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.validation.amountUnsupportedPrecision": {
     message:
-      "Esta cantidad no se puede importar exactamente: acórtela para conservar todos los dígitos",
+      "Esta cantidad no se puede importar exactamente: acórtala para conservar todos los dígitos",
     description:
       "Validation error when Number conversion would change the exact decimal value",
   },

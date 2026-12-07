@@ -24,7 +24,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Item in delete account list",
   },
   "userSettings.allLedgersAndTransactions": {
-    message: "Todos sus libros mayores e historial de transacciones",
+    message: "Todos tus libros mayores e historial de transacciones",
     description: "Item in delete account list",
   },
   "userSettings.allPreferencesAndSettings": {
@@ -86,7 +86,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Label showing current language selection",
   },
   "userSettings.customizeAppearance": {
-    message: "Personalice cómo se ve y se siente la aplicación",
+    message: "Personaliza cómo se ve y se siente la aplicación",
     description: "Description for appearance settings",
   },
   "userSettings.dangerZone": {
@@ -103,17 +103,17 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.deleteAccountConfirmMessage": {
     message:
-      'Para confirmar, escriba su nombre de usuario "{username}" a continuación:',
+      'Para confirmar, escribe tu nombre de usuario "{username}" a continuación:',
     description:
       "Instructions for confirming account deletion by typing username",
   },
   "userSettings.deleteAccountConfirmPlaceholder": {
-    message: "Introduzca su nombre de usuario",
+    message: "Introduce tu nombre de usuario",
     description: "Placeholder text for deletion confirmation input",
   },
   "userSettings.deleteAccountDialogDescription": {
     message:
-      "Esta acción no se puede deshacer. Esto eliminará permanentemente su cuenta y todos sus datos.",
+      "Esta acción no se puede deshacer. Esto eliminará permanentemente tu cuenta y todos tus datos.",
     description: "Detailed warning in delete account dialog",
   },
   "userSettings.deleteAccountQuestion": {
@@ -122,7 +122,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.deleteAccountWarning": {
     message:
-      "Eliminar permanentemente su cuenta y todos los datos asociados. Esta acción no se puede deshacer.",
+      "Eliminar permanentemente tu cuenta y todos los datos asociados. Esta acción no se puede deshacer.",
     description: "Warning text for account deletion",
   },
   "userSettings.deleteKey": {
@@ -134,7 +134,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "¿Está seguro de que desea eliminar la clave",
+    message: "¿Estás seguro de que quieres eliminar la clave",
     description: "Confirmation message for deleting SSH key",
   },
   "userSettings.deletingKey": {
@@ -142,15 +142,15 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Button text while deleting key",
   },
   "userSettings.enterNewName": {
-    message: "Ingrese su nombre a continuación",
+    message: "Ingresa tu nombre a continuación",
     description: "Instructions in change name dialog",
   },
   "userSettings.enterNewUsername": {
-    message: "Ingrese su nuevo nombre de usuario a continuación",
+    message: "Ingresa tu nuevo nombre de usuario a continuación",
     description: "Instructions in change username dialog",
   },
   "userSettings.enterNewUsernamePlaceholder": {
-    message: "Ingrese el nuevo nombre de usuario",
+    message: "Ingresa el nuevo nombre de usuario",
     description: "Placeholder for new username input",
   },
   "userSettings.errorCreatingKey": {
@@ -195,7 +195,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Error message when resuming subscription fails",
   },
   "userSettings.failedToCreateCheckoutSession": {
-    message: "Error al crear la sesión de pago. Por favor, inténtelo de nuevo.",
+    message: "Error al crear la sesión de pago. Por favor, inténtalo de nuevo.",
     description: "Error message when creating checkout session fails",
   },
   "userSettings.failedToLoadKeys": {
@@ -204,7 +204,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.failedToLoadKeysDescription": {
     message:
-      "Hubo un error al cargar sus claves SSH. Por favor, inténtelo de nuevo.",
+      "Hubo un error al cargar tus claves SSH. Por favor, inténtalo de nuevo.",
     description: "Error description when keys fail to load",
   },
   "userSettings.failedToLoadSettings": {
@@ -241,7 +241,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.keyTitleDescription": {
     message:
-      "Un nombre descriptivo para esta clave que le ayude a identificarla más tarde.",
+      "Un nombre descriptivo para esta clave que te ayude a identificarla más tarde.",
     description: "Description for key title field",
   },
   "userSettings.keyTitlePlaceholder": {
@@ -273,7 +273,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Light theme option",
   },
   "userSettings.loadingAccountInformation": {
-    message: "Cargando la información de su cuenta...",
+    message: "Cargando la información de tu cuenta...",
     description: "Loading message for account information",
   },
   "userSettings.loadingSessionInformation": {
@@ -281,7 +281,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for session data",
   },
   "userSettings.loadingSshKeys": {
-    message: "Cargando sus claves SSH...",
+    message: "Cargando tus claves SSH...",
     description: "Loading state message for SSH keys",
   },
   "userSettings.loadingSubscriptionDetails": {
@@ -293,7 +293,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for theme settings",
   },
   "userSettings.manageActiveSession": {
-    message: "Administrar su sesión activa",
+    message: "Administrar tu sesión activa",
     description: "Description for session section",
   },
   "userSettings.manageBilling": {
@@ -301,7 +301,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Button text to manage billing portal",
   },
   "userSettings.manageSubscription": {
-    message: "Administrar su suscripción y facturación",
+    message: "Administrar tu suscripción y facturación",
     description: "Description for subscription section",
   },
   "userSettings.monthly": {
@@ -326,7 +326,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.noSshKeysDescription": {
     message:
-      "Aún no ha creado ninguna clave SSH. Cree su primera clave para comenzar con el acceso seguro al repositorio.",
+      "Aún no has creado ninguna clave SSH. Crea tu primera clave para comenzar con el acceso seguro al repositorio.",
     description: "Empty state description for SSH keys",
   },
   "userSettings.notSet": {
@@ -343,7 +343,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.publicKeyDescription": {
     message:
-      "Pegue aquí su clave pública. Normalmente empieza por ssh-ed25519 o ssh-rsa; puede mostrarla con cat ~/.ssh/id_ed25519.pub. También se aceptan claves públicas PEM.",
+      "Pega aquí tu clave pública. Normalmente empieza por ssh-ed25519 o ssh-rsa; puedes mostrarla con cat ~/.ssh/id_ed25519.pub. También se aceptan claves públicas PEM.",
     description: "Description for public key field",
   },
   "userSettings.publicKeyPlaceholder": {
@@ -356,30 +356,30 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.privateKeyPasted": {
     message:
-      "Esta es una clave privada y no se ha enviado. Guárdela en su equipo y pegue en su lugar su clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
+      "Esta es una clave privada y no se ha enviado. Guárdala en tu equipo y pega en su lugar tu clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
     description:
       "Validation error when a private key is pasted into the public key field; nothing was sent",
   },
   "userSettings.keyTitleInUse": {
-    message: "Ya tiene una clave con este título. Elija otro título.",
+    message: "Ya tienes una clave con este título. Elige otro título.",
     description:
       "Error when the server refuses a new SSH key because another key of the user has the same title",
   },
   "userSettings.keyAlreadyAdded": {
     message:
-      "Esta clave ya está añadida, en esta cuenta o en otra. Añada una clave distinta o elimine esta donde se esté usando.",
+      "Esta clave ya está añadida, en esta cuenta o en otra. Añade una clave distinta o elimina esta donde se esté usando.",
     description:
       "Error when the server refuses a new SSH key because the same key is already added to an account",
   },
   "userSettings.keyInvalid": {
     message:
-      "Esta no es una clave pública válida. Pegue la línea completa de la clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
+      "Esta no es una clave pública válida. Pega la línea completa de la clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
     description:
       "Error when the server refuses a new SSH key because it is not a valid public key",
   },
   "userSettings.keyRefused": {
     message:
-      "La clave no fue aceptada. Compruebe que sea una clave pública válida, que no esté ya añadida a una cuenta y que ninguna de sus otras claves tenga este título.",
+      "La clave no fue aceptada. Comprueba que sea una clave pública válida, que no esté ya añadida a una cuenta y que ninguna de tus otras claves tenga este título.",
     description:
       "Error when the server refuses a new SSH key without saying why; lists the likely causes",
   },
@@ -443,11 +443,11 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Plan card: a store plan with a scheduled change",
   },
   "userSettings.selectColorTheme": {
-    message: "Seleccione su tema de color preferido",
+    message: "Selecciona tu tema de color preferido",
     description: "Label for theme selection",
   },
   "userSettings.selectLanguage": {
-    message: "Seleccione su idioma preferido",
+    message: "Selecciona tu idioma preferido",
     description: "Label for language selection",
   },
   "userSettings.session": {
@@ -455,7 +455,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Session management section title",
   },
   "userSettings.signOutDescription": {
-    message: "Cerrar sesión de su cuenta y borrar su sesión.",
+    message: "Cerrar sesión de tu cuenta y borrar tu sesión.",
     description: "Description for logout action",
   },
   "userSettings.sshKeys": {
@@ -544,7 +544,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.unableToOpenBillingPortal": {
     message:
-      "No se puede abrir el portal de facturación. Por favor, inténtelo de nuevo más tarde.",
+      "No se puede abrir el portal de facturación. Por favor, inténtalo de nuevo más tarde.",
     description: "Error message when billing portal fails to open",
   },
   "userSettings.unknownPlan": {
@@ -568,7 +568,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Confirmation button for account deletion",
   },
   "userSettings.yourAccountInformation": {
-    message: "La información de su cuenta",
+    message: "La información de tu cuenta",
     description: "Description for user profile section",
   },
   "userSettings.aiCfoUsage": {

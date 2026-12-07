@@ -163,7 +163,7 @@ const esAccounts: Record<string, TranslationEntry> = {
     description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
-    message: "Ninguna cuenta coincide con sus filtros actuales.",
+    message: "Ninguna cuenta coincide con tus filtros actuales.",
     description:
       "Empty state description when no accounts match the current search/filter",
   },

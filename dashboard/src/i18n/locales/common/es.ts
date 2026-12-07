@@ -83,7 +83,7 @@ const esCommon: Record<string, TranslationEntry> = {
       "Unit label for beancount directive count (e.g. '842 / 1000 directives')",
   },
   "common.directivesLimitApproaching": {
-    message: "Se está acercando al límite de su plan gratuito",
+    message: "Te estás acercando al límite de tu plan gratuito",
     description:
       "Secondary text shown when a ledger's directive usage is between 90% and 100% of the free-tier limit",
   },
@@ -104,7 +104,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.errorDescription": {
     message:
-      "Encontramos un error inesperado. Por favor, inténtelo de nuevo o regrese a la página anterior.",
+      "Encontramos un error inesperado. Por favor, inténtalo de nuevo o regresa a la página anterior.",
     description: "Error page description",
   },
   "common.errorDetails": {
@@ -188,7 +188,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.invalidParametersDescription": {
     message:
-      "Los parámetros de URL proporcionados no son válidos. Por favor, verifique el enlace e inténtelo de nuevo.",
+      "Los parámetros de URL proporcionados no son válidos. Por favor, verifica el enlace e inténtalo de nuevo.",
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
@@ -230,7 +230,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.networkErrorDescription": {
     message:
-      "No se puede conectar al servidor. Por favor verifique su conexión a Internet e intente nuevamente.",
+      "No se puede conectar al servidor. Por favor verifica tu conexión a Internet e intenta nuevamente.",
     description: "Detailed description of network error",
   },
   "common.next": {
@@ -280,7 +280,8 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Title for 404 page",
   },
   "common.pageNotFoundDescription": {
-    message: "La página que busca no existe o ha sido movida a otra ubicación.",
+    message:
+      "La página que buscas no existe o ha sido movida a otra ubicación.",
     description: "Description for 404 page",
   },
   "common.paginationNav": {
@@ -453,7 +454,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.account": {
     message:
-      "Vista de detalles de cuenta para {ledgerName}. Analice transacciones, saldos e historial de la cuenta.",
+      "Vista de detalles de cuenta para {ledgerName}. Analiza transacciones, saldos e historial de la cuenta.",
     description: "Description for account page",
   },
   "common.pageDescription.ask": {
@@ -463,77 +464,77 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.balanceSheet": {
     message:
-      "Vista del balance general para {ledgerName}. Analice activos, pasivos y patrimonio en cualquier momento.",
+      "Vista del balance general para {ledgerName}. Analiza activos, pasivos y patrimonio en cualquier momento.",
     description: "Description for balance sheet page",
   },
   "common.pageDescription.cashFlow": {
     message:
-      "Vea el estado de flujo de efectivo de {ledgerName}. Siga los movimientos de efectivo operativos, de inversión y de financiación a lo largo del tiempo.",
+      "Ve el estado de flujo de efectivo de {ledgerName}. Sigue los movimientos de efectivo operativos, de inversión y de financiación a lo largo del tiempo.",
     description: "Description for cash flow page",
   },
   "common.pageDescription.commodities": {
     message:
-      "Consulte los pares de precios registrados en {ledgerName} y el historial de tipos de cambio de cada uno.",
+      "Consulta los pares de precios registrados en {ledgerName} y el historial de tipos de cambio de cada uno.",
     description: "Description for commodities page",
   },
   "common.pageDescription.documents": {
     message:
-      "Visualice documentos adjuntos a transacciones en {ledgerName}. Revise recibos, facturas y documentación de respaldo.",
+      "Visualiza documentos adjuntos a transacciones en {ledgerName}. Revisa recibos, facturas y documentación de respaldo.",
     description: "Description for documents page",
   },
   "common.pageDescription.errors": {
     message:
-      "Vista de errores de análisis y validación en {ledgerName}. Solucione problemas para garantizar informes financieros precisos.",
+      "Vista de errores de análisis y validación en {ledgerName}. Soluciona problemas para garantizar informes financieros precisos.",
     description: "Description for errors page",
   },
   "common.pageDescription.events": {
     message:
-      "Visualice las directivas de evento registradas en {ledgerName}. Cada entrada tiene una fecha, un tipo y una descripción: por ejemplo, un cambio de ubicación o de empleador.",
+      "Visualiza las directivas de evento registradas en {ledgerName}. Cada entrada tiene una fecha, un tipo y una descripción: por ejemplo, un cambio de ubicación o de empleador.",
     description: "Description for events page",
   },
   "common.pageDescription.files": {
     message:
-      "Visualice y edite archivos fuente de Beancount en {ledgerName}. Gestione su plan de cuentas e historial de transacciones.",
+      "Visualiza y edita archivos fuente de Beancount en {ledgerName}. Gestiona tu plan de cuentas e historial de transacciones.",
     description: "Description for files page",
   },
   "common.pageDescription.holdings": {
     message:
-      "Analice sus participaciones actuales y cartera en {ledgerName}. Visualice asignación de activos, valores de mercado y ganancias no realizadas.",
+      "Analiza tus participaciones actuales y cartera en {ledgerName}. Visualiza asignación de activos, valores de mercado y ganancias no realizadas.",
     description: "Description for holdings page",
   },
   "common.pageDescription.import": {
     message:
-      "Agregue transacciones a {ledgerName} desde extractos bancarios o recibos. Compatible con CSV, PDF, OFX e imágenes de hasta 10 MB.",
+      "Agrega transacciones a {ledgerName} desde extractos bancarios o recibos. Compatible con CSV, PDF, OFX e imágenes de hasta 10 MB.",
     description: "Description for import page",
   },
   "common.pageDescription.incomeStatement": {
     message:
-      "Vista de ingresos y gastos para {ledgerName}. Realice un seguimiento de ingresos, gastos y rentabilidad a lo largo del tiempo.",
+      "Vista de ingresos y gastos para {ledgerName}. Realiza un seguimiento de ingresos, gastos y rentabilidad a lo largo del tiempo.",
     description: "Description for income statement page",
   },
   "common.pageDescription.overview": {
     message:
-      "Panel financiero para {ledgerName}. Revise saldos de cuentas, tendencias de patrimonio neto y resúmenes de ingresos/gastos.",
+      "Panel financiero para {ledgerName}. Revisa saldos de cuentas, tendencias de patrimonio neto y resúmenes de ingresos/gastos.",
     description: "Description for overview page",
   },
   "common.pageDescription.query": {
     message:
-      "Ejecute consultas BQL (Beancount Query Language) contra {ledgerName}. Filtre y analice sus datos financieros con sintaxis similar a SQL.",
+      "Ejecuta consultas BQL (Beancount Query Language) contra {ledgerName}. Filtra y analiza tus datos financieros con sintaxis similar a SQL.",
     description: "Description for query page",
   },
   "common.pageDescription.settings": {
     message:
-      "Configure ajustes para {ledgerName}. Gestione el nombre, la descripción, la visibilidad y los colaboradores del libro mayor.",
+      "Configura ajustes para {ledgerName}. Gestiona el nombre, la descripción, la visibilidad y los colaboradores del libro mayor.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {
     message:
-      "Vista de estadísticas del libro mayor para {ledgerName}. Analice recuentos de transacciones, uso de cuentas y métricas de calidad de datos.",
+      "Vista de estadísticas del libro mayor para {ledgerName}. Analiza recuentos de transacciones, uso de cuentas y métricas de calidad de datos.",
     description: "Description for statistics page",
   },
   "common.pageDescription.trialBalance": {
     message:
-      "Vista del balance de comprobación para {ledgerName}. Verifique débitos y créditos en todas las cuentas.",
+      "Vista del balance de comprobación para {ledgerName}. Verifica débitos y créditos en todas las cuentas.",
     description: "Description for trial balance page",
   },
   "common.postings": {
@@ -801,7 +802,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Navigation label for overview/dashboard page",
   },
   "component.errorState.retry": {
-    message: "Por favor intente nuevamente más tarde",
+    message: "Por favor intenta nuevamente más tarde",
     description: "Generic retry message",
   },
   "component.intervalSelect.quarterly": {
@@ -829,7 +830,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Navigation label for trial balance report",
   },
   "component.combobox.placeholder": {
-    message: "Escriba para buscar...",
+    message: "Escribe para buscar...",
     description: "Placeholder for search input in filter combobox",
   },
   "component.conversionSelect.units": {
@@ -1120,7 +1121,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Toast when copying to the clipboard failed",
   },
   "common.outOfDateRefresh": {
-    message: "Desactualizado: haga clic para actualizar",
+    message: "Desactualizado: haz clic para actualizar",
     description: "Tooltip for refreshing a stale ledger",
   },
   "common.view": {
@@ -1174,7 +1175,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Accessible label for showing report charts",
   },
   "component.combobox.useCustomValue": {
-    message: 'Presione Entrar para usar "{value}"',
+    message: 'Presiona Entrar para usar "{value}"',
     description: "Hint for accepting a custom combobox value",
   },
   "common.whatsNew": {

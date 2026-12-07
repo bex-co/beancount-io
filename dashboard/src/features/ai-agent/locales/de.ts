@@ -5,11 +5,11 @@ export interface TranslationEntry {
 
 const deAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.title": {
-    message: "Frag Beancount.io",
+    message: "Beancount.io fragen",
     description: "Title for AI chat feature",
   },
   "aiAgent.placeholder": {
-    message: "Frage zu deinem Hauptbuch oder Beleg bzw. Kontoauszug anhängen…",
+    message: "Frage zu Ihrem Hauptbuch oder Beleg bzw. Kontoauszug anhängen…",
     description: "Input placeholder text",
   },
   "aiAgent.readOnlyTitle": {
@@ -18,22 +18,22 @@ const deAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.readOnlyDescription": {
     message:
-      "Du kannst Fragen stellen und Dateien analysieren. Änderungen benötigen Schreibzugriff, aber ich kann sie für dich entwerfen.",
+      "Sie können Fragen stellen und Dateien analysieren. Änderungen benötigen Schreibzugriff, aber ich kann sie für Sie entwerfen.",
     description: "Explanation shown when the agent cannot change the ledger",
   },
   "aiAgent.welcome": {
     message:
-      "Hallo! Ich bin dein Beancount KI-Assistent und helfe dir bei deiner Textbuchhaltung.\n\n" +
+      "Hallo! Ich bin Ihr Beancount KI-Assistent und helfe Ihnen bei Ihrer Textbuchhaltung.\n\n" +
       "Ich kann:\n" +
       "• Beancount-Syntax erklären und Fehler debuggen\n" +
-      "• Dich beim Schreiben von Transaktionen, Konten und Direktiven anleiten\n" +
+      "• Sie beim Schreiben von Transaktionen, Konten und Direktiven anleiten\n" +
       "• Buchhaltungs- und Buchführungsfragen beantworten\n" +
       "• Bei Abfragen, Berichten und Best Practices helfen\n\n" +
-      "Was möchtest du wissen?",
+      "Was möchten Sie wissen?",
     description: "Welcome message shown when chat loads",
   },
   "aiAgent.quickAskPlaceholder": {
-    message: "Frag mich etwas über dieses Hauptbuch...",
+    message: "Fragen Sie mich etwas über dieses Hauptbuch...",
     description: "Placeholder for quick ask input on overview page",
   },
   "aiAgent.ask": {
@@ -263,11 +263,11 @@ const deAiAgent: Record<string, TranslationEntry> = {
     description: "Starter prompt chip asking about top recent expenses",
   },
   "aiAgent.starterPromptNetWorth": {
-    message: "Fasse den Verlauf meines Nettovermögens zusammen",
+    message: "Verlauf meines Nettovermögens zusammenfassen",
     description: "Starter prompt chip asking for a net worth summary",
   },
   "aiAgent.starterPromptAssets": {
-    message: "Zeige meine aktuelle Vermögensaufteilung",
+    message: "Meine aktuelle Vermögensaufteilung anzeigen",
     description: "Starter prompt chip asking for current asset allocation",
   },
   "aiAgent.starterPromptReview": {

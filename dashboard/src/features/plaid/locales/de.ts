@@ -168,7 +168,7 @@ const dePlaid: Record<string, TranslationEntry> = {
     description: "Button text to sync transactions across every connected bank",
   },
   "plaid.management.syncing": {
-    message: "Synchronisiere...",
+    message: "Wird synchronisiert...",
     description: "Button text while syncing every connected bank",
   },
   "plaid.management.manageBanks": {
@@ -277,7 +277,7 @@ const dePlaid: Record<string, TranslationEntry> = {
     description: "Label when sync fails",
   },
   "plaid.institutionDetail.reconnecting": {
-    message: "Verbinde Neu...",
+    message: "Verbindung wird wiederhergestellt...",
     description: "Button text while reconnecting",
   },
   "plaid.institutionDetail.reconnectBank": {
@@ -285,7 +285,7 @@ const dePlaid: Record<string, TranslationEntry> = {
     description: "Button text to reconnect bank",
   },
   "plaid.institutionDetail.disconnecting": {
-    message: "Trenne Verbindung...",
+    message: "Verbindung wird getrennt...",
     description: "Button text while disconnecting",
   },
   "plaid.institutionDetail.disconnect": {
@@ -424,7 +424,7 @@ const dePlaid: Record<string, TranslationEntry> = {
     description: "Placeholder for account input",
   },
   "plaid.accountMapping.saving": {
-    message: "Speichere...",
+    message: "Wird gespeichert...",
     description: "Button text while saving",
   },
   "plaid.accountMapping.save": {
@@ -553,7 +553,7 @@ const dePlaid: Record<string, TranslationEntry> = {
       "Card description for the transaction review table - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.submitting": {
-    message: "Übermittle...",
+    message: "Wird übermittelt...",
     description: "Button text while submitting",
   },
   "plaid.transactionReview.submit": {

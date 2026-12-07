@@ -14,7 +14,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.createNewLedgerDescription": {
     message:
-      "Crea un llibre de Beancount nou per començar a gestionar les teves finances.",
+      "Creeu un llibre de Beancount nou per començar a gestionar les vostres finances.",
     description: "Description in create ledger dialog",
   },
   "page.dashboard.dashboard": {
@@ -78,7 +78,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.ledgerLimitReached": {
     message:
-      "Has arribat al teu límit de llibres. Actualitza per crear més llibres.",
+      "Heu arribat al vostre límit de llibres. Actualitzeu per crear més llibres.",
     description: "Tooltip shown when save button is disabled due to limit",
   },
   "page.dashboard.ledgerName": {
@@ -99,7 +99,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
     description: "Message shown while loading ledgers",
   },
   "page.dashboard.manageLedgers": {
-    message: "Gestiona els teus llibres de Beancount",
+    message: "Gestioneu els vostres llibres de Beancount",
     description: "Description of ledger management",
   },
   "page.dashboard.nameInvalid": {
@@ -126,7 +126,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
   },
   "page.dashboard.noLedgersDescription": {
     message:
-      "Crea el teu primer llibre per començar a fer un seguiment de les teves finances.",
+      "Creeu el vostre primer llibre per començar a fer un seguiment de les vostres finances.",
     description:
       "Empty state description prompting the user to create their first ledger",
   },
@@ -135,7 +135,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
     description: "Privacy status: private/not public",
   },
   "page.dashboard.privateAccess": {
-    message: "Només tu i els col·laboradors poden accedir",
+    message: "Només vós i els col·laboradors podeu accedir",
     description: "Description of private access level",
   },
   "page.dashboard.public": {
@@ -173,11 +173,11 @@ const caDashboardPage: Record<string, TranslationEntry> = {
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {
-    message: "Actualitza els detalls del teu llibre.",
+    message: "Actualitzeu els detalls del vostre llibre.",
     description: "Description in edit ledger dialog",
   },
   "page.dashboard.yourLedgers": {
-    message: "Els teus llibres",
+    message: "Els vostres llibres",
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {
@@ -190,12 +190,12 @@ const caDashboardPage: Record<string, TranslationEntry> = {
       "Heading of the user's ledger activity feed on the dashboard home",
   },
   "page.dashboard.activityEmpty": {
-    message: "Els canvis als teus llibres apareixen aquí.",
+    message: "Els canvis als vostres llibres apareixen aquí.",
     description:
       "Empty state of the activity feed when the user has no ledger commits yet",
   },
   "page.dashboard.activityDescription": {
-    message: "Canvis a tots els llibres que pots veure",
+    message: "Canvis a tots els llibres que podeu veure",
     description: "Description under the Activity heading on the dashboard home",
   },
   "page.dashboard.activityRefreshFailed": {

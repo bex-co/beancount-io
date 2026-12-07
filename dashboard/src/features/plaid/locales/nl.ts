@@ -963,7 +963,7 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description: "Toast title after reconnecting a bank",
   },
   "plaid.reauth.reconnectedDescription": {
-    message: "Uw bankrekening is opnieuw gekoppeld.",
+    message: "Je bankrekening is opnieuw gekoppeld.",
     description: "Toast description after reconnecting a bank",
   },
   "plaid.reauth.statusUpdateFailed": {

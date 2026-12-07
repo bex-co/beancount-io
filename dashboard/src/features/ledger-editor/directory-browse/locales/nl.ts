@@ -12,7 +12,7 @@ const nlDirectoryBrowse: Record<
   },
   "ledgerEditor.downloadZipBlocked": {
     message:
-      "Uw browser heeft de download geblokkeerd. Gebruik de onderstaande link om te starten.",
+      "Je browser heeft de download geblokkeerd. Gebruik de onderstaande link om te starten.",
     description:
       "Shown when the browser blocks the automatic ZIP download popup",
   },

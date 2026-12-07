@@ -6,7 +6,7 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.fileDownloadFailed": {
     message:
-      "No s'ha pogut preparar {filename} per a la baixada. Torna-ho a provar.",
+      "No s'ha pogut preparar {filename} per a la baixada. Torneu-ho a provar.",
     description:
       "Error toast when the browser could not generate a file's local download; the file is unchanged and Download can be tried again. {filename} is the file's name",
   },
@@ -26,7 +26,7 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
   },
   "ledgerEditor.deleteFileIncluded": {
     message:
-      "El fitxer «{filename}» està inclòs a {includers}. Vols treure la inclusió i eliminar el fitxer? Aquesta acció no es pot desfer.",
+      "El fitxer «{filename}» està inclòs a {includers}. Voleu treure la inclusió i eliminar el fitxer? Aquesta acció no es pot desfer.",
     description:
       "Confirmation shown when a file other ledger files still include is deleted; {filename} is the file, {includers} the files that include it",
   },

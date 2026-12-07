@@ -77,13 +77,13 @@ const nlLedgerEditor: Record<string, { message: string; description: string }> =
     },
     "ledgerEditor.unsavedChangesInFiles_one": {
       message:
-        "{count} bestand heeft niet-opgeslagen wijzigingen. Als u nu vertrekt, gaan ze verloren.",
+        "{count} bestand heeft niet-opgeslagen wijzigingen. Als je nu vertrekt, gaan ze verloren.",
       description:
         "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
     },
     "ledgerEditor.unsavedChangesInFiles_other": {
       message:
-        "{count} bestanden hebben niet-opgeslagen wijzigingen. Als u nu vertrekt, gaan ze verloren.",
+        "{count} bestanden hebben niet-opgeslagen wijzigingen. Als je nu vertrekt, gaan ze verloren.",
       description:
         "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },

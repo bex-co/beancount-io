@@ -228,7 +228,7 @@ const nlUserProfile: Record<string, TranslationEntry> = {
   },
   "userProfile.copyLinkError": {
     message:
-      "De link kon niet worden gekopieerd. U kunt deze uit de adresbalk kopiëren.",
+      "De link kon niet worden gekopieerd. Je kunt deze uit de adresbalk kopiëren.",
     description: "Public profile: copyLinkError",
   },
   "userProfile.tryAgain": {
@@ -249,12 +249,12 @@ const nlUserProfile: Record<string, TranslationEntry> = {
     description: "Public profile: copyLink",
   },
   "userProfile.unfollowDescription": {
-    message: "Verwijder dit profiel uit uw lijst met gevolgde profielen.",
+    message: "Verwijder dit profiel uit je lijst met gevolgde profielen.",
     description:
       "Hint for the unfollow action when this profile is already followed",
   },
   "userProfile.followDescription": {
-    message: "Voeg dit profiel toe aan uw lijst met gevolgde profielen.",
+    message: "Voeg dit profiel toe aan je lijst met gevolgde profielen.",
     description: "Public profile: followDescription",
   },
   "userProfile.footer": {

@@ -662,7 +662,7 @@ const esPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.setForSelectedNoSelection": {
     message:
-      "Seleccione primero las transacciones para establecer su cuenta de destino.",
+      "Selecciona primero las transacciones para establecer su cuenta de destino.",
     description:
       "Reason shown (tooltip and screen-reader text) while the Set for selected button is disabled because no transaction is selected",
   },
@@ -1043,7 +1043,7 @@ const esPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "Ya tienes una conexión activa con {institution}. Primero desvincule la conexión existente.",
+      "Ya tienes una conexión activa con {institution}. Primero desvincula la conexión existente.",
     description: "Toast description for a duplicate Plaid connection",
   },
   "plaid.connection.failed": {
@@ -1071,7 +1071,7 @@ const esPlaid: Record<string, TranslationEntry> = {
     description: "Toast title after reconnecting a bank",
   },
   "plaid.reauth.reconnectedDescription": {
-    message: "Su cuenta bancaria se ha vuelto a conectar correctamente.",
+    message: "Tu cuenta bancaria se ha vuelto a conectar correctamente.",
     description: "Toast description after reconnecting a bank",
   },
   "plaid.reauth.statusUpdateFailed": {
@@ -1080,7 +1080,7 @@ const esPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.reauth.statusUpdateFailedDescription": {
     message:
-      "La reconexión se realizó correctamente, pero no se pudo actualizar el estado. Por favor actualice la página.",
+      "La reconexión se realizó correctamente, pero no se pudo actualizar el estado. Por favor actualiza la página.",
     description:
       "Toast description when status update fails after reconnection",
   },

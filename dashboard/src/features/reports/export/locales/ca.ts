@@ -70,7 +70,7 @@ export default createExportLocale({
   cashFlowClassificationNotice:
     "Les activitats operatives, d'inversió i de finançament s'infereixen dels tipus i noms dels comptes sense una cash-flow-role declarada; els comptes que la declaren es classifiquen tal com està escrit.",
   cashFlowCashEquivalentsNotice:
-    "El conjunt d'efectiu i equivalents s'infereix dels noms dels comptes (comptes corrents, d'estalvi i similars). Revisa els comptes inclosos abans d'un ús extern.",
+    "El conjunt d'efectiu i equivalents s'infereix dels noms dels comptes (comptes corrents, d'estalvi i similars). Reviseu els comptes inclosos abans d'un ús extern.",
   customUnitsNotice: "Unitats personalitzades que cal revisar:",
   customUnitsDefinitionNotice:
     "Els seus significats no estan disponibles en aquesta exportació; documenteu-los en una nota adjunta abans de l’ús extern.",

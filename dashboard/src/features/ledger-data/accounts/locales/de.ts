@@ -230,7 +230,7 @@ const deAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.closeInLedgerFile": {
     message:
-      "Hier lassen sich nur Vermögens- und Verbindlichkeitskonten schließen. Um dieses Konto zu schließen, füge eine {directive}-Direktive zur Hauptbuchdatei hinzu.",
+      "Hier lassen sich nur Vermögens- und Verbindlichkeitskonten schließen. Um dieses Konto zu schließen, fügen Sie eine {directive}-Direktive zur Hauptbuchdatei hinzu.",
     description:
       "Why the Close action is unavailable for an account with no computed balance. {directive} is the literal Beancount close keyword.",
   },

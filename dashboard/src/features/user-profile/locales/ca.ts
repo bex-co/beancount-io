@@ -131,11 +131,11 @@ const caUserProfile: Record<string, TranslationEntry> = {
     description: "Public profile: community",
   },
   "userProfile.ledgerDescription": {
-    message: "Explora comptes, transaccions i informes financers.",
+    message: "Exploreu comptes, transaccions i informes financers.",
     description: "Public profile: ledgerDescription",
   },
   "userProfile.browseDescription": {
-    message: "Troba un llibre. Segueix els números.",
+    message: "Trobeu un llibre. Seguiu els números.",
     description: "Public profile: browseDescription",
   },
   "userProfile.searchLedgers": {
@@ -160,7 +160,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
   },
   "userProfile.noMatches": {
     message:
-      "Cap llibre coincideix amb la cerca. Prova un altre nom o paraula clau.",
+      "Cap llibre coincideix amb la cerca. Proveu un altre nom o paraula clau.",
     description: "Public profile: noMatches",
   },
   "userProfile.results": {
@@ -202,7 +202,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
     description: "Public profile: showMoreLedgers",
   },
   "userProfile.newToBeancount": {
-    message: "És el teu primer cop a Beancount?",
+    message: "És el vostre primer cop a Beancount?",
     description: "Public profile: newToBeancount",
   },
   "userProfile.startExample": {
@@ -211,7 +211,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
   },
   "userProfile.exampleDescription": {
     message:
-      "Descobreix com funcionen els llibres. Explora un llibre d’exemple amb comptes, transaccions i informes.",
+      "Descobriu com funcionen els llibres. Exploreu un llibre d’exemple amb comptes, transaccions i informes.",
     description: "Public profile: exampleDescription",
   },
   "userProfile.openExample": {
@@ -232,7 +232,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
   },
   "userProfile.copyLinkError": {
     message:
-      "No s’ha pogut copiar l’enllaç. El pots copiar de la barra d’adreces.",
+      "No s’ha pogut copiar l’enllaç. El podeu copiar de la barra d’adreces.",
     description: "Public profile: copyLinkError",
   },
   "userProfile.tryAgain": {
@@ -245,7 +245,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
   },
   "userProfile.collectionDescription": {
     message:
-      "Finances reals, obertes a l’exploració. Consulta llibres d’empreses i exemples pràctics per veure Beancount en acció.",
+      "Finances reals, obertes a l’exploració. Consulteu llibres d’empreses i exemples pràctics per veure Beancount en acció.",
     description: "Public profile: collectionDescription",
   },
   "userProfile.copyLink": {
@@ -253,12 +253,12 @@ const caUserProfile: Record<string, TranslationEntry> = {
     description: "Public profile: copyLink",
   },
   "userProfile.unfollowDescription": {
-    message: "Elimina aquest perfil de la llista de perfils que segueixes.",
+    message: "Elimineu aquest perfil de la llista de perfils que seguiu.",
     description:
       "Hint for the unfollow action when this profile is already followed",
   },
   "userProfile.followDescription": {
-    message: "Afegeix aquest perfil a la llista de perfils que segueixes.",
+    message: "Afegiu aquest perfil a la llista de perfils que seguiu.",
     description: "Public profile: followDescription",
   },
   "userProfile.footer": {

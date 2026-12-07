@@ -26,16 +26,16 @@ const nlGeneralSettingsSection: Record<string, TranslationEntry> = {
     description: "Section title for general settings",
   },
   "page.settings.generalSettingsDescription": {
-    message: "Werk uw grootboeknaam en basisinformatie bij",
+    message: "Werk je grootboeknaam en basisinformatie bij",
     description: "Description for general settings section",
   },
   "page.settings.ledgerDescriptionDescription": {
     message:
-      "Deze beschrijving wordt gebruikt voor SEO-metatags en helpt anderen het doel van uw grootboek te begrijpen.",
+      "Deze beschrijving wordt gebruikt voor SEO-metatags en helpt anderen het doel van je grootboek te begrijpen.",
     description: "Help text explaining the description field",
   },
   "page.settings.ledgerDescriptionPlaceholder": {
-    message: "Voer een beschrijving in voor uw grootboek (optioneel)",
+    message: "Voer een beschrijving in voor je grootboek (optioneel)",
     description: "Placeholder text for description field",
   },
   "page.settings.generalSettingsDescriptionReadOnly": {

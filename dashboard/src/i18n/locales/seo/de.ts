@@ -40,7 +40,7 @@ const deSeo: Record<string, TranslationEntry> = {
   },
   "seo.forgotPassword.description": {
     message:
-      "Setze dein Beancount.io-Passwort sicher zurück. Wir senden dir einen einmaligen Link — dann zurück zu deinen Hauptbüchern.",
+      "Setzen Sie Ihr Beancount.io-Passwort sicher zurück. Wir senden Ihnen einen einmaligen Link — dann zurück zu Ihren Hauptbüchern.",
     description: "Forgot password page meta description",
   },
   "seo.forgotPassword.title": {
@@ -331,7 +331,7 @@ const deSeo: Record<string, TranslationEntry> = {
   },
   "seo.login.description": {
     message:
-      "Bei Beancount.io anmelden — Open-Source, Git-gestützte Klartextbuchhaltung. Verwalte Hauptbücher, importiere Banken und halte deine Bücher prüfbar.",
+      "Bei Beancount.io anmelden — Open-Source, Git-gestützte Klartextbuchhaltung. Verwalten Sie Hauptbücher, importieren Sie Banken und halten Sie Ihre Bücher prüfbar.",
     description: "Login page meta description",
   },
   "seo.login.title": {
@@ -392,7 +392,7 @@ const deSeo: Record<string, TranslationEntry> = {
   },
   "seo.signUp.description": {
     message:
-      "Erstelle dein kostenloses Beancount.io-Konto. Verfolge deine Finanzen mit Klartext-Hauptbüchern, Fava-Berichten, Bankimport und Versionskontrolle — ohne Lock-in.",
+      "Erstellen Sie Ihr kostenloses Beancount.io-Konto. Verfolgen Sie Ihre Finanzen mit Klartext-Hauptbüchern, Fava-Berichten, Bankimport und Versionskontrolle — ohne Lock-in.",
     description: "Sign up page meta description",
   },
   "seo.signUp.title": {

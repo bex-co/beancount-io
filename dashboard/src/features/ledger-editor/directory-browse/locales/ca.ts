@@ -17,7 +17,7 @@ const caDirectoryBrowse: Record<
       "Shown when the browser blocks the automatic ZIP download popup",
   },
   "ledgerEditor.downloadZipFailed": {
-    message: "No s'ha pogut preparar la baixada. Torna-ho a provar.",
+    message: "No s'ha pogut preparar la baixada. Torneu-ho a provar.",
     description: "Error shown when preparing the ZIP download fails",
   },
   "ledgerEditor.manageSshKeys": {
