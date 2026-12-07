@@ -205,7 +205,12 @@ def unused_quote_advisories(
         canonical = (base, quote) if base < quote else (quote, base)
         point = next(((fwd, rev) for d, fwd, rev in settled.get(canonical, []) if d == day), (None, None))
         mine = point[0] if (base, quote) == canonical else point[1]
-        if mine is None or mine == number:
+        if mine == number:
+            continue
+        # A settled day with None in our direction lost to a zero quote, which
+        # has no inverse: the new quote is dead, so it still gets a sentence.
+        # Only a day the settlement never saw stays quiet.
+        if mine is None and point == (None, None):
             continue
         same_day = [item for item in prior if item.date == day]
         same = [item for item in same_day if (item.currency, item.amount.currency) == (base, quote)]
