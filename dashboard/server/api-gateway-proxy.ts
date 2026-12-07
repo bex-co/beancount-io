@@ -39,6 +39,13 @@ export default defineHandler((event) => {
     // answers 406 unless the client accepts both JSON and an event stream, so
     // without it no MCP client could use this host.
     forwardHeaders: ["accept"],
+    // The browser's Accept-Encoding names what the browser decodes, but this
+    // server's fetch decodes the upstream's response and h3 then drops its
+    // Content-Encoding. Forwarded, Chromium's `zstd` let a compressing reverse
+    // proxy answer in an encoding Node 22's fetch cannot decode, and the
+    // browser got raw zstd labelled as JSON. Without it, fetch asks only for
+    // the encodings it decodes.
+    filterHeaders: ["accept-encoding"],
     headers: {
       "x-forwarded-host": event.url.host,
       "x-forwarded-proto":
