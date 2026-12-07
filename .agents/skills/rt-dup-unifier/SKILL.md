@@ -79,7 +79,7 @@ Compose `/land` for this one unification. Loop within budget.
   new cross-package imports), and ADR014 keeps engine modules off the `cli`
   frontend's import path, so a `bea_engine` copy and its `cli` twin stay two
   copies. Such copies can still drift: compare them, fix a proven difference
-  on the side that is wrong, and record the pair in the ledger.
+  on the side that is wrong, and note the pair in your summary.
 - **Guard every twin a test can see both sides of.** When one test can import
   or read both copies (the engine/cli twins from `cli/tests`, for example),
   add a drift guard: a test that fails when the two disagree, by comparing
@@ -88,7 +88,7 @@ Compose `/land` for this one unification. Loop within budget.
   twin is a finding on its own, and its guard lands as a test-only commit
   even when nothing has drifted. A fix for a drifted twin lands with its guard
   in the same commit; without one the fix is incomplete. When no test can see
-  both sides, say so in the pair's ledger entry.
+  both sides, say so in your summary.
 - If unification requires an abstraction more complex than either original
   (config objects, strategy callbacks, mode flags), skip the finding — a
   slightly duplicated simple thing beats a unified complicated one.

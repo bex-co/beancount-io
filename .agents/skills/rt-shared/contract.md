@@ -68,9 +68,9 @@ beats a cosmetic one.
   pipeline stage, and engine/frontend twin of the same contract in the same run
   so one invariant is not split across follow-up PRs. If an audit finds **no
   real behavioral bug**, leave the working tree clean, make no commit, and open
-  **no PR** — never ship `test-only` padding PRs, comment-only edits, ledger-only
-  updates, or synthetic edge cases that an upstream layer already rejects with no
-  reachable user/crash/DoS path.
+  **no PR** — never ship `test-only` padding PRs, comment-only edits, routine
+  `ledger.md` additions/edits, or synthetic edge cases that an upstream layer
+  already rejects with no reachable user/crash/DoS path.
 - **Never bend production code to appease an existing test:** if a fix fails an
   existing test, inspect whether the test is stale/flawed or whether intent
   genuinely conflicts. Never add magic-number carve-outs (e.g. exempting a
@@ -78,37 +78,50 @@ beats a cosmetic one.
   solely to avoid updating an old test; either fix the test (when the old
   expectation is demonstrably wrong) or STOP and report the conflict.
 
-## Ledger
+## History & Deduplication (Git-First, No `ledger.md`)
 
-`.agents/skills/rt-shared/ledger.md` carries findings from one run to the
-next, one section per routine. Read your routine's section before
-discovering: finish an open **Deferred** entry before hunting new ones, and
-do not re-examine a **Skipped** entry unless the code it cites has changed.
+Routine `ledger.md` files are retired — **never create or edit
+`.agents/skills/rt-shared/ledger.md` (or any other routine `ledger.md`).** Use
+git history directly so every routine stays stateless, merge-conflict-free, and
+works in any sandbox (even when `gh` is disabled):
 
-Update it **only alongside a real code or qualifying test change**: remove the
-entries this run fixed, add what it deferred, and add what it examined and
-skipped when another run would otherwise repeat the work. One line each,
-`- YYYY-MM-DD <path or symbol> — <finding>; <why deferred or skipped>`, newest
-first, at most 20 entries per routine (drop the oldest Skipped first).
-**Never commit or open a PR that only touches `ledger.md` — even for Deferred
-entries.** A run with no code or qualifying test changes leaves the working
-tree clean, makes no commit, opens no PR, and lists any Deferred/Skipped notes
-in its summary only.
+- **Check recent `origin/main` history before discovering:** run
+  `git log origin/main --since=14.days --author='bex agent' --stat --oneline`
+  (and `git log origin/main --since=7.days --oneline -- <path>` on candidate
+  files). Skip areas or invariants already fixed recently unless production code
+  under that path changed *after* that commit.
+- **Optional GitHub PR check (only when `gh` is available):** bex automations
+  may run with `gh` disabled. If `command -v gh >/dev/null 2>&1` and
+  `gh pr list --state all --author "app/bex-co" --limit 20 --json number,state,title`
+  succeeds, also skim recent open and closed PRs so you do not duplicate an
+  in-flight PR or repeat a rejected approach; if `gh` is absent or unavailable,
+  skip this step silently and rely on `git log origin/main`.
+- **Rotate across packages/units when `$ARGUMENTS` is empty:** because empty
+  runs leave no commit in git history, never deterministically inspect the exact
+  same package or unit on every run. Filter out units already fixed by
+  `bex agent` in the past 7 days (unless production code changed since) and
+  rotate across the remaining candidates by UTC time slot (e.g., index
+  `$(date -u +%H) % N`) so consecutive runs cover distinct areas.
+- **No persistent Deferred/Skipped files:** a run with no qualifying code
+  changes leaves the working tree clean, makes no commit, opens no PR, and lists
+  any Deferred/Skipped notes in its summary only. When you are already landing a
+  fix and confirm a deliberate design invariant in that file, document it in a
+  concise code comment rather than a rolling ledger.
 
 ## Board items are not routine work
 
 - **Never work a `.pm` board item.** The board is `/loopx`'s queue, and a
   routine that takes an item races the worker it was filed for. Find your own
-  candidates in the code and the ledger. When a bug you found is already filed
+  candidates in the code and git history. When a bug you found is already filed
   on the board, leave it to that worker: skip it and name the item in your
   summary.
 
-## Ledger entries
+## Freshness
 
-- **Check it is still open.** Before working a ledger entry, read its current
-  line on `origin/main`, and `git log origin/main --since=24.hours --oneline`
+- **Check it is still open.** Before fixing any candidate, read its current
+  lines on `origin/main`, and run `git log origin/main --since=24.hours --oneline`
   for the files it names. If it is gone or already fixed, skip it with that
-  reason: another session may have taken it since the ledger was written.
+  reason.
 - **Check again before you push.** Main moves while you work. Right before you
   push or open the PR, run `git fetch origin main` and
   `git log HEAD..origin/main --oneline` for the files your finding names. If a
@@ -125,7 +138,8 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
 
 - **Pre-push / pre-PR fast gate (mandatory before pushing or opening/updating a PR):**
   run `bash scripts/rt-pre-pr-check.sh origin/main` from the repo root. It
-  rejects empty or ledger-only diffs, enforces **`yarn lint`** in every touched
+  rejects empty diffs and any retired routine `ledger.md` additions/edits,
+  enforces **`yarn lint`** in every touched
   JS/TS package (including `backend-cluster/ledger` and
   `backend-cluster/backend-v2`, whose CI workflows omit `yarn lint`), fails if
   `eslint --fix` leaves uncommitted rewrites, rejects mangled `Bearer [REDACTED]`
@@ -176,7 +190,9 @@ Default budget: **3 landed findings per invocation**, then stop and summarize:
 - **landed** — SHA + what it changes for a user or maintainer (not "cleaner")
 - **found but skipped** — with the reason (no proof, below the value bar, STOP
   condition, out of budget)
-- **handed off** — what went into the ledger, and under which routine
+- **deferred** — out-of-class or ambiguous findings left for follow-up, naming
+  the owning routine (reported in this summary only; never written to a ledger
+  file)
 - **nothing found** — say so plainly; an empty pass is a valid result
 
 ## Universal STOPs
@@ -200,8 +216,7 @@ Default budget: **3 landed findings per invocation**, then stop and summarize:
 
 ## Symptom → owner
 
-When you find something outside your defect class, never only mention it. The
-summary is not a handoff: nobody reads it after the run.
+When you find something outside your defect class:
 
 - **A real bug you can prove** — behavior a user or caller can observe is
   wrong, and a failing test shows it — is fixed in this run, whichever routine
@@ -209,8 +224,8 @@ summary is not a handoff: nobody reads it after the run.
   it outranks this routine's own findings. `rt-logic-bugfixer`'s rules still
   apply to it: the intent must be documented, and an ambiguous intent is a
   STOP.
-- **Anything else** goes into the ledger under its owner's section as a
-  Deferred entry, so that routine's next run starts there:
+- **Anything else** is reported under **deferred** in your summary, naming its
+  owning routine (never written to a ledger file):
 
 | Symptom | Owner |
 | --- | --- |

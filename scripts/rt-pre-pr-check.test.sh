@@ -12,7 +12,6 @@ init_repo() {
   git -C "$dir" init -q -b main
   git -C "$dir" config user.email test@example.com
   git -C "$dir" config user.name test
-  printf '# ledger\n' >"$dir/.agents/skills/rt-shared/ledger.md"
   printf '{"name":"ledger","scripts":{"lint":"eslint src --fix"}}\n' >"$dir/backend-cluster/ledger/package.json"
   printf 'export const x = 1;\n' >"$dir/backend-cluster/ledger/src/a.ts"
   git -C "$dir" add .
@@ -44,12 +43,14 @@ d1="$tmp/empty"
 init_repo "$d1"
 assert_rc "empty diff rejected" 1 "$d1" "no changed files"
 
-# 2. Ledger-only diff is rejected (even when committed).
-d2="$tmp/ledger-only"
+# 2. Any retired routine ledger.md addition/edit is rejected (alone or alongside code).
+d2="$tmp/retired-ledger"
 init_repo "$d2"
-printf -- '- 2026-12-02 foo — deferred\n' >>"$d2/.agents/skills/rt-shared/ledger.md"
-git -C "$d2" commit -q -am "chore(ledger): deferred only"
-assert_rc "ledger-only rejected" 1 "$d2" "ledger.md"
+printf 'export const x = 2;\n' >"$d2/backend-cluster/ledger/src/a.ts"
+printf -- '- 2026-12-02 foo — deferred\n' >"$d2/.agents/skills/rt-shared/ledger.md"
+git -C "$d2" add .
+git -C "$d2" commit -q -m "fix(ledger): update with retired ledger"
+assert_rc "retired ledger.md rejected" 1 "$d2" "ledger.md"
 
 # 3. Failing `yarn lint` (e.g. ESLint no-control-regex as in #292) is rejected.
 d3="$tmp/lint-fail"
@@ -78,7 +79,7 @@ printf 'export const x = 2\n' >"$d4/backend-cluster/ledger/src/a.ts"
 git -C "$d4" commit -q -am "fix(ledger): missing semicolon"
 assert_rc "yarn lint autofix mutation rejected" 1 "$d4" "yarn lint modified files in backend-cluster/ledger" "$d4/bin/fake-yarn"
 
-# 5. Passing `yarn lint` + ledger update passes and runs in the touched package dir.
+# 5. Passing `yarn lint` passes and runs in the touched package dir.
 d5="$tmp/lint-pass"
 init_repo "$d5"
 mkdir -p "$d5/bin"
@@ -89,7 +90,6 @@ printf '%s %s\n' "$PWD" "$*" >>"$FAKE_YARN_LOG"
 YARN
 chmod +x "$d5/bin/fake-yarn"
 printf 'export const x = 2;\n' >"$d5/backend-cluster/ledger/src/a.ts"
-printf -- '- 2026-12-02 foo — skipped\n' >>"$d5/.agents/skills/rt-shared/ledger.md"
 git -C "$d5" commit -q -am "fix(ledger): update x"
 (cd "$d5" && FAKE_YARN_LOG="$lint_log" BEANCOUNT_YARN="$d5/bin/fake-yarn" bash scripts/rt-pre-pr-check.sh main >/dev/null)
 if ! grep -q "backend-cluster/ledger lint" "$lint_log"; then

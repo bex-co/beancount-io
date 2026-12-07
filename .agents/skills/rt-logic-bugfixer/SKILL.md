@@ -27,10 +27,13 @@ Resolve scope per the contract.
 
 ### 2. Discover
 
-Start with the ledger: a Deferred entry under `rt-logic-bugfixer` is a
-suspected bug another routine handed over, and it comes before a new hunt.
+Check recent git history first per `.agents/skills/rt-shared/contract.md`
+(`git log origin/main --since=14.days --author='bex agent' --stat --oneline`,
+plus `gh pr list --state all --author "app/bex-co" --limit 20` only when `gh`
+is available) so you skip units already fixed recently and rotate across
+candidates by UTC time slot (`$(date -u +%H) % N`) when `$ARGUMENTS` is empty.
 
-Otherwise pick **one** tricky unit — the kinds this repo actually has:
+Pick **one** tricky unit — the kinds this repo actually has:
 auth/session state machines, date and period arithmetic, amount sign
 conventions, dedup/fuzzy-match windows, pagination cursors, cache
 invalidation, balance computation. The richest kind is **two things that must
