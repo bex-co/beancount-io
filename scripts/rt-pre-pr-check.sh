@@ -3,7 +3,7 @@
 # and rt-* routine runs in beancount-io.
 #
 # Enforces:
-#   1. Rejects empty diffs and ledger-only diffs (never open ledger-only PRs).
+#   1. Rejects empty diffs and any retired routine ledger.md additions/edits.
 #   2. Runs `yarn lint` in every touched JS/TS package whose package.json
 #      defines a "lint" script (dashboard, mobile, backend-cluster/ledger,
 #      backend-cluster/backend-v2, backend-cluster/idl/*, etc.), catching
@@ -99,16 +99,18 @@ if [ -z "$changed" ]; then
   exit 1
 fi
 
-non_ledger=""
+retired_ledgers=()
 while IFS= read -r path; do
   case "$path" in
-    .claude/skills/*/ledger.md | .agents/skills/*/ledger.md | */rt-shared/ledger.md) ;;
-    *) non_ledger="${non_ledger}${path}"$'\n' ;;
+    .claude/skills/*/ledger.md | .agents/skills/*/ledger.md | */rt-shared/ledger.md)
+      retired_ledgers+=("$path")
+      ;;
   esac
 done <<<"$changed"
 
-if [ -z "$non_ledger" ]; then
-  echo "rt-pre-pr-check: FAIL — diff modifies only routine ledger.md files. Never commit or open a PR for ledger-only updates (even Deferred entries)." >&2
+if [ "${#retired_ledgers[@]}" -gt 0 ]; then
+  echo "rt-pre-pr-check: FAIL — routine ledger.md files are retired (use git history instead). Remove additions/edits to:" >&2
+  printf '  %s\n' "${retired_ledgers[@]}" >&2
   exit 1
 fi
 
@@ -192,14 +194,10 @@ if [ "${#sh_files[@]}" -gt 0 ] && command -v shellcheck >/dev/null 2>&1; then
   fi
 fi
 
-# 4. Agent guidance & skills checks when touched (skip slow customer-skill CI
-# when the only skill file touched is routine ledger.md).
+# 4. Agent guidance & skills checks when touched.
 guidance_touched=0
 skills_touched=0
 while IFS= read -r path; do
-  case "$path" in
-    .claude/skills/*/ledger.md | .agents/skills/*/ledger.md | */rt-shared/ledger.md) continue ;;
-  esac
   case "$path" in
     AGENTS.md | */AGENTS.md | .claude/* | .agents/skills/* | skills/*) guidance_touched=1 ;;
   esac
