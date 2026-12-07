@@ -62,7 +62,10 @@ export class CashFlowReconciliationError extends Error {
 
 export interface CashAccountSnapshot {
   account: string;
-  /** The money the account itself holds at period end, per currency. */
+  /**
+   * The money the account itself holds at period end, per currency: `{}` for
+   * a cash account that ended the period empty.
+   */
   balance: Record<string, unknown>;
   /** Whether CCE membership came from ledger metadata or the name heuristics. */
   roleSource: RoleResolution["source"];
@@ -392,10 +395,13 @@ export function collectCashAccounts(
       // count each sub-account a second time, and count one that declares a
       // non-cash role as cash (w5/1288).
       const balance =
-        children.length > 0
+        (children.length > 0
           ? node.balance
-          : (node.balanceChildren ?? node.balance);
-      if (balance && Object.keys(balance).length > 0) {
+          : (node.balanceChildren ?? node.balance)) ?? {};
+      // A leaf that ends the period empty (`{}`) is still cash: its opening
+      // balance and its payments are in the statement, so it is listed with
+      // nothing in it (w5/1267). A parent without money of its own is not.
+      if (children.length === 0 || Object.keys(balance).length > 0) {
         snapshots.push({
           account: node.account,
           balance,

@@ -1,4 +1,4 @@
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { ClientOnly } from "@tanstack/react-router";
 import { DollarSign, Layers } from "lucide-react";
 import { DocLink } from "@/common/components/doc-link";
@@ -33,7 +33,10 @@ import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { HierarchyListCard } from "../balance-sheet/hierarchy-list-card";
 import type { HierarchyListNode } from "../balance-sheet/hierarchy-list-types";
 import { cashFlowSummaryLabelKey } from "../export/presentation";
-import type { CashAccountStatusRow } from "./lib/cash-account-status";
+import {
+  isClosedZeroBalance,
+  type CashAccountStatusRow,
+} from "./lib/cash-account-status";
 import {
   buildActivityForest,
   buildCashAccountForest,
@@ -73,6 +76,7 @@ interface CashFlowContentProps {
   ledgerDisplayName: string;
   ledgerOwner: string;
   ledgerNameParam: string;
+  /** fava showClosedAccounts option: closed accounts show until toggled. */
   showClosedAccounts: boolean;
   conversion: ConversionOption;
   onConversionChange: (value: ConversionOption) => void;
@@ -206,10 +210,24 @@ export function CashFlowContent({
       ) as Record<CashFlowActivity, HierarchyListNode[]>),
     [statement, primaryCurrency],
   );
-  const cashAccountForest = useMemo(
-    () => buildCashAccountForest(closingCashAccounts, primaryCurrency),
-    [closingCashAccounts, primaryCurrency],
+  // The panel's toggle decides for the Net change card too, so both list the
+  // same cash accounts: a closed one that ended empty shows in neither until
+  // the reader reveals it (w5/1267).
+  const [showClosedOverride, setShowClosedOverride] = useState<boolean | null>(
+    null,
   );
+  const showClosed = showClosedOverride ?? showClosedAccounts;
+  const cashAccountForest = useMemo(() => {
+    const hidden = new Set(
+      showClosed
+        ? []
+        : cashAccountRows.filter(isClosedZeroBalance).map((row) => row.account),
+    );
+    return buildCashAccountForest(
+      closingCashAccounts.filter((snapshot) => !hidden.has(snapshot.account)),
+      primaryCurrency,
+    );
+  }, [closingCashAccounts, cashAccountRows, showClosed, primaryCurrency]);
   const hasRounding =
     statement !== undefined && Object.keys(statement.rounding).length > 0;
 
@@ -434,7 +452,8 @@ export function CashFlowContent({
           <CashAccountStatusPanel
             rows={cashAccountRows}
             primaryCurrency={primaryCurrency}
-            defaultShowClosed={showClosedAccounts}
+            showClosed={showClosed}
+            onShowClosedChange={setShowClosedOverride}
           />
         </>
       ) : (

@@ -1,7 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { CashAccountStatusPanel } from "../cash-account-status-panel";
+import { CashAccountStatusPanel as ControlledPanel } from "../cash-account-status-panel";
 import type { CashAccountStatusRow } from "../lib/cash-account-status";
+
+/** The panel with the toggle state the page holds for it. */
+function CashAccountStatusPanel({
+  defaultShowClosed,
+  ...props
+}: {
+  rows: CashAccountStatusRow[];
+  primaryCurrency: string;
+  defaultShowClosed: boolean;
+}) {
+  const [showClosed, setShowClosed] = useState(defaultShowClosed);
+  return (
+    <ControlledPanel
+      {...props}
+      showClosed={showClosed}
+      onShowClosedChange={setShowClosed}
+    />
+  );
+}
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({

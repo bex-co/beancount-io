@@ -1,8 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CashFlowContent } from "../cash-flow-content";
-import type { CashAccountSnapshot, CashFlowStatement } from "../lib/model";
+import {
+  buildCashFlowStatement,
+  collectCashAccounts,
+  type CashAccountSnapshot,
+  type CashFlowStatement,
+} from "../lib/model";
+import { joinCashAccountStatus } from "../lib/cash-account-status";
+import { accountTree } from "../lib/__tests__/fixtures/account-tree";
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: () => ({
@@ -286,6 +293,119 @@ describe("CashFlowContent statement tables", () => {
     // The card says what the line is.
     expect(text).toContain("page.cashFlow.netChangeWithRoundingDescription");
     expect(text).not.toContain("page.cashFlow.netChangeDescription");
+  });
+});
+
+describe("CashFlowContent cash accounts that end the period empty (w5/1267)", () => {
+  // The period: pay into Checking, property tax paid from escrow until it is
+  // empty, and the old bank's balance moved to Checking before it closed.
+  // Opening cash holds 300.00 in escrow and 200.00 at the old bank.
+  const ESCROW = "Assets:Bank:EscrowImpound";
+  const OLD = "Assets:Bank:OldChecking";
+  const directive = (account: string, closedAt: string | null = null) => ({
+    account,
+    openedAt: "2020-01-01",
+    closedAt,
+    entryCount: 3,
+  });
+
+  function pipeline() {
+    // The balance sheet's closing tree: both emptied accounts are leaves
+    // with `balance: {}` and `balanceChildren: {}`.
+    const assets = accountTree(
+      "Assets",
+      new Map([
+        ["Assets:Bank:Checking", { USD: "1000.00" }],
+        ["Assets:Bank:Savings", { USD: "2000.00" }],
+      ]),
+      [ESCROW, OLD],
+    );
+    const closingCashAccounts = collectCashAccounts(assets);
+    const statement = buildCashFlowStatement({
+      intervals: [
+        {
+          date: "2025-12-31",
+          accountChanges: {
+            "Income:Salary": { USD: "-500.00" },
+            "Assets:Bank:Checking": { USD: "700.00" },
+            "Expenses:PropertyTax": { USD: "300.00" },
+            [ESCROW]: { USD: "-300.00" },
+            [OLD]: { USD: "-200.00" },
+          },
+        },
+      ],
+      closingCashAccounts,
+      primaryCurrency: "USD",
+    });
+    const cashAccountRows = joinCashAccountStatus(closingCashAccounts, [
+      directive("Assets:Bank:Checking"),
+      directive("Assets:Bank:Savings"),
+      directive(ESCROW),
+      directive(OLD, "2025-11-12"),
+    ]);
+    return { closingCashAccounts, statement, cashAccountRows };
+  }
+
+  const panel = () =>
+    screen
+      .getByText("page.cashFlow.cashAccountsTitle")
+      .closest<HTMLElement>('[data-slot="card"]')!;
+  const netChangeCard = () =>
+    screen.getByRole("region", { name: "page.cashFlow.netChangeInCash" });
+  const panelRow = (account: string) =>
+    within(panel()).queryByText(account)?.closest("div.grid") ?? null;
+
+  it("keeps their snapshots without changing the statement's figures", () => {
+    const { closingCashAccounts, statement } = pipeline();
+    expect(
+      closingCashAccounts.map((snapshot) => [
+        snapshot.account,
+        snapshot.balance,
+      ]),
+    ).toEqual([
+      ["Assets:Bank:Checking", { USD: "1000.00" }],
+      [ESCROW, {}],
+      [OLD, {}],
+      ["Assets:Bank:Savings", { USD: "2000.00" }],
+    ]);
+    expect(statement.closing).toEqual({ USD: "3000.00" });
+    expect(statement.netChange).toEqual({ USD: "200.00" });
+    expect(statement.opening).toEqual({ USD: "2800.00" });
+    // Every one of them is a heuristic cash account.
+    expect(statement.hasHeuristicCashAccounts).toBe(true);
+  });
+
+  it("lists an emptied open account in the panel and the Net change card", () => {
+    renderContent(pipeline());
+
+    const escrow = panelRow(ESCROW);
+    expect(escrow).not.toBeNull();
+    expect(escrow).toHaveTextContent("page.cashFlow.accountOpen");
+    // A zero balance, not an empty cell.
+    expect(escrow!.lastElementChild).toHaveTextContent(/^-$/);
+    expect(within(netChangeCard()).getByText(ESCROW)).toBeInTheDocument();
+  });
+
+  it("hides a closed, emptied account in both until the panel reveals it", () => {
+    renderContent(pipeline());
+
+    expect(panelRow(OLD)).toBeNull();
+    expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("page.cashFlow.showClosedAccounts"));
+    expect(panelRow(OLD)).toHaveTextContent("page.cashFlow.accountClosed");
+    expect(within(netChangeCard()).getByText(OLD)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("page.cashFlow.hideClosedAccounts"));
+    expect(panelRow(OLD)).toBeNull();
+    expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
+  });
+
+  it("shows the closed account from the start under fava's show-closed-accounts", () => {
+    renderContent({ ...pipeline(), showClosedAccounts: true });
+
+    expect(panelRow(OLD)).toHaveTextContent("page.cashFlow.accountClosed");
+    expect(within(netChangeCard()).getByText(OLD)).toBeInTheDocument();
   });
 });
 

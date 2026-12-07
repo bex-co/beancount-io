@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import {
   Card,
@@ -25,8 +24,12 @@ interface CashAccountStatusPanelProps {
   /** Joined CCE rows — exactly the accounts the statement counted as cash. */
   rows: CashAccountStatusRow[];
   primaryCurrency: string;
-  /** fava showClosedAccounts option: initial visibility of closed accounts. */
-  defaultShowClosed: boolean;
+  /**
+   * Whether closed, zero-balance accounts show. The page owns it (fava
+   * showClosedAccounts until toggled), so the Net change card follows it.
+   */
+  showClosed: boolean;
+  onShowClosedChange: (showClosed: boolean) => void;
 }
 
 /**
@@ -40,13 +43,10 @@ interface CashAccountStatusPanelProps {
 export function CashAccountStatusPanel({
   rows,
   primaryCurrency,
-  defaultShowClosed,
+  showClosed,
+  onShowClosedChange,
 }: CashAccountStatusPanelProps) {
   const { t, i18n } = useTranslations();
-  const [showClosedOverride, setShowClosedOverride] = useState<boolean | null>(
-    null,
-  );
-  const showClosed = showClosedOverride ?? defaultShowClosed;
   const visibleRows = filterCashAccountStatus(rows, showClosed);
   const hiddenCount = rows.length - visibleRows.length;
 
@@ -65,7 +65,7 @@ export function CashAccountStatusPanel({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setShowClosedOverride(!showClosed)}
+              onClick={() => onShowClosedChange(!showClosed)}
             >
               {showClosed ? (
                 <EyeOff className="h-4 w-4" />
@@ -119,12 +119,20 @@ export function CashAccountStatusPanel({
                     ? t("page.cashFlow.accountClosed")
                     : t("page.cashFlow.accountOpen")}
                 </Badge>
-                <StatementAmounts
-                  amounts={row.balance as Record<string, string>}
-                  primaryCurrency={primaryCurrency}
-                  locale={i18n.language}
-                  className="justify-self-end"
-                />
+                {Object.keys(row.balance).length > 0 ? (
+                  <StatementAmounts
+                    amounts={row.balance as Record<string, string>}
+                    primaryCurrency={primaryCurrency}
+                    locale={i18n.language}
+                    className="justify-self-end"
+                  />
+                ) : (
+                  // Nothing left in it: a dash, as the Net change card shows
+                  // the same account.
+                  <span className="justify-self-end font-mono text-sm text-muted-foreground">
+                    -
+                  </span>
+                )}
               </div>
             ))}
           </div>

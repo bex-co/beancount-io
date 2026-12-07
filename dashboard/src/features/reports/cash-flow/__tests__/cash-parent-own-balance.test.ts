@@ -117,10 +117,11 @@ describe("Cash Flow counts a cash parent's own money (w5/1288)", () => {
     expect(statement.opening).toEqual({ USD: "100.00" });
     expect(statement.closing).toEqual({ USD: "70.00" });
     expect(statement.netChange).toEqual({ USD: "-30.00" });
-    // The account panel lists Checking's own money; the empty sub-account
-    // adds no row.
+    // The account panel lists Checking's own money, and the empty sub-account
+    // as a cash account with nothing in it (w5/1267).
     expect(listed(closingCashAccounts)).toEqual([
       ["Assets:Checking", { USD: "70.00" }],
+      ["Assets:Checking:Vacation", {}],
     ]);
   });
 
