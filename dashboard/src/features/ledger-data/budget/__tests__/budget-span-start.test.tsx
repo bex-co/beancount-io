@@ -4,6 +4,10 @@
  * 12 months' first month from the 27th hold only those days. Their target was
  * still the whole period's, and on a ledger that stopped in that period the
  * headline held a few days' spending to a whole year's target.
+ *
+ * And the first period of a budget (w5/1252): Add Budget dates a new budget
+ * today, and its target counted only the days from today while the period's
+ * actual held the whole period's spending.
  */
 import {
   cleanup,
@@ -81,8 +85,9 @@ const budget = (
   account: string,
   interval: string,
   number: string,
+  date = "2023-01-01",
 ): BudgetEntry => ({
-  date: "2023-01-01",
+  date,
   entry_hash: account,
   directive_type: "custom",
   type: "budget",
@@ -296,5 +301,37 @@ describe("Budget's first period of a time span (w5/1251)", () => {
     expect(lastYear.card).not.toContain("2025-12-07");
     expect(valueAfter("Budget")).toBe("60.00 USD");
     expect(valueAfter("Latest actual")).toBe("40.00 USD");
+  });
+});
+
+describe("Budget's first period of a budget added mid-month (w5/1252)", () => {
+  it("budgets the whole month for a budget added on the 27th", async () => {
+    vi.setSystemTime(new Date(2026, 10, 27, 12));
+    ledger = {
+      dataFrom: "2025-01-01",
+      dataThrough: "2026-11-27",
+      budget: budget("Expenses:Food", "monthly", "300.00", "2026-11-27"),
+      postings: { "2026-11-05": "250.00" },
+    };
+    await mountPage();
+
+    for (const span of ["All time", "Last 12 months", "This year"]) {
+      const { row, card } = await readingsAfterChoosing(span);
+      // Not "40.00 USD … Above target +210.00 USD 625%".
+      expect(row).toContain("Monthly · November 2026");
+      expect(row).toContain("300.00 USD250.00 USDIn progress-50.00 USD83%");
+      expect(row).not.toContain("Above target");
+      expect(card).toContain("November 2026");
+      expect(valueAfter("Current budget")).toBe("300.00 USD");
+      expect(valueAfter("Latest actual")).toBe("250.00 USD");
+    }
+
+    // October, before the budget, has no target; November has all of it.
+    const rows = await periodRows();
+    expect(rows.slice(-3)).toEqual([
+      ["2026-10-31", "—", "0.00 USD"],
+      ["2026-11-30", "300.00 USD", "250.00 USD"],
+      ["2026-12-31", "300.00 USD", "0.00 USD"],
+    ]);
   });
 });

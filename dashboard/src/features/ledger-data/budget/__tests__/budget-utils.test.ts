@@ -190,12 +190,16 @@ describe("calculateBudgetForInterval", () => {
     );
   });
 
-  it("does not apply a directive before its effective date", () => {
-    const history = [historyEntry("2025-01-16", "monthly", "310 USD")];
+  it("does not apply a later directive before its effective date", () => {
+    const history = [
+      historyEntry("2025-01-01", "monthly", "310 USD"),
+      historyEntry("2025-01-16", "monthly", "620 USD"),
+    ];
 
+    // 15 days at 10, then 16 at 20.
     expect(
       calculateBudgetForInterval("2025-01-31", "monthly", history, 2),
-    ).toBe("160.00");
+    ).toBe("470.00");
   });
 
   it("prorates a cadence change in the middle of a chart period", () => {
@@ -287,23 +291,129 @@ describe("calculateBudgetForInterval from the span's first day", () => {
     ).toBe("300.00");
   });
 
-  it("counts no day before the first target when the span starts earlier (w5/1193)", () => {
-    // Last year's first week runs Wednesday 1 to Sunday 5 January 2025; a
-    // budget first set on the 3rd counts three days whether or not the span
-    // starts on the 1st.
+  it("back-fills the first target no further than the span's first day (w5/1252)", () => {
+    // Last year's first week runs Wednesday 1 to Sunday 5 January 2025. A
+    // budget first set on Friday the 3rd covers its whole week, Monday 30
+    // December on, but the span holds only the five days from the 1st.
     const lateStart = [historyEntry("2025-01-03", "weekly", "70.00 USD")];
-    for (const windowStart of [null, "2025-01-01"]) {
-      expect(
-        calculateBudgetForInterval(
-          "2025-01-05",
-          "weekly",
-          lateStart,
-          2,
-          null,
-          windowStart,
-        ),
-      ).toBe("30.00");
-    }
+    expect(
+      calculateBudgetForInterval("2025-01-05", "weekly", lateStart, 2),
+    ).toBe("70.00");
+    expect(
+      calculateBudgetForInterval(
+        "2025-01-05",
+        "weekly",
+        lateStart,
+        2,
+        null,
+        "2025-01-01",
+      ),
+    ).toBe("50.00");
+  });
+});
+
+/**
+ * A budget added mid-period: Add Budget dates it today, and the period's
+ * actual holds the spending from before today, so the target is the whole
+ * period's, not the share from today on (w5/1252, as mobile's w21/301).
+ */
+describe("calculateBudgetForInterval from the first target's period", () => {
+  it("budgets the whole period for a first target set inside it", () => {
+    // Friday 27 November 2026, as in the report: 300.00, not 4/30 of it.
+    expect(
+      calculateBudgetForInterval(
+        "2026-11-30",
+        "monthly",
+        [historyEntry("2026-11-27", "monthly", "300.00 USD")],
+        2,
+      ),
+    ).toBe("300.00");
+    // Thursday 26 November: the week from Monday the 23rd.
+    expect(
+      calculateBudgetForInterval(
+        "2026-11-29",
+        "weekly",
+        [historyEntry("2026-11-26", "weekly", "70.00 USD")],
+        2,
+      ),
+    ).toBe("70.00");
+    // The quarter from 1 October, not 35 of its 92 days.
+    expect(
+      calculateBudgetForInterval(
+        "2026-12-31",
+        "quarterly",
+        [historyEntry("2026-11-27", "quarterly", "900.00 USD")],
+        2,
+      ),
+    ).toBe("900.00");
+  });
+
+  it("back-fills to the start of the target's own period on another chart", () => {
+    const monthly = [historyEntry("2026-11-26", "monthly", "300.00 USD")];
+    // The week of Monday 23 November: seven days of the month's 30.
+    expect(calculateBudgetForInterval("2026-11-29", "weekly", monthly, 2)).toBe(
+      "70.00",
+    );
+    // The year: November and December, not January to October.
+    expect(calculateBudgetForInterval("2026-12-31", "yearly", monthly, 2)).toBe(
+      "600.00",
+    );
+  });
+
+  it("budgets a same-day correction for the whole period (w21/622)", () => {
+    const corrected = [
+      historyEntry("2026-11-27", "monthly", "500.00 USD"),
+      historyEntry("2026-11-27", "monthly", "300.00 USD"),
+    ];
+    expect(
+      calculateBudgetForInterval("2026-11-30", "monthly", corrected, 2),
+    ).toBe("300.00");
+  });
+
+  it("does not back-fill the year for a yearly target set the next day (w21/762)", () => {
+    const history = [
+      historyEntry("2025-10-21", "monthly", "310.00 USD"),
+      historyEntry("2025-10-22", "yearly", "365.00 USD"),
+    ];
+    // 1–21 October at 10 a day, then 22 October to 31 December at 1 a day.
+    expect(calculateBudgetForInterval("2025-12-31", "yearly", history, 2)).toBe(
+      "281.00",
+    );
+  });
+
+  it("still prorates a raise later in the same period", () => {
+    const history = [
+      historyEntry("2026-11-03", "monthly", "300.00 USD"),
+      historyEntry("2026-11-21", "monthly", "600.00 USD"),
+    ];
+    // 1–20 November at 10 a day, 21–30 November at 20.
+    expect(
+      calculateBudgetForInterval("2026-11-30", "monthly", history, 2),
+    ).toBe("400.00");
+  });
+
+  it("budgets nothing in a period before the first target", () => {
+    const history = [historyEntry("2026-11-27", "monthly", "300.00 USD")];
+    expect(
+      calculateBudgetForInterval("2026-10-31", "monthly", history, 2),
+    ).toBe("0.00");
+    expect(
+      calculateBudgetForInterval("2026-12-31", "monthly", history, 2),
+    ).toBe("300.00");
+  });
+
+  it("budgets nothing once the budget ended before its first target", () => {
+    // The account closed on the 20th, before a target dated the 27th.
+    const history = [historyEntry("2026-11-27", "monthly", "300.00 USD")];
+    expect(
+      calculateBudgetForInterval(
+        "2026-11-30",
+        "monthly",
+        history,
+        2,
+        "2026-11-20",
+      ),
+    ).toBe("0.00");
   });
 });
 

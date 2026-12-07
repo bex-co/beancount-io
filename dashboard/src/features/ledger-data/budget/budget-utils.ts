@@ -306,10 +306,19 @@ function getDaysInBudgetPeriod(date: Date, interval: string): number {
  * a share that does not terminate (100 a month over a 7-day week) is rounded
  * the way the card writes it (w4/m55).
  *
+ * The first target counts from the start of the period it falls in, not from
+ * its own day: a budget set on the 27th is a budget for that month, whose
+ * actual holds the spending from before the 27th (w5/1252, as mobile's
+ * w21/301). Every directive dated that day back-fills, so the last of them, a
+ * same-day correction, is the target (w21/622), and its own period bounds the
+ * back-fill, so a monthly target changed to yearly the next day does not claim
+ * the whole year (w21/762). Later directives take effect on their own dates.
+ *
  * `through` is the budget's last day (`budgetEnd`): the period holding it
  * counts its share up to that day, and a later period counts nothing (w1/470).
  * `windowStart` is the time span's first day: a period the span begins inside
- * counts its share from that day, as one it ends inside does (w5/1251).
+ * counts its share from that day, as one it ends inside does (w5/1251), and
+ * the first target back-fills no further.
  */
 export function calculateBudgetForInterval(
   intervalEnd: string,
@@ -319,24 +328,34 @@ export function calculateBudgetForInterval(
   through: string | null = null,
   windowStart: string | null = null,
 ): string {
-  const start = parseISO(
-    budgetPeriodStart(intervalEnd, chartInterval, windowStart),
-  );
-  const end = parseISO(
-    through !== null && through < intervalEnd ? through : intervalEnd,
-  );
+  const start = budgetPeriodStart(intervalEnd, chartInterval, windowStart);
+  const end = through !== null && through < intervalEnd ? through : intervalEnd;
   const ordered = [...history]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((entry) => ({ ...entry, ...parseBudgetAmount(entry.amount) }));
 
+  // Only the period holding the first target's day back-fills, to the start of
+  // that target's own period holding it but no earlier than this one's: a
+  // period that ends before it has no target (w5/1193), and one after it has
+  // it already.
+  const firstDate = ordered[0]?.date ?? "";
+  const governing = ordered.filter((entry) => entry.date === firstDate).at(-1);
+  const backfillFrom =
+    governing && firstDate > start && firstDate <= end
+      ? budgetPeriodStart(firstDate, governing.interval, start)
+      : firstDate;
+  const effectiveFrom = (entry: { date: string }) =>
+    entry.date === firstDate ? backfillFrom : entry.date;
+
   // Consecutive days under one directive and period length are one term.
   const terms: DecimalFraction[] = [];
   let activeIndex = -1;
-  for (let day = start; day <= end; day = addDays(day, 1)) {
+  const lastDay = parseISO(end);
+  for (let day = parseISO(start); day <= lastDay; day = addDays(day, 1)) {
     const date = format(day, "yyyy-MM-dd");
     while (
       activeIndex + 1 < ordered.length &&
-      ordered[activeIndex + 1].date <= date
+      effectiveFrom(ordered[activeIndex + 1]) <= date
     ) {
       activeIndex += 1;
     }

@@ -337,7 +337,7 @@ describe("Budget card with two targets on the same date", () => {
     cleanup();
   });
 
-  it("headlines the newer target prorated over October 20–31", () => {
+  it("headlines the newer target for the whole of October", () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue({
       data: {
         getLedgerIntervalTotals: monthEnds("2026-10", "2026-10").map(
@@ -361,9 +361,9 @@ describe("Budget card with two targets on the same date", () => {
         onDelete={vi.fn()}
       />,
     );
-    // 234.56 × 12 / 31 = 90.797…, prorated exactly and rounded to USD cents
-    // (w4/m55); not the older 123.45 × 12 / 31 = 47.79.
-    expect(valueAfter("Current budget")).toBe("90.8 USD");
+    // The first targets cover the month they were set in (w5/1252), and the
+    // newer of them governs it: not the older 123.45.
+    expect(valueAfter("Current budget")).toBe("234.56 USD");
   });
 });
 
