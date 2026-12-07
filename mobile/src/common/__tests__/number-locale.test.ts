@@ -112,6 +112,7 @@ describe("percentages in the app language", () => {
     setNumberLocale("fa");
     expect(formatChangePercent(0.63).text).toBe("+۰٫۶۳٪");
     expect(formatChangePercent(-1234.5).text).toBe("-۱٬۲۳۴٫۵۰٪");
+    expect(formatChangePercent(-75.125).text).toBe("-۷۵٫۱۳٪");
   });
 
   it("is what the Reports breakdown row prints, not a literal percent sign", () => {

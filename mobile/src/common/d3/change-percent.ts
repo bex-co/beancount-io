@@ -1,5 +1,19 @@
+import { parseDecimal, roundDecimal } from "../decimal-number";
 import { percentSign } from "../number-locale";
 import { groupThousands } from "../number-utils";
+
+/**
+ * `pct` rounded half away from zero to two decimal places, matching the
+ * money formatters beside it (w23-routine/263). Normalises `-0`, non-finite
+ * values, and sub-unit out-of-range exponents to `0`.
+ */
+function roundPercent(pct: number): number {
+  if (!Number.isFinite(pct)) return 0;
+  const exact = parseDecimal(String(pct));
+  if (exact === null) return Math.abs(pct) >= 1 ? pct : 0;
+  const rounded = Number(roundDecimal(exact, 2));
+  return rounded === 0 ? 0 : rounded;
+}
 
 /**
  * Percent change from `baseline` to `value`, or null when no percentage means
@@ -19,20 +33,20 @@ export function changePercent(baseline: number, value: number): number | null {
 }
 
 /**
- * The change row's percentage as it is shown: rounded to two places first, a
- * rounded -0 normalised to 0, and the sign and the verdict taken from the
- * rounded value, as the amount's sign is (w21/055). Prefixed from the raw
- * change, a move of -$12 on 2,500,000 read "-$12.00 (-0.00%)" in the
- * unfavourable colour, and a sub-cent gain "+$0.00 (-0.00%)" (w21/237).
- * `flat` is true when it rounds to nothing, which reads in the neutral colour.
- * Grouped in thousands as the amount beside it is: a card from −$143.25 to
- * −$15,143.25 read "(−10471.20%)" (w21/752).
+ * The change row's percentage as it is shown: rounded half away from zero to
+ * two places first (w23-routine/263), a rounded -0 normalised to 0, and the
+ * sign and the verdict taken from the rounded value, as the amount's sign is
+ * (w21/055). Prefixed from the raw change, a move of -$12 on 2,500,000 read
+ * "-$12.00 (-0.00%)" in the unfavourable colour, and a sub-cent gain
+ * "+$0.00 (-0.00%)" (w21/237). `flat` is true when it rounds to nothing, which
+ * reads in the neutral colour. Grouped in thousands as the amount beside it is:
+ * a card from −$143.25 to −$15,143.25 read "(−10471.20%)" (w21/752).
  */
 export function formatChangePercent(pct: number): {
   text: string;
   flat: boolean;
 } {
-  const rounded = Math.round(pct * 100) / 100 + 0;
+  const rounded = roundPercent(pct);
   const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
   return {
     text: `${sign}${groupThousands(rounded, 2)}${percentSign()}`,

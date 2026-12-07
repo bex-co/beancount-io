@@ -75,6 +75,46 @@ describe("formatChangePercent", () => {
     });
   });
 
+  // w23-routine/263: Math.round(pct * 100) / 100 rounded negative half-hundredth
+  // percentages toward +∞ (-75.125% -> -75.12%, -0.005% -> 0.00% flat) and
+  // drifted on binary midpoints like 1.005 * 100 = 100.49999999999999.
+  it("rounds negative and binary half-hundredth midpoints half away from zero", () => {
+    expect(formatChangePercent(-75.125)).toEqual({
+      text: "-75.13%",
+      flat: false,
+    });
+    expect(formatChangePercent(75.125)).toEqual({
+      text: "+75.13%",
+      flat: false,
+    });
+    expect(row(200, 49.75)).toEqual({ text: "-75.13%", flat: false });
+    expect(row(200, 350.25)).toEqual({ text: "+75.13%", flat: false });
+    expect(formatChangePercent(-0.005)).toEqual({
+      text: "-0.01%",
+      flat: false,
+    });
+    expect(formatChangePercent(0.005)).toEqual({
+      text: "+0.01%",
+      flat: false,
+    });
+    expect(formatChangePercent(1.005)).toEqual({
+      text: "+1.01%",
+      flat: false,
+    });
+    expect(formatChangePercent(-1.005)).toEqual({
+      text: "-1.01%",
+      flat: false,
+    });
+    expect(formatChangePercent(-0.004)).toEqual({ text: "0.00%", flat: true });
+    expect(formatChangePercent(-0)).toEqual({ text: "0.00%", flat: true });
+    expect(formatChangePercent(-1e-70)).toEqual({ text: "0.00%", flat: true });
+    expect(formatChangePercent(1e-70)).toEqual({ text: "0.00%", flat: true });
+    expect(formatChangePercent(Number.NaN)).toEqual({
+      text: "0.00%",
+      flat: true,
+    });
+  });
+
   // w21/752: "−$15,000.00 (−10471.20%)", the amount grouped and its
   // percentage not.
   it("groups a large percentage in thousands, as the amount beside it", () => {
@@ -177,6 +217,9 @@ describe("changeReadsFlat", () => {
   it("keeps a real move coloured", () => {
     expect(changeReadsFlat(251635, 640480, money)).toBe(false);
     expect(changeReadsFlat(200, 150, money)).toBe(false);
+    // -0.005% rounds to -0.01% half away from zero, matching +0.005% -> +0.01%.
+    expect(changeReadsFlat(20000, 19999, money)).toBe(false);
+    expect(changeReadsFlat(20000, 20001, money)).toBe(false);
   });
 
   it("is what the chart's line colour follows at rest", () => {
