@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/324): stock books a transaction one
+; Offline fixture for the BQL oracle (w31-routine/324): stock books a transaction one
 ; currency group at a time and lists its postings that way. A blank leg joins
 ; each group at its written place; the groups follow their first written
 ; posting. The engine keeps the written order, so the rows, LIMIT, JOURNAL

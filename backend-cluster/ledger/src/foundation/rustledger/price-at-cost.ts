@@ -31,7 +31,7 @@ export const mayLeavePriceOut = (text: string): boolean =>
  * it is where the line writes its units (the engine may split a sale across
  * lots), with a cost spec and an `@` or `@@` price whose number is left out
  * (`{10.00 USD} @ USD`). Stock's parser drops a `@@` price on a posting that
- * leaves its units out, with an error of its own (w31/220).
+ * leaves its units out, with an error of its own (w31-routine/220).
  */
 function leavesPriceOut(line: string, posting: Posting): boolean {
   if (!mayLeavePriceOut(line)) return false;
@@ -55,7 +55,7 @@ function leavesPriceOut(line: string, posting: Posting): boolean {
  * (`booking_full.py`), keeps the posting, and books it. rustledger 0.24.0
  * books the posting with no price at all and reports nothing, so a sale
  * written `-5 QAR {10.00 USD} @ USD` read clean on every surface, the price
- * the user typed silently gone (w31/219). This reports stock's error and
+ * the user typed silently gone (w31-routine/219). This reports stock's error and
  * books nothing differently.
  *
  * The booked stream carries no trace of the price, so each posting at cost
@@ -68,7 +68,7 @@ function leavesPriceOut(line: string, posting: Posting): boolean {
  *
  * Where the group leaves a second number out too (a blank leg, units left
  * out, another such price), stock reports `Too many missing numbers for
- * currency group` instead and books none of the group (w31/220):
+ * currency group` instead and books none of the group (w31-routine/220):
  * `auto-postings.ts` finds that group by the same text, and the parse drops
  * this rule's errors on its postings. `files` is the source booked, where a
  * failed group that leaves another group booked is commented out. Remove

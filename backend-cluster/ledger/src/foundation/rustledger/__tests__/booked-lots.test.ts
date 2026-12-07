@@ -4,7 +4,7 @@ import { stockBookedLots } from "../booked-units";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
- * w31/333: a sale that takes whole lots lists each at the lot's units, and a
+ * w31-routine/333: a sale that takes whole lots lists each at the lot's units, and a
  * STRICT sale that takes every lot lists them in the order the account took
  * them, as stock 3.2.3 books them. Each case gives the text, the stream as
  * rustledger 0.24.0 books it, and stock's postings (`loader.load_file`). The

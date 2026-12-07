@@ -14,7 +14,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * Which number- and date-shaped metadata values the source writes in quotes
- * (w31/179).
+ * (w31-routine/179).
  *
  * The engine's wire flattens Number and Date metadata to strings, so a parsed
  * `ref: "00123"` and `ref: 00123` both arrive as text, and `directiveToText`
@@ -30,7 +30,7 @@ import { withStockLines } from "./stock-lines";
  * copies to another date, is looked up by key and value alone. Where both
  * spellings of one value meet, it is guessed.
  *
- * A value written as a tag (`po: #0007`) is text too (w31/414): stock holds
+ * A value written as a tag (`po: #0007`) is text too (w31-routine/414): stock holds
  * the `str` after the `#`, and the engine hands over that text without it.
  */
 export type QuotedMetaLookup = (
@@ -128,7 +128,7 @@ export type WrittenMeta = (
 ) => string | undefined;
 
 /**
- * Where a value the wire gives as text is written (w31/345): Python's
+ * Where a value the wire gives as text is written (w31-routine/345): Python's
  * `link_documents` takes a `document*` value only when it is a `str`, and a
  * bare `1001` or `2026-01-04` is a `Decimal` or a date that the engine hands
  * over as text too.

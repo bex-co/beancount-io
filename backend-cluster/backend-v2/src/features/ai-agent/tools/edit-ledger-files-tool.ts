@@ -235,7 +235,7 @@ const atLineStart = (text: string, index: number): boolean =>
  *
  * `edits` holds, for each file changed only by exact-text edits, the lines
  * each edit replaced, so the gate can name a new error below them at its line
- * in the file as it stands (w31/118). A file written whole is all new text,
+ * in the file as it stands (w31-routine/118). A file written whole is all new text,
  * so it has none.
  */
 function foldOperations(
@@ -386,7 +386,7 @@ function foldOperations(
     // Exact-text `update` edits are checked on the post-fold changed lines so
     // numeric-only fragments leaving the currency on the line cannot bypass
     // the 28-digit gate, while multiline strings stay accurate and untouched
-    // pre-existing lines are not re-checked (w23-routine/081, w31/095).
+    // pre-existing lines are not re-checked (w23-routine/081, w31-routine/095).
     if (checkPostFold && content !== null) {
       assertAmountsFitEngineDecimal(
         content,
@@ -465,9 +465,9 @@ export async function executeEditLedgerFiles(
       });
       // Whole-file writes are checked upfront before any repository read;
       // exact-text `update` edits are checked on their post-fold changed lines
-      // in `foldOperations` (w23-routine/081, w31/095).
+      // in `foldOperations` (w23-routine/081, w31-routine/095).
       // Explicit blob SHAs are validated here too, after write authorization
-      // and before any repository read (w31/066).
+      // and before any repository read (w31-routine/066).
       for (const file of normalizedFiles) {
         if (file.operation === "create" || file.operation === "replace") {
           assertAmountsFitEngineDecimal(file.content);
@@ -480,7 +480,7 @@ export async function executeEditLedgerFiles(
         }
       }
       // The include lines a rewrite below drops, so the gate can name each
-      // new error at the line the caller has (w31/102).
+      // new error at the line the caller has (w31-routine/102).
       const droppedLines = new Map<string, number[]>();
       if (options.removeIncludes) {
         // The deletes' exact include lines go in the same commit, as
@@ -634,7 +634,7 @@ export async function executeEditLedgerFiles(
       // their own errors; then bean-check over the projected contents. An
       // attempt re-applied after a lost race is checked the same way, against
       // the content it lands on: checking only the first let an edit that
-      // breaks the winner's text commit without `allow_invalid` (w31/132).
+      // breaks the winner's text commit without `allow_invalid` (w31-routine/132).
       const check = async (attempt: Attempt): Promise<string[]> => {
         await services.ledgerRepo.changeFiles({
           ledgerId,

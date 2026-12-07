@@ -251,7 +251,7 @@ describe("amortizeOver", () => {
   });
 
   // `bea` reads amortize_months as a number or ASCII digits, between the
-  // whitespace Python's str.strip() removes; the port reads the same (w31/320).
+  // whitespace Python's str.strip() removes; the port reads the same (w31-routine/320).
   it.each<[string, MetaValueJson]>([
     ["an Amount (3 USD)", { number: "3", currency: "USD" }],
     ["an Amount in another currency (2 EUR)", { number: "2", currency: "EUR" }],
@@ -428,7 +428,7 @@ function placeAt(
   );
 }
 
-// w31/319: `bea check` names each refused transaction at its own line, so
+// w31-routine/319: `bea check` names each refused transaction at its own line, so
 // two refusals can be told apart and a client can open the entry to fix.
 describe("amortizeOver refusals name the refused transaction's own line", () => {
   function withPostings(

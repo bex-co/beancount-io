@@ -17,7 +17,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 /**
- * w31/389: a journal row names the file each `document*` value links to, as
+ * w31-routine/389: a journal row names the file each `document*` value links to, as
  * Fava's statement link does, in `document_files` on the entry and on the
  * posting the key is on. The ledger service resolves it; every journal read
  * on every surface hands it on, and a row the ledger gives none has none.

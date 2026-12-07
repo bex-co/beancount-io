@@ -1,6 +1,6 @@
 /**
  * A token in place of a dated directive's field, on the live engine through
- * the real services (w31/290). A doubled keyword (`open open Assets:Wallet
+ * the real services (w31-routine/290). A doubled keyword (`open open Assets:Wallet
  * USD`, or `openopen`, which stock's lexer reads as two), a date typed twice,
  * a number, a bool or punctuation between a directive's keyword and its
  * first field is stock's `syntax error, unexpected OPEN, expecting ACCOUNT`,
@@ -69,7 +69,7 @@ async function load(source: string) {
 export async function verifyDirectiveFieldTokens(): Promise<void> {
   // The raw engine still reads past the doubled keyword and opens the
   // account. Once it refuses the token itself, check its error stands alone
-  // (the scan reports it `unlessEngineRefuses`), and drop the w31/290 note
+  // (the scan reports it `unlessEngineRefuses`), and drop the w31-routine/290 note
   // from `DIRECTIVE_READINGS` (`stock-syntax-errors.ts`).
   const mod = await loadRustledger();
   for (const open of ["open open", "openopen"]) {
@@ -86,7 +86,7 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
     deepStrictEqual(
       rawRead,
       [[], ["Assets:Cash", "Equity:Opening", "Assets:Qa:Wallet"]],
-      `the raw engine refuses \`${open}\` now; check its error stands alone, then drop the w31/290 reading`,
+      `the raw engine refuses \`${open}\` now; check its error stands alone, then drop the w31-routine/290 reading`,
     );
   }
 
@@ -112,7 +112,7 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
         ],
         ["Assets:Cash", "Equity:Opening"],
       ],
-      `\`${open}\`: stock's syntax error at the second keyword, and the wallet is never opened (w31/290)`,
+      `\`${open}\`: stock's syntax error at the second keyword, and the wallet is never opened (w31-routine/290)`,
     );
   }
 
@@ -156,7 +156,7 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
         errors: [[4, `syntax error, unexpected ${unexpected}`]],
         types: ["open", "open", "transaction"],
       },
-      `${line}: stock's one syntax error, and the directive is dropped (w31/290)`,
+      `${line}: stock's one syntax error, and the directive is dropped (w31-routine/290)`,
     );
   }
 
@@ -197,7 +197,7 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
           [9, NEVER_OPENED],
         ],
       ],
-      `\`${open}\`: the dry run previews stock's two errors (w31/290)`,
+      `\`${open}\`: the dry run previews stock's two errors (w31-routine/290)`,
     );
     let refusal = "";
     try {
@@ -212,6 +212,6 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
     );
   }
   console.log(
-    "✓ a token in place of a directive's field is stock's syntax error, drops the directive and fails a write's preview (w31/290)",
+    "✓ a token in place of a directive's field is stock's syntax error, drops the directive and fails a write's preview (w31-routine/290)",
   );
 }

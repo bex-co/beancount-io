@@ -157,14 +157,14 @@ describe("NOT_FOUND hints on MCP-reachable paths", () => {
 });
 
 /**
- * w31/409. A shared hint that sends the caller to a listing names it on each
+ * w31-routine/409. A shared hint that sends the caller to a listing names it on each
  * surface, as `VERB_TABLE` binds that read, so a REST or GraphQL client is
  * not pointed at an MCP tool. bank-item-read-parity and
  * bank-submit-validation-parity assert that each surface receives the bank
  * and already-imported hints; the ledger-owner hint is raised only on the
  * admin route the ledger service calls, so its names are checked here.
  */
-describe("shared lookup hints name each surface's own read (w31/409)", () => {
+describe("shared lookup hints name each surface's own read (w31-routine/409)", () => {
   it.each([
     [
       "BANK_NOT_FOUND_HINT",

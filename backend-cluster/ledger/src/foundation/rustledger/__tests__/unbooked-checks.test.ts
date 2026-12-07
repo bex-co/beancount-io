@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { countsRefused, withBalanceVerdictsOf } from "../unbooked-checks";
 
 /**
- * w31/195: Beancount books before it pads and checks balances, and leaves out
+ * w31-routine/195: Beancount books before it pads and checks balances, and leaves out
  * the transactions it refused. The engine pads with every refused transaction
  * counted, and checks balances with the AVERAGE sales it booked counted.
  */

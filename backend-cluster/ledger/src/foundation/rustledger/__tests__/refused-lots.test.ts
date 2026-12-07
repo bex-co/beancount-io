@@ -7,8 +7,8 @@ import {
 } from "../refused-lots";
 
 /**
- * w31/200: the ledger refuses an AVERAGE sale (w31/183) or a cost whose
- * currency stock cannot categorize (w31/198) after the engine has booked it.
+ * w31-routine/200: the ledger refuses an AVERAGE sale (w31-routine/183) or a cost whose
+ * currency stock cannot categorize (w31-routine/198) after the engine has booked it.
  * A later sale from the same account then booked against the lots the refused
  * transaction moved. These pin when the ledger is booked again without them,
  * and how the second booking is merged.
@@ -313,7 +313,7 @@ describe("bookedWithoutRefusedLots", () => {
     expect(sell.postings).toEqual(SELL.postings);
   });
 
-  it("takes the second run's prices once the refusals settle (w31/203)", async () => {
+  it("takes the second run's prices once the refusals settle (w31-routine/203)", async () => {
     const price = (date: string, number: string): DirectiveJson => ({
       type: "price",
       date,

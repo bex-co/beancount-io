@@ -159,7 +159,7 @@ describe("selectColumnRefusal", () => {
     }
   });
 
-  // w31/383: rustledger 0.24.0 built 8,000,000 columns for the first in about
+  // w31-routine/383: rustledger 0.24.0 built 8,000,000 columns for the first in about
   // a second and 330 MB, and at the cap would take minutes and pass 4 GB.
   it("refuses stars that multiply a subquery's columns, on the request thread", () => {
     for (const query of [

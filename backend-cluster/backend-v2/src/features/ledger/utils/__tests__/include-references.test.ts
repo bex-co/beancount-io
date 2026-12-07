@@ -26,7 +26,7 @@ describe("refuseDanglingDeletes", () => {
     ).not.toThrow();
   });
 
-  // w31/398: the remedy names the one-call fix, as the rename refusal names
+  // w31-routine/398: the remedy names the one-call fix, as the rename refusal names
   // `updateIncludes`, in the spelling of the surface that refused.
   it.each(["removeIncludes", "remove_includes"] as const)(
     "names %s as the fix in the message, the field and the hint",

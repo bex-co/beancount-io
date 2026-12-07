@@ -1172,7 +1172,7 @@ describe("LedgerEntryService", () => {
       expect(mockAddBulkEntries.mock.calls[2][2].dryRun).toBeFalsy();
     });
 
-    it("forwards allowInvalid on the missing-file pre-check and keeps caller dryRun previews non-refusing (w31/092)", async () => {
+    it("forwards allowInvalid on the missing-file pre-check and keeps caller dryRun previews non-refusing (w31-routine/092)", async () => {
       mockGetLedgerFile.mockResolvedValue({ data: { success: false } });
       const entries = [
         {
@@ -1244,7 +1244,7 @@ describe("LedgerEntryService", () => {
       });
     });
 
-    it("refuses strict internal dryRun checks with allowInvalid: false and throws on unopened budget accounts (w31/092)", async () => {
+    it("refuses strict internal dryRun checks with allowInvalid: false and throws on unopened budget accounts (w31-routine/092)", async () => {
       const writer = createLedgerEntryWriter(mockFavaClientFactory as any);
 
       await writer.writeBulkEntries(
@@ -1436,7 +1436,7 @@ describe("LedgerEntryService", () => {
     });
   });
 
-  describe("empty entries (w31/048)", () => {
+  describe("empty entries (w31-routine/048)", () => {
     it.each([false, true])(
       "refuses empty entries with BadUserInputError without calling bcio options or ledger (dryRun: %s)",
       async (dryRun) => {

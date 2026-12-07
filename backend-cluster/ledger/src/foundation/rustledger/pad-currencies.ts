@@ -10,11 +10,11 @@ type Pad = Extract<DirectiveJson, { type: "pad" }>;
  * "Invalid currency <C> for account '<account>'", once per posting, on the
  * pad's line (the padding carries the pad's meta). rustledger checks only the
  * transactions in the files, so a pad from an account opened for another
- * currency, or into one, loaded clean (w31/014). Of twin pads the padding
- * carries the last one's meta, so its errors go on that line (w31/330). Given
+ * currency, or into one, loaded clean (w31-routine/014). Of twin pads the padding
+ * carries the last one's meta, so its errors go on that line (w31-routine/330). Given
  * `entryPoint`, the files are read in the order the engine loads them, so of
  * twins on one line of two files the one loaded later is the last, as in
- * stock's loader, whatever order the file map lists them in (w31/331).
+ * stock's loader, whatever order the file map lists them in (w31-routine/331).
  *
  * `paddingTransactions` is the padding that is kept, after w21/135's drop.
  */

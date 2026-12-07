@@ -63,7 +63,7 @@ function assertBankTargetFilename(filename: string): void {
 
 /**
  * Validate a bank-transaction submission payload before authorization, Fava
- * ledger lookup, or Postgres reads (w31/052).
+ * ledger lookup, or Postgres reads (w31-routine/052).
  */
 export function assertValidBankTransactionSubmission(
   transactionInputs: readonly BankTransactionSubmissionInput[],

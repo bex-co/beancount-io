@@ -1,5 +1,5 @@
 /**
- * Stacked signs on the live engine through the real services (w31/227).
+ * Stacked signs on the live engine through the real services (w31-routine/227).
  * Beancount's grammar reads a sign as a unary operator over any number
  * expression, so `--5.00` is 5.00 and `-+5` is -5. rustledger 0.24.0 refuses a
  * second sign at the start of an amount or after an operator, and a sign set
@@ -103,7 +103,7 @@ export async function verifyStackedSigns(): Promise<void> {
       ],
       ["Expenses:Food -5.00"],
     ],
-    "the raw engine reads stacked signs now; drop withCollapsedSigns (w31/227)",
+    "the raw engine reads stacked signs now; drop withCollapsedSigns (w31-routine/227)",
   );
 
   const files = { "main.bean": LEDGER };
@@ -118,7 +118,7 @@ export async function verifyStackedSigns(): Promise<void> {
         "Assets:Euro 10 @ 1.10",
       ],
     ],
-    "each stacked or spaced sign reads as bean-check reads it, with no error (w31/227)",
+    "each stacked or spaced sign reads as bean-check reads it, with no error (w31-routine/227)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -136,7 +136,7 @@ export async function verifyStackedSigns(): Promise<void> {
       ["Assets:Euro", { EUR: "10" }],
       ["Expenses:Food", { USD: "-7.00" }],
     ],
-    "BQL sums the refund as a refund, as bean-query does (w31/227)",
+    "BQL sums the refund as a refund, as bean-query does (w31-routine/227)",
   );
 
   // The refund's detail opens on its text as written.
@@ -151,7 +151,7 @@ export async function verifyStackedSigns(): Promise<void> {
   deepStrictEqual(
     context?.slice.split("\n").slice(0, 2),
     REFUND.slice(0, 2),
-    "the refund's Entry Context opens its own text (w31/227)",
+    "the refund's Entry Context opens its own text (w31-routine/227)",
   );
 
   // Every write preview and gate diffs this error list: appending the refund
@@ -176,9 +176,9 @@ export async function verifyStackedSigns(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "appending the refund previews no new error (w31/227)",
+    "appending the refund previews no new error (w31-routine/227)",
   );
   console.log(
-    "✓ stacked and spaced signs read as stock reads them, in checks, BQL, the journal and write previews (w31/227)",
+    "✓ stacked and spaced signs read as stock reads them, in checks, BQL, the journal and write previews (w31-routine/227)",
   );
 }

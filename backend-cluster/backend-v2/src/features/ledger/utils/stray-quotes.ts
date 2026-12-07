@@ -1,5 +1,5 @@
 /**
- * Where Beancount's lexer starts a string (w31/266).
+ * Where Beancount's lexer starts a string (w31-routine/266).
  *
  * Stock's lexer (beancount 3.2.3, `lexer.l`) reads a `"` as a string's start
  * only where a token starts, and only when the string closes: its rule is
@@ -16,11 +16,11 @@
  * (`backend-cluster/ledger/src/foundation/rustledger/stray-quotes.ts`, which
  * also names the tokens); packages share no code, so it is restated here.
  * Every scanner that tracks strings over ledger text reads
- * {@link withStrayQuotesMasked}'s text, beside `isSkippedLine` (w31/099). A
+ * {@link withStrayQuotesMasked}'s text, beside `isSkippedLine` (w31-routine/099). A
  * column-0 tag line (`#NOTE bought a 27" monitor`) is read too: stock's lexer
  * reads tokens there, so its quote opens a string that runs to the next `"`,
  * and the quote that string runs into ends up inside an invalid token
- * (w31/269).
+ * (w31-routine/269).
  */
 
 /** A token stock's lexer cannot read that holds a `"`, from `start` up to `end`. */
@@ -72,7 +72,7 @@ const STRING = /"(?:[^\\"]|\\[^\n])*"/y;
 const INVALID = /[^ \t\n\r]+/y;
 /** A run of characters that holds no string's start and no comment. */
 const PLAIN_RUN = /[^ \t\r\n";]+/y;
-/** A line Beancount skips, as `isSkippedLine` reads it (a tag line is none, w31/269). */
+/** A line Beancount skips, as `isSkippedLine` reads it (a tag line is none, w31-routine/269). */
 const SKIPPED_LINE_START = /^(?:[*:!&?%]|#(?![A-Za-z0-9_/.-]))/;
 
 /** Where the token stock's lexer reads at `at` ends, or `undefined` where only its default rule matches. */

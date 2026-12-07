@@ -28,7 +28,7 @@ const postsUnder = (
 
 /**
  * Whether the engine counted a transaction that failed to book where
- * Beancount does not (w31/195). Beancount books before its pad plugin and its
+ * Beancount does not (w31-routine/195). Beancount books before its pad plugin and its
  * balance checks run, and leaves out the transactions it refused. The engine
  * sizes a pad from the padded account's subtree with every refused
  * transaction counted, so `refused` matters under any padded account. Its
@@ -53,8 +53,8 @@ export function countsRefused(
 
 /**
  * `errors` with the engine's balance verdicts taken from `rechecked`, a run
- * whose padding is kept: without the refused transactions (w31/195), or with
- * every account open from the first day (w31/343). A verdict both runs reach
+ * whose padding is kept: without the refused transactions (w31-routine/195), or with
+ * every account open from the first day (w31-routine/343). A verdict both runs reach
  * keeps its place; the others follow.
  */
 export function withBalanceVerdictsOf(

@@ -70,7 +70,7 @@ function renderPositionString(posting: PostingJson): string {
     // The wire leaves `number` unset on a number-less cost (a bare date or
     // label); the shared helper takes the defined `CostNumberJson`. A lot
     // bought with a total reads stock's per-unit figure, as the journal
-    // does (w31/265).
+    // does (w31-routine/265).
     const perUnit = posting.cost.number
       ? shownPerUnitCost(posting, posting.cost.number)
       : "0";

@@ -150,7 +150,7 @@ async function assertEntriesAreRead(
 const EXCERPT_LENGTH = 40;
 
 /**
- * Refuse text that a `"` above it would take into a string (w31/282).
+ * Refuse text that a `"` above it would take into a string (w31-routine/282).
  * `written` is a file's text with what the write adds from `from` on: the
  * entries, or the entry point's include lines. A quote no later one in the
  * file closes, as a half-typed `note` leaves, is an invalid token to
@@ -274,7 +274,7 @@ function assertDecimalAmounts(rows: BulkEntryWire[]): void {
  * Refuse a negative price or total price before a file is read, naming the
  * posting: Beancount's parser refuses one (`Negative prices are not allowed`),
  * and the engine weighed `10 EUR @ -1.10 USD` as -11.00 USD, so a sign typo
- * read as money received on both legs (w31/120). Zero, `-0` included, is a
+ * read as money received on both legs (w31-routine/120). Zero, `-0` included, is a
  * price stock accepts.
  */
 function assertNonNegativePrices(rows: BulkEntryWire[]): void {
@@ -295,7 +295,7 @@ function assertNonNegativePrices(rows: BulkEntryWire[]): void {
  * Refuse a posting whose cost and price are in two currencies before a file is
  * read, naming the posting: Beancount's parser refuses one (`Cost and price
  * currencies must match`), and the engine booked `{100.00 USD} @ 90.00 EUR`
- * clean (w31/148).
+ * clean (w31-routine/148).
  */
 function assertCostPriceCurrencies(rows: BulkEntryWire[]): void {
   rows.forEach((row, idx) => {
@@ -399,7 +399,7 @@ export function setEntriesHandler(router: Router): void {
         // Both engines honor an `option` only in the entry point, so the
         // tolerance comes from main.bean alone — read even when no entry goes
         // there, since a routed target holds no option the engine reads
-        // (w31/103). The include step below reuses the read.
+        // (w31-routine/103). The include step below reuses the read.
         const entry =
           currentContents.get(DEFAULT_ENTRY_POINT) ??
           (await readFile(DEFAULT_ENTRY_POINT));
@@ -425,7 +425,7 @@ export function setEntriesHandler(router: Router): void {
               multiplier: toleranceMultiplier,
               fromCost: inferToleranceFromCost,
               // Stock may book a sale at cost at the lot's units, which only
-              // the parse below sees (w31/233).
+              // the parse below sees (w31-routine/233).
               lotsUnseen: true,
             },
           );
@@ -483,7 +483,7 @@ export function setEntriesHandler(router: Router): void {
       );
       const included = [...byFile.keys()].filter((path) => !loaded.has(path));
       // The entries go at the end of each file, which moves no error, but
-      // an include line goes in above the entry point's entries (w31/116).
+      // an include line goes in above the entry point's entries (w31-routine/116).
       const includeEdits = new Map<string, LineEdit[]>();
       if (included.length > 0) {
         for (const path of included) {
@@ -584,14 +584,14 @@ export function setEntriesHandler(router: Router): void {
       const projection = await projectNewLedgerErrors(after, () =>
         data.getErrors({ ledgerId, userId: undefined }),
       );
-      // A refusal and a preview name the line the reader has (w31/116).
+      // A refusal and a preview name the line the reader has (w31-routine/116).
       const current = atLinesBeforeEdits(projection, includeEdits);
       if (!allowInvalid) {
         refuseProjectedErrors(current, "add");
         // A parse error already in the file can keep out what is written
         // after it, and the same message at another line counts as nothing
         // new: look for the entries themselves (w21/682). An unclosed quote
-        // above them is refused by name before any check (w31/282).
+        // above them is refused by name before any check (w31-routine/282).
         if (after.length > 0) {
           await assertEntriesAreRead(data, ledgerId, updates, ranges);
         }

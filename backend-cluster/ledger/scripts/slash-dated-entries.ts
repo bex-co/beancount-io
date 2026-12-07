@@ -1,6 +1,6 @@
 /**
  * Entries dated `2026/08/30` or `2026-8-30` on the live engine, through the
- * real journal service over an in-memory repository that commits (w31/106).
+ * real journal service over an in-memory repository that commits (w31-routine/106).
  * Beancount's lexer reads both as dates and the engine loads them, but the
  * source slicer knew only `YYYY-MM-DD`: the journal listed such an entry with
  * `source: null`, and reading, editing, deleting or moving it by the hash the
@@ -108,11 +108,11 @@ export async function verifySlashDatedEntries(): Promise<void> {
     }
   }
   console.log(
-    "✓ a slash-dated or unpadded entry has a source, a context and a delete preview by the journal's hash (w31/106)",
+    "✓ a slash-dated or unpadded entry has a source, a context and a delete preview by the journal's hash (w31-routine/106)",
   );
 
   // Every editor starts from the served slice. Sent back as served it writes
-  // nothing; an edit that keeps the spelling is told the rewrite (w31/110).
+  // nothing; an edit that keeps the spelling is told the rewrite (w31-routine/110).
   for (const [narration, text, written] of [
     ["slash-dated probe", SLASHED, "2026/08/30"],
     ["unpadded probe", UNPADDED, "2026-8-30"],
@@ -148,7 +148,7 @@ export async function verifySlashDatedEntries(): Promise<void> {
     }
   }
   console.log(
-    "✓ a slash-dated or unpadded entry resent as served is unchanged, and an edit that keeps the spelling names the rewrite (w31/110)",
+    "✓ a slash-dated or unpadded entry resent as served is unchanged, and an edit that keeps the spelling names the rewrite (w31-routine/110)",
   );
 
   // An edit may write the dash spelling; the entry is the same one.
@@ -183,6 +183,6 @@ export async function verifySlashDatedEntries(): Promise<void> {
   )
     fail("the edited entry's source is not its new text");
   console.log(
-    "✓ a slash-dated entry deletes and an unpadded one edits by hash, one commit each (w31/106)",
+    "✓ a slash-dated entry deletes and an unpadded one edits by hash, one commit each (w31-routine/106)",
   );
 }

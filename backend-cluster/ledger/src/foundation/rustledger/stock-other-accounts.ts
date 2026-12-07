@@ -23,7 +23,7 @@ import {
 } from "./bql-select-scopes";
 
 /**
- * BQL `other_accounts` read as stock reads it (w31/304).
+ * BQL `other_accounts` read as stock reads it (w31-routine/304).
  *
  * Stock beanquery 0.2.0 defines the column as the other accounts of the
  * transaction, excluding this posting's: `sorted({p.account for p in
@@ -70,7 +70,7 @@ import {
  * rewritten or refused. The rewrite runs after the guards, so they read the
  * query as written, and the refusal names the column, not the rewrite.
  * Pinned against stock by the BQL oracle (`scripts/bql-oracle/`,
- * `source: w31/304`). Remove once the engine fills the column as stock does;
+ * `source: w31-routine/304`). Remove once the engine fills the column as stock does;
  * `verify:rustledger` checks the raw engine and fails when it does.
  */
 

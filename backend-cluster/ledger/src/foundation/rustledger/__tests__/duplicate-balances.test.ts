@@ -2,7 +2,7 @@ import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { ClosingPosting } from "../check-closing";
 import { duplicateBalanceErrors } from "../duplicate-balances";
 
-// w31/193: Beancount allows one balance figure per account, currency and day;
+// w31-routine/193: Beancount allows one balance figure per account, currency and day;
 // rustledger 0.24.0 has no such rule. The answers are bean-check 3.2.3's.
 
 const balance = (
@@ -184,7 +184,7 @@ describe("duplicateBalanceErrors", () => {
       ).toEqual(["main.bean:11"]);
     });
 
-    it("counts none where stock adds none: a balance on the close date (w31/158)", () => {
+    it("counts none where stock adds none: a balance on the close date (w31-routine/158)", () => {
       expect(
         placed(
           [balance("0.004", "2026-11-05"), close(), ...stream.slice(1)],

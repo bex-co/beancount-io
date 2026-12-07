@@ -15,7 +15,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * A transaction that weighs in two or more currencies lists its postings one
- * currency group at a time, as stock books them (w31/324).
+ * currency group at a time, as stock books them (w31-routine/324).
  *
  * Beancount's `booking_full._book` books each currency group in turn and
  * replaces the entry's postings with the groups put together:
@@ -209,7 +209,7 @@ function regroupedIn(source: string): Regrouped[] {
 
 /**
  * Whether a loaded file has a transaction whose postings stock may list in
- * another order than the engine (w31/324). Read off the text, it spares most
+ * another order than the engine (w31-routine/324). Read off the text, it spares most
  * ledgers the parse: BQL reads the snapshot's stream only when
  * {@link withStockPostingOrder} moved a posting there.
  */
@@ -371,7 +371,7 @@ function reordered(
 
 /**
  * Puts the postings of each transaction that weighs in two or more currencies
- * in stock's order, in place (w31/324), and says whether one moved. Each
+ * in stock's order, in place (w31-routine/324), and says whether one moved. Each
  * candidate the source holds is claimed by the first unclaimed transaction
  * that day that it explains; twins are reordered alike. A transaction the
  * engine could not book keeps its order.

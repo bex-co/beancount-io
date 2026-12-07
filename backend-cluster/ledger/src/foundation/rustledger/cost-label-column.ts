@@ -1,7 +1,7 @@
 import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
 
 /**
- * The postings column `cost_label` read as stock reads it (w31/209).
+ * The postings column `cost_label` read as stock reads it (w31-routine/209).
  *
  * Stock beanquery 0.2.0 defines the column as `cost.label if cost else ''`:
  * a posting held without a cost reads `''`, a lot without a label reads
@@ -40,7 +40,7 @@ import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
  *
  * It runs after the guards, on the text the engine executes, so every guard
  * still reads the user's own spelling. Pinned against stock by the BQL
- * oracle (`scripts/bql-oracle/`, `source: w31/209`). Remove once the engine
+ * oracle (`scripts/bql-oracle/`, `source: w31-routine/209`). Remove once the engine
  * reads `''` for a posting without a cost; `verify:rustledger` checks the raw
  * engine and fails when it does.
  */

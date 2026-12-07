@@ -1,6 +1,6 @@
 /**
  * A `plugin` directive whose config runs over several lines, on the live
- * engine through the real services (w31/237). Beancount's strings may span
+ * engine through the real services (w31-routine/237). Beancount's strings may span
  * lines, and a dict config is often written one key per line, as
  * `commodity_attr`'s own docstring does. The engine runs such a directive,
  * but every rule that settles a plugin read one line at a time and never
@@ -8,7 +8,7 @@
  * stock cannot import them, an included one ran where stock ignores it, and
  * `check_commodity` and `commodity_attr` lost their errors or their places.
  * The expected errors and lines are `bean-check` 3.2.3's on the same text,
- * in the service's words for a plugin it refuses (w31/172).
+ * in the service's words for a plugin it refuses (w31-routine/172).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -222,6 +222,6 @@ export async function verifyMultiLinePlugins(): Promise<void> {
   await verifyRefusedAndIgnored();
   await verifyChecksRun();
   console.log(
-    "✓ a plugin whose config runs over several lines is refused, ignored when included, and checked, as bean-check reads it (w31/237)",
+    "✓ a plugin whose config runs over several lines is refused, ignored when included, and checked, as bean-check reads it (w31-routine/237)",
   );
 }

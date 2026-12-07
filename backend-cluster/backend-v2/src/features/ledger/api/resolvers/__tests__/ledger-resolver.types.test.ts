@@ -185,7 +185,7 @@ describe("ledger-resolver.types", () => {
       },
     );
 
-    // w31/397: over 100 characters the whole slug was offered, and the
+    // w31-routine/397: over 100 characters the whole slug was offered, and the
     // offered name was refused again for its length.
     it.each([
       "Qa 20261206 " + "x".repeat(95),

@@ -41,7 +41,7 @@ const fields =
 /**
  * What MCP serves: the REST profile without the plan fields. Plan tiers and
  * usage against a plan limit stay off MCP by directory policy (ADR 019,
- * 2026-10-09 amendment; w31/388); REST and GraphQL keep them.
+ * 2026-10-09 amendment; w31-routine/388); REST and GraphQL keep them.
  */
 const PLAN_FIELDS = ["tier", "limits", "hasEverSubscribed"];
 function withoutPlan(profile: Record<string, unknown>) {
@@ -194,7 +194,7 @@ describe("profile reads through actual adapters and exact-self authorization", (
       });
       expect((await f.gql()).data?.userProfile).toEqual(profile);
       // ADR 019, 2026-10-09 amendment: the plan's name, its limits, usage
-      // against them, and subscription history are plan data (w31/388).
+      // against them, and subscription history are plan data (w31-routine/388).
       const read = await f.read();
       expect(read).toEqual(withoutPlan(profile));
       expect(read).toMatchObject({ id: "usr_ada", username: "ada" });
@@ -289,7 +289,7 @@ describe("profile reads through actual adapters and exact-self authorization", (
       await f.close();
     }
   });
-  // w31/037: empty or whitespace-only userId must be refused as BAD_USER_INPUT
+  // w31-routine/037: empty or whitespace-only userId must be refused as BAD_USER_INPUT
   // across REST, GraphQL, and MCP — never FORBIDDEN unknown_resource or a
   // ledger-metadata hint.
   it.each(["", "  ", "\t", "\n"])(

@@ -125,7 +125,7 @@ function writtenPostings(
       const found = candidates[0];
       if (found === undefined) return -1;
       const written = found.read.units.number?.value.abs();
-      // A posting the engine could not fill has an empty number (w31/218).
+      // A posting the engine could not fill has an empty number (w31-routine/218).
       const legs = new BigNumber(posting.units?.number || 0).abs();
       const remaining = (left.get(found.index) ?? written)?.minus(legs);
       if (remaining === undefined || !remaining.isPositive()) {
@@ -240,14 +240,14 @@ const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
  * decide which postings count.
  *
  * The figures are stock's, read from the transaction's lines where the stream
- * loses them (w31/207): a `@@` total's per-unit price as stock's parser
+ * loses them (w31-routine/207): a `@@` total's per-unit price as stock's parser
  * divides it, each product and sum held to 28 digits, and a tolerance
  * inferred only from the postings the ledger wrote. The engine's stream does
  * not mark an interpolated posting, so an elided gains leg such as
  * `-69.625 USD` widened USD to 0.001 and a sale 1E-26 off its proceeds read
  * clean where stock refuses it. A sale that takes a whole lot is weighed at
- * the lot's units, as stock books it (`booked`, w31/231), and an elided leg
- * beside it at the number stock fills it with (w31/232).
+ * the lot's units, as stock books it (`booked`, w31-routine/231), and an elided leg
+ * beside it at the number stock fills it with (w31-routine/232).
  */
 export function sellGainsErrors(
   directives: readonly DirectiveJson[],
@@ -275,7 +275,7 @@ export function sellGainsErrors(
       directive.date,
       (line) => line.includes("{") && line.includes("@"),
     );
-    // Stock refuses it while booking, before any plugin sees it (w31/203).
+    // Stock refuses it while booking, before any plugin sees it (w31-routine/203).
     if (isUnbookedDirective(directive)) continue;
     const block = at === null ? undefined : index.at(at.file, at.line);
     const written =
@@ -286,7 +286,7 @@ export function sellGainsErrors(
     let complete = true;
     const rebooked = booked?.get(directive);
     directive.postings.forEach((engine, position) => {
-      // A sale that takes a whole lot carries the lot's units (w31/231).
+      // A sale that takes a whole lot carries the lot's units (w31-routine/231).
       const lotUnits = rebooked?.get(position);
       const posting =
         lotUnits === undefined ? engine : { ...engine, units: lotUnits };

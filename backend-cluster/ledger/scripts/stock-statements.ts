@@ -1,6 +1,6 @@
 /**
  * Line spellings stock's grammar refuses and rustledger 0.24.0 reads past, on
- * the live engine through the real parse (w31/243): an `open` currency list
+ * the live engine through the real parse (w31-routine/243): an `open` currency list
  * with a comma that no currency follows (`USD,`, `USD,,EUR`, `USD, "FIFO"`),
  * a `balance` with a comma between its tolerance and its currency, an
  * `option` or `plugin` short of its strings, and a `pushmeta` with two values.
@@ -60,7 +60,7 @@ export async function verifyStockStatements(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    "the raw engine refuses a line stock's grammar refuses now; check it gives stock's errors, then drop the w31/243 readings",
+    "the raw engine refuses a line stock's grammar refuses now; check it gives stock's errors, then drop the w31-routine/243 readings",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean", {
@@ -81,7 +81,7 @@ export async function verifyStockStatements(): Promise<void> {
       '17 syntax error, unexpected STRING, expecting end of file or EOL: a pushmeta is one key and at most one value (pushmeta trip: "Paris"), so nothing is pushed',
       "23 popmeta attempted on key 'qa-r6' which was never pushed",
     ].sort(),
-    "each line stock's grammar refuses is its syntax error, at its line (w31/243)",
+    "each line stock's grammar refuses is its syntax error, at its line (w31-routine/243)",
   );
   const entry = snapshot.directives.find(
     (directive) =>
@@ -91,9 +91,9 @@ export async function verifyStockStatements(): Promise<void> {
   deepStrictEqual(
     [entry?.meta?.["qa-r6"], entry?.meta?.["qa-r7"]],
     [undefined, "kept"],
-    "a pushmeta stock refuses pushes nothing; the one beside it still does (w31/243)",
+    "a pushmeta stock refuses pushes nothing; the one beside it still does (w31-routine/243)",
   );
   console.log(
-    "✓ an open, balance, option, plugin or pushmeta line stock's grammar refuses is its syntax error, and the refused pushmeta pushes nothing (w31/243)",
+    "✓ an open, balance, option, plugin or pushmeta line stock's grammar refuses is its syntax error, and the refused pushmeta pushes nothing (w31-routine/243)",
   );
 }

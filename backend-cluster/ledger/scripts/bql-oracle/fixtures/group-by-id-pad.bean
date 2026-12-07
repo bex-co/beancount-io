@@ -1,4 +1,4 @@
-; BQL groups by the entry's `id` as stock does with a pad too (w31/283): a
+; BQL groups by the entry's `id` as stock does with a pad too (w31-routine/283): a
 ; pad takes the query onto the materialized stream. This is group-by-id.bean
 ; with a pad appended.
 option "operating_currency" "USD"

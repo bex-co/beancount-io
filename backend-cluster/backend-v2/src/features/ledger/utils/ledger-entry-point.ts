@@ -6,7 +6,7 @@ export const LEDGER_ENTRY_POINT = "main.bean";
 /**
  * What a delete or rename of the entry point is told. REST, GraphQL and MCP
  * all refuse it, so it names each surface's file update; it named MCP's and
- * REST's only (w31/410).
+ * REST's only (w31-routine/410).
  */
 export const ENTRY_POINT_HINT =
   "Replace its content instead: MCP `updateLedgerFiles` with `content`, GraphQL `updateLedgerFile`, or REST `PUT` on the file with its `sha`.";

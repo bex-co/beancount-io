@@ -1,6 +1,6 @@
 /**
  * A price that leaves its number out on a posting held at cost, on the live
- * engine (w31/219). Beancount 3.2.3 fills one number a currency group leaves
+ * engine (w31-routine/219). Beancount 3.2.3 fills one number a currency group leaves
  * out, but not that one: `-5 QAR {10.00 USD} @ USD` is refused "Cannot infer
  * price for postings with units held at cost" on the posting's line, and the
  * posting stays booked. rustledger 0.24.0 books it with no price and reports
@@ -68,13 +68,13 @@ export async function verifyPriceAtCost(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    "the raw engine refuses a price left out at cost now; check it says what stock says, on the posting's line, then drop priceAtCostErrors (w31/219)",
+    "the raw engine refuses a price left out at cost now; check it says what stock says, on the posting's line, then drop priceAtCostErrors (w31-routine/219)",
   );
 
   deepStrictEqual(
     await errorsOf(ledger(BUY, SALE)),
     [[11, "PRICE_AT_COST", MESSAGE]],
-    "a sale at cost whose price leaves its number out is refused on its line, as stock refuses it (w31/219)",
+    "a sale at cost whose price leaves its number out is refused on its line, as stock refuses it (w31-routine/219)",
   );
   deepStrictEqual(
     await errorsOf(
@@ -86,7 +86,7 @@ export async function verifyPriceAtCost(): Promise<void> {
       ]),
     ),
     [[7, "PRICE_AT_COST", MESSAGE]],
-    "a buy at cost written the same way is refused on its line (w31/219)",
+    "a buy at cost written the same way is refused on its line (w31-routine/219)",
   );
 
   // Control: without a cost, the price is filled from the balance.
@@ -108,7 +108,7 @@ export async function verifyPriceAtCost(): Promise<void> {
   deepStrictEqual(
     [control.errors, fx?.postings[0]?.price],
     [[], { number: "1.20", currency: "USD" }],
-    "a price left out without a cost reads clean, filled to 1.20 USD as stock fills it (w31/219)",
+    "a price left out without a cost reads clean, filled to 1.20 USD as stock fills it (w31-routine/219)",
   );
 
   // Stock keeps the sale booked: bean-query's balances.
@@ -128,7 +128,7 @@ export async function verifyPriceAtCost(): Promise<void> {
       ["Assets:Inv", []],
       ["Income:Gains", ["-10.00 USD"]],
     ],
-    "the refused sale stays booked, as stock books it (w31/219)",
+    "the refused sale stays booked, as stock books it (w31-routine/219)",
   );
 
   // Every write preview and gate diffs this error list.
@@ -156,7 +156,7 @@ export async function verifyPriceAtCost(): Promise<void> {
       ]),
     ],
     [0, [[MESSAGE, 11]]],
-    "appending the sale previews one new error on its posting's line (w31/219)",
+    "appending the sale previews one new error on its posting's line (w31-routine/219)",
   );
   let refusal: unknown;
   try {
@@ -170,6 +170,6 @@ export async function verifyPriceAtCost(): Promise<void> {
     `the write is refused without allowInvalid (got ${String(refusal)})`,
   );
   console.log(
-    "✓ a price left out on a posting at cost is refused as bean-check refuses it; one without a cost is filled (w31/219)",
+    "✓ a price left out on a posting at cost is refused as bean-check refuses it; one without a cost is filled (w31-routine/219)",
   );
 }

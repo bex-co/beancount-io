@@ -1,7 +1,7 @@
 import { dateLiteralError } from "../date-literal-guard";
 
 /**
- * w31/196: stock beanquery refuses a date literal that is not a calendar day;
+ * w31-routine/196: stock beanquery refuses a date literal that is not a calendar day;
  * the engine reads it as `YYYY - MM - DD`. Every fire/skip case below was run
  * against stock beanquery 0.2.0; the live script pins the engine side.
  */

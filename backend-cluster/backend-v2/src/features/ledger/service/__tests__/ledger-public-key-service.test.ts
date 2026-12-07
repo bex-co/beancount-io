@@ -136,7 +136,7 @@ describe("LedgerPublicKeyService authorization", () => {
     });
   });
 
-  // w31/012: the page signal reads an omitted limit as a page of 30, so the
+  // w31-routine/012: the page signal reads an omitted limit as a page of 30, so the
   // host must be asked for exactly that rather than its own default.
   it("sends the default page and size when the caller sends none", async () => {
     await service.listPublicKeys(identity);

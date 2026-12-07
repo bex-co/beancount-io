@@ -74,7 +74,7 @@ type BalanceInput = {
 
 /**
  * The booking methods an `open` may name (w23-routine/m6/t009): the six beancount
- * books with. `AVERAGE` parses but stock refuses it on a reduction (w31/146).
+ * books with. `AVERAGE` parses but stock refuses it on a reduction (w31-routine/146).
  */
 type BookingMethod =
   "STRICT" | "STRICT_WITH_SIZE" | "NONE" | "FIFO" | "LIFO" | "HIFO";

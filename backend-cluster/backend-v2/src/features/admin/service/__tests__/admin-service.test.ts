@@ -711,7 +711,7 @@ describe("AdminService", () => {
       const refusal = service.getLedgerDirectiveLimit("ghost");
       await expect(refusal).rejects.toThrow(NotFoundError);
       // The only place this hint is raised; it names each surface's ledger
-      // listing (w31/409, not-found-hints.test.ts).
+      // listing (w31-routine/409, not-found-hints.test.ts).
       await expect(refusal).rejects.toMatchObject({
         metadata: { hint: LEDGER_OWNER_NOT_FOUND_HINT },
       });

@@ -1,6 +1,6 @@
 /**
  * A pad or balance over an account used before its `open`, or never opened,
- * on the live engine (w31/343). rustledger 0.24.0 sizes a pad from the
+ * on the live engine (w31-routine/343). rustledger 0.24.0 sizes a pad from the
  * postings dated on or after the account's (or a child's) last `open`, and
  * from none of an account never opened; its balance checks skip a
  * never-opened account, leave one out of its parent's subtree, and skip a pad
@@ -278,7 +278,7 @@ export async function verifyPreOpenPads(): Promise<void> {
         ),
     ),
     ["30.00"],
-    "the raw engine pads a late-opened account from every posting now; check each row still reads as stock's, then drop the w31/343 workaround",
+    "the raw engine pads a late-opened account from every posting now; check each row still reads as stock's, then drop the w31-routine/343 workaround",
   );
 
   for (const row of ROWS) {
@@ -301,7 +301,7 @@ export async function verifyPreOpenPads(): Promise<void> {
         ).rows.map(([account, number]) => [account, String(number)]),
       },
       { padding: row.padding, errors: row.errors, balances: row.balances },
-      `${row.name}: pads and checks balances as bean-check 3.2.3 does (w31/343)`,
+      `${row.name}: pads and checks balances as bean-check 3.2.3 does (w31-routine/343)`,
     );
   }
 
@@ -331,9 +331,9 @@ export async function verifyPreOpenPads(): Promise<void> {
       ["Pad", {}, { USD: "100.00" }],
       ["Transaction", { USD: "100.00" }, { USD: "100.00" }],
     ],
-    "the register pads a late-opened account down to its balance (w31/343)",
+    "the register pads a late-opened account down to its balance (w31-routine/343)",
   );
   console.log(
-    "✓ a pad or balance over an account used before its open, or never opened, reads every posting, as bean-check does (w31/343)",
+    "✓ a pad or balance over an account used before its open, or never opened, reads every posting, as bean-check does (w31-routine/343)",
   );
 }

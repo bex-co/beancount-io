@@ -126,7 +126,7 @@ describe("withLeadingZeros", () => {
   });
 });
 
-// w31/227: Beancount reads `--5.00` as 5.00; rustledger refused the second
+// w31-routine/227: Beancount reads `--5.00` as 5.00; rustledger refused the second
 // sign and kept the posting at -5.00, so a refund counted as a charge.
 describe("withCollapsedSigns", () => {
   const posting = (amount: string) => `  Expenses:Food  ${amount} USD`;
@@ -245,7 +245,7 @@ describe("withCollapsedSigns", () => {
   });
 });
 
-// w31/228: the division rewrite runs after the leading zero and the signs, so
+// w31-routine/228: the division rewrite runs after the leading zero and the signs, so
 // it reads the number and the one sign stock reads.
 describe("parseableFiles and a division", () => {
   it("writes the quotient after the leading zero and the signs", () => {
@@ -259,7 +259,7 @@ describe("parseableFiles and a division", () => {
   });
 });
 
-// w31/267: a custom value is evaluated after the leading zero and the signs,
+// w31-routine/267: a custom value is evaluated after the leading zero and the signs,
 // and before the division rewrite, which would hand it a negative number to
 // read as a subtraction from the value before.
 describe("parseableFiles and a custom value written as an expression", () => {
@@ -274,7 +274,7 @@ describe("parseableFiles and a custom value written as an expression", () => {
   });
 });
 
-// w31/300: a price written without its currency on a posting at cost takes
+// w31-routine/300: a price written without its currency on a posting at cost takes
 // the cost's, which the engine left out and dropped the price. The rewrite
 // reads the number the quotient, leading-zero and sign rewrites leave.
 describe("parseableFiles and a price with no currency at a cost", () => {
@@ -321,7 +321,7 @@ describe("parseableFiles and a price with no currency at a cost", () => {
   });
 });
 
-// w31/139: Beancount reads `on` as true and any other value it does not know
+// w31-routine/139: Beancount reads `on` as true and any other value it does not know
 // as false; rustledger refused both and left the flag off.
 describe("withStockToleranceFromCost", () => {
   const option = (value: string) =>
@@ -384,7 +384,7 @@ describe("withStockToleranceFromCost", () => {
 });
 
 /**
- * w31/259: stock's lexer refuses a date that is no calendar day wherever it
+ * w31-routine/259: stock's lexer refuses a date that is no calendar day wherever it
  * reads one, and its parser drops the directive that holds it; the engine
  * read a metadata or `custom` value as `null` or a difference of numbers, and
  * a cost's date as the transaction's. The live engine and the services'
@@ -490,10 +490,10 @@ describe("withoutRefusedDateDirectives", () => {
   });
 });
 
-// w31/184: Beancount's grammar ends an option at its value, so text after it
+// w31-routine/184: Beancount's grammar ends an option at its value, so text after it
 // is a syntax error and the option is not applied; rustledger applied it.
 /**
- * w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
+ * w31-routine/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
  * `False` and drops the directive that holds it, so the engine, which read a
  * bool, is handed none of it. The live engine and the services' balances are
  * pinned in `scripts/lowercase-bools.ts`.
@@ -575,7 +575,7 @@ describe("withoutLowercaseBoolDirectives", () => {
 });
 
 /**
- * w31/266: stock's lexer reads a `"` inside an invalid token as part of it
+ * w31-routine/266: stock's lexer reads a `"` inside an invalid token as part of it
  * and drops the directive; the engine opened a string there that ran to the
  * next `"` in the file, so it lost every later directive. The engine is
  * handed none of the directive or line that holds one. The live engine and
@@ -676,7 +676,7 @@ describe("withoutStrayQuoteDirectives", () => {
   });
 });
 
-// w31/299: stock's parser refuses the first token of a line of text, or the
+// w31-routine/299: stock's parser refuses the first token of a line of text, or the
 // INDENT of an indented line no dated directive holds, and drops the tokens
 // after it; a quote among them opens a string that runs to the next `"` in
 // the file, and the entry that string runs into is dropped. The engine opened
@@ -724,7 +724,7 @@ describe("a string a line stock's parser refuses opens", () => {
     ).toEqual([...OPENS, ...COSTCO, "", "", "", ...blank(BAKERY), ...MARKET]);
   });
 
-  it("drops the entry straight above a line of text too, as for any such line (w31/270)", () => {
+  it("drops the entry straight above a line of text too, as for any such line (w31-routine/270)", () => {
     expect(
       engine([
         ...OPENS,
@@ -778,7 +778,7 @@ describe("a string a line stock's parser refuses opens", () => {
   );
 
   it("leaves an entry's indented line, and a string its metadata runs on in, as they are", () => {
-    // Stock drops the whole entry an indented line of text is in (w31/255),
+    // Stock drops the whole entry an indented line of text is in (w31-routine/255),
     // and reads a metadata value over lines.
     const memo = [
       '2026-08-30 * "Cafe" "Latte"',
@@ -812,8 +812,8 @@ describe("a string a line stock's parser refuses opens", () => {
   });
 });
 
-// w31/301: stock's parser reads a declaration past the words it refuses on
-// a line (`old`, `//`, a tag, an indent; w31/285, w31/295), and a string in
+// w31-routine/301: stock's parser reads a declaration past the words it refuses on
+// a line (`old`, `//`, a tag, an indent; w31-routine/285, w31-routine/295), and a string in
 // it that its line does not close runs to the next `"` in the file, as a
 // column-0 directive's does: the closing quote lands in an invalid token, so
 // the declaration is dropped, and so is the entry that token is in. The engine
@@ -872,7 +872,7 @@ describe("a string a declaration read past a refused word opens", () => {
     '"x" ',
     "^lnk ",
     "$4.50 ",
-    // An indent, which stock's parser refuses outside an entry (w31/295).
+    // An indent, which stock's parser refuses outside an entry (w31-routine/295).
     "  ",
     "\t",
     "  old ",
@@ -983,7 +983,7 @@ describe("a string a declaration read past a refused word opens", () => {
   });
 });
 
-// w31/269: stock's lexer reads a column-0 `#` and a tag character as a tag,
+// w31-routine/269: stock's lexer reads a column-0 `#` and a tag character as a tag,
 // not as a line it skips, and reads the rest of the line as tokens. Its
 // parser drops each token after the tag up to a date, and books the dated
 // directive that starts there; a quote before one opens a string that runs to
@@ -1117,7 +1117,7 @@ describe("tag lines", () => {
     '#NOTE the "Dell" monitor refund',
     "#2026-08-30 balance Assets:Cash 40.00 USD",
     "#TODO 2026-09-01 pay the rent",
-    // A statement after a tag that stock refuses in turn (w31/285).
+    // A statement after a tag that stock refuses in turn (w31-routine/285).
     "#a pushtag #trip extra",
     '#a option "title"',
   ])("hands the engine any other tag line as a comment: %j", (line) => {
@@ -1145,7 +1145,7 @@ describe("tag lines", () => {
   );
 });
 
-// w31/285: stock's parser, recovering from a syntax error on a line, drops
+// w31-routine/285: stock's parser, recovering from a syntax error on a line, drops
 // each token up to a date and the flag or keyword after it, or a statement's
 // keyword, and reads the directive or statement that starts there. So a
 // transaction or `include` "commented out" with `//`, `--`, `TODO:` or a word
@@ -1155,7 +1155,7 @@ describe("tag lines", () => {
 // is stock 3.2.3's `bean-check` on the same text.
 describe("declarations stock's parser reads past an error", () => {
   // A blank line after them: an `open` straight above a line whose first
-  // token stock's lexer refuses is dropped too (w31/270).
+  // token stock's lexer refuses is dropped too (w31-routine/270).
   const OPENS = [
     "2026-01-01 open Assets:Cash USD",
     "2026-01-01 open Equity:O",
@@ -1243,7 +1243,7 @@ describe("declarations stock's parser reads past an error", () => {
       '#off plugin "beancount.plugins.auto_accounts"',
       'plugin      "beancount.plugins.auto_accounts"',
     ],
-    // w31/294: a keyword written against another, which stock's lexer reads
+    // w31-routine/294: a keyword written against another, which stock's lexer reads
     // as two; its parser refuses the second and reads on from it.
     ["pushtagpushtag #trip", "pushtag        #trip"],
     ["poptagpoptag #trip", "poptag       #trip"],
@@ -1262,7 +1262,7 @@ describe("declarations stock's parser reads past an error", () => {
     expect(read).toHaveLength(line.length);
   });
 
-  // w31/294: stock's parser refuses the token written against the keyword,
+  // w31-routine/294: stock's parser refuses the token written against the keyword,
   // or the first that is no key, colon or value of a `pushmeta`, and reads
   // on from there; a `pushmeta` value that is a date is its value.
   it.each<[string, string]>([
@@ -1355,7 +1355,7 @@ describe("declarations stock's parser reads past an error", () => {
     expect(engine([...OPENS, line, ""])).toEqual([...OPENS, line, ""]);
   });
 
-  // w31/294: a statement with a token written against its keyword, or one
+  // w31-routine/294: a statement with a token written against its keyword, or one
   // after a statement's fields, that no declaration starts after; stock drops
   // it, and `withoutRefusedStatements` hands the engine the statement blank.
   it.each([
@@ -1400,7 +1400,7 @@ describe("declarations stock's parser reads past an error", () => {
   });
 });
 
-// w31/287: a dated line stock's parser refuses partway is read on from the
+// w31-routine/287: a dated line stock's parser refuses partway is read on from the
 // token it refuses, as any line it errs on is: a second date typed in front
 // of the real one, or two directives run together on one line (a lost line
 // break), book the entry stock finds later on the line with its postings,
@@ -1503,7 +1503,7 @@ describe("a dated line stock's parser refuses partway", () => {
       '2026-02-01 balance Assets:Cash 0 USD 2026-02-02 note Assets:Cash "n" 2026-02-03 * "c"',
       read("2026-02-03", 69, ' * "c"'),
     ],
-    // After a refused first token, then a refused directive (w31/285).
+    // After a refused first token, then a refused directive (w31-routine/285).
     [
       '// 2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
       read("2026-02-02", 40, ' * "b"'),
@@ -1620,7 +1620,7 @@ describe("a dated line stock's parser refuses partway", () => {
   });
 });
 
-// w31/289: a declaration run onto an indented line of a dated directive (the
+// w31-routine/289: a declaration run onto an indented line of a dated directive (the
 // line break between a posting and the next header lost) is read on from the
 // first token stock's grammar refuses on the line: stock drops the directive
 // the line is in and reads the declaration with the lines under it. Each
@@ -1818,7 +1818,7 @@ describe("a declaration run onto an indented line", () => {
   });
 });
 
-// w31/243, w31/286: stock drops an `include`, `plugin` or stack statement at
+// w31-routine/243, w31-routine/286: stock drops an `include`, `plugin` or stack statement at
 // its syntax error or at a token its lexer cannot read, so it loads, runs,
 // pushes or pops nothing; the engine loaded the file, ran the plugin and
 // pushed `"a"` for `pushmeta qa-r6: "a" "b"`.
@@ -1852,7 +1852,7 @@ describe("withoutRefusedStatements", () => {
     ]);
   });
 
-  // w31/286: the note's rows. Stock 3.2.3 loads no file and runs no plugin
+  // w31-routine/286: the note's rows. Stock 3.2.3 loads no file and runs no plugin
   // for any of them.
   it.each([
     'include "sub.bean" "sub2.bean"',
@@ -1884,7 +1884,7 @@ describe("withoutRefusedStatements", () => {
     );
   });
 
-  // w31/294: a token written against the keyword, which stock's lexer reads
+  // w31-routine/294: a token written against the keyword, which stock's lexer reads
   // as the keyword and a token after it. The engine read each as the
   // statement: it loaded the file, ran the plugin, set the option, and pushed
   // or popped the tag or key.
@@ -1913,10 +1913,10 @@ describe("withoutRefusedStatements", () => {
     'pushmeta- trip: "Paris"',
     "popmeta1 trip:",
     "popmetas trip:",
-    // Its field missing: a comment straight after the keyword (w31/243).
+    // Its field missing: a comment straight after the keyword (w31-routine/243).
     "pushtag;c",
     "option;c",
-    // Refused on their own (w31/243), now read for options too.
+    // Refused on their own (w31-routine/243), now read for options too.
     'option "title"',
     'option "title" foo',
   ])("blanks %j, which stock refuses", (line) => {
@@ -1926,7 +1926,7 @@ describe("withoutRefusedStatements", () => {
     );
   });
 
-  // w31/294: stock's parser, quiet after the statement's error, drops the
+  // w31-routine/294: stock's parser, quiet after the statement's error, drops the
   // indented lines below it unheard; the engine refused each one handed to
   // it alone. One a declaration may start on is the engine's to read.
   it("blanks the indented lines below a statement it blanks, but one with a declaration on it", () => {
@@ -1961,7 +1961,7 @@ describe("withoutRefusedStatements", () => {
       "pushmeta qa-r7:",
       "pushmeta qa-r8: (1 + 2) USD",
       "popmeta qa-r8:",
-      // A field written against the keyword is its own token (w31/294).
+      // A field written against the keyword is its own token (w31-routine/294).
       "pushtag#trip",
       "poptag#trip;c",
       'plugin"beancount.plugins.auto_accounts"',
@@ -1983,7 +1983,7 @@ describe("withoutRefusedStatements", () => {
       'include \\"sub.bean\\" archived',
       "pushtag1 #trip",
       'last"',
-      // An indented one, in a dated directive (w31/285) or alone, which the
+      // An indented one, in a dated directive (w31-routine/285) or alone, which the
       // engine refuses or reads itself.
       '  include "sub.bean" archived',
       "",
@@ -1993,7 +1993,7 @@ describe("withoutRefusedStatements", () => {
     expect(withoutRefusedStatements(source)).toBe(source);
   });
 
-  // w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
+  // w31-routine/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
   // `False`, and its parser drops the statement that holds one.
   it("blanks each stack statement with a lowercase bool, and keeps TRUE", () => {
     const source = [
@@ -2024,7 +2024,7 @@ describe("withoutRefusedStatements", () => {
     ]);
   });
 
-  // w31/259: stock's lexer refuses a date that is no calendar day, and its
+  // w31-routine/259: stock's lexer refuses a date that is no calendar day, and its
   // parser drops the statement that holds one.
   it("blanks each stack statement with a date stock refuses, and keeps a calendar day", () => {
     const source = [
@@ -2143,7 +2143,7 @@ describe("withoutOptionsWithTrailers", () => {
 });
 
 /**
- * w31/187, w31/188. rustledger 0.24 booked a reduction written with a total
+ * w31-routine/187, w31-routine/188. rustledger 0.24 booked a reduction written with a total
  * cost against the sale's date, so `-5 VTI {{500 USD}}` found no lot, and a
  * cover of a short written that way panicked the engine; the engine reads the
  * compound `{0 # 500 USD}` Beancount reads it as, in every spelling of a
@@ -2272,7 +2272,7 @@ describe("withCompoundTotalCosts", () => {
 });
 
 /**
- * w31/189. rustledger 0.24 read the number a compound cost leaves out as zero,
+ * w31-routine/189. rustledger 0.24 read the number a compound cost leaves out as zero,
  * so `10 VTI {# 5 USD}` paid with 1005 USD booked a 0.50 USD lot and was
  * refused unbalanced, and a sale written that way found no lot; the engine
  * reads the currency-only cost Beancount books it as. The live booking is
@@ -2449,7 +2449,7 @@ describe("withTotalCostsRead", () => {
 });
 
 /**
- * w31/192. Beancount reads `%` as a flag on a transaction and a posting;
+ * w31-routine/192. Beancount reads `%` as a flag on a transaction and a posting;
  * rustledger 0.24 reads it as a comment, dropping the posting without a word
  * and refusing the transaction. The parse hands the engine a flag no line of
  * the ledger uses and reads `%` back. The live run is `scripts/percent-flags.ts`.
@@ -2523,7 +2523,7 @@ describe("% flags", () => {
     ).toBe("X");
   });
 
-  it("chooses a capital for a bare % header, at the end of its line or its file, beside & and ? flags (w31/303)", () => {
+  it("chooses a capital for a bare % header, at the end of its line or its file, beside & and ? flags (w31-routine/303)", () => {
     const flags =
       '2026-01-02 & "Bakery"\n  Assets:Cash  -4 USD\n2026-01-03 ? "Cafe"\n  Assets:Cash  -3 USD\n';
     const bare = "2026-01-17 %\n  Expenses:Food  10 USD\n  Assets:Cash\n";
@@ -2536,7 +2536,7 @@ describe("% flags", () => {
     expect(percentFlagStandIn({ "main.bean": `${flags}2026-01-17 %` })).toBe(
       "Q",
     );
-    // A posting's % glued to its account is spaced first (w31/256).
+    // A posting's % glued to its account is spaced first (w31-routine/256).
     expect(
       percentFlagStandIn({
         "main.bean": `${flags}${bare}`.replace(
@@ -2623,7 +2623,7 @@ describe("% flags", () => {
 });
 
 /**
- * w31/256. Stock's lexer reads `!`, `*`, `&`, `?` and `%` as tokens of their
+ * w31-routine/256. Stock's lexer reads `!`, `*`, `&`, `?` and `%` as tokens of their
  * own, so `  !Assets:Cash  -5.00 USD` is a `!` posting; rustledger 0.24
  * refused the line and dropped the posting. The live check against stock is
  * `scripts/flags-against-accounts.ts` (`verify:rustledger`).
@@ -2708,7 +2708,7 @@ describe("flags written against their accounts", () => {
 });
 
 /**
- * w31/258. Stock's lexer reads a date's year from four digits or more and its
+ * w31-routine/258. Stock's lexer reads a date's year from four digits or more and its
  * month and day from any number, each with `int()`, so `2026-01-005` is
  * 2026-01-05 and bean-check 3.2.3 reads it clean. rustledger 0.24 refused the
  * directive (`parse error: unexpected input`), lost a cost date's

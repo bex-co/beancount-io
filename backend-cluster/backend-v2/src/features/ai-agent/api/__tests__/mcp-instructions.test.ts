@@ -48,7 +48,7 @@ describe("buildInstructions", () => {
     }
   });
 
-  // 1,650 since w31/339 stated whose date the relative `time` words and BQL
+  // 1,650 since w31-routine/339 stated whose date the relative `time` words and BQL
   // `today()` read: measured at 1,626 characters unpinned (+152; the text sat
   // 26 under 1,500). No read takes the caller's date or zone (w21/857), so
   // this line is the one place every session learns that `day` can be the
@@ -60,7 +60,7 @@ describe("buildInstructions", () => {
     ).toBeLessThan(1650);
   });
 
-  it("says relative time words and BQL today() resolve on the server's UTC date (w31/339)", () => {
+  it("says relative time words and BQL today() resolve on the server's UTC date (w31-routine/339)", () => {
     for (const identity of [base, { ...base, ledgerScope: "alice/personal" }]) {
       const text = buildInstructions(identity);
       expect(text).toContain(

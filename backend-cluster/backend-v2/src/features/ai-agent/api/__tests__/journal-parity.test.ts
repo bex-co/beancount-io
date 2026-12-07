@@ -579,7 +579,7 @@ describe("journal adapter contracts", () => {
     }
   });
 
-  // w31/036: empty or whitespace-only account must be refused as BAD_USER_INPUT
+  // w31-routine/036: empty or whitespace-only account must be refused as BAD_USER_INPUT
   // across REST, GraphQL, and MCP before authorization or any ledger call.
   it.each(["", "  ", "\t", "\n"])(
     "refuses account-journal with empty or whitespace-only account=%j as BAD_USER_INPUT across REST, GraphQL, and MCP",
@@ -873,7 +873,7 @@ describe("documented filter examples", () => {
 });
 
 /**
- * w31/349. A resource URI read its query as form encoding, so `time=month+1`,
+ * w31-routine/349. A resource URI read its query as form encoding, so `time=month+1`,
  * the form every `time` template description offers, reached the ledger as
  * `month 1`, and a filter regex `.+` as `. `, which matched nothing. Read as
  * RFC 3986, a raw `+` is a plus: the resource reads what the tool's JSON
@@ -909,7 +909,7 @@ describe("a `+` in a resource URI", () => {
 });
 
 /**
- * w31/180. A filter word or value is Fava's case-insensitive regular
+ * w31-routine/180. A filter word or value is Fava's case-insensitive regular
  * expression, so a card processor's payee as an import writes it,
  * `SQ *COFFEE`, matched nothing when quoted as written, and the description
  * said "there are no escape sequences". Every surface publishes the rule and
@@ -1037,7 +1037,7 @@ describe("journal directive kinds", () => {
     }
   });
 
-  // w31/145: a stored query is its own kind, as the entries count counts it;
+  // w31-routine/145: a stored query is its own kind, as the entries count counts it;
   // `["Query"]` was refused and `["Custom"]` returned the query.
   it("selects stored queries as Query on every surface, as the ledger lists them", async () => {
     const f = await fixture();
@@ -1275,11 +1275,11 @@ describe("include_source on every surface (w1/m44)", () => {
 });
 
 /**
- * w31/284. A value of short words formed no run long enough for the w1/225
+ * w31-routine/284. A value of short words formed no run long enough for the w1/225
  * bound, so a refusal handed it back whole: a 1,889-character `time` in a
  * 2,037-character "Failed to parse date" relayed from the ledger, and a
  * subtype member in "Unknown … value", on every surface and twice over in an
- * MCP tool result. w31/308: the same words after a `"` the message wraps the
+ * MCP tool result. w31-routine/308: the same words after a `"` the message wraps the
  * value in, or a pasted CSV row, ended the quoted span early and came back
  * whole in a 1,923-character refusal.
  */

@@ -6,7 +6,7 @@ import {
   serializeDirective,
 } from "../journal-serialize";
 
-// w31/145: a stored query is listed as a `Query`, as Fava's journal lists it
+// w31-routine/145: a stored query is listed as a `Query`, as Fava's journal lists it
 // and as the entries count counts it, not as a custom directive named after it.
 const query = (name = "qa-q"): DirectiveJson => ({
   type: "query",

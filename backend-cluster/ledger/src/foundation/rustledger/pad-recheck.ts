@@ -66,10 +66,10 @@ export function padsByKey(pads: readonly Pad[]): Map<string, Pad[]> {
  * plugin meets them: date, then line number whatever the file. It keeps the
  * last pad it meets on an account active, so of twin pads (one day, account
  * and source) the last one pads and lends the padding its meta, and every
- * earlier one is unused (w31/272). `group` is in stream order, and `locate`
+ * earlier one is unused (w31-routine/272). `group` is in stream order, and `locate`
  * hands a key's lines out in file order, so each twin is paired with the line
  * its source ID resolves to when `locate` reads the files as the engine loads
- * them (w31/330). Equal lines keep that order.
+ * them (w31-routine/330). Equal lines keep that order.
  */
 export function inStockOrder(
   group: readonly Pad[],
@@ -103,7 +103,7 @@ export function padsPaddedFrom(
 /**
  * Twin pads that padded. They share their key and the one padding the engine
  * books for it, so each read as used, while Beancount reports every twin but
- * the last it meets unused (`inStockOrder`, w31/272). `before` holds those
+ * the last it meets unused (`inStockOrder`, w31-routine/272). `before` holds those
  * earlier twins, and `locate` hands each twin its own line.
  */
 function padTwins(
@@ -187,7 +187,7 @@ function firstWhere<T>(items: readonly T[], after: (item: T) => boolean) {
  * fills a pad's next balance in the same pass that checks the balances, so a
  * balance it reached before the padding was in its running totals passed
  * against a stream the service then serves with that padding merged in
- * (w31/014). That is the pad's own balance when the source sits in the padded
+ * (w31-routine/014). That is the pad's own balance when the source sits in the padded
  * account's subtree (a pad from the account itself, or from a child, adds
  * nothing there: bean-check reports `accumulated 0`), and any balance in the
  * padding's currency on a leg's account or above it, dated after the padding
@@ -273,7 +273,7 @@ const PAD_BLOCK = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+pad[ \t]`, "u");
 /**
  * `files` with every `pad` blanked, every other line number kept, or
  * `undefined` when no file writes one: the ledger as a balance check sees it
- * before any padding (w31/371).
+ * before any padding (w31-routine/371).
  */
 export function withoutPads(files: FileMap): FileMap | undefined {
   const index = indexBlocks(files);
@@ -315,7 +315,7 @@ export const errorKey = (error: BeancountError) =>
  * checked before it was filled (`movesCheckedBalance`). Then every used pad
  * is replaced by its padding, so the second run checks each balance against
  * the stream as it is served, as Beancount checks it after its pad plugin
- * (w31/014).
+ * (w31-routine/014).
  *
  * rustledger also reports "Multiple pad directives" (E2004) on the next pad
  * after one it still counts as open, an error Beancount does not have: those
@@ -323,29 +323,29 @@ export const errorKey = (error: BeancountError) =>
  *
  * Twin pads share their key and its padding, so neither read as unused: the
  * E2004 stayed and a later failing balance went unchecked. Every twin but the
- * last is unused, as in Beancount (`padTwins`, w31/272). Given `entryPoint`,
+ * last is unused, as in Beancount (`padTwins`, w31-routine/272). Given `entryPoint`,
  * the files are read in the order the engine loads them, so of twins on one
  * line of two files the one loaded later is the last, as in stock's loader,
- * whatever order the file map lists them in (w31/331).
+ * whatever order the file map lists them in (w31-routine/331).
  *
  * rustledger's checks also close a pad at the second balance in a currency it
  * padded, while its padding, as Beancount's, fills each currency's first
  * balance after the pad: that balance in a later currency failed against a
  * stream that holds its padding. A pad whose padding fills two currencies is
- * replaced by its padding as well (w31/273).
+ * replaced by its padding as well (w31-routine/273).
  *
  * The second run is the one that checks each balance against what is served,
  * so its balance verdicts (E2001, E2002) replace the first run's: a failure
  * that does not recur is `cleared`, as the E2004 is. Otherwise a balance
  * after an unused pad, a twin, or two pads on one account kept the amount the
  * first run read with the padding the engine went on adding, beside the one
- * the second run read (w31/273). Only a pad that padded nothing is unused: an
+ * the second run read (w31-routine/273). Only a pad that padded nothing is unused: an
  * "Unused Pad entry" the engine put on a pad whose padding is served, the last
  * twin among them, is `cleared` too.
  *
  * rustledger's checks also skip a pad into or out of an account they read as
  * never opened, though the padding it books is served: one `currency_accounts`
- * opens (w31/313). A pad naming an account in `unchecked` is replaced by its
+ * opens (w31-routine/313). A pad naming an account in `unchecked` is replaced by its
  * padding too, so its balance is checked with that padding.
  *
  * `reparse` returns the errors rustledger reports for a file map: `files` with

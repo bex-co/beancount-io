@@ -158,8 +158,8 @@ export const alreadyClosed = (
  * The error a close raises for each transaction dated after it, on its first
  * line, for closes the engine did not check: `closedOn` holds each such
  * account's close date. Stock raises it once per account a transaction posts
- * to, however many of its postings do (w31/338). Stock validates what booking
- * kept, so a transaction it refused or failed to book raises none (w31/325).
+ * to, however many of its postings do (w31-routine/338). Stock validates what booking
+ * kept, so a transaction it refused or failed to book raises none (w31-routine/325).
  */
 export function postingsAfterCloses(
   directives: readonly DirectiveJson[],
@@ -175,7 +175,7 @@ export function postingsAfterCloses(
       continue;
     }
     const named = new Set(directive.postings.map((posting) => posting.account));
-    // Stock reads the accounts an entry names as a set (w31/338).
+    // Stock reads the accounts an entry names as a set (w31-routine/338).
     const late = [...named].filter((account) => {
       const closed = closedOn.get(account);
       return closed !== undefined && directive.date > closed;
@@ -185,7 +185,7 @@ export function postingsAfterCloses(
     const at =
       locate(directive.date, (line) => POSTING.exec(line)?.[1] === first) ??
       // A leg currency_accounts added is on no line of its transaction; the
-      // postings it was added to are (w31/313).
+      // postings it was added to are (w31-routine/313).
       locate(directive.date, (line) =>
         named.has(POSTING.exec(line)?.[1] ?? ""),
       );
@@ -207,7 +207,7 @@ export function postingsAfterCloses(
   return errors;
 }
 
-/** A pad's header; its date any spelling the lexer reads (w31/107). */
+/** A pad's header; its date any spelling the lexer reads (w31-routine/107). */
 const PAD = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+pad\s+(\S+)\s+(\S+)`,
   "u",
@@ -307,7 +307,7 @@ function raisedByClose(error: BeancountError, account: string): boolean {
  * The engine's errors about a written close close_tree drops, its account not
  * opened when the plugin runs: a posting after it, its balance, and the close
  * of an account never opened, which close_tree allows a parent (w21/775), at
- * each close of it the source writes (w31/310).
+ * each close of it the source writes (w31-routine/310).
  */
 export function withoutDroppedCloseErrors(
   errors: readonly BeancountError[],
@@ -337,8 +337,8 @@ export function withoutDroppedCloseErrors(
  * allows a parent (`close Assets:Brokerage` over opened children), and a
  * close the engine made of a child it does not see opened. The engine keeps
  * both, so the account lists, attributes, entry counts and journal named an
- * account nothing opened (w31/310). Read once the errors are settled: a check
- * declared before close_tree still reads the parent's close (w31/205).
+ * account nothing opened (w31-routine/310). Read once the errors are settled: a check
+ * declared before close_tree still reads the parent's close (w31-routine/205).
  */
 export function withoutDroppedCloses(
   directives: readonly DirectiveJson[],
@@ -359,7 +359,7 @@ export function withoutDroppedCloses(
  * source writes of an account close_tree does not see opened, or, with
  * auto_accounts declared after it, one the engine made of a child only
  * auto_accounts opens. BQL then reads the snapshot's stream, which leaves
- * them out, as stock's `#accounts` and `#entries` do (w31/310).
+ * them out, as stock's `#accounts` and `#entries` do (w31-routine/310).
  */
 export function closeTreeDropsCloses(
   files: FileMap,

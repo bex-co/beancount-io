@@ -2,11 +2,11 @@ import { withStockDateFields } from "../stock-date-fields";
 
 /**
  * The `date_part` fields and `date_trunc` units stock beanquery 0.2.0 reads
- * and rustledger 0.24.0 refuses, built from the engine's parts (w31/328). The
+ * and rustledger 0.24.0 refuses, built from the engine's parts (w31-routine/328). The
  * answers are pinned against stock by the BQL oracle (`date-part-*`,
  * `date-trunc-*`) in `verify:rustledger`; here the rewrite itself.
  */
-describe("withStockDateFields (w31/328)", () => {
+describe("withStockDateFields (w31-routine/328)", () => {
   it.each([
     ["isodow", "int(date_part('dow', date) + 1)"],
     ["isoweekday", "int(date_part('dow', date) + 1)"],

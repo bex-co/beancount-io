@@ -41,7 +41,7 @@ describe("withBalanceErrorDates", () => {
     expect(withBalanceErrorDates([unlocated], FILES)[0]).toBe(unlocated);
   });
 
-  // w31/107: stock's lexer reads `2026/03/01` and `2026-3-1` as dates; the
+  // w31-routine/107: stock's lexer reads `2026/03/01` and `2026-3-1` as dates; the
   // date added is the engine's spelling.
   it.each(["2026-03-01", "2026/03/01", "2026-3-1"])(
     "dates a failing balance written %s as 2026-03-01",

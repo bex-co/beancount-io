@@ -304,7 +304,7 @@ describe("transaction lookup adapter parity", () => {
     }
   });
 
-  // w31/349: the query form read a raw `+` as a space while the path alias
+  // w31-routine/349: the query form read a raw `+` as a space while the path alias
   // kept it, so the two spellings of one read looked up different narrations.
   it("reads A+B the same on both resource forms, REST's %2B and GraphQL", async () => {
     const transaction = { ...blank, narration: "A+B" };

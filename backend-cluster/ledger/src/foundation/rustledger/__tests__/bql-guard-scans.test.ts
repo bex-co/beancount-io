@@ -14,7 +14,7 @@ import {
 } from "../mixed-comparison-guard";
 
 /**
- * w31/379: the guards' linear scans read exactly what the expressions they
+ * w31-routine/379: the guards' linear scans read exactly what the expressions they
  * replace read. Each is checked against that expression on every string of
  * a small alphabet up to a length, and on seeded random longer ones.
  */
@@ -203,7 +203,7 @@ describe("mixedComparisonError's scans", () => {
     ).toBeUndefined();
   });
 
-  it("matches IN lists as the expression before w31/379 did", () => {
+  it("matches IN lists as the expression before w31-routine/379 did", () => {
     const BEFORE =
       /\b((?:\d{4}-\d{2}-\d{2}|\w[\w.]*(?:\s*\([^()]*\))?))\s+(not\s+)?in\s*\(([^()]*)\)/gi;
     expect(
@@ -242,7 +242,7 @@ describe("mixedComparisonError's scans", () => {
 });
 
 describe("integerOverflowError's decimal blanking", () => {
-  it("blanks what the expression before w31/379 blanked", () => {
+  it("blanks what the expression before w31-routine/379 blanked", () => {
     const BEFORE = /\d+\.\d+|\.\d+|\d+\./g;
     expect(
       firstDisagreement(
@@ -258,7 +258,7 @@ describe("keyLists", () => {
   const LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
   const CLAUSE = /\b(group\s+by|order\s+by|pivot\s+by)\b/gi;
 
-  /** How a guard read one list's items from its start before w31/379. */
+  /** How a guard read one list's items from its start before w31-routine/379. */
   function itemsBefore(text: string, from: number): string[] {
     const items: string[] = [];
     let depth = 0;

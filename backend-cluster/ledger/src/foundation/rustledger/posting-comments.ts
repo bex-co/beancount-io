@@ -1,5 +1,5 @@
 /**
- * A comment or a key under a posting, indented no deeper than it (w31/348).
+ * A comment or a key under a posting, indented no deeper than it (w31-routine/348).
  *
  * Beancount 3.2.3 gives each key written after a posting to that posting,
  * whatever its indent (`posting_or_kv_list` in `grammar.y`, then
@@ -58,7 +58,7 @@ function matchesAt(pattern: RegExp, text: string, at: number): boolean {
  * returned as it is.
  */
 export function withPostingCommentsIndented(source: string): string {
-  // Each stray quote masked, so the strings read are stock's (w31/266).
+  // Each stray quote masked, so the strings read are stock's (w31-routine/266).
   const read = withStrayQuotesMasked(source);
   let written = "";
   let last = 0;

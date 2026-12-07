@@ -1,6 +1,6 @@
 /**
  * Booking methods stock reads only by their exact `Booking` name, on the live
- * engine through the real parse (w31/246). Stock 3.2.3's `bean-check`, `bea
+ * engine through the real parse (w31-routine/246). Stock 3.2.3's `bean-check`, `bea
  * check` and Fava refuse `option "booking_method" "fifo"` (any spelling but
  * the name) and keep STRICT, so an ambiguous `{}` sale is refused. They open
  * `open Assets:Broker "fifo"` with the options' method after an error, and
@@ -102,7 +102,7 @@ export async function verifyBookingMethods(): Promise<void> {
   deepStrictEqual(
     optionErrors,
     [],
-    'the raw engine no longer books an ambiguous sale under option "booking_method" "fifo"; check its error against stock\'s, then drop the w31/246 option rule',
+    'the raw engine no longer books an ambiguous sale under option "booking_method" "fifo"; check its error against stock\'s, then drop the w31-routine/246 option rule',
   );
   const open = mod.Ledger.fromFiles(
     bought('2026-01-01 open Assets:Broker "fifo"'),
@@ -113,7 +113,7 @@ export async function verifyBookingMethods(): Promise<void> {
   deepStrictEqual(
     openErrors.some((message) => message.includes("was never opened")),
     true,
-    `the raw engine opens an account named with an unknown booking method (got ${JSON.stringify(openErrors)}); check its error against stock's, then drop the w31/246 open rule`,
+    `the raw engine opens an account named with an unknown booking method (got ${JSON.stringify(openErrors)}); check its error against stock's, then drop the w31-routine/246 open rule`,
   );
 
   const expected: Array<
@@ -206,6 +206,6 @@ export async function verifyBookingMethods(): Promise<void> {
     );
   }
   console.log(
-    "✓ a booking method stock does not read is refused where stock refuses it, and applied as stock applies it (w31/246)",
+    "✓ a booking method stock does not read is refused where stock refuses it, and applied as stock applies it (w31-routine/246)",
   );
 }

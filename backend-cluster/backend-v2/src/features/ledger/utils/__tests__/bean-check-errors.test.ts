@@ -52,7 +52,7 @@ describe("diffBeanCheckErrors", () => {
   });
 });
 
-// w31/113: an assertion that already fails quotes the figure the account
+// w31-routine/113: an assertion that already fails quotes the figure the account
 // reached, and any write above it changes that figure. The ledger service's
 // `newLedgerErrors` ignores it (w21/618, w21/681); these pin the same cases.
 describe("diffBeanCheckErrors with a balance assertion already failing", () => {
@@ -86,7 +86,7 @@ describe("diffBeanCheckErrors with a balance assertion already failing", () => {
     ).toEqual([]);
   });
 
-  // w31/156: check_drained's zero balance on a close, in Beancount's words.
+  // w31-routine/156: check_drained's zero balance on a close, in Beancount's words.
   it("is not new for a drained close's accumulated figure either", () => {
     const drained = (accumulated: string, account = "Assets:Cash") =>
       error(
@@ -131,7 +131,7 @@ describe("diffBeanCheckErrors with a balance assertion already failing", () => {
   });
 });
 
-// w31/115: a lot-booking error quotes the lots the account holds, and a buy
+// w31-routine/115: a lot-booking error quotes the lots the account holds, and a buy
 // dated before the reduction changes that figure. The engine's own wording
 // (`@rustledger/wasm` 0.24.0), entry tag included.
 describe("diffBeanCheckErrors with a lot error already in the ledger", () => {
@@ -207,8 +207,8 @@ describe("diffBeanCheckErrors with a lot error already in the ledger", () => {
   });
 });
 
-// w31/208: the ledger service's copy of the rule gained these first (w31/194,
-// w31/203), and here a ledger that already had one refused a valid append or
+// w31-routine/208: the ledger service's copy of the rule gained these first (w31-routine/194,
+// w31-routine/203), and here a ledger that already had one refused a valid append or
 // file write once the write changed the figures the error quotes. The
 // messages are the ledger engine's at HEAD for the note's rows.
 describe("diffBeanCheckErrors with a pad or a reduction at cost already refused", () => {
@@ -308,7 +308,7 @@ describe("diffBeanCheckErrors with a pad or a reduction at cost already refused"
   });
 });
 
-// w31/127: `check_commodity` names the first account that uses a currency,
+// w31-routine/127: `check_commodity` names the first account that uses a currency,
 // and `onecommodity` lists an account's currencies in the order first used,
 // on its last entry. A write that changes either relabels the error the
 // ledger already had (the ledger service's wording, as stock Beancount's).
@@ -402,7 +402,7 @@ describe("diffBeanCheckErrors with a commodity-plugin error already in the ledge
   });
 });
 
-// w31/128: `coherent_cost` places its error on the first transaction by date
+// w31-routine/128: `coherent_cost` places its error on the first transaction by date
 // that holds the currency without a cost, `unique_prices` on the day's first
 // price by line whatever its file, and `noduplicates` on the later copy by
 // date and line. A write in one file moves each into another without adding
@@ -472,7 +472,7 @@ describe("diffBeanCheckErrors with a plugin error a write moves to another file"
     ).toEqual([third]);
   });
 
-  // w31/193, w31/208: a day's balances sort by line alone, so lines written
+  // w31-routine/193, w31-routine/208: a day's balances sort by line alone, so lines written
   // above main.bean's balance move the conflict from the included file onto it.
   it("is not new when the later of a day's two balance figures is in another file", () => {
     const figure = (source: string) =>
@@ -489,7 +489,7 @@ describe("diffBeanCheckErrors with a plugin error a write moves to another file"
     ).toEqual([second]);
   });
 
-  // w31/374: a same-day duplicate in two files sits on the copy with the
+  // w31-routine/374: a same-day duplicate in two files sits on the copy with the
   // higher line, so ten comment lines above the included copy move a
   // duplicate commodity and a second open from main.bean into it. The lists
   // are the ledger service's for that write; the commit was refused with
@@ -533,7 +533,7 @@ describe("diffBeanCheckErrors with a plugin error a write moves to another file"
   });
 });
 
-// w31/208: the rule's other copy, the ledger service's `newLedgerErrors`,
+// w31-routine/208: the rule's other copy, the ledger service's `newLedgerErrors`,
 // runs the same table; a row added there belongs here too.
 describe("diffBeanCheckErrors on the matching table shared with the ledger service", () => {
   const located = ({ message, file, line }: MatchedError) =>
@@ -545,7 +545,7 @@ describe("diffBeanCheckErrors on the matching table shared with the ledger servi
   });
 });
 
-// w31/315: an engine error the ledger cannot place among same-day twins
+// w31-routine/315: an engine error the ledger cannot place among same-day twins
 // gains or loses its place when a write adds or removes a twin.
 describe("diffBeanCheckErrors over an error with no file", () => {
   const SALE =
@@ -628,7 +628,7 @@ describe("diffBeanCheckErrors with renamed files", () => {
   });
 });
 
-// w31/114: a renamed account's errors name the new account; keyed on the old
+// w31-routine/114: a renamed account's errors name the new account; keyed on the old
 // name every one of them read as new.
 describe("diffBeanCheckErrors with a renamed account", () => {
   const account = { from: "Assets:Cash", to: "Assets:Wallet" };
@@ -731,7 +731,7 @@ describe("diffBeanCheckErrors with a renamed account", () => {
   });
 });
 
-// w31/102: a delete's removeIncludes drops include lines, and bean-check
+// w31-routine/102: a delete's removeIncludes drops include lines, and bean-check
 // reports the rewritten file, one line higher below each dropped line.
 describe("atCurrentLines", () => {
   const never = "Account Assets:Gone was never opened";
@@ -805,7 +805,7 @@ describe("atCurrentLines", () => {
   });
 });
 
-// w31/116: an append inserts lines, and bean-check reports the written file,
+// w31-routine/116: an append inserts lines, and bean-check reports the written file,
 // that many lines lower below each insertion.
 describe("atLinesBeforeEdits", () => {
   const failed = "Balance failed for Assets:Cash: expected 49.75 USD";
@@ -876,7 +876,7 @@ describe("atLinesBeforeEdits", () => {
     ).toEqual([{ message: failed, source: "a:b.bean:7", code: "E2001" }]);
   });
 
-  // w31/118: a file edit replaces lines, so the ones below move by the
+  // w31-routine/118: a file edit replaces lines, so the ones below move by the
   // difference, up or down.
   const replaces = (...steps: [number, number, number][]) =>
     new Map([

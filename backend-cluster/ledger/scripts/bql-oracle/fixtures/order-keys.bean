@@ -1,4 +1,4 @@
-; w31/353: amounts in two currencies on one account, lots of two
+; w31-routine/353: amounts in two currencies on one account, lots of two
 ; three-letter commodities stock ranks alike, prices in two currencies, and
 ; a settled card.
 option "operating_currency" "USD"

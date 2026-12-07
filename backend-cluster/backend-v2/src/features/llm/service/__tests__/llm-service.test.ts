@@ -177,7 +177,7 @@ describe("LLMService receipt formats", () => {
     expect(generateDownloadUrl).not.toHaveBeenCalled();
   });
 
-  // w31/396: reading the format does not widen it. Another image type is
+  // w31-routine/396: reading the format does not widen it. Another image type is
   // refused in any spelling, and the message names the type as stored.
   it.each(["image/heic", "Image/HEIC; charset=binary"])(
     "still refuses %p on a key with no extension",
@@ -196,7 +196,7 @@ describe("LLMService receipt formats", () => {
   );
 });
 
-// w31/396: the upload URL signs a declared type exactly as given, parameters
+// w31-routine/396: the upload URL signs a declared type exactly as given, parameters
 // and case included, so the stored object keeps that spelling. Media types are
 // case-insensitive and parameters do not change the format (RFC 9110 §8.3.1),
 // so the parse reads the lowercased `type/subtype`. The keys carry no
@@ -347,7 +347,7 @@ describe("LLMService statement formats", () => {
     },
   );
 
-  // w31/411: both providers refuse any file part but a PDF before sending a
+  // w31-routine/411: both providers refuse any file part but a PDF before sending a
   // request, so these failed as an internal error.
   it.each([
     [
@@ -397,7 +397,7 @@ describe("LLMService statement formats", () => {
     "application/x-ofx",
     "image/jpeg",
     "image/png; charset=binary",
-    // w31/411: what Windows browsers sign a `.csv` with.
+    // w31-routine/411: what Windows browsers sign a `.csv` with.
     "application/vnd.ms-excel",
     "application/csv",
   ])("lets %s through to the model", async (contentType) => {
@@ -411,7 +411,7 @@ describe("LLMService statement formats", () => {
   });
 });
 
-// w31/049: blank fileFormat bypassed input validation and reached PDP, quota,
+// w31-routine/049: blank fileFormat bypassed input validation and reached PDP, quota,
 // S3, and the LLM system prompt ("specializing in  files").
 describe("LLMService parseFile fileFormat validation", () => {
   const user: Identity = {
@@ -456,7 +456,7 @@ describe("LLMService parseFile fileFormat validation", () => {
   );
 });
 
-// w31/412: every text upload was read as UTF-8 with replacement, so a
+// w31-routine/412: every text upload was read as UTF-8 with replacement, so a
 // Windows-1252 OFX or CSV reached the model as "Caf� M�ller", a UTF-16 CSV as
 // letters split by NULs, and grounding blanked the description a faithful
 // model read. The bytes here are what the upload stores; the model is a stub

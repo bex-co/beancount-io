@@ -18,7 +18,7 @@ const textRows = (columns: string[], rows: unknown[][]) =>
     .map((line) => line.trim());
 
 /**
- * w31/117: stock beanquery runs BQL arithmetic in Python's default `Decimal`
+ * w31-routine/117: stock beanquery runs BQL arithmetic in Python's default `Decimal`
  * context (28 significant digits, half-even), while `@rustledger/wasm` keeps
  * 29 where its 96-bit mantissa allows. The engine's quotients on the left; the
  * digits stock beanquery 0.2.0 and `bea query` print on the right.
@@ -40,7 +40,7 @@ const FITTING = [
   "0",
 ];
 
-describe("BQL arithmetic under Python's Decimal context (w31/117)", () => {
+describe("BQL arithmetic under Python's Decimal context (w31-routine/117)", () => {
   it("rounds a Decimal column to 28 significant digits in the structured result", () => {
     const rows = structured(
       ["third"],

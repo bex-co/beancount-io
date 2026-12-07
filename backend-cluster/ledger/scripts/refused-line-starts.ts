@@ -1,6 +1,6 @@
 /**
  * A column-0 line of text under an entry, on the live engine through the real
- * services (w31/270). Beancount 3.2.3's lexer refuses a word such as
+ * services (w31-routine/270). Beancount 3.2.3's lexer refuses a word such as
  * `remember` that starts a line, and its parser, which still needed that
  * token to tell whether the entry above went on, drops the entry with it:
  * `bean-check`, `bea check` and Fava leave the coffee below out of every
@@ -62,7 +62,7 @@ const REPRO_C = ledger(
   "",
 );
 /**
- * w31/344's repro from line 9: a coffee with a posting stock refuses, which
+ * w31-routine/344's repro from line 9: a coffee with a posting stock refuses, which
  * only the engine reports, the text straight under it.
  */
 const REFUSED_COFFEE = (posting: string) => [
@@ -96,7 +96,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund", "Coffee qa-20261202-r22"],
-    "the raw engine drops the directive above a column-0 line it refuses now; check it reads as stock does, then drop the w31/270 step",
+    "the raw engine drops the directive above a column-0 line it refuses now; check it reads as stock does, then drop the w31-routine/270 step",
   );
 
   const a = await surfaces("refused-line-a", REPRO_A);
@@ -112,7 +112,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       ]),
       balances: [["Assets:Cash", units("49.75", "USD")]],
     },
-    "repro A: stock's invalid tokens, the coffee left out, and the balance failing (w31/270)",
+    "repro A: stock's invalid tokens, the coffee left out, and the balance failing (w31-routine/270)",
   );
   const a0 = await surfaces("refused-line-a0", CONTROL_A0);
   deepStrictEqual(
@@ -121,7 +121,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       errors: byLine(invalid(13, ...RECEIPT_TOKENS)),
       balances: [["Assets:Cash", units("45.25", "USD")]],
     },
-    "control A0: after a blank line the coffee books and only the tokens are refused (w31/270)",
+    "control A0: after a blank line the coffee books and only the tokens are refused (w31-routine/270)",
   );
 
   const b = await surfaces("refused-line-b", REPRO_B);
@@ -131,7 +131,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       ...invalid(10, "remember", "to", "fund", "it"),
       [11, "Account Assets:Wallet was never opened"],
     ]),
-    "repro B: the open above the line is dropped, so the top-up names an account never opened (w31/270)",
+    "repro B: the open above the line is dropped, so the top-up names an account never opened (w31-routine/270)",
   );
   const { directives } = await parseLedgerFiles(
     { "main.bean": REPRO_B },
@@ -143,19 +143,19 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       directive.type === "open" ? [directive.account] : [],
     ),
     ["Assets:Cash", "Expenses:Food:Coffee", "Equity:Opening"],
-    "repro B: the engine is handed no open above the line (w31/270)",
+    "repro B: the engine is handed no open above the line (w31-routine/270)",
   );
 
   const c = await surfaces("refused-line-c", REPRO_C);
   deepStrictEqual(
     byLine(c.errors),
     byLine(invalid(10, "remember", "to", "recount")),
-    "repro C: the balance above the line is dropped, so it is never checked (w31/270)",
+    "repro C: the balance above the line is dropped, so it is never checked (w31-routine/270)",
   );
 
   // The coffee's own error, which only the engine reports, is read from it
   // alone, as stock reports it before the line below drops the coffee
-  // (w31/344); an unclosed `{` too, a line above stock's `unexpected EOL`
+  // (w31-routine/344); an unclosed `{` too, a line above stock's `unexpected EOL`
   // as without the line below.
   const TRAILING = "parse error: unexpected trailing tokens after posting amount";
   const FAILED: [number, string] = [
@@ -173,7 +173,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       ]),
       balances: [["Assets:Cash", units("49.75", "USD")]],
     },
-    "repro D: the coffee's posting error, the line's invalid tokens, the coffee left out (w31/344)",
+    "repro D: the coffee's posting error, the line's invalid tokens, the coffee left out (w31-routine/344)",
   );
   const unclosed = await surfaces(
     "refused-line-d-cost",
@@ -186,7 +186,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
       ...invalid(12, ...RECEIPT_TOKENS),
       FAILED,
     ]),
-    "repro D with an unclosed cost: its error stands as without the line below (w31/344)",
+    "repro D with an unclosed cost: its error stands as without the line below (w31-routine/344)",
   );
   const d0 = await surfaces(
     "refused-line-d0",
@@ -195,7 +195,7 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
   deepStrictEqual(
     byLine(d0.errors),
     byLine([[10, TRAILING], [13, FAILED[1]]]),
-    "control D0: the coffee's error with no line below it (w31/344)",
+    "control D0: the coffee's error with no line below it (w31-routine/344)",
   );
 
   // Every write preview (updateLedgerFiles' dry run on MCP and REST,
@@ -223,14 +223,14 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
   deepStrictEqual(
     await preview(REPRO_A),
     byLine([...invalid(12, ...RECEIPT_TOKENS), FAILED]),
-    "repro A's dry run previews stock's seven errors (w31/270)",
+    "repro A's dry run previews stock's seven errors (w31-routine/270)",
   );
   deepStrictEqual(
     await preview(REPRO_D),
     byLine([[10, TRAILING], ...invalid(12, ...RECEIPT_TOKENS), FAILED]),
-    "repro D's dry run previews the coffee's error with the line's (w31/344)",
+    "repro D's dry run previews the coffee's error with the line's (w31-routine/344)",
   );
   console.log(
-    "✓ a column-0 line whose first token stock's lexer refuses drops the entry above it and reads stock's errors, the entry's own first error with them (w31/270, w31/344)",
+    "✓ a column-0 line whose first token stock's lexer refuses drops the entry above it and reads stock's errors, the entry's own first error with them (w31-routine/270, w31-routine/344)",
   );
 }

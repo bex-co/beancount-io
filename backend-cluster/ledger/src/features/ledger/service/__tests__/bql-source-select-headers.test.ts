@@ -77,7 +77,7 @@ describe("sourceSelectHeaders (w23-routine/216)", () => {
     expect(sourceSelectHeaders("SELECT count( * )")).toEqual(["count( * )"]);
   });
 
-  // w31/159: a pivot's columns are a row key plus one per pivot value. With
+  // w31-routine/159: a pivot's columns are a row key plus one per pivot value. With
   // one value fewer than SELECT items the counts match, so the positional
   // rename has to give up on the clause itself, not on a count mismatch.
   it("gives up on a top-level PIVOT BY, aliased or not", () => {

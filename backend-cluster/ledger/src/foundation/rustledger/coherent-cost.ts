@@ -22,7 +22,7 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
  * engine's version refuses only an uncosted posting with an `@` price, and
  * with no location; its `pedantic` does not run it. So a ledger bean-check
  * refuses read as healthy (w21/740), and one with a priced gift listed both
- * errors where bean-check lists one (w31/129). Declared, the engine's error is
+ * errors where bean-check lists one (w31-routine/129). Declared, the engine's error is
  * replaced by Beancount's, over the booked stream (`directives`), without the
  * transactions the ledger refuses.
  */
@@ -38,7 +38,7 @@ export function reconcileCoherentCostErrors(
   const withCost = new Map<string, Transaction>();
   const withoutCost = new Map<string, Transaction>();
   for (const directive of directives) {
-    // Stock refuses it while booking, before any plugin sees it (w31/204).
+    // Stock refuses it while booking, before any plugin sees it (w31-routine/204).
     if (directive.type !== "transaction" || isUnbookedDirective(directive)) {
       continue;
     }

@@ -23,7 +23,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * The number stock books for an elided posting, written into its line before
- * the engine books it (w31/199).
+ * the engine books it (w31-routine/199).
  *
  * Stock fills an elided posting with the transaction's residual and rounds it
  * to twice the currency's tolerance (`quantize_with_tolerance`,
@@ -364,7 +364,7 @@ export function writtenTolerances(
  * lot booking gives the cost currency, with the other leg elided, no line
  * names it: under `USD:0.01` stock fills a donation of `-14 QAPY {}` from a
  * `{19.2072 USD}` lot `268.9008 USD`, rounded by `*` alone, where the engine
- * rounds by USD's own default to `268.90` (w31/236). A currency no line
+ * rounds by USD's own default to `268.90` (w31-routine/236). A currency no line
  * names implies no tolerance either, so `*` alone rounds it.
  */
 export function interpolationTolerance(
@@ -611,7 +611,7 @@ const compoundScans = new Map<string, { key: string; rewritten: string }>();
 
 /**
  * `source` with the units stock books written into each posting that leaves
- * them out at a full compound cost (w31/218).
+ * them out at a full compound cost (w31-routine/218).
  *
  * A broker fill with its commission folded into the cost basis is written
  * `Assets:Broker  QAR {10 # 5 USD}` against `-55.00 USD`. Stock fills the

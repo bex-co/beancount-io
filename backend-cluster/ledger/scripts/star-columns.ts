@@ -1,6 +1,6 @@
 /**
  * `*` items beside each other over a `FROM (SELECT …)`, on the live engine in
- * process (w31/383). rustledger 0.24.0 builds a column for every column each
+ * process (w31-routine/383). rustledger 0.24.0 builds a column for every column each
  * `*` stands for, so `SELECT *, …(1,000) FROM (SELECT x, …(8,000))`, 18 KB,
  * had it build 8,000,000 columns, in about a second and 330 MB, answering no
  * error; at the 262,144 bytes backend-v2 lets a query hold, 2,000 stars ask
@@ -149,6 +149,6 @@ export async function verifyStarColumns(): Promise<void> {
     );
   }
   console.log(
-    "✓ * items that stand for more columns than a query can name are refused, and a * over the columns it names answers (w31/383)",
+    "✓ * items that stand for more columns than a query can name are refused, and a * over the columns it names answers (w31-routine/383)",
   );
 }

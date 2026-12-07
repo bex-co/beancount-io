@@ -186,8 +186,8 @@ const startsSubcomponent = (component: string): boolean => {
  * Whether the part right after the root starts as stock Beancount reads it:
  * an uppercase letter or an ASCII digit. Stock refuses a caseless or titlecase
  * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger's check
- * reports it on every line that writes it (w31/251), though one may start any
- * later part ("Expenses:Food:日本", w31/252).
+ * reports it on every line that writes it (w31-routine/251), though one may start any
+ * later part ("Expenses:Food:日本", w31-routine/252).
  */
 const startsFirstComponent = (component: string): boolean =>
   /^[\p{Lu}0-9]/u.test(component);
@@ -335,7 +335,7 @@ export function openAccountCurrencyChoices(
 /**
  * Beancount's commodity grammar: one uppercase letter, or an uppercase letter
  * then letters, digits and `'._-`, ending in a letter or digit (EUR, VTI,
- * USDC, A1B), of any length, as Beancount 3 reads one (w31/378); or a futures
+ * USDC, A1B), of any length, as Beancount 3 reads one (w31-routine/378); or a futures
  * contract, a slash then such a code (`/ESZ26`). The same rule the backend
  * applies to a posting amount (w21/190) and a structured write, so a typed
  * code the app accepts the server accepts too.

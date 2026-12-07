@@ -242,7 +242,7 @@ function resolveInterval(
   }
   const calendar = name === "fiscal_year" ? "year" : "quarter";
   // An option that does not parse leaves Fava the calendar year, and names
-  // no period to group by; `bea` refuses, citing it (w31/326).
+  // no period to group by; `bea` refuses, citing it (w31-routine/326).
   const unreadable = unreadableFiscalYearEndRefusal(
     fiscalYearEnd,
     `the periods interval "${String(key)}" groups by are undefined`,
@@ -251,7 +251,7 @@ function resolveInterval(
   if (unreadable !== undefined) throw new BadUserInputError(unreadable);
   // Fava offers the fiscal intervals only for a year that does not end on
   // 12-31, and fiscal quarters only for one that starts on a month's first
-  // day; there it falls back to monthly, and hosted refuses (w31/222).
+  // day; there it falls back to monthly, and hosted refuses (w31-routine/222).
   const fye = fiscalYearEndOf(fiscalYearEnd);
   if (fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day) {
     throw new BadUserInputError(
@@ -321,7 +321,7 @@ export function intervalRanges(
  * interval in each of its series, and backend-v2 resolves each row, so the
  * work grows with the count. Before, `interval=day` over 1980-2020 (14,611
  * days) held the API for 12 s in production, and past a 100,000-step loop
- * guard the last row silently covered every remaining year (w31/392). The
+ * guard the last row silently covered every remaining year (w31-routine/392). The
  * limit is 70 years of weeks and three centuries of months.
  */
 export const MAX_REPORT_INTERVALS = 3_660;
@@ -356,8 +356,8 @@ function tooManyIntervals(
 /**
  * {@link intervalRanges} for an interval already resolved. Callers resolve the
  * key before any early return, so an unknown name refuses even when the span
- * is empty (w31/307). A span of more than {@link MAX_REPORT_INTERVALS} is
- * refused before any range is built (w31/392).
+ * is empty (w31-routine/307). A span of more than {@link MAX_REPORT_INTERVALS} is
+ * refused before any range is built (w31-routine/392).
  */
 function rangesBetween(
   firstDate: string,
@@ -484,7 +484,7 @@ function seriesRanges(
 ): DateRange[] {
   // Resolve first: a selection with no transaction has no span, and returning
   // `[]` before the key was read let `interval=bogus` (or a fiscal interval on
-  // a calendar-year ledger) through as an empty report (w31/307).
+  // a calendar-year ledger) through as an empty report (w31-routine/307).
   const interval = resolveInterval(key, fiscalYearEnd);
   if (window) {
     return rangesBetween(window.begin, window.end, interval, false);

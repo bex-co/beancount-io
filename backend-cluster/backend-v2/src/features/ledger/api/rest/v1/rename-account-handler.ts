@@ -34,7 +34,7 @@ export const renameAccountInput = z
   })
   .strict();
 
-/** A bank mapping a rename, or the revert of one, moved (w1/m43/t003, w31/150). */
+/** A bank mapping a rename, or the revert of one, moved (w1/m43/t003, w31-routine/150). */
 export const movedBankMapping = z.object({
   plaidAccount: z
     .string()

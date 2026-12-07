@@ -107,7 +107,7 @@ async function fixture() {
 }
 
 describe("deleting the ledger's entry point", () => {
-  // w31/410: the hint names each surface's file update. It named MCP's and
+  // w31-routine/410: the hint names each surface's file update. It named MCP's and
   // REST's only.
   it("is refused on REST and in MCP previews and commits", async () => {
     const f = await fixture();

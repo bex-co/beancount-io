@@ -19,17 +19,17 @@ import { withStrayQuotesMasked } from "./stray-quotes";
  * Strings may span lines and hold `\"`; a `;` starts a comment to the end of
  * the line; a line Beancount skips whole (one starting with `*`, `#`, `:`,
  * `!`, `&`, `?` or `%`, see `isSkippedLine`) is a comment too, and a `"` on it
- * opens no string (w31/099); nor does a `"` Beancount's lexer reads inside an
- * invalid token (`"Dell 27" Monitor"`, see `withStrayQuotesMasked`, w31/266).
+ * opens no string (w31-routine/099); nor does a `"` Beancount's lexer reads inside an
+ * invalid token (`"Dell 27" Monitor"`, see `withStrayQuotesMasked`, w31-routine/266).
  * Line 1 starts past a leading byte-order mark, as the engine reads it
- * (w31/100). Line endings are kept byte for byte.
+ * (w31-routine/100). Line endings are kept byte for byte.
  */
 
 /** What the rename does, as REST, GraphQL and MCP describe it; each adds its own preview and undo names. */
 export const RENAME_ACCOUNT_DESCRIPTION =
   'Rename an account and every account under it across the ledger\'s loaded files in one commit: account tokens outside strings and comments, whole names only, and the value of each account_current_* or account_previous_* option whose equity leaf names one of them. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, a name such an option cannot hold, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid.';
 
-/** The rename result's `documents`, as REST, GraphQL and MCP publish it (w31/149). */
+/** The rename result's `documents`, as REST, GraphQL and MCP publish it (w31-routine/149). */
 export const RENAMED_DOCUMENTS_DESCRIPTION =
   "Each file moved from a renamed account's folder under an option \"documents\" root to the same place under the new name's folder, so its statements stay documents of the account. A document line that names it is rewritten to its new path and listed in files.";
 
@@ -60,7 +60,7 @@ export function accountTokenOffsets(text: string, account: string): number[] {
   // Offsets stay positions in `text`, mark included, so a rewrite keeps it.
   const { bom, text: body } = splitByteOrderMark(text);
   const start = bom.length;
-  // Strings as Beancount reads them: a stray quote opens none (w31/266).
+  // Strings as Beancount reads them: a stray quote opens none (w31-routine/266).
   const read = bom + withStrayQuotesMasked(body);
   let inString = false;
   for (let i = start; i < read.length; i++) {
@@ -179,7 +179,7 @@ export function changedLines(
 /**
  * `message` with each whole account name at or under `from` renamed to `to`,
  * so an error the ledger already had reads as it will once the rename lands
- * (w31/114). Engine prose, not source: there are no strings or comments to
+ * (w31-routine/114). Engine prose, not source: there are no strings or comments to
  * skip, and a name ends at the first character that cannot continue it, so
  * the `:` in `Balance failed for Assets:Cash: expected …` closes the name and
  * `Assets:Cash:Petty` is a child.
@@ -253,7 +253,7 @@ export function equityRoot(source: string | undefined): string {
 /**
  * `text` with each `account_current_*` or `account_previous_*` option whose
  * account (`<equity>:<value>`) is `from` or one under it rewritten to name
- * its new name, so the reports book where they did (w31/214). The option
+ * its new name, so the reports book where they did (w31-routine/214). The option
  * keeps its quotes, spacing and comment. A value that is no valid leaf names
  * nothing, since Beancount keeps the default for it, and is left as written.
  */
@@ -301,19 +301,19 @@ const RENAME_SUBJECT = /^(?:Revert ")*Rename (\S+) to ([^\s"]+)"*$/u;
 
 /**
  * The accounts a commit renamed, each by its name at the commit to its name
- * at the parent: the names reverting the commit gives them back (w31/150).
+ * at the parent: the names reverting the commit gives them back (w31-routine/150).
  * Empty unless `subject` names a rename and every file the commit modified
  * (`before` at the parent, `after` at the commit, at `path`) is exactly that
  * rename of its parent, in either direction, so a revert of a revert counts
  * too. The subject alone is not enough: anyone who can push can write it.
  *
  * A rename also rewrites each `document` filename that names a file it moves
- * out of the account's documents folder (w31/181), and each option that names
- * the account by its equity leaf (w31/214), so a file may differ from its
+ * out of the account's documents folder (w31-routine/181), and each option that names
+ * the account by its equity leaf (w31-routine/214), so a file may differ from its
  * renamed parent in those, and a file may change in them alone, provided some
  * file names the account. The option is read under the account's own root,
  * the only equity root under which a rename rewrites it; a rename from before
- * w31/214 left it as it was, and counts as well.
+ * w31-routine/214 left it as it was, and counts as well.
  */
 export function accountsRenamedByCommit(
   subject: string,

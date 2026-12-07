@@ -92,7 +92,7 @@ describe("locateParseErrors", () => {
     ).toEqual(summaries);
   });
 
-  // w31/255: a load that handed the engine each refused directive blank
+  // w31-routine/255: a load that handed the engine each refused directive blank
   // located the errors first; the load left may hold no summary at all.
   it("reports the errors a load already located, in place of any summary", () => {
     const known = [
@@ -135,7 +135,7 @@ describe("locateParseErrors with a repeated error", () => {
   });
 });
 
-// w31/239: the engine's recovery error for a bad dated line spans from the
+// w31-routine/239: the engine's recovery error for a bad dated line spans from the
 // first line after the previous directive, so after a blank or comment line it
 // started there and survived w21/899's dedupe as a second row, on a line with
 // nothing to fix. Stock names the bad line once. Spans are rustledger 0.24's.
@@ -217,7 +217,7 @@ describe("locateParseErrors after a line Beancount skips", () => {
   });
 });
 
-// w31/241: the tag and metadata stack errors span the same way as the recovery
+// w31-routine/241: the tag and metadata stack errors span the same way as the recovery
 // error, from the first line after the previous directive, so after a blank or
 // comment line they named a line with nothing on it. Stock names the `poptag`
 // or `popmeta` line; it has no line for an unclosed push, and its own line is
@@ -313,7 +313,7 @@ describe("locateParseErrors on a tag or metadata stack error", () => {
   );
 });
 
-// w31/246: the engine's refusal of an `open`'s booking method spans the same
+// w31-routine/246: the engine's refusal of an `open`'s booking method spans the same
 // way, so after a blank or comment line it named the line above the `open`.
 // The parse hands the engine the method stock applies where it can; this is
 // the refusal it still raises, for a method written over two lines (span and
@@ -397,7 +397,7 @@ describe("dropUnparsedTransactions", () => {
     ]);
   });
 
-  // w31/107: stock's lexer reads `2026/01/05` and `2026-1-5` as dates, and
+  // w31-routine/107: stock's lexer reads `2026/01/05` and `2026-1-5` as dates, and
   // the engine dates both `2026-01-05`.
   it.each(["2026-01-05", "2026/01/05", "2026-1-5"])(
     "drops the half of a header dated %s",
@@ -412,7 +412,7 @@ describe("dropUnparsedTransactions", () => {
   );
 });
 
-// w31/336: each located error split its whole file into lines again, and
+// w31-routine/336: each located error split its whole file into lines again, and
 // each one on a header scanned every directive, so a load took errors × file
 // size: 20,000 refused lines took 30 s to preview on production. The engine
 // can refuse every line of a pasted export or a bad import.
@@ -476,8 +476,8 @@ describe("parse errors on every line of a large file", () => {
   });
 });
 
-// w31/344: a directive stock's parser drops for the column-0 line of text
-// straight below it (w31/270) is handed to the engine blank, so the engine
+// w31-routine/344: a directive stock's parser drops for the column-0 line of text
+// straight below it (w31-routine/270) is handed to the engine blank, so the engine
 // raised nothing on its lines, and a posting's `4.50 USD 2.00`, whose error
 // only the engine reports, lost its error, which stock reports. The engine is
 // stubbed: it refuses each line it is handed that `refuses` names, with the

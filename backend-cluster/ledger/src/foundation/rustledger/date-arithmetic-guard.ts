@@ -116,7 +116,7 @@ const CALL_RE = /^([A-Za-z_]\w*)\s*\(([\s\S]*)\)$/;
 /**
  * The word that ends at `end`, as `/[A-Za-z_]\w*$/` reads it in
  * `text.slice(0, end + 1)`, or "". Read back from `end` alone: the
- * expression tries every offset of the text before it (w31/379).
+ * expression tries every offset of the text before it (w31-routine/379).
  */
 function trailingWord(text: string, end: number): string {
   let start = end;

@@ -31,7 +31,7 @@ describe("getSingleEntryRefusal", () => {
       "newContent must be one dated directive: Assets:Cash  -23.50 USD",
       { key: "journal.entryRefusal.indentPostings" },
     ],
-    // w31/110: a slash-dated or unpadded entry's own date, kept in an edit.
+    // w31-routine/110: a slash-dated or unpadded entry's own date, kept in an edit.
     [
       "newContent dates its entry 2026/08/25; an entry edit takes YYYY-MM-DD: write 2026/08/25 as 2026-08-25",
       {

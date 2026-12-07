@@ -108,7 +108,7 @@ export class TokenWalk {
    * A number expression, as stock's grammar reads one: operands with any
    * signs and `(`s before them, between operators. Each open `(` is counted
    * rather than recursed into, so no nesting can overflow the stack
-   * (w31/293).
+   * (w31-routine/293).
    */
   expression(): boolean {
     let open = 0;

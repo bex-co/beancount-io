@@ -19,7 +19,7 @@ export function addEntriesCommitMessage(
 }
 
 const MAX_LABEL = 60;
-/** A quoted string, its escapes included (w31/402), or a word. */
+/** A quoted string, its escapes included (w31-routine/402), or a word. */
 const WORD = withStockLines(/"((?:[^"\\]|\\.)*)"|\S+/g);
 const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/g);
 /** A dated first line: its date, then the rest. */

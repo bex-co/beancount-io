@@ -5,7 +5,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * A `document` header up to the end of its filename: a date as the lexer reads
- * it (w31/106), the keyword, the account, then the filename as a one-line
+ * it (w31-routine/106), the keyword, the account, then the filename as a one-line
  * double-quoted string. Whatever follows (tags, links, a comment) is kept.
  */
 const DOCUMENT_HEADER_RE = withStockLines(
@@ -17,7 +17,7 @@ const DOCUMENT_HEADER_RE = withStockLines(
 
 /**
  * A moved entry's text with a relative `document` filename rewritten for
- * `toPath`'s folder, so it names the same repository file there (w31/133).
+ * `toPath`'s folder, so it names the same repository file there (w31-routine/133).
  * Beancount resolves the filename against the directory of the file that
  * declares it, as it does an include, so the text moved as it stood named a
  * file beside `toPath` that is not there.

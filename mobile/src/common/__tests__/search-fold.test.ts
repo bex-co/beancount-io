@@ -1,6 +1,6 @@
 import { foldForSearch } from "../search-fold";
 
-// The ledger's foldDottedI (directive-filter.ts, w31/279) and the dashboard
+// The ledger's foldDottedI (directive-filter.ts, w31-routine/279) and the dashboard
 // port read Python re.IGNORECASE's way: i, I, ı and İ are one letter, so
 // "yapi" and "akaryakit" find "Yapı Kredi" and "Akaryakıt". The mobile fold
 // must read the same way, or the same words find different things here.

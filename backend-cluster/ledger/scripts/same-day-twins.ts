@@ -1,6 +1,6 @@
 /**
  * A transaction that fails booking beside a twin with the same date and
- * narration, on the live engine through the real services (w31/315). The
+ * narration, on the live engine through the real services (w31-routine/315). The
  * engine names a failed transaction by its date and narration alone, so the
  * ledger could not tell which twin it was: the error had no file or line,
  * BQL and the trial balance booked the failed sale's cash leg and put the
@@ -298,7 +298,7 @@ export async function verifySameDayTwins(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [[null, null]],
-    `the raw engine now places a booking error (got ${JSON.stringify(rawErrors)}); check it names the failed twin, then drop pairBookErrors' narrowing (w31/315)`,
+    `the raw engine now places a booking error (got ${JSON.stringify(rawErrors)}); check it names the failed twin, then drop pairBookErrors' narrowing (w31-routine/315)`,
   );
 
   deepStrictEqual(
@@ -319,7 +319,7 @@ export async function verifySameDayTwins(): Promise<void> {
         ["Equity:Opening", units("-100.00", "USD")],
       ],
     },
-    "an oversold sale beside a transfer with its date and narration is placed on its line and counted in no balance (w31/315)",
+    "an oversold sale beside a transfer with its date and narration is placed on its line and counted in no balance (w31-routine/315)",
   );
   deepStrictEqual(
     await surfaces("sales", SALES),
@@ -342,7 +342,7 @@ export async function verifySameDayTwins(): Promise<void> {
         ["Income:Gains", units("-6.00", "USD")],
       ],
     },
-    "the second of two sales from one account fails alone, on its own line (w31/315)",
+    "the second of two sales from one account fails alone, on its own line (w31-routine/315)",
   );
   deepStrictEqual(
     await surfaces("strict", STRICT),
@@ -365,7 +365,7 @@ export async function verifySameDayTwins(): Promise<void> {
         ["Income:Gains", units("-4.00", "USD")],
       ],
     },
-    "a STRICT sale that matches two lots fails beside its twin that names one (w31/315)",
+    "a STRICT sale that matches two lots fails beside its twin that names one (w31-routine/315)",
   );
   deepStrictEqual(
     await surfaces("coffee", COFFEE),
@@ -381,10 +381,10 @@ export async function verifySameDayTwins(): Promise<void> {
         ["Expenses:Food", units("4.50", "USD")],
       ],
     },
-    "a coffee stock cannot categorize lists stock's one error beside its twin (w31/315)",
+    "a coffee stock cannot categorize lists stock's one error beside its twin (w31-routine/315)",
   );
   console.log(
-    "✓ a transaction that fails booking beside a same-day twin with its narration is placed and counted as stock (w31/315)",
+    "✓ a transaction that fails booking beside a same-day twin with its narration is placed and counted as stock (w31-routine/315)",
   );
 
   // Twins in two files: stock's `bean-check` and `bean-query` 3.2.3 on WALLET.
@@ -467,7 +467,7 @@ export async function verifySameDayTwins(): Promise<void> {
   deepStrictEqual(
     appended,
     [],
-    "appending a valid transfer beside an oversold sale with its date and narration adds no error (w31/315)",
+    "appending a valid transfer beside an oversold sale with its date and narration adds no error (w31-routine/315)",
   );
 
   // Deleting it again, through the journal's own preview.
@@ -498,9 +498,9 @@ export async function verifySameDayTwins(): Promise<void> {
       commits: commits.length,
     },
     { newErrors: [], commits: 0 },
-    "deleting the valid twin of an oversold sale adds no error (w31/315)",
+    "deleting the valid twin of an oversold sale adds no error (w31-routine/315)",
   );
   console.log(
-    "✓ appending or deleting the valid twin of a failed sale previews no new error (w31/315)",
+    "✓ appending or deleting the valid twin of a failed sale previews no new error (w31-routine/315)",
   );
 }

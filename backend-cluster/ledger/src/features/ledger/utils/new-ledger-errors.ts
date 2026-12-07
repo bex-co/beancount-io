@@ -18,7 +18,7 @@ const RESIDUAL_SUFFIX = withStockLines(/residual (.+)$/);
  * `onecommodity`'s error, once per account (`one-commodity.ts`): it sits on
  * the account's last entry, so a later entry in another file moves it there.
  * It is matched on the account and its currencies, in whichever file it sits
- * (w31/127).
+ * (w31-routine/127).
  */
 const MIXED_ACCOUNT =
   /^(More than one (?:cost )?currency in account '[^']*': )(.*)$/s;
@@ -29,23 +29,23 @@ const MIXED_ACCOUNT =
  * file can move one into another without adding one. Each matches in
  * whichever file it sits, on its message:
  *
- * - `onecommodity`'s, on its account and its sorted currencies (w31/127).
+ * - `onecommodity`'s, on its account and its sorted currencies (w31-routine/127).
  * - `coherent_cost`'s "Currency 'VTI' is used both with and without cost",
  *   once per currency, on the first transaction by date that holds it
  *   without a cost (`coherent-cost.ts`). An earlier one in another file, or
- *   deleting the first, moved it there (w31/128).
+ *   deleting the first, moved it there (w31-routine/128).
  * - `unique_prices`' "Disagreeing price entries", once per pair and day, on
  *   the price that comes first when the day's prices are sorted by line,
  *   whatever their file (`unique-prices.ts`), so lines written above one
- *   price moved it to the other's file (w31/128). The message names no pair
+ *   price moved it to the other's file (w31-routine/128). The message names no pair
  *   or day; a second disagreeing pair or day still counts by the per-message
  *   count.
  * - `noduplicates`' "Duplicate entry: …" for any entry but a transaction or
  *   a price, on the later copy by date and line, whatever their file
- *   (`noduplicates.ts`, w31/128, w31/373).
+ *   (`noduplicates.ts`, w31-routine/128, w31-routine/373).
  * - "Duplicate balance assertion with different amounts", on each later
  *   balance of the day by line, whatever its file (`duplicate-balances.ts`,
- *   w31/193). The message names no account or day.
+ *   w31-routine/193). The message names no account or day.
  * - A second commodity directive for a currency ("Duplicate commodity
  *   directives for 'X'"), a second open ("Account X is already open (opened
  *   on …)") or close ("Account X already closed") of an account, and
@@ -54,7 +54,7 @@ const MIXED_ACCOUNT =
  *   `repeated-opens-closes.ts`, `noduplicates.ts`), and "Unused Pad entry",
  *   which names no account, on the earlier of one day's two pads of an
  *   account. Lines written above the earlier copy moved each to the other
- *   copy's file (w31/374).
+ *   copy's file (w31-routine/374).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -91,30 +91,30 @@ const placedAcrossFiles = (message: string) =>
  * reached figure and its difference, so it is trimmed the same way (w21/681).
  * `check_drained`'s zero balance on a close is in Beancount's words
  * ("Balance failed for 'A': expected 0 USD != accumulated 49.75 USD (49.75
- * too much)"), so its accumulated figure is trimmed too (w31/156).
+ * too much)"), so its accumulated figure is trimmed too (w31-routine/156).
  *
  * A lot-booking error quotes the account's lots: "Not enough units in A:
  * requested 10, available 5" and "Ambiguous lot match for HOOL: 2 lots match
  * in A". A buy dated before the reduction changes that figure, so importing a
  * sale's missing buys one batch at a time was refused on every partial batch
- * (w31/115). The reduction is the same one: matching keeps the account and
+ * (w31-routine/115). The reduction is the same one: matching keeps the account and
  * the requested amount and ignores what is available and how many lots match.
  * The pad plugin's "Attempt to pad an entry with cost for balance: (5 QAV {10
  * USD, 2026-02-01})" quotes the padded account's whole inventory, which any
- * entry above the balance changes (`pad-at-cost.ts`, w31/194): matching
+ * entry above the balance changes (`pad-at-cost.ts`, w31-routine/194): matching
  * ignores the inventory. It comes once per lot, so a lot bought before the
  * balance still counts as one more. Stock's words for a posting at cost that
  * reduces a position held without a cost quote the account's balance or the
  * lots it matched (`No position matches "1 QAV {10 USD}" against balance
  * (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "…": …`,
- * `Ambiguous matches for "…": …`, `uncosted-reductions.ts`, w31/203):
+ * `Ambiguous matches for "…": …`, `uncosted-reductions.ts`, w31-routine/203):
  * matching keeps the posting and ignores those.
  *
  * `check_commodity` reports each undeclared currency once, naming the first
  * account that uses it (`check-commodity.ts`): "Missing Commodity directive
  * for 'USD' in 'Assets:Bank'". Opening an account that sorts first names
  * that account instead, so the error the ledger already had read as new and
- * the write was refused (w31/127). The currency is the error's identity:
+ * the write was refused (w31-routine/127). The currency is the error's identity:
  * matching drops the account. `onecommodity`'s "More than one currency in
  * account 'A': USD,EUR" lists the currencies in the order they were first
  * used, so an earlier entry in the other one reversed the list. Matching
@@ -154,7 +154,7 @@ function withoutEntryTag(message: string): string {
 /**
  * Lines a write moves to another file: the 0-based lines `[start, end)` of
  * `file` as it stands, which land in `to`. An entry move writes one per
- * moved entry (w31/126).
+ * moved entry (w31-routine/126).
  */
 export interface MovedLines {
   file: string;
@@ -169,16 +169,16 @@ export interface MovedLines {
  * existing error below the edit moves without being new (w21/m1). Each
  * `before` error excuses one `after` error, in order, so a second copy of a
  * known message still counts as introduced. A plugin error placed by a rule
- * that reads across files matches in any file (w31/127, w31/128).
+ * that reads across files matches in any file (w31-routine/127, w31-routine/128).
  *
  * An error inside lines the write `moved` is matched in the file they move
  * to: an entry that already had an error carries it to its new file, where
- * keyed on the old one it read as new and the move was refused (w31/126).
+ * keyed on the old one it read as new and the move was refused (w31-routine/126).
  *
  * An error with no file excuses, and is excused by, one with the same message
  * in any file, once the errors placed alike are matched: an engine error the
  * ledger cannot place among same-day twins gains or loses its place when a
- * write adds or removes a twin, without being new (w31/315).
+ * write adds or removes a twin, without being new (w31-routine/315).
  *
  * backend-v2 restates this rule as `diffBeanCheckErrors`, because packages
  * share no code (`backend-cluster/backend-v2/src/features/ledger/utils/
@@ -187,7 +187,7 @@ export interface MovedLines {
  * to one copy belongs in the other in the same change, with its rows in
  * both packages' `__tests__/matching-messages.ts`, which are kept identical:
  * the pad, lot and duplicate-balance rules landed here alone, and backend-v2
- * refused a valid write over an error the ledger already had (w31/208).
+ * refused a valid write over an error the ledger already had (w31-routine/208).
  */
 export function newLedgerErrors(
   before: readonly BeancountErrorPublic[],
@@ -291,7 +291,7 @@ export type SourceLineEdits = ReadonlyMap<string, readonly LineEdit[]>;
  * The engine reads the written text, where an edit above an error moves it,
  * so a refused delete named the line after the cut (w5/1202) and an edit
  * that made an entry one line longer named the line below the error
- * (w31/116). A refusal and a preview commit nothing, so both name the
+ * (w31-routine/116). A refusal and a preview commit nothing, so both name the
  * reader's line. An error on a line the write itself wrote has no line in
  * the file as it stands and keeps its own, the one the preview shows.
  */

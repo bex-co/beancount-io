@@ -1,7 +1,7 @@
 import { sourceListsADayOutOfOrder } from "../cross-file-order";
 
 /**
- * w31/318: stock sorts a day's entries of one kind by line number alone,
+ * w31-routine/318: stock sorts a day's entries of one kind by line number alone,
  * across files; the engine lists them in load order (the entry point's, then
  * each include's, depth first). These pin when BQL has to read the
  * materialized stream; the live rows against stock are `verifyCrossFileDayOrder`
@@ -94,7 +94,7 @@ describe("sourceListsADayOutOfOrder", () => {
     );
   });
 
-  // The lexer reads `2026/08/20` and `2026-8-20` as the same day (w31/107).
+  // The lexer reads `2026/08/20` and `2026-8-20` as the same day (w31-routine/107).
   it.each(["2026/08/20", "2026-8-20", "﻿2026-08-20"])(
     "sees an included entry dated %j as the same day",
     (date) => {

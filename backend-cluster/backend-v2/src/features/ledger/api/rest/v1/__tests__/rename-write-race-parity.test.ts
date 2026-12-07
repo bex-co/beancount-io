@@ -24,7 +24,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 /**
- * w31/130 — a rename that loses the race to a concurrent write, on all three
+ * w31-routine/130 — a rename that loses the race to a concurrent write, on all three
  * surfaces.
  *
  * `renameAccount` and `renameLedgerFile` read the files they touch, then
@@ -340,7 +340,7 @@ const cases = (["renameAccount", "renameLedgerFile"] as const).flatMap((tool) =>
   ),
 ) as [Tool, Surface, string][];
 
-describe("a rename that loses the race to a concurrent write (w31/130)", () => {
+describe("a rename that loses the race to a concurrent write (w31-routine/130)", () => {
   it.each(cases)(
     "%s via %s is CONFLICT, renames nothing, and its hint names no argument the tool lacks (ledger said %p)",
     async (tool, surface, lostRace) => {

@@ -27,7 +27,7 @@ describe("the plaintext journal's published scope", () => {
       expect(PLAINTEXT_JOURNAL_SCOPE).toContain(left);
     }
     expect(PLAINTEXT_JOURNAL_SCOPE).toContain("not a copy of the ledger");
-    // w31/175: the header keeps the opens the text books by, and says so.
+    // w31-routine/175: the header keeps the opens the text books by, and says so.
     expect(PLAINTEXT_JOURNAL_SCOPE).toContain(
       "the open directive of each account that names a booking method",
     );

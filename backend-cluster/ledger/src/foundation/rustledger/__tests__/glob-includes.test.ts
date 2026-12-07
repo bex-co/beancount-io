@@ -8,7 +8,7 @@ import { withGlobIncludesRead } from "../glob-includes";
 import { parseableFiles } from "../parseable-files";
 
 /**
- * w31/247. Beancount expands an include with Python's
+ * w31-routine/247. Beancount expands an include with Python's
  * `glob.glob(pattern, recursive=True)`: `*`, `?` and `[…]` match inside one
  * path part, and only a `**` that is a whole part spans folders. rustledger
  * 0.24's `*` and `?` also match `/`, and it refuses a `**` inside a part, so

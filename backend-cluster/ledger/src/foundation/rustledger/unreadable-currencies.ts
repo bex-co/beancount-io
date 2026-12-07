@@ -3,7 +3,7 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
 /**
- * A futures currency whose slash the engine cannot start one with (w31/250).
+ * A futures currency whose slash the engine cannot start one with (w31-routine/250).
  *
  * Beancount 3 lets a currency start with `/` for futures and options symbols:
  * its lexer reads `/`, then any of `A-Z0-9'._-` up to a capital, then

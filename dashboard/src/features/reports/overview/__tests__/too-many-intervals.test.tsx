@@ -10,7 +10,7 @@ import en from "@/i18n/locales/en";
 import LedgerOverviewPage from "../index";
 
 /**
- * w31/394. The Overview reads Monthly, so the ledger refuses it once its span
+ * w31-routine/394. The Overview reads Monthly, so the ledger refuses it once its span
  * passes 3,660 months: a Time filter such as `1000 - 2026`, or an entry dated
  * centuries early. It said "Please try again later" above the generic
  * invalid-input text; neither names the cause, and trying again is refused
@@ -92,7 +92,7 @@ vi.mock("../components/month-hero-chart", () => ({
 }));
 vi.mock("../components/star-button", () => ({ StarButton: () => null }));
 
-/** The ledger's own words, as backend-v2 relays them (w31/392). */
+/** The ledger's own words, as backend-v2 relays them (w31-routine/392). */
 const refusal = () =>
   new CombinedGraphQLErrors({
     errors: [

@@ -5,7 +5,7 @@ import { seedDirectiveSourceIds } from "../plugins/provenance";
 import type { WrittenMeta } from "../source-meta-quoting";
 
 /**
- * w31/389: the file each `document*` value names, as Fava 1.31's
+ * w31-routine/389: the file each `document*` value names, as Fava 1.31's
  * `statement_path` finds the document its journal links the value to. Every
  * expected answer below is what `FavaLedger.statement_path` gave for the same
  * ledger on 2026-12-05 (a "names nothing" was its `StatementNotFoundError` or,

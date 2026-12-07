@@ -8,7 +8,7 @@ import {
 } from "../pushed-meta";
 
 /**
- * w31/028: inside `pushmeta qa-c: "pushed"`, an entry that writes `qa-c: "own"`
+ * w31-routine/028: inside `pushmeta qa-c: "pushed"`, an entry that writes `qa-c: "own"`
  * keeps `"own"` in Beancount; rustledger 0.24 let the push win. The engine's
  * two parses are scripted here (WASM-free); `yarn verify:rustledger` runs the
  * same fixture through the live engine.
@@ -144,7 +144,7 @@ describe("readPushedMetaAsStock on transactions", () => {
 });
 
 /**
- * w31/370: Beancount's grammar gives the `pushmeta` stack to transactions
+ * w31-routine/370: Beancount's grammar gives the `pushmeta` stack to transactions
  * alone; rustledger 0.24 gives it to every directive in the scope.
  */
 const note = (

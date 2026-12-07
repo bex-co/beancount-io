@@ -32,7 +32,7 @@ const CONTROL_CHAR_RE = /[\p{Cc}\u2028\u2029]/u;
  * `assertSafeRepoPath` keeps whitespace-only and control-character names
  * readable for legacy Git repository files, whereas S3 asset keys are never
  * arbitrary legacy Git filenames and would otherwise reach admin ledger lookup
- * and presign invalid S3 keys (w31/077).
+ * and presign invalid S3 keys (w31-routine/077).
  */
 function assertSafeAssetFilename(filename: string): void {
   assertSafeRepoPath(filename, "filename");

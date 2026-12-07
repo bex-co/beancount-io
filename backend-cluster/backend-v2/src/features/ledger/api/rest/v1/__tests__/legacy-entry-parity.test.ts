@@ -313,7 +313,7 @@ describe.each(["rest", "gql"])("legacy entries requestId via %s", (surface) => {
     }
   });
 
-  it("refuses a whitespace-only requestId without touching Redis (w31/044)", async () => {
+  it("refuses a whitespace-only requestId without touching Redis (w31-routine/044)", async () => {
     const f = await fixture();
     try {
       for (const requestId of ["   ", "\t\n"]) {
@@ -380,7 +380,7 @@ describe.each(["rest", "gql"])("legacy entries refusals via %s", (surface) => {
     }
   });
 
-  it("refuses empty entriesInput with BAD_USER_INPUT without touching Redis or writing (w31/048)", async () => {
+  it("refuses empty entriesInput with BAD_USER_INPUT without touching Redis or writing (w31-routine/048)", async () => {
     fakeRedisIdempotencyState.reset();
     const f = await fixture();
     try {

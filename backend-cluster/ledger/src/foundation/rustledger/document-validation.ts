@@ -25,12 +25,12 @@ import { getDirectiveSourceLocation } from "./plugins/provenance";
  *   - `E8001` (explicit `document`): the engine's error is KEPT (preserving its
  *     original source file/line) only when the referenced path is genuinely
  *     absent from the repo — a real typo; otherwise it is a false positive and
- *     dropped. Stock checks `os.path.exists`, so a folder exists too (w31/393).
+ *     dropped. Stock checks `os.path.exists`, so a folder exists too (w31-routine/393).
  *   - `E7006` (`option "documents"` root): always dropped. Discovery
  *     (`document-discovery.ts`) walks each root in the same inventory and
  *     reports a root that does not exist itself, resolved against the entry
  *     point as Beancount does, so an engine that emitted the check again
- *     would only repeat it (w31/021).
+ *     would only repeat it (w31-routine/021).
  *
  * Because we filter (rather than reconstruct) the engine's own errors, the
  * original source location (which file / line, including from `include`d files)
@@ -111,7 +111,7 @@ export function documentFilePath(
 /**
  * The document file named in an `E8001` message (`… not found: <path>`): all
  * of it, since a quoted filename may hold a line break, and stock checks such
- * a name like any other (w31/393).
+ * a name like any other (w31-routine/393).
  */
 function extractDocumentPath(message: string): string {
   return message.slice(message.indexOf(FILE_NOT_FOUND) + FILE_NOT_FOUND.length);
@@ -124,8 +124,8 @@ const ROOT_OR_ABOVE = /^(?:\.|\.\.(?:\/\.\.)*)?$/u;
  * Whether a resolved path exists in a checkout of `repoPaths`, as stock's
  * `os.path.exists` answers for a `document`: a file, a folder that holds one
  * (Git keeps no empty folder, the rule the `option "documents"` root check
- * applies, w31/021), or the repository root or a folder above it, which a
- * checkout always has (w31/393).
+ * applies, w31-routine/021), or the repository root or a folder above it, which a
+ * checkout always has (w31-routine/393).
  */
 function checkoutHas(repoPaths: readonly string[]): (path: string) => boolean {
   const present = new Set<string>();

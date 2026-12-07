@@ -152,7 +152,7 @@ def ledger_create(
         # Today here, as `bea init --preset` takes it. Left out, the server
         # opens every account on its UTC date, which in the evening across the
         # Americas is already tomorrow, so the first entry dated today was
-        # refused for an inactive account (w31/225).
+        # refused for an inactive account (w31-routine/225).
         date = datetime.date.today().isoformat()
     selection = module_accounts(preset, module, property_name)
     if clone:

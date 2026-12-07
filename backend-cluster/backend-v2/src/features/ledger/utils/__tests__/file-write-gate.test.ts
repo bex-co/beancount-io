@@ -50,7 +50,7 @@ describe("gateFileWrite", () => {
     ).rejects.toBeInstanceOf(NewLedgerErrorsError);
   });
 
-  // w31/113: a file write above an assertion that already fails changes the
+  // w31-routine/113: a file write above an assertion that already fails changes the
   // figure it quotes; updateLedgerFiles refused the edit for that old error.
   it("passes an edit that only moves a failing assertion's reached figure", async () => {
     const failed = (got: string) =>
@@ -70,7 +70,7 @@ describe("gateFileWrite", () => {
     });
   });
 
-  // w31/115: inserting a missing buy above a sale that fails to book changes
+  // w31-routine/115: inserting a missing buy above a sale that fails to book changes
   // the lots its error quotes; updateLedgerFiles refused the edit for it.
   it("passes an edit that only moves a lot error's available figure or lot count", async () => {
     const short = (available: string) =>
@@ -99,7 +99,7 @@ describe("gateFileWrite", () => {
     });
   });
 
-  // w31/127: opening an account that sorts before the first one using a
+  // w31-routine/127: opening an account that sorts before the first one using a
   // currency relabels check_commodity's error, and posting to a mixed account
   // later in another file moves onecommodity's; updateLedgerFiles refused both.
   it("passes an edit that only relabels or moves a commodity-plugin error", async () => {
@@ -131,7 +131,7 @@ describe("gateFileWrite", () => {
     });
   });
 
-  it("still refuses a new undeclared currency beside a known one (w31/127)", async () => {
+  it("still refuses a new undeclared currency beside a known one (w31-routine/127)", async () => {
     const missing = (currency: string, account: string) => ({
       message: `Missing Commodity directive for '${currency}' in '${account}'`,
     });
@@ -149,7 +149,7 @@ describe("gateFileWrite", () => {
     ).rejects.toBeInstanceOf(NewLedgerErrorsError);
   });
 
-  // w31/128: one updateLedgerFiles commit that writes an uncosted VTI holding
+  // w31-routine/128: one updateLedgerFiles commit that writes an uncosted VTI holding
   // dated earlier, and lines above a price, into the other file moves both
   // coherent_cost's and unique_prices' errors there.
   describe("over a plugin error the edit moves to another file", () => {
@@ -209,7 +209,7 @@ describe("gateFileWrite", () => {
     });
   });
 
-  // w31/208: the ledger engine's errors for the note's four ledgers, before
+  // w31-routine/208: the ledger engine's errors for the note's four ledgers, before
   // and after a valid write above the entry each sits on. A pad into a lot
   // held at cost quotes the account's inventory, a reduction at cost beside an
   // uncosted position quotes the balance or the lots, and a day's later
@@ -317,7 +317,7 @@ describe("gateFileWrite", () => {
   });
 });
 
-// w31/102: a delete's removeIncludes rewrites the includer without its
+// w31-routine/102: a delete's removeIncludes rewrites the includer without its
 // include line, so bean-check names a line one above the one the caller has.
 describe("gateFileWrite with dropped lines", () => {
   const never = {

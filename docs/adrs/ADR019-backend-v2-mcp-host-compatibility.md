@@ -92,7 +92,7 @@ ChatGPT has only the first path, and Copilot's cloud agent only the second. Both
 - Minting a key requires a paid plan (w1/m22), so a free user cannot use a header-only host at all. That pricing decision is out of scope here; this records that it gates a host.
 - Claude's `static_headers` (beta) sends one Owner-entered key for everyone in an organization. A `bcio_` key is one person's credential and carries that person's ledger authority, so we do not recommend `static_headers` for Beancount.io; Claude users connect with OAuth.
 
-Tools are also to declare OpenAI's per-tool `securitySchemes`: OAuth 2 with the scope the tool's op class requires (`read` → `ledger.read`, `write` → `ledger.write`, `admin` → `ledger.admin`; a grouped tool declares its most privileged branch). *Amended 2026-11-15 (w31/004):* the scope is the one the verb's credential check requires, and the op class decides only for a verb without one — see [Amendments](#2026-11-15--a-tool-declares-the-scope-its-credential-check-requires-not-its-rate-class-w31004). ChatGPT uses the declaration to decide when to link an account and when to ask for a broader scope; other hosts ignore it. The declaration is to be derived from `VERB_TABLE` and never hand-written — the rule ADR 0007 D8 applied to output schemas. Where the field sits on the wire follows OpenAI's current Apps SDK reference.
+Tools are also to declare OpenAI's per-tool `securitySchemes`: OAuth 2 with the scope the tool's op class requires (`read` → `ledger.read`, `write` → `ledger.write`, `admin` → `ledger.admin`; a grouped tool declares its most privileged branch). *Amended 2026-11-15 (w31-routine/004):* the scope is the one the verb's credential check requires, and the op class decides only for a verb without one — see [Amendments](#2026-11-15--a-tool-declares-the-scope-its-credential-check-requires-not-its-rate-class-w31004). ChatGPT uses the declaration to decide when to link an account and when to ask for a broader scope; other hosts ignore it. The declaration is to be derived from `VERB_TABLE` and never hand-written — the rule ADR 0007 D8 applied to output schemas. Where the field sits on the wire follows OpenAI's current Apps SDK reference.
 
 ### D3 — A registration that does not state `application_type` is native
 
@@ -314,7 +314,7 @@ Ledger scope is settled in ADR 0007: [every credential reaches all the ledgers i
 
 ## Amendments
 
-### 2026-11-15 — A tool declares the scope its credential check requires, not its rate class (w31/004)
+### 2026-11-15 — A tool declares the scope its credential check requires, not its rate class (w31-routine/004)
 
 D2 derived each tool's `securitySchemes` scope from its op class. The op class is a rate budget and audit default, and it is not a credential ceiling (`VERB_TABLE`, `src/server/api/op-class.ts`). Three tools have a write-class budget, but their PDP actions accept `ledger.read`: `generateTempAssetUploadUrl` (`temp_asset.upload.create`), `parseFile` (`assisted.file.parse`) and `parseReceipt` (`assisted.receipt.parse`). `docs/mcp.md` already stated that read policy on all three surfaces. A live `ledger.read` key minted an upload URL on MCP, REST and GraphQL alike. These tools still declared `ledger.write`, so ChatGPT would have asked a user who linked with `ledger.read` for a broader grant the server did not need.
 

@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/333): the parse lists a sale's lots at the units and in the
+ * Wiring test (w31-routine/333): the parse lists a sale's lots at the units and in the
  * order stock books them, keeps the entry ID the source details know the sale
  * by, and BQL then runs over the materialized stream. Every other ledger is
  * queried as written. The loader is stubbed to book the note's repro as
@@ -172,7 +172,7 @@ const sale = (directives: readonly DirectiveJson[]) =>
       directive.type === "transaction" && directive.narration === "sell all",
   ) as Transaction;
 
-describe("the parse and BQL over a sale stock books otherwise (w31/333)", () => {
+describe("the parse and BQL over a sale stock books otherwise (w31-routine/333)", () => {
   beforeEach(() => {
     queriedEntryPoints.length = 0;
     clearLedgerSnapshotCache();

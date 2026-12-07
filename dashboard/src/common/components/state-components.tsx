@@ -29,7 +29,7 @@ interface ReportErrorStateProps {
   error?: unknown;
   /**
    * Shows Try Again when provided, unless `error` is a refusal the same read
-   * meets every time (too many intervals, w31/394).
+   * meets every time (too many intervals, w31-routine/394).
    */
   onRetry?: () => void;
   /** A retry is in flight: Try Again is busy and refuses another. */

@@ -70,7 +70,7 @@ jest.mock("@/core/directive-limit", () => ({
   checkDirectiveLimitForFileChanges: async () => undefined,
 }));
 
-/** When set, the errors each check reports for main.bean's text, stock's own (w31/282). */
+/** When set, the errors each check reports for main.bean's text, stock's own (w31-routine/282). */
 let scriptedErrorsOf:
   | ((text: string) => {
       message: string;
@@ -336,7 +336,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     expect(committed).toHaveLength(1);
   });
 
-  // w31/120: stock refuses a negative price, and the engine weighed one with
+  // w31-routine/120: stock refuses a negative price, and the engine weighed one with
   // its sign, so a sign typo read as money received on both legs.
   const exchange = (
     key: "price" | "totalPrice",
@@ -397,7 +397,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     expect(committed).toHaveLength(1);
   });
 
-  // w31/148: stock refuses a cost and a price in two currencies, and the
+  // w31-routine/148: stock refuses a cost and a price in two currencies, and the
   // engine booked `10 QAXR {100.00 USD} @ 90.00 EUR` clean.
   const costed = (key: "price" | "totalPrice", currency: string) => ({
     type: "transaction",
@@ -681,7 +681,7 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
     // w1/217: written as nothing, with a success.
     ["meta.filename", { meta: { filename: "receipt.pdf" } }],
     ["postings[0].meta.lineno", posting({ meta: { lineno: "7" } })],
-    // w31/252: the engine reads it, and stock (so the check, w31/251)
+    // w31-routine/252: the engine reads it, and stock (so the check, w31-routine/251)
     // reports every line that writes it, so it is refused before a preview.
     ["postings[0].account", posting({ account: "Assets:现金" })],
   ])("refuses %s before reading anything", async (field, overrides) => {
@@ -1051,7 +1051,7 @@ describe("bulk entries that the ledger would not read", () => {
   });
 });
 
-// w31/282: a `"` no later one closes, as a half-typed note leaves it, is an
+// w31-routine/282: a `"` no later one closes, as a half-typed note leaves it, is an
 // invalid token to Beancount. The first quote an added entry holds closed it,
 // so the entry was the string's text: never booked, and refused, if at all,
 // for the invalid tokens its own words became. Under allowInvalid, and in a

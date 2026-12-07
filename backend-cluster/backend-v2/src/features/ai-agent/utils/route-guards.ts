@@ -25,7 +25,7 @@ export async function resolveAuthUser(
   if (!identity) {
     // A credential sent and refused is told so, as REST's `requireIdentity`
     // and GraphQL do (w23-routine/070); asked for a credential, an agent resends the
-    // one it just sent (w31/026). The text depends on the headers alone.
+    // one it just sent (w31-routine/026). The text depends on the headers alone.
     throw new UnauthenticatedError(
       (await credentialRejection(ctx, deps.config)) ??
         "Authentication required",

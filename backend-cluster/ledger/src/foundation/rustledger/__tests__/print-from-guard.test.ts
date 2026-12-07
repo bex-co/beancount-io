@@ -29,7 +29,7 @@ describe("PRINT FROM predicates", () => {
     );
   });
 
-  // w31/322: the engine ignored the window and printed the whole ledger.
+  // w31-routine/322: the engine ignored the window and printed the whole ledger.
   it.each([
     ["PRINT FROM OPEN ON 2026-01-01", "PRINT FROM OPEN ON:"],
     ["PRINT FROM CLOSE ON 2027-01-01", "PRINT FROM CLOSE ON:"],

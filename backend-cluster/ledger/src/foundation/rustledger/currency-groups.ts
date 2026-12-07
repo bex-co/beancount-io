@@ -33,7 +33,7 @@ import {
 
 /**
  * A transaction whose sale fails in one currency group keeps its other groups
- * (w31/201).
+ * (w31-routine/201).
  *
  * Beancount books a transaction one currency group at a time
  * (`booking_full.py:161-250`): its postings are grouped by the currency they
@@ -43,13 +43,13 @@ import {
  * matches`, `AVERAGE method is not supported`), stock skips that group alone:
  * the transaction keeps its other groups' postings, and they move the
  * balances. The engine refuses the whole transaction, and so does the
- * ledger's AVERAGE refusal (w31/183), so a sale with a fee or a transfer in a
+ * ledger's AVERAGE refusal (w31-routine/183), so a sale with a fee or a transfer in a
  * second currency left those legs out of every balance, and each later
  * balance assertion on them failed.
  *
  * A group with two numbers left out (a posting with a currency and no number
  * beside an auto posting or another such) fails to interpolate the same way,
- * the transaction's other groups booked (w31/217, `auto-postings.ts`); the
+ * the transaction's other groups booked (w31-routine/217, `auto-postings.ts`); the
  * engine books the posting against the residual, or refuses the whole
  * transaction.
  *
@@ -64,7 +64,7 @@ const COMMENTED_OUT = "  ;";
 /**
  * The sale a refusal is about: an account it may be in, and its commodity or
  * the units it asks for, where the error names them. Only a posting at cost
- * that reduces the account's holdings is a sale (w31/355).
+ * that reduces the account's holdings is a sale (w31-routine/355).
  */
 interface Sale {
   in: (account: string) => boolean;
@@ -104,10 +104,10 @@ const placed = (
 /**
  * Whether a booking with `errors` may hold a transaction refused in one
  * currency group: the engine refused a sale, a file names the AVERAGE method,
- * an account may hold a currency both at cost and without one (w31/203), or
+ * an account may hold a currency both at cost and without one (w31-routine/203), or
  * a currency group may leave two numbers out: the engine reported more than
- * one posting with no amount (w31/217), or a file writes a price with no
- * number at a cost (w31/220). Most never do, and skip reading the booked
+ * one posting with no amount (w31-routine/217), or a file writes a price with no
+ * number at a cost (w31-routine/220). Most never do, and skip reading the booked
  * stream.
  */
 export function mayFailOneGroup(
@@ -128,7 +128,7 @@ export function mayFailOneGroup(
  * narration its error names (transactions sharing them only when each has its
  * error, told apart by order), by the ledger for an AVERAGE position, as
  * `average` gives them, and for a posting at cost that reduces a position
- * held without a cost, as `reduced` gives them (w31/203). `undefined` for a
+ * held without a cost, as `reduced` gives them (w31-routine/203). `undefined` for a
  * transaction whose refusals are not all on its first line.
  */
 function refusals(
@@ -202,7 +202,7 @@ function refusals(
       if (!reduced || !list || list.length !== named.get(key!)) return;
       const nth = seen.get(key!) ?? 0;
       seen.set(key!, nth + 1);
-      // Stock lists the AVERAGE refusal of the same sale alone (w31/202).
+      // Stock lists the AVERAGE refusal of the same sale alone (w31-routine/202).
       if (average.superseded.has(error)) return;
       add(
         list[nth]!,
@@ -294,7 +294,7 @@ function commentedOut(text: string, lines: ReadonlySet<number>): string {
 /**
  * The transactions that fail in one currency group where stock books their
  * other groups, in `directives` (one booking of `files`) and its `errors`: a
- * sale that fails (below), and a group with two numbers left out (w31/217).
+ * sale that fails (below), and a group with two numbers left out (w31-routine/217).
  * Returns `files` with each failed group's
  * postings commented out, a posting's metadata and comments with it, every
  * line kept, and stock's errors for those transactions. `undefined` when
@@ -382,7 +382,7 @@ const readsPositions = (grouped: Grouped): boolean =>
  * A sale is a posting at cost in an account its refusal names, in the
  * commodity the error names where it names one, that reduces the account's
  * positions, as stock reads a reduction: a buy in another currency group of
- * the same account is booked with that group (w31/355). Of two such sales,
+ * the same account is booked with that group (w31-routine/355). Of two such sales,
  * the one of the units a `Not enough units` error asks for is it. Each test
  * narrows the postings only where one passes it, so a sale the text or the
  * error does not tell apart (a units currency left out, an error about a
@@ -463,7 +463,7 @@ function failedSaleGroups(
       : { errors: [], refused: [], superseded: new Set<BeancountError>() };
 
   // The transactions refused: by the engine, for AVERAGE, and with a cost
-  // stock cannot categorize, which the engine may have booked (w31/198).
+  // stock cannot categorize, which the engine may have booked (w31-routine/198).
   // They hold nothing.
   let refused: Set<DirectiveJson> | undefined;
   const unbooked = () => {
@@ -487,7 +487,7 @@ function failedSaleGroups(
   const index = indexBlocks(files);
   const read = new Map<DirectiveJson, Grouped>();
   // A posting at cost that reduces a position held without a cost and
-  // matches no lot fails its group, the transaction's others booked (w31/203).
+  // matches no lot fails its group, the transaction's others booked (w31-routine/203).
   let reduced: Parameters<typeof refusals>[5] = {
     accounts: [],
     errors: [],

@@ -1,6 +1,6 @@
 import { orphanedBudgets, unopenedBudgetAccount } from "../orphaned-budgets";
 
-// w31/170: an entry edit or delete that drops the only `open` a budget relies
+// w31-routine/170: an entry edit or delete that drops the only `open` a budget relies
 // on read as clean, because bean-check never reads a `custom "budget"`
 // account.
 const GROCERIES = "2026-01-01 open Expenses:Food:Groceries USD";

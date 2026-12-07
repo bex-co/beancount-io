@@ -16,7 +16,7 @@ const ENTRY_WRITE_RACE_HINT =
 
 /**
  * Run an appending entry write again when a concurrent write wins the commit
- * (w31/007).
+ * (w31-routine/007).
  *
  * `addLedgerEntries` and `appendLedgerText` read the files they target, check
  * the projected ledger, then commit against the blob shas they read. When

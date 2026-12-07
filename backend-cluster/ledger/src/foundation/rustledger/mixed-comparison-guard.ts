@@ -179,7 +179,7 @@ const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
 // where the first one ends, so it fails where the first one failed. A date
 // may still start after a dot (`x.2026-01-01 IN (…)`), where a name cannot
 // end. Without this, `1.1.1.…` is read once from each of its digits
-// (w31/379).
+// (w31-routine/379).
 export const IN_LIST =
   /\b((?:\d{4}-\d{2}-\d{2}|(?<!\w\.*)\w[\w.]*(?:\s*\([^()]*\))?))\s+(not\s+)?in\s*\(([^()]*)\)/gi;
 
@@ -269,7 +269,7 @@ const isNumberChar = (ch: string | undefined): boolean =>
   ch !== undefined && (/[\d.+\-*/%]/.test(ch) || isSpace(ch));
 
 /**
- * Where a {@link COMPARED} match may start (w31/379). Anything but a digit,
+ * Where a {@link COMPARED} match may start (w31-routine/379). Anything but a digit,
  * a sign or a `.` is tried as written. Those three can start only a date or
  * a number, written in the characters of {@link isNumberChar}, and one can
  * match only where the run of those characters it starts in ends on a

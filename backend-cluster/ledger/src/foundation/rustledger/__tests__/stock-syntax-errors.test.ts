@@ -127,7 +127,7 @@ describe("a second commodity directive for one currency", () => {
     ]);
   });
 
-  // w31/374: of one day's copies on one line of two files, stock flags the
+  // w31-routine/374: of one day's copies on one line of two files, stock flags the
   // one in the file it loaded later, breadth first: main, a, b, then c.
   it("breaks a tie on one line by stock's load order", () => {
     expect(
@@ -316,7 +316,7 @@ describe("a metadata key repeated on a transaction or a posting", () => {
   });
 });
 
-// w31/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates too (a
+// w31-routine/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates too (a
 // ledger converted from ledger-cli writes every date with slashes), and
 // bean-check 3.2.3 gives the same three errors, at the same lines, for each.
 describe("a header dated in any spelling the lexer reads", () => {
@@ -367,7 +367,7 @@ describe("a header dated in any spelling the lexer reads", () => {
   });
 
   // Each is a syntax error in stock, not a dated directive: stock's errors
-  // are a line of text's (w31/270), its parser quiet after the first line.
+  // are a line of text's (w31-routine/270), its parser quiet after the first line.
   const NUMBER = "P0012 syntax error, unexpected NUMBER: a line at column 1";
   it.each([
     ["20260901", [`main.bean:1 ${NUMBER}`]],
@@ -414,7 +414,7 @@ describe("a header dated in any spelling the lexer reads", () => {
 });
 
 /**
- * w31/121: three spellings stock 3.2.3 refuses that the engine read clean. Each
+ * w31-routine/121: three spellings stock 3.2.3 refuses that the engine read clean. Each
  * expected message below starts with what bean-check 3.2.3 prints for the same
  * text, at the same line; stock's "expecting" list depends on where the
  * account stands.
@@ -571,7 +571,7 @@ describe("an account with a colon after it", () => {
     "2026-09-01 open Assets:Cash::Sub",
     '2026-09-01 * "x"\n  Assets:Cash:.5 USD\n  Equity:O',
     // An account where none goes is stock's other error, left to the engine
-    // (an event's, w31/290, below).
+    // (an event's, w31-routine/290, below).
     '2026-09-01 * "x"\n  Assets:Cash  1 USD Assets:Cash:\n  Equity:O',
   ])(
     "leaves alone what is not an account with a colon after it: %j",
@@ -769,7 +769,7 @@ describe("what stock drops after a syntax error", () => {
 });
 
 /**
- * w31/148: a line of tags or links after a transaction's first posting, and a
+ * w31-routine/148: a line of tags or links after a transaction's first posting, and a
  * `|` between its header's strings. Stock 3.2.3 refuses both on the
  * transaction's line (and does not apply the late tags); rustledger 0.24.0
  * loads them clean and files the transaction under the late tag.
@@ -1033,7 +1033,7 @@ describe("a pipe between the header's strings", () => {
 });
 
 /**
- * w31/154: a currency that ends in `.`, `_`, `'` or `-`. Stock's lexer ends a
+ * w31-routine/154: a currency that ends in `.`, `_`, `'` or `-`. Stock's lexer ends a
  * currency at its last capital or digit, so `QAB.` is `QAB` and the invalid
  * token `.` (running to the next whitespace), and `QAB-` is `QAB` and a `-`
  * its grammar refuses. The engine reads one currency named `QAB.` and books
@@ -1258,7 +1258,7 @@ describe("a currency that runs into a minus", () => {
   it("leaves a cost's earlier error to the engine where it raises it itself", () => {
     expect(checkRefused(posting("1 HOO {2026-01-01 1 QAB-}"), 2)).toEqual([]);
     // Stock's error is an earlier one, the number after the units' number,
-    // which the engine raises itself (w31/297).
+    // which the engine raises itself (w31-routine/297).
     expect(checkRefused(posting("1 2 QAB-"), 2)).toEqual([]);
   });
 });
@@ -1375,7 +1375,7 @@ describe("what stock drops after a currency's bad last character", () => {
 });
 
 /**
- * w31/157: three more spellings stock 3.2.3 refuses and the engine loads
+ * w31-routine/157: three more spellings stock 3.2.3 refuses and the engine loads
  * clean. A keyword where a currency goes is `unexpected BOOL` (`NONE`), a lone
  * capital before anything but whitespace is an invalid token, and a token
  * after a line's last field is `unexpected <TOKEN>`. Every expectation below
@@ -1500,7 +1500,7 @@ describe("a keyword where a currency goes", () => {
   });
 
   // The engine refuses a bare keyword where it reads no currency, and its
-  // error stands; it reads past one with a currency after it (w31/290).
+  // error stands; it reads past one with a currency after it (w31-routine/290).
   it.each<[string, string]>([
     ["2026-08-30 commodity TRUE\n", keywordError(1, "BOOL", LIST_ITEM, "TRUE")],
     [
@@ -1564,7 +1564,7 @@ describe("a lone capital before anything but whitespace", () => {
 
 describe("a token after a line's last field", () => {
   it.each([
-    // The constructs that w31/157 names: a currency after a close or an
+    // The constructs that w31-routine/157 names: a currency after a close or an
     // event, and a minus apart from a posting's units.
     [
       "2026-08-30 close Assets:Cash USD\n",
@@ -1806,7 +1806,7 @@ describe("a token after a line's last field", () => {
     ['2026-08-30 * "qa"\n  ref: 1 +\n  Assets:QaCur  1 QAB -\n', 3],
     ['2026-08-30 custom "qa" 1 QAB +\n  ref: 1 QAB -\n', 2],
   ])(
-    "reports an operator that ends the line on the next line, and nothing below it (w31/243): %j",
+    "reports an operator that ends the line on the next line, and nothing below it (w31-routine/243): %j",
     (text, line) => {
       expect(check(text)).toEqual([
         strayError(line, "EOL", OPERAND, OPERAND_HINT),
@@ -1815,7 +1815,7 @@ describe("a token after a line's last field", () => {
   );
 });
 
-// w31/305: stock's grammar ends a metadata line at its value, so a tag after
+// w31-routine/305: stock's grammar ends a metadata line at its value, so a tag after
 // it (`invoice: "INV-1" #reimbursable`) is `syntax error, unexpected TAG`, and
 // stock drops the directive the line belongs to. rustledger 0.24.0 reads the
 // tag clean and keeps the directive. The scan dropped the directive but left
@@ -1965,7 +1965,7 @@ describe("a tag after a metadata value", () => {
 
   it.each<[string, string]>([
     [holders[0]![1]('ref: "x" #t ^l'), TAG_AFTER_VALUE],
-    // Any token after a line's last field (w31/157).
+    // Any token after a line's last field (w31-routine/157).
     [
       holders[0]![1]('ref: "x" , ^l'),
       strayError(2, "COMMA", AT_EOL, ENDS.value),
@@ -1999,7 +1999,7 @@ describe("a tag after a metadata value", () => {
   });
 });
 
-// w31/288: stock's grammar takes a `custom` directive's values as strings,
+// w31-routine/288: stock's grammar takes a `custom` directive's values as strings,
 // dates, bools, accounts and amounts. `NULL` is its lexer's `NONE`, which only
 // a metadata value may be, so stock refuses one anywhere among the values and
 // drops the directive. rustledger 0.24.0 reads it as no value at all and
@@ -2021,7 +2021,7 @@ describe("a NULL among a custom directive's values", () => {
     '2026-02-01 custom "x" 5 USD NULL',
     '2026-02-01 custom "budget" Expenses:Food "monthly" NULL',
     // After an account or a bool, before an amount, after an expression
-    // (w31/267), after an escaped string (w31/262), and before a comment.
+    // (w31-routine/267), after an escaped string (w31-routine/262), and before a comment.
     '2026-02-01 custom "x" Assets:Cash NULL',
     '2026-02-01 custom "x" TRUE NULL',
     '2026-02-01 custom "x" NULL 5 USD',
@@ -2063,7 +2063,7 @@ describe("a NULL among a custom directive's values", () => {
     );
   });
 
-  it("is a keyword where the currency goes right after a number, as before (w31/157)", () => {
+  it("is a keyword where the currency goes right after a number, as before (w31-routine/157)", () => {
     expect(check(ledger('2026-02-01 custom "x" 5 NULL'))).toEqual([
       keywordError(4, "NONE", null, "NULL"),
     ]);
@@ -2086,7 +2086,7 @@ describe("a NULL among a custom directive's values", () => {
   });
 });
 
-// w31/184: stock's grammar ends an `option` at its value, so text after it is
+// w31-routine/184: stock's grammar ends an `option` at its value, so text after it is
 // a syntax error and the option is not applied. `parseableFiles` blanks the
 // line, so these are the only errors for it. Each expectation is stock
 // 3.2.3's loader on the same files.
@@ -2188,7 +2188,7 @@ describe("text after an option's value", () => {
       ),
       // The string closes at `option "`, as stock's lexer reads it, so the
       // option line is no option; `title"` and `line"` are its invalid tokens
-      // (w31/266), and so are `extra` and `last`, as `bean-check` says.
+      // (w31-routine/266), and so are `extra` and `last`, as `bean-check` says.
     ).toEqual([
       invalid(5, 'title"'),
       invalid(5, "extra"),
@@ -2206,7 +2206,7 @@ describe("text after an option's value", () => {
   });
 });
 
-// w31/240: stock's grammar takes an indented line only inside a dated
+// w31-routine/240: stock's grammar takes an indented line only inside a dated
 // directive's block; the engine skips an indented `;` comment or `*` org-mode
 // line anywhere. Every row below is what stock 3.2.3 says for the same text.
 describe("an indented comment no dated directive holds", () => {
@@ -2416,7 +2416,7 @@ describe("an indented comment no dated directive holds", () => {
       ),
     ).toEqual([9]);
     // Without the engine's word, stock's own error on each `open` stands
-    // (w31/290), on the line after it, and its parser is quiet as before.
+    // (w31-routine/290), on the line after it, and its parser is quiet as before.
     const EOL = (line: number) =>
       `main.bean:${line} P0012 syntax error, unexpected EOL, expecting ACCOUNT: after "open" comes its account, then any currencies (2026-01-01 open Assets:Cash USD)`;
     expect(check(text)).toEqual([EOL(4), EOL(7), INDENT(9)]);
@@ -2494,7 +2494,7 @@ describe("an indented comment no dated directive holds", () => {
 });
 
 /**
- * w31/242: a cost rustledger 0.24.0 reads short. Stock 3.2.3 takes one number
+ * w31-routine/242: a cost rustledger 0.24.0 reads short. Stock 3.2.3 takes one number
  * in a cost's amount before its `#` or currency and one after the `#`, so a
  * thousands group written with a space is a syntax error, and so is a second
  * cost or one after the price; it drops the transaction. The engine kept the
@@ -2608,7 +2608,7 @@ describe("a cost the engine reads short", () => {
 
   it("leaves a space before units and a price to the engine, which refuses them", () => {
     // The number after a number with no currency is reported only where the
-    // engine reads past it (w31/297).
+    // engine reads past it (w31-routine/297).
     expect(checkRefused(posting("2 500 QAB {1 USD}"), 2)).toEqual([]);
     expect(checkRefused(posting("2 QAB {1 USD} @ 1 600 USD"), 2)).toEqual([]);
   });
@@ -2656,7 +2656,7 @@ describe("a cost the engine reads short", () => {
       ),
     ).toEqual([strayError(3, "NUMBER", COST, SPACED("1 500"))]);
     // A header's text the engine refuses is stock's first error, and the
-    // engine, which never reads the line, does not report it (w31/274).
+    // engine, which never reads the line, does not report it (w31-routine/274).
     expect(
       check(
         [
@@ -2694,7 +2694,7 @@ describe("a cost the engine reads short", () => {
 });
 
 /**
- * w31/291: a token stock's `cost_spec` refuses before the cost's close.
+ * w31-routine/291: a token stock's `cost_spec` refuses before the cost's close.
  * rustledger 0.24.0 skips most of them (`{200.00 | USD}`, `{10.0)0 USD}`,
  * `{~10.00 USD}`, `{10.00 USD, #lot}`) and books the lot; stock drops the
  * transaction. Each expectation is stock 3.2.3's loader on the same text: the
@@ -2732,7 +2732,7 @@ describe("a token stock's grammar refuses inside a cost", () => {
     ['{10 USD "lbl"}', "STRING", COST, COST_HINT],
     ["{1 USD EUR}", "CURRENCY", COST, COST_HINT],
     ["{{400.0)0 USD}}", "RPAREN", TOTAL_COST, COST_HINT],
-    // The other close after a whole cost keeps its words (w31/274).
+    // The other close after a whole cost keeps its words (w31-routine/274).
     ["{{1 USD}", "RCURL", TOTAL_COST, ENDS.posting],
     // Where a component reads no number: its `#` or its currency.
     ["{~200.00 USD}", "TILDE", COMPONENT, COST_HINT],
@@ -2908,7 +2908,7 @@ describe("a token stock's grammar refuses inside a cost", () => {
 });
 
 /**
- * w31/292: a posting whose units or price end in an operator, a sign or a
+ * w31-routine/292: a posting whose units or price end in an operator, a sign or a
  * `(`. Stock's grammar wants an operand and meets the line's end, which it
  * places on the next line (`end of file` on a file's last line), and drops
  * the transaction. rustledger 0.24.0 reads past most of them, and the scan
@@ -3109,9 +3109,9 @@ describe("a number expression stock's grammar gives up on in a posting", () => {
 });
 
 /**
- * w31/297: a token after a posting's number that has no currency, in its
+ * w31-routine/297: a token after a posting's number that has no currency, in its
  * units or its price. Stock's grammar takes only the line's end there (or a
- * cost or a price after the units), as after a currency (w31/157), and drops
+ * cost or a price after the units), as after a currency (w31-routine/157), and drops
  * the transaction. rustledger 0.24.0 skipped most such tokens and booked the
  * leg with its currency inferred. Each expectation is stock 3.2.3's loader on
  * the same text; the hint after the colon is the service's.
@@ -3260,7 +3260,7 @@ describe("a token after a number with no currency", () => {
   });
 });
 
-// w31/243: where stock's grammar needs a token and meets another, which the
+// w31-routine/243: where stock's grammar needs a token and meets another, which the
 // engine reads past. Each expectation is stock 3.2.3's loader on the same
 // text; the hint after the colon is the service's.
 describe("a token where stock's grammar needs another", () => {
@@ -3406,7 +3406,7 @@ describe("a token where stock's grammar needs another", () => {
     ]);
     // An error the engine raises on the line below an end of line is no
     // refusal of it. On that refused line, stock's lexer reads `k:` as no
-    // key, as stock 3.2.3 says too (w31/255).
+    // key, as stock 3.2.3 says too (w31-routine/255).
     expect(
       stockSyntaxErrors(
         { "main.bean": "2026-09-01 open Assets:X USD,\n  k: 1\n" },
@@ -3442,7 +3442,7 @@ describe("a token where stock's grammar needs another", () => {
   });
 });
 
-// w31/243: `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` and
+// w31-routine/243: `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` and
 // `popmeta` as stock's grammar reads them. Each expectation is stock 3.2.3's
 // loader on the same text.
 describe("a statement stock's grammar refuses", () => {
@@ -3502,7 +3502,7 @@ describe("a statement stock's grammar refuses", () => {
     expect(check(text)).toEqual([expected]);
   });
 
-  // w31/286: stock's lexer reports each token it cannot read on a
+  // w31-routine/286: stock's lexer reports each token it cannot read on a
   // statement's line, after its grammar's error there if any, and drops the
   // statement, which the engine is handed blank. Stock 3.2.3's loader on the
   // same text.
@@ -3597,7 +3597,7 @@ describe("a statement stock's grammar refuses", () => {
     expect(found?.column).toBe("pushtag #a ".length + 1);
   });
 
-  // w31/294: stock's lexer reads a token written against a statement's
+  // w31-routine/294: stock's lexer reads a token written against a statement's
   // keyword as a token of its own (`pushtag1` is PUSHTAG and NUMBER), which
   // its grammar or its lexer then refuses, and drops the statement. A field
   // written against it is the field (`include"q"`, `pushtag#x`). Stock
@@ -3644,7 +3644,7 @@ describe("a statement stock's grammar refuses", () => {
       [at(2, "EOL", "STRING", "plugin"), at(3, "NUMBER", "TAG", "pushtag")],
     ],
   ])(
-    "reports a token written against the keyword of %j as stock does (w31/294)",
+    "reports a token written against the keyword of %j as stock does (w31-routine/294)",
     (text, expected) => {
       expect(check(text)).toEqual(expected);
     },
@@ -3672,7 +3672,7 @@ describe("a statement stock's grammar refuses", () => {
     "pushmeta qa: #tag",
     "popmeta qa:",
     "popmeta qa: ; note",
-    // A field written against the keyword (w31/294).
+    // A field written against the keyword (w31-routine/294).
     "pushtag#trip",
     "poptag#trip ; note",
     'plugin"beancount.plugins.auto_accounts"',
@@ -3735,7 +3735,7 @@ describe("a statement stock's grammar refuses", () => {
     ]);
     // So is one whose line its lexer refuses. Its quotes are in an invalid
     // token, so the engine is handed the line blank and this is stock's
-    // word for it (w31/266).
+    // word for it (w31-routine/266).
     expect(check('popmeta qa: X"a"\n  ; indented\n')).toEqual([
       invalid(1, 'X"a"'),
     ]);
@@ -3762,7 +3762,7 @@ describe("a statement stock's grammar refuses", () => {
   });
 });
 
-// w31/244: stock's lexer skips a column-0 line that starts with `*`, `#`, `:`,
+// w31-routine/244: stock's lexer skips a column-0 line that starts with `*`, `#`, `:`,
 // `!`, `&`, `?` or `%` only when another character follows, and reads `#` and
 // a tag character as a tag. The engine reads every such line as a comment.
 // Each expectation is stock 3.2.3's loader on the same text.
@@ -3867,7 +3867,7 @@ describe("a column-0 line stock's lexer does not skip", () => {
     expect(check(between(line))).toEqual([tagAt(4), ...rest]);
   });
 
-  // w31/269: the string runs on to the next quote, the transaction's, and
+  // w31-routine/269: the string runs on to the next quote, the transaction's, and
   // stock's lexer reads `x"` after it.
   it("reads a string that goes on past the line on into the lines below, as stock does", () => {
     expect(check(between('#TODO "open string'))).toEqual([
@@ -4071,7 +4071,7 @@ describe("a column-0 line stock's lexer does not skip", () => {
   });
 });
 
-// w31/269: stock's lexer reads the rest of a tag line as tokens. Its parser
+// w31-routine/269: stock's lexer reads the rest of a tag line as tokens. Its parser
 // refuses the tag and drops each token after it until one a declaration
 // starts with, so a dated directive after the tag is read with its indented
 // lines; and a quote before one opens a string that runs to the next `"` in
@@ -4268,7 +4268,7 @@ describe("a tag line stock reads tokens on", () => {
   });
 });
 
-// w31/248: Beancount's lexer has two bool words, TRUE and FALSE. Any other
+// w31-routine/248: Beancount's lexer has two bool words, TRUE and FALSE. Any other
 // spelling is its invalid token, running to the next whitespace, and its
 // parser drops what holds it; the engine read a bool. Each expectation is
 // stock 3.2.3's loader on the same text.
@@ -4439,7 +4439,7 @@ describe("a bool spelled true, True, false or False", () => {
       ),
     ).toEqual([]);
     // A word at column 0 starts no value: stock's invalid token there is a
-    // line of text's (w31/270).
+    // line of text's (w31-routine/270).
     expect(at("true")).toEqual([bool(4, "true")]);
     // `true:` is a key to stock's lexer: its syntax error, not this one.
     expect(at(...tagged("qa-reviewed: true:"))).toEqual([
@@ -4465,7 +4465,7 @@ describe("a bool spelled true, True, false or False", () => {
   });
 });
 
-// w31/259: stock's lexer builds each date it reads with `datetime.date`, so a
+// w31-routine/259: stock's lexer builds each date it reads with `datetime.date`, so a
 // day the calendar lacks is its `ValueError`, wherever the date stands, and
 // its parser drops what holds it; the engine read a metadata or `custom`
 // value as `null` or a number, and a cost's date as the transaction's. Each
@@ -4673,7 +4673,7 @@ describe("a date that is no calendar day", () => {
 });
 
 describe("a line the engine refuses itself", () => {
-  // w31/255. Each expectation is stock 3.2.3's for the same text; the line
+  // w31-routine/255. Each expectation is stock 3.2.3's for the same text; the line
   // under test is the one the engine raises its own parse error on.
   const OPENS = [
     "2026-01-01 open Assets:Cash USD",
@@ -4869,7 +4869,7 @@ describe("a line the engine refuses itself", () => {
   });
 });
 
-// w31/266: stock's lexer opens a string only where a token starts and the
+// w31-routine/266: stock's lexer opens a string only where a token starts and the
 // string closes, so a `"` it reaches inside an invalid token is part of it.
 // The engine is handed none of what holds one, and these are stock's words
 // for it. Every row is what stock 3.2.3's `bean-check` says for the same text.
@@ -5031,7 +5031,7 @@ describe("a quote stock's lexer reads inside an invalid token", () => {
 });
 
 describe("a column-0 line of text that starts no entry", () => {
-  // w31/270. Each expectation is stock 3.2.3's for the same text. Where the
+  // w31-routine/270. Each expectation is stock 3.2.3's for the same text. Where the
   // line's first token is one stock's lexer refuses, its parser drops the
   // dated directive straight above it too (`withoutDirectivesAboveRefusedLines`).
   const COFFEE = [
@@ -5238,7 +5238,7 @@ describe("a column-0 line of text that starts no entry", () => {
     ).toEqual(["1:23 Pipe symbol is deprecated.", invalid(4, 1, "remember")]);
   });
 
-  // w31/344: the engine raises its errors in a directive dropped for the line
+  // w31-routine/344: the engine raises its errors in a directive dropped for the line
   // below as it reads the directive alone (`directivesAboveRefusedLineErrors`);
   // here they are given, as the load locates them.
   /** The scan of `lines` and the line of text below them, the engine refusing `refused` (from 1). */
@@ -5312,7 +5312,7 @@ describe("a column-0 line of text that starts no entry", () => {
   );
 });
 
-// w31/299: a quote on a line whose first token stock's parser refuses (a
+// w31-routine/299: a quote on a line whose first token stock's parser refuses (a
 // line of text, or an indented line no dated directive holds) opens a string
 // that runs to the next `"` in the file, which the parser drops with the
 // line. The entry it runs into is dropped, and its closing quote lands in an
@@ -5469,8 +5469,8 @@ describe("a string a line stock's parser refuses opens", () => {
   });
 });
 
-// w31/301: stock's parser reads a declaration past the words it refuses on a
-// line (w31/285), and a string in it that its line does not close runs to the
+// w31-routine/301: stock's parser reads a declaration past the words it refuses on a
+// line (w31-routine/285), and a string in it that its line does not close runs to the
 // next `"` in the file, the next header's first quote, so the closing quote
 // lands in an invalid token and the declaration and that entry are dropped.
 // The engine is handed none of either; what stock says of the line's words is
@@ -5587,7 +5587,7 @@ describe("a string a declaration read past a refused word opens", () => {
 });
 
 /**
- * w31/274: a token after a transaction's flag that rustledger 0.24.0 reads
+ * w31-routine/274: a token after a transaction's flag that rustledger 0.24.0 reads
  * past and books: a second flag, `txn`, a lone `#`, a capital or a date,
  * spaced or written against the flag. Every expectation is bean-check
  * 3.2.3's for the same text, at its line; the hint follows its words.
@@ -5750,7 +5750,7 @@ describe("a token after a transaction's flag", () => {
     ]).toEqual(["main.bean\u00005", "main.bean\u00006"]);
   });
 
-  // w31/287: stock's parser reads the statement on from its keyword.
+  // w31-routine/287: stock's parser reads the statement on from its keyword.
   it("reads a statement's keyword after a date as stock's syntax error", () => {
     // Stock refuses the pushtag in turn, so the engine is handed the line,
     // whose error gives way, with the lines below it.
@@ -5808,7 +5808,7 @@ describe("a token after a transaction's flag", () => {
 });
 
 /**
- * w31/274: the dated directives stock's parser drops at an error the scan
+ * w31-routine/274: the dated directives stock's parser drops at an error the scan
  * finds, which `ledgerFromFiles` hands the engine blank, whoever reports the
  * error: each is the 0-based `[start, end)` lines of its block.
  */
@@ -5893,7 +5893,7 @@ describe("the directives stock drops", () => {
     stockSyntaxErrors({ "main.bean": source }, "main.bean");
 });
 
-// w31/285: stock's parser, recovering from a syntax error on a line, drops
+// w31-routine/285: stock's parser, recovering from a syntax error on a line, drops
 // each token up to a date and the flag or keyword after it, or a statement's
 // keyword, and reads the directive or statement that starts there, which the
 // engine is now handed. Each expectation is stock 3.2.3's `bean-check` on the
@@ -6002,7 +6002,7 @@ describe("a declaration stock's parser reads past an error", () => {
   });
 });
 
-// w31/287: a dated line stock's parser refuses partway is read on from the
+// w31-routine/287: a dated line stock's parser refuses partway is read on from the
 // token it refuses: stock reports the dropped directive's error, then reads
 // the entry or statement later on the line, which the engine is now handed.
 // Each expectation is stock 3.2.3's `bean-check` on the same text, at its
@@ -6170,7 +6170,7 @@ describe("a dated line stock's parser refuses partway", () => {
   });
 });
 
-// w31/289: a declaration run onto an indented line of a dated directive (a
+// w31-routine/289: a declaration run onto an indented line of a dated directive (a
 // lost line break between a posting and the next header) is read on from the
 // first token stock's grammar refuses on the line: stock reports its error
 // there, drops the directive the line is in, and reads the declaration with
@@ -6393,7 +6393,7 @@ describe("a declaration run onto an indented line", () => {
   });
 });
 
-// w31/290: a token between a dated directive's keyword and its first field
+// w31-routine/290: a token between a dated directive's keyword and its first field
 // (a doubled keyword, `openopen`, a date typed twice, a number, a bool, `txn`
 // or punctuation), or before a later fixed field. Stock 3.2.3's parser
 // refuses it there with the token it expected and drops the directive; the
@@ -6570,7 +6570,7 @@ describe("a token in place of a directive's field", () => {
     ["2026-03-01 balance 1 Assets:Cash 5 USD", []],
     ["2026-03-01 price ~ EUR 1 USD", []],
     // The engine's error gives way to the lexer's after the token, so the
-    // syntax error it stood in for is stock's to report (w31/321).
+    // syntax error it stood in for is stock's to report (w31-routine/321).
     [
       "2026-09-01 event Assets:Cash: x",
       [
@@ -6617,7 +6617,7 @@ describe("a token in place of a directive's field", () => {
   });
 
   // Stock's parser reads a declaration after the token on, as on any line it
-  // refuses partway (w31/287), and names the field it expected.
+  // refuses partway (w31-routine/287), and names the field it expected.
   it.each<[string, string]>([
     [
       '2026-01-31 open include "sub.bean"',
@@ -6633,7 +6633,7 @@ describe("a token in place of a directive's field", () => {
 });
 
 /**
- * w31/337: dated lines stock's parser refuses straight after one another,
+ * w31-routine/337: dated lines stock's parser refuses straight after one another,
  * such as a bank export pasted below a ledger
  * (`2026-08-30,COFFEE SHOP 0,-1.50`). Stock 3.2.3 errs at the token after
  * each row's date with only the date shifted, so it reports the first row and

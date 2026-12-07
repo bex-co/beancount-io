@@ -177,7 +177,7 @@ describe("file writes gate on new bean-check errors", () => {
 });
 
 /**
- * w31/118: an exact-text edit that adds or removes lines moves the lines
+ * w31-routine/118: an exact-text edit that adds or removes lines moves the lines
  * below it in the text bean-check reads. bean-check here flags every line
  * reading `BAD`; the file has one, below each edit. The preview and the
  * refusal must name it at its line in the file as it stands, whatever shape

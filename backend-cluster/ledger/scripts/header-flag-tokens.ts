@@ -1,6 +1,6 @@
 /**
  * A transaction stock's parser drops at an error only the ledger's own scan
- * finds, on the live engine through the real services (w31/274).
+ * finds, on the live engine through the real services (w31-routine/274).
  *
  * A second flag, `txn`, a lone `#`, a capital or a date after a header's flag
  * (`2026-02-01 ** "Cafe" "Latte"`, `* !`, `txn *`, `*txn`, `* #`, `* X`) is
@@ -176,7 +176,7 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
     deepStrictEqual(
       booked,
       { valid: true, latte: 1 },
-      `the raw engine refuses ${label} now; check it reads as stock does, then drop the w31/274 rule`,
+      `the raw engine refuses ${label} now; check it reads as stock does, then drop the w31-routine/274 rule`,
     );
   }
 
@@ -189,7 +189,7 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
         food: await food("a", source),
       },
       { errors: [`5 ${message}`], food: [] },
-      `${header}: stock's error on its line, and nothing booked (w31/274)`,
+      `${header}: stock's error on its line, and nothing booked (w31-routine/274)`,
     );
   }
   for (const [label, source, line, message] of LINES) {
@@ -200,7 +200,7 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
         food: await food("b", source),
       },
       { errors: [`${line} ${message}`], food: [] },
-      `${label}: stock's error on its line, and nothing booked (w31/274)`,
+      `${label}: stock's error on its line, and nothing booked (w31-routine/274)`,
     );
   }
 
@@ -219,7 +219,7 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
         errors: [`5 parse error: unexpected ${token} in transaction header`],
         food: [],
       },
-      `control ${header}: the engine's own refusal, unchanged (w31/274)`,
+      `control ${header}: the engine's own refusal, unchanged (w31-routine/274)`,
     );
   }
   for (const header of [
@@ -234,7 +234,7 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
         errors: [],
         food: [["Expenses:Food", { USD: "5.00" }]],
       },
-      `control ${header}: read clean and booked, as stock books it (w31/274)`,
+      `control ${header}: read clean and booked, as stock books it (w31-routine/274)`,
     );
   }
 
@@ -245,12 +245,12 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
       "5 syntax error, unexpected AT",
     ]),
     ["5 syntax error, unexpected AT"],
-    "a @ where the flag goes reads stock's one error (w31/274)",
+    "a @ where the flag goes reads stock's one error (w31-routine/274)",
   );
   deepStrictEqual(
     await errorsOf(entry('\'M "Cafe" "Latte"')),
     ["5 Invalid token: ''M'"],
-    "an invalid token where the flag goes reads stock's one error (w31/274)",
+    "an invalid token where the flag goes reads stock's one error (w31-routine/274)",
   );
 
   // Every write preview (appendLedgerText's dry run on MCP, REST and
@@ -291,10 +291,10 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
         [expected],
       ),
       [expected],
-      `${label}: the dry run previews stock's error (w31/274)`,
+      `${label}: the dry run previews stock's error (w31-routine/274)`,
     );
   }
   console.log(
-    "✓ a transaction stock drops at an error only the scan finds is dropped, a second flag after a header's flag included (w31/274)",
+    "✓ a transaction stock drops at an error only the scan finds is dropped, a second flag after a header's flag included (w31-routine/274)",
   );
 }

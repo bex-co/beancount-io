@@ -11,7 +11,7 @@ const NOT_LINE_BREAKS = [
   ["a lone \\r", "\r"],
 ] as const;
 
-describe("withStockLines (w31/401)", () => {
+describe("withStockLines (w31-routine/401)", () => {
   it.each(NOT_LINE_BREAKS)("starts no line after %s", (_, char) => {
     const include = withStockLines(/^include "([^"]*)"/gmu);
     expect([...`; note${char}include "old.bean"\n`.matchAll(include)]).toEqual(
@@ -56,7 +56,7 @@ describe("withStockLines (w31/401)", () => {
   });
 });
 
-describe("withStockLines on a pattern without the m flag (w31/402)", () => {
+describe("withStockLines on a pattern without the m flag (w31-routine/402)", () => {
   it.each(NOT_LINE_BREAKS)(
     "reads a trailing comment holding %s on the line",
     (_, char) => {
@@ -76,7 +76,7 @@ describe("withStockLines on a pattern without the m flag (w31/402)", () => {
   });
 });
 
-describe("withStockLines on a lone \\r (w31/403)", () => {
+describe("withStockLines on a lone \\r (w31-routine/403)", () => {
   it("reads one with more of its line after it on the line, as stock's comment does", () => {
     expect(withStockLines(/^x.*$/u).test("x ; a\rb")).toBe(true);
     expect(withStockLines(/^x(.*)$/mu).exec("x ; a\rb\n")?.[1]).toBe(" ; a\rb");
@@ -96,7 +96,7 @@ describe("withStockLines on a lone \\r (w31/403)", () => {
  * Every pattern under `src` written with the `m` flag reads stock's lines: it
  * is handed to {@link withStockLines}, so no scanner starts a line inside a
  * comment again. So is every one with a `.` the `s` flag does not cover, so
- * none stops `.` at U+2028 or U+2029 (w31/402). A pattern built from strings
+ * none stops `.` at U+2028 or U+2029 (w31-routine/402). A pattern built from strings
  * is read with the constants it names, in its file or imported from another;
  * a function's parameter is read as nothing. `shared/` reads paths, never
  * ledger text or an engine message.

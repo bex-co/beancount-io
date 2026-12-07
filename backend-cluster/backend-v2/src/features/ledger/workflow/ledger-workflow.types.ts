@@ -103,7 +103,7 @@ export interface RevertLedgerCommitResult {
   /** What the revert does to each file the commit touched. */
   files: { path: string; change: "created" | "updated" | "deleted" }[];
   /**
-   * The bank mappings that reverting a rename moves back (w31/150); empty for
+   * The bank mappings that reverting a rename moves back (w31-routine/150); empty for
    * any other commit. `updated` is false on a preview, and when the update
    * after the revert's commit failed.
    */

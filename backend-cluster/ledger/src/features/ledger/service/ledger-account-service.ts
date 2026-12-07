@@ -174,7 +174,7 @@ export class LedgerAccountService implements ILedgerAccountService {
     const closeItems = collectCloseEntries(directives);
     // A transaction the ledger did not book moves no balance and posts to no
     // account, as stock keeps it. Its text still names each account, so it
-    // still counts as a reference that guards a deletion (w31/312).
+    // still counts as a reference that guards a deletion (w31-routine/312).
     const entries = stockKeptEntries(directives);
     const balanceMap = accountBalances(entries, [
       reportAccounts.roots.assets,

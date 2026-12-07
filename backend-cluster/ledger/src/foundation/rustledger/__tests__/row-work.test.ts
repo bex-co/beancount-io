@@ -172,7 +172,7 @@ describe("rowWorkRefusal", () => {
       "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))",
       // Three stars nested, and keys beside them.
       "SELECT * FROM (SELECT * FROM (SELECT * FROM #postings)) ORDER BY date, account",
-      // w31/385: the lists people and agents write.
+      // w31-routine/385: the lists people and agents write.
       `SELECT date, account, position WHERE account IN (${ACCOUNTS})`,
       `SELECT payee, sum(position) WHERE payee IN (${list(300, "'Corner Grocery'")}) GROUP BY payee`,
       `SELECT date, position WHERE date IN (${list(200, "2026-01-01")})`,
@@ -217,7 +217,7 @@ describe("rowWorkRefusal", () => {
     expect(rowWorkRefusal(query, () => rows + 1)).toMatch(REFUSED);
   });
 
-  // w31/385: over 5,000 postings the first took 18.8 s through the worker's
+  // w31-routine/385: over 5,000 postings the first took 18.8 s through the worker's
   // query path, comparing each row with every element; the literal 11.7 s.
   it("refuses long IN (…) lists, argument lists and literals over a ledger's rows", () => {
     for (const query of [
@@ -248,7 +248,7 @@ describe("rowWorkRefusal", () => {
     }
   });
 
-  // w31/384: over 1,000 postings the first trapped rustledger 0.24.0 after
+  // w31-routine/384: over 1,000 postings the first trapped rustledger 0.24.0 after
   // 45 s; over 100 it took 2.2 s and 1.2 GB. The keys took 4.8 s and 2.1 GB.
   it("refuses many columns, keys or stars over a ledger's rows", () => {
     for (const query of [

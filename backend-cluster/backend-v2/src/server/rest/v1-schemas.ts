@@ -16,7 +16,7 @@ interface IntQueryBounds {
 }
 
 /**
- * A base-10 integer carried as a URL query or path string (w31/071).
+ * A base-10 integer carried as a URL query or path string (w31-routine/071).
  *
  * Unlike `z.coerce.number()` (which delegates to JS `Number()` and silently
  * turns `""` / `"   "` into `0` and accepts `"0x2"` / `"1e1"`), this accepts
@@ -44,7 +44,7 @@ export function intQuery(bounds?: IntQueryBounds) {
 }
 
 /**
- * A finite base-10 decimal number carried as a URL query string (w31/071).
+ * A finite base-10 decimal number carried as a URL query string (w31-routine/071).
  *
  * Refuses `""`, whitespace, hex/binary/octal, scientific notation, and
  * `Infinity`/`NaN` while preserving OpenAPI `number` metadata.

@@ -5,7 +5,7 @@ import { sliceSha256 } from "@/foundation/rustledger";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { NewLedgerErrorsError } from "@/shared/errors";
 
-// w31/170: an entry edit or delete that dropped the only `open` a budget
+// w31-routine/170: an entry edit or delete that dropped the only `open` a budget
 // relies on committed as clean, since bean-check never reads a `custom
 // "budget"` account. The engine cannot boot under jest, so the parse is a
 // stub that reports no errors, as the live engine does for this write

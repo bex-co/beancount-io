@@ -1,6 +1,6 @@
 /**
  * An elided posting rounded as Beancount rounds it, on the live engine through
- * the real services (w31/199). Stock rounds the residual it fills in to twice
+ * the real services (w31-routine/199). Stock rounds the residual it fills in to twice
  * the currency's tolerance, where `*` in `inferred_tolerance_default` is only
  * the fallback for a currency the transaction implies none for: three hotel
  * nights at `80.00 EUR @ 1.0937 USD` with the bank leg elided book
@@ -87,7 +87,7 @@ export async function verifyInterpolationRounding(): Promise<void> {
   deepStrictEqual(
     first?.type === "transaction" ? first.postings[1]?.units?.number : null,
     "-87.496000",
-    "the raw engine rounds an elided leg under `*:0.005` now; check it matches stock, then drop the rewrite (w31/199)",
+    "the raw engine rounds an elided leg under `*:0.005` now; check it matches stock, then drop the rewrite (w31-routine/199)",
   );
 
   deepStrictEqual(
@@ -100,7 +100,7 @@ export async function verifyInterpolationRounding(): Promise<void> {
         ["Assets:Bank", "-87.50", "USD"],
       ],
     },
-    "three elided nights book -87.50 USD each and the statement's balance passes, as stock (w31/199)",
+    "three elided nights book -87.50 USD each and the statement's balance passes, as stock (w31-routine/199)",
   );
   deepStrictEqual(
     await surfaces(
@@ -117,7 +117,7 @@ export async function verifyInterpolationRounding(): Promise<void> {
         ["Equity:Opening", "-20.057", "USD"],
       ],
     },
-    "`*` does not round a leg the transaction writes with more decimals, as stock (w31/199)",
+    "`*` does not round a leg the transaction writes with more decimals, as stock (w31-routine/199)",
   );
   deepStrictEqual(
     await surfaces(
@@ -141,7 +141,7 @@ export async function verifyInterpolationRounding(): Promise<void> {
         ["Equity:Opening", "500.16", "USD"],
       ],
     },
-    "use_precise_interpolation rounds with the smallest tolerance, as stock (w31/199)",
+    "use_precise_interpolation rounds with the smallest tolerance, as stock (w31-routine/199)",
   );
   deepStrictEqual(
     await surfaces(
@@ -155,9 +155,9 @@ export async function verifyInterpolationRounding(): Promise<void> {
       errors: [],
       rows: [["Equity:Opening", "-40582", "USD"]],
     },
-    "infer_tolerance_from_cost widens the rounding with the price, as stock (w31/199)",
+    "infer_tolerance_from_cost widens the rounding with the price, as stock (w31-routine/199)",
   );
   console.log(
-    "✓ an elided posting books the number stock rounds it to, under `*`, use_precise_interpolation and infer_tolerance_from_cost (w31/199)",
+    "✓ an elided posting books the number stock rounds it to, under `*`, use_precise_interpolation and infer_tolerance_from_cost (w31-routine/199)",
   );
 }

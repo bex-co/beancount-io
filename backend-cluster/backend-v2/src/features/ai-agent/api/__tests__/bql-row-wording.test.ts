@@ -79,7 +79,7 @@ describe("what an agent is told a BQL row is", () => {
     }
   });
 
-  // w31/283: the engine groups by `id` one row per entry, as stock does, and
+  // w31-routine/283: the engine groups by `id` one row per entry, as stock does, and
   // grouping by date, payee and narration merges same-day twins.
   it("names GROUP BY id as the way to one row per transaction", async () => {
     const { tools } = await served();

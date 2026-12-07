@@ -2,7 +2,7 @@
  * A sale that takes whole lots, on the live engine, through the shell the
  * REST, GraphQL and MCP query tools share and the journal service that
  * `listLedgerEntries`, `getEntryContext` and the capital-gains resource read
- * (w31/333). Stock books each lot such a sale takes whole at the lot's units,
+ * (w31-routine/333). Stock books each lot such a sale takes whole at the lot's units,
  * and lists a STRICT sale that takes every lot in the order the account took
  * them; rustledger 0.24.0 books the last at what is left of the written units
  * and lists them by date. So after `2 QAR {110 USD, 2026-09-03}` was bought
@@ -136,7 +136,7 @@ export async function verifyStockLotOrder(): Promise<void> {
       ["fifo sell", "Assets:Qa:Cash", "420.00", "USD", null, null],
       ["fifo sell", "Income:Qa:Gains", "-50.00", "USD", null, null],
     ],
-    "BQL lists a sale's lots at their units and in stock's order, as bean-query does (w31/333)",
+    "BQL lists a sale's lots at their units and in stock's order, as bean-query does (w31-routine/333)",
   );
   deepStrictEqual(
     (await rows("JOURNAL 'Assets:Qa:Broker'"))?.map((row) => [row[3], row[5]]),
@@ -146,7 +146,7 @@ export async function verifyStockLotOrder(): Promise<void> {
       ["sell all", "-2 QAR {110 USD, 2026-09-03}"],
       ["sell all", "-1 QAR {100 USD, 2026-09-02}"],
     ],
-    "JOURNAL lists the sale's lots as bean-query does (w31/333)",
+    "JOURNAL lists the sale's lots as bean-query does (w31-routine/333)",
   );
   const printed = (await rows("PRINT"))?.find(([cell]) =>
     String(cell).includes('"sell all"'),
@@ -160,7 +160,7 @@ export async function verifyStockLotOrder(): Promise<void> {
       "Assets:Qa:Broker -2 QAR {110 USD, 2026-09-03} @ 120 USD",
       "Assets:Qa:Broker -1 QAR {100 USD, 2026-09-02} @ 120 USD",
     ],
-    "PRINT writes the sale's lots as stock does (w31/333)",
+    "PRINT writes the sale's lots as stock does (w31-routine/333)",
   );
 
   // The journal `listLedgerEntries` and the capital-gains resource read, the
@@ -188,11 +188,11 @@ export async function verifyStockLotOrder(): Promise<void> {
       ),
     ],
     [...STRICT_SALE, ...FIFO_SALE],
-    "the journal lists the sale's lots as stock books them (w31/333)",
+    "the journal lists the sale's lots as stock books them (w31-routine/333)",
   );
   if (!sale.source) {
     throw new Error(
-      "the journal finds no source for a sale whose units it restated (w31/333)",
+      "the journal finds no source for a sale whose units it restated (w31-routine/333)",
     );
   }
   const context = await journal.getContext({
@@ -202,12 +202,12 @@ export async function verifyStockLotOrder(): Promise<void> {
   deepStrictEqual(
     lots((context.entry as { postings: Posting[] }).postings),
     STRICT_SALE,
-    "the Entry Context lists the sale's lots as stock books them (w31/333)",
+    "the Entry Context lists the sale's lots as stock books them (w31-routine/333)",
   );
   deepStrictEqual(
     context.slice.split("\n")[1],
     "  Assets:Qa:Broker  -3.0 QAR {} @ 120 USD",
-    "the Entry Context opens the sale as written (w31/333)",
+    "the Entry Context opens the sale as written (w31-routine/333)",
   );
   const edit = await journal.updateSourceSlice({
     ...params,
@@ -220,9 +220,9 @@ export async function verifyStockLotOrder(): Promise<void> {
   deepStrictEqual(
     edit.validation.newErrors,
     [],
-    "an edit of the sale finds its text (w31/333)",
+    "an edit of the sale finds its text (w31-routine/333)",
   );
   console.log(
-    "✓ a sale that takes whole lots lists them at their units and in stock's order in BQL, JOURNAL, PRINT, the journal and Entry Context, and its edit finds the text (w31/333)",
+    "✓ a sale that takes whole lots lists them at their units and in stock's order in BQL, JOURNAL, PRINT, the journal and Entry Context, and its edit finds the text (w31-routine/333)",
   );
 }

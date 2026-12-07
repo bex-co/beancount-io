@@ -9,7 +9,7 @@ import { blankStringLiterals } from "./bql-guard-scans";
  * a holdings count. Refused before the query runs, naming the `value()` form
  * the engine does evaluate: `sum(value(position))` for BALANCES, which values
  * each posting as stock does where `value(sum(position))` of an account that
- * holds a lot beside foreign cash converts the cash (w31/360). Not a rewrite:
+ * holds a lot beside foreign cash converts the cash (w31-routine/360). Not a rewrite:
  * the user's query is never answered with another query's rows. Remove once the engine honours the clause; the
  * live check in `scripts/verify-rustledger.ts` shows when.
  */

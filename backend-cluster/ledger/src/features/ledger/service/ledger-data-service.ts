@@ -259,7 +259,7 @@ export class LedgerDataService implements ILedgerDataService {
     });
     // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
     // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31/326).
+    // or the declaration they are refused for (w31-routine/326).
     const fiscalYearEnd = ledgerFiscalYearEnd(
       snapshot.directives,
       files,
@@ -330,7 +330,7 @@ export class LedgerDataService implements ILedgerDataService {
    * clamped stream plus the `[begin, end)` window (so the chart series use
    * `complete=false` interval boundaries). Mirrors
    * `LedgerFinanceService.loadReportDirectives`, including its reading of a
-   * transaction the ledger did not book as stock keeps it (w31/312).
+   * transaction the ledger did not book as stock keeps it (w31-routine/312).
    */
   private async clampReportDirectives(
     directives: DirectiveJson[],
@@ -448,7 +448,7 @@ export class LedgerDataService implements ILedgerDataService {
   /**
    * Fava `payee_transaction`/`narration_transaction`: the LAST matching txn,
    * as a template for the next entry. A transaction the ledger did not book is
-   * passed over (w31/215): stock leaves one it cannot categorize out of its
+   * passed over (w31-routine/215): stock leaves one it cannot categorize out of its
    * entries, and keeps one whose booking fails with no postings, which
    * templates nothing, so the last booked one is returned instead.
    */
@@ -471,7 +471,7 @@ export class LedgerDataService implements ILedgerDataService {
             account: posting.account,
             amount: posting.units?.number ?? "",
             commodity: posting.units?.currency ?? "",
-            // A `@@` total's per-unit price as stock divides it (w31/265).
+            // A `@@` total's per-unit price as stock divides it (w31-routine/265).
             price: shownPrice(posting)?.number ?? null,
           })),
         };
@@ -665,7 +665,7 @@ export class LedgerDataService implements ILedgerDataService {
     // The tree the commit leaves, not the one the load read: `document`
     // paths, documents roots and discovery are checked against it, so a write
     // that deletes or moves a document file previews the errors its commit
-    // reports, and one that adds the file does not report it missing (w31/027).
+    // reports, and one that adds the file does not report it missing (w31-routine/027).
     const committed = new Set(repoPaths);
     const projectedPaths = [
       ...repoPaths.filter((path) => !deleted.has(path)),
@@ -676,7 +676,7 @@ export class LedgerDataService implements ILedgerDataService {
     }
     // A write that adds an include of a committed file the load never reached
     // (`include "accounts.txt"`, a glob over `.ldg` files) gets that file from
-    // the same commit, as the commit's own load would (w31/022).
+    // the same commit, as the commit's own load would (w31-routine/022).
     const included = await fetchProjectedIncludes(
       client as GiteaCommitClient,
       ledgerOwner,
@@ -854,7 +854,7 @@ export class LedgerDataService implements ILedgerDataService {
     // counts the CLAMPED stream (the summarize/transfer synthetic transactions
     // replace the pre-period entries), so the clamp is required — this is not a
     // plain truncate. A sale that failed booking is still counted, as stock
-    // keeps it; a transaction stock refuses before booking is not (w31/312).
+    // keeps it; a transaction stock refuses before booking is not (w31-routine/312).
     const snapshot = await this.loadSnapshot(ledgerId, userId);
     const { directives } = await this.clampReportDirectives(
       snapshot.directives,

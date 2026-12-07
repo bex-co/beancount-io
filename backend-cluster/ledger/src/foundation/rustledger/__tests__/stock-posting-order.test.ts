@@ -7,7 +7,7 @@ import {
 } from "../stock-posting-order";
 
 /**
- * w31/324: a transaction that weighs in two currencies lists its postings one
+ * w31-routine/324: a transaction that weighs in two currencies lists its postings one
  * currency group at a time, as stock `booking_full._book` books them. Each
  * case gives the text, the postings as rustledger 0.24.0 books it (the
  * written order, a blank leg's first currency in its place and the others at
@@ -367,7 +367,7 @@ describe("withStockPostingOrder", () => {
       ],
       [
         // currency_accounts appends its neutralizing legs, which no written
-        // posting explains (w31/313).
+        // posting explains (w31-routine/313).
         "a transaction currency_accounts rewrites",
         [
           "Assets:Checking  -110.00 USD @ 0.90 EUR",

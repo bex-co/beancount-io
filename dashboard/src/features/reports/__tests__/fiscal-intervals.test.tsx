@@ -19,10 +19,10 @@ import { NetCashFlowChart } from "../cash-flow/cash-flow-charts";
 /**
  * Fava 1.31 offers "Per Fiscal Year", and "Per Fiscal Quarter" when the year
  * starts on a month's first day, on a ledger whose `fiscal-year-end` is not
- * 12-31; the hosted reports group by both there since w31/222 and refuse them
+ * 12-31; the hosted reports group by both there since w31-routine/222 and refuse them
  * elsewhere. The dashboard asks for them exactly where they exist, falls back
  * to Monthly for a stale URL, and labels their buckets as Fava does
- * (w31/223).
+ * (w31-routine/223).
  */
 
 const { captureProps } = vi.hoisted(() => ({ captureProps: vi.fn() }));

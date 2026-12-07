@@ -179,7 +179,7 @@ it("increments atomically under concurrency, preserves an existing expiry, and r
 });
 
 it("lets exactly one concurrent claim win an idempotency key and replays the finished record", async () => {
-  // A preview's read claims nothing (w31/136).
+  // A preview's read claims nothing (w31-routine/136).
   await expect(redisIdempotencyStore.peek("idem")).resolves.toBeUndefined();
   await expect(control.exists("idem")).resolves.toBe(0);
   const claims = await Promise.all(

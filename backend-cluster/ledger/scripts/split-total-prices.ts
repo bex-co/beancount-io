@@ -1,6 +1,6 @@
 /**
  * A `@@` total price on a sale booked against several lots, on the live
- * engine through the real services (w31/206). Stock divides the total by the
+ * engine through the real services (w31-routine/206). Stock divides the total by the
  * posting's `|units|` before it books, so every lot the sale takes keeps that
  * one per-unit price. rustledger 0.24.0 divides it by each lot's own units:
  * `-4 QARXT {} @@ 60 USD` across two 2-unit lots read `@ 30 USD` on both,
@@ -143,12 +143,12 @@ export async function verifySplitTotalPrices(): Promise<void> {
   deepStrictEqual(
     snapshot.errors.map((error) => [error.line, error.message]),
     [],
-    "the ledger is clean under sellgains, as in stock (w31/206)",
+    "the ledger is clean under sellgains, as in stock (w31-routine/206)",
   );
   deepStrictEqual(
     priced(snapshot.directives as Transaction[]),
     STOCK_PRICED,
-    "every lot of a split `@@` sale carries stock's per-unit price, and the controls read as written (w31/206)",
+    "every lot of a split `@@` sale carries stock's per-unit price, and the controls read as written (w31-routine/206)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -168,7 +168,7 @@ export async function verifySplitTotalPrices(): Promise<void> {
       ),
     ),
     STOCK_PRICED,
-    "the journal reads stock's per-unit price on each lot (w31/206)",
+    "the journal reads stock's per-unit price on each lot (w31-routine/206)",
   );
 
   const shell = new LedgerShellService(repo, {} as never);
@@ -187,7 +187,7 @@ export async function verifySplitTotalPrices(): Promise<void> {
       ["2026-11-09", "-3", "15", units("18", "USD")],
       ["2026-11-09", "-1", "20", units("18", "USD")],
     ],
-    "BQL's price column reads stock's per-unit price on each lot (w31/206)",
+    "BQL's price column reads stock's per-unit price on each lot (w31-routine/206)",
   );
   deepStrictEqual(
     await rows("SELECT date, amount FROM #prices ORDER BY date"),
@@ -201,7 +201,7 @@ export async function verifySplitTotalPrices(): Promise<void> {
       ["2026-11-08", units("20", "USD")],
       ["2026-11-09", units("18", "USD")],
     ],
-    "implicit_prices draws stock's one price from a split `@@` sale (w31/206)",
+    "implicit_prices draws stock's one price from a split `@@` sale (w31-routine/206)",
   );
   deepStrictEqual(
     await rows(
@@ -211,9 +211,9 @@ export async function verifySplitTotalPrices(): Promise<void> {
       ["Assets:Cash", units("40", "USD")],
       ["Income:Gains", units("-60", "USD")],
     ],
-    "the balances are stock's, as they were (w31/206)",
+    "the balances are stock's, as they were (w31-routine/206)",
   );
   console.log(
-    "✓ a `@@` sale booked against several lots carries stock's per-unit price on each (w31/206)",
+    "✓ a `@@` sale booked against several lots carries stock's per-unit price on each (w31-routine/206)",
   );
 }

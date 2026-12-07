@@ -16,7 +16,7 @@ import {
 } from "./python-pattern-cases";
 
 /**
- * w31/280: the register, holdings and capital gains read an `account` value
+ * w31-routine/280: the register, holdings and capital gains read an `account` value
  * that is no account name as `bea report` does, with Python 3.12's
  * `re.compile(value, re.IGNORECASE).search`. This copy of the ledger service's
  * port answers the shared table as the ledger's copy does.
@@ -55,7 +55,7 @@ describe("translatePythonPattern", () => {
 });
 
 /**
- * w31/317: the ledger service reads Beancount's `onecommodity` and
+ * w31-routine/317: the ledger service reads Beancount's `onecommodity` and
  * `check_commodity` patterns where case counts; this copy answers that table
  * as the ledger's copy does.
  */
@@ -78,9 +78,9 @@ describe("translatePythonPattern where case counts", () => {
 
 /**
  * The ledger service keeps the port for the journal's `filter` and `account`
- * (w31/278), and the limits on how complex such a pattern may be, which this
+ * (w31-routine/278), and the limits on how complex such a pattern may be, which this
  * package holds the register, holdings and capital gains' `account` to
- * (w31/387). Packages import nothing from each other, so the copies are
+ * (w31-routine/387). Packages import nothing from each other, so the copies are
  * compared here.
  */
 describe("the ledger service's copy", () => {

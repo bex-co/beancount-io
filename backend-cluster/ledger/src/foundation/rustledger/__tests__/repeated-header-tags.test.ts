@@ -1,7 +1,7 @@
 import { withRepeatedHeaderTagsBlank } from "../repeated-header-tags";
 
 /**
- * w31/417: Beancount 3.2.3 holds a transaction's tags and links as
+ * w31-routine/417: Beancount 3.2.3 holds a transaction's tags and links as
  * frozensets, so a header that writes one twice (`#trip #trip`) reads it once;
  * rustledger 0.24.0 keeps the repeat. Each source below is written so the
  * engine reads the set stock reads, every line and column where it was; the

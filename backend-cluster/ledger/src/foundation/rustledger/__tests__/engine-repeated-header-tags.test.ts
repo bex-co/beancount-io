@@ -1,7 +1,7 @@
 import type { LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/417): every way a ledger reaches the engine hands it a
+ * Wiring test (w31-routine/417): every way a ledger reaches the engine hands it a
  * transaction's header with each repeated tag or link blank, so the engine
  * reads the set stock reads. The raw engine keeps the repeat; the live check
  * against stock is `verify:rustledger` (`scripts/repeated-header-tags.ts`).

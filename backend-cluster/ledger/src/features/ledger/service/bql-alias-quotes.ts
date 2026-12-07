@@ -24,7 +24,7 @@ export function unquoteBqlAliases(query: string): string {
   // All `AS_BEFORE` reads of `out`: its last three characters before any
   // white space it ends with, kept as `out` is written, with the last two of
   // that white space. Reading `out` itself before each literal cost time
-  // that grew with the square of the query's length (w31/381).
+  // that grew with the square of the query's length (w31-routine/381).
   let tail = "";
   let space = "";
   const write = (text: string) => {

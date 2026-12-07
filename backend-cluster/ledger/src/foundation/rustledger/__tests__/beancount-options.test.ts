@@ -33,7 +33,7 @@ const DEFAULT_OPTIONS: BeancountOptionsPublic = {
 };
 
 describe("deriveBeancountOptions", () => {
-  // w31/285: stock's parser reads an option after a token it refuses.
+  // w31-routine/285: stock's parser reads an option after a token it refuses.
   it("applies an option read past an error on its line", () => {
     expect(
       deriveBeancountOptions({
@@ -49,7 +49,7 @@ describe("deriveBeancountOptions", () => {
     });
   });
 
-  // w31/287: and after a date in front of it, or a directive on its line.
+  // w31-routine/287: and after a date in front of it, or a directive on its line.
   it("applies an option read past a dated line's error", () => {
     expect(
       deriveBeancountOptions({
@@ -65,7 +65,7 @@ describe("deriveBeancountOptions", () => {
     });
   });
 
-  // w31/289: and run onto an indented line of a dated directive.
+  // w31-routine/289: and run onto an indented line of a dated directive.
   it("applies an option run onto a posting's or a metadata line", () => {
     expect(
       deriveBeancountOptions({
@@ -437,7 +437,7 @@ describe("deriveReportAccounts", () => {
     expect(roots.assets).toBe("Assets");
   });
 
-  // w31/186: stock's `clamp_opt` names the previous-earnings and
+  // w31-routine/186: stock's `clamp_opt` names the previous-earnings and
   // previous-balances accounts and the conversion currency from the ledger's
   // options. Each expectation is stock 3.2.3's `get_previous_accounts` and
   // `conversion_currency` for the same text.
@@ -521,7 +521,7 @@ describe("deriveReportAccounts", () => {
   });
 });
 
-// w31/175: the plaintext export's header re-states the options that decide
+// w31-routine/175: the plaintext export's header re-states the options that decide
 // whether its transactions balance and book, as the source sets them.
 describe("validityOptionLines", () => {
   it("writes nothing for a ledger on Beancount's defaults", () => {
@@ -584,14 +584,14 @@ describe("validityOptionLines", () => {
   });
 });
 
-// w31/182: stock's loader adds each included file's operating currencies to
+// w31-routine/182: stock's loader adds each included file's operating currencies to
 // the entry file's (`aggregate_options_map`). Every expected list is what
 // stock Beancount 3.2.3's `loader.load_file` returns for the same files.
 describe("aggregateOperatingCurrencies", () => {
   const option = (currency: string) =>
     `option "operating_currency" "${currency}"`;
 
-  // w31/269: a quote on a column-0 tag line opens a string that runs to the
+  // w31-routine/269: a quote on a column-0 tag line opens a string that runs to the
   // next `"`, here the first of the EUR option's, so stock's lexer reads
   // `operating_currency"` as an invalid token and drops that option.
   it("reads the options a tag line's quote leaves in an included file, as stock does", () => {
@@ -607,7 +607,7 @@ describe("aggregateOperatingCurrencies", () => {
     ).toEqual(["CAD"]);
   });
 
-  // w31/285: stock's parser reads an option after a token it refuses, and
+  // w31-routine/285: stock's parser reads an option after a token it refuses, and
   // drops one with a declaration after its fields.
   it("reads an included file's option read past an error, as stock does", () => {
     expect(

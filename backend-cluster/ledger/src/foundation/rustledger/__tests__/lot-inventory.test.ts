@@ -309,7 +309,7 @@ describe("LotInventory valuation (fava conversion.py parity)", () => {
     it("nets a negative-unit total-cost reduction against the per-unit acquisition lot", () => {
       // Buy 10 HOOL {100 USD}, sell all of it as -10 HOOL {{1000 USD}}: both
       // resolve to the SAME (HOOL, 100, USD) lot key, so the position is flat
-      // and leaves, as Fava's CounterInventory pops it (w31/357).
+      // and leaves, as Fava's CounterInventory pops it (w31-routine/357).
       const inv = new LotInventory();
       inv.addPosting(heldAtCost("100", "USD"));
       inv.addPosting({
@@ -477,13 +477,13 @@ describe("valued amounts keep Decimal's decimal places (w22/016)", () => {
 });
 
 /**
- * w31/357: beancount's `Inventory.add_amount` and Fava's `CounterInventory.add`
+ * w31-routine/357: beancount's `Inventory.add_amount` and Fava's `CounterInventory.add`
  * remove a lot that nets to zero, so the next amount starts a lot at its own
  * places. A kept `0.000 USD` lot passed its places on: the trial balance and
  * balance sheet read `-21.750 USD` after `28.050`, `-28.050` and `-21.75`,
  * where Fava 1.31 reads `-21.75 USD`.
  */
-describe("a lot that nets to zero passes on no places (w31/357)", () => {
+describe("a lot that nets to zero passes on no places (w31-routine/357)", () => {
   const cash = (number: string): PostingJson => ({
     account: "Assets:Cash",
     units: { number, currency: "USD" },

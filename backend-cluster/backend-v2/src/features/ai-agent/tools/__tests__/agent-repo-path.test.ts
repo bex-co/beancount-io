@@ -45,7 +45,7 @@ describe("normalizeAgentDirPath", () => {
     expect(normalizeAgentDirPath("imports")).toBe("imports");
   });
 
-  // w31/137: `ls -F` and shell completion print a folder as `Reports/`.
+  // w31-routine/137: `ls -F` and shell completion print a folder as `Reports/`.
   it.each([
     ["Reports/", "Reports"],
     ["./Reports/", "Reports"],

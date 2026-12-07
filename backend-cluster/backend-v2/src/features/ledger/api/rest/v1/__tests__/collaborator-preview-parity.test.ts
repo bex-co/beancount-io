@@ -267,7 +267,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w31/415: an unlimited plan (Enterprise, or any account on a
+    // w31-routine/415: an unlimited plan (Enterprise, or any account on a
     // self-hosted stack) skips the limit's member list, but the preview still
     // reads it, so a member's change is not rendered as a new grant.
     it("renders a member's permission change on an unlimited plan", async () => {

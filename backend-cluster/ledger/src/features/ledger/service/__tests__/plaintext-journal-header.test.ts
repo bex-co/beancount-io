@@ -76,7 +76,7 @@ plugin "beancount.plugins.auto_accounts"
 
 `;
 
-// w31/175: the header wrote the title, the operating currencies and the root
+// w31-routine/175: the header wrote the title, the operating currencies and the root
 // names only, so a ledger that checks clean exported text stock bean-check
 // refused: a transaction balanced within the ledger's tolerance came back
 // unbalanced, and a reduction booked NONE came back as a lot match that fails.

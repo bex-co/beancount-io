@@ -4,7 +4,7 @@ import { SKIPPED_LINE } from "./tag-lines";
 import { withStockLines } from "./stock-lines";
 
 /**
- * A date that is no calendar day (w31/259): `2026-02-30`, `0000-00-00`,
+ * A date that is no calendar day (w31-routine/259): `2026-02-30`, `0000-00-00`,
  * `2026-13-01`, `10000-01-01`, in any position stock's lexer reads a date.
  *
  * Beancount's lexer reads `[0-9]{4,}[-/][0-9]+[-/][0-9]+` as a date and
@@ -59,7 +59,7 @@ const MAYBE_REFUSED_DATE_RE = new RegExp(MAYBE_REFUSED_DATE, "u");
 /**
  * Each line that starts with a date some part of which may be refused (see
  * {@link MAYBE_REFUSED_DATE_RE}), to its end: the cheap test for a column-0
- * date stock's lexer refuses (w31/270).
+ * date stock's lexer refuses (w31-routine/270).
  */
 export const LINE_START_MAYBE_REFUSED_DATE_RE = withStockLines(
   new RegExp(String.raw`^(?:${MAYBE_REFUSED_DATE})[^\n]*`, "gmu"),

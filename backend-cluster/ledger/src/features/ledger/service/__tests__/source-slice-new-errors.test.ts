@@ -421,7 +421,7 @@ const reportedAt = (validation: {
     ({ source }) => source && `${source.filename}:${source.lineno}`,
   );
 
-// w31/101: a delete that commits nothing names each new error where the
+// w31-routine/101: a delete that commits nothing names each new error where the
 // reader finds it, in the file as it stands, so the preview an agent runs
 // first agrees with the refusal of the same call (w5/1202). A committed
 // delete names the line the error has after the cut.
@@ -491,7 +491,7 @@ describe("where a delete's new errors are reported", () => {
   );
 });
 
-// w31/116: an edit that makes an entry longer or shorter moves every line
+// w31-routine/116: an edit that makes an entry longer or shorter moves every line
 // below it, so the projection reported the assertion under the edit one line
 // off. A preview and a refusal name it where the reader finds it; a forced
 // commit names the line it has after the edit, and an error inside the new

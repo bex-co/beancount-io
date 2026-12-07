@@ -1,6 +1,6 @@
 import { engineSpelling, SOURCE_DATE, sourceDateOf } from "../source-date";
 
-// w31/106, w31/258: a date as stock's lexer reads one, any part any length.
+// w31-routine/106, w31-routine/258: a date as stock's lexer reads one, any part any length.
 describe("sourceDateOf", () => {
   it.each([
     ["2026-08-30", "2026-08-30"],
@@ -33,7 +33,7 @@ describe("sourceDateOf", () => {
   });
 });
 
-// w31/258: the engine's lexer reads a four-digit year and one- or two-digit
+// w31-routine/258: the engine's lexer reads a four-digit year and one- or two-digit
 // month and day; a longer part is written at that width, never longer.
 describe("engineSpelling", () => {
   it.each([

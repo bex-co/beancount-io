@@ -2,7 +2,7 @@ import { type ArgSpan, callSpans } from "./bql-call-args";
 
 /**
  * The `date_part` fields and `date_trunc` units stock reads and the engine
- * refuses, answered as stock answers them (w31/328).
+ * refuses, answered as stock answers them (w31-routine/328).
  *
  * Stock beanquery 0.2.0's `date_part(field, x)` also reads `isodow` (and its
  * other name `isoweekday`), `isoyear`, `epoch`, `decade`, `century` and
@@ -36,7 +36,7 @@ import { type ArgSpan, callSpans } from "./bql-call-args";
  * another's text. The rewrite covers every clause, table and subquery, and the
  * engine's query path keeps the column names of the query as written. The BQL
  * oracle pins the answers against stock (`scripts/bql-oracle/`,
- * `source: w31/328`). Remove a row once the engine reads that field itself:
+ * `source: w31-routine/328`). Remove a row once the engine reads that field itself:
  * `verify:rustledger` checks the raw engine and fails when it does.
  */
 const PARTS: ReadonlyMap<string, (x: string) => string> = new Map([

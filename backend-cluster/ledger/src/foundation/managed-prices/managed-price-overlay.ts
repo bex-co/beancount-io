@@ -86,7 +86,7 @@ const LEDGER_PRICE_RE = withStockLines(
 // a `#` line, …), which the parse turns into a comment for the engine too
 // (w21/654, after w5/844). A price-shaped line inside a multi-line note is not
 // a price (w5/378). The file is read with the strings stock reads: a stray
-// quote opens none, and a string a tag line opens is blank (w31/266, w31/269).
+// quote opens none, and a string a tag line opens is blank (w31-routine/266, w31-routine/269).
 
 const pairKey = (date: string, base: string, quote: string): string =>
   `${date}\0${base}\0${quote}`;

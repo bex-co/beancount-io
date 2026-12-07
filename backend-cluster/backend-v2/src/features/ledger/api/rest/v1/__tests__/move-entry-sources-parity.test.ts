@@ -69,7 +69,7 @@ const ENTRY_HASH_FORMAT_ERROR =
   "entryHash must be an entry_hash from list output: 32 lowercase hex digits, with a :<n> suffix on a repeated entry";
 const SHA256_FORMAT_ERROR =
   "sha256sum must be a 64-character lowercase hex SHA-256 digest, as the entry's context returns it";
-/** Each surface's own entry-context read, which the sha256sum hint names (w31/410). */
+/** Each surface's own entry-context read, which the sha256sum hint names (w31-routine/410). */
 const ENTRY_CONTEXT: Record<string, string> = {
   mcp: "MCP `getEntryContext`",
   gql: "GraphQL `getLedgerEntryContext`",
@@ -89,7 +89,7 @@ async function fixture(
     readOnly?: boolean;
     breaks?: boolean;
     carries?: boolean;
-    /** The new hash the ledger reports for a rewritten entry (w31/133). */
+    /** The new hash the ledger reports for a rewritten entry (w31-routine/133). */
     rehashed?: Record<string, string>;
   } = {},
 ) {
@@ -165,7 +165,7 @@ async function fixture(
               ],
             }
           : options.carries === true
-            ? // The moved entry's own error went with it (w31/126).
+            ? // The moved entry's own error went with it (w31-routine/126).
               { errors_before: 1, errors_after: 1, new_errors: [] }
             : { errors_before: 0, errors_after: 0, new_errors: [] };
       if (options.breaks === true && body.allowInvalid !== true) {
@@ -465,7 +465,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
   });
 
   it.each([false, true])(
-    "reports the new hash the ledger gives a rewritten entry (dryRun=%s, w31/133)",
+    "reports the new hash the ledger gives a rewritten entry (dryRun=%s, w31-routine/133)",
     async (dryRun) => {
       const H_CAKE_MOVED = "dd".repeat(16);
       const env = await fixture({ rehashed: { [H_CAKE]: H_CAKE_MOVED } });
@@ -510,7 +510,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
-  it("moves an entry that already has an error without allowInvalid, reporting none as new (w31/126)", async () => {
+  it("moves an entry that already has an error without allowInvalid, reporting none as new (w31-routine/126)", async () => {
     const env = await fixture({ carries: true });
     try {
       const preview = await env.call(surface, { ...MOVE, dryRun: true });
@@ -538,7 +538,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
-  // w31/284: the ledger leads this refusal with the path unquoted, so a
+  // w31-routine/284: the ledger leads this refusal with the path unquoted, so a
   // path of short words came back whole in a 2,072-character message.
   it("refuses an unloaded target named by short words quoting it bounded", async () => {
     const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
@@ -655,7 +655,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
-  // w31/046: malformed entry hashes are refused as BAD_USER_INPUT before
+  // w31-routine/046: malformed entry hashes are refused as BAD_USER_INPUT before
   // reaching the ledger, while valid :<n> duplicate hashes continue to work.
   it.each([
     ["", "entryHash"],
@@ -700,7 +700,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
-  // w31/054: malformed sha256sum values are refused as BAD_USER_INPUT before
+  // w31-routine/054: malformed sha256sum values are refused as BAD_USER_INPUT before
   // reaching the ledger, while mismatched valid 64-hex values return CONFLICT.
   it.each(["", "   ", "not-a-sha", H_TEA, hash(TEA).toUpperCase()] as const)(
     "refuses malformed sha256sum %j as BAD_USER_INPUT before reaching the ledger",
@@ -712,7 +712,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
           entries: [{ entryHash: H_TEA, sha256sum: badSha }],
           dryRun: true,
         });
-        // w31/410: the hint names this surface's entry-context read; the
+        // w31-routine/410: the hint names this surface's entry-context read; the
         // message named MCP's tools only.
         expect(refused).toMatchObject({
           success: false,
@@ -741,7 +741,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     },
   );
 
-  // w31/086: portable twin and file-vs-folder collision checks refuse colliding
+  // w31-routine/086: portable twin and file-vs-folder collision checks refuse colliding
   // toPath values with CONFLICT on dry-run and commit alike across all surfaces.
   it.each([
     ["case twin", "Main.bean", /already exists as main\.bean/],
@@ -823,7 +823,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
-  // w31/093: Beancount interprets `[` in `include` targets as a glob character
+  // w31-routine/093: Beancount interprets `[` in `include` targets as a glob character
   // class, so adding an include line for a bracketed toPath breaks the ledger.
   it.each([true, false])(
     "refuses a bracketed toPath with includeFrom as BAD_USER_INPUT (dryRun=%s)",
@@ -869,7 +869,7 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
   );
 });
 
-describe("moveEntrySources description (w31/017)", () => {
+describe("moveEntrySources description (w31-routine/017)", () => {
   it("says on every surface what a moved entry's text and hash become", async () => {
     const env = await fixture();
     try {
@@ -884,13 +884,13 @@ describe("moveEntrySources description (w31/017)", () => {
           ?.description,
       };
       for (const description of Object.values(descriptions)) {
-        // Since w31/016 the move writes a pushtag/pushmeta scope onto the
+        // Since w31-routine/016 the move writes a pushtag/pushmeta scope onto the
         // entry, so the text that arrives is not the text that left.
         expect(description).toContain(
           "An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry",
         );
         expect(description).not.toMatch(/byte for byte/);
-        // Since w31/133 a document entry's relative filename is rewritten for
+        // Since w31-routine/133 a document entry's relative filename is rewritten for
         // toPath's folder, which changes its hash.
         expect(description).toContain(
           "A document's relative filename is rewritten for toPath's folder, so movedHashes gives its new hash.",
@@ -902,10 +902,10 @@ describe("moveEntrySources description (w31/017)", () => {
   });
 });
 
-// w31/067: models spell shell-style `./` paths on MCP; normalize toPath and
+// w31-routine/067: models spell shell-style `./` paths on MCP; normalize toPath and
 // includeFrom only at the MCP adapter so REST and GraphQL stay strict behind
 // assertSafeRepoPath.
-describe("dot-prefix path normalization on moveEntrySources (w31/067)", () => {
+describe("dot-prefix path normalization on moveEntrySources (w31-routine/067)", () => {
   it("normalizes ./toPath and ./includeFrom on MCP and emits canonical paths", async () => {
     const env = await fixture();
     try {

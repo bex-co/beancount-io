@@ -52,7 +52,7 @@ describe("duplicateEntryErrors", () => {
     ]);
   });
 
-  // w31/374: stock loads main, a, b, then c (breadth first), so of copies on
+  // w31-routine/374: stock loads main, a, b, then c (breadth first), so of copies on
   // one line of b and c, c's is the later.
   it("breaks a tie on one line by stock's load order", () => {
     const files = {
@@ -69,7 +69,7 @@ describe("duplicateEntryErrors", () => {
     ).toEqual(["c.bean:2"]);
   });
 
-  // w31/107: stock's lexer reads `2024/01/02` and `2024-1-2` as dates, and
+  // w31-routine/107: stock's lexer reads `2024/01/02` and `2024-1-2` as dates, and
   // bean-check 3.2.3 holds a slash-dated balance a copy of its dash twin.
   it.each(["2024/01/02", "2024-1-2"])(
     "compares a balance dated %s by its date, not its spelling",
@@ -113,7 +113,7 @@ const main = (...lines: string[]) => ({
   ].join("\n"),
 });
 
-// w31/373: bean-check 3.2.3 refuses a repeated custom (a budget too), query,
+// w31-routine/373: bean-check 3.2.3 refuses a repeated custom (a budget too), query,
 // pad or document as well; the answers below are its own on the same text.
 describe("duplicateEntryErrors on a custom, query, pad or document", () => {
   it("flags each on its later copy, a document after the day's other entries", () => {

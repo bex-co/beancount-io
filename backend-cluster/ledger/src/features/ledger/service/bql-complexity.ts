@@ -30,20 +30,20 @@ import { stringOutputRefusal } from "@/foundation/rustledger/string-output";
  * false refusal needs hundreds of operators inside a comment.
  *
  * Two limits are not about recursion. A SELECT whose `*` items stand for
- * more than `MAX_SELECT_COLUMNS` columns (`star-columns.ts`, w31/383): each
+ * more than `MAX_SELECT_COLUMNS` columns (`star-columns.ts`, w31-routine/383): each
  * `*` beside another stands for every column of the subquery it reads, so a
  * short query asked the engine for millions. And an `ORDER BY` whose keys,
  * times the SELECT, GROUP BY and ORDER BY lists the engine looks each one up
- * in, pass `MAX_ORDER_BY_LOOKUPS` (`order-by-lookups.ts`, w31/382). The
+ * in, pass `MAX_ORDER_BY_LOOKUPS` (`order-by-lookups.ts`, w31-routine/382). The
  * engine finds each key by reading every column name, so that work grows with
  * the square of the query's length and held a worker 13 s at the size
  * backend-v2 lets a query reach. The worker checks both again on the text it
  * hands the engine. It alone also bounds the work a query does on each row,
  * an `IN (…)` list's elements and its columns included, times the ledger's
- * rows (`row-work.ts`, w31/384 and w31/385), which this thread cannot count.
+ * rows (`row-work.ts`, w31-routine/384 and w31-routine/385), which this thread cannot count.
  *
  * And a call whose string, built on one row, can pass `MAX_CALL_BYTES`
- * (`string-output.ts`, w31/386): `subst('', '<40,000 × x>', '<40,000 × y>')`
+ * (`string-output.ts`, w31-routine/386): `subst('', '<40,000 × x>', '<40,000 × y>')`
  * built 1.6 GB and trapped the engine. This thread counts each value read
  * from the ledger as a short one; the worker checks again with the longest
  * values the ledger holds.

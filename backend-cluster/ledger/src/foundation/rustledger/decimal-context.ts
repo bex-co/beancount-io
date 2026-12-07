@@ -49,7 +49,7 @@ export function roundWithPythonDecimalContext(value: BigNumber): BigNumber {
  * not), rounded half-even to exactly 28, so `str` shows no more and no fewer.
  * Text that already fits, zero, and anything that is not plain decimal text
  * pass through unchanged. The engine keeps up to 29 digits where its 96-bit
- * mantissa allows, which is one more than beanquery prints (w31/117).
+ * mantissa allows, which is one more than beanquery prints (w31-routine/117).
  */
 export function decimalTextWithPythonContext(text: string): string {
   const match = /^[+-]?(\d*)\.?(\d*)$/u.exec(text);
@@ -67,7 +67,7 @@ export function decimalTextWithPythonContext(text: string): string {
  * A number the engine booked, or `undefined` where it booked none. The engine
  * gives a posting whose units it could not fill an empty number (`QAR {10 #
  * 5 USD}` beside a leg it cannot balance), and `BigNumber` throws on that, so
- * one such line failed every read of its ledger (w31/218).
+ * one such line failed every read of its ledger (w31-routine/218).
  */
 export function bookedNumber(text: string): BigNumber | undefined {
   if (text === "") return undefined;

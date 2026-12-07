@@ -102,7 +102,7 @@ describe("reconcileOneCommodityErrors", () => {
     ]);
   });
 
-  // w31/107: the last entry is the last by date, however each is written. As
+  // w31-routine/107: the last entry is the last by date, however each is written. As
   // text, `2024/01/04` sorts after `2024-01-05`.
   it.each([
     ["2024-01-04", "2024/01/05"],
@@ -126,7 +126,7 @@ describe("reconcileOneCommodityErrors", () => {
     ]);
   });
 
-  it("skips a transaction the ledger refused, which stock's plugins never see (w31/203)", () => {
+  it("skips a transaction the ledger refused, which stock's plugins never see (w31-routine/203)", () => {
     const [usdTrip, eurTrip] = trips;
     const refused = { ...eurTrip! };
     markUnbookedDirective(refused);
@@ -195,7 +195,7 @@ describe("reconcileOneCommodityErrors", () => {
   });
 
   /**
-   * w31/317: stock compiles the pattern with `re.compile(config)`, so `\Z` is
+   * w31-routine/317: stock compiles the pattern with `re.compile(config)`, so `\Z` is
    * the name's end, `\w` reads `é`, inline flags and named groups compile,
    * and case counts. The engine's `RegExp` read `\Z` as the letter Z and
    * refused `(?i)`, which left its own check flagging every account.
@@ -288,7 +288,7 @@ describe("reconcileOneCommodityErrors", () => {
   });
 
   /**
-   * w31/317: stock skips an account whose open has `not
+   * w31-routine/317: stock skips an account whose open has `not
    * meta.get("onecommodity", True)`, Python's truthiness. The engine writes a
    * number as text, so the open's own line tells `0` from `"0"`. Each row's
    * answer is bean-check 3.2.3's.
@@ -388,7 +388,7 @@ describe("reconcileOneCommodityErrors", () => {
     ]);
   });
 
-  // w31/204: stock places the error on the last entry its plugin reads, the
+  // w31-routine/204: stock places the error on the last entry its plugin reads, the
   // booked one: a refused transaction holds nothing, and an elided posting
   // dropped for a zero residual is not held.
   describe("places the error on the last entry as booked", () => {

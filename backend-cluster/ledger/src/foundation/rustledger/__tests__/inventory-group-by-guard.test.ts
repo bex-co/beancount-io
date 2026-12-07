@@ -87,7 +87,7 @@ describe("inventoryGroupByError", () => {
     expect(inventoryGroupByError(query)).toBeUndefined();
   });
 
-  /** w31/351: the engine keys a set by the order its members were written. */
+  /** w31-routine/351: the engine keys a set by the order its members were written. */
   it.each([
     ["SELECT tags, count(*) FROM postings GROUP BY tags", "tags"],
     [
@@ -175,7 +175,7 @@ describe("inventoryGroupByError", () => {
   });
 
   /**
-   * w31/359: an inventory a call computes keys its groups no better than the
+   * w31-routine/359: an inventory a call computes keys its groups no better than the
    * column: one group, or groups that print alike. Stock refuses each.
    */
   it.each([
@@ -309,7 +309,7 @@ describe("inventoryGroupByError", () => {
   });
 
   /**
-   * w31/381: a chain of inventory calls is read one level at a time, so its
+   * w31-routine/381: a chain of inventory calls is read one level at a time, so its
    * depth changes nothing but the time it takes; the engine refuses a nest
    * past 128 levels itself.
    */

@@ -333,7 +333,7 @@ describe("runIdempotentEntryWrite", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  // w31/136: a preview answers as its commit would, without claiming the id.
+  // w31-routine/136: a preview answers as its commit would, without claiming the id.
   describe("on a preview", () => {
     const replay = jest.fn((first: unknown) => ({ replayOf: first }));
     const preview = { replay };

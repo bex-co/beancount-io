@@ -16,7 +16,7 @@ import {
 } from "./python-pattern-cases";
 
 /**
- * w31/278: a filter pattern is read as Python 3.12's `re` reads a `str`
+ * w31-routine/278: a filter pattern is read as Python 3.12's `re` reads a `str`
  * pattern, as Fava 1.31's `Match` compiles it (`re.IGNORECASE`). Each row's
  * answer is `bool(re.compile(pattern, re.IGNORECASE).search(text))` on
  * Python 3.12.
@@ -71,7 +71,7 @@ describe("translatePythonPattern", () => {
 });
 
 /**
- * w31/317: Beancount's `onecommodity` and `check_commodity` compile their
+ * w31-routine/317: Beancount's `onecommodity` and `check_commodity` compile their
  * patterns with `re.compile(pattern)`, where case counts; `(?i)` and
  * `(?i:…)` ignore it as Python's ignore-case does.
  */
@@ -104,8 +104,8 @@ describe("translatePythonPattern where case counts", () => {
 
 /**
  * backend-v2 keeps its own copy of the port and of the table, for the
- * `account` argument of the register, holdings and capital gains (w31/280),
- * and of the limits on how complex such a pattern may be (w31/387). Packages
+ * `account` argument of the register, holdings and capital gains (w31-routine/280),
+ * and of the limits on how complex such a pattern may be (w31-routine/387). Packages
  * import nothing from each other, so the copies are compared here.
  */
 describe("backend-v2's copy", () => {

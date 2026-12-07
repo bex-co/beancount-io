@@ -66,7 +66,7 @@ describe("collectLedgerPlugins", () => {
     expect(collectLedgerPlugins('plugin"p.nospace"\n')).toEqual(["p.nospace"]);
   });
 
-  // w31/285: stock's parser, recovering from a syntax error on a line, reads
+  // w31-routine/285: stock's parser, recovering from a syntax error on a line, reads
   // a `plugin` after the token it refused, and runs it; and it refuses a
   // `plugin` with a declaration after its fields. Stock 3.2.3's
   // `options_map["plugin"]` on the same text.
@@ -92,7 +92,7 @@ describe("collectLedgerPlugins", () => {
     ).toEqual(plugins);
   });
 
-  // w31/287: and on a dated line it refuses for the plugin later on it.
+  // w31-routine/287: and on a dated line it refuses for the plugin later on it.
   it.each<[string, string[]]>([
     [
       '2019-12-31 plugin "beancount.plugins.auto_accounts"',
@@ -110,7 +110,7 @@ describe("collectLedgerPlugins", () => {
     ).toEqual(plugins);
   });
 
-  // w31/289: and run onto an indented line of a dated directive.
+  // w31-routine/289: and run onto an indented line of a dated directive.
   it.each<[string, string[]]>([
     [
       '  Assets:Cash -5 USD plugin "beancount.plugins.auto_accounts"',
@@ -132,7 +132,7 @@ describe("collectLedgerPlugins", () => {
 });
 
 /**
- * w31/237: a plugin's config, a Python literal, is often a dict written one
+ * w31-routine/237: a plugin's config, a Python literal, is often a dict written one
  * key per line, and Beancount's strings may run over several lines. Each
  * expected list is stock 3.2.3's `options_map["plugin"]` for its source
  * (`parser.parse_string`), config kept.

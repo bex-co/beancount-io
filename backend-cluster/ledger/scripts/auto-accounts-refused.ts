@@ -1,6 +1,6 @@
 /**
  * `auto_accounts` opens no account of a transaction stock refuses before
- * booking, on the live engine through the real services (w31/325). Stock's
+ * booking, on the live engine through the real services (w31-routine/325). Stock's
  * booking drops such a transaction before any plugin runs, so its
  * auto_accounts never reads it. The engine's opens every account it names,
  * on its date: the Accounts list carried them, `nounused` reported each,
@@ -72,7 +72,7 @@ export async function verifyAutoAccountsRefused(): Promise<void> {
     ]);
   } catch {
     fail(
-      `the raw engine no longer opens the refused entry's accounts (got ${JSON.stringify(rawOpens)}); check it matches stock, then drop withoutUnreadAutoOpens (w31/325)`,
+      `the raw engine no longer opens the refused entry's accounts (got ${JSON.stringify(rawOpens)}); check it matches stock, then drop withoutUnreadAutoOpens (w31-routine/325)`,
     );
   }
 
@@ -141,6 +141,6 @@ export async function verifyAutoAccountsRefused(): Promise<void> {
     }
   }
   console.log(
-    "✓ auto_accounts opens no account of a transaction stock refuses before booking, and nounused, leafonly and closes read stock's opens (w31/325)",
+    "✓ auto_accounts opens no account of a transaction stock refuses before booking, and nounused, leafonly and closes read stock's opens (w31-routine/325)",
   );
 }

@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/198: a buy of two lots written without their cost currency
+ * w31-routine/198: a buy of two lots written without their cost currency
  * (`5 QAS {10}`, `5 QAS {12}`) against one USD leg has two postings of unknown
  * currency and an account holding nothing, so stock refuses it `Failed to
  * categorize posting 1` and `2` and leaves it out of its entries. The engine
@@ -150,7 +150,7 @@ describe("a cost whose currency stock cannot tell", () => {
       .map((directive) => (directive as { narration?: string }).narration);
     expect(unbooked).toEqual(["buy"]);
     // Not entered at all, unlike a failed sale stock keeps with no postings:
-    // Fava's payee, narration, tag and year lists leave it out (w31/215).
+    // Fava's payee, narration, tag and year lists leave it out (w31-routine/215).
     expect(
       snapshot.directives
         .filter(isUncategorizedDirective)

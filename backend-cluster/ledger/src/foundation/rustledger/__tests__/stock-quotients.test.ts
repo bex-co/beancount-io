@@ -1,6 +1,6 @@
 import { withStockCustomValues, withStockQuotients } from "../stock-quotients";
 
-// w31/228: Beancount evaluates `5 / 2` with Python's `Decimal` as `2.5`, and
+// w31-routine/228: Beancount evaluates `5 / 2` with Python's `Decimal` as `2.5`, and
 // infers a tolerance of ±0.05 from it; rustledger 0.24 booked `2.50`, so
 // `5 / 2 USD` against `-2.54 USD` was refused unbalanced. Every expected value
 // below is what stock beancount 3.2.3's parser holds for the same text.
@@ -135,7 +135,7 @@ describe("withStockQuotients", () => {
   });
 });
 
-// w31/267: Beancount reads a number expression wherever a custom value holds a
+// w31-routine/267: Beancount reads a number expression wherever a custom value holds a
 // number; rustledger 0.24's custom values take a number with at most a sign,
 // so `40 + 10 USD` read as `40` and `10 USD` and `(300) USD` was refused.
 // Every expected value below is what stock beancount 3.2.3 reads for the same

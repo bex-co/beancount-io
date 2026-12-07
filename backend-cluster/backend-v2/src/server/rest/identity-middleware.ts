@@ -34,7 +34,7 @@ export type RestOAuthResourceIndex = ReadonlyMap<string, OAuthResource>;
  * A token is resolved against the audience of the route it reached. Resolved
  * against the application API everywhere, an MCP OAuth token had no identity
  * here, so the limiter charged its MCP requests to the caller's IP instead of
- * to the credential (w31/112).
+ * to the credential (w31-routine/112).
  */
 export function restIdentityMiddleware(
   layers: AppLayers,

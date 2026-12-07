@@ -2,7 +2,7 @@ import { NOT_POSTING, transactionPostings } from "../block-index";
 import { splitIntoBlocks } from "../source-slice";
 
 /**
- * w31/302: stock's lexer reads `#` with a tag character after it as a tag,
+ * w31-routine/302: stock's lexer reads `#` with a tag character after it as a tag,
  * and a lone `#` as the HASH flag, so `  # Assets:Cash  -10.00 USD` is a
  * posting. The stock-parity rewrites read a transaction's postings through
  * `transactionPostings`; a `#` posting they skip is one they compute without.
@@ -17,7 +17,7 @@ const accounts = (...lines: string[]) => {
   );
 };
 
-describe("transactionPostings (w31/302)", () => {
+describe("transactionPostings (w31-routine/302)", () => {
   it("reads a posting flagged `#`, at its line", () => {
     expect(
       accounts(
@@ -48,14 +48,14 @@ describe("transactionPostings (w31/302)", () => {
     ]);
   });
 
-  it("skips `#Assets:Cash`, which stock reads as the tag `#Assets` and refuses (w31/256)", () => {
+  it("skips `#Assets:Cash`, which stock reads as the tag `#Assets` and refuses (w31-routine/256)", () => {
     expect(
       accounts("  Expenses:Food  10.00 USD", "  #Assets:Cash  -10.00 USD"),
     ).toEqual([{ line: 2, read: "Expenses:Food" }]);
   });
 });
 
-describe("NOT_POSTING (w31/302)", () => {
+describe("NOT_POSTING (w31-routine/302)", () => {
   it.each([
     ["  #trip", true],
     ["  ^inv-1", true],

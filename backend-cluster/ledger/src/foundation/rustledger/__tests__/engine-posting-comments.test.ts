@@ -1,7 +1,7 @@
 import type { LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/348): every way a ledger reaches the engine hands it each
+ * Wiring test (w31-routine/348): every way a ledger reaches the engine hands it each
  * comment between a posting and its metadata indented past the posting, so
  * the engine keeps the metadata on the posting, as stock does. The raw engine
  * gives it to the transaction; the live check against stock is

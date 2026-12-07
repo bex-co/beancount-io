@@ -1,4 +1,4 @@
-; BQL reads metadata as stock does with and without a pad (w31/179):
+; BQL reads metadata as stock does with and without a pad (w31-routine/179):
 ; This is meta-literals.bean with a pad appended.
 option "operating_currency" "USD"
 

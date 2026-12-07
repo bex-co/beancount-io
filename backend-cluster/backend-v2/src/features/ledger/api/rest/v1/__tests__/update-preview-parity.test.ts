@@ -312,12 +312,12 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-/** The hint each name refusal carries on every surface (w31/410). */
+/** The hint each name refusal carries on every surface (w31-routine/410). */
 const NAME_HINTS: Record<string, string> = {
   LEDGER_NAME_ALREADY_EXISTS: LEDGER_NAME_TAKEN_HINT,
   LEDGER_NAME_RESERVED: LEDGER_NAME_RESERVED_HINT,
 };
-/** Each surface's own ledger list, which both hints name (w31/410). */
+/** Each surface's own ledger list, which both hints name (w31-routine/410). */
 const LEDGER_LIST: Record<string, string> = {
   mcp: "MCP and GraphQL `listLedgers`",
   gql: "MCP and GraphQL `listLedgers`",
@@ -327,7 +327,7 @@ const LEDGER_LIST: Record<string, string> = {
 /**
  * Where each surface carries the commit's name refusal. The hint names this
  * surface's own ledger list; it named `listLedgers`, which REST has no
- * operation called (w31/410).
+ * operation called (w31-routine/410).
  */
 function nameConflict(surface: string, reasonCode: string) {
   const hint = expect.stringContaining(LEDGER_LIST[surface]!);
@@ -351,7 +351,7 @@ function nameConflict(surface: string, reasonCode: string) {
   return { code: "CONFLICT", hint: NAME_HINTS[reasonCode] };
 }
 
-// A rename preview runs the commit's name check (w31/006): a name another
+// A rename preview runs the commit's name check (w31-routine/006): a name another
 // ledger holds, and another ledger's former name, are refused exactly as the
 // commit refuses them; the ledger's own former name stays free, and its
 // current name is no rename at all.

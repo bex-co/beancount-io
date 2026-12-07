@@ -54,7 +54,7 @@ export type ToleranceRow = {
 /**
  * How stock aggregates one currency's tolerances (`infer_tolerances`' `mode`):
  * the largest, or under `use_precise_interpolation` the smallest when it
- * rounds an interpolated number (w31/199).
+ * rounds an interpolated number (w31-routine/199).
  */
 export type ToleranceMode = "max" | "min";
 
@@ -159,7 +159,7 @@ export function resolvedTolerance(
  * Each line of `contents`, without a CRLF line's `\r`: a pattern below ends
  * its line at the text's end, so on `… "USD:0.01" ; note<CR>` the comment
  * stopped short of it and the option read as absent, where stock reads the
- * `\r` as a blank (w31/403).
+ * `\r` as a blank (w31-routine/403).
  */
 function* linesOf(contents: readonly string[]): Generator<string> {
   for (const content of contents) yield* content.split(/\r?\n/u);
@@ -176,7 +176,7 @@ const INFERRED_TOLERANCE_DEFAULT = withStockLines(
  * currency wins. A bare number is not Beancount syntax, and both engines
  * report and ignore it, so it is ignored here too. Both engines honor an
  * option only in the entry point, so the caller passes that file's text alone
- * (w31/103).
+ * (w31-routine/103).
  */
 export function scanInferredToleranceDefaults(
   contents: readonly string[],

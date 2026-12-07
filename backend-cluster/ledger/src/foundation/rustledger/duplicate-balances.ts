@@ -60,7 +60,7 @@ function push<T>(map: Map<string, T[]>, at: string, item: T): void {
  * the same amount twice is fine, `100.0` equals `100.00`, tolerances are not
  * compared). rustledger 0.24.0 has no such rule, so a ledger bean-check
  * refuses read clean and a write that made the conflict passed the gates
- * (w31/193).
+ * (w31-routine/193).
  *
  * Stock validates after the plugins, so `check_drained`'s zero balance the
  * day after a close (with the close's line) and `check_closing`'s the day
@@ -142,7 +142,7 @@ export function duplicateBalanceErrors(
     const made = figures.get(at)!.length - own.length - closing;
     const closed = drains ? (closes.get(key(account, before)) ?? []) : [];
     if (made !== 0 && made !== closed.length) continue;
-    // None where the close date has a balance in that currency (w31/158).
+    // None where the close date has a balance in that currency (w31-routine/158).
     const drained =
       made > 0 && !figures.has(key(account, currency, before)) ? closed : [];
     const [first, ...later] = [

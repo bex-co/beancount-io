@@ -30,7 +30,7 @@ export function sourcePushesMeta(files: FileMap): boolean {
 
 /**
  * Whether the engine gave a directive other than a transaction a key that a
- * `pushmeta` in `files` pushes (w31/370). Beancount's grammar gives the
+ * `pushmeta` in `files` pushes (w31-routine/370). Beancount's grammar gives the
  * stack's metadata to transactions alone; rustledger 0.24 gives it to every
  * directive in the scope. Loose: a directive that writes such a key itself,
  * or one outside every scope, counts too, which only costs the second parse.
@@ -90,13 +90,13 @@ export function withoutMetaStacks(files: FileMap): FileMap {
  *   it writes itself. Beancount sets an entry's pushed keys first and its own
  *   on top, so inside `pushmeta k: "pushed"` an entry that writes `k: "own"`
  *   keeps `"own"`. rustledger 0.24 applies the stack last, so the pushed value
- *   won on every read and BQL `entry_meta` (w31/028). Upstream fixed that in
+ *   won on every read and BQL `entry_meta` (w31-routine/028). Upstream fixed that in
  *   593b7d46 (#2853), which no release holds yet.
- * - Any other directive keeps only the metadata it writes (w31/370). Beancount's
+ * - Any other directive keeps only the metadata it writes (w31-routine/370). Beancount's
  *   grammar adds the stack's metadata when it builds a transaction and nowhere
  *   else, so a `note`, `event`, `price`, `balance`, `open` or other directive
  *   in the scope has none of it; rustledger 0.24 gives it to all of them. A
- *   pad's padding then copies its pad's metadata as stock's does (w31/350).
+ *   pad's padding then copies its pad's metadata as stock's does (w31-routine/350).
  *
  * Every value comes from the engine; the two parses differ only in metadata,
  * which the entry hash excludes, so the same entry ID names one entry in both.

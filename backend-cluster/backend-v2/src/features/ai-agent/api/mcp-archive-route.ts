@@ -25,7 +25,7 @@ import { MCP_ENDPOINT_PATH, refuseUnauthenticated } from "./mcp-route";
  * limiter, which resolves this mount's bearer against the MCP audience (its
  * fragment says so) and charges the credential. Charging here as well spent
  * two tokens per download, so the documented 30 a minute stopped at 15
- * (w31/112).
+ * (w31-routine/112).
  */
 const MCP_ARCHIVE_PATH = `${MCP_ENDPOINT_PATH}/archive/:owner/:name/:archive`;
 const validateArchiveRequest = validateRequest({
@@ -53,7 +53,7 @@ export function setMcpArchiveRoute(
     }
 
     // Mirror v1Route's request boundary (percent-encoding, NUL/surrogate/limit
-    // checks, and empty strict query) after auth and rate-limit gates (w31/073).
+    // checks, and empty strict query) after auth and rate-limit gates (w31-routine/073).
     await validateArchiveRequest(ctx, async () => undefined);
 
     const { owner, name, archive } = ctx.params;

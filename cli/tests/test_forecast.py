@@ -330,7 +330,7 @@ def test_marker_only_narration_becomes_empty() -> None:
         "Bill [QUARTERLY]",  # unknown frequency
         "Bill [MONTHLY REPEAT TIMES]",  # missing count
         "Bill [MONTHLY SKIP 0 TIMES]",  # zero not allowed
-        # Digits are ASCII, as in the hosted port (w31/320).
+        # Digits are ASCII, as in the hosted port (w31-routine/320).
         "Bill [MONTHLY REPEAT 1\u0660 TIMES]",
         "Bill [MONTHLY SKIP 1\u0660 TIMES REPEAT 2 TIMES]",
         "Bill [MONTHLY UNTIL 2014-0\u0665-01]",

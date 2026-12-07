@@ -92,7 +92,7 @@ describe("assertNoTwinsAmong", () => {
     expect(portablePathKey("Cafe\u0301\u200b.Bean")).toBe("caf\u00e9.bean");
   });
 
-  // w31/085: case-, Unicode-, or invisible-character-colliding parent folders
+  // w31-routine/085: case-, Unicode-, or invisible-character-colliding parent folders
   // in one batch collapse on macOS and Windows just like colliding files do.
   it.each([
     [

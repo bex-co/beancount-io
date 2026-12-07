@@ -30,7 +30,7 @@ const generatedDirectives = new WeakSet<DirectiveJson>();
  * stream so the journal and Entry Context can still open them, and every
  * balance read skips them (w21/678). A sale that fails in one currency group
  * of a transaction with others is no such transaction: stock books the other
- * groups, and so does the snapshot (w31/201).
+ * groups, and so does the snapshot (w31-routine/201).
  */
 const unbookedDirectives = new WeakSet<DirectiveJson>();
 /**
@@ -38,7 +38,7 @@ const unbookedDirectives = new WeakSet<DirectiveJson>();
  * `categorize_by_currency` cannot put a posting in a currency group, or finds
  * a second posting with no amount. Stock keeps a transaction whose sale fails,
  * with no postings, but leaves these out of its entries, so they give no
- * payee, narration, tag, link or year either (w31/215).
+ * payee, narration, tag, link or year either (w31-routine/215).
  */
 const uncategorizedDirectives = new WeakSet<DirectiveJson>();
 
@@ -104,7 +104,7 @@ export function isUncategorizedDirective(directive: DirectiveJson): boolean {
  * The entries as stock keeps them, for a report: a transaction it refuses
  * before booking is gone, and one whose booking fails stays with no postings.
  * Such a sale is in no balance or posting count, but it is still an entry and
- * still dates the report's span (w31/312). The copy keeps the marks.
+ * still dates the report's span (w31-routine/312). The copy keeps the marks.
  */
 export function stockKeptEntries(
   directives: readonly DirectiveJson[],

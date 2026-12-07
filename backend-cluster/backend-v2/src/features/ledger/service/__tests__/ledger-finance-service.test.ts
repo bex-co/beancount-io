@@ -583,7 +583,7 @@ describe("LedgerFinanceService.getRegister", () => {
     expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
   });
 
-  // w31/041: whitespace-only account must be refused identically to "" without
+  // w31-routine/041: whitespace-only account must be refused identically to "" without
   // touching the ledger service.
   it.each(["", "  ", "\t", "\n"])(
     "refuses blank account %p with BAD_USER_INPUT before touching Fava",
@@ -642,7 +642,7 @@ describe("LedgerFinanceService.getRegister", () => {
     expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
   });
 
-  // w31/316: an opened parent whose children alone post is the root for
+  // w31-routine/316: an opened parent whose children alone post is the root for
   // any spelling, read from the window's opens, closes, notes, documents
   // and pads, as `bea report register` reads the period's entries.
   it.each(["^Assets:Qa$", "Qa$", "qa", "^Assets:Qa(?::.*)?$"])(
@@ -899,7 +899,7 @@ describe("LedgerFinanceService.getRegister", () => {
     }
   });
 
-  // w31/039: an early return when no account matches or the time window is
+  // w31-routine/039: an early return when no account matches or the time window is
   // empty must still reject invalid conversions instead of returning empty.
   it.each(["BOGUS", "usd", "EUR"])(
     "refuses unknown conversion %p even when no account matches",

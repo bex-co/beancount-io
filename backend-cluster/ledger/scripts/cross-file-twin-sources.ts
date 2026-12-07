@@ -1,6 +1,6 @@
 /**
  * Same-day twins in two files on the live engine, through the real journal
- * service (w31/390). Two entries alike but for the file they are written in
+ * service (w31-routine/390). Two entries alike but for the file they are written in
  * share a content hash, so an entry's ID numbers them in the order it meets
  * them. Stock sorts a day by type and line number, with no file in the key,
  * and the stream is in that order; the source probe numbered them in the
@@ -157,7 +157,7 @@ export async function verifyCrossFileTwinSources(): Promise<void> {
           ),
     ),
     ["a.pdf", "c.pdf"],
-    "the raw engine still lists a day's documents from two files in load order (w31/390)",
+    "the raw engine still lists a day's documents from two files in load order (w31-routine/390)",
   );
 
   // The note's ledger: `lunch` links Fava's `other/r.pdf`, with and without
@@ -212,12 +212,12 @@ export async function verifyCrossFileTwinSources(): Promise<void> {
         account: [{ document: "other/r.pdf" }],
         context: [{ document: "other/r.pdf" }],
       },
-      `a document* value links the twin stock lists first, as Fava's statement_path does, ${label} (w31/390)`,
+      `a document* value links the twin stock lists first, as Fava's statement_path does, ${label} (w31-routine/390)`,
     );
     deepStrictEqual(
       await twinRows(`documents-${plugin}`, files),
       ownRows(IN_TWO_INCLUDES, ["other/r.pdf", "books/r.pdf"]),
-      `each twin document resolves, opens, edits and deletes in its own file, ${label} (w31/390)`,
+      `each twin document resolves, opens, edits and deletes in its own file, ${label} (w31-routine/390)`,
     );
   }
 
@@ -229,15 +229,15 @@ export async function verifyCrossFileTwinSources(): Promise<void> {
         IN_TWO_INCLUDES,
         documents ? ["other/r.pdf", "books/r.pdf"] : undefined,
       ),
-      `twin ${kind} entries in two includes open in their own files, as stock lists them (w31/390)`,
+      `twin ${kind} entries in two includes open in their own files, as stock lists them (w31-routine/390)`,
     );
     deepStrictEqual(
       await twinRows(`${kind}-main`, mainAndInclude(twin)),
       ownRows(IN_MAIN_AND_INCLUDE, documents ? ["r.pdf", "r.pdf"] : undefined),
-      `a twin ${kind} in the entry point opens after its included twin, as stock lists them (w31/390)`,
+      `a twin ${kind} in the entry point opens after its included twin, as stock lists them (w31-routine/390)`,
     );
   }
   console.log(
-    "✓ same-day twins in two files keep their own file and line, as stock lists them (w31/390)",
+    "✓ same-day twins in two files keep their own file and line, as stock lists them (w31-routine/390)",
   );
 }

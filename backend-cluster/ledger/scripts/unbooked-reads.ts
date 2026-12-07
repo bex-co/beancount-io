@@ -1,6 +1,6 @@
 /**
  * The account and statistics reads over a sale that failed booking, on the
- * live engine through the worker pool (w31/312). Stock keeps such a sale with
+ * live engine through the worker pool (w31-routine/312). Stock keeps such a sale with
  * no postings, and leaves out a lunch it refuses before booking. The account
  * page, interval totals, last entries, postings per account and the Accounts
  * page still counted every posting the sale was written with: cash read
@@ -9,7 +9,7 @@
  * The expected values are Fava 1.31's on the same text (BQL `count(account)`
  * for the Accounts page's posting counts, which Fava does not serve). With a
  * `time` window the account journal opened on cash and broker balances that
- * counted the sale (w31/376).
+ * counted the sale (w31-routine/376).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -66,7 +66,7 @@ export async function verifyUnbookedReads(): Promise<void> {
   const finance = new LedgerFinanceService(factory, {} as never);
   const accounts = new LedgerAccountService(factory, {} as never);
   const fava = (read: string) =>
-    `${read} reads the sale as stock keeps it, as Fava 1.31 does (w31/312)`;
+    `${read} reads the sale as stock keeps it, as Fava 1.31 does (w31-routine/312)`;
 
   const report = await data.getAccountReport({
     ...IDS,
@@ -167,7 +167,7 @@ export async function verifyUnbookedReads(): Promise<void> {
 
   // A window opens on the balances without the sale. Inside its month the
   // hosted journal also lists it and the refused lunch, on purpose, at the
-  // balance as it stood; Fava lists neither (w31/376).
+  // balance as it stood; Fava lists neither (w31-routine/376).
   const journal = new LedgerJournalService(factory, {} as never);
   const balances = async (account: string, conversion: string, time: string) =>
     (
@@ -182,7 +182,7 @@ export async function verifyUnbookedReads(): Promise<void> {
       ])
       .reverse();
   const windowed = (read: string) =>
-    `${read} opens on the balance without the sale, as Fava 1.31 does (w31/376)`;
+    `${read} opens on the balance without the sale, as Fava 1.31 does (w31-routine/376)`;
   deepStrictEqual(
     await balances("Assets:Cash", "units", "2026-10"),
     [
@@ -220,6 +220,6 @@ export async function verifyUnbookedReads(): Promise<void> {
   );
 
   console.log(
-    "✓ the account page, interval totals, last entries, posting counts and a windowed account journal read a sale that failed booking as stock keeps it (w31/312, w31/376)",
+    "✓ the account page, interval totals, last entries, posting counts and a windowed account journal read a sale that failed booking as stock keeps it (w31-routine/312, w31-routine/376)",
   );
 }

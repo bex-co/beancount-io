@@ -16,10 +16,10 @@ import { type Token, tokenize } from "./bql-tokens";
  * query runs.
  *
  * Grouping and counting read no value, only which rows share one, and
- * there the two schemes agree (w31/283): stock hashes the entry with its
+ * there the two schemes agree (w31-routine/283): stock hashes the entry with its
  * filename and line, so each entry has its own `id`, as each directive
  * has its own ordinal. `GROUP BY id` is stock's way to get one row per
- * transaction, and the oracle (`source: w31/283`) pins its rows. So an
+ * transaction, and the oracle (`source: w31-routine/283`) pins its rows. So an
  * `id` mention passes when it is
  *
  * - a whole `GROUP BY` item (`GROUP BY id`, `GROUP BY date, id`),

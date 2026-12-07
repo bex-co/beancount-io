@@ -1,8 +1,8 @@
 /**
  * A sale after a refused transaction that moved a lot, on the live engine
- * through the real services (w31/200). The ledger refuses a swap out of an
- * AVERAGE position (w31/183) and a buy whose cost currency stock cannot
- * categorize (w31/198), but the engine had booked both, so a later sale booked
+ * through the real services (w31-routine/200). The ledger refuses a swap out of an
+ * AVERAGE position (w31-routine/183) and a buy whose cost currency stock cannot
+ * categorize (w31-routine/198), but the engine had booked both, so a later sale booked
  * against their lots: a LIFO sale took the swap's 20 USD lot (a 20 USD gain
  * where stock books 40 USD), a sale of 9 was booked where stock holds 8 and
  * refuses it, a STRICT sale stock books was refused as ambiguous, and a FIFO
@@ -252,7 +252,7 @@ export async function verifyRefusedLots(): Promise<void> {
           ["Income:Gains", units("-80", "USD")],
         ],
       },
-      `a sale after a refused AVERAGE swap books the lot stock books (${name}, w31/200)`,
+      `a sale after a refused AVERAGE swap books the lot stock books (${name}, w31-routine/200)`,
     );
   }
   deepStrictEqual(
@@ -277,9 +277,9 @@ export async function verifyRefusedLots(): Promise<void> {
         ["Income:Gains", units("-100", "USD")],
       ],
     },
-    "a sale after a buy refused for its cost currency books the lot stock books (w31/200)",
+    "a sale after a buy refused for its cost currency books the lot stock books (w31-routine/200)",
   );
   console.log(
-    "✓ a sale after a refused transaction books, or is refused, as stock: not against the refused lots (w31/200)",
+    "✓ a sale after a refused transaction books, or is refused, as stock: not against the refused lots (w31-routine/200)",
   );
 }

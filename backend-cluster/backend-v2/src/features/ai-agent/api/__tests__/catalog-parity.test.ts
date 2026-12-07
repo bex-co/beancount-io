@@ -491,7 +491,7 @@ describe("catalogs larger than one ledger-service page", () => {
     },
   );
 
-  // w31/012: a page sent without a size read the host's default page of 30
+  // w31-routine/012: a page sent without a size read the host's default page of 30
   // and reported `hasMore: false`, so a catalog of 120 looked like 30.
   it.each([
     {
@@ -594,7 +594,7 @@ describe("catalogs larger than one ledger-service page", () => {
   });
 });
 
-// w31/012: search without a `limit` let the ledger service pick the page size
+// w31-routine/012: search without a `limit` let the ledger service pick the page size
 // (20 for a query naming an owner, 30 otherwise) and reported that first page
 // as every match; a `limit` above 50 came back clamped to 50 and read as the
 // last page.

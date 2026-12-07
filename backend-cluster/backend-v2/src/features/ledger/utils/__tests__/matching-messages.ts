@@ -1,5 +1,5 @@
 /**
- * Which errors the write gate's "is this error new?" rule matches (w31/208).
+ * Which errors the write gate's "is this error new?" rule matches (w31-routine/208).
  *
  * The rule has two copies, because packages share no code: the ledger
  * service's `newLedgerErrors` (`backend-cluster/ledger/src/features/ledger/
@@ -132,7 +132,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a drained close's accumulated figure (w31/156)",
+    rule: "a drained close's accumulated figure (w31-routine/156)",
     before: at(
       "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
       "main.bean",
@@ -146,7 +146,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a drained close on another account (w31/156)",
+    rule: "a drained close on another account (w31-routine/156)",
     before: at(
       "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
       "main.bean",
@@ -160,7 +160,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "a short reduction's available units (w31/115)",
+    rule: "a short reduction's available units (w31-routine/115)",
     before: at(
       'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
       "main.bean",
@@ -174,7 +174,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a short reduction's requested units (w31/115)",
+    rule: "a short reduction's requested units (w31-routine/115)",
     before: at(
       'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
       "main.bean",
@@ -188,7 +188,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "an inventory's available units (w31/115)",
+    rule: "an inventory's available units (w31-routine/115)",
     before: at(
       "Insufficient units of HOOL: requested 10, available 5",
       "main.bean",
@@ -202,7 +202,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "how many lots an ambiguous match found (w31/115)",
+    rule: "how many lots an ambiguous match found (w31-routine/115)",
     before: at(
       'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
       "main.bean",
@@ -216,7 +216,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "an ambiguous match on another account (w31/115)",
+    rule: "an ambiguous match on another account (w31-routine/115)",
     before: at(
       'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
       "main.bean",
@@ -230,13 +230,13 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "how many lots an inventory match found (w31/115)",
+    rule: "how many lots an inventory match found (w31-routine/115)",
     before: at("Ambiguous match: 2 lots match for HOOL", "main.bean", 24),
     after: at("Ambiguous match: 3 lots match for HOOL", "main.bean", 24),
     matches: true,
   },
   {
-    rule: "the account an undeclared currency names (w31/127)",
+    rule: "the account an undeclared currency names (w31-routine/127)",
     before: {
       message:
         "Missing Commodity directive for 'USD' in 'Assets:US:BofA:Checking'",
@@ -248,7 +248,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "another undeclared currency (w31/127)",
+    rule: "another undeclared currency (w31-routine/127)",
     before: {
       message: "Missing Commodity directive for 'USD' in 'Assets:Bank'",
     },
@@ -258,7 +258,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "onecommodity's currency order and file (w31/127)",
+    rule: "onecommodity's currency order and file (w31-routine/127)",
     before: at(
       "More than one currency in account 'Expenses:Travel': USD,EUR",
       "main.bean",
@@ -272,7 +272,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "onecommodity's third currency (w31/127)",
+    rule: "onecommodity's third currency (w31-routine/127)",
     before: at(
       "More than one currency in account 'Expenses:Travel': USD,EUR",
       "main.bean",
@@ -286,7 +286,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "coherent_cost's error in another file (w31/128)",
+    rule: "coherent_cost's error in another file (w31-routine/128)",
     before: at(
       "Currency 'VTI' is used both with and without cost",
       "main.bean",
@@ -300,7 +300,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "coherent_cost's error for another currency (w31/128)",
+    rule: "coherent_cost's error for another currency (w31-routine/128)",
     before: at(
       "Currency 'VTI' is used both with and without cost",
       "main.bean",
@@ -314,13 +314,13 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "unique_prices' error in another file (w31/128)",
+    rule: "unique_prices' error in another file (w31-routine/128)",
     before: at("Disagreeing price entries", "qa-other.bean", 7),
     after: at("Disagreeing price entries", "main.bean", 10),
     matches: true,
   },
   {
-    rule: "noduplicates' error in another file (w31/128)",
+    rule: "noduplicates' error in another file (w31-routine/128)",
     before: at(
       "Duplicate entry: Balance: 2026-02-01 balance Assets:Cash 10 USD",
       "main.bean",
@@ -334,7 +334,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a day's two balance figures, in another file (w31/193)",
+    rule: "a day's two balance figures, in another file (w31-routine/193)",
     before: at(
       "Duplicate balance assertion with different amounts",
       "other.bean",
@@ -348,7 +348,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "the inventory a pad at cost quotes (w31/194)",
+    rule: "the inventory a pad at cost quotes (w31-routine/194)",
     before: at(
       "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
       "main.bean",
@@ -362,7 +362,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a pad at cost in another file (w31/194)",
+    rule: "a pad at cost in another file (w31-routine/194)",
     before: at(
       "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
       "main.bean",
@@ -376,7 +376,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "the balance an unmatched posting at cost quotes (w31/203)",
+    rule: "the balance an unmatched posting at cost quotes (w31-routine/203)",
     before: at(
       'No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})',
       "main.bean",
@@ -390,7 +390,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "another unmatched posting at cost (w31/203)",
+    rule: "another unmatched posting at cost (w31-routine/203)",
     before: at(
       'No position matches "1 QAV {10 USD}" against balance (-2 QAV)',
       "main.bean",
@@ -404,7 +404,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "the lots a FIFO reduction at cost quotes (w31/203)",
+    rule: "the lots a FIFO reduction at cost quotes (w31-routine/203)",
     before: at(
       'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
       "main.bean",
@@ -418,7 +418,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "another FIFO reduction at cost (w31/203)",
+    rule: "another FIFO reduction at cost (w31-routine/203)",
     before: at(
       'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
       "main.bean",
@@ -432,7 +432,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "the lots an ambiguous STRICT match at cost quotes (w31/203)",
+    rule: "the lots an ambiguous STRICT match at cost quotes (w31-routine/203)",
     before: at(
       'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}',
       "main.bean",
@@ -446,7 +446,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "an engine error that loses its place among same-day twins (w31/315)",
+    rule: "an engine error that loses its place among same-day twins (w31-routine/315)",
     before: at(
       'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
       "main.bean",
@@ -459,7 +459,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "an engine error that gains its place among same-day twins (w31/315)",
+    rule: "an engine error that gains its place among same-day twins (w31-routine/315)",
     before: {
       message:
         'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
@@ -472,7 +472,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "an error with no file does not excuse another message (w31/315)",
+    rule: "an error with no file does not excuse another message (w31-routine/315)",
     before: {
       message:
         'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
@@ -485,7 +485,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "a second commodity directive, in another file (w31/374)",
+    rule: "a second commodity directive, in another file (w31-routine/374)",
     before: at("Duplicate commodity directives for 'QAR8DUP'", "main.bean", 9),
     after: at(
       "Duplicate commodity directives for 'QAR8DUP'",
@@ -495,13 +495,13 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a second commodity directive for another currency (w31/374)",
+    rule: "a second commodity directive for another currency (w31-routine/374)",
     before: at("Duplicate commodity directives for 'QAR8DUP'", "main.bean", 9),
     after: at("Duplicate commodity directives for 'HOOL'", "main.bean", 9),
     matches: false,
   },
   {
-    rule: "a second open, in another file (w31/374)",
+    rule: "a second open, in another file (w31-routine/374)",
     before: at(
       "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)",
       "main.bean",
@@ -515,7 +515,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a second open of another account (w31/374)",
+    rule: "a second open of another account (w31-routine/374)",
     before: at(
       "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)",
       "main.bean",
@@ -529,7 +529,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "a second close, in another file (w31/374)",
+    rule: "a second close, in another file (w31-routine/374)",
     before: at(
       "Account Assets:Qa20261205R8:Dup already closed",
       "main.bean",
@@ -543,7 +543,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a repeated transaction, in another file (w31/374)",
+    rule: "a repeated transaction, in another file (w31-routine/374)",
     before: at(
       'Duplicate transaction: 2026-01-01 "Groceries"',
       "main.bean",
@@ -553,7 +553,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
-    rule: "a repeated transaction of another day (w31/374)",
+    rule: "a repeated transaction of another day (w31-routine/374)",
     before: at(
       'Duplicate transaction: 2026-01-01 "Groceries"',
       "main.bean",
@@ -563,7 +563,7 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
-    rule: "the twin pad a later one leaves unused, in another file (w31/374)",
+    rule: "the twin pad a later one leaves unused, in another file (w31-routine/374)",
     before: at("Unused Pad entry", "main.bean", 15),
     after: at("Unused Pad entry", "other.bean", 4),
     matches: true,

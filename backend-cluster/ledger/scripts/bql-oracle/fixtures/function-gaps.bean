@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/328): the date_part fields and
+; Offline fixture for the BQL oracle (w31-routine/328): the date_part fields and
 ; date_trunc units stock reads beyond the engine's own, has_account() on
 ; #entries, and open_meta() read through getitem(). The dates straddle an ISO
 ; year (2024-12-30 is in ISO 2025), a century and a millennium (2000-01-01),

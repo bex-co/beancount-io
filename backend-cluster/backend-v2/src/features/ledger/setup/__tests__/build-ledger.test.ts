@@ -378,9 +378,9 @@ describe("buildLedgerFiles (w3-routine/m53/t002)", () => {
     ).toContain("0004-02-29 open");
   });
 
-  // w31/059: a known opening posts on dayBefore(historyStart), so 0001-01-01
+  // w31-routine/059: a known opening posts on dayBefore(historyStart), so 0001-01-01
   // underflowed to year 0000 (0000-12-31), which stock Beancount refuses.
-  describe("minimum historyStart with known opening balances (w31/059)", () => {
+  describe("minimum historyStart with known opening balances (w31-routine/059)", () => {
     it.each(["100", "0"])(
       "refuses 0001-01-01 when an account has openingState known (amount %s)",
       (amount) => {
@@ -470,9 +470,9 @@ describe("buildLedgerFiles (w3-routine/m53/t002)", () => {
     });
   });
 
-  // w31/078: engine Decimal holds at most 28 significant digits and 28
+  // w31-routine/078: engine Decimal holds at most 28 significant digits and 28
   // fractional digits; wider amounts silently rounded or cascaded parse errors.
-  describe("28-significant-digit engine decimal limit on opening amounts (w31/078)", () => {
+  describe("28-significant-digit engine decimal limit on opening amounts (w31-routine/078)", () => {
     it.each([
       ["29-digit integer", "10000000000000000000000000000"],
       ["29-significant-digit fraction", "1.0000000000000000000000000001"],
@@ -707,10 +707,10 @@ describe("known openings and the opening-balances account", () => {
     ).toThrow("cannot have a known opening of its own");
   });
 
-  // w31/089: Equity:OpeningBalances is the counter account of every known
+  // w31-routine/089: Equity:OpeningBalances is the counter account of every known
   // opening, so sorting Liabilities:* after it must not stamp it "zero" or
   // "unknown" while Assets:* before it silently dropped that metadata.
-  describe("counter-account opening status is order-independent (w31/089)", () => {
+  describe("counter-account opening status is order-independent (w31-routine/089)", () => {
     it.each([
       [
         "zero",
@@ -827,7 +827,7 @@ describe("names and titles written into main.bean", () => {
     "Assets",
     "Assets:bank",
     "Assets:Bank Account",
-    // w31/081: non-ASCII component starts rustledger refuses, and invisible format chars
+    // w31-routine/081: non-ASCII component starts rustledger refuses, and invisible format chars
     "Assets:Bank:épargne",
     "Assets:épargne",
     "Assets:Bank:€",
@@ -841,7 +841,7 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank:\u200cFoo",
     "Assets:Bank:Foo\u200bBar",
     "Assets:Bank:Foo\u00adBar",
-    // Another script's digit starts no part the hosted engine reads (w31/212).
+    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
     "Assets:Bank:١",
     "Assets:Bank:۱۲۳۴",
     "Assets:Bank:１２",
@@ -849,7 +849,7 @@ describe("names and titles written into main.bean", () => {
     "Assets:١٢",
     "Assets:۱Bank",
     // Stock reports a first part that starts with a caseless or titlecase
-    // letter, and so does the hosted check (w31/251, w31/252).
+    // letter, and so does the hosted check (w31-routine/251, w31-routine/252).
     "Assets:现金",
     "Expenses:食物",
     "Assets:ǅ",
@@ -1188,12 +1188,12 @@ describe("module conformance fixtures (w3-routine/m59/t004)", () => {
 });
 
 /**
- * w31/306: a Beancount `balance` counts every account under the one it names.
+ * w31-routine/306: a Beancount `balance` counts every account under the one it names.
  * A known opening on an account and on an account under it asserted the
  * parent's own posting, so the parent's assertion failed (expected 100.00 USD,
  * got 150.00 USD) and the preview read `ok: false` on every surface.
  */
-describe("a known opening on an account and on an account under it (w31/306)", () => {
+describe("a known opening on an account and on an account under it (w31-routine/306)", () => {
   const blank = (accounts: LedgerSetup["accounts"]) =>
     previewLedgerSetup(
       { preset: "blank@1", historyStart: "2026-01-01", accounts },

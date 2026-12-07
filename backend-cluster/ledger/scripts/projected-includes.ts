@@ -1,6 +1,6 @@
 /**
  * A write that includes a committed file the load never reached, on the live
- * engine through the real projection (w31/022). The repository holds
+ * engine through the real projection (w31-routine/022). The repository holds
  * `qa/list.txt` (which includes `y.bean` beside it), `qa/y.bean` and
  * `qa/extra.ldg`, and `main.bean` includes none of them. The load reads the
  * `.bean` files and only the other files a committed include reaches, so the
@@ -71,7 +71,7 @@ export async function verifyProjectedIncludes(): Promise<void> {
     }
   }
   console.log(
-    "✓ a write that includes a committed .txt, .ldg or glob over .ldg files previews clean and loads them (w31/022)",
+    "✓ a write that includes a committed .txt, .ldg or glob over .ldg files previews clean and loads them (w31-routine/022)",
   );
 
   for (const [target, deletes, expected] of [
@@ -95,6 +95,6 @@ export async function verifyProjectedIncludes(): Promise<void> {
     }
   }
   console.log(
-    "✓ an include of a missing or deleted file, or an unmatched glob, still previews its error (w31/022)",
+    "✓ an include of a missing or deleted file, or an unmatched glob, still previews its error (w31-routine/022)",
   );
 }

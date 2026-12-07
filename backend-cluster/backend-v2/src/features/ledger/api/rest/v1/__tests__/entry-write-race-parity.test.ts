@@ -37,7 +37,7 @@ jest.mock(
 );
 
 /**
- * w31/007 — two entry writes at once, on all three surfaces.
+ * w31-routine/007 — two entry writes at once, on all three surfaces.
  *
  * `appendLedgerText` and `addLedgerEntries` read the file, check the
  * projection, then commit against the sha they read. A write that landed in
@@ -116,7 +116,7 @@ type Outcome = {
 };
 
 /**
- * The machine fields a CONFLICT may carry past its code (w31/391), read from
+ * The machine fields a CONFLICT may carry past its code (w31-routine/391), read from
  * where each surface's client reads them, and kept only when present so a
  * refusal without them says so.
  */
@@ -487,7 +487,7 @@ describe("an entry write that loses the race to a concurrent write", () => {
         const outcome = await f.call(tool, surface, OURS);
         expect(outcome).toMatchObject({ ok: false, code: "CONFLICT" });
         // Not the in-flight conflict: an agent must not wait for a replay
-        // that will never come (w31/391).
+        // that will never come (w31-routine/391).
         expect(outcome).not.toHaveProperty("requestInProgress");
         expect(outcome).not.toHaveProperty("reasonCode");
         expect(outcome.hint).toMatch(/Send the same call again/);
@@ -526,7 +526,7 @@ describe("an entry write that loses the race to a concurrent write", () => {
   );
 });
 
-describe("two writes at once with the same requestId (w31/391)", () => {
+describe("two writes at once with the same requestId (w31-routine/391)", () => {
   it.each(cases)(
     "%s refuses the one sent while the other writes, with requestInProgress and its reasonCode, via %s",
     async (tool, surface) => {

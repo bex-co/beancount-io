@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/246). The live WASM parse needs `--experimental-vm-modules`
+ * Wiring test (w31-routine/246). The live WASM parse needs `--experimental-vm-modules`
  * (see `loader.ts`), so the loader is stubbed with one that records the text
  * it is handed and opens each account as rustledger 0.24 does: with the
  * method written, and not at all for a method that is no `Booking` name. The

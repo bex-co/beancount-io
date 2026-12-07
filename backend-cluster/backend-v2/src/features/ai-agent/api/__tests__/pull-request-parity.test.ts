@@ -728,7 +728,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
       }
     },
   );
-  describe("file-vs-folder and in-batch prefix collisions on every surface (w31/084)", () => {
+  describe("file-vs-folder and in-batch prefix collisions on every surface (w31-routine/084)", () => {
     const createMutation = `mutation($input:CreatePRFromPatchInput!){createPullRequestFromPatch(input:$input){${resultFields}}}`;
 
     it.each([
@@ -763,7 +763,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
         "Create only one of the two, or rename one of them.",
       ],
       [
-        "case-colliding new parent folders in one PR (w31/085)",
+        "case-colliding new parent folders in one PR (w31-routine/085)",
         [
           { path: "Reports/q1.bean", content: "; a\n" },
           { path: "reports/q2.bean", content: "; b\n" },
@@ -772,7 +772,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
         "macOS and Windows keep one of two names that differ only by letter case, accents or an invisible character.",
       ],
       [
-        "Unicode NFC/NFD-colliding new parent folders in one PR (w31/085)",
+        "Unicode NFC/NFD-colliding new parent folders in one PR (w31-routine/085)",
         [
           { path: "Caf\u00e9/a.bean", content: "; a\n" },
           { path: "Cafe\u0301/b.bean", content: "; b\n" },
@@ -898,7 +898,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
       const rest = await fetch(
         `${f.restUrl}/api-gateway/v1/ledgers/alice/main/pull-requests/1`,
       );
-      // w31/408: one hint on every surface, naming no surface's own read; it
+      // w31-routine/408: one hint on every surface, naming no surface's own read; it
       // named the MCP resource on REST and GraphQL too.
       expect(await rest.json()).toMatchObject({
         error: {
@@ -1046,7 +1046,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
       }
     });
   });
-  describe("non-positive and empty prNumber refusal on every surface (w31/035)", () => {
+  describe("non-positive and empty prNumber refusal on every surface (w31-routine/035)", () => {
     it.each([0, -1])(
       "refuses prNumber=%i for inspection on REST, MCP, and GraphQL without calling Gitea",
       async (badPrNumber) => {
@@ -1172,7 +1172,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
     );
   });
 
-  describe("baseBranch with leading or trailing whitespace refusal on every surface (w31/056)", () => {
+  describe("baseBranch with leading or trailing whitespace refusal on every surface (w31-routine/056)", () => {
     const createMutation = `mutation($input:CreatePRFromPatchInput!){createPullRequestFromPatch(input:$input){${resultFields}}}`;
 
     it.each([" main ", "main ", "\tmain\n", " no-such-branch-qa "])(
@@ -1375,10 +1375,10 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
     }
   });
 
-  // w31/067: models spell shell-style `./` paths on MCP; normalize changes[].path
+  // w31-routine/067: models spell shell-style `./` paths on MCP; normalize changes[].path
   // only at the MCP adapter so REST and GraphQL stay strict behind
   // assertSafeRepoPath.
-  describe("dot-prefix path normalization on createPullRequest (w31/067)", () => {
+  describe("dot-prefix path normalization on createPullRequest (w31-routine/067)", () => {
     it("normalizes ./ paths on MCP and commits canonical paths to the branch", async () => {
       const f = await fixture();
       try {
@@ -1488,7 +1488,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
     );
   });
 
-  describe("percent-encoded repoGetContents paths across REST, MCP, and GraphQL (w31/090)", () => {
+  describe("percent-encoded repoGetContents paths across REST, MCP, and GraphQL (w31-routine/090)", () => {
     const createMutation = `mutation($input:CreatePRFromPatchInput!){createPullRequestFromPatch(input:$input){${resultFields}}}`;
 
     it.each(surfaces)(

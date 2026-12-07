@@ -57,7 +57,7 @@ jest.mock("@/core/directive-limit", () => ({
 
 // A stand-in for bean-check: a second `open` of one account is the engine's
 // duplicate-open error on the line that repeats it, and a year-end assertion
-// in main.bean fails once a routed file opens its account (w31/116).
+// in main.bean fails once a routed file opens its account (w31-routine/116).
 function errorsOf(text: string, routed = "") {
   const seen = new Set<string>();
   const errors = [...baselineErrors];
@@ -195,7 +195,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(baselineReads).toBe(1);
   });
 
-  // w31/400: the check reads the file without its byte-order mark, as the
+  // w31-routine/400: the check reads the file without its byte-order mark, as the
   // load does; the bytes committed keep it.
   it("keeps a marked file's byte-order mark in the bytes it commits", async () => {
     mainContent = `\uFEFF${DEFAULT_MAIN}`;
@@ -283,7 +283,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(body.data.new_errors).toEqual([]);
   });
 
-  // w31/048: empty entries must be refused before reading Gitea or loading
+  // w31-routine/048: empty entries must be refused before reading Gitea or loading
   // ledger errors, on both commit and dry-run paths.
   it.each([false, true])(
     "refuses empty entries with 400 without reading files or errors (dryRun: %s)",
@@ -299,7 +299,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     },
   );
 
-  // w31/082: non-ASCII component starts rustledger cannot lex must be refused
+  // w31-routine/082: non-ASCII component starts rustledger cannot lex must be refused
   // upfront with 400 before reading files or committing, even under dryRun or
   // allowInvalid.
   it.each([
@@ -326,7 +326,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     },
   );
 
-  // w31/093: an unloaded routed target containing `[` cannot be added via an
+  // w31-routine/093: an unloaded routed target containing `[` cannot be added via an
   // `include` line without being expanded as a glob pattern.
   it.each([false, true])(
     "refuses adding an include for an unloaded bracketed filename (dryRun=%s)",
@@ -345,7 +345,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     },
   );
 
-  // w31/116: a routed entry adds its file's include after main.bean's last
+  // w31-routine/116: a routed entry adds its file's include after main.bean's last
   // include, so every main.bean line below sits one lower in the text the
   // check reads. The refusal and the preview name the line the reader has; a
   // forced commit names the line after the write.
@@ -405,7 +405,7 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     });
   });
 
-  // w31/097: an auto-routed bulk entry adding an include to main.bean must not
+  // w31-routine/097: an auto-routed bulk entry adding an include to main.bean must not
   // splice inside a multiline narration containing an `include ...` line.
   it("appends a routed include outside a multiline string in main.bean", async () => {
     const multilineMain = [

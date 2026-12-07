@@ -1,6 +1,6 @@
 /**
  * A sale that fails in one currency group, on the live engine through the
- * real services (w31/201). Beancount books a transaction one currency group
+ * real services (w31-routine/201). Beancount books a transaction one currency group
  * at a time and skips only the group whose sale cannot be booked: a sale
  * larger than the lots, of a lot that does not exist, matching two lots
  * under STRICT, or from an AVERAGE position, with a 3 EUR fee on the same
@@ -10,7 +10,7 @@
  * the source again with the failed group's postings commented out.
  *
  * A fund bought at cost into the sale's account in another currency is no
- * sale, and its group is booked too (w31/355).
+ * sale, and its group is booked too (w31-routine/355).
  *
  * The answers below are stock `bean-check` and `bean-query` 3.2.3's on the
  * same text, the engine's error words aside: stock says `Not enough lots to
@@ -115,7 +115,7 @@ const PRICED = ledger("FIFO", [
 
 /**
  * A USD share sold where it cannot be, beside a fund bought at cost in
- * another currency into the same account (w31/355): the fund's group is
+ * another currency into the same account (w31-routine/355): the fund's group is
  * booked, as stock books it, and the balances on it pass.
  */
 const switched = (
@@ -283,7 +283,7 @@ export async function verifyCurrencyGroups(): Promise<void> {
       "Balance failed for Assets:Eur: expected -3 EUR, got 0 EUR",
     ),
     true,
-    `the raw engine books a failed sale's other currency groups now; check it matches stock, then drop failedCurrencyGroups (w31/201; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine books a failed sale's other currency groups now; check it matches stock, then drop failedCurrencyGroups (w31-routine/201; got ${JSON.stringify(rawErrors)})`,
   );
 
   const fee = {
@@ -322,7 +322,7 @@ export async function verifyCurrencyGroups(): Promise<void> {
           ...feeRows.slice(1),
         ],
       },
-      `a failed sale (${name}) keeps its EUR fee booked and the EUR assertion passes, as stock (w31/201)`,
+      `a failed sale (${name}) keeps its EUR fee booked and the EUR assertion passes, as stock (w31-routine/201)`,
     );
   }
   deepStrictEqual(
@@ -347,7 +347,7 @@ export async function verifyCurrencyGroups(): Promise<void> {
         feeRows[1],
       ],
     },
-    "a STRICT sale matching two lots keeps its EUR fee booked, as stock (w31/201)",
+    "a STRICT sale matching two lots keeps its EUR fee booked, as stock (w31-routine/201)",
   );
   deepStrictEqual(
     await surfaces("priced", PRICED),
@@ -366,10 +366,10 @@ export async function verifyCurrencyGroups(): Promise<void> {
       },
       balances: [["Assets:Usd", units("-50", "USD")]],
     },
-    "a fee priced into the failed sale's group is refused with it, as stock (w31/201)",
+    "a fee priced into the failed sale's group is refused with it, as stock (w31-routine/201)",
   );
   // The fund bought at cost into the sale's account is no sale: its group is
-  // booked, and the balances on it pass, as stock 3.2.3 gives them (w31/355).
+  // booked, and the balances on it pass, as stock 3.2.3 gives them (w31-routine/355).
   const usd = { strict: "-21.00", "no-lot": "-120.00" } as Record<string, string>;
   for (const [name, { source, error }] of Object.entries(SWITCHES)) {
     const cash = usd[name] ?? "-20.00";
@@ -390,10 +390,10 @@ export async function verifyCurrencyGroups(): Promise<void> {
           ["Assets:Usd", units(cash, "USD")],
         ],
       },
-      `a failed sale (${name}) beside a fund bought at cost into its account in another currency keeps the fund booked, as stock (w31/355)`,
+      `a failed sale (${name}) beside a fund bought at cost into its account in another currency keeps the fund booked, as stock (w31-routine/355)`,
     );
   }
   console.log(
-    "✓ a sale that fails in one currency group keeps the transaction's other groups booked, as stock (w31/201, w31/355)",
+    "✓ a sale that fails in one currency group keeps the transaction's other groups booked, as stock (w31-routine/201, w31-routine/355)",
   );
 }

@@ -54,7 +54,7 @@ function textHeader(names: string[]): RegExp {
 const FOOD = "WHERE account ~ '^Expenses:Food' GROUP BY 1, 2";
 
 /**
- * w31/159: a PIVOT BY whose pivot column has one value fewer than the SELECT
+ * w31-routine/159: a PIVOT BY whose pivot column has one value fewer than the SELECT
  * list has items gives as many columns as there are items, so the w23-routine/216
  * rename used to relabel the pivot values with the SELECT text. The structured
  * and text answers (which MCP, REST and GraphQL all share) keep the engine's

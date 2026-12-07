@@ -17,7 +17,7 @@ import {
 } from "./inventory-calls";
 
 /**
- * `cost()` of an inventory (w23-routine/012, w31/358).
+ * `cost()` of an inventory (w23-routine/012, w31-routine/358).
  *
  * rustledger 0.24.0 returns `cost(<inventory>)` as one bare Amount: the cost
  * of every position added up under the currency of the inventory's first
@@ -43,7 +43,7 @@ import {
  *   FROM and WHERE, in the engine's order, gives each running balance's cost
  *   per currency. Every one is checked, whichever rows the query shows.
  * - A subquery's column that is one of those is checked on the subquery's
- *   own groups or rows (w31/360).
+ *   own groups or rows (w31-routine/360).
  * - Any other inventory argument has no such probe and is refused as it
  *   stands: `units(…)`, `value(…)`, `convert(…)` or `filter_currency(…)` of
  *   one, `sum(balance)`, the engine's `account_balance`, or an alias.

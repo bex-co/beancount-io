@@ -363,7 +363,7 @@ it("refuses a HEIC statement as bad input naming the formats, before the model, 
   }
 });
 
-// w31/411: both providers refuse a spreadsheet as a file part while building
+// w31-routine/411: both providers refuse a spreadsheet as a file part while building
 // the request, so it failed as INTERNAL_SERVER_ERROR whose hint said changing
 // the request would not help.
 it.each([
@@ -418,7 +418,7 @@ it.each([
   },
 );
 
-// w31/411: Chrome and Edge on Windows sign a `.csv` as application/vnd.ms-excel
+// w31-routine/411: Chrome and Edge on Windows sign a `.csv` as application/vnd.ms-excel
 // when Excel is installed; it went to the model as a file part and failed.
 it.each([
   ["application/vnd.ms-excel", "tmp/usr_alice/statement.csv", "csv"],
@@ -481,10 +481,10 @@ it.each([
   },
 );
 
-// w31/412: a text upload was read as UTF-8 with replacement, so a Windows-1252
+// w31-routine/412: a text upload was read as UTF-8 with replacement, so a Windows-1252
 // OFX memo reached the model with U+FFFD and grounding blanked it; bytes that
 // are not text in any encoding they name now fail as bad input everywhere.
-describe("text upload encodings (w31/412)", () => {
+describe("text upload encodings (w31-routine/412)", () => {
   const ofx = Buffer.from(
     "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\nENCODING:USASCII\r\nCHARSET:1252\r\nCOMPRESSION:NONE\r\nOLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n" +
       "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\r\n" +
@@ -815,7 +815,7 @@ it("answers an issued but never-uploaded key as NOT_FOUND on REST, GraphQL and M
     storage.getObjectMetadata(key),
   );
   try {
-    // w31/410: the same hint on every surface, naming each surface's
+    // w31-routine/410: the same hint on every surface, naming each surface's
     // upload-URL request (receipt-parse-parity.test.ts checks the names).
     const r = await f.rest();
     expect(r.status).toBe(404);
@@ -851,7 +851,7 @@ it("answers an issued but never-uploaded key as NOT_FOUND on REST, GraphQL and M
   }
 });
 
-// w31/049: empty or whitespace-only fileFormat passed through to PDP, quota,
+// w31-routine/049: empty or whitespace-only fileFormat passed through to PDP, quota,
 // S3, and the LLM system prompt instead of failing upfront with BAD_USER_INPUT.
 it.each(["", "   ", "\t\n"])(
   "refuses blank fileFormat %j as BAD_USER_INPUT before authorization, quota, S3, or LLM on every surface",

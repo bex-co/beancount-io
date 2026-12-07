@@ -127,7 +127,7 @@ export function toBeanCheckErrors(
 /**
  * `onecommodity`'s error, once per account: it sits on the account's last
  * entry, so a later entry in another file moves it there. It is matched on
- * the account and its currencies, in whichever file it sits (w31/127).
+ * the account and its currencies, in whichever file it sits (w31-routine/127).
  */
 const MIXED_ACCOUNT =
   /^(More than one (?:cost )?currency in account '[^']*': )(.*)$/s;
@@ -138,21 +138,21 @@ const MIXED_ACCOUNT =
  * file can move one into another without adding one. Each matches in
  * whichever file it sits, on its message:
  *
- * - `onecommodity`'s, on its account and its sorted currencies (w31/127).
+ * - `onecommodity`'s, on its account and its sorted currencies (w31-routine/127).
  * - `coherent_cost`'s "Currency 'VTI' is used both with and without cost",
  *   once per currency, on the first transaction by date that holds it
  *   without a cost. An earlier one in another file, or deleting the first,
- *   moved it there (w31/128).
+ *   moved it there (w31-routine/128).
  * - `unique_prices`' "Disagreeing price entries", once per pair and day, on
  *   the price that comes first when the day's prices are sorted by line,
  *   whatever their file, so lines written above one price moved it to the
- *   other's file (w31/128). The message names no pair or day; a second
+ *   other's file (w31-routine/128). The message names no pair or day; a second
  *   disagreeing pair or day still counts by the per-message count.
  * - `noduplicates`' "Duplicate entry: …" for any entry but a transaction or
  *   a price, on the later copy by date and line, whatever their file
- *   (w31/128, w31/373).
+ *   (w31-routine/128, w31-routine/373).
  * - "Duplicate balance assertion with different amounts", on each later
- *   balance of the day by line, whatever its file (w31/193, w31/208). The
+ *   balance of the day by line, whatever its file (w31-routine/193, w31-routine/208). The
  *   message names no account or day.
  * - A second commodity directive for a currency ("Duplicate commodity
  *   directives for 'X'"), a second open ("Account X is already open (opened
@@ -161,7 +161,7 @@ const MIXED_ACCOUNT =
  *   line, whatever its file, and "Unused Pad entry", which names no account,
  *   on the earlier of one day's two pads of an account. Lines written above
  *   the earlier copy moved each to the other copy's file, and a valid write
- *   was refused (w31/374).
+ *   was refused (w31-routine/374).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -189,36 +189,36 @@ const placedAcrossFiles = (message: string) =>
  * 40.00 USD, got 49.75 USD"), and the explicit-tolerance wording quotes it with
  * its difference. Any write above the assertion changes that figure, so while
  * an assertion was off a valid append was refused for the error the ledger
- * already had (w31/113). The assertion is the same one: matching keeps its
+ * already had (w31-routine/113). The assertion is the same one: matching keeps its
  * account and expected amount and ignores "got", as the ledger service's
  * `newLedgerErrors` does (w21/618, w21/681).
  * `check_drained`'s zero balance on a close is in Beancount's words
  * ("expected 0 USD != accumulated 49.75 USD (49.75 too much)"), so its
- * accumulated figure is ignored the same way (w31/156).
+ * accumulated figure is ignored the same way (w31-routine/156).
  *
  * A lot-booking error quotes the account's lots the same way: "Not enough
  * units in A: requested 10, available 5" and "Ambiguous lot match for HOOL: 2
  * lots match in A". A buy before the reduction changes that figure, so every
- * partial import of a sale's missing buys was refused (w31/115). Matching
+ * partial import of a sale's missing buys was refused (w31-routine/115). Matching
  * keeps the account and the requested amount and ignores what is available
  * and how many lots match, as the ledger service does.
  * The pad plugin's "Attempt to pad an entry with cost for balance: (5 QAV {10
  * USD, 2026-02-01})" quotes the padded account's whole inventory, which any
- * entry above the balance changes (w31/194): matching ignores the inventory.
+ * entry above the balance changes (w31-routine/194): matching ignores the inventory.
  * Stock's words for a posting at cost that reduces a position held without a
  * cost quote the account's balance or the lots it matched (`No position
  * matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD,
  * 2026-11-02})`, `Not enough lots to reduce "…": …`, `Ambiguous matches for
- * "…": …`, w31/203): matching keeps the posting and ignores those. The ledger
+ * "…": …`, w31-routine/203): matching keeps the posting and ignores those. The ledger
  * service gained these three and the duplicate-balance rule first, and a
  * ledger that already had one of them refused a valid write here until this
- * copy caught up (w31/208).
+ * copy caught up (w31-routine/208).
  *
  * `check_commodity` reports each undeclared currency once, naming the first
  * account that uses it: "Missing Commodity directive for 'USD' in
  * 'Assets:Bank'". Opening an account that sorts first, or renaming the first
  * one, names another account, so the error the ledger already had read as
- * new (w31/127). The currency is the error's identity: matching drops the
+ * new (w31-routine/127). The currency is the error's identity: matching drops the
  * account. `onecommodity`'s "More than one currency in account 'A': USD,EUR"
  * lists the currencies in the order they were first used, so an earlier
  * entry in the other one reversed the list. Matching sorts them.
@@ -261,7 +261,7 @@ const NO_RENAMES: FileRenames = new Map();
 
 /**
  * An account a write renames, children included: the errors that named
- * `from` name `to` after the write (w31/114).
+ * `from` name `to` after the write (w31-routine/114).
  */
 export interface AccountRenaming {
   readonly from: string;
@@ -271,14 +271,14 @@ export interface AccountRenaming {
 /**
  * Lines a write drops from files it otherwise keeps, by path: 1-based in the
  * file as it stands, ascending. A delete's `removeIncludes` drops include
- * lines this way (w31/102).
+ * lines this way (w31-routine/102).
  */
 export type DroppedLines = ReadonlyMap<string, readonly number[]>;
 
 /**
  * `errors` at their lines in the files as they stand. bean-check reads the
  * rewritten text, where every line below a dropped one sits one higher, so
- * `main.bean:89` named the blank line above the entry at 90 (w31/102). The
+ * `main.bean:89` named the blank line above the entry at 90 (w31-routine/102). The
  * ledger service maps a delete's cut entries back the same way (w5/1202).
  */
 export function atCurrentLines(
@@ -313,8 +313,8 @@ export type LineEdits = ReadonlyMap<string, readonly LineEdit[]>;
  * `errors` at their lines in the files as they stand, before a write edits
  * them: bean-check reads the written text, where every line below an edit
  * moves by the lines it added or removed, so an append's refusal named
- * `main.bean:91` in an 87-line file (w31/116), and a file edit that grew one
- * line into three named every error below it two lines low (w31/118). An
+ * `main.bean:91` in an 87-line file (w31-routine/116), and a file edit that grew one
+ * line into three named every error below it two lines low (w31-routine/118). An
  * error on a line the write wrote has no line in the file as it stands and
  * keeps its own, the one the preview's diff shows. The twin of {@link atCurrentLines}, which takes the lines a
  * write drops by their number in the file as it stands.
@@ -359,11 +359,11 @@ export function lineBeforeEdits(
  * over the moved error (w23-routine/034). Each `before` error excuses one `after`
  * error, so a second copy of a known message still counts as new. A plugin
  * error placed by a rule that reads across files matches in any file
- * (w31/127, w31/128). An error with no file excuses, and is excused by, one
+ * (w31-routine/127, w31-routine/128). An error with no file excuses, and is excused by, one
  * with the same message in any file, once the errors placed alike are
  * matched: an engine error the ledger cannot place among same-day twins gains
  * or loses its place when a write adds or removes a twin, without being new
- * (w31/315).
+ * (w31-routine/315).
  *
  * This is the ledger service's `newLedgerErrors` rule (w21/m1), restated
  * because packages share no code (`backend-cluster/ledger/src/features/ledger/
@@ -372,7 +372,7 @@ export function lineBeforeEdits(
  * writes, renames and reverts, and the verdict reported after a commit. A rule
  * added to one copy belongs in the other in the same change, with its rows in
  * both packages' `__tests__/matching-messages.ts`, which are kept identical
- * (w31/208).
+ * (w31-routine/208).
  */
 export function diffBeanCheckErrors(
   before: readonly BeanCheckError[],
@@ -383,7 +383,7 @@ export function diffBeanCheckErrors(
   const fileOf = (error: BeanCheckError) =>
     error.source?.replace(/:\d+$/, "") ?? "";
   // A renamed account's errors name its new name after the write: keyed on
-  // the old one, every one of them read as new (w31/114). Both sides read the
+  // the old one, every one of them read as new (w31-routine/114). Both sides read the
   // new name, so a quoted narration that keeps the old one still matches.
   const named = account
     ? (message: string) =>

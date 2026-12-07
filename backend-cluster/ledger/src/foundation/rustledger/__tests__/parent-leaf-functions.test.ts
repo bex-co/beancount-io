@@ -4,10 +4,10 @@ import {
 } from "../parent-leaf-functions";
 
 /**
- * w31/210: stock reads `parent('Assets')` as `''` and `leaf('')` as NULL; the
+ * w31-routine/210: stock reads `parent('Assets')` as `''` and `leaf('')` as NULL; the
  * engine reverses both. The rewrite's answers are pinned against stock
- * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31/164` and
- * `w31/210`) and its edges by `verify:rustledger`; these pin its text.
+ * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/164` and
+ * `w31-routine/210`) and its edges by `verify:rustledger`; these pin its text.
  */
 const P = (arg: string) => `grepn('${STOCK_PARENT_PATTERN}', ${arg}, 1)`;
 const L = (arg: string) => `leaf(grep('(?s).+', ${arg}))`;

@@ -655,1855 +655,1855 @@
   {
     "id": "decimal-context-quotient",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT date, number / 3 AS third WHERE account = 'Assets:Bank:Checking'"
   },
   {
     "id": "decimal-context-integer-quotient",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT 5/3 AS x, 1/3 AS y LIMIT 1"
   },
   {
     "id": "decimal-context-grouped-quotient",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT account, sum(number) / 7 AS s GROUP BY account ORDER BY account"
   },
   {
     "id": "decimal-context-converted-amount",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT date, convert(position, 'EUR', date) AS eur WHERE account = 'Assets:Cash' AND year = 2025"
   },
   {
     "id": "decimal-context-chained",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT number / 3 * 3 AS s WHERE account = 'Assets:Bank:Checking'"
   },
   {
     "id": "decimal-context-double-rounding",
     "ledger": "main.bean",
-    "source": "w31/117",
+    "source": "w31-routine/117",
     "query": "SELECT date, convert(position, 'EUR', date) AS eur WHERE account = 'Assets:Cash' AND year = 2026 AND month = 1"
   },
   {
     "id": "pivot-two-values",
     "ledger": "main.bean",
-    "source": "w31/159",
+    "source": "w31-routine/159",
     "query": "SELECT account, year(date), sum(number) WHERE account ~ '^Expenses' GROUP BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "pivot-two-values-bare-column",
     "ledger": "main.bean",
-    "source": "w31/159",
+    "source": "w31-routine/159",
     "query": "SELECT account, year, sum(number) WHERE account ~ '^Expenses' GROUP BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "pivot-two-values-aliased-sum",
     "ledger": "main.bean",
-    "source": "w31/159",
+    "source": "w31-routine/159",
     "query": "SELECT account, year(date), sum(number) AS total WHERE account ~ '^Expenses' GROUP BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "pivot-three-values",
     "ledger": "main.bean",
-    "source": "w31/159",
+    "source": "w31-routine/159",
     "query": "SELECT account, month(date), sum(number) WHERE account = 'Expenses:Food' AND year = 2026 GROUP BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "description-empty-part",
     "ledger": "description.bean",
-    "source": "w31/161",
+    "source": "w31-routine/161",
     "query": "SELECT date, description WHERE account = 'Assets:Cash'"
   },
   {
     "id": "description-aliased",
     "ledger": "description.bean",
-    "source": "w31/161",
+    "source": "w31-routine/161",
     "query": "SELECT date, description AS d WHERE account = 'Assets:Cash'"
   },
   {
     "id": "description-from-entries",
     "ledger": "description.bean",
-    "source": "w31/161",
+    "source": "w31-routine/161",
     "query": "SELECT type, description FROM entries"
   },
   {
     "id": "description-filter",
     "ledger": "description.bean",
-    "source": "w31/161",
+    "source": "w31-routine/161",
     "query": "SELECT count(*) WHERE description = 'Shop'"
   },
   {
     "id": "cost-sign-per-posting",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT date, account, number, cost(position), weight WHERE cost_number IS NOT NULL"
   },
   {
     "id": "cost-sign-sum",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT account, sum(cost(position)), sum(weight) WHERE cost_number IS NOT NULL GROUP BY account ORDER BY account"
   },
   {
     "id": "cost-column-reduction",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT date, number, cost, cost(position) WHERE account = 'Assets:Broker:VTI'"
   },
   {
     "id": "cost-column-sum",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT account, sum(cost) WHERE cost_number IS NOT NULL GROUP BY account"
   },
   {
     "id": "cost-alias-order",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT date, -number * cost_number AS cost WHERE number < 0 AND cost_number IS NOT NULL ORDER BY cost"
   },
   {
     "id": "cost-alias-group",
     "ledger": "cost-sign.bean",
-    "source": "w31/163",
+    "source": "w31-routine/163",
     "query": "SELECT cost_number AS cost, sum(number) GROUP BY cost ORDER BY cost"
   },
   {
     "id": "parent-root-equals-empty",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT count(*) AS n WHERE parent(parent(account)) = ''"
   },
   {
     "id": "parent-root-is-null",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT DISTINCT account WHERE parent(parent(account)) IS NULL ORDER BY account"
   },
   {
     "id": "parent-root-distinct",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT DISTINCT parent(parent(parent(account))) AS p"
   },
   {
     "id": "parent-root-group",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT parent(parent(account)) AS p, sum(number) AS s GROUP BY p ORDER BY p"
   },
   {
     "id": "parent-leaf-literals",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT parent('Assets') AS p, leaf('') AS l, parent('') AS e"
   },
   {
     "id": "leaf-empty-literal",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT leaf('') AS l, leaf('Assets') AS a LIMIT 1"
   },
   {
     "id": "parent-root-workaround",
     "ledger": "main.bean",
-    "source": "w31/164",
+    "source": "w31-routine/164",
     "query": "SELECT root(account, 1) AS top, sum(number) AS s WHERE root(account, 2) = account GROUP BY top ORDER BY top"
   },
   {
     "id": "meta-literals-cells",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date"
   },
   {
     "id": "meta-literals-quoted-number-filter",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'"
   },
   {
     "id": "meta-literals-quoted-date-decimal-filter",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'"
   },
   {
     "id": "meta-literals-empty-payee-filter",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'"
   },
   {
     "id": "meta-literals-note",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'"
   },
   {
     "id": "meta-literals-pad-entries",
     "ledger": "meta-literals.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT date, type FROM entries WHERE type = 'pad'"
   },
   {
     "id": "meta-literals-cells-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date"
   },
   {
     "id": "meta-literals-quoted-number-filter-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'"
   },
   {
     "id": "meta-literals-quoted-date-decimal-filter-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'"
   },
   {
     "id": "meta-literals-empty-payee-filter-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'"
   },
   {
     "id": "meta-literals-note-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'"
   },
   {
     "id": "meta-literals-pad-entries-pad",
     "ledger": "meta-literals-pad.bean",
-    "source": "w31/179",
+    "source": "w31-routine/179",
     "query": "SELECT date, type FROM entries WHERE type = 'pad'"
   },
   {
     "id": "meta-tags-cells-pad",
     "ledger": "meta-tags-pad.bean",
-    "source": "w31/414",
+    "source": "w31-routine/414",
     "query": "SELECT entry_meta('ref') AS ref, entry_meta('day') AS day, meta('po') AS po, entry_meta('neg') AS neg, entry_meta('word') AS word, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Expenses:Food:Coffee'"
   },
   {
     "id": "meta-tags-filter-pad",
     "ledger": "meta-tags-pad.bean",
-    "source": "w31/414",
+    "source": "w31-routine/414",
     "query": "SELECT count(*) AS n WHERE meta('po') = '0007' AND entry_meta('ref') = '20261206' AND entry_meta('day') = '2026-12-03'"
   },
   {
     "id": "impossible-date-select",
     "ledger": "main.bean",
-    "source": "w31/196",
+    "source": "w31-routine/196",
     "query": "SELECT date, 2026-06-31 AS cutoff WHERE account = 'Assets:Cash' ORDER BY date LIMIT 1"
   },
   {
     "id": "impossible-date-where",
     "ledger": "main.bean",
-    "source": "w31/196",
+    "source": "w31-routine/196",
     "query": "SELECT count(*) AS n WHERE date <= 2026-06-31"
   },
   {
     "id": "impossible-date-open-on",
     "ledger": "main.bean",
-    "source": "w31/196",
+    "source": "w31-routine/196",
     "query": "SELECT count(*) AS n FROM OPEN ON 2026-02-29"
   },
   {
     "id": "month-end-date-where",
     "ledger": "main.bean",
-    "source": "w31/196",
+    "source": "w31-routine/196",
     "query": "SELECT count(*) AS n WHERE date <= 2026-06-30"
   },
   {
     "id": "joinstr-other-accounts",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT date, joinstr(other_accounts) AS o, other_accounts AS s WHERE account = 'Assets:Bank:Checking'"
   },
   {
     "id": "joinstr-unaliased",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT date, joinstr(other_accounts), JOINSTR( tags ), joinstr(links) WHERE account = 'Assets:Cash'"
   },
   {
     "id": "joinstr-from-entries",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT date, joinstr(tags), joinstr(links) FROM entries WHERE type = 'transaction'"
   },
   {
     "id": "joinstr-grouped",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT joinstr(other_accounts) AS o, count(*) AS n GROUP BY o ORDER BY o"
   },
   {
     "id": "joinstr-distinct",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT DISTINCT joinstr(other_accounts) ORDER BY 1"
   },
   {
     "id": "joinstr-filter",
     "ledger": "joinstr.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT count(*) WHERE joinstr(other_accounts) = 'Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances'"
   },
   {
     "id": "joinstr-member-order",
     "ledger": "joinstr-order.bean",
-    "source": "w31/197",
+    "source": "w31-routine/197",
     "query": "SELECT account, joinstr(other_accounts) AS o, other_accounts AS s"
   },
   {
     "id": "cost-label-cells",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT date, account, cost_label ORDER BY date, account"
   },
   {
     "id": "cost-label-group",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT cost_label, count(*) AS n GROUP BY cost_label ORDER BY cost_label"
   },
   {
     "id": "cost-label-equals-empty",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT count(*) AS n WHERE cost_label = ''"
   },
   {
     "id": "cost-label-is-null",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT account, units(sum(position)) AS u WHERE cost_label IS NULL GROUP BY account ORDER BY account"
   },
   {
     "id": "cost-label-not-equal",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT count(*) AS n WHERE cost_label != 'grant-1'"
   },
   {
     "id": "cost-label-distinct",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT DISTINCT cost_label ORDER BY cost_label"
   },
   {
     "id": "cost-label-in-expression",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT upper(cost_label) AS u, count(*) AS n GROUP BY u ORDER BY u"
   },
   {
     "id": "cost-label-group-unselected",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT account, count(*) AS n GROUP BY account, cost_label ORDER BY account, cost_label"
   },
   {
     "id": "cost-label-from-column",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT account, cost_label FROM narration WHERE cost_label = '' ORDER BY account"
   },
   {
     "id": "cost-label-subquery",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT cost_label, count(*) AS n FROM (SELECT cost_label FROM postings) GROUP BY cost_label ORDER BY cost_label"
   },
   {
     "id": "cost-label-held-without-cost",
     "ledger": "cost-label.bean",
-    "source": "w31/209",
+    "source": "w31-routine/209",
     "query": "SELECT account, count(*) AS n WHERE cost_number IS NULL GROUP BY account ORDER BY account"
   },
   {
     "id": "parent-chain-unaliased",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT parent(parent(account)), count(*) AS n GROUP BY parent(parent(account)) ORDER BY parent(parent(account))"
   },
   {
     "id": "parent-chain-three",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT count(*) AS n WHERE parent(parent(parent(account))) = ''"
   },
   {
     "id": "parent-chain-in-expression",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT length(parent(parent(account))) AS len, count(*) AS n GROUP BY len ORDER BY len"
   },
   {
     "id": "parent-chain-subquery",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT p, count(*) AS n FROM (SELECT parent(parent(account)) AS p) GROUP BY p ORDER BY p"
   },
   {
     "id": "parent-chain-upper-case",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT PARENT(Parent(account)) AS p, count(*) AS n GROUP BY p ORDER BY p"
   },
   {
     "id": "parent-edge-literals",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT parent('A:') AS a, parent(':') AS b, parent('A::B') AS c, parent(':B') AS d, parent('Assets') AS e LIMIT 1"
   },
   {
     "id": "leaf-edge-literals",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT leaf(':') AS a, leaf('A:') AS b, leaf('A:B') AS c, leaf('') AS d LIMIT 1"
   },
   {
     "id": "parent-leaf-unaliased",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT leaf(''), parent('Assets') LIMIT 1"
   },
   {
     "id": "parent-chain-pivot-key",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT parent(parent(account)), year, count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "parent-chain-pivot-values",
     "ledger": "main.bean",
-    "source": "w31/210",
+    "source": "w31-routine/210",
     "query": "SELECT year, parent(parent(account)), count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2"
   },
   {
     "id": "group-keys-number",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT number, count(*) AS n, sum(number) AS total WHERE account = 'Expenses:Food:Coffee' GROUP BY number"
   },
   {
     "id": "group-keys-number-ordinal-having",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY 1 HAVING count(*) > 1"
   },
   {
     "id": "group-keys-number-alias",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT abs(number) AS a, count(*) AS n WHERE account = 'Assets:Cash' GROUP BY a ORDER BY a"
   },
   {
     "id": "group-keys-distinct-number",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT DISTINCT number WHERE account = 'Expenses:Food:Coffee'"
   },
   {
     "id": "group-keys-distinct-number-ordered",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT DISTINCT payee, number WHERE account = 'Expenses:Food:Coffee' ORDER BY number DESC, payee"
   },
   {
     "id": "group-keys-pivot-number",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT payee, number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' AND payee = 'Cafe' AND number > 4 GROUP BY payee, number PIVOT BY payee, number"
   },
   {
     "id": "group-keys-units",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT units(position) AS u, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY u"
   },
   {
     "id": "group-keys-weight",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT weight, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY weight"
   },
   {
     "id": "group-keys-cost-number",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT cost_number, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY cost_number ORDER BY cost_number"
   },
   {
     "id": "group-keys-position",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT position, count(*) AS n, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY position"
   },
   {
     "id": "group-keys-account-position",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT account, position, count(*) AS n WHERE account = 'Assets:Broker' OR account = 'Expenses:Food:Coffee' GROUP BY account, position ORDER BY account"
   },
   {
     "id": "group-keys-distinct-position",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker'"
   },
   {
     "id": "group-keys-scalars",
     "ledger": "group-keys.bean",
-    "source": "w31/235",
+    "source": "w31-routine/235",
     "query": "SELECT account, payee, date, year, count(*) AS n GROUP BY account, payee, date, year ORDER BY account, payee, date"
   },
   {
     "id": "entries-accounts-in",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY date"
   },
   {
     "id": "entries-accounts-in-by-type",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT type, count(*) AS n FROM #entries WHERE 'Assets:Cash' IN accounts GROUP BY type ORDER BY type"
   },
   {
     "id": "entries-accounts-column",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT type, accounts FROM #entries WHERE type != 'transaction' ORDER BY date LIMIT 3"
   },
   {
     "id": "entries-accounts-every-kind",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, type, accounts FROM entries ORDER BY date, type"
   },
   {
     "id": "entries-accounts-not-in",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' NOT IN accounts ORDER BY date, type"
   },
   {
     "id": "entries-accounts-close",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, type FROM #entries WHERE 'Assets:Bank:Checking' IN accounts AND NOT 'Assets:Cash' IN accounts ORDER BY date"
   },
   {
     "id": "entries-accounts-flag",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, 'Assets:Cash' IN accounts AS cash FROM #entries WHERE type = 'balance' OR type = 'event' ORDER BY date"
   },
   {
     "id": "entries-accounts-subquery",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT count(*) AS n FROM (SELECT * FROM entries WHERE 'Assets:Cash' IN accounts)"
   },
   {
     "id": "entries-accounts-transactions",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, accounts FROM #entries WHERE type = 'transaction' ORDER BY date"
   },
   {
     "id": "entries-accounts-refused",
     "ledger": "entries-accounts.bean",
-    "source": "w31/249",
+    "source": "w31-routine/249",
     "query": "SELECT date, accounts AS a FROM #entries WHERE type = 'note' ORDER BY a"
   },
   {
     "id": "findfirst-anchor",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT date, account, findfirst('Bank', other_accounts) AS f ORDER BY date, account"
   },
   {
     "id": "findfirst-case",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('assets', other_accounts) AS lower, findfirst('(?i)assets', other_accounts) AS folded, findfirst('checking', other_accounts) AS middle ORDER BY account"
   },
   {
     "id": "findfirst-payroll-source",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('Income', other_accounts) AS source WHERE date = 2026-01-15 ORDER BY account"
   },
   {
     "id": "findfirst-payroll-source-postings",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('Income', other_accounts) AS source FROM #postings WHERE date = 2026-01-15 ORDER BY account"
   },
   {
     "id": "findfirst-own-caret",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('^Income', other_accounts) AS a, findfirst('^income', other_accounts) AS b ORDER BY account"
   },
   {
     "id": "findfirst-alternation",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('Card|Assets', other_accounts) AS f FROM #postings ORDER BY account"
   },
   {
     "id": "findfirst-where",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT date, account WHERE findfirst('Checking', other_accounts) IS NULL ORDER BY date, account"
   },
   {
     "id": "findfirst-group-unaliased",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT findfirst('Income', other_accounts), count(*) AS n GROUP BY findfirst('Income', other_accounts) ORDER BY n"
   },
   {
     "id": "findfirst-tags",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT findfirst('boston', tags) AS middle, findfirst('^trip-', tags) AS prefix, findfirst('.*boston', tags) AS wildcard, findfirst('^TRIP-', tags) AS upper WHERE account = 'Assets:Cash'"
   },
   {
     "id": "findfirst-unbalanced-pattern",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT findfirst('a)|(b', other_accounts) AS f"
   },
   {
     "id": "findfirst-non-literal",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst(payee, other_accounts) AS f ORDER BY account"
   },
   {
     "id": "findfirst-member-order",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('.*', other_accounts) AS f ORDER BY account"
   },
   {
     "id": "findfirst-member-order-postings",
     "ledger": "findfirst.bean",
-    "source": "w31/253",
+    "source": "w31-routine/253",
     "query": "SELECT account, findfirst('.*', other_accounts) AS f FROM #postings ORDER BY account"
   },
   {
     "id": "only-settled-and-absent",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY account"
   },
   {
     "id": "only-number-currency",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, number(only('USD', units(sum(position)))) AS n, currency(only('USD', units(sum(position)))) AS c GROUP BY account ORDER BY account"
   },
   {
     "id": "only-absent-currency",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('EUR', units(sum(position))) AS eur WHERE account ~ '^Assets' GROUP BY account ORDER BY account"
   },
   {
     "id": "only-having-zero",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account GROUP BY account HAVING number(only('USD', units(sum(position)))) = 0 ORDER BY account"
   },
   {
     "id": "only-order-by-alias",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY usd, account"
   },
   {
     "id": "only-order-by-call",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('USD', units(sum(position))) GROUP BY account ORDER BY only('USD', units(sum(position))) DESC, account"
   },
   {
     "id": "only-lots-and-units",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('QAPX', sum(position)) AS lots, only('QAPX', units(sum(position))) AS units WHERE account ~ '^Assets:Brokerage' GROUP BY account ORDER BY account"
   },
   {
     "id": "only-empty-inventory",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT ONLY('USD', SUM(position)) AS zero_amount, ONLY('EUR', SUM(position)) AS missing_amount, EMPTY(SUM(position)) AS is_empty WHERE account ~ 'Visa'"
   },
   {
     "id": "only-coalesce-number",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, coalesce(number(only('EUR', units(sum(position)))), 42.00) AS n GROUP BY account ORDER BY account"
   },
   {
     "id": "only-currency-column",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT date, account, only(currency, balance) AS b WHERE account ~ 'Visa' ORDER BY date"
   },
   {
     "id": "only-null-currency",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT date, account, only(cost_currency, balance) AS b WHERE account ~ 'Brokerage$|Visa' ORDER BY date, account"
   },
   {
     "id": "only-subquery",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account, only('USD', inv) AS usd FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) ORDER BY account"
   },
   {
     "id": "only-where-subquery",
     "ledger": "only.bean",
-    "source": "w31/254",
+    "source": "w31-routine/254",
     "query": "SELECT account FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) WHERE number(only('USD', inv)) = 0 ORDER BY account"
   },
   {
     "id": "balances-type-order",
     "ledger": "balances-order.bean",
-    "source": "w31/268",
+    "source": "w31-routine/268",
     "query": "BALANCES"
   },
   {
     "id": "balances-at-cost-where-type-order",
     "ledger": "balances-order.bean",
-    "source": "w31/268",
+    "source": "w31-routine/268",
     "query": "BALANCES AT cost WHERE account ~ 'Liabilities|Equity|Expenses'"
   },
   {
     "id": "balances-from-type-order",
     "ledger": "balances-order.bean",
-    "source": "w31/268",
+    "source": "w31-routine/268",
     "query": "BALANCES FROM date >= 2026-01-15"
   },
   {
     "id": "balances-renamed-roots",
     "ledger": "balances-renamed-roots.bean",
-    "source": "w31/268",
+    "source": "w31-routine/268",
     "query": "BALANCES"
   },
   {
     "id": "group-by-id-same-day",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration"
   },
   {
     "id": "group-by-id-merchant-history",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date"
   },
   {
     "id": "group-by-id-anomalies",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date"
   },
   {
     "id": "group-by-id-charges-per-merchant",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant"
   },
   {
     "id": "group-by-id-legs",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs"
   },
   {
     "id": "group-by-id-same-day-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration"
   },
   {
     "id": "group-by-id-merchant-history-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date"
   },
   {
     "id": "group-by-id-anomalies-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date"
   },
   {
     "id": "group-by-id-charges-per-merchant-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant"
   },
   {
     "id": "group-by-id-legs-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs"
   },
   {
     "id": "group-by-id-count-postings",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT payee, count(id) AS postings WHERE account ~ '^Expenses:' GROUP BY payee ORDER BY payee"
   },
   {
     "id": "group-by-id-entries-pad",
     "ledger": "group-by-id-pad.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, payee, count(*) AS n FROM #entries WHERE type = 'transaction' GROUP BY id, date, payee ORDER BY date, payee"
   },
   {
     "id": "group-by-id-from-filter",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, count(*) AS n FROM year = 2026 GROUP BY id, date"
   },
   {
     "id": "group-by-id-from-column",
     "ledger": "group-by-id.bean",
-    "source": "w31/283",
+    "source": "w31-routine/283",
     "query": "SELECT date, sum(number) AS n FROM payee GROUP BY id, date"
   },
   {
     "id": "between-cost-number",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, cost_number WHERE cost_number BETWEEN 100 AND 105"
   },
   {
     "id": "between-cost-date",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT count(*) WHERE cost_date BETWEEN 2025-01-01 AND 2025-12-31"
   },
   {
     "id": "between-price-call",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, number(price) AS p WHERE number(price) BETWEEN 1 AND 2"
   },
   {
     "id": "between-year-call",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, cost_number WHERE year(cost_date) BETWEEN 2026 AND 2026"
   },
   {
     "id": "between-signed-bounds",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, cost_number WHERE cost_number BETWEEN -1 AND 105.50"
   },
   {
     "id": "between-and",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, cost_date WHERE cost_date BETWEEN 2025-01-01 AND 2026-12-31 AND cost_number BETWEEN 110 AND 130"
   },
   {
     "id": "between-not",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, number WHERE NOT cost_number BETWEEN 100 AND 105"
   },
   {
     "id": "between-select-item",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, cost_number BETWEEN 100 AND 105 AS held"
   },
   {
     "id": "between-having",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT account, sum(number) AS n GROUP BY account HAVING sum(number) BETWEEN 0 AND 100 ORDER BY account"
   },
   {
     "id": "between-payee",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT count(*) WHERE payee BETWEEN 'A' AND 'M'"
   },
   {
     "id": "between-from-year",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT count(*) FROM year BETWEEN 2025 AND 2025"
   },
   {
     "id": "between-date",
     "ledger": "between.bean",
-    "source": "w31/298",
+    "source": "w31-routine/298",
     "query": "SELECT count(*) WHERE date BETWEEN 2025-03-01 AND 2025-12-31"
   },
   {
     "id": "bare-price-at-cost",
     "ledger": "bare-price-at-cost.bean",
-    "source": "w31/300",
+    "source": "w31-routine/300",
     "query": "SELECT date, account, position, price WHERE account ~ 'Broker|Euro' AND date >= 2026-08-30 ORDER BY date, account"
   },
   {
     "id": "bare-price-at-cost-weight",
     "ledger": "bare-price-at-cost.bean",
-    "source": "w31/300",
+    "source": "w31-routine/300",
     "query": "SELECT date, weight, number(price) AS price_number, currency(price) AS price_currency WHERE account = 'Assets:Broker' ORDER BY date"
   },
   {
     "id": "other-accounts-column",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account, other_accounts"
   },
   {
     "id": "other-accounts-postings",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account, other_accounts FROM #postings"
   },
   {
     "id": "other-accounts-member",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account WHERE 'Assets:Broker' IN other_accounts"
   },
   {
     "id": "other-accounts-not-member",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account WHERE 'Assets:Broker' NOT IN other_accounts"
   },
   {
     "id": "other-accounts-member-split",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT account, other_accounts WHERE narration = 'Split shop' AND 'Assets:Cash' IN other_accounts"
   },
   {
     "id": "other-accounts-member-lots",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT account, position FROM #postings WHERE 'Assets:Fifo' IN other_accounts AND date = 2026-01-10"
   },
   {
     "id": "other-accounts-member-subquery",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT count(*) AS n FROM (SELECT * FROM #postings WHERE 'Assets:Broker' IN other_accounts)"
   },
   {
     "id": "other-accounts-length",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account, length(other_accounts) AS n"
   },
   {
     "id": "other-accounts-length-postings",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account, length(other_accounts) AS n FROM #postings"
   },
   {
     "id": "other-accounts-length-filter",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account WHERE account = 'Assets:Broker' AND length(other_accounts) = 0"
   },
   {
     "id": "other-accounts-length-grouped",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT length(other_accounts) AS n, count(*) AS c GROUP BY n ORDER BY n"
   },
   {
     "id": "other-accounts-group-by",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT other_accounts, count(*) GROUP BY other_accounts"
   },
   {
     "id": "other-accounts-joinstr",
     "ledger": "other-accounts.bean",
-    "source": "w31/304",
+    "source": "w31-routine/304",
     "query": "SELECT date, account, joinstr(other_accounts) AS o WHERE date = 2026-01-06"
   },
   {
     "id": "posting-order-rows",
     "ledger": "posting-order.bean",
-    "source": "w31/324",
+    "source": "w31-routine/324",
     "query": "SELECT date, narration, account, position, balance WHERE currency != 'VTI'"
   },
   {
     "id": "posting-order-limit",
     "ledger": "posting-order.bean",
-    "source": "w31/324",
+    "source": "w31-routine/324",
     "query": "SELECT account, position WHERE narration = 'fund' LIMIT 2"
   },
   {
     "id": "posting-order-register",
     "ledger": "posting-order.bean",
-    "source": "w31/324",
+    "source": "w31-routine/324",
     "query": "SELECT date, account, position, balance WHERE account ~ 'Assets:(Usd|Eur)|Equity'"
   },
   {
     "id": "posting-order-postings-table",
     "ledger": "posting-order.bean",
-    "source": "w31/324",
+    "source": "w31-routine/324",
     "query": "SELECT date, account, number, currency FROM #postings"
   },
   {
     "id": "parse-date-two-digit-years",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('12/31/25') AS a, parse_date('4/7/26') AS b, parse_date('04-07-26') AS c, parse_date('1/2/3') AS d, parse_date('12/31/2025') AS ctl LIMIT 1"
   },
   {
     "id": "parse-date-unaliased",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('12/31/25'), PARSE_DATE( \"1/1/16\" ) LIMIT 1"
   },
   {
     "id": "parse-date-filter-from",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT count(*) WHERE date >= parse_date('1/1/16')"
   },
   {
     "id": "parse-date-filter-before",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT count(*) WHERE date < parse_date('12/31/15')"
   },
   {
     "id": "parse-date-field-order",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('13/12/25') AS day_first, parse_date('26/07/04') AS day_first_short, parse_date('32/12/25') AS year_first, parse_date('7/4/99') AS last_century, parse_date('12/31/0') AS y2k LIMIT 1"
   },
   {
     "id": "parse-date-month-names",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('Jul 4 26') AS a, parse_date('4 Jul 26') AS b, parse_date('JULY 4 26') AS c, parse_date('4Jul26') AS d, parse_date('Sept 4 26') AS e, parse_date('Jul 26 4') AS f LIMIT 1"
   },
   {
     "id": "parse-date-four-digit-years",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('04/07/2026') AS a, parse_date('07-04-2026') AS b, parse_date('01/13/2026') AS c, parse_date('2026/7/4') AS d, parse_date('20260704') AS e, parse_date('4 July 2026') AS f, parse_date('Jul 4 2026') AS g, parse_date('2026-07-04 10:00') AS h LIMIT 1"
   },
   {
     "id": "parse-date-two-argument",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('4/7/26', '%d/%m/%y') AS a, parse_date('12/31/25', '%m/%d/%y') AS b, parse_date('Jul 4, 2026', '%b %d, %Y') AS c LIMIT 1"
   },
   {
     "id": "parse-date-no-such-day",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT parse_date('31/4/26') AS d LIMIT 1"
   },
   {
     "id": "parse-date-column-four-digit",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '^[0-9]{4}-'"
   },
   {
     "id": "parse-date-column-two-digit",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '/'"
   },
   {
     "id": "parse-date-meta-two-digit",
     "ledger": "parse-date.bean",
-    "source": "w31/327",
+    "source": "w31-routine/327",
     "query": "SELECT date, parse_date(str(entry_meta('statement'))) AS d WHERE entry_meta('statement') IS NOT NULL"
   },
   {
     "id": "date-part-iso",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, date_part('isodow', date), date_part('isoweekday', date), date_part('isoyear', date) WHERE number > 0"
   },
   {
     "id": "date-part-epoch-decade",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, date_part('epoch', date), date_part('decade', date), date_part('century', date), date_part('millennium', date) WHERE number > 0"
   },
   {
     "id": "date-trunc-decade",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, date_trunc('decade', date), date_trunc('century', date), date_trunc('millennium', date) WHERE number > 0"
   },
   {
     "id": "date-part-where-group",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date_part('decade', date) AS decade, count(*) AS n WHERE date_part('isodow', date) != 7 GROUP BY decade ORDER BY decade"
   },
   {
     "id": "date-part-null-date",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT account, date_part('decade', cost_date), date_part('millennium', cost_date) WHERE number > 0"
   },
   {
     "id": "date-part-nested",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date_part('decade', date_trunc('century', date)) AS d, date_trunc('decade', date_trunc('millennium', date)) AS t WHERE number > 0"
   },
   {
     "id": "has-account-entries",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, type, has_account('cash') FROM #entries"
   },
   {
     "id": "has-account-entries-where",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, type FROM #entries WHERE has_account('^assets:bank')"
   },
   {
     "id": "has-account-entries-transactions",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, has_account('Cash') FROM #entries WHERE type = 'transaction'"
   },
   {
     "id": "has-account-entries-not",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, type FROM #entries WHERE NOT has_account('food|cash')"
   },
   {
     "id": "has-account-postings",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, account, has_account('cash') WHERE number > 0"
   },
   {
     "id": "has-account-entries-column",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, has_account(narration) FROM #entries WHERE type = 'transaction'"
   },
   {
     "id": "getitem-open-meta",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT account, getitem(open_meta(account), 'institution') WHERE number > 0"
   },
   {
     "id": "getitem-open-meta-where",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, account WHERE getitem(open_meta(account), 'institution') = 'First Bank'"
   },
   {
     "id": "getitem-default",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT getitem(commodity_meta(currency), 'name', 'none') WHERE number > 0"
   },
   {
     "id": "open-meta-dict",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT account, open_meta(account) WHERE number > 0"
   },
   {
     "id": "repr-narration",
     "ledger": "function-gaps.bean",
-    "source": "w31/328",
+    "source": "w31-routine/328",
     "query": "SELECT date, repr(narration) WHERE number > 0"
   },
   {
     "id": "inner-hash-postings",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) AS n FROM (SELECT date FROM #postings)"
   },
   {
     "id": "inner-hash-transactions",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT * FROM (SELECT date, narration FROM #transactions) ORDER BY date DESC LIMIT 2"
   },
   {
     "id": "inner-hash-entries",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT type, count(*) AS n FROM (SELECT type FROM #entries) GROUP BY type"
   },
   {
     "id": "inner-hash-terminated",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT date FROM #postings);"
   },
   {
     "id": "inner-hash-space",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT date FROM #postings )"
   },
   {
     "id": "inner-hash-newline",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT date FROM #postings\n)"
   },
   {
     "id": "inner-hash-nested",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))"
   },
   {
     "id": "inner-hash-balances",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT * FROM #balances)"
   },
   {
     "id": "inner-hash-accounts",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT * FROM #accounts)"
   },
   {
     "id": "inner-hash-unknown",
     "ledger": "main.bean",
-    "source": "w31/329",
+    "source": "w31-routine/329",
     "query": "SELECT count(*) FROM (SELECT * FROM #nosuch)"
   },
   {
     "id": "pad-meta-entry-meta",
     "ledger": "pad-meta.bean",
-    "source": "w31/350",
+    "source": "w31-routine/350",
     "query": "SELECT date, account, position, entry_meta('memo') AS memo, entry_meta('ref') AS ref, entry_meta('count') AS cnt, entry_meta('when') AS day, entry_meta('flagged') AS flagged WHERE flag = 'P' ORDER BY account, currency"
   },
   {
     "id": "pad-meta-posting-meta",
     "ledger": "pad-meta.bean",
-    "source": "w31/350",
+    "source": "w31-routine/350",
     "query": "SELECT account, position, meta('statement') AS statement, meta('page') AS page, any_meta('statement') AS any_statement, any_meta('memo') AS any_memo WHERE flag = 'P' ORDER BY account, currency"
   },
   {
     "id": "pad-meta-quoted-number-filter",
     "ledger": "pad-meta.bean",
-    "source": "w31/350",
+    "source": "w31-routine/350",
     "query": "SELECT account, position WHERE entry_meta('ref') = '00123' AND meta('page') = '007' ORDER BY account"
   },
   {
     "id": "set-group-by-tags",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT tags, count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' GROUP BY tags"
   },
   {
     "id": "set-group-by-tags-having",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT tags, count(*) AS n WHERE account = 'Expenses:Travel' GROUP BY tags HAVING count(*) > 1"
   },
   {
     "id": "set-group-by-tags-alias",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT tags AS t, count(*) AS n GROUP BY t"
   },
   {
     "id": "set-group-by-tags-ordinal",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT tags, count(*) AS n GROUP BY 1"
   },
   {
     "id": "set-group-by-entries-tags",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT tags, count(*) AS n FROM #entries GROUP BY tags"
   },
   {
     "id": "set-group-by-links",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT links, count(*) AS n GROUP BY links"
   },
   {
     "id": "set-group-by-other-accounts",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT other_accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY other_accounts"
   },
   {
     "id": "set-group-by-accounts",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY accounts"
   },
   {
     "id": "set-group-by-member-filter",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' AND 'trip' IN tags AND 'work' IN tags"
   },
   {
     "id": "set-group-by-alias-rebinds",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT payee AS tags, count(*) AS n GROUP BY tags ORDER BY 1"
   },
   {
     "id": "set-group-by-scalar",
     "ledger": "set-group-by.bean",
-    "source": "w31/351",
+    "source": "w31-routine/351",
     "query": "SELECT account, count(*) AS n WHERE 'Assets:Cash' IN other_accounts GROUP BY account ORDER BY account"
   },
   {
     "id": "posting-accounts-column",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT date, account, accounts"
   },
   {
     "id": "posting-accounts-postings",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT date, account, accounts FROM #postings"
   },
   {
     "id": "posting-accounts-from-filter",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT account, accounts FROM year = 2026 WHERE narration = 'Sell across both lots'"
   },
   {
     "id": "posting-accounts-alias",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT narration, account, accounts AS a WHERE date = 2026-01-07"
   },
   {
     "id": "posting-accounts-member",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT date, account WHERE 'Assets:Broker' IN accounts AND 'Assets:Bank' NOT IN accounts"
   },
   {
     "id": "posting-accounts-distinct",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT DISTINCT accounts"
   },
   {
     "id": "posting-accounts-distinct-limit",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT DISTINCT accounts WHERE date >= 2026-01-07 LIMIT 2"
   },
   {
     "id": "posting-accounts-distinct-items",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT DISTINCT date, accounts WHERE date >= 2026-01-05 ORDER BY date"
   },
   {
     "id": "posting-accounts-nested",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT count(*) AS n FROM (SELECT date, accounts WHERE 'Assets:Fifo' IN accounts)"
   },
   {
     "id": "posting-accounts-subquery",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT accounts FROM (SELECT accounts WHERE date = 2026-01-07)"
   },
   {
     "id": "posting-accounts-joinstr",
     "ledger": "other-accounts.bean",
-    "source": "w31/352",
+    "source": "w31-routine/352",
     "query": "SELECT joinstr(accounts) AS j WHERE date = 2026-01-07"
   },
   {
     "id": "order-keys-amount-desc",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC"
   },
   {
     "id": "order-keys-amount-desc-limit",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC LIMIT 1"
   },
   {
     "id": "order-keys-amount-asc",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount"
   },
   {
     "id": "order-keys-amount-ordinal",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, units(position) WHERE account ~ '^Expenses:' ORDER BY 3 DESC"
   },
   {
     "id": "order-keys-weight",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, weight ORDER BY weight, date"
   },
   {
     "id": "order-keys-cost",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, cost(position) WHERE account ~ '^Assets:' ORDER BY cost(position) DESC"
   },
   {
     "id": "order-keys-price",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, price WHERE price IS NOT NULL ORDER BY price DESC"
   },
   {
     "id": "order-keys-mixed-directions",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT account, units(position) AS u WHERE account ~ '^(Expenses|Liabilities):' ORDER BY account DESC, u"
   },
   {
     "id": "order-keys-single-currency",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, units(position) AS amount WHERE account = 'Expenses:Food' ORDER BY amount DESC"
   },
   {
     "id": "order-keys-position",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, position ORDER BY position"
   },
   {
     "id": "order-keys-position-desc",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, position ORDER BY position DESC LIMIT 8"
   },
   {
     "id": "order-keys-distinct",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT DISTINCT account, weight WHERE account ~ '^Expenses:' ORDER BY units(position) DESC"
   },
   {
     "id": "order-keys-grouped-amount",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT weight, count(*) AS n WHERE account ~ '^Expenses:' GROUP BY weight ORDER BY weight DESC"
   },
   {
     "id": "order-keys-inventory",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT account, sum(position) AS total GROUP BY account ORDER BY sum(position)"
   },
   {
     "id": "order-keys-balance",
     "ledger": "order-keys.bean",
-    "source": "w31/353",
+    "source": "w31-routine/353",
     "query": "SELECT date, account, balance WHERE account ~ '^(Liabilities|Expenses:Qa)' ORDER BY balance"
   },
   {
     "id": "zero-scale-padding",
     "ledger": "zero-scale.bean",
-    "source": "w31/357",
+    "source": "w31-routine/357",
     "query": "SELECT date, narration, position WHERE flag = 'P' AND account = 'Assets:Cash'"
   },
   {
     "id": "zero-scale-balance",
     "ledger": "zero-scale.bean",
-    "source": "w31/357",
+    "source": "w31-routine/357",
     "query": "SELECT date, position, balance WHERE account = 'Assets:Purse'"
   },
   {
     "id": "zero-scale-sum",
     "ledger": "zero-scale.bean",
-    "source": "w31/357",
+    "source": "w31-routine/357",
     "query": "SELECT account, sum(position) WHERE account ~ '^Assets:(Cash|Purse)$' GROUP BY account ORDER BY account"
   },
   {
     "id": "zero-scale-balances",
     "ledger": "zero-scale.bean",
-    "source": "w31/357",
+    "source": "w31-routine/357",
     "query": "BALANCES"
   },
   {
     "id": "inventory-cost-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-cost-last-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT cost(last(balance)) WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-last-cost-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT last(cost(balance)) WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-cost-units-sum",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT cost(units(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-cost-sum-units",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT account, cost(sum(units(position))) WHERE account ~ 'Wise' GROUP BY account"
   },
   {
     "id": "inventory-cost-value-sum",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT cost(value(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-cost-emptied-currency",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT account, cost(sum(position)) WHERE account = 'Assets:Qa:Cash' GROUP BY account"
   },
   {
     "id": "inventory-cost-one-currency-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT date, cost(balance) WHERE account ~ 'Broker'"
   },
   {
     "id": "inventory-sum-cost-position",
     "ledger": "inventory-cost.bean",
-    "source": "w31/358",
+    "source": "w31-routine/358",
     "query": "SELECT account, sum(cost(position)) WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account"
   },
   {
     "id": "inventory-group-by-units-alias",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT units(balance) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u"
   },
   {
     "id": "inventory-group-by-value-ordinal",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT value(balance) AS v, count(*) AS n GROUP BY 1"
   },
   {
     "id": "inventory-group-by-filter-currency",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT filter_currency(balance, 'USD') AS f, count(*) AS n GROUP BY f"
   },
   {
     "id": "inventory-group-by-cost-one-currency",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT cost(balance) AS c, count(*) AS n WHERE currency = 'USD' GROUP BY c"
   },
   {
     "id": "inventory-group-by-convert-beside-scalar",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT payee, count(*) AS n GROUP BY payee, convert(balance, 'USD')"
   },
   {
     "id": "inventory-group-by-subquery-alias",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT u, count(*) AS n FROM (SELECT units(balance) AS u) GROUP BY u"
   },
   {
     "id": "inventory-group-by-units-position",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT units(position) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u"
   },
   {
     "id": "inventory-group-by-distinct-units",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT DISTINCT units(balance) WHERE account ~ 'Qa:'"
   },
   {
     "id": "inventory-group-by-only-units",
     "ledger": "inventory-cost.bean",
-    "source": "w31/359",
+    "source": "w31-routine/359",
     "query": "SELECT only('USD', units(balance)) AS o, count(*) AS n WHERE account ~ 'Qa:' GROUP BY o"
   },
   {
     "id": "inventory-value-sum",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-value-sum-dated",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT value(sum(position), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-value-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT date, account, value(balance) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-value-last-balance-dated",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT value(last(balance), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-value-subquery",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT value(b) AS v FROM (SELECT sum(position) AS b WHERE account ~ 'Qa:(Wise|Broker)')"
   },
   {
     "id": "inventory-sum-value-position",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT sum(value(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
   },
   {
     "id": "inventory-value-per-account",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT account, value(sum(position)) AS v WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account"
   },
   {
     "id": "inventory-value-subquery-per-account",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT account, value(b) AS v FROM (SELECT account, sum(position) AS b WHERE account ~ '^Assets:Qa:' GROUP BY account) ORDER BY account"
   },
   {
     "id": "inventory-value-one-currency-balance",
     "ledger": "inventory-cost.bean",
-    "source": "w31/360",
+    "source": "w31-routine/360",
     "query": "SELECT date, value(balance) AS v, value(balance, 2026-09-01) AS d WHERE account ~ 'Broker'"
   },
   {
     "id": "meta-compare-check-str-eq",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('check') = '1234'"
   },
   {
     "id": "meta-compare-check-str-ne",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('check') != '1234'"
   },
   {
     "id": "meta-compare-check-str-left",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE '1234' = entry_meta('check')"
   },
   {
     "id": "meta-compare-check-not",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE NOT entry_meta('check') = '1234'"
   },
   {
     "id": "meta-compare-due-str-eq",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('due') = '2026-09-15'"
   },
   {
     "id": "meta-compare-due-str-lt",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('due') < '2026-10-01'"
   },
   {
     "id": "meta-compare-due-match",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('due') ~ '2026-09'"
   },
   {
     "id": "meta-compare-reimbursed-str",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 'TRUE'"
   },
   {
     "id": "meta-compare-num-eq",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('num') = 12"
   },
   {
     "id": "meta-compare-num-gt",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('num') > 10"
   },
   {
     "id": "meta-compare-check-num-eq",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('check') = 1234"
   },
   {
     "id": "meta-compare-memo-date-eq",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('memo') = 2026-04-01"
   },
   {
     "id": "meta-compare-due-date-lt",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('due') < 2026-10-01"
   },
   {
     "id": "meta-compare-memo-date-column",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('memo') < date"
   },
   {
     "id": "meta-compare-selected",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account, entry_meta('check') = '1234' AS c, entry_meta('num') > 10 AS n, entry_meta('memo') = 2026-04-01 AS m"
   },
   {
     "id": "meta-compare-meta-str",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE meta('receipt') = '77'"
   },
   {
     "id": "meta-compare-any-meta-str",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE any_meta('receipt') = '77'"
   },
   {
     "id": "meta-compare-open-meta-str",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') = '4321'"
   },
   {
     "id": "meta-compare-open-meta-num",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') > 4000"
   },
   {
     "id": "meta-compare-open-meta-str-lt",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < '2020-01-01'"
   },
   {
     "id": "meta-compare-open-meta-date-lt",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < 2020-01-01"
   },
   {
     "id": "meta-compare-commodity-meta-str",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT DISTINCT account WHERE commodity_meta(currency, 'precision') = '2'"
   },
   {
     "id": "meta-compare-entries-getitem",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT date, type FROM #entries WHERE getitem(meta, 'check') = '1234'"
   },
   {
     "id": "meta-compare-entries-subscript",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT date, type FROM #entries WHERE meta['due'] < 2026-10-01"
   },
   {
     "id": "meta-compare-subquery-column",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration FROM (SELECT narration, entry_meta('check') AS c) WHERE c = '1234'"
   },
   {
     "id": "meta-compare-from-filter",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account FROM entry_meta('num') = 12"
   },
   {
     "id": "meta-compare-bool-number",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 1"
   },
   {
     "id": "meta-compare-between",
     "ledger": "meta-compare.bean",
-    "source": "w31/372",
+    "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('check') BETWEEN '1000' AND '2000'"
   }
 ]

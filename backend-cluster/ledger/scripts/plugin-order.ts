@@ -1,6 +1,6 @@
 /**
  * A checking plugin declared before and after `close_tree` or
- * `check_drained`, on the live engine through the real services (w31/205).
+ * `check_drained`, on the live engine through the real services (w31-routine/205).
  * Stock runs its plugins in the order declared, each over the entries the
  * ones before it left, so the check reads close_tree's closes, the parent
  * close it drops, and check_drained's zero balances only in the run they
@@ -194,6 +194,6 @@ export async function verifyPluginOrder(): Promise<void> {
     fail(`onecommodity's preview of the close adds ${JSON.stringify(moved)}`);
   }
   console.log(
-    "✓ nounused, leafonly, onecommodity and noduplicates declared around close_tree or check_drained read each run's stream, and a preview adds only stock's errors (w31/205)",
+    "✓ nounused, leafonly, onecommodity and noduplicates declared around close_tree or check_drained read each run's stream, and a preview adds only stock's errors (w31-routine/205)",
   );
 }

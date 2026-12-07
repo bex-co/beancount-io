@@ -212,7 +212,7 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     ).rejects.toThrow("upstream down");
   });
 
-  // w31/010: the read answers only for the owner and collaborators, and
+  // w31-routine/010: the read answers only for the owner and collaborators, and
   // whether the account exists must not show (docs/mcp.md "Resources").
   it.each([
     [
@@ -385,7 +385,7 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     ]);
   });
 
-  // w31/415: a self-hosted stack puts every account on the unlimited top
+  // w31-routine/415: a self-hosted stack puts every account on the unlimited top
   // tier. The commit skips the member list there, but a preview still needs
   // it to tell a permission change from a new grant.
   describe("on a self-hosted stack, where every plan is unlimited", () => {

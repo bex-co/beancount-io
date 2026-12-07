@@ -21,7 +21,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w31/052. `submitTransactionsToLedger` accepted blank/malformed targetAccount,
+ * w31-routine/052. `submitTransactionsToLedger` accepted blank/malformed targetAccount,
  * sourceAccount, and blank/traversal filename across MCP, REST, and GraphQL,
  * proceeding through authorization, Fava lookup, and Postgres queries before
  * failing or emitting invalid Beancount postings. All three surfaces now refuse
@@ -68,7 +68,7 @@ const STORED_TX = {
   name: "Coffee Shop",
   merchantName: "Coffee Shop",
 };
-/** A row the first, timed-out import already marked synced (w31/409). */
+/** A row the first, timed-out import already marked synced (w31-routine/409). */
 const SYNCED_TX = {
   ...STORED_TX,
   id: "ptxn_row_2",
@@ -78,7 +78,7 @@ const SYNCED_TX = {
 
 /**
  * Where each surface reads the ledger's journal, which an already-imported
- * refusal names (w31/409). It named MCP's `listLedgerEntries` and
+ * refusal names (w31-routine/409). It named MCP's `listLedgerEntries` and
  * `checkLedger` on all three.
  */
 const JOURNAL = {
@@ -361,7 +361,7 @@ async function fixture(
   };
 }
 
-describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/052)", () => {
+describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-routine/052)", () => {
   it.each([
     "",
     "   ",
@@ -599,7 +599,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
     }
   });
 
-  // w31/409: a retry after an import that timed out is refused, and each
+  // w31-routine/409: a retry after an import that timed out is refused, and each
   // surface is pointed at its own journal to find what landed.
   it.each([
     ["a row already marked synced", "ptxn_done", []],
@@ -636,9 +636,9 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
     },
   );
 
-  // w31/067: MCP normalizes shell-style `./` filename while REST and GraphQL
+  // w31-routine/067: MCP normalizes shell-style `./` filename while REST and GraphQL
   // remain strict behind assertSafeRepoPath.
-  describe("dot-prefix filename normalization (w31/067)", () => {
+  describe("dot-prefix filename normalization (w31-routine/067)", () => {
     it("accepts ./bank/2026.bean on MCP (returning canonical wrote and summary) while REST and GraphQL refuse it", async () => {
       const f = await fixture(writeIdentity);
       try {

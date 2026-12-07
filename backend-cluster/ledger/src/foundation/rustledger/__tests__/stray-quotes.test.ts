@@ -6,7 +6,7 @@ import {
 } from "../stray-quotes";
 
 /**
- * w31/266: stock's lexer opens a string only where a token starts and the
+ * w31-routine/266: stock's lexer opens a string only where a token starts and the
  * string closes; a `"` it reaches inside an invalid token is part of that
  * token. Each stray token below is what stock 3.2.3's `bean-check` names in
  * `Invalid token: '…'` for the same text.
@@ -83,7 +83,7 @@ describe("withStrayQuotesMasked", () => {
   });
 });
 
-// w31/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
+// w31-routine/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
 // it opens a string that runs to the next `"` in the file, and the quote that
 // string runs into lands inside an invalid token.
 describe("a tag line's quote", () => {
@@ -147,7 +147,7 @@ describe("a tag line's quote", () => {
   });
 });
 
-// w31/299: stock's parser refuses the first token of a line of text, or the
+// w31-routine/299: stock's parser refuses the first token of a line of text, or the
 // INDENT of an indented line no dated directive holds, and drops each token
 // after it up to a declaration's start; a string a quote opens there runs to
 // the next `"` in the file and is dropped too. Each reading is stock 3.2.3's
@@ -232,7 +232,7 @@ describe("a quote on a line stock's parser refuses", () => {
 
   it.each<[string, string[]]>([
     // An indented line a dated directive holds is the directive's: stock
-    // drops it whole (w31/255), and the string with it.
+    // drops it whole (w31-routine/255), and the string with it.
     ["an entry's indented line", [...COSTCO, '  Returned the 27" monitor']],
     // A string a metadata value runs on in is stock's to read.
     ["an entry's metadata", [...COSTCO, '  memo: "line one', 'line two"']],
@@ -292,7 +292,7 @@ describe("stockLexerErrors", () => {
 });
 
 /**
- * w31/282: text written below a `"` no later one closes closes it, and stock
+ * w31-routine/282: text written below a `"` no later one closes closes it, and stock
  * reads the lines between as the string's text. Each case's verdict is stock
  * 3.2.3's on the same text: where it books the added entry, no quote opens
  * across.
@@ -331,7 +331,7 @@ describe("quoteOpenAcross", () => {
       TEA,
       '"x',
     ],
-    // w31/299: a line of text's quote, which would open a string that runs
+    // w31-routine/299: a line of text's quote, which would open a string that runs
     // on once text below closes it.
     ["a line of text's quote", 'Returned the 27" monitor\n', TEA, '" monitor'],
   ])("finds %s", (_case, before, added, quote) => {

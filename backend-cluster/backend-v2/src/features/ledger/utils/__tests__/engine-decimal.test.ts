@@ -146,7 +146,7 @@ describe("assertAmountsFitEngineDecimal", () => {
   });
 
   /**
-   * w31/095: expressions, balance tolerances, compound costs, metadata/custom
+   * w31-routine/095: expressions, balance tolerances, compound costs, metadata/custom
    * numbers, and stateful string/comment/org-heading scanning.
    */
   it.each([
@@ -262,7 +262,7 @@ describe("assertAmountsFitEngineDecimal", () => {
     expect(() => assertAmountsFitEngineDecimal(text)).not.toThrow();
   });
 
-  // w31/099: Beancount skips a whole line starting with any of `*#:!&?%`, and
+  // w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`, and
   // a `"` on it opens no string.
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
@@ -286,7 +286,7 @@ describe("assertAmountsFitEngineDecimal", () => {
     },
   );
 
-  // w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+  // w31-routine/266: a `"` Beancount's lexer reads inside an invalid token opens no
   // string, so the amounts after it are still checked.
   it.each([
     '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
@@ -300,13 +300,13 @@ describe("assertAmountsFitEngineDecimal", () => {
     ).toThrow(BadUserInputError);
   });
 
-  // w31/100: the engine reads a file past a leading byte-order mark, so a `#`
+  // w31-routine/100: the engine reads a file past a leading byte-order mark, so a `#`
   // line 1 behind one is still skipped.
   it.each([
     ["without a quote", ""],
     ["with an unmatched quote", ' 5"'],
   ])(
-    "skips a first-line # line %s behind a byte-order mark (w31/100)",
+    "skips a first-line # line %s behind a byte-order mark (w31-routine/100)",
     (_case, quote) => {
       const skipped = `\uFEFF# ref 123456789012345678901234567890 USD${quote}`;
       expect(textAmountLiterals(`${skipped}\n`)).toEqual([]);
@@ -323,7 +323,7 @@ describe("assertAmountsFitEngineDecimal", () => {
     },
   );
 
-  it("still checks a first-line amount behind a byte-order mark (w31/100)", () => {
+  it("still checks a first-line amount behind a byte-order mark (w31-routine/100)", () => {
     expect(
       textAmountLiterals(
         "\uFEFF2026-08-01 price HOOL 123456789012345678901234567890 USD\n",
@@ -332,7 +332,7 @@ describe("assertAmountsFitEngineDecimal", () => {
   });
 
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
-    "reads a %s line inside a multiline string as the string's content (w31/099)",
+    "reads a %s line inside a multiline string as the string's content (w31-routine/099)",
     (start) => {
       const text = [
         '2026-08-01 * "Cafe" "line1',
@@ -364,12 +364,12 @@ describe("assertAmountsFitEngineDecimal", () => {
 });
 
 /**
- * w31/108: three written forms Beancount reads as amounts slipped past the
+ * w31-routine/108: three written forms Beancount reads as amounts slipped past the
  * scanner — posting units (and an `@` price) with no currency, a number
  * written flush against its currency, and a `custom` value under an unpadded
  * or slash date — and committed rounded.
  */
-describe("amounts Beancount reads without a spaced currency (w31/108)", () => {
+describe("amounts Beancount reads without a spaced currency (w31-routine/108)", () => {
   const BIG = "1.0000000000000000000000000000001";
   const FITS = "1.000000000000000000000000001";
 

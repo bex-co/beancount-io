@@ -14,8 +14,8 @@ import { JournalTable } from "../journal-table";
 /**
  * A `document:` value on a transaction opens its file, as Fava's statement
  * link does, when the ledger names the file it matches (`document_files`,
- * w31/389). A value no `document` entry matches stays plain text. The rows
- * are the wire shapes the ledger gives for w31/389's fixture: a `document`
+ * w31-routine/389). A value no `document` entry matches stays plain text. The rows
+ * are the wire shapes the ledger gives for w31-routine/389's fixture: a `document`
  * entry in `main.bean` names `receipts/2024-01-05.pdf` under `Expenses:Food`.
  */
 vi.unmock("@/common/hooks/use-translations");

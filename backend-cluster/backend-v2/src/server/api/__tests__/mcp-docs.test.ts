@@ -61,7 +61,7 @@ describe("docs/mcp.md describes the surface this server serves", () => {
     const advertised = new Set(templates.map((t) => canonical(t.toString())));
     // Every URI, not only the backticked ones: the one analysis example sat
     // in a fenced block and kept `interval` on the trial balance for a month
-    // after w23-routine/159 removed it, so the read it showed was refused (w31/105).
+    // after w23-routine/159 removed it, so the read it showed was refused (w31-routine/105).
     const unregistered = cited(/(beancount:\/\/[^`\s"]+)/g).filter((uri) => {
       // `beancount://` and `beancount://{owner}/{name}/` name the scheme and
       // the ledger-scoped prefix, not a resource.

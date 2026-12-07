@@ -420,7 +420,7 @@ describe("splitToolFailure", () => {
     ).not.toHaveProperty("newLedgerErrors");
   });
 
-  // w31/391: which CONFLICT it is reaches tools and resources alike, inside
+  // w31-routine/391: which CONFLICT it is reaches tools and resources alike, inside
   // the envelope and never as a loose field, and the rest of the metadata
   // stays off.
   it("carries a conflict's reasonCode and requestInProgress into the envelope", async () => {

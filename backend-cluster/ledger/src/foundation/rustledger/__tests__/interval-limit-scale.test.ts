@@ -9,7 +9,7 @@ import {
 import { buildPriceMap } from "../price-map";
 
 /**
- * w31/392: a report's work grows with the intervals it reads, and
+ * w31-routine/392: a report's work grows with the intervals it reads, and
  * `MAX_REPORT_INTERVALS` bounds them. Before, `interval=day` over 1980-2020
  * held the API for 12 s in production, and over 1000-9000 the ledger service
  * built 100,000 rows in 0.9 s before the last one silently took the rest.
@@ -107,7 +107,7 @@ function outcome(run: () => unknown): unknown {
   }
 }
 
-describe("a report's daily series up to the interval limit (w31/392)", () => {
+describe("a report's daily series up to the interval limit (w31-routine/392)", () => {
   it("builds every row at the limit in time that grows with the rows", async () => {
     // The ledger grows with the span, a day's entries to each day, so a
     // series that rescanned the ledger for each interval would grow with the

@@ -11,7 +11,7 @@ import { directivesStockDrops } from "../stock-syntax-errors";
 import { REFUSED_LINE_STARTS } from "./refused-line-starts";
 
 /**
- * w31/255: a dated directive the engine raised a parse error on a line of is
+ * w31-routine/255: a dated directive the engine raised a parse error on a line of is
  * handed to it blank, as stock's parser drops it. The engine's errors are
  * stubbed here; `verify:rustledger` runs the live engine.
  */
@@ -150,13 +150,13 @@ describe("withoutParseRefusedDirectives", () => {
 });
 
 /**
- * w31/270: a column-0 line whose first token stock's lexer refuses drops the
+ * w31-routine/270: a column-0 line whose first token stock's lexer refuses drops the
  * dated directive straight above it in stock 3.2.3 (`bean-check`, `bea
  * check`, Fava), so the engine is handed that directive blank. Each case
  * below is stock's reading of the same text.
  */
 /**
- * w31/274: a dated directive stock's parser drops at an error only the scan
+ * w31-routine/274: a dated directive stock's parser drops at an error only the scan
  * finds, which the engine reads clean, is handed to it blank all the same.
  */
 describe("withoutDirectivesStockDrops", () => {
@@ -363,7 +363,7 @@ describe("withoutDirectivesAboveRefusedLines", () => {
     expect(out).toBe(blank(text, 2, directive.length + 1));
   });
 
-  it("names the lines of each directive it blanks, which the engine reads alone for their errors (w31/344)", () => {
+  it("names the lines of each directive it blanks, which the engine reads alone for their errors (w31-routine/344)", () => {
     const text = [
       ...COFFEE,
       "remember to ask",
@@ -464,7 +464,7 @@ describe("withoutDirectivesAboveRefusedLines", () => {
 
   it("reads the line as written and the blocks as the engine is handed them", () => {
     // The tag line's directive is the engine's from the line's start
-    // (`withDeclarationsRecovered`, w31/269), and stock drops it too.
+    // (`withDeclarationsRecovered`, w31-routine/269), and stock drops it too.
     const written = [
       '#review 2026-08-30 * "Coffee qa"',
       ...COFFEE.slice(1),
@@ -507,7 +507,7 @@ describe("withoutDirectivesAboveRefusedLines", () => {
   });
 
   // backend-v2 runs an identical copy of the table through its own copy of
-  // the rule (w31/271).
+  // the rule (w31-routine/271).
   it.each(REFUSED_LINE_STARTS)(
     "reads %j as stock's lexer does (refused: %s)",
     (line, refused) => {

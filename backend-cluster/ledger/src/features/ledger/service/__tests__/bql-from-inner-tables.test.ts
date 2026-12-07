@@ -15,7 +15,7 @@ describe("rescueInnerTableFrom", () => {
     ).toBe(`SELECT count(*) FROM (SELECT * FROM ${name} WHERE true)`);
   });
 
-  // Stock's `#` table spelling (w31/329): raw, the engine refuses
+  // Stock's `#` table spelling (w31-routine/329): raw, the engine refuses
   // `#<table>)` with a syntax error at the subquery's `(`.
   it.each(["#postings", "#transactions", "#entries", "#balances", "#nosuch"])(
     "inserts WHERE true after inner %s",

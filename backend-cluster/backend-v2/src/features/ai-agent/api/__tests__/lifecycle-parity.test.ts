@@ -1071,7 +1071,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
-  // w31/397: over 100 characters the whole slug was offered, so doing what
+  // w31-routine/397: over 100 characters the whole slug was offered, so doing what
   // the refusal said was refused again, for the length.
   it.each(surfaces)(
     "refuses a name over 100 characters without offering one as long via %s",
@@ -1218,7 +1218,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
     },
   );
   /**
-   * w31/391: what tells one CONFLICT from another, where each surface's
+   * w31-routine/391: what tells one CONFLICT from another, where each surface's
    * client reads it — REST `error.metadata`, GraphQL extensions, the MCP
    * envelope — kept only when present.
    */
@@ -1249,7 +1249,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
     };
   };
   it.each(surfaces)(
-    "refuses a creation whose requestId another attempt is still running with requestInProgress and its reasonCode via %s (w31/391)",
+    "refuses a creation whose requestId another attempt is still running with requestInProgress and its reasonCode via %s (w31-routine/391)",
     async (surface) => {
       const f = await fixture();
       const key = (requestId: string) =>
@@ -1288,7 +1288,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
     },
   );
   it.each(surfaces)(
-    "keeps a taken name's own reasonCode, without requestInProgress, via %s (w31/391)",
+    "keeps a taken name's own reasonCode, without requestInProgress, via %s (w31-routine/391)",
     async (surface) => {
       const f = await fixture();
       f.create.mockRejectedValueOnce(
@@ -1509,7 +1509,7 @@ it.each(surfaces)(
   },
 );
 it.each(surfaces)(
-  "refuses a whitespace-only requestId on createLedger via %s without touching Redis (w31/044)",
+  "refuses a whitespace-only requestId on createLedger via %s without touching Redis (w31-routine/044)",
   async (surface) => {
     const f = await fixture();
     try {

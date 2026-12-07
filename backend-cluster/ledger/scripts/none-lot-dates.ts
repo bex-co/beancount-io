@@ -1,6 +1,6 @@
 /**
  * The lots a `"NONE"`-booked account takes, on the live engine through the
- * real services (w31/260). Stock matches no lot under `NONE` and dates every
+ * real services (w31-routine/260). Stock matches no lot under `NONE` and dates every
  * costed posting written without a date on its transaction's day, so
  * `bean-query`'s `cost_date` and `bea report capital-gains` read the sale of
  * the July lot below as acquired 2024-07-01. rustledger 0.24.0 left a posting
@@ -107,7 +107,7 @@ export async function verifyNoneLotDates(): Promise<void> {
   deepStrictEqual(
     rawDates,
     ["2024-01-10", undefined, undefined, undefined],
-    "the raw engine dates each lot a NONE account takes now; drop the w31/260 workaround (none-lot-dates.ts)",
+    "the raw engine dates each lot a NONE account takes now; drop the w31-routine/260 workaround (none-lot-dates.ts)",
   );
 
   const none = await read("open", opened(' "NONE"'));
@@ -122,7 +122,7 @@ export async function verifyNoneLotDates(): Promise<void> {
         '2024-07-01 * "Buy QABTC"',
         '2025-09-01 * "Sell the July lot"',
       ],
-      // Fava 1.31 lists the lots in the order the account took them (w31/275).
+      // Fava 1.31 lists the lots in the order the account took them (w31-routine/275).
       after: [
         "1 QABTC {30000 USD, 2024-01-10}",
         "-0.5 QABTC {30000 USD, 2024-06-01}",
@@ -130,13 +130,13 @@ export async function verifyNoneLotDates(): Promise<void> {
         "-1 QABTC {50000 USD, 2025-09-01}",
       ],
     },
-    "the journal dates each lot of an account opened NONE as stock books it, its ID opens the entry, and its context holds stock's lots (w31/260)",
+    "the journal dates each lot of an account opened NONE as stock books it, its ID opens the entry, and its context holds stock's lots (w31-routine/260)",
   );
   deepStrictEqual(
     (await read("option", opened("", 'option "booking_method" "NONE"')))
       .journal,
     NONE_DATES,
-    "the journal dates each lot of an account the booking_method option leaves NONE (w31/260)",
+    "the journal dates each lot of an account the booking_method option leaves NONE (w31-routine/260)",
   );
   deepStrictEqual(
     (
@@ -149,14 +149,14 @@ export async function verifyNoneLotDates(): Promise<void> {
       )
     ).journal,
     [...NONE_DATES.slice(0, 3), "2024-07-01"],
-    "a NONE posting keeps the date written on it (w31/260)",
+    "a NONE posting keeps the date written on it (w31-routine/260)",
   );
   deepStrictEqual(
     (await read("fifo", opened(' "FIFO"'))).journal,
     FIFO_DATES,
-    "a FIFO sale still names the lot it took (w31/260 control)",
+    "a FIFO sale still names the lot it took (w31-routine/260 control)",
   );
   console.log(
-    "✓ each lot a NONE account takes is dated as stock books it, on the journal, BQL and the Entry Context (w31/260)",
+    "✓ each lot a NONE account takes is dated as stock books it, on the journal, BQL and the Entry Context (w31-routine/260)",
   );
 }

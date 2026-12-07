@@ -4,7 +4,7 @@ import { stockDateRefusal } from "./refused-dates";
 
 /**
  * BQL `parse_date()` with one argument read as stock reads a short year
- * (w31/327).
+ * (w31-routine/327).
  *
  * Stock beanquery 0.2.0 reads one argument with `dateutil.parser.parse`. It
  * puts a one- or two-digit year in the century within 50 years of today, and
@@ -36,7 +36,7 @@ import { stockDateRefusal } from "./refused-dates";
  * The engine's query path runs this before its other rewrites, and their
  * retry as written keeps it, so no retry reads a short year as the engine
  * does. An unaliased call keeps its column name. The BQL oracle pins the
- * answers against stock (`scripts/bql-oracle/`, `source: w31/327`). Remove
+ * answers against stock (`scripts/bql-oracle/`, `source: w31-routine/327`). Remove
  * this once the engine reads a short year as stock does: `verify:rustledger`
  * checks the raw engine and fails when it does.
  */

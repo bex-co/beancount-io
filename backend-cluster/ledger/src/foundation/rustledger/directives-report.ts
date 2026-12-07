@@ -79,7 +79,7 @@ class ExponentialDecayRanker {
  * Port of Fava's `get_active_years`: the calendar years under the default
  * year end, otherwise `FY<n>` for each fiscal year `fiscalYearOf` puts a
  * directive in — the same rule the `FY<n>` time filter uses, so every listed
- * period holds the entries it was listed for (w31/211).
+ * period holds the entries it was listed for (w31-routine/211).
  */
 function activeYears(
   directives: DirectiveJson[],
@@ -103,7 +103,7 @@ function activeYears(
  * `getLedgerAccounts`, `getLedgerTags`, `getLedgerLinks`, `getLedgerYears`,
  * `getLedgerCurrencies`, `getLedgerNarrations`).
  *
- * Fava reads the entries stock keeps (w31/215). A transaction it refuses
+ * Fava reads the entries stock keeps (w31-routine/215). A transaction it refuses
  * before booking is not one of them, so it gives nothing; one whose booking
  * fails stays with no postings, so it gives its payee, narration, tags, links
  * and year, but no account or currency.
@@ -126,7 +126,7 @@ export function collectAttributes(
 
   entries.forEach((directive) => {
     // The filters' carrier rule, so a note's restored tags and links are
-    // listed as well as matched (w31/144).
+    // listed as well as matched (w31-routine/144).
     directiveStringList(directive, "tags").forEach((tag) => tags.add(tag));
     directiveStringList(directive, "links").forEach((link) => links.add(link));
     if (directive.type !== "transaction") return;
@@ -164,7 +164,7 @@ export function collectAttributes(
 /**
  * Accounts appearing in transactions with the given payee (sorted, unique) —
  * parity for `getLedgerPayeeAccounts`. A transaction stock does not book adds
- * none of its accounts (w31/215).
+ * none of its accounts (w31-routine/215).
  */
 export function accountsForPayee(
   directives: DirectiveJson[],
@@ -229,7 +229,7 @@ const pairKey = (base: string, quote: string): string =>
  * settled by the shared reciprocal rule (`settlePriceDays`; a day quoted both
  * ways is won by the direction quoted less often up to that day, ties favor
  * the quote from the later currency), so the history lists the rate every
- * valuation uses, in either line order (w31/167). Picks the dominant
+ * valuation uses, in either line order (w31-routine/167). Picks the dominant
  * direction per pair and (for pairs whose base & quote are both operating
  * currencies) also emits the reverse pair. A winning quote keeps its exact
  * source string; the derived direction divides at high precision (see

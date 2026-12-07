@@ -1,6 +1,6 @@
 /**
  * A `"` stock's lexer reads inside an invalid token, on the live engine
- * through the real services (w31/266). Beancount 3.2.3's lexer opens a string
+ * through the real services (w31-routine/266). Beancount 3.2.3's lexer opens a string
  * only where a token starts and the string closes, so after `"Dell 27"`,
  * `Monitor"` is one `Invalid token: 'Monitor"'`: `bean-check`, `bea check` and
  * Fava drop that transaction and book everything after it. rustledger 0.24.0
@@ -118,7 +118,7 @@ const APPENDED = [
 const invalid = (line: number, token: string) =>
   [line, `Invalid token: '${token}'`] as const;
 
-/** w31/282's QA ledger: its last line a note whose quote nothing closes. */
+/** w31-routine/282's QA ledger: its last line a note whose quote nothing closes. */
 const UNCLOSED = `${BEFORE}2026-08-30 note Assets:Cash "qa-20261203-r4 called the bank about the fee\n`;
 /** The note's append, from line 12, and its control with no quote. */
 const TEA = [
@@ -147,7 +147,7 @@ export async function verifyStrayQuotes(): Promise<void> {
   deepStrictEqual(
     rawNarrations.includes("Coffee"),
     false,
-    "the raw engine reads a quote inside an invalid token as stock does now; check it gives stock's errors, then drop the w31/266 workaround",
+    "the raw engine reads a quote inside an invalid token as stock does now; check it gives stock's errors, then drop the w31-routine/266 workaround",
   );
 
   const read = await surfaces("stray-quotes", LEDGER);
@@ -180,7 +180,7 @@ export async function verifyStrayQuotes(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("75.50", "USD")]],
     },
-    "a quote stock reads inside an invalid token is that token's error, and only its directive leaves the balances (w31/266)",
+    "a quote stock reads inside an invalid token is that token's error, and only its directive leaves the balances (w31-routine/266)",
   );
 
   const { directives } = await parseLedgerFiles(
@@ -197,7 +197,7 @@ export async function verifyStrayQuotes(): Promise<void> {
           : [],
     ),
     ["fund", "Coffee", "rent, paid: true", "rent for 2026-02-30 period"],
-    "the engine keeps every directive after a stray quote, and none that holds one (w31/266)",
+    "the engine keeps every directive after a stray quote, and none that holds one (w31-routine/266)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -227,7 +227,7 @@ export async function verifyStrayQuotes(): Promise<void> {
       ]),
     ],
     [0, [invalid(11, 'Monitor"')]],
-    "the note's append previews stock's invalid token alone (w31/266)",
+    "the note's append previews stock's invalid token alone (w31-routine/266)",
   );
   let refusal = "";
   try {
@@ -241,10 +241,10 @@ export async function verifyStrayQuotes(): Promise<void> {
     `the append is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a quote stock reads inside an invalid token is that token's error, and every directive after it is read (w31/266)",
+    "✓ a quote stock reads inside an invalid token is that token's error, and every directive after it is read (w31-routine/266)",
   );
 
-  // w31/282: written below a quote nothing closes, the entry's first quote
+  // w31-routine/282: written below a quote nothing closes, the entry's first quote
   // closes it. The engine reads none of the entry, as stock does, and the
   // error lands on the entry's line: the writes name the note's line instead.
   const swallowedBy = async (appended: string) => {
@@ -294,19 +294,19 @@ export async function verifyStrayQuotes(): Promise<void> {
       ],
       quoteLine: 10,
     },
-    "an entry below a quote nothing closes is the string's text, its words the errors; the quote is line 10 (w31/282)",
+    "an entry below a quote nothing closes is the string's text, its words the errors; the quote is line 10 (w31-routine/282)",
   );
   deepStrictEqual(
     await swallowedBy(BALANCE),
     { read: true, before: 7, newErrors: [], quoteLine: null },
-    "an entry with no quote below the note is read, and no quote opens across it (w31/282)",
+    "an entry with no quote below the note is read, and no quote opens across it (w31-routine/282)",
   );
   console.log(
-    "✓ an entry below a quote nothing closes is never read, and the quote is found where it opens (w31/282)",
+    "✓ an entry below a quote nothing closes is never read, and the quote is found where it opens (w31-routine/282)",
   );
 }
 
-/** w31/299's ledger before the append, `Assets:Cash` at 49.75 USD. */
+/** w31-routine/299's ledger before the append, `Assets:Cash` at 49.75 USD. */
 const BEFORE_TEXT_LINE = [
   "2026-01-01 open Assets:Cash USD",
   "2026-01-01 open Liabilities:CreditCard:Visa USD",
@@ -341,7 +341,7 @@ const TEXT_LINE_APPENDED = [
 
 /**
  * A quote on a line of text, on the live engine through the real services
- * (w31/299). Stock's parser refuses the line's first token and drops the
+ * (w31-routine/299). Stock's parser refuses the line's first token and drops the
  * tokens after it, the string its quote opens with them; that string runs to
  * the next `"`, the Bakery header's, so stock drops that entry and books the
  * Market and the balance after it. The engine was handed the opening quote
@@ -352,7 +352,7 @@ const TEXT_LINE_APPENDED = [
 export async function verifyTextLineQuotes(): Promise<void> {
   const ledger = `${BEFORE_TEXT_LINE}\n${TEXT_LINE_APPENDED}`;
   // The raw engine opens the same string and reads every header after it a
-  // quote off. Once it books the Market, drop the w31/299 runaway reading.
+  // quote off. Once it books the Market, drop the w31-routine/299 runaway reading.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": ledger }, "main.bean");
   const rawNarrations = raw
@@ -364,7 +364,7 @@ export async function verifyTextLineQuotes(): Promise<void> {
   deepStrictEqual(
     rawNarrations.includes("qa-20261203-r14 apples"),
     false,
-    "the raw engine books the entry after a line of text's string now; check it gives stock's errors, then drop the w31/299 reading",
+    "the raw engine books the entry after a line of text's string now; check it gives stock's errors, then drop the w31-routine/299 reading",
   );
 
   const read = await surfaces("text-line-quote", ledger);
@@ -378,7 +378,7 @@ export async function verifyTextLineQuotes(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("47.75", "USD")]],
     },
-    "a line of text's quote drops the entry its string runs into, and the balance after it passes (w31/299)",
+    "a line of text's quote drops the entry its string runs into, and the balance after it passes (w31-routine/299)",
   );
   const { directives } = await parseLedgerFiles(
     { "main.bean": ledger },
@@ -392,7 +392,7 @@ export async function verifyTextLineQuotes(): Promise<void> {
         : [],
     ),
     ["fund", "qa-20261203-r14 monitor", "qa-20261203-r14 apples", "balance"],
-    "the engine books the Costco, the Market and the balance, and not the Bakery (w31/299)",
+    "the engine books the Costco, the Market and the balance, and not the Bakery (w31-routine/299)",
   );
 
   // The write preview (updateLedgerFiles' and the file PUT's dry run) diffs
@@ -425,14 +425,14 @@ export async function verifyTextLineQuotes(): Promise<void> {
         invalid(17, 'Bakery"'),
       ],
     ],
-    "the append previews stock's three errors (w31/299)",
+    "the append previews stock's three errors (w31-routine/299)",
   );
   console.log(
-    "✓ a line of text's quote opens a string that drops only the entry it runs into (w31/299)",
+    "✓ a line of text's quote opens a string that drops only the entry it runs into (w31-routine/299)",
   );
 }
 
-/** w31/301's append, from line 11: a narration that runs on, in a transaction stock reads past `old`. */
+/** w31-routine/301's append, from line 11: a narration that runs on, in a transaction stock reads past `old`. */
 const RECOVERED_APPENDED = [
   '2026-08-29 * "Costco" "monitor"',
   "  Liabilities:CreditCard:Visa       -10.00 USD",
@@ -456,8 +456,8 @@ const RECOVERED_APPENDED = [
 
 /**
  * A string in a declaration stock's parser reads past a refused word, on the
- * live engine through the real services (w31/301). Stock reads the Cafe past
- * `old` (w31/285), and its narration runs to the next `"`, the Bakery
+ * live engine through the real services (w31-routine/301). Stock reads the Cafe past
+ * `old` (w31-routine/285), and its narration runs to the next `"`, the Bakery
  * header's, where the closing quote lands in `Bakery"`: it drops both and
  * books the Market and the balance after them. The engine was handed the
  * Cafe from its date with that closing quote blank, so its string ran on and
@@ -467,7 +467,7 @@ const RECOVERED_APPENDED = [
 export async function verifyRecoveredRunOnQuotes(): Promise<void> {
   const ledger = `${BEFORE_TEXT_LINE}\n${RECOVERED_APPENDED}`;
   // The raw engine refuses the line, and reads the Bakery's closing quote as
-  // the start of a string. Once it books the Market, drop the w31/301 reading.
+  // the start of a string. Once it books the Market, drop the w31-routine/301 reading.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": ledger.replace("old 2026-08-30", "2026-08-30    ") },
@@ -482,7 +482,7 @@ export async function verifyRecoveredRunOnQuotes(): Promise<void> {
   deepStrictEqual(
     rawNarrations.includes("apples"),
     false,
-    "the raw engine books the entry after a run-on narration now; check it gives stock's errors, then drop the w31/301 reading",
+    "the raw engine books the entry after a run-on narration now; check it gives stock's errors, then drop the w31-routine/301 reading",
   );
 
   const read = await surfaces("recovered-run-on", ledger);
@@ -492,7 +492,7 @@ export async function verifyRecoveredRunOnQuotes(): Promise<void> {
       errors: [invalid(15, "old"), invalid(19, 'Bakery"')],
       balances: [["Assets:Cash", units("47.75", "USD")]],
     },
-    "a run-on narration read past `old` drops the entry its string runs into, and the balance after it passes (w31/301)",
+    "a run-on narration read past `old` drops the entry its string runs into, and the balance after it passes (w31-routine/301)",
   );
   const { directives } = await parseLedgerFiles(
     { "main.bean": ledger },
@@ -506,7 +506,7 @@ export async function verifyRecoveredRunOnQuotes(): Promise<void> {
         : [],
     ),
     ["fund", "monitor", "apples", "balance"],
-    "the engine books the Costco, the Market and the balance, and not the Cafe or the Bakery (w31/301)",
+    "the engine books the Costco, the Market and the balance, and not the Cafe or the Bakery (w31-routine/301)",
   );
 
   // The write preview (updateLedgerFiles' and the file PUT's dry run).
@@ -531,9 +531,9 @@ export async function verifyRecoveredRunOnQuotes(): Promise<void> {
       ]),
     ],
     [0, [invalid(15, "old"), invalid(19, 'Bakery"')]],
-    "the append previews stock's two errors (w31/301)",
+    "the append previews stock's two errors (w31-routine/301)",
   );
   console.log(
-    "✓ a run-on narration read past a refused word drops only the entry its string runs into (w31/301)",
+    "✓ a run-on narration read past a refused word drops only the entry its string runs into (w31-routine/301)",
   );
 }

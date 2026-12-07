@@ -90,7 +90,7 @@ describe("classifyFile", () => {
 });
 
 describe("uploadedMediaType", () => {
-  // w31/396: the stored type keeps the spelling the upload URL signed.
+  // w31-routine/396: the stored type keeps the spelling the upload URL signed.
   it.each([
     ['application/pdf; name="r.pdf"', "application/pdf"],
     ["Application/PDF", "application/pdf"],
@@ -111,7 +111,7 @@ describe("uploadedMediaType", () => {
   );
 });
 
-// w31/411: a CSV signed with a spreadsheet type went to the model as a file
+// w31-routine/411: a CSV signed with a spreadsheet type went to the model as a file
 // part, which both providers refuse.
 describe("statementMediaType", () => {
   const XLS = "application/vnd.ms-excel";

@@ -60,7 +60,7 @@ const WITHOUT_FISCAL_QUARTERS = CHART_INTERVALS.filter(
  * Fava 1.31's `FiscalYearEnd.available_intervals`: the fiscal groupings exist
  * only for a year that does not end on 12-31, and fiscal quarters only for one
  * that starts on the first of a month (`04-05` starts on April 6 and has
- * none). The hosted reports refuse the rest (w31/222), so a selector offers
+ * none). The hosted reports refuse the rest (w31-routine/222), so a selector offers
  * exactly these, in Fava's order.
  */
 export function availableChartIntervals(

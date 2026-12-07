@@ -12,11 +12,11 @@ import type { McpRequestContext } from "../mcp-context";
 import { blobSha, createFakeLedger, type Snapshot } from "./fake-ledger";
 
 /**
- * w31/118. An `updateLedgerFiles` exact-text edit (`old_string` /
+ * w31-routine/118. An `updateLedgerFiles` exact-text edit (`old_string` /
  * `new_string`) that adds or removes lines moves every line below it in the
  * text bean-check reads. A preview and a refusal commit nothing, so both name
  * each new error at its line in the file as it stands, as the entry writes do
- * (w31/116). An error in the text the edit writes keeps its line there, as
+ * (w31-routine/116). An error in the text the edit writes keeps its line there, as
  * the diff shows it, and a committed `allow_invalid` edit reports the line the
  * error has once written.
  *
@@ -225,7 +225,7 @@ const CASES = [
   },
 ];
 
-describe("an updateLedgerFiles exact-text edit names new errors at the current line (w31/118)", () => {
+describe("an updateLedgerFiles exact-text edit names new errors at the current line (w31-routine/118)", () => {
   describe.each(CASES)("$name", ({ snapshot, files, current }) => {
     it("previews them there, committing nothing", async () => {
       const f = await fixture(snapshot);
@@ -279,7 +279,7 @@ describe("an updateLedgerFiles exact-text edit names new errors at the current l
   );
 });
 
-describe("a whole-file update keeps the written line, on MCP and REST alike (w31/118)", () => {
+describe("a whole-file update keeps the written line, on MCP and REST alike (w31-routine/118)", () => {
   const content = lines(
     "2026-01-01 open Assets:Kept USD",
     "; Probe retired",

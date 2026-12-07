@@ -1,6 +1,6 @@
 /**
  * A declaration run onto an indented line of a dated directive, on the live
- * engine through the real services (w31/289). Losing the line break between
+ * engine through the real services (w31-routine/289). Losing the line break between
  * a transaction's last posting and the next header leaves the header on the
  * posting's line (`  Assets:Cash  -2.00 USD 2026-08-31 * "Coffee"`).
  * Beancount 3.2.3's parser refuses the date there, drops the transaction the
@@ -112,7 +112,7 @@ async function load(files: Record<string, string>) {
 export async function verifyRecoveredIndentedLines(): Promise<void> {
   // The raw engine reads past the header on the posting's line, so the
   // coffee's postings join the bread. Once it refuses the line as stock
-  // does, check it reads the coffee, then drop the w31/289 reading from
+  // does, check it reads the coffee, then drop the w31-routine/289 reading from
   // `indentedLineRecovery` (`tag-lines.ts`).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
@@ -128,7 +128,7 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund", "Bread"],
-    "the raw engine reads a header run onto a posting's line now; check it gives stock's errors, then drop the w31/289 reading",
+    "the raw engine reads a header run onto a posting's line now; check it gives stock's errors, then drop the w31-routine/289 reading",
   );
 
   const { factory } = committingRepo({
@@ -154,7 +154,7 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
         errors: [error],
         balances: [["Assets:Cash", units("44.75", "USD")]],
       },
-      `${name}: the coffee books, beside stock's one error, and the balance after it passes (w31/289)`,
+      `${name}: the coffee books, beside stock's one error, and the balance after it passes (w31-routine/289)`,
     );
     // Every write preview (updateLedgerFiles' dry run on MCP and REST,
     // GraphQL's updateLedgerFile) diffs this error list.
@@ -173,7 +173,7 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
     deepStrictEqual(
       projected.newErrors.map((found) => [found.source?.lineno, found.message]),
       [error],
-      `${name}: the dry run previews stock's one error, and no failed balance or interpolation error (w31/289)`,
+      `${name}: the dry run previews stock's one error, and no failed balance or interpolation error (w31-routine/289)`,
     );
   }
 
@@ -200,12 +200,12 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
   deepStrictEqual(
     await load(ran('include "sub.bean"')),
     { errors: [[12, AT_STATEMENT("INCLUDE")]], cash: "44.75", tags: [[], []] },
-    "an include run onto a posting's line loads its file, as stock does (w31/289)",
+    "an include run onto a posting's line loads its file, as stock does (w31-routine/289)",
   );
   deepStrictEqual(
     await load(ran("pushtag #trip", ...BELOW, "", "poptag #trip")),
     { errors: [[12, AT_STATEMENT("PUSHTAG")]], cash: "44.75", tags: [[], ["trip"]] },
-    "a pushtag run onto a posting's line tags the entry below it (w31/289)",
+    "a pushtag run onto a posting's line tags the entry below it (w31-routine/289)",
   );
   const opened = await load(
     ran(
@@ -218,7 +218,7 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
   deepStrictEqual(
     opened,
     { errors: [[12, "syntax error, unexpected DATE, expecting end of file or EOL or ATAT or AT"]], cash: "44.75", tags: [[], []] },
-    "an open run onto a posting's line opens its account (w31/289)",
+    "an open run onto a posting's line opens its account (w31-routine/289)",
   );
   const checked = await load(
     ran("2026-08-30 balance Assets:Cash 49.75 USD", ...BELOW),
@@ -226,9 +226,9 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
   deepStrictEqual(
     checked,
     { errors: [[12, "syntax error, unexpected DATE, expecting end of file or EOL or ATAT or AT"]], cash: "44.75", tags: [[], []] },
-    "a balance run onto a posting's line is checked, and passes (w31/289)",
+    "a balance run onto a posting's line is checked, and passes (w31-routine/289)",
   );
   console.log(
-    "✓ a declaration run onto an indented line books, opens, checks, loads or tags as stock reads it (w31/289)",
+    "✓ a declaration run onto an indented line books, opens, checks, loads or tags as stock reads it (w31-routine/289)",
   );
 }

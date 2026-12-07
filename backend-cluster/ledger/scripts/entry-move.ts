@@ -214,7 +214,7 @@ export async function verifyEntryMove(): Promise<void> {
 }
 
 /**
- * Moving an entry that already has an error (w31/126): the error goes with
+ * Moving an entry that already has an error (w31-routine/126): the error goes with
  * the entry to `toPath`. Matched on message and file it read as new there, so
  * the preview said `valid: false` with the error count unchanged and the
  * commit was refused. Two entries post to an account the ledger never opens;
@@ -296,7 +296,7 @@ export async function verifyEntryMoveWithKnownError(): Promise<void> {
     fail(`the ledger's errors changed: ${JSON.stringify({ before, after })}`);
 
   console.log(
-    "✓ an entry that already has an error moves without allowInvalid, and its error goes with it (w31/126)",
+    "✓ an entry that already has an error moves without allowInvalid, and its error goes with it (w31-routine/126)",
   );
 }
 
@@ -310,7 +310,7 @@ type ScopedRow = SourcedRow & {
 };
 
 /**
- * Moving entries out of a `pushtag`/`pushmeta` scope (w31/016): the push
+ * Moving entries out of a `pushtag`/`pushmeta` scope (w31-routine/016): the push
  * statements stay behind, so the move writes the scope onto each entry. On the
  * live engine, every moved entry keeps its tags, its pushed metadata and its
  * hash; `getContext` resolves each reported hash in the target; an unscoped
@@ -355,7 +355,7 @@ export async function verifyScopedEntryMove(): Promise<void> {
       })
     ).data as unknown as ScopedRow[];
   // The tag filter reads a note's pushed tags (w21/655), and its journal row
-  // carries them (w31/341).
+  // carries them (w31-routine/341).
   const tripHashes = async () =>
     (await rows("#qa-trip")).map((row) => row.entry_hash).sort();
   const find = (list: ScopedRow[], label: string) => {
@@ -445,12 +445,12 @@ export async function verifyScopedEntryMove(): Promise<void> {
     );
 
   console.log(
-    "✓ entries moved out of a pushtag/pushmeta scope keep its tags, metadata and their hashes; an unscoped one moves byte for byte (w31/016)",
+    "✓ entries moved out of a pushtag/pushmeta scope keep its tags, metadata and their hashes; an unscoped one moves byte for byte (w31-routine/016)",
   );
 }
 
 /**
- * Moving a document entry to another folder (w31/133). Beancount resolves a
+ * Moving a document entry to another folder (w31-routine/133). Beancount resolves a
  * relative `document` filename against the folder of the file that declares
  * it, so the entry moved as it stood named a file beside the target that is
  * not there, and the move was refused for the `Document file not found` it
@@ -553,15 +553,15 @@ export async function verifyDocumentEntryMove(): Promise<void> {
     fail(`${result.movedHashes[0]} resolves to ${context.slice}`);
 
   console.log(
-    "✓ a document entry moved to another folder keeps naming its file, and its new hash resolves (w31/133)",
+    "✓ a document entry moved to another folder keeps naming its file, and its new hash resolves (w31-routine/133)",
   );
 }
 
 /**
  * An entry that writes a key an open `pushmeta` holds keeps its own value, as
  * Beancount's grammar sets the pushed keys first and the entry's on top
- * (w31/028). The engine let the push win, so the journal, the entry context
- * and BQL `entry_meta` read the pushed value, and the w31/016 move, which
+ * (w31-routine/028). The engine let the push win, so the journal, the entry context
+ * and BQL `entry_meta` read the pushed value, and the w31-routine/016 move, which
  * writes only the entry's own key, flipped that reading under the same hash.
  * Checked on the live engine before and after the move, with an entry that
  * writes no key of its own (it keeps the pushed value) and a nested push.
@@ -678,13 +678,13 @@ export async function verifyOwnKeyUnderPushmeta(): Promise<void> {
     );
 
   console.log(
-    "✓ an entry's own key wins over an open pushmeta of it on the journal, entry context and BQL, before and after a move (w31/028)",
+    "✓ an entry's own key wins over an open pushmeta of it on the journal, entry context and BQL, before and after a move (w31-routine/028)",
   );
 }
 
 /**
  * A `pushmeta` reaches transactions alone, as Beancount's grammar adds the
- * stack's metadata only when it builds a transaction (w31/370). The engine
+ * stack's metadata only when it builds a transaction (w31-routine/370). The engine
  * gave it to every directive in the scope, so a journal filter on the key and
  * BQL `meta()` found the note, event, price and balance beside the payment,
  * where Fava 1.31 and bean-query 3.2.3 find the payment alone; and the move
@@ -866,13 +866,13 @@ export async function verifyPushmetaOnTransactionsAlone(): Promise<void> {
     );
 
   console.log(
-    "✓ a pushmeta reaches transactions alone on the journal, its filter and BQL meta(), and a move writes it onto the transaction only (w31/370)",
+    "✓ a pushmeta reaches transactions alone on the journal, its filter and BQL meta(), and a move writes it onto the transaction only (w31-routine/370)",
   );
 }
 
 /**
  * Moving entries into a new file that a loaded file's glob `include` already
- * covers (w31/332). The move decided reach on the files the ledger loaded
+ * covers (w31-routine/332). The move decided reach on the files the ledger loaded
  * before it, where a file it creates never is, so `include "txns/*.bean"`
  * did not count: `txns/2026.bean` was refused without `includeFrom`, and
  * with it gained a literal include beside the glob, which Beancount reads as
@@ -982,6 +982,6 @@ export async function verifyGlobCoveredEntryMove(): Promise<void> {
     );
 
   console.log(
-    "✓ entries move into a new file a glob include already covers with no include added, with or without includeFrom (w31/332)",
+    "✓ entries move into a new file a glob include already covers with no include added, with or without includeFrom (w31-routine/332)",
   );
 }

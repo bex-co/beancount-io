@@ -84,7 +84,7 @@ const noPreviewQuery = z
 
 /**
  * A bank connection as every read returns it, with its newest sync — the
- * value GraphQL's `PlaidItemType.lastSync` gives (w31/m1).
+ * value GraphQL's `PlaidItemType.lastSync` gives (w31-routine/m1).
  */
 const bankConnectionSchema = z
   .object({

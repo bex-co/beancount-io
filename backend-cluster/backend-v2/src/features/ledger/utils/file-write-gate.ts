@@ -140,10 +140,10 @@ async function unwrittenLoadedFiles(
 
 /**
  * The budgets a file write leaves on an account the ledger does not open, as
- * new errors at their line (w31/168, w31/169). bean-check never reads a
+ * new errors at their line (w31-routine/168, w31-routine/169). bean-check never reads a
  * `custom "budget"` account, so a budget on a misspelt one committed with "No
  * new bean-check errors" and matched no report; the entry writes already
- * refused it (w23-routine/071, w31/094, w31/096). Two budgets count:
+ * refused it (w23-routine/071, w31-routine/094, w31-routine/096). Two budgets count:
  *
  * - one the write adds: on an account the written files did not budget
  *   before, so a write that keeps or moves a budget the ledger already had
@@ -170,7 +170,7 @@ async function unwrittenLoadedFiles(
  * rewrite. An account closed by then counts toward no currency either.
  *
  * It reads the ledger as it stands, so a write that commits first and reads
- * its verdict back (the revert) runs it before the commit (w31/171).
+ * its verdict back (the revert) runs it before the commit (w31-routine/171).
  */
 export async function unopenedBudgets(
   services: FileWriteGateServices,
@@ -355,12 +355,12 @@ export async function unopenedBudgets(
  *
  * Given the account the write renames (`account`), an error the ledger had
  * that names it matches its copy under the new name, in the preview and the
- * commit alike (w31/114).
+ * commit alike (w31-routine/114).
  *
  * Given the lines the write drops (`droppedLines`) or replaces (`edits`, for
  * the files it edits rather than writes whole), a refusal or a `dryRun` names
  * each new error at its line in the file as it stands, since neither commits
- * (w31/102, w31/118). A commit's verdict keeps the line after the write, where
+ * (w31-routine/102, w31-routine/118). A commit's verdict keeps the line after the write, where
  * the error then lives, as its post-write read reports it.
  */
 export async function gateFileWrite(
@@ -423,7 +423,7 @@ export async function gateFileWrite(
     account,
   );
   // A budget on an unopened account is a new error like bean-check's own,
-  // as the entry writes' previews report it (w23-routine/221, w31/168).
+  // as the entry writes' previews report it (w23-routine/221, w31-routine/168).
   const projection: WriteValidation =
     budgetErrors.length === 0
       ? checked

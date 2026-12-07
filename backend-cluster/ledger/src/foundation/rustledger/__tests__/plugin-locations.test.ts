@@ -123,7 +123,7 @@ describe("reconcileLeafOnlyErrors", () => {
     ).toEqual([[4, "Non-leaf account 'Assets:Savings' has postings on it"]]);
   });
 
-  // w31/204: stock books before its plugins run, and a sale from the parent
+  // w31-routine/204: stock books before its plugins run, and a sale from the parent
   // that fails to book leaves no posting on it.
   it("skips a transaction the ledger refused, which stock's plugins never see", () => {
     const sale = transaction("2024-01-03", [
@@ -167,7 +167,7 @@ describe("locateDuplicateErrors", () => {
     ).toEqual([[8, engine.message]]);
   });
 
-  // w31/107: the engine dates the copies `2024-01-03` however they are written.
+  // w31-routine/107: the engine dates the copies `2024-01-03` however they are written.
   it("finds copies dated 2024/01/03 and 2024-1-3", () => {
     const source = [
       'plugin "beancount.plugins.noduplicates"',
@@ -186,7 +186,7 @@ describe("locateDuplicateErrors", () => {
     ).toEqual([[5, engine.message]]);
   });
 
-  // w31/374: stock reads a day's transactions by line, then in the order it
+  // w31-routine/374: stock reads a day's transactions by line, then in the order it
   // loaded their files, whatever file they are in; the include order put the
   // error on the included file's copy.
   const copy = [
@@ -262,7 +262,7 @@ describe("reconcileCoherentCostErrors", () => {
       "main.bean",
     );
   const VTI = "Currency 'VTI' is used both with and without cost";
-  // rustledger's own coherent_cost, for a priced gift: unlocated (w31/129).
+  // rustledger's own coherent_cost, for a priced gift: unlocated (w31-routine/129).
   const engine = pluginError(
     "Currency 'VTI' is used with both cost and price-only notation - this may cause inconsistencies",
   );
@@ -294,7 +294,7 @@ describe("reconcileCoherentCostErrors", () => {
     expect(reconcile([engine], without)).toEqual([engine]);
   });
 
-  // w31/204: a buy at cost that the ledger refuses holds no VTI at cost in
+  // w31-routine/204: a buy at cost that the ledger refuses holds no VTI at cost in
   // stock, whose plugins run after booking.
   it("skips a transaction the ledger refused, which stock's plugins never see", () => {
     const refused = { ...stream[0]! };
@@ -323,7 +323,7 @@ describe("reconcileCoherentCostErrors", () => {
   });
 });
 
-// w31/156: check_drained's and commodity_attr's errors were unlocated, in the
+// w31-routine/156: check_drained's and commodity_attr's errors were unlocated, in the
 // engine's words; bean-check 3.2.3 puts them on the close or commodity line.
 describe("reconcileCheckDrainedErrors", () => {
   const source = [
@@ -408,7 +408,7 @@ describe("reconcileCheckDrainedErrors", () => {
     ]);
   });
 
-  // w31/158: stock skips its zero balance for a currency that a balance on
+  // w31-routine/158: stock skips its zero balance for a currency that a balance on
   // the close date already checks; the engine still checked it.
   const balance = (
     date: string,
@@ -477,7 +477,7 @@ describe("reconcileCheckDrainedErrors", () => {
 });
 
 /**
- * w31/367: with both plugins declared, a failed `closing: TRUE` balance on an
+ * w31-routine/367: with both plugins declared, a failed `closing: TRUE` balance on an
  * account that is closed later went on the close line as a second copy of
  * check_drained's error. bean-check 3.2.3 reports it at `<check_closing>:0`;
  * here it keeps the engine's words and no place, as it does without
@@ -822,7 +822,7 @@ describe("reconcileCommodityAttrErrors", () => {
     ]);
   });
 
-  // w31/237: the plugin's own docstring writes its config one key per line.
+  // w31-routine/237: the plugin's own docstring writes its config one key per line.
   it("places the findings of a config written over several lines", () => {
     const text = source.replace(
       `"${config}"`,
@@ -845,12 +845,12 @@ describe("reconcileCommodityAttrErrors", () => {
   });
 
   /**
-   * w31/238: the engine read the config itself. It dropped a tuple or a set
+   * w31-routine/238: the engine read the config itself. It dropped a tuple or a set
    * of values, took an empty value as set, split a value at its commas and
    * compared a number by its debug text. Each row is bean-check 3.2.3's on
    * the same text: the config, then each commodity's metadata as written.
    */
-  describe("reads the config as Python does (w31/238)", () => {
+  describe("reads the config as Python does (w31-routine/238)", () => {
     const written = (value: string) => {
       if (value === "") return null;
       if (value === "TRUE" || value === "FALSE") return value === "TRUE";
@@ -941,7 +941,7 @@ describe("reconcileCommodityAttrErrors", () => {
           [invalid("QAA", "tier", 'Number("1")', '["1", "2"]')],
         ),
       ).toEqual([]);
-      // A tag is text too: stock holds `#2` as the str "2" (w31/414).
+      // A tag is text too: stock holds `#2` as the str "2" (w31-routine/414).
       expect(
         check("{'tier': ['1', '2']}", [
           ["QAQ", { tier: '"1"' }],

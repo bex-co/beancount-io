@@ -10,7 +10,7 @@ import { withStrayQuotesMasked } from "./stray-quotes";
  * refuses such literals (`backend-cluster/ledger` `entry-build.ts`, w21/997);
  * packages share no code, so this is the same rule restated for Beancount
  * text and setup opening balances, applied before any write or check
- * (`w23-routine/081`, `w31/078`, `w31/095`, `w31/108`).
+ * (`w23-routine/081`, `w31-routine/078`, `w31-routine/095`, `w31-routine/108`).
  */
 export const MAX_DECIMAL_DIGITS = 28;
 
@@ -20,7 +20,7 @@ const LITERAL_PREVIEW = 64;
 /**
  * A date as Beancount's lexer reads it: four digits, `-` or `/`, the month,
  * `-` or `/`, the day, so `2026-9-1` and `2026/9/1` are dates as much as
- * `2026-09-01`. The ledger service's `SOURCE_DATE` (w31/106), restated.
+ * `2026-09-01`. The ledger service's `SOURCE_DATE` (w31-routine/106), restated.
  */
 const SOURCE_DATE = String.raw`\d{4}[-/]\d{1,2}[-/]\d{1,2}`;
 
@@ -186,7 +186,7 @@ function tokenizeCode(code: string): CodeToken[] {
         const end = digitsAt + digits.length;
         const after = code[end];
         // A capital right after the digits starts a currency, as Beancount's
-        // lexer reads `1.00USD` (w31/108); a lowercase letter, `_` or `.`
+        // lexer reads `1.00USD` (w31-routine/108); a lowercase letter, `_` or `.`
         // keeps the run one word, such as `2026abc`.
         if (after && /[a-z_.]/.test(after)) {
           if (canBeUnarySign) {
@@ -249,7 +249,7 @@ function isCurrencyWord(token: CodeToken | undefined): boolean {
  * amounts before `~`, compound `{per # total}` / `{cost}` lot specs, bare
  * metadata numbers, and `custom` directive numeric values. On a posting line,
  * the units after the account and the price after `@` / `@@` count with or
- * without a currency, since Beancount infers a missing one (w31/108).
+ * without a currency, since Beancount infers a missing one (w31-routine/108).
  */
 function lineAmountLiterals(
   tokens: readonly CodeToken[],
@@ -308,10 +308,10 @@ function lineAmountLiterals(
  * The numeric literals a text would commit to the engine's `Decimal` parser,
  * skipping quoted strings (including escaped quotes and multiline strings),
  * `;` comments, and lines Beancount skips whole (`isSkippedLine`: a `*`
- * org-mode heading, a `#` line, and the rest, w31/099). A `"` Beancount's
+ * org-mode heading, a `#` line, and the rest, w31-routine/099). A `"` Beancount's
  * lexer reads inside an invalid token (`"Dell 27" Monitor"`) opens no string
- * (`withStrayQuotesMasked`, w31/266). Line 1 is read past a
- * leading byte-order mark, as the engine reads it (w31/100). When `onlyLines`
+ * (`withStrayQuotesMasked`, w31-routine/266). Line 1 is read past a
+ * leading byte-order mark, as the engine reads it (w31-routine/100). When `onlyLines`
  * is given, string state is still tracked from line 0 so multiline strings
  * stay accurate, while only the named 0-based line indices are checked.
  */

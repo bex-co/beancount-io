@@ -6,7 +6,7 @@ import {
 } from "../check-closing";
 
 /**
- * w31/191: Beancount's `check_closing` reads a posting's `closing` value with
+ * w31-routine/191: Beancount's `check_closing` reads a posting's `closing` value with
  * Python truthiness; rustledger 0.24's honours only `TRUE`. The live engine
  * path, against stock bean-check and bean-query, is `verify:rustledger`.
  */

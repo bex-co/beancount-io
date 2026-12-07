@@ -26,7 +26,7 @@ const KEYWORD_TYPES = new Set<string>([
   "custom",
 ]);
 
-/** A dated header's keyword or flag; the date may be `2026/08/30` (w31/106). */
+/** A dated header's keyword or flag; the date may be `2026/08/30` (w31-routine/106). */
 export const DATED_HEADER = new RegExp(
   String.raw`^${SOURCE_DATE}\s+(\S+)`,
   "u",

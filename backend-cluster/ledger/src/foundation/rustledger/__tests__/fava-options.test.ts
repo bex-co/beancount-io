@@ -201,7 +201,7 @@ describe("parseFavaOptions", () => {
     expect(parseFavaOptions(directives)).toEqual(golden.fye_feb28);
   });
 
-  it("refuses a fiscal year end month outside 1-24 -> default (w31/211)", () => {
+  it("refuses a fiscal year end month outside 1-24 -> default (w31-routine/211)", () => {
     // Fava 1.31's `FiscalYearEnd.__init__` raises "Invalid fiscal year end
     // month", so the option keeps `12-31`, as `bea` does (w5/809).
     for (const value of ["00-31", "25-31", "99-31"]) {

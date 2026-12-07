@@ -1,6 +1,6 @@
 /**
  * A position that nets to zero passes its decimal places on, on the live
- * engine through the real services (w31/357).
+ * engine through the real services (w31-routine/357).
  *
  * Stock's `Inventory` removes a position that nets to zero, so after
  * `28.050 USD` and `-28.050 USD` a `-21.75 USD` lunch holds `-21.75 USD`, and
@@ -196,6 +196,6 @@ export async function verifyPaddingScale(): Promise<void> {
     );
   }
   console.log(
-    "✓ a position that nets to zero passes its places to no padding, journal or report (w31/357)",
+    "✓ a position that nets to zero passes its places to no padding, journal or report (w31-routine/357)",
   );
 }

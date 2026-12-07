@@ -75,7 +75,7 @@ const PARSED: DirectiveJson[] = [
   } as DirectiveJson,
 ];
 
-// w31/414: a value written as a tag is the str after its `#` in stock, and
+// w31-routine/414: a value written as a tag is the str after its `#` in stock, and
 // the engine's parse gives that text. This ledger quotes no such value, so
 // only the tags can tell the export to quote it.
 const TAGGED = [
@@ -131,7 +131,7 @@ const exportOf = async (source: string, directives = PARSED) => {
   return content;
 };
 
-// w31/257: the export guessed that every number- or date-shaped metadata
+// w31-routine/257: the export guessed that every number- or date-shaped metadata
 // string was a number or a date, so `invoice: "00123"` came back as the
 // number 123 and `posted: "0000-00-00"` failed stock's bean-check.
 describe("plaintextJournal metadata", () => {

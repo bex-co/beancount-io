@@ -54,7 +54,7 @@ const FORECAST_FLAG = "#";
 // is not end-anchored: text after the marker is discarded by the old plugin.
 // The `s` flag mirrors the donor's `re.DOTALL`: a multiline narration is
 // valid input and its marker still counts. The characters are the ones `bea`'s
-// marker reads (w31/320): ASCII digits, as JavaScript's `\d` reads them, and
+// marker reads (w31-routine/320): ASCII digits, as JavaScript's `\d` reads them, and
 // Python's whitespace for `\s`, which JavaScript's `\s` is not.
 const SPACE = `[${PYTHON_WHITESPACE}]+`;
 const MARKER_RE = new RegExp(
@@ -116,7 +116,7 @@ export function forecast(
       // Isolate malformed/unbounded templates. One bad recurrence must not roll
       // back all successfully expanded forecast transactions. Keep the failed
       // template in the stream so the books stay balanced and surface a ledger
-      // error, at the template's own line (w31/319), that closes report
+      // error, at the template's own line (w31-routine/319), that closes report
       // validity until the user fixes that template.
       generated.push({ directive, sourceOrder });
       const source = getDirectiveSourceLocation(directive);

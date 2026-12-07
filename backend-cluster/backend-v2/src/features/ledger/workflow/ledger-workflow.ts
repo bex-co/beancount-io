@@ -216,7 +216,7 @@ function assertDescriptionLength(description: string | null | undefined) {
  * Render an updateLedger preview from the current settings and the caller's
  * input (w23-routine/m13/t002). Only provided (non-null) fields appear — nulls pass
  * through to the commit path unchanged — and a name equal to the current one
- * is no rename, so it renders no change and no URL warning (w31/006). A
+ * is no rename, so it renders no change and no URL warning (w31-routine/006). A
  * privacy flip to public is called out in `warnings`, because that is the one
  * update whose blast radius exceeds the ledger itself.
  */
@@ -265,7 +265,7 @@ async function findLedgerByName(
 }
 
 /**
- * The commit's rename check, run for the preview (w31/006). The ledger
+ * The commit's rename check, run for the preview (w31-routine/006). The ledger
  * service's `PUT /ledgers/{owner}/{repo_name}` looks the new name up as the
  * caller and refuses it when a repository answers (`findExistingRepo` and
  * `nameTakenError` in `backend-cluster/ledger/src/api/ledgers.ts`; packages
@@ -539,7 +539,7 @@ function readCatalog(
 ): Promise<LedgerData[]> {
   const window = catalogWindow(args);
   // A page asked for without a size gets the default size, sent explicitly,
-  // so the page signal knows what a full page is (w31/012).
+  // so the page signal knows what a full page is (w31-routine/012).
   return window
     ? readCatalogWindow(readPage, window)
     : readPage({ page: args.page, limit: args.limit ?? HOST_DEFAULT_LIMIT });
@@ -766,7 +766,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
     if (input.requestId != null) {
       // An empty or whitespace-only id would silently turn idempotency off
-      // below or share a blank Redis key across callers (w21/203, w31/044).
+      // below or share a blank Redis key across callers (w21/203, w31-routine/044).
       assertRequestId(input.requestId);
     }
     // w3-routine/m62: `currency` only re-denominates the STARTER template. Omitted,
@@ -995,7 +995,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       // reads use and renders the diff; the PUT below never runs (w23-routine/m13/t002).
       // Authorization stays the commit's: previewing admin changes requires
       // admin, exactly as committing them does, and the name check runs under
-      // the caller's ledger credentials, as the commit's does (w31/006).
+      // the caller's ledger credentials, as the commit's does (w31-routine/006).
       const current = await this.getLedger({ ledgerId, identity });
       if (input.name != null && input.name !== current.name) {
         await assertRenameTargetFree(
@@ -1377,7 +1377,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
     // The same guard as the repo-service path (w23-routine/m4/t002): deleting a
     // still-included file refuses naming the includers and this mutation's
-    // `removeIncludes` (w31/398).
+    // `removeIncludes` (w31-routine/398).
     refuseDanglingDeletes(
       await findDanglingDeleteIncluders({
         ...access,
@@ -1408,8 +1408,8 @@ export class LedgerWorkflow implements ILedgerWorkflow {
    *
    * `budgets` adds what the budget check reads: the ledger's accounts, the
    * written files as they stand and the files the ledger would load. Only the
-   * revert can strand a budget (w31/171); a file rename moves a file's text
-   * unchanged and refuses to unload it (w31/170), so it skips those reads.
+   * revert can strand a budget (w31-routine/171); a file rename moves a file's text
+   * unchanged and refuses to unload it (w31-routine/170), so it skips those reads.
    */
   private validationServices(
     ledgerId: string,
@@ -1607,7 +1607,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // Find every includer whose `include` line still points at oldPath, so
     // the rename either refuses or rewrites them in the same commit instead
     // of leaving a stale reference behind. A `.txt` the ledger loads is one
-    // (w31/023).
+    // (w31-routine/023).
     const { includers, allFiles } = await scanLedgerIncluders(
       (dir) =>
         unwrapFavaResponse(
@@ -1808,7 +1808,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     input: RevertLedgerCommitCommand;
   }): Promise<RevertLedgerCommitResult> {
     // Undoing the commit that added an `open`, or removed a budget, can leave
-    // a budget on an account nothing opens: the verdict names it (w31/171).
+    // a budget on an account nothing opens: the verdict names it (w31-routine/171).
     const { written, validation } = await runWriteWithValidation({
       services: this.validationServices(ledgerId, identity, { budgets: true }),
       identity,
@@ -1943,7 +1943,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       input.message?.trim() || defaultRevertMessage(commitSha, subject);
     const dryRun = input.dryRun === true;
     // A rename moved the ledger's bank mappings with the account, so its
-    // revert moves them back after the files (w31/150).
+    // revert moves them back after the files (w31-routine/150).
     const mappingMoves =
       (await this.accountRename?.revertedBankMappings({
         identity,
@@ -1962,7 +1962,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     };
     if (dryRun) return summary;
 
-    // A write that lands after the read refuses the commit (w31/406).
+    // A write that lands after the read refuses the commit (w31-routine/406).
     const changed = await commitRevert(() =>
       unwrapFavaResponse(
         favaApiClient.ledgers.changeLedgerFiles(ledgerOwner, ledgerName, {
@@ -1988,7 +1988,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
   /**
    * Refuses re-creating a path that collides with an existing file or folder
    * by letter case, Unicode form, invisible characters, or file-vs-folder
-   * shape (w31/088). Entries the same revert deletes — and folders emptied by
+   * shape (w31-routine/088). Entries the same revert deletes — and folders emptied by
    * those deletes — are excluded so reverting a case-only rename or
    * file-to-folder swap continues to work.
    */
@@ -2076,9 +2076,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
    * The moved file's own relative includes resolve from its new folder, so a
    * move to another one pointed them at files that are not there (w23-routine/056).
    * Its relative `document` filenames resolve from its folder as well, so they
-   * are rewritten under the same rule to keep naming the same file (w31/133).
+   * are rewritten under the same rule to keep naming the same file (w31-routine/133).
    * The caller passes only an includer, which a `.txt` the ledger loads is
-   * as much as a `.bean` file (w31/023). Returns the file's content with
+   * as much as a `.bean` file (w31-routine/023). Returns the file's content with
    * them rewritten, as base64, plus the rewritten lines for the preview — or
    * `undefined` when the move changes none of them and the bytes move as
    * they are.
@@ -2431,7 +2431,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // of the default size, which its page signal compares against, instead
     // of the host's own default (20 or 30, by query) reading as the whole
     // result. A `limit` above the host's page size reads through the same
-    // window as the other catalog lists (w31/012).
+    // window as the other catalog lists (w31-routine/012).
     const ledgers = await readCatalog(
       async ({ page, limit }) => {
         const results = await unwrapFavaResponse(
@@ -2497,7 +2497,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
    * `GET /ledgers/:owner/:repo/files` collapses Gitea's directory array to
    * `null`, making an existing directory look missing. Probe the batched
    * contents endpoint — which preserves `type: "dir"` — before answering
-   * NOT_FOUND so callers get BAD_USER_INPUT for directories (w31/087).
+   * NOT_FOUND so callers get BAD_USER_INPUT for directories (w31-routine/087).
    */
   private async isExistingDirectory(
     favaApiClient: FavaApiClient,

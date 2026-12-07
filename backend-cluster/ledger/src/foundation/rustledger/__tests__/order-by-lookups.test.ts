@@ -54,7 +54,7 @@ const BUDGET_MS = 1000;
 const listed = (items: number, keys: number, item = "x", key = "y") =>
   `SELECT ${Array.from({ length: items }, () => item).join(", ")} ORDER BY ${Array.from({ length: keys }, () => key).join(", ")}`;
 
-/** Half the cap of items, half of keys: the shape w31/382 found. */
+/** Half the cap of items, half of keys: the shape w31-routine/382 found. */
 const atCap = (item: string, key: string) =>
   listed(
     Math.floor(CAP / 2 / (item.length + 2)),
@@ -183,7 +183,7 @@ describe("orderByLookupRefusal", () => {
     }
   });
 
-  // w31/382: rustledger 0.24.0 took 13.2 s on the first at the cap, and
+  // w31-routine/382: rustledger 0.24.0 took 13.2 s on the first at the cap, and
   // minutes on the others, answering no error.
   it("refuses a long SELECT list ordered by a long list at the size cap, in time", () => {
     for (const query of [

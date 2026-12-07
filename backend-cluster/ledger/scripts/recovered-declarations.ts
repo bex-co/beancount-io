@@ -1,6 +1,6 @@
 /**
  * A declaration stock's parser reads past an error on its line, on the live
- * engine through the real services (w31/285). Beancount 3.2.3's parser,
+ * engine through the real services (w31-routine/285). Beancount 3.2.3's parser,
  * recovering from a syntax error, drops each token up to a date and the flag
  * or keyword after it, or a statement's keyword, and reads the directive or
  * statement that starts there: a transaction "commented out" with `//` is
@@ -77,7 +77,7 @@ async function load(files: Record<string, string>) {
 
 export async function verifyRecoveredDeclarations(): Promise<void> {
   // The raw engine refuses the line and the postings below it, so the coffee
-  // is not booked. Once it books it as stock does, drop the w31/285 reading
+  // is not booked. Once it books it as stock does, drop the w31-routine/285 reading
   // from `withDeclarationsRecovered` (`parseable-files.ts`).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": REPRO }, "main.bean");
@@ -90,7 +90,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund"],
-    "the raw engine books a directive after a token stock refuses now; check it gives stock's errors, then drop the w31/285 reading",
+    "the raw engine books a directive after a token stock refuses now; check it gives stock's errors, then drop the w31-routine/285 reading",
   );
 
   const repro = await surfaces("recovered-directive", REPRO);
@@ -100,7 +100,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
       errors: [[9, `syntax error, unexpected SLASH: ${TEXT_LINE}`]],
       balances: [["Assets:Cash", units("44.75", "USD")]],
     },
-    "the coffee after `//` books, beside stock's one error, and the balance after it passes (w31/285)",
+    "the coffee after `//` books, beside stock's one error, and the balance after it passes (w31-routine/285)",
   );
 
   const withSub = (...lines: string[]) => ({
@@ -121,7 +121,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
         cash: "44.75",
         tags: [[], []],
       },
-      `\`${line}\` loads its file, as stock does (w31/285)`,
+      `\`${line}\` loads its file, as stock does (w31-routine/285)`,
     );
   }
   deepStrictEqual(
@@ -135,7 +135,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
     ),
     {
       // Stock's `unexpected INDENT` on line 12 is the engine's own parse
-      // error, as on any stray indented line (w31/240).
+      // error, as on any stray indented line (w31-routine/240).
       errors: [
         [11, "syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK"],
         [12, "parse error"],
@@ -143,7 +143,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
       cash: "44.75",
       tags: [[], []],
     },
-    "an include indented in a transaction drops the transaction and loads its file (w31/285)",
+    "an include indented in a transaction drops the transaction and loads its file (w31-routine/285)",
   );
   deepStrictEqual(
     (await load({ "main.bean": REPRO.replace("// 2026-08-30", "2026-08-30") }))
@@ -166,7 +166,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
   deepStrictEqual(
     tagged.tags,
     [[], ["trip"]],
-    "`// pushtag #trip` tags the entry below it, and `// poptag #trip` pops it (w31/285)",
+    "`// pushtag #trip` tags the entry below it, and `// poptag #trip` pops it (w31-routine/285)",
   );
   deepStrictEqual(
     tagged.errors,
@@ -174,7 +174,7 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
       [9, "syntax error, unexpected SLASH"],
       [13, "syntax error, unexpected SLASH"],
     ],
-    "stock's one error on each line (w31/285)",
+    "stock's one error on each line (w31-routine/285)",
   );
 
   const plugin = await load({
@@ -190,9 +190,9 @@ export async function verifyRecoveredDeclarations(): Promise<void> {
   deepStrictEqual(
     plugin.errors,
     [[1, "syntax error, unexpected SLASH"]],
-    "`// plugin` runs the plugin, which opens Expenses:Food:Tea (w31/285)",
+    "`// plugin` runs the plugin, which opens Expenses:Food:Tea (w31-routine/285)",
   );
   console.log(
-    "✓ a transaction, include, pushtag or plugin after a token stock refuses is read as stock reads it, and an include indented in a transaction drops it (w31/285)",
+    "✓ a transaction, include, pushtag or plugin after a token stock refuses is read as stock reads it, and an include indented in a transaction drops it (w31-routine/285)",
   );
 }

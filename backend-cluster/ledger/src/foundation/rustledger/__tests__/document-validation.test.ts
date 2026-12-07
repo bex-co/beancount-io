@@ -130,7 +130,7 @@ describe("reconcileDocumentErrors", () => {
     });
   });
 
-  // w31/393: stock checks the path with `os.path.exists`. A quoted filename
+  // w31-routine/393: stock checks the path with `os.path.exists`. A quoted filename
   // may hold a line break, which this read as no path at all and dropped,
   // and a folder exists as well as a file, which this called missing.
   describe("a path as stock's os.path.exists finds it", () => {
@@ -181,7 +181,7 @@ describe("reconcileDocumentErrors", () => {
     });
   });
 
-  // w31/021: discovery reports a missing root itself, resolved against the
+  // w31-routine/021: discovery reports a missing root itself, resolved against the
   // entry point; keeping the engine's check too would report it twice.
   describe('E7006 (`option "documents"` root)', () => {
     it.each([

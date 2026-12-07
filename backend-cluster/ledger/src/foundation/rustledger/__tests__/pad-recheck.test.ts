@@ -368,7 +368,7 @@ describe("errorsHiddenByUnusedPads", () => {
     });
   });
 
-  // w31/272: twin pads (one day, account and source) share their key and the
+  // w31-routine/272: twin pads (one day, account and source) share their key and the
   // one padding the engine books for it, so neither read as unused: the E2004
   // stayed and the later failing balance was never checked. bean-check 3.2.3
   // reports every twin but the last unused, and checks every later balance.
@@ -509,7 +509,7 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(blanked["main.bean"]).toBe(files["main.bean"]);
     });
 
-    // w31/331: of twins on the same line of two files stock pads from the
+    // w31-routine/331: of twins on the same line of two files stock pads from the
     // one its loader reads later, so the entry point's is unused. The files
     // are read in the engine's load order, not as the file map lists them.
     it("leaves the entry point's twin unused when both sit on one line", async () => {
@@ -607,7 +607,7 @@ describe("errorsHiddenByUnusedPads", () => {
     expect(blanked.split("\n")).toHaveLength(source.split("\n").length);
   });
 
-  // w31/014: rustledger fills a pad's balance in the pass that checks it, so a
+  // w31-routine/014: rustledger fills a pad's balance in the pass that checks it, so a
   // balance its padding moves after that check passed. bean-check 3.2.3:
   // "Balance failed for 'Assets:A': expected 100 USD != accumulated 0 USD".
   describe("a padding that moves a balance rustledger checked without it", () => {
@@ -783,7 +783,7 @@ describe("errorsHiddenByUnusedPads", () => {
     });
   });
 
-  // w31/273: rustledger checks balances in a pass of its own, which reads pads
+  // w31-routine/273: rustledger checks balances in a pass of its own, which reads pads
   // otherwise than the padding it books. bean-check 3.2.3 checks every balance
   // against the padding it served, as the second run does.
   describe("the second run's balance verdicts", () => {
@@ -930,7 +930,7 @@ describe("errorsHiddenByUnusedPads", () => {
     });
   });
 
-  // w31/313: the engine skipped a pad into an account currency_accounts opens,
+  // w31-routine/313: the engine skipped a pad into an account currency_accounts opens,
   // reading the account as never opened, so its balance failed without the
   // padding it served. bean-check 3.2.3 pads it and reads the balance clean.
   describe("a pad naming an account the engine read as never opened", () => {
@@ -1015,7 +1015,7 @@ describe("errorsHiddenByUnusedPads", () => {
   });
 });
 
-// w31/371: a raw-mode balance step with no pad step before it checks the
+// w31-routine/371: a raw-mode balance step with no pad step before it checks the
 // ledger as it is written, with no padding.
 describe("withoutPads", () => {
   it("blanks every pad in every file, keeping each other line", () => {

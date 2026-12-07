@@ -1,6 +1,6 @@
 /**
  * A sale from an AVERAGE position, on the live engine through the real
- * services (w31/183). Beancount 3.2.3 reports "AVERAGE method is not
+ * services (w31-routine/183). Beancount 3.2.3 reports "AVERAGE method is not
  * supported" and books no such sale. The engine books it at the average cost,
  * and the error w21/708 added was listed while every number counted the sale:
  * 4 QAVTI, 590 USD cash and a 14 USD gain where `bean-query` holds 5 QAVTI in
@@ -69,7 +69,7 @@ const PADDED = LEDGER.replace(
 /**
  * A sale larger than the position: stock stops at `AVERAGE method is not
  * supported`, and the engine's own `Not enough units` for it is not listed
- * beside it (w31/202).
+ * beside it (w31-routine/202).
  */
 const TOO_LARGE = LEDGER.replace(
   "  Assets:Broker  -1 QAVTI {}\n  Assets:Cash    120 USD",
@@ -167,7 +167,7 @@ export async function verifyAverageSaleNotBooked(): Promise<void> {
     [
       'Not enough units in Assets:Broker: requested 6, available 5; not enough to reduce (2026-08-31, "sell1")',
     ],
-    "the raw engine no longer refuses an AVERAGE sale larger than the position; check its errors against stock's one (w31/202)",
+    "the raw engine no longer refuses an AVERAGE sale larger than the position; check its errors against stock's one (w31-routine/202)",
   );
   for (const [name, source, pad] of [
     ["plain", LEDGER, {}],
@@ -217,10 +217,10 @@ export async function verifyAverageSaleNotBooked(): Promise<void> {
           ["Income:Gains", units("-20", "USD")],
         ],
       },
-      `a sale from an AVERAGE position is listed, not booked and in no balance, as in stock (${name}, w31/183)`,
+      `a sale from an AVERAGE position is listed, not booked and in no balance, as in stock (${name}, w31-routine/183)`,
     );
   }
   console.log(
-    "✓ a sale from an AVERAGE position is reported, marked not booked and counted nowhere, as stock (w31/183), with stock's one error when it is also too large (w31/202)",
+    "✓ a sale from an AVERAGE position is reported, marked not booked and counted nowhere, as stock (w31-routine/183), with stock's one error when it is also too large (w31-routine/202)",
   );
 }

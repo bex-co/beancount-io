@@ -99,7 +99,7 @@
           ]
         ]
       ],
-      "source": "w31/268"
+      "source": "w31-routine/268"
     },
     "balances-from-type-order": {
       "columns": [
@@ -164,7 +164,7 @@
           ]
         ]
       ],
-      "source": "w31/268"
+      "source": "w31-routine/268"
     },
     "balances-renamed-roots": {
       "columns": [
@@ -211,7 +211,7 @@
           ]
         ]
       ],
-      "source": "w31/268"
+      "source": "w31-routine/268"
     },
     "balances-type-order": {
       "columns": [
@@ -282,7 +282,7 @@
           ]
         ]
       ],
-      "source": "w31/268"
+      "source": "w31-routine/268"
     },
     "bare-price-at-cost": {
       "columns": [
@@ -419,7 +419,7 @@
           ]
         ]
       ],
-      "source": "w31/300"
+      "source": "w31-routine/300"
     },
     "bare-price-at-cost-weight": {
       "columns": [
@@ -489,7 +489,7 @@
           "USD"
         ]
       ],
-      "source": "w31/300"
+      "source": "w31-routine/300"
     },
     "between-and": {
       "columns": [
@@ -510,7 +510,7 @@
           "2026-02-10"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-cost-date": {
       "columns": [
@@ -526,7 +526,7 @@
           1
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-cost-number": {
       "columns": [
@@ -547,7 +547,7 @@
           "100.00"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-date": {
       "columns": [
@@ -563,7 +563,7 @@
           6
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-from-year": {
       "columns": [
@@ -579,7 +579,7 @@
           8
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-having": {
       "columns": [
@@ -608,7 +608,7 @@
           "10.00"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-not": {
       "columns": [
@@ -661,7 +661,7 @@
           "-600.00"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-payee": {
       "columns": [
@@ -677,7 +677,7 @@
           6
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-price-call": {
       "columns": [
@@ -698,7 +698,7 @@
           "1.5"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-select-item": {
       "columns": [
@@ -755,7 +755,7 @@
           null
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-signed-bounds": {
       "columns": [
@@ -776,7 +776,7 @@
           "100.00"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "between-year-call": {
       "columns": [
@@ -797,7 +797,7 @@
           "120.00"
         ]
       ],
-      "source": "w31/298"
+      "source": "w31-routine/298"
     },
     "composite-equal-other-accounts": {
       "error": "compile",
@@ -938,7 +938,7 @@
           "0"
         ]
       ],
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "cost-alias-order": {
       "columns": [
@@ -963,7 +963,7 @@
           "300.00"
         ]
       ],
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "cost-column": {
       "error": "compile",
@@ -975,13 +975,13 @@
       "error": "compile",
       "ledger": "cost-sign.bean",
       "query": "SELECT date, number, cost, cost(position) WHERE account = 'Assets:Broker:VTI'",
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "cost-column-sum": {
       "error": "compile",
       "ledger": "cost-sign.bean",
       "query": "SELECT account, sum(cost) WHERE cost_number IS NOT NULL GROUP BY account",
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "cost-label-cells": {
       "columns": [
@@ -1057,7 +1057,7 @@
           ""
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-distinct": {
       "columns": [
@@ -1079,7 +1079,7 @@
           "grant-1"
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-equals-empty": {
       "columns": [
@@ -1095,7 +1095,7 @@
           8
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-from-column": {
       "columns": [
@@ -1144,7 +1144,7 @@
           ""
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-group": {
       "columns": [
@@ -1173,7 +1173,7 @@
           2
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-group-unselected": {
       "columns": [
@@ -1214,7 +1214,7 @@
           1
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-held-without-cost": {
       "columns": [
@@ -1247,7 +1247,7 @@
           1
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-in-expression": {
       "columns": [
@@ -1276,7 +1276,7 @@
           2
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-is-null": {
       "columns": [
@@ -1299,7 +1299,7 @@
           ]
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-not-equal": {
       "columns": [
@@ -1315,7 +1315,7 @@
           8
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-label-subquery": {
       "columns": [
@@ -1344,7 +1344,7 @@
           2
         ]
       ],
-      "source": "w31/209"
+      "source": "w31-routine/209"
     },
     "cost-sign-per-posting": {
       "columns": [
@@ -1412,7 +1412,7 @@
           ]
         ]
       ],
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "cost-sign-sum": {
       "columns": [
@@ -1451,7 +1451,7 @@
           ]
         ]
       ],
-      "source": "w31/163"
+      "source": "w31-routine/163"
     },
     "date-minus-date": {
       "columns": [
@@ -1540,7 +1540,7 @@
           3
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "date-part-iso": {
       "columns": [
@@ -1589,7 +1589,7 @@
           2025
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "date-part-nested": {
       "columns": [
@@ -1622,7 +1622,7 @@
           "2000-01-01"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "date-part-null-date": {
       "columns": [
@@ -1663,7 +1663,7 @@
           null
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "date-part-where-group": {
       "columns": [
@@ -1692,7 +1692,7 @@
           4
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "date-plus-int": {
       "columns": [
@@ -1757,7 +1757,7 @@
           "2001-01-01"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "decimal-context-chained": {
       "columns": [
@@ -1791,7 +1791,7 @@
           "-800.0000000000000000000000001"
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-context-converted-amount": {
       "columns": [
@@ -1815,7 +1815,7 @@
           ]
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-context-double-rounding": {
       "columns": [
@@ -1839,7 +1839,7 @@
           ]
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-context-grouped-quotient": {
       "columns": [
@@ -1884,7 +1884,7 @@
           "-857.1428571428571428571428571"
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-context-integer-quotient": {
       "columns": [
@@ -1905,7 +1905,7 @@
           "0.3333333333333333333333333333"
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-context-quotient": {
       "columns": [
@@ -1950,7 +1950,7 @@
           "-266.6666666666666666666666667"
         ]
       ],
-      "source": "w31/117"
+      "source": "w31-routine/117"
     },
     "decimal-max": {
       "columns": [
@@ -2149,7 +2149,7 @@
           ""
         ]
       ],
-      "source": "w31/161"
+      "source": "w31-routine/161"
     },
     "description-empty-part": {
       "columns": [
@@ -2190,7 +2190,7 @@
           ""
         ]
       ],
-      "source": "w31/161"
+      "source": "w31-routine/161"
     },
     "description-filter": {
       "columns": [
@@ -2206,7 +2206,7 @@
           2
         ]
       ],
-      "source": "w31/161"
+      "source": "w31-routine/161"
     },
     "description-from-entries": {
       "columns": [
@@ -2255,7 +2255,7 @@
           ""
         ]
       ],
-      "source": "w31/161"
+      "source": "w31-routine/161"
     },
     "double-semicolon-bare": {
       "columns": [
@@ -2594,7 +2594,7 @@
           "close"
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-column": {
       "columns": [
@@ -2629,7 +2629,7 @@
           ]
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-every-kind": {
       "columns": [
@@ -2763,7 +2763,7 @@
           ]
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-flag": {
       "columns": [
@@ -2788,7 +2788,7 @@
           false
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-in": {
       "columns": [
@@ -2829,7 +2829,7 @@
           "document"
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-in-by-type": {
       "columns": [
@@ -2866,7 +2866,7 @@
           2
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-not-in": {
       "columns": [
@@ -2927,7 +2927,7 @@
           "close"
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-refused": {
       "columns": [
@@ -2950,7 +2950,7 @@
           ]
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-subquery": {
       "columns": [
@@ -2966,7 +2966,7 @@
           6
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "entries-accounts-transactions": {
       "columns": [
@@ -3005,7 +3005,7 @@
           ]
         ]
       ],
-      "source": "w31/249"
+      "source": "w31-routine/249"
     },
     "filter-currency": {
       "columns": [
@@ -3079,7 +3079,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-anchor": {
       "columns": [
@@ -3130,7 +3130,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-case": {
       "columns": [
@@ -3191,7 +3191,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-group-unaliased": {
       "columns": [
@@ -3216,7 +3216,7 @@
           4
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-member-order": {
       "columns": [
@@ -3257,7 +3257,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-member-order-postings": {
       "columns": [
@@ -3298,7 +3298,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-non-literal": {
       "columns": [
@@ -3339,7 +3339,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-own-caret": {
       "columns": [
@@ -3390,7 +3390,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-payroll-source": {
       "columns": [
@@ -3419,7 +3419,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-payroll-source-postings": {
       "columns": [
@@ -3448,7 +3448,7 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-tags": {
       "columns": [
@@ -3479,13 +3479,13 @@
           null
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-unbalanced-pattern": {
       "error": "other",
       "ledger": "findfirst.bean",
       "query": "SELECT findfirst('a)|(b', other_accounts) AS f",
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "findfirst-where": {
       "columns": [
@@ -3526,7 +3526,7 @@
           "Liabilities:Card2"
         ]
       ],
-      "source": "w31/253"
+      "source": "w31-routine/253"
     },
     "from-account-regex": {
       "columns": [
@@ -3739,7 +3739,7 @@
           "US Dollar"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "getitem-open-meta": {
       "columns": [
@@ -3772,7 +3772,7 @@
           null
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "getitem-open-meta-where": {
       "columns": [
@@ -3801,7 +3801,7 @@
           "Assets:Bank:Checking"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "group-by-id-anomalies": {
       "columns": [
@@ -3834,7 +3834,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-anomalies-pad": {
       "columns": [
@@ -3867,7 +3867,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-charges-per-merchant": {
       "columns": [
@@ -3903,7 +3903,7 @@
           "260.00"
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-charges-per-merchant-pad": {
       "columns": [
@@ -3939,7 +3939,7 @@
           "260.00"
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-count-postings": {
       "columns": [
@@ -3968,7 +3968,7 @@
           2
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-entries-pad": {
       "columns": [
@@ -4024,7 +4024,7 @@
           1
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-from-column": {
       "columns": [
@@ -4065,7 +4065,7 @@
           "0.00"
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-from-filter": {
       "columns": [
@@ -4106,7 +4106,7 @@
           2
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-legs": {
       "columns": [
@@ -4157,7 +4157,7 @@
           "3.25"
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-legs-pad": {
       "columns": [
@@ -4208,7 +4208,7 @@
           "3.25"
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-merchant-history": {
       "columns": [
@@ -4243,7 +4243,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-merchant-history-pad": {
       "columns": [
@@ -4278,7 +4278,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-same-day": {
       "columns": [
@@ -4319,7 +4319,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-by-id-same-day-pad": {
       "columns": [
@@ -4360,7 +4360,7 @@
           ]
         ]
       ],
-      "source": "w31/283"
+      "source": "w31-routine/283"
     },
     "group-keys-account-position": {
       "columns": [
@@ -4467,7 +4467,7 @@
           1
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-cost-number": {
       "columns": [
@@ -4496,7 +4496,7 @@
           "5"
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-distinct-number": {
       "columns": [
@@ -4515,7 +4515,7 @@
           "3"
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-distinct-number-ordered": {
       "columns": [
@@ -4544,7 +4544,7 @@
           "3"
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-distinct-position": {
       "columns": [
@@ -4613,7 +4613,7 @@
           ]
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-number": {
       "columns": [
@@ -4644,7 +4644,7 @@
           "3"
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-number-alias": {
       "columns": [
@@ -4689,7 +4689,7 @@
           1
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-number-ordinal-having": {
       "columns": [
@@ -4710,7 +4710,7 @@
           3
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-pivot-number": {
       "columns": [
@@ -4731,7 +4731,7 @@
           2
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-position": {
       "columns": [
@@ -4816,7 +4816,7 @@
           "2"
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-scalars": {
       "columns": [
@@ -4929,7 +4929,7 @@
           1
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-units": {
       "columns": [
@@ -4960,7 +4960,7 @@
           1
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "group-keys-weight": {
       "columns": [
@@ -4991,7 +4991,7 @@
           1
         ]
       ],
-      "source": "w31/235"
+      "source": "w31-routine/235"
     },
     "has-account-entries": {
       "columns": [
@@ -5067,7 +5067,7 @@
           true
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "has-account-entries-column": {
       "columns": [
@@ -5100,7 +5100,7 @@
           false
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "has-account-entries-not": {
       "columns": [
@@ -5137,7 +5137,7 @@
           "balance"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "has-account-entries-transactions": {
       "columns": [
@@ -5170,7 +5170,7 @@
           false
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "has-account-entries-where": {
       "columns": [
@@ -5207,7 +5207,7 @@
           "transaction"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "has-account-postings": {
       "columns": [
@@ -5248,7 +5248,7 @@
           false
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "header-alias-wins": {
       "columns": [
@@ -5521,19 +5521,19 @@
       "error": "other",
       "ledger": "main.bean",
       "query": "SELECT count(*) AS n FROM OPEN ON 2026-02-29",
-      "source": "w31/196"
+      "source": "w31-routine/196"
     },
     "impossible-date-select": {
       "error": "other",
       "ledger": "main.bean",
       "query": "SELECT date, 2026-06-31 AS cutoff WHERE account = 'Assets:Cash' ORDER BY date LIMIT 1",
-      "source": "w31/196"
+      "source": "w31-routine/196"
     },
     "impossible-date-where": {
       "error": "other",
       "ledger": "main.bean",
       "query": "SELECT count(*) AS n WHERE date <= 2026-06-31",
-      "source": "w31/196"
+      "source": "w31-routine/196"
     },
     "inner-entries": {
       "columns": [
@@ -5565,7 +5565,7 @@
           7
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-balances": {
       "columns": [
@@ -5581,7 +5581,7 @@
           1
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-entries": {
       "columns": [
@@ -5618,7 +5618,7 @@
           1
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-nested": {
       "columns": [
@@ -5634,7 +5634,7 @@
           22
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-newline": {
       "columns": [
@@ -5650,7 +5650,7 @@
           22
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-postings": {
       "columns": [
@@ -5666,7 +5666,7 @@
           22
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-space": {
       "columns": [
@@ -5682,7 +5682,7 @@
           22
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-terminated": {
       "columns": [
@@ -5698,7 +5698,7 @@
           22
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-transactions": {
       "columns": [
@@ -5723,13 +5723,13 @@
           "metadata probe"
         ]
       ],
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-hash-unknown": {
       "error": "compile",
       "ledger": "main.bean",
       "query": "SELECT count(*) FROM (SELECT * FROM #nosuch)",
-      "source": "w31/329"
+      "source": "w31-routine/329"
     },
     "inner-postings": {
       "columns": [
@@ -5883,7 +5883,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-emptied-currency": {
       "columns": [
@@ -5906,7 +5906,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-last-balance": {
       "columns": [
@@ -5925,7 +5925,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-one-currency-balance": {
       "columns": [
@@ -5948,7 +5948,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-sum-units": {
       "columns": [
@@ -5972,7 +5972,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-units-sum": {
       "columns": [
@@ -5992,7 +5992,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-cost-value-sum": {
       "columns": [
@@ -6011,19 +6011,19 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-group-by-convert-beside-scalar": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT payee, count(*) AS n GROUP BY payee, convert(balance, 'USD')",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-cost-one-currency": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT cost(balance) AS c, count(*) AS n WHERE currency = 'USD' GROUP BY c",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-distinct-units": {
       "columns": [
@@ -6075,13 +6075,13 @@
           ]
         ]
       ],
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-filter-currency": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT filter_currency(balance, 'USD') AS f, count(*) AS n GROUP BY f",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-only-units": {
       "columns": [
@@ -6126,19 +6126,19 @@
           1
         ]
       ],
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-subquery-alias": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT u, count(*) AS n FROM (SELECT units(balance) AS u) GROUP BY u",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-units-alias": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT units(balance) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-units-position": {
       "columns": [
@@ -6211,13 +6211,13 @@
           1
         ]
       ],
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-group-by-value-ordinal": {
       "error": "compile",
       "ledger": "inventory-cost.bean",
       "query": "SELECT value(balance) AS v, count(*) AS n GROUP BY 1",
-      "source": "w31/359"
+      "source": "w31-routine/359"
     },
     "inventory-last-cost-balance": {
       "columns": [
@@ -6236,7 +6236,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-sum-cost-position": {
       "columns": [
@@ -6272,7 +6272,7 @@
           ]
         ]
       ],
-      "source": "w31/358"
+      "source": "w31-routine/358"
     },
     "inventory-sum-value-position": {
       "columns": [
@@ -6291,7 +6291,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-balance": {
       "columns": [
@@ -6335,7 +6335,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-last-balance-dated": {
       "columns": [
@@ -6354,7 +6354,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-one-currency-balance": {
       "columns": [
@@ -6384,7 +6384,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-per-account": {
       "columns": [
@@ -6420,7 +6420,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-subquery": {
       "columns": [
@@ -6439,7 +6439,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-subquery-per-account": {
       "columns": [
@@ -6475,7 +6475,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-sum": {
       "columns": [
@@ -6494,7 +6494,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "inventory-value-sum-dated": {
       "columns": [
@@ -6513,7 +6513,7 @@
           ]
         ]
       ],
-      "source": "w31/360"
+      "source": "w31-routine/360"
     },
     "joinstr-distinct": {
       "columns": [
@@ -6553,7 +6553,7 @@
           "Income:Salary"
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-filter": {
       "columns": [
@@ -6569,7 +6569,7 @@
           1
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-from-entries": {
       "columns": [
@@ -6605,7 +6605,7 @@
           ""
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-grouped": {
       "columns": [
@@ -6658,7 +6658,7 @@
           1
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-member-order": {
       "columns": [
@@ -6703,7 +6703,7 @@
           ]
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-other-accounts": {
       "columns": [
@@ -6741,7 +6741,7 @@
           ]
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "joinstr-unaliased": {
       "columns": [
@@ -6784,7 +6784,7 @@
           ""
         ]
       ],
-      "source": "w31/197"
+      "source": "w31-routine/197"
     },
     "leaf-edge-literals": {
       "columns": [
@@ -6815,7 +6815,7 @@
           null
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "leaf-empty-literal": {
       "columns": [
@@ -6836,7 +6836,7 @@
           "Assets"
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "meta-compare-any-meta-str": {
       "columns": [
@@ -6861,13 +6861,13 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-between": {
       "error": "compile",
       "ledger": "meta-compare.bean",
       "query": "SELECT narration, account WHERE entry_meta('check') BETWEEN '1000' AND '2000'",
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-bool-number": {
       "columns": [
@@ -6892,7 +6892,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-check-not": {
       "columns": [
@@ -6933,7 +6933,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-check-num-eq": {
       "columns": [
@@ -6958,7 +6958,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-check-str-eq": {
       "columns": [
@@ -6983,7 +6983,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-check-str-left": {
       "columns": [
@@ -7008,7 +7008,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-check-str-ne": {
       "columns": [
@@ -7033,7 +7033,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-commodity-meta-str": {
       "columns": [
@@ -7052,7 +7052,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-due-date-lt": {
       "columns": [
@@ -7077,7 +7077,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-due-match": {
       "columns": [
@@ -7102,7 +7102,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-due-str-eq": {
       "columns": [
@@ -7127,7 +7127,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-due-str-lt": {
       "columns": [
@@ -7152,7 +7152,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-entries-getitem": {
       "columns": [
@@ -7173,7 +7173,7 @@
           "transaction"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-entries-subscript": {
       "columns": [
@@ -7194,7 +7194,7 @@
           "transaction"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-from-filter": {
       "columns": [
@@ -7219,7 +7219,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-memo-date-column": {
       "columns": [
@@ -7244,7 +7244,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-memo-date-eq": {
       "columns": [
@@ -7269,7 +7269,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-meta-str": {
       "columns": [
@@ -7294,7 +7294,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-num-eq": {
       "columns": [
@@ -7319,7 +7319,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-num-gt": {
       "columns": [
@@ -7344,7 +7344,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-open-meta-date-lt": {
       "columns": [
@@ -7360,7 +7360,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-open-meta-num": {
       "columns": [
@@ -7379,7 +7379,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-open-meta-str": {
       "columns": [
@@ -7395,7 +7395,7 @@
           "Assets:Cash"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-open-meta-str-lt": {
       "columns": [
@@ -7411,7 +7411,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-reimbursed-str": {
       "columns": [
@@ -7436,7 +7436,7 @@
           "Expenses:Food:Coffee"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-selected": {
       "columns": [
@@ -7521,7 +7521,7 @@
           null
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-compare-subquery-column": {
       "columns": [
@@ -7540,7 +7540,7 @@
           "typed probe"
         ]
       ],
-      "source": "w31/372"
+      "source": "w31-routine/372"
     },
     "meta-entries": {
       "columns": [
@@ -7643,7 +7643,7 @@
           null
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-cells-pad": {
       "columns": [
@@ -7707,7 +7707,7 @@
           null
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-empty-payee-filter": {
       "columns": [
@@ -7723,7 +7723,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-empty-payee-filter-pad": {
       "columns": [
@@ -7739,7 +7739,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-note": {
       "columns": [
@@ -7755,7 +7755,7 @@
           "0042"
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-note-pad": {
       "columns": [
@@ -7771,7 +7771,7 @@
           "0042"
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-pad-entries": {
       "columns": [
@@ -7787,7 +7787,7 @@
       "ledger": "meta-literals.bean",
       "query": "SELECT date, type FROM entries WHERE type = 'pad'",
       "rows": [],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-pad-entries-pad": {
       "columns": [
@@ -7808,7 +7808,7 @@
           "pad"
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-quoted-date-decimal-filter": {
       "columns": [
@@ -7824,7 +7824,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-quoted-date-decimal-filter-pad": {
       "columns": [
@@ -7840,7 +7840,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-quoted-number-filter": {
       "columns": [
@@ -7856,7 +7856,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-literals-quoted-number-filter-pad": {
       "columns": [
@@ -7872,7 +7872,7 @@
           2
         ]
       ],
-      "source": "w31/179"
+      "source": "w31-routine/179"
     },
     "meta-postings": {
       "columns": [
@@ -7944,7 +7944,7 @@
           "2025-03-01"
         ]
       ],
-      "source": "w31/414"
+      "source": "w31-routine/414"
     },
     "meta-tags-filter-pad": {
       "columns": [
@@ -7960,7 +7960,7 @@
           1
         ]
       ],
-      "source": "w31/414"
+      "source": "w31-routine/414"
     },
     "month-end-date-where": {
       "columns": [
@@ -7976,7 +7976,7 @@
           18
         ]
       ],
-      "source": "w31/196"
+      "source": "w31-routine/196"
     },
     "nbsp-count": {
       "columns": [
@@ -8060,7 +8060,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-coalesce-number": {
       "columns": [
@@ -8105,7 +8105,7 @@
           "0"
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-currency-column": {
       "columns": [
@@ -8142,7 +8142,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-empty-inventory": {
       "columns": [
@@ -8174,7 +8174,7 @@
           true
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-having-zero": {
       "columns": [
@@ -8199,7 +8199,7 @@
           "Liabilities:CreditCard:Visa"
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-lots-and-units": {
       "columns": [
@@ -8242,7 +8242,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-null-currency": {
       "columns": [
@@ -8281,7 +8281,7 @@
           null
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-number-currency": {
       "columns": [
@@ -8337,7 +8337,7 @@
           "USD"
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-order-by-alias": {
       "columns": [
@@ -8403,7 +8403,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-order-by-call": {
       "columns": [
@@ -8469,7 +8469,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-settled-and-absent": {
       "columns": [
@@ -8535,7 +8535,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-subquery": {
       "columns": [
@@ -8601,7 +8601,7 @@
           ]
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "only-where-subquery": {
       "columns": [
@@ -8626,7 +8626,7 @@
           "Liabilities:CreditCard:Visa"
         ]
       ],
-      "source": "w31/254"
+      "source": "w31-routine/254"
     },
     "open-meta-dict": {
       "columns": [
@@ -8672,7 +8672,7 @@
           }
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "open-on-balances": {
       "columns": [
@@ -8836,7 +8836,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-amount-desc": {
       "columns": [
@@ -8881,7 +8881,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-amount-desc-limit": {
       "columns": [
@@ -8910,7 +8910,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-amount-ordinal": {
       "columns": [
@@ -8971,7 +8971,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-balance": {
       "columns": [
@@ -9031,7 +9031,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-cost": {
       "columns": [
@@ -9188,7 +9188,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-distinct": {
       "columns": [
@@ -9240,7 +9240,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-grouped-amount": {
       "columns": [
@@ -9292,7 +9292,7 @@
           1
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-inventory": {
       "columns": [
@@ -9355,7 +9355,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-mixed-directions": {
       "columns": [
@@ -9421,7 +9421,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-position": {
       "columns": [
@@ -9743,7 +9743,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-position-desc": {
       "columns": [
@@ -9867,7 +9867,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-price": {
       "columns": [
@@ -9904,7 +9904,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-single-currency": {
       "columns": [
@@ -9935,7 +9935,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "order-keys-weight": {
       "columns": [
@@ -10164,7 +10164,7 @@
           ]
         ]
       ],
-      "source": "w31/353"
+      "source": "w31-routine/353"
     },
     "other-accounts-column": {
       "columns": [
@@ -10344,13 +10344,13 @@
           ]
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-group-by": {
       "error": "compile",
       "ledger": "other-accounts.bean",
       "query": "SELECT other_accounts, count(*) GROUP BY other_accounts",
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-joinstr": {
       "columns": [
@@ -10386,7 +10386,7 @@
           "Assets:Broker,Expenses:Fees"
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-length": {
       "columns": [
@@ -10512,7 +10512,7 @@
           2
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-length-filter": {
       "columns": [
@@ -10528,7 +10528,7 @@
       "ledger": "other-accounts.bean",
       "query": "SELECT date, account WHERE account = 'Assets:Broker' AND length(other_accounts) = 0",
       "rows": [],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-length-grouped": {
       "columns": [
@@ -10557,7 +10557,7 @@
           2
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-length-postings": {
       "columns": [
@@ -10683,7 +10683,7 @@
           2
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-member": {
       "columns": [
@@ -10724,7 +10724,7 @@
           "Assets:Broker"
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-member-lots": {
       "columns": [
@@ -10791,7 +10791,7 @@
           ]
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-member-split": {
       "columns": [
@@ -10836,7 +10836,7 @@
           ]
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-member-subquery": {
       "columns": [
@@ -10852,7 +10852,7 @@
           6
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-not-member": {
       "columns": [
@@ -10929,7 +10929,7 @@
           "Income:Gains"
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "other-accounts-postings": {
       "columns": [
@@ -11109,7 +11109,7 @@
           ]
         ]
       ],
-      "source": "w31/304"
+      "source": "w31-routine/304"
     },
     "pad-meta-entry-meta": {
       "columns": [
@@ -11246,7 +11246,7 @@
           null
         ]
       ],
-      "source": "w31/350"
+      "source": "w31-routine/350"
     },
     "pad-meta-posting-meta": {
       "columns": [
@@ -11363,7 +11363,7 @@
           null
         ]
       ],
-      "source": "w31/350"
+      "source": "w31-routine/350"
     },
     "pad-meta-quoted-number-filter": {
       "columns": [
@@ -11400,7 +11400,7 @@
           ]
         ]
       ],
-      "source": "w31/350"
+      "source": "w31-routine/350"
     },
     "parent-chain-in-expression": {
       "columns": [
@@ -11425,7 +11425,7 @@
           7
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-pivot-key": {
       "columns": [
@@ -11456,7 +11456,7 @@
           4
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-pivot-values": {
       "columns": [
@@ -11487,7 +11487,7 @@
           4
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-subquery": {
       "columns": [
@@ -11512,7 +11512,7 @@
           7
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-three": {
       "columns": [
@@ -11528,7 +11528,7 @@
           7
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-unaliased": {
       "columns": [
@@ -11553,7 +11553,7 @@
           7
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-chain-upper-case": {
       "columns": [
@@ -11578,7 +11578,7 @@
           7
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-edge-literals": {
       "columns": [
@@ -11614,7 +11614,7 @@
           ""
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-leaf-literals": {
       "columns": [
@@ -11745,7 +11745,7 @@
           null
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parent-leaf-unaliased": {
       "columns": [
@@ -11766,7 +11766,7 @@
           ""
         ]
       ],
-      "source": "w31/210"
+      "source": "w31-routine/210"
     },
     "parent-root-distinct": {
       "columns": [
@@ -11785,7 +11785,7 @@
           null
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parent-root-equals-empty": {
       "columns": [
@@ -11801,7 +11801,7 @@
           15
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parent-root-group": {
       "columns": [
@@ -11826,7 +11826,7 @@
           "4785.00"
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parent-root-is-null": {
       "columns": [
@@ -11838,7 +11838,7 @@
       "ledger": "main.bean",
       "query": "SELECT DISTINCT account WHERE parent(parent(account)) IS NULL ORDER BY account",
       "rows": [],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parent-root-workaround": {
       "columns": [
@@ -11871,7 +11871,7 @@
           "-6000.00"
         ]
       ],
-      "source": "w31/164"
+      "source": "w31-routine/164"
     },
     "parse-date-column-four-digit": {
       "columns": [
@@ -11904,7 +11904,7 @@
           "2016-01-01"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-column-two-digit": {
       "columns": [
@@ -11937,7 +11937,7 @@
           "2025-12-31"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-field-order": {
       "columns": [
@@ -11973,7 +11973,7 @@
           "2000-12-31"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-filter-before": {
       "columns": [
@@ -11989,7 +11989,7 @@
           4
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-filter-from": {
       "columns": [
@@ -12005,7 +12005,7 @@
           4
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-four-digit-years": {
       "columns": [
@@ -12056,7 +12056,7 @@
           "2026-07-04"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-meta-two-digit": {
       "columns": [
@@ -12097,7 +12097,7 @@
           "2026-04-07"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-month-names": {
       "columns": [
@@ -12138,13 +12138,13 @@
           "2004-07-26"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-no-such-day": {
       "error": "other",
       "ledger": "parse-date.bean",
       "query": "SELECT parse_date('31/4/26') AS d LIMIT 1",
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-two-argument": {
       "columns": [
@@ -12170,7 +12170,7 @@
           "2026-07-04"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-two-digit-years": {
       "columns": [
@@ -12206,7 +12206,7 @@
           "2025-12-31"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "parse-date-unaliased": {
       "columns": [
@@ -12227,7 +12227,7 @@
           "2016-01-01"
         ]
       ],
-      "source": "w31/327"
+      "source": "w31-routine/327"
     },
     "pivot-three-values": {
       "columns": [
@@ -12258,7 +12258,7 @@
           "3.00"
         ]
       ],
-      "source": "w31/159"
+      "source": "w31-routine/159"
     },
     "pivot-two-values": {
       "columns": [
@@ -12289,7 +12289,7 @@
           "800.00"
         ]
       ],
-      "source": "w31/159"
+      "source": "w31-routine/159"
     },
     "pivot-two-values-aliased-sum": {
       "columns": [
@@ -12320,7 +12320,7 @@
           "800.00"
         ]
       ],
-      "source": "w31/159"
+      "source": "w31-routine/159"
     },
     "pivot-two-values-bare-column": {
       "columns": [
@@ -12351,7 +12351,7 @@
           "800.00"
         ]
       ],
-      "source": "w31/159"
+      "source": "w31-routine/159"
     },
     "posting-accounts-alias": {
       "columns": [
@@ -12420,7 +12420,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-column": {
       "columns": [
@@ -12611,7 +12611,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-distinct": {
       "columns": [
@@ -12660,7 +12660,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-distinct-items": {
       "columns": [
@@ -12719,7 +12719,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-distinct-limit": {
       "columns": [
@@ -12744,7 +12744,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-from-filter": {
       "columns": [
@@ -12793,13 +12793,13 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-joinstr": {
       "error": "other",
       "ledger": "other-accounts.bean",
       "query": "SELECT joinstr(accounts) AS j WHERE date = 2026-01-07",
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-member": {
       "columns": [
@@ -12836,7 +12836,7 @@
           "Assets:Broker"
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-nested": {
       "columns": [
@@ -12852,7 +12852,7 @@
           8
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-postings": {
       "columns": [
@@ -13043,7 +13043,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-accounts-subquery": {
       "columns": [
@@ -13092,7 +13092,7 @@
           ]
         ]
       ],
-      "source": "w31/352"
+      "source": "w31-routine/352"
     },
     "posting-order-limit": {
       "columns": [
@@ -13129,7 +13129,7 @@
           ]
         ]
       ],
-      "source": "w31/324"
+      "source": "w31-routine/324"
     },
     "posting-order-postings-table": {
       "columns": [
@@ -13286,7 +13286,7 @@
           "USD"
         ]
       ],
-      "source": "w31/324"
+      "source": "w31-routine/324"
     },
     "posting-order-register": {
       "columns": [
@@ -13429,7 +13429,7 @@
           ]
         ]
       ],
-      "source": "w31/324"
+      "source": "w31-routine/324"
     },
     "posting-order-rows": {
       "columns": [
@@ -13764,7 +13764,7 @@
           ]
         ]
       ],
-      "source": "w31/324"
+      "source": "w31-routine/324"
     },
     "price-and-cost": {
       "columns": [
@@ -15328,7 +15328,7 @@
           "'lunch'"
         ]
       ],
-      "source": "w31/328"
+      "source": "w31-routine/328"
     },
     "row-number-over": {
       "error": "parse",
@@ -15340,7 +15340,7 @@
       "error": "other",
       "ledger": "set-group-by.bean",
       "query": "SELECT accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY accounts",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-alias-rebinds": {
       "columns": [
@@ -15369,19 +15369,19 @@
           6
         ]
       ],
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-entries-tags": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT tags, count(*) AS n FROM #entries GROUP BY tags",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-links": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT links, count(*) AS n GROUP BY links",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-member-filter": {
       "columns": [
@@ -15405,13 +15405,13 @@
           ]
         ]
       ],
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-other-accounts": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT other_accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY other_accounts",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-scalar": {
       "columns": [
@@ -15440,31 +15440,31 @@
           2
         ]
       ],
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-tags": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT tags, count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' GROUP BY tags",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-tags-alias": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT tags AS t, count(*) AS n GROUP BY t",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-tags-having": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT tags, count(*) AS n WHERE account = 'Expenses:Travel' GROUP BY tags HAVING count(*) > 1",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "set-group-by-tags-ordinal": {
       "error": "compile",
       "ledger": "set-group-by.bean",
       "query": "SELECT tags, count(*) AS n GROUP BY 1",
-      "source": "w31/351"
+      "source": "w31-routine/351"
     },
     "str-balance": {
       "columns": [
@@ -15688,7 +15688,7 @@
           ]
         ]
       ],
-      "source": "w31/357"
+      "source": "w31-routine/357"
     },
     "zero-scale-balances": {
       "columns": [
@@ -15741,7 +15741,7 @@
           ]
         ]
       ],
-      "source": "w31/357"
+      "source": "w31-routine/357"
     },
     "zero-scale-padding": {
       "columns": [
@@ -15784,7 +15784,7 @@
           ]
         ]
       ],
-      "source": "w31/357"
+      "source": "w31-routine/357"
     },
     "zero-scale-sum": {
       "columns": [
@@ -15813,8 +15813,8 @@
           ]
         ]
       ],
-      "source": "w31/357"
+      "source": "w31-routine/357"
     }
   },
-  "sourceHash": "96dbe5798fde87341abcc3fe471a0b14992155cba5afeb3601dd51ea24fdf6db"
+  "sourceHash": "d08cf8cd104d24ca94c9b3e1e91912869da48a9c92c3508011aa1c0b71b6f3a8"
 }

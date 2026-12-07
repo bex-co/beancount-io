@@ -13,7 +13,7 @@ import { rejoin } from "./uncosted-reductions";
 
 /**
  * A `@@` total price on a sale the engine books against several lots
- * (w31/206).
+ * (w31-routine/206).
  *
  * Stock's parser turns a total price into a per-unit one before anything is
  * booked: it divides `@@ T` by the posting's `|units|` in Python's `Decimal`
@@ -36,7 +36,7 @@ import { rejoin } from "./uncosted-reductions";
  * units, whose units add up to the posting's. A `@@` that books one lot, an
  * augmentation, and a `@` price are left as written. A `@@` that leaves its
  * currency out takes the cost's, as stock's booking gives it, and is written
- * with it (w31/300). Remove the rule when the engine divides the total before
+ * with it (w31-routine/300). Remove the rule when the engine divides the total before
  * it splits; the live check in `scripts/split-total-prices.ts` shows when.
  */
 
@@ -64,7 +64,7 @@ interface TotalPriceLine {
   currency: string;
   units: Decimal;
   total: Decimal;
-  /** `undefined` where the line leaves it out, for the cost's (w31/300). */
+  /** `undefined` where the line leaves it out, for the cost's (w31-routine/300). */
   priceCurrency: string | undefined;
 }
 

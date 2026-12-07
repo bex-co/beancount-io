@@ -133,7 +133,7 @@ async function fixture() {
 }
 /**
  * Where each surface lists a ledger's commits, which an unknown or blank
- * commit names (w31/408). The hint named only the MCP resource on all three.
+ * commit names (w31-routine/408). The hint named only the MCP resource on all three.
  */
 const COMMIT_LIST = {
   mcp: "MCP `beancount://{owner}/{name}/commits`",
@@ -349,7 +349,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       }
     },
   );
-  // w31/024, w31/061: the host answers a ref with a space it cannot find with
+  // w31-routine/024, w31-routine/061: the host answers a ref with a space it cannot find with
   // a 500, which reached callers as INTERNAL_SERVER_ERROR or
   // SERVICE_UNAVAILABLE, telling them to retry when the fix was to drop the
   // space. Bare `{…}` and non-leading-`:/` colon refs must be refused too.
@@ -420,7 +420,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       }
     },
   );
-  // w31/062: Gitea's line-oriented git ref lookup splits on `\n` and silently
+  // w31-routine/062: Gitea's line-oriented git ref lookup splits on `\n` and silently
   // drops everything after the first newline, resolving the first line instead
   // of refusing a malformed ref. Refuse any `\r` or `\n` upfront on every
   // surface without calling Gitea.
@@ -508,7 +508,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       }
     },
   );
-  // w31/034: Gitea treats an empty sha query parameter as default-branch HEAD,
+  // w31-routine/034: Gitea treats an empty sha query parameter as default-branch HEAD,
   // so commit-details with an empty or whitespace-only sha must fail with
   // BAD_USER_INPUT ("sha is required") on every surface without calling Gitea.
   it.each(["", "\t"])(
@@ -556,7 +556,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       }
     },
   );
-  // w31/047: Gitea treats an empty sha query parameter as the default branch,
+  // w31-routine/047: Gitea treats an empty sha query parameter as the default branch,
   // and tab-only branch strings bypass assertCommitRef, so explicit empty or
   // whitespace-only branch/branchName values must fail with BAD_USER_INPUT on
   // every surface without calling Gitea.
@@ -630,7 +630,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       const response = await f.rest("commits?branch=feature%2Fx");
       expect(response.status).toBe(404);
       const body = await response.json();
-      // w31/408: one hint on every surface, naming no surface's own read;
+      // w31-routine/408: one hint on every surface, naming no surface's own read;
       // it named the MCP resource on REST and GraphQL too.
       expect(body).toMatchObject({
         ok: false,
@@ -691,7 +691,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
         graphqlError,
       ).extensions;
       expect(extensions?.code).toBe("NOT_FOUND");
-      // w31/408: each surface is pointed at its own commit list. The hint
+      // w31-routine/408: each surface is pointed at its own commit list. The hint
       // named only the MCP resource on all three.
       const hints = {
         rest: body.error.metadata?.hint,

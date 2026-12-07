@@ -43,7 +43,7 @@ const itemServiceLogger = logger.child({ module: "plaid-item-service" });
  * Beancount's commodity grammar, matching `legacy-posting-amount.ts` and the
  * ledger's check on a structured write: one uppercase letter, or an uppercase
  * letter then uppercase letters, digits, and `'._-`, ending in an uppercase
- * letter or digit, of any length (w31/378); or a futures contract, a slash
+ * letter or digit, of any length (w31-routine/378); or a futures contract, a slash
  * then such a code (w21/651).
  */
 const BEANCOUNT_COMMODITY_RE = /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
@@ -163,7 +163,7 @@ export type PlaidUnlinkResult =
  * A page of the staging area: `limit` rows starting at page `page` (1-based).
  * With neither `page` nor `limit` every staged row comes back, which is what
  * the dashboard's Bank Sync table reads; `page` alone reads pages of
- * `HOST_DEFAULT_LIMIT` (30), matching the ledger catalog lists (w31/072).
+ * `HOST_DEFAULT_LIMIT` (30), matching the ledger catalog lists (w31-routine/072).
  */
 export interface StagedPage {
   page?: number | null;
@@ -281,7 +281,7 @@ export class PlaidItemService implements IPlaidItemService {
 
   /**
    * Connection rows as every surface returns them, each with its newest sync
-   * log (w31/m1). One query for the whole list, so GraphQL's `lastSync`, the
+   * log (w31-routine/m1). One query for the whole list, so GraphQL's `lastSync`, the
    * REST and MCP rows, and `listBankConnections` read one value.
    */
   private async toItemResults(

@@ -77,7 +77,7 @@ export async function createContext(
     ? undefined
     : await credentialRejection(ctx, config);
   // For the refusals a public-capable read raises below the resolver, where
-  // this context is out of reach (w31/025).
+  // this context is out of reach (w31-routine/025).
   if (rejection) updateRequestContext({ credentialRejection: rejection });
   const userId = identity?.userId;
   if (userId) {

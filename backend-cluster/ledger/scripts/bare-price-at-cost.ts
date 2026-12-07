@@ -1,6 +1,6 @@
 /**
  * A price written without its currency on a posting held at cost, on the
- * live engine through the real services (w31/300). Beancount 3.2.3 gives such
+ * live engine through the real services (w31-routine/300). Beancount 3.2.3 gives such
  * a price the cost's currency before it books (`booking_full.py:361-362`), so
  * `-3 QAR {100.00 USD} @ 120.00` sells at 120.00 USD; where the cost leaves
  * its currency out too, both take the one the transaction or the account's
@@ -148,7 +148,7 @@ export async function verifyBarePriceAtCost(): Promise<void> {
     deepStrictEqual(
       priced(raw.getDirectives() as DirectiveJson[]),
       ["2026-09-06 Assets:Euro 100.00 @ 1.10 USD"],
-      "the raw engine gives a price with no currency at a cost the cost's currency now; check it matches stock, then drop the rewrite (w31/300)",
+      "the raw engine gives a price with no currency at a cost the cost's currency now; check it matches stock, then drop the rewrite (w31-routine/300)",
     );
   } finally {
     raw.free();
@@ -161,12 +161,12 @@ export async function verifyBarePriceAtCost(): Promise<void> {
   deepStrictEqual(
     snapshot.errors.map((error) => [error.line, error.message]),
     [],
-    "the ledger is clean under sellgains, as in stock (w31/300)",
+    "the ledger is clean under sellgains, as in stock (w31-routine/300)",
   );
   deepStrictEqual(
     priced(snapshot.directives),
     STOCK_PRICED,
-    "every sale and buy at cost carries the price stock gives it (w31/300)",
+    "every sale and buy at cost carries the price stock gives it (w31-routine/300)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -186,7 +186,7 @@ export async function verifyBarePriceAtCost(): Promise<void> {
       ),
     ),
     STOCK_PRICED,
-    "the journal shows each price stock gives (w31/300)",
+    "the journal shows each price stock gives (w31-routine/300)",
   );
 
   const shell = new LedgerShellService(repo, {} as never);
@@ -207,7 +207,7 @@ export async function verifyBarePriceAtCost(): Promise<void> {
       ["2026-09-05", "Assets:Fund", "-2", "12.00", units("15", "USD")],
       ["2026-09-06", "Assets:Euro", "100.00", null, units("1.10", "USD")],
     ],
-    "BQL's price column reads each price stock gives (w31/300)",
+    "BQL's price column reads each price stock gives (w31-routine/300)",
   );
   deepStrictEqual(
     await rows("SELECT date, amount FROM #prices ORDER BY date, amount"),
@@ -223,7 +223,7 @@ export async function verifyBarePriceAtCost(): Promise<void> {
       ["2026-09-05", units("15", "USD")],
       ["2026-09-06", units("1.10", "USD")],
     ],
-    "implicit_prices draws stock's prices from the sales (w31/300)",
+    "implicit_prices draws stock's prices from the sales (w31-routine/300)",
   );
   deepStrictEqual(
     await rows(
@@ -234,7 +234,7 @@ export async function verifyBarePriceAtCost(): Promise<void> {
       ["Assets:Euro", units("1090.00", "EUR")],
       ["Income:Gains", units("-196.00", "USD")],
     ],
-    "the balances are stock's, as they were (w31/300)",
+    "the balances are stock's, as they were (w31-routine/300)",
   );
 
   const refused = await parseLedgerFiles(
@@ -247,9 +247,9 @@ export async function verifyBarePriceAtCost(): Promise<void> {
   deepStrictEqual(
     [refused.valid, refused.errors.map((error) => error.line)],
     [false, [4]],
-    "a price without a cost beside a leg left out is still refused, as stock refuses it (w31/300)",
+    "a price without a cost beside a leg left out is still refused, as stock refuses it (w31-routine/300)",
   );
   console.log(
-    "✓ a price with no currency on a posting at cost takes the cost's, as stock gives it (w31/300)",
+    "✓ a price with no currency on a posting at cost takes the cost's, as stock gives it (w31-routine/300)",
   );
 }

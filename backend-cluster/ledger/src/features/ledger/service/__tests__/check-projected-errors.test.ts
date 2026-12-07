@@ -114,7 +114,7 @@ describe("checkProjectedErrors", () => {
     });
   });
 
-  // w31/022: the load fetched only the non-`.bean` files the committed
+  // w31-routine/022: the load fetched only the non-`.bean` files the committed
   // includes reach, so a write that added an include of another one was
   // refused "Included file not found" although the commit loads it.
   describe("a committed file the load never reached", () => {
@@ -218,7 +218,7 @@ describe("checkProjectedErrors", () => {
     });
   });
 
-  // w31/027: the projection checked `document` paths, documents roots and
+  // w31-routine/027: the projection checked `document` paths, documents roots and
   // discovery against the committed tree, so a write that deleted or moved a
   // document file previewed clean and its commit reported the errors.
   describe("a document file the write deletes, moves or adds", () => {
@@ -340,7 +340,7 @@ describe("checkProjectedErrors", () => {
       ).toEqual(["main.bean:4 E8001 Document file not found: ref.txt"]);
     });
 
-    // w31/393: a `document` naming a folder exists while a file is in it.
+    // w31-routine/393: a `document` naming a folder exists while a file is in it.
     it("reports a `document` folder once a deletion empties it", async () => {
       const folder = DOCUMENTS.replace('"ref.txt"', '"docs/Assets"');
       committed({ "main.bean": folder }, { [STATEMENT]: "statement\n" });
@@ -529,7 +529,7 @@ describe("checkProjectedErrors", () => {
   });
 });
 
-// w31/400: the load reads a committed file with `TextDecoder`, which drops a
+// w31-routine/400: the load reads a committed file with `TextDecoder`, which drops a
 // leading byte-order mark, so a marked file loads clean. The projection kept
 // the mark in each written file, and the engine read line 1 as `Invalid
 // token: '\uFEFF;'`: every write that kept the mark was refused.

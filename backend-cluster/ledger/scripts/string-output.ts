@@ -1,6 +1,6 @@
 /**
  * A call whose string, built on one row, could pass what a worker holds, on
- * the live engine in process (w31/386). rustledger 0.24.0 builds a call's
+ * the live engine in process (w31-routine/386). rustledger 0.24.0 builds a call's
  * whole string before it returns it, and running out of memory traps the
  * instance: `SELECT subst('', '<40,000 × x>', '<40,000 × y>') LIMIT 1`, 80 KB,
  * built about 1.6 GB and trapped it in under a second over two postings, and
@@ -149,6 +149,6 @@ export async function verifyStringOutput(): Promise<void> {
     );
   }
   console.log(
-    "✓ a call that can build a string past the limit is refused before the engine builds it (long subst() literals, nested subst() and upper(), a chain of subqueries, a long replacement over a long ledger value, calls over many rows), and a call at the limit and ordinary string calls answer (w31/386)",
+    "✓ a call that can build a string past the limit is refused before the engine builds it (long subst() literals, nested subst() and upper(), a chain of subqueries, a long replacement over a long ledger value, calls over many rows), and a call at the limit and ordinary string calls answer (w31-routine/386)",
   );
 }

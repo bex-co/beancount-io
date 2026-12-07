@@ -143,7 +143,7 @@ describe("an explicit-tolerance balance failure", () => {
   });
 });
 
-// w31/115: a lot-booking error quotes the lots the account holds, so a buy
+// w31-routine/115: a lot-booking error quotes the lots the account holds, so a buy
 // dated before the reduction changed it and the error the ledger already had
 // read as a new one. The engine's own wording, entry tag included.
 describe("a lot-booking error already in the ledger", () => {
@@ -220,7 +220,7 @@ describe("a lot-booking error already in the ledger", () => {
   });
 });
 
-// w31/203: stock's words for a posting at cost that reduces a position held
+// w31-routine/203: stock's words for a posting at cost that reduces a position held
 // without a cost quote the account's balance or the lots it matched, which a
 // buy dated before it changes (`uncosted-reductions.ts`).
 describe("a refused reduction of a position held without a cost", () => {
@@ -281,7 +281,7 @@ describe("a refused reduction of a position held without a cost", () => {
   });
 });
 
-// w31/194: the pad plugin's error quotes the padded account's inventory,
+// w31-routine/194: the pad plugin's error quotes the padded account's inventory,
 // which any entry above the balance changes (`pad-at-cost.ts`).
 describe("a pad-at-cost error already in the ledger", () => {
   const padded = (inventory: string, filename = "main.bean") =>
@@ -320,7 +320,7 @@ describe("a pad-at-cost error already in the ledger", () => {
   });
 });
 
-// w31/127: `check_commodity` names the first account that uses a currency,
+// w31-routine/127: `check_commodity` names the first account that uses a currency,
 // and `onecommodity` lists an account's currencies in the order first used,
 // on its last entry. A write that changes either relabels the error the
 // ledger already had (the plugins' own wording, `check-commodity.ts`,
@@ -401,7 +401,7 @@ describe("a commodity-plugin error already in the ledger", () => {
   });
 });
 
-// w31/128: `coherent_cost` places its error on the first transaction by date
+// w31-routine/128: `coherent_cost` places its error on the first transaction by date
 // that holds the currency without a cost (`coherent-cost.ts`),
 // `unique_prices` on the day's first price by line whatever its file
 // (`unique-prices.ts`), and `noduplicates` on the later copy by date and line
@@ -449,7 +449,7 @@ describe("a plugin error a write moves to another file", () => {
     ).toEqual([]);
   });
 
-  // w31/193: a day's balances sort by line alone, so a line written above
+  // w31-routine/193: a day's balances sort by line alone, so a line written above
   // one moves the conflict onto the other one's file.
   it("is not new when the later of a day's two balance figures is in another file", () => {
     const figure = (filename: string, lineno: number) =>
@@ -498,7 +498,7 @@ describe("a plugin error a write moves to another file", () => {
   });
 });
 
-// w31/208: the rule's other copy, backend-v2's `diffBeanCheckErrors`, runs the
+// w31-routine/208: the rule's other copy, backend-v2's `diffBeanCheckErrors`, runs the
 // same table; a row added here belongs there too. It missed the pad, lot and
 // duplicate-balance rules this copy gained, and refused valid writes.
 describe("newLedgerErrors on the matching table shared with backend-v2", () => {
@@ -511,7 +511,7 @@ describe("newLedgerErrors on the matching table shared with backend-v2", () => {
   });
 });
 
-// w31/315: an engine error the ledger cannot place among same-day twins
+// w31-routine/315: an engine error the ledger cannot place among same-day twins
 // gains or loses its place when a write adds or removes a twin.
 describe("newLedgerErrors over an error with no file", () => {
   const SALE =
@@ -561,7 +561,7 @@ describe("newLedgerErrors after an edit or delete", () => {
   });
 });
 
-describe("newLedgerErrors after a move (w31/126)", () => {
+describe("newLedgerErrors after a move (w31-routine/126)", () => {
   const UNOPENED = "Account Expenses:Qa:Unopened was never opened";
   // main.bean lines 90-92 (0-based [89, 92)) move to qa-move.bean.
   const moved = [{ file: "main.bean", start: 89, end: 92, to: "qa-move.bean" }];
@@ -801,7 +801,7 @@ describe("a balance assertion that was already failing", () => {
     ).toHaveLength(1);
   });
 
-  // w31/156: check_drained's zero balance on a close, in Beancount's words.
+  // w31-routine/156: check_drained's zero balance on a close, in Beancount's words.
   it("is not new when a drained close's accumulated figure changed", () => {
     const drained = (accumulated: string, account = "Assets:Cash") =>
       at(
@@ -816,7 +816,7 @@ describe("a balance assertion that was already failing", () => {
   });
 });
 
-// w31/116: a refusal and a preview name each new error at its line in the
+// w31-routine/116: a refusal and a preview name each new error at its line in the
 // file as it stands, undoing the write's cuts, replacements and inserts.
 describe("atLinesBeforeEdits", () => {
   const FAILED = "Balance failed for Assets:Cash";

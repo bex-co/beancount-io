@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/254): only() of a currency an
+; Offline fixture for the BQL oracle (w31-routine/254): only() of a currency an
 ; inventory holds none of. The card is paid off, the brokerage holds no USD
 ; units, and the loose lots of 1.50 and -1.50 QAPX, booked with NONE at
 ; different costs, net to zero units without cancelling.

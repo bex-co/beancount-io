@@ -352,7 +352,7 @@ function nearFiscalYearEnd(name: string): boolean {
 /**
  * Fava 1.31's `parse_options` error for an entry that declares
  * `fiscal-year-end` and cannot set it, or names an unknown option that
- * misspells it (w31/326); `undefined` for any other entry. Its other errors
+ * misspells it (w31-routine/326); `undefined` for any other entry. Its other errors
  * (other unknown names, other values) are not this one's to report.
  */
 function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
@@ -423,7 +423,7 @@ const OPTION_ERROR_PREFIX = "Failed to parse fava-option entry: ";
  * 'fiscal_year_end' option: '06-31'.` at the line of each declaration that
  * does not parse, and ``Unknown option `fiscal_year_ends` `` at a near miss
  * of the name. Stock `bean-check` reads no custom value, so hosted said
- * nothing while `FY2026` reported calendar 2026 (w31/326).
+ * nothing while `FY2026` reported calendar 2026 (w31-routine/326).
  */
 export function fiscalYearEndOptionErrors(
   directives: DirectiveJson[],

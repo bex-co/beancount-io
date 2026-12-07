@@ -1,6 +1,6 @@
 /**
  * Account names stock Beancount refuses, on the live engine through the real
- * services (w31/251). Stock's grammar requires an account's first part after
+ * services (w31-routine/251). Stock's grammar requires an account's first part after
  * its root to start with an uppercase letter or a digit, and its root to be
  * one the options name; it reports `Invalid account name` on every line that
  * writes `Expenses:食物` or `支出:Food`, and refuses `option "name_expenses"
@@ -77,7 +77,7 @@ export async function verifyStockAccountNames(): Promise<void> {
       '11 Invalid account name "Expenses:食Qa20261202R12"',
       "null [E7002] Invalid leaf account name: '收益'",
     ],
-    "the raw engine applies the root 支出, reads 支出:Food and every posting clean, and checks a leaf's first part alone (w31/251)",
+    "the raw engine applies the root 支出, reads 支出:Food and every posting clean, and checks a leaf's first part alone (w31-routine/251)",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean");
@@ -92,7 +92,7 @@ export async function verifyStockAccountNames(): Promise<void> {
       "14 Invalid account name: Expenses:食Qa20261202R12",
       "18 Invalid account name: 支出:Food",
     ].sort(),
-    "each line stock refuses is reported, Expenses:Misc reads under the root stock keeps, and Expenses:Food:食物 stays clean (w31/251)",
+    "each line stock refuses is reported, Expenses:Misc reads under the root stock keeps, and Expenses:Food:食物 stays clean (w31-routine/251)",
   );
 
   // Every write preview and gate diffs this error list: appending the lunch
@@ -129,9 +129,9 @@ export async function verifyStockAccountNames(): Promise<void> {
         `${OPENS.length + 4} Invalid account name: Expenses:食Qa20261202R12`,
       ],
     ],
-    "appending an open and a posting of Expenses:食… previews stock's error on each (w31/251)",
+    "appending an open and a posting of Expenses:食… previews stock's error on each (w31-routine/251)",
   );
   console.log(
-    "✓ an account or option value stock refuses is reported as stock reports it, in checks and write previews (w31/251)",
+    "✓ an account or option value stock refuses is reported as stock reports it, in checks and write previews (w31-routine/251)",
   );
 }

@@ -134,7 +134,7 @@ function formatScaled(dec: ScaledDecimal): string {
 
 /**
  * A date anchored at the start of a line, in any spelling the lexer reads
- * (`2026-08-30`, `2026/08/30`, `2026-8-30`; w31/106).
+ * (`2026-08-30`, `2026/08/30`, `2026-8-30`; w31-routine/106).
  */
 const DATE_PREFIX = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
 
@@ -186,15 +186,15 @@ export class PushScopes {
 
   /**
    * Apply one block; false when it is not a stack statement. One stock
-   * refuses (`pushmeta k: "a" "b"`, w31/243; `pushmeta k: true`, w31/248;
-   * `pushmeta k: 2026-02-30`, w31/259) pushes and pops nothing.
+   * refuses (`pushmeta k: "a" "b"`, w31-routine/243; `pushmeta k: true`, w31-routine/248;
+   * `pushmeta k: 2026-02-30`, w31-routine/259) pushes and pops nothing.
    */
   apply(blockText: string): boolean {
     const keyword = STATEMENT_KEYWORD_RE.exec(blockText)?.[1];
     if (keyword === undefined || !STACK_KEYWORDS.has(keyword)) return false;
     if (stockRefusesStatement(blockText.split("\n", 1)[0]!)) return true;
     // Stock's lexer reads a tag written against the keyword as its own
-    // token (`pushtag#trip`, w31/294).
+    // token (`pushtag#trip`, w31-routine/294).
     const body = blockText.slice(keyword.length).trimStart();
     if (keyword === "pushtag" || keyword === "poptag") {
       const tag = STACK_TAG_RE.exec(body)?.[1];
@@ -306,7 +306,7 @@ export interface EntrySourceDetailsOptions {
   /**
    * Keep only Document and Note blocks, for the syntax rustledger omits, and
    * the entries with a `document*` key, whose value the journal resolves from
-   * the entry's file (w31/389). Callers that need filename/line provenance
+   * the entry's file (w31-routine/389). Callers that need filename/line provenance
    * for arbitrary directives (for example `link_documents`) leave this
    * disabled.
    */
@@ -323,7 +323,7 @@ export type SourceSyntax = { tags?: string[]; links?: string[] };
 /**
  * Tags or links carried by a directive (transactions, documents, restored
  * notes) — the one carrier rule behind the `#tag`, `^link`, `tag:`, and
- * `link:` filters and the ledger's tag and link vocabularies (w31/144).
+ * `link:` filters and the ledger's tag and link vocabularies (w31-routine/144).
  */
 export function directiveStringList(
   directive: DirectiveJson,
@@ -371,7 +371,7 @@ export type BlockParser = (blockText: string) => DirectiveJson[];
 /**
  * Whether `line` begins a top-level directive block: a date, or a statement's
  * keyword as stock's lexer reads one, whatever is written against it
- * (`pushtag1 #trip`, `pushtag#trip`, w31/294; see `STATEMENT_KEYWORD_RE`).
+ * (`pushtag1 #trip`, `pushtag#trip`, w31-routine/294; see `STATEMENT_KEYWORD_RE`).
  */
 function isTopLevelStart(line: string): boolean {
   if (line.length === 0) return false;
@@ -388,8 +388,8 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
  * `undefined`: a top-level directive block's line ({@link isTopLevelStart}),
  * or a line whose first token, or indent, its parser refuses, with the
  * declaration it recovers to after that (`old 2026-08-30 * "Cafe" "Latte`,
- * `// include "x"`, `  2026-08-30 * "Cafe" "Latte`, w31/285, w31/295,
- * w31/301). That declaration's strings, and a dated one's indented lines,
+ * `// include "x"`, `  2026-08-30 * "Cafe" "Latte`, w31-routine/285, w31-routine/295,
+ * w31-routine/301). That declaration's strings, and a dated one's indented lines,
  * are its block, as a column-0 directive's are.
  */
 function startsDeclaration(line: string): boolean | undefined {
@@ -438,7 +438,7 @@ function isContinuation(line: string): boolean {
  * (w4/m34). So does a string a line between blocks opens: one in a
  * declaration stock's parser reads past a refused word (`old 2026-08-30 *
  * "Cafe" "Latte`, see `tag-lines.ts`), or after the token another one's runs
- * into, so a date-like line it runs over starts no block (w31/301). A string
+ * into, so a date-like line it runs over starts no block (w31-routine/301). A string
  * that never closes falls back to the plain line rule, so one stray quote
  * cannot swallow the rest of an invalid file.
  */
@@ -458,8 +458,8 @@ function blocksOf(
 ): SourceBlock[] {
   const lines = fileText.split("\n");
   // Read with each stray quote masked, so `Dell 27" Monitor"` opens no string
-  // that runs on into the blocks below it (w31/266), and each stray `\r` as
-  // the space stock reads it as (w31/347); the text is as written.
+  // that runs on into the blocks below it (w31-routine/266), and each stray `\r` as
+  // the space stock reads it as (w31-routine/347); the text is as written.
   const read = withStrayQuotesMasked(
     withStrayCarriageReturnsAsSpaces(fileText),
   );
@@ -535,17 +535,17 @@ function blockExtent(
 
 /**
  * The 0-based lines, as `[start, end)` ranges in order, that stock's parser
- * reads no entry from because a stray quote is on them (w31/266, see
+ * reads no entry from because a stray quote is on them (w31-routine/266, see
  * `stray-quotes.ts`): each block ({@link splitIntoBlocks}) that holds one, and
  * each other line that holds one, with the indented lines below it, which
  * stock's parser reads as part of the same failed entry. A declaration stock's
  * parser reads past a refused word or indent starts a block here too
- * (`old 2026-08-30 * "Cafe" "Latte`, w31/301), so the stray quote a string in
+ * (`old 2026-08-30 * "Cafe" "Latte`, w31-routine/301), so the stray quote a string in
  * it runs into drops it with that quote's entry, as a column-0 directive's
  * does; a statement holds only its own lines, not the indented ones below
  * them, which stock refuses on their own. A string stock's
- * parser drops that goes on past its line, which a tag line (w31/269), a line
- * of text or an indented line no entry holds (w31/299) opens, holds every line
+ * parser drops that goes on past its line, which a tag line (w31-routine/269), a line
+ * of text or an indented line no entry holds (w31-routine/299) opens, holds every line
  * from that line to the one its closing quote is on, with the indented lines
  * below that one: stock reads a string there, and the entry the quote opened
  * is dropped.
@@ -604,7 +604,7 @@ export function strayQuoteLineRanges(
  * The blocks the source probe reads in `text`: {@link splitIntoBlocks}'s, and
  * one for each indented line outside a dated directive's body (after a blank
  * line, a statement, a comment or a line stock refuses) that starts with a
- * date or a statement's keyword, its text from there (w31/295). Stock's
+ * date or a statement's keyword, its text from there (w31-routine/295). Stock's
  * parser reads the declaration on such a line past `unexpected INDENT`, and
  * the engine past `top-level directive must start at column 0`, so a note
  * there is booked, and a `pushtag` there tags the entries below it.
@@ -658,17 +658,17 @@ function probeBlocks(text: string): SourceBlock[] {
  * It holds no `"`: a quoted one closed the string of a quote no later one
  * closes (a half-typed `note Assets:Cash "called the bank`), so every dated
  * block below that quote parsed as the string's text and had no source, and
- * an entry the ledger reads there had no ID (w31/282).
+ * an entry the ledger reads there had no ID (w31-routine/282).
  *
  * `parseFiles` is the line-preserving, engine-sanitized input; `sourceFiles`
  * supplies the original text used for document syntax and line numbers.
  * Blocks and push scopes are read from each file as `asRead` lays it out, line
  * for line: the engine passes `withDeclarationsAsRead`, so a note or document
  * stock's parser reads indented or past an error on its line (`  2026-03-06
- * note Assets:Cash "x" #t1`, w31/285, w31/287, w31/289) is a block with its
+ * note Assets:Cash "x" #t1`, w31-routine/285, w31-routine/287, w31-routine/289) is a block with its
  * own tags, links and pushed tags, a directive it drops is none, and a
  * `pushtag` or `poptag` it reads so (`#TODO pushtag #trip`) is applied
- * (w31/295). So is one indented where no dated directive holds it
+ * (w31-routine/295). So is one indented where no dated directive holds it
  * ({@link probeBlocks}). Injected, as `parseable-files.ts` imports this
  * module.
  */
@@ -944,7 +944,7 @@ export function loadedFiles(files: FileMap, entryPoint: string): string[] {
  * The files the entry point loads, in the order stock Beancount's loader
  * reads them: breadth first, each file's includes queued behind every file
  * already waiting (`beancount/loader.py`, `_load`). Stock aggregates the
- * operating currencies in this order (w31/182).
+ * operating currencies in this order (w31-routine/182).
  */
 export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   if (files[entryPoint] === undefined) return [];
@@ -1122,7 +1122,7 @@ const LEXER_SPACE = /[ \t\r]*/y;
 
 /**
  * The tags and links written on a Document's or Note's header at `at` in
- * `text`, read with stock's lexer rules (w31/296): a `\r` before the line
+ * `text`, read with stock's lexer rules (w31-routine/296): a `\r` before the line
  * break is whitespace, any token may be written against the one before it
  * (`note Assets:Cash"Counted"#audit^n-1`), the string may span lines and
  * hold `\"`, and each tag or link after it counts, up to a `;` comment or
@@ -1162,7 +1162,7 @@ export function declarationSyntax(
 /**
  * A Document or Note block's tags and links: Beancount gives both directives
  * their inline ones plus the tags `pushtag` holds there (w21/655), the pushed
- * ones even where the block's own cannot be read (w31/296).
+ * ones even where the block's own cannot be read (w31-routine/296).
  */
 function sourceSyntaxDetails(
   blockText: string,
@@ -1215,7 +1215,7 @@ export function deleteSliceFromFile(
  * end `\r\n`, and the split on `\n` that serves a slice leaves the `\r` on
  * each line (w21/252). A block with no line ending of its own, a one-line
  * entry on the last line of a file that ends without one, takes the ending of
- * the line above it (w31/346).
+ * the line above it (w31-routine/346).
  */
 function blockLineEnding(
   lines: readonly string[],
@@ -1239,7 +1239,7 @@ function blockLineEnding(
  * A final `\r` is part of that line ending too. A read serves a CRLF entry
  * with its last line's `\r` ({@link servedSliceText}), and an edit that sent
  * that text back stored the line as `\r\r\n`: the entry's own text was not
- * a no-op, and the engine refused it as a parse error (w31/346). A `\r`
+ * a no-op, and the engine refused it as a parse error (w31-routine/346). A `\r`
  * inside a line or a string is the line's own and stays.
  */
 export function normalizeSliceReplacement(
@@ -1307,7 +1307,7 @@ const OWN_TAG_RE = /#([A-Za-z0-9\-_/.]+)/gu;
 const OWN_KEY_RE = /^([a-z][A-Za-z0-9_-]*):/;
 /**
  * A tags and links line, trimmed: a `#` or `^` with a tag character after it.
- * A lone `#` is the flag of a posting (w31/302).
+ * A lone `#` is the flag of a posting (w31-routine/302).
  */
 const OWN_TAGS_LINE_RE = /^[#^][A-Za-z0-9\-_/.]/u;
 
@@ -1355,7 +1355,7 @@ function codeEnd(line: string, startsInside: boolean): number {
 
 /**
  * An entry's text with the `pushtag`/`pushmeta` scope open at its place written
- * onto it, so the entry means the same anywhere else (w31/016). Beancount
+ * onto it, so the entry means the same anywhere else (w31-routine/016). Beancount
  * applies both stacks by position and only within the file that holds them, so
  * text taken out of a scope as it stands loses the scope's tags and metadata.
  *
@@ -1364,7 +1364,7 @@ function codeEnd(line: string, startsInside: boolean): number {
  *   the stack), skipping any the entry already writes.
  * - Pushed metadata goes on indented lines right under the header, latest value
  *   per key, for a transaction (the one directive Beancount gives the stack's
- *   metadata, w31/370), skipping a key the entry sets itself, since its own
+ *   metadata, w31-routine/370), skipping a key the entry sets itself, since its own
  *   value wins.
  * - Anything else stays byte for byte, and an entry outside every scope is
  *   returned unchanged.
@@ -1481,7 +1481,7 @@ export function slicesWithPushScopes(
  * in `newContent` are trimmed first, where fava appended one `"\n"` after
  * whatever it was given and left a CRLF entry mixed and a blank line behind.
  * The block's last line keeps its own end too: on the last line of a file that
- * ends without a newline, the entry's own text added one (w31/346).
+ * ends without a newline, the entry's own text added one (w31-routine/346).
  */
 export function replaceSliceInFile(
   fileText: string,
@@ -1598,7 +1598,7 @@ function positionKey(posting: PostingJson): string {
  * Entry Context: a `dict` that keeps the key it first stored, so the first
  * spelling, and lists positions in the order the account took them. A
  * position netted to zero leaves the dict and goes to the end when it comes
- * back (w31/275).
+ * back (w31-routine/275).
  */
 export class VisualInventory {
   private readonly positions = new Map<string, Position>();

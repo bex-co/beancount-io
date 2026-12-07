@@ -28,7 +28,7 @@ import {
  * decimal strings) — never binary floating point — and rounds where stock's
  * Python `Decimal` does: a total price's per-unit figure, each weight and
  * each running sum hold 28 significant digits, so `3 EUR @@ 100 USD` weighs
- * 99.99999999999999999999999999 USD, as stock balances it (w31/174).
+ * 99.99999999999999999999999999 USD, as stock balances it (w31-routine/174).
  */
 
 const NO_TOLERANCE_DEFAULTS: ToleranceDefaults = new Map();
@@ -104,7 +104,7 @@ export type ToleranceOptions = {
   fromCost?: boolean;
   /**
    * The postings are checked without the ledger's lots, as a write checks an
-   * entry before it reads the ledger (w31/233). Stock books a posting at
+   * entry before it reads the ledger (w31-routine/233). Stock books a posting at
    * cost that takes a whole lot at the lot's units, and one that takes
    * several lots as one posting per lot, then infers the tolerance from
    * those (`booked-units.ts`): after `6.0 QAY {465 USD}`, `-6 QAY {}` is
@@ -211,7 +211,7 @@ export function checkTransactionBalance(
     // total): a cost posting weighs units × cost in the cost's currency, a
     // priced posting units × price. Cost wins over a co-present price, as
     // Beancount balances it. A total price is first a per-unit price, as
-    // stock's parser divides it (w31/174).
+    // stock's parser divides it (w31-routine/174).
     let weightCurrency = currency;
     let weight = amount;
     let weightPlaces = places;
@@ -252,7 +252,7 @@ export function checkTransactionBalance(
       Math.max(decimals.get(weightCurrency) ?? 0, weightPlaces),
     );
     // A total price widens its currency like a per-unit one, by the
-    // per-unit price stock's parser made of it (w31/174).
+    // per-unit price stock's parser made of it (w31-routine/174).
     const prices: { number: string; currency: string }[] = [];
     if (posting.price && price !== undefined)
       prices.push({

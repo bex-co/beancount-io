@@ -95,7 +95,7 @@ export function orderMetaAsWritten(
   const index = indexBlocks(files);
   for (const file of includeTraversalOrder(files, entryPoint)) {
     for (const block of index.blocks(file)) {
-      // The engine's date, however the source spells it (w31/107).
+      // The engine's date, however the source spells it (w31-routine/107).
       const date = sourceDateOf(block.text);
       if (date === undefined || !dates.has(date)) continue;
       const day = byDate.get(date) ?? [];

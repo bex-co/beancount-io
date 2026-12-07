@@ -20,7 +20,7 @@ export interface RenameAccountResult {
   /**
    * Each file moved from a renamed account's folder under an
    * `option "documents"` root to the same place under the new name's folder,
-   * in the same commit (w31/149).
+   * in the same commit (w31-routine/149).
    */
   documents: { from: string; to: string }[];
   /**
@@ -68,7 +68,7 @@ export interface IAccountRenameWorkflow {
     input: RenameAccountInput;
   }): Promise<RenameAccountResult>;
   /**
-   * The bank mappings that reverting a commit moves back (w31/150): none
+   * The bank mappings that reverting a commit moves back (w31-routine/150): none
    * unless `subject` names a rename and every file the commit modified is
    * exactly that rename of its parent. Then each mapping, every member's,
    * that names an account the commit renamed goes back to its name before.

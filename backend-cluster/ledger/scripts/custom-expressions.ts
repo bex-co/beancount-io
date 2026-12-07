@@ -1,6 +1,6 @@
 /**
  * A `custom` value written as a number expression, on the live engine through
- * the real services (w31/267). Beancount's grammar takes a number expression
+ * the real services (w31-routine/267). Beancount's grammar takes a number expression
  * wherever a `custom` value holds a number, so `custom "budget"
  * Expenses:Food:Coffee "monthly" 40 + 10 USD` is the one amount `50 USD` and
  * `(300) USD` is `300 USD`. rustledger 0.24.0's `custom` values take a number
@@ -103,7 +103,7 @@ export async function verifyCustomExpressions(): Promise<void> {
   deepStrictEqual(
     rawValues,
     [["budget", ["Expenses:Food:Coffee", "monthly", "40", usd("10")]]],
-    "the raw engine reads a custom value's expression now; drop withStockCustomValues (w31/267)",
+    "the raw engine reads a custom value's expression now; drop withStockCustomValues (w31-routine/267)",
   );
 
   const files = { "main.bean": LEDGER };
@@ -114,7 +114,7 @@ export async function verifyCustomExpressions(): Promise<void> {
       customValues(snapshot.directives),
     ],
     [[], STOCK],
-    "each custom value reads as bean-check reads it, with no error (w31/267)",
+    "each custom value reads as bean-check reads it, with no error (w31-routine/267)",
   );
 
   // The journal MCP, REST and GraphQL serve, and the budget's Entry Context
@@ -131,7 +131,7 @@ export async function verifyCustomExpressions(): Promise<void> {
   deepStrictEqual(
     customs.map((row) => [row.type, row.values]),
     STOCK,
-    "the journal reads each custom value as stock does (w31/267)",
+    "the journal reads each custom value as stock does (w31-routine/267)",
   );
   const context = await journal.getContext({
     ...params,
@@ -140,7 +140,7 @@ export async function verifyCustomExpressions(): Promise<void> {
   deepStrictEqual(
     [context.entry.values, context.slice.split("\n")[0]],
     [STOCK[0]![1], COFFEE],
-    "the budget's ID opens it in the Entry Context, as written (w31/267)",
+    "the budget's ID opens it in the Entry Context, as written (w31-routine/267)",
   );
 
   // Every write preview and gate diffs this error list: appending a budget
@@ -164,9 +164,9 @@ export async function verifyCustomExpressions(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "appending a budget of (50) USD previews no new error (w31/267)",
+    "appending a budget of (50) USD previews no new error (w31-routine/267)",
   );
   console.log(
-    "✓ a custom value written as an expression reads as stock reads it, in checks, the journal, the Entry Context and write previews (w31/267)",
+    "✓ a custom value written as an expression reads as stock reads it, in checks, the journal, the Entry Context and write previews (w31-routine/267)",
   );
 }

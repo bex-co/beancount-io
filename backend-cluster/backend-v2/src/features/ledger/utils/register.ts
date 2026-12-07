@@ -99,7 +99,7 @@ export function resolveRegisterConversion(
  * them — NFC, the Turkish `İ` and `ı` read as `i`, then case-folded as
  * near as JavaScript gets to Python's `casefold`. `toLowerCase` spells
  * `İ` as `i` and a combining dot, so `assets:istanbul` never named
- * `Assets:İstanbul` (w31/316, the CLI's w5/1034).
+ * `Assets:İstanbul` (w31-routine/316, the CLI's w5/1034).
  */
 function foldAccount(name: string): string {
   const turkish = name.normalize("NFC").replace(/[\u0130\u0131]/gu, "i");
@@ -117,7 +117,7 @@ function foldAccount(name: string): string {
  * account it matches that has an entry in the period, an `open` included.
  * A literal path resolves through the candidate rule, a true regex to the
  * outermost matched account holding every active one, so a parent with no
- * postings of its own is still the root (w31/316, the CLI's w5/1034).
+ * postings of its own is still the root (w31-routine/316, the CLI's w5/1034).
  */
 export function resolveRegisterRoot(
   pattern: string,

@@ -21,7 +21,7 @@ const POSTING_LINE =
   /^[ \t]+(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?[^\s;a-z"]\S*:/u;
 /**
  * An indented `closing` metadata line: the key, then its value as written,
- * a comment holding U+2028 or U+2029 included (w31/402).
+ * a comment holding U+2028 or U+2029 included (w31-routine/402).
  */
 const CLOSING_LINE = withStockLines(/^([ \t]+closing:)(.*)$/u);
 /** One string value on its line, then only space or a comment. */
@@ -172,7 +172,7 @@ function closingMarkers(source: string): ClosingMarker[] {
   let inString = false;
   let transaction = false;
   let posting = false;
-  // Read with the strings stock reads (w31/266, w31/269).
+  // Read with the strings stock reads (w31-routine/266, w31-routine/269).
   const lines = withStrayQuotesMasked(source).split(/\r?\n/u);
   lines.forEach((line, index) => {
     if (inString) {
@@ -249,7 +249,7 @@ export function marksClosingPostings(
  * non-zero number or amount, a date, an account, a currency or a tag.
  * rustledger 0.24's matches only `TRUE`, so a loan marked `closing: "TRUE"`
  * or `"yes"` and repaid only in part read clean where bean-check fails it
- * (w31/191). Its balance is then the engine's own, as for `TRUE`. A string
+ * (w31-routine/191). Its balance is then the engine's own, as for `TRUE`. A string
  * that runs on keeps its lines as indented comments, so no line moves;
  * `FALSE`, `NULL`, `""` and zeros stay as written. Upstream fixed the plugin
  * after 0.24 (rustledger#2642); `verify:rustledger` shows when the engine no

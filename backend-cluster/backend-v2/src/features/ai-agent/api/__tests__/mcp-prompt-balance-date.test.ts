@@ -2,7 +2,7 @@ import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS, renderPrompt } from "../mcp-prompts";
 
 /**
- * w31/122. A Beancount `balance` assertion checks the balance at the start of
+ * w31-routine/122. A Beancount `balance` assertion checks the balance at the start of
  * its date, so it leaves out that day's transactions. A statement's ending
  * balance is therefore asserted the day after its last day
  * (skills/beancount-reconcile/SKILL.md), and a close counts an account as

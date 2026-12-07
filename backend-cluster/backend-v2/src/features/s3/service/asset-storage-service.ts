@@ -59,7 +59,7 @@ const OWNER_ID_RE = /^[A-Za-z0-9_-]+$/;
 const MAX_MIME_TYPE_LENGTH = 255;
 
 // Safe object-key extension appended to tmp/{ownerId}/{date}-{id}{ext}, keeping
-// keys URL/S3-safe and well under S3's 1,024-byte ceiling (w31/043).
+// keys URL/S3-safe and well under S3's 1,024-byte ceiling (w31-routine/043).
 const SAFE_EXTENSION_RE = /^\.[A-Za-z0-9]{1,16}$/;
 
 function hasControlChars(value: string): boolean {

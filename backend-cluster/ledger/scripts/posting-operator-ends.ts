@@ -1,6 +1,6 @@
 /**
  * A posting whose units or price end in an operator, on the live engine
- * through the real services (w31/292). `Assets:Cash  -5.00 +` is Beancount
+ * through the real services (w31-routine/292). `Assets:Cash  -5.00 +` is Beancount
  * 3.2.3's `syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or
  * NUMBER`, on the line after it (stock's lexer is past the line break when it
  * reads the end of the line), and `bean-check`, `bea check` and Fava drop the
@@ -100,7 +100,7 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
     deepStrictEqual(
       rawRead,
       [false, 1],
-      `the raw engine refuses \`${posting}\` now; check its error stands alone (w31/292)`,
+      `the raw engine refuses \`${posting}\` now; check its error stands alone (w31-routine/292)`,
     );
   }
 
@@ -116,7 +116,7 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
         ],
         transactions: [],
       },
-      `\`${posting}\`: stock's syntax error at its line, and the transaction is dropped (w31/292)`,
+      `\`${posting}\`: stock's syntax error at its line, and the transaction is dropped (w31-routine/292)`,
     );
   }
   // On a file's last line, stock names the end of the file, on that line.
@@ -133,7 +133,7 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
       errors: [[8, `syntax error, unexpected end of file, expecting ${OPERAND}`]],
       transactions: [],
     },
-    "an operator ending the file is stock's error on its own line (w31/292)",
+    "an operator ending the file is stock's error on its own line (w31-routine/292)",
   );
   // Where the engine refuses the line itself, its own error stands alone.
   const refused = await load(repro("Assets:Cash  - ("));
@@ -152,12 +152,12 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
       ],
       [],
     ],
-    "`- (`: the engine's own refusal stands alone, as before (w31/292)",
+    "`- (`: the engine's own refusal stands alone, as before (w31-routine/292)",
   );
   deepStrictEqual(
     await load(repro("Assets:Cash  -5.00 + 1 USD", "-4.00 USD")),
     { errors: [], transactions: ["Groceries"] },
-    "a complete expression books as before, and the balance passes (w31/292)",
+    "a complete expression books as before, and the balance passes (w31-routine/292)",
   );
 
   // Every write preview and gate (updateLedgerFiles' dry run on MCP and
@@ -199,7 +199,7 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
         [10, BALANCE_FAILED],
       ],
     ],
-    "the dry run previews stock's two errors (w31/292)",
+    "the dry run previews stock's two errors (w31-routine/292)",
   );
   let refusal = "";
   try {
@@ -213,6 +213,6 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
     `the write is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a posting ending in an operator is stock's syntax error at its line, drops the transaction and fails a write's preview (w31/292)",
+    "✓ a posting ending in an operator is stock's syntax error at its line, drops the transaction and fails a write's preview (w31-routine/292)",
   );
 }

@@ -101,7 +101,7 @@ const WRITE_PREVIEW_RULES: Record<string, Entry> = {
         test: "previews a write that would break the ledger, with its new errors, via %s",
       },
       // A preview and a refusal name the line the caller has when the text
-      // and a routed include go in above it (w31/116).
+      // and a routed include go in above it (w31-routine/116).
       {
         file: `${REST_V1}/directive-text-parity.test.ts`,
         test: "where appendLedgerText names a new error, via %s",
@@ -120,10 +120,10 @@ const WRITE_PREVIEW_RULES: Record<string, Entry> = {
       ...FILE_PARITY,
       // A preview and a refusal name the line the caller has when an
       // `old_string`/`new_string` edit adds or removes lines above it
-      // (w31/118).
+      // (w31-routine/118).
       {
         file: "ai-agent/api/__tests__/file-edit-lines-parity.test.ts",
-        test: "an updateLedgerFiles exact-text edit names new errors at the current line (w31/118)",
+        test: "an updateLedgerFiles exact-text edit names new errors at the current line (w31-routine/118)",
       },
     ],
     differential: DIFFERENTIAL_CASE,
@@ -133,10 +133,10 @@ const WRITE_PREVIEW_RULES: Record<string, Entry> = {
     proofs: [
       ...FILE_PARITY,
       // A preview and a refusal name the line the caller has when
-      // `remove_includes` drops include lines above it (w31/102).
+      // `remove_includes` drops include lines above it (w31-routine/102).
       {
         file: "ai-agent/api/__tests__/include-removal-lines-parity.test.ts",
-        test: "a removeIncludes delete names new errors at the current line via %s (w31/102)",
+        test: "a removeIncludes delete names new errors at the current line via %s (w31-routine/102)",
       },
     ],
     differential: DIFFERENTIAL_CASE,
@@ -167,12 +167,12 @@ const WRITE_PREVIEW_RULES: Record<string, Entry> = {
       },
       {
         file: `${REST_V1}/move-entry-sources-parity.test.ts`,
-        test: "moves an entry that already has an error without allowInvalid, reporting none as new (w31/126)",
+        test: "moves an entry that already has an error without allowInvalid, reporting none as new (w31-routine/126)",
       },
     ],
     differential: {
       reason:
-        "preview and commit are one ledger call through the same projectWriteErrors gate, the preview differing only by dryRun, and every surface reports that gate's verdict for both (w31/126); the parity suite above proves both on all three surfaces",
+        "preview and commit are one ledger call through the same projectWriteErrors gate, the preview differing only by dryRun, and every surface reports that gate's verdict for both (w31-routine/126); the parity suite above proves both on all three surfaces",
     },
   },
   // A rename projects bean-check over every file it would rewrite (w1/m43).
@@ -284,7 +284,7 @@ function projectionTools(refusesCommit: boolean): string[] {
 /**
  * docs/mcp.md with every run of whitespace folded, so a claim survives
  * re-wrapping. It stated a preview-tool count the registry had outgrown twice
- * (w23-routine/m31/t005, w31/005), so the counts and names below are read from it and
+ * (w23-routine/m31/t005, w31-routine/005), so the counts and names below are read from it and
  * compared with this registry and the published tool inputs.
  */
 const DOC = readFileSync(
@@ -403,7 +403,7 @@ describe("the write-preview rule matrix (w23-routine/m21)", () => {
   });
 });
 
-describe("docs/mcp.md states the preview matrix (w31/005)", () => {
+describe("docs/mcp.md states the preview matrix (w31-routine/005)", () => {
   it("counts and names every tool that takes dry_run", () => {
     const [sentence, count, list] = docSentence(
       /The preview flag is offered on ([a-z-]+) listed tools: ([^.]+)\./,

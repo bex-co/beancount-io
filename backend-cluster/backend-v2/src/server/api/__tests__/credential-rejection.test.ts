@@ -4,12 +4,12 @@
  * caller had just sent, so an agent retried it instead of switching
  * credentials. GraphQL said "Authentication required" the same way.
  *
- * w31/025: the reads a public ledger serves anonymously still said
+ * w31-routine/025: the reads a public ledger serves anonymously still said
  * "Authentication required" to a refused credential on a private ledger,
  * because their refusal is raised for the anonymous principal, below the
  * transport that knew a credential had been sent.
  *
- * w31/026: the ai-agent routes and the OAuth consent approval authenticate
+ * w31-routine/026: the ai-agent routes and the OAuth consent approval authenticate
  * through `resolveAuthUser`, which still said "Authentication required" to a
  * refused credential.
  */
@@ -199,7 +199,7 @@ describe("GraphQL", () => {
   });
 });
 
-describe("public-capable reads of a private ledger (w31/025)", () => {
+describe("public-capable reads of a private ledger (w31-routine/025)", () => {
   const PRIVATE = "alice/private";
   const PUBLIC = "open/example";
   const NO_CREDENTIAL = "Authentication required";
@@ -265,7 +265,7 @@ describe("public-capable reads of a private ledger (w31/025)", () => {
     source: string,
     variableValues: Record<string, unknown>,
   ) =>
-    asyncContext.run({ requestId: "w31-025" }, async () =>
+    asyncContext.run({ requestId: "w31-routine-025" }, async () =>
       graphql({
         schema,
         source,
@@ -392,7 +392,7 @@ describe("public-capable reads of a private ledger (w31/025)", () => {
   });
 });
 
-describe("routes that authenticate through resolveAuthUser (w31/026)", () => {
+describe("routes that authenticate through resolveAuthUser (w31-routine/026)", () => {
   const NO_CREDENTIAL = "Authentication required";
   const body = {
     messages: [{ role: "user", content: "What did I spend on rent?" }],

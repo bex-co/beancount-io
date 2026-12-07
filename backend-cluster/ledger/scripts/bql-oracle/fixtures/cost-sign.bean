@@ -1,4 +1,4 @@
-; w31/163: a purchase, a sale and a short opening, all held at cost.
+; w31-routine/163: a purchase, a sale and a short opening, all held at cost.
 option "operating_currency" "USD"
 
 2026-01-01 open Assets:Broker:VTI VTI

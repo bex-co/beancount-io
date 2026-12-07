@@ -2,7 +2,7 @@ import { costReadShortLine, withoutCostsReadShort } from "../cost-read-short";
 import { parseableFiles } from "../parseable-files";
 
 /**
- * w31/242: the engine is handed none of a transaction whose cost it reads
+ * w31-routine/242: the engine is handed none of a transaction whose cost it reads
  * short (`{1 500.00 USD}`, `{1 USD} {1500 USD}`), as stock drops it; the live
  * engine's reading and the services' balances are pinned in
  * `scripts/cost-read-short.ts`.

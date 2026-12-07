@@ -55,7 +55,7 @@ describe("averageBookingErrors", () => {
     ]);
   });
 
-  // w31/183: Beancount books no refused sale, so no balance may count it.
+  // w31-routine/183: Beancount books no refused sale, so no balance may count it.
   it("returns each refused sale, for the snapshot to mark it not booked", () => {
     const later = trade("2024-07-01", "Sell", "-5", "150");
     const { errors, refused } = refusals([
@@ -174,7 +174,7 @@ describe("averageBookingErrors", () => {
     ).toEqual([]);
   });
 
-  // w31/184: text after the value is a syntax error; stock books STRICT.
+  // w31-routine/184: text after the value is a syntax error; stock books STRICT.
   it("ignores a booking_method option with text after its value", () => {
     expect(
       check(
@@ -202,7 +202,7 @@ describe("averageBookingErrors", () => {
     ).toHaveLength(1);
   });
 
-  // w31/246: stock refuses a value that is no `Booking` name and keeps the
+  // w31-routine/246: stock refuses a value that is no `Booking` name and keeps the
   // method set before it; BOGUS read as the default, so the sale was booked.
   it("keeps the last booking_method option stock reads", () => {
     const options = (...values: string[]) =>
@@ -253,7 +253,7 @@ describe("averageBookingErrors", () => {
     ]);
   });
 
-  // w31/195: stock books no refused sale, so the position it would have
+  // w31-routine/195: stock books no refused sale, so the position it would have
   // overdrawn is still long, and the next buy adds to it.
   it("holds nothing from a refused sale: a buy after one larger than the position is booked", () => {
     const errors = check(
@@ -285,7 +285,7 @@ describe("averageBookingErrors", () => {
   });
 });
 
-// w31/202: stock stops at the AVERAGE refusal, so a sale also larger than
+// w31-routine/202: stock stops at the AVERAGE refusal, so a sale also larger than
 // the position has that one error, not the engine's beside it.
 describe("averageBookingErrors' superseded engine errors", () => {
   const engineError = (

@@ -1,6 +1,6 @@
 /**
  * Glob includes load the files Beancount loads for them, on the live engine
- * through the real parse (w31/247). Beancount expands an include with
+ * through the real parse (w31-routine/247). Beancount expands an include with
  * Python's `glob.glob(pattern, recursive=True)`: `*`, `?` and `[…]` match
  * inside one path part, and only a `**` that is a whole part spans folders.
  * rustledger 0.24 expands it itself, its `*` and `?` matching `/` too, and
@@ -98,7 +98,7 @@ export async function verifyGlobIncludes(): Promise<void> {
   deepStrictEqual(
     rawCount,
     4,
-    `the raw engine's include "txns/*.bean" no longer loads txns/2025/q1/b.bean (got ${rawCount} directives); check its globs against Python's, then drop the w31/247 rewrite`,
+    `the raw engine's include "txns/*.bean" no longer loads txns/2025/q1/b.bean (got ${rawCount} directives); check its globs against Python's, then drop the w31-routine/247 rewrite`,
   );
 
   const deep = ["txns/a.bean", "txns/2025/q1/b.bean"];
@@ -195,6 +195,6 @@ export async function verifyGlobIncludes(): Promise<void> {
     "a file in a folder under qa/*.bean counts in no balance",
   );
   console.log(
-    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31/247)",
+    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31-routine/247)",
   );
 }

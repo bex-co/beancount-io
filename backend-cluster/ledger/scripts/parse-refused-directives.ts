@@ -1,6 +1,6 @@
 /**
  * A transaction with a line stock's parser refuses, on the live engine through
- * the real services (w31/255). Beancount 3.2.3 drops the directive at its
+ * the real services (w31-routine/255). Beancount 3.2.3 drops the directive at its
  * first syntax error, so `bean-check`, `bea check` and Fava leave it out of
  * every balance and name the token (`Invalid token: 'bank'`). rustledger
  * 0.24.0 skipped the line or the token, said `parse error: unexpected input`,
@@ -134,7 +134,7 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
   deepStrictEqual(
     [rawErrors, rawProbe],
     [["parse errors in main.bean"], 1],
-    "the raw engine drops a directive it cannot parse a line of now; check it reads as stock does, then drop the w31/255 workaround",
+    "the raw engine drops a directive it cannot parse a line of now; check it reads as stock does, then drop the w31-routine/255 workaround",
   );
 
   for (const [place, line, expected] of ROWS) {
@@ -160,14 +160,14 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
         ),
         balances: [["Assets:Cash", units("100.00", "USD")]],
       },
-      `${line.trim()}: stock's error, and the transaction leaves every balance, as stock drops it (w31/255)`,
+      `${line.trim()}: stock's error, and the transaction leaves every balance, as stock drops it (w31-routine/255)`,
     );
   }
   const control = await surfaces("parse-refused", ledger("meta", '  source: "bank"'));
   deepStrictEqual(
     [control.errors, control.balances],
     [[], [["Assets:Cash", units("90.00", "USD")]]],
-    "a quoted metadata value stays clean and counts (w31/255)",
+    "a quoted metadata value stays clean and counts (w31-routine/255)",
   );
 
   const { directives } = await parseLedgerFiles(
@@ -180,7 +180,7 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
       directive.type === "transaction" ? [directive.narration] : [],
     ),
     ["fund"],
-    "the journal holds none of a refused transaction: 10,00 USD books nothing (w31/255)",
+    "the journal holds none of a refused transaction: 10,00 USD books nothing (w31-routine/255)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -221,7 +221,7 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
         [14, "Balance failed for Assets:Cash: expected 44.75 USD, got 49.75 USD"],
       ],
     ],
-    "the note's append previews stock's invalid token and its failed balance (w31/255)",
+    "the note's append previews stock's invalid token and its failed balance (w31-routine/255)",
   );
   deepStrictEqual(
     (await preview("49.75")).newErrors.map((error) => [
@@ -229,7 +229,7 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
       error.message,
     ]),
     [[10, "Invalid token: 'bank'"]],
-    "with the balance stock reads, only the invalid token (w31/255)",
+    "with the balance stock reads, only the invalid token (w31-routine/255)",
   );
   let refusal = "";
   try {
@@ -243,6 +243,6 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
     `the append is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a transaction with a line stock's parser refuses reads stock's error and leaves every balance, BQL and the journal (w31/255)",
+    "✓ a transaction with a line stock's parser refuses reads stock's error and leaves every balance, BQL and the journal (w31-routine/255)",
   );
 }

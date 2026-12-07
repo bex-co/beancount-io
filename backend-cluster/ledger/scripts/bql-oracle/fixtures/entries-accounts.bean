@@ -1,4 +1,4 @@
-; BQL reads accounts on #entries as stock does (w31/249): an open, close,
+; BQL reads accounts on #entries as stock does (w31-routine/249): an open, close,
 ; balance, note and document list their account, a transaction its postings'
 ; accounts, and a commodity, event, query, price and custom none. The
 ; document names this file, so it exists wherever the fixture is loaded.

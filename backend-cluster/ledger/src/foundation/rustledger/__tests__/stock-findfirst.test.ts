@@ -1,10 +1,10 @@
 import { STOCK_MATCH_PREFIX, withStockFindfirst } from "../stock-findfirst";
 
 /**
- * w31/253: stock's `findfirst()` matches at the start of a value and keeps
+ * w31-routine/253: stock's `findfirst()` matches at the start of a value and keeps
  * case (`re.match`); the engine matches anywhere and ignores case. The
  * rewrite's answers are pinned against stock beanquery by the BQL oracle
- * (`scripts/bql-oracle/`, `source: w31/253`) and the raw engine by
+ * (`scripts/bql-oracle/`, `source: w31-routine/253`) and the raw engine by
  * `verify:rustledger`; these pin its text.
  */
 const S = (pattern: string) => `${STOCK_MATCH_PREFIX}${pattern})`;

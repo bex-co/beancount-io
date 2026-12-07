@@ -2,7 +2,7 @@ import { postingStrayToken } from "./posting-syntax-errors";
 import { endsInsideString, splitIntoBlocks } from "./source-slice";
 
 /**
- * A transaction whose cost rustledger 0.24.0 reads short (w31/242).
+ * A transaction whose cost rustledger 0.24.0 reads short (w31-routine/242).
  *
  * Stock's grammar takes one number in a cost's amount before its `#` or
  * currency, and one after the `#`, so a thousands group written with a space

@@ -3,10 +3,10 @@ import { functionGapError, withStockOpenMeta } from "../stock-function-gaps";
 /**
  * `getitem(open_meta(account), key)` answered as `open_meta(account, key)`,
  * and the stock forms the engine has no equivalent of refused naming the
- * spelling that works (w31/328). The oracle pins the answers against stock
+ * spelling that works (w31-routine/328). The oracle pins the answers against stock
  * (`getitem-open-meta*`) and allowlists the refusals.
  */
-describe("withStockOpenMeta (w31/328)", () => {
+describe("withStockOpenMeta (w31-routine/328)", () => {
   it("runs getitem(open_meta(account), key) as open_meta(account, key)", () => {
     expect(
       withStockOpenMeta(
@@ -40,7 +40,7 @@ describe("withStockOpenMeta (w31/328)", () => {
   });
 });
 
-describe("functionGapError (w31/328)", () => {
+describe("functionGapError (w31-routine/328)", () => {
   const message = (query: string) =>
     functionGapError(query)?.errors[0]?.message;
 

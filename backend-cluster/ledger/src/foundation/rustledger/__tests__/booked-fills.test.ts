@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { mayFillBesideBookedCost, withStockBookedFills } from "../booked-fills";
 
 /**
- * w31/234: beside a sale whose lot booking picks, stock fills an elided leg
+ * w31-routine/234: beside a sale whose lot booking picks, stock fills an elided leg
  * with the booked postings' residual rounded to the tolerance of the lines as
  * written; rustledger 0.24.0 rounds it its own way. The booked stream is
  * scripted here (WASM-free) as the engine returns it, and every expected
@@ -313,7 +313,7 @@ describe("withStockBookedFills", () => {
 });
 
 /**
- * w31/334: the parse books a total or compound cost at stock's 28-digit
+ * w31-routine/334: the parse books a total or compound cost at stock's 28-digit
  * per-unit figure, so a sale written with one, or at such a figure, is
  * weighed whole by the engine where stock rounds the product, and its elided
  * leg rounded by the engine's tolerance where stock reads the lines as
@@ -378,7 +378,7 @@ describe("withStockBookedFills beside a cost the parse books at stock's figure",
 });
 
 /**
- * w31/236: stock keeps a currency's own `inferred_tolerance_default` only for
+ * w31-routine/236: stock keeps a currency's own `inferred_tolerance_default` only for
  * a currency a line of the transaction names (`seen_currencies`). A sale
  * written `{}`, a date or a label names no cost currency, so with the other
  * leg elided the leg is rounded by `*` alone; rustledger 0.24.0 rounds it by
@@ -548,7 +548,7 @@ describe("withStockBookedFills under a currency's own tolerance default", () => 
 
   it("reads the tolerance from the sale as written, not with the cost currency the parse writes into a split {}", () => {
     // LIFO splits -10.2 QAY {} into -6 {79.62} and -4.2 {175.8219}; the parse
-    // books it with `{USD}` written in (w31/202). Stock reads `{}`, which
+    // books it with `{USD}` written in (w31-routine/202). Stock reads `{}`, which
     // names no USD, and keeps 1216.17198 under USD:0.01, and under
     // infer_tolerance_from_cost, where `{USD}` would add a share of 0.5.
     for (const [option, engineFilled] of [

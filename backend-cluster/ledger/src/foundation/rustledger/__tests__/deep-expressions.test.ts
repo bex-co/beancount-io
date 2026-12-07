@@ -8,7 +8,7 @@ import {
 import { stockSyntaxErrors } from "../stock-syntax-errors";
 
 /**
- * w31/293: a number expression nested 100,000 deep (`((((…5 USD`,
+ * w31-routine/293: a number expression nested 100,000 deep (`((((…5 USD`,
  * `----…5 USD`) overflowed the stack of the scans that read a line as stock
  * does, which recursed once per `(` and sign, and of rustledger 0.24.0's
  * parser, so one such line failed every read of its ledger. The scans now

@@ -112,9 +112,9 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
 
   // A commit reports the ledger's projection, as REST and GraphQL do, never
   // a read of the ledger's errors after it. Diffed by message and file, that
-  // read named an error a delete moved to another file as new (w31/128), and
+  // read named an error a delete moved to another file as new (w31-routine/128), and
   // it never saw a budget the delete orphaned, which the ledger reports
-  // (w31/170).
+  // (w31-routine/170).
   it("a commit reports the ledger's verdict without reading the errors after it", async () => {
     const orphaned = {
       message:

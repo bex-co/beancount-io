@@ -293,7 +293,7 @@ describe("staged bank transactions are paged the same way on every surface", () 
     }
   });
 
-  // w31/072: passing `page` without `limit` slices pages of 30 (HOST_DEFAULT_LIMIT)
+  // w31-routine/072: passing `page` without `limit` slices pages of 30 (HOST_DEFAULT_LIMIT)
   // and emits the matching page signal on every surface instead of returning all rows
   // from page 1 and dropping the signal for page > 1.
   it.each([
@@ -372,7 +372,7 @@ describe("staged bank transactions are paged the same way on every surface", () 
     }
   });
 
-  // w31/070: listStagedBankTransactions takes JSON, not a URL query string, so
+  // w31-routine/070: listStagedBankTransactions takes JSON, not a URL query string, so
   // non-numeric JSON types must be refused as BAD_USER_INPUT naming the wrong
   // type rather than coerced via z.coerce.number().
   it.each([

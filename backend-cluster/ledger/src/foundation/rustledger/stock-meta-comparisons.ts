@@ -15,7 +15,7 @@ import { classifyOperand } from "./mixed-comparison-guard";
 
 /**
  * BQL metadata compared with a value of another type, converted as stock
- * converts it (w31/372).
+ * converts it (w31-routine/372).
  *
  * Stock beanquery 0.2.0 types every metadata read as `object`: `meta(key)`,
  * `entry_meta(key)`, `any_meta(key)`, `open_meta(account, key)`,
@@ -62,7 +62,7 @@ import { classifyOperand } from "./mixed-comparison-guard";
  * engine's query path runs this before its other rewrites, and their retry
  * as written keeps it. An unaliased comparison keeps its column name. The
  * BQL oracle pins the answers against stock (`scripts/bql-oracle/`, `source:
- * w31/372`). Remove this once the engine converts as stock does:
+ * w31-routine/372`). Remove this once the engine converts as stock does:
  * `verify:rustledger` checks the raw engine and fails when it does.
  */
 

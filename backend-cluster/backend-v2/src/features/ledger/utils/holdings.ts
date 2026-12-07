@@ -96,8 +96,8 @@ export function holdingsDetailQuery(): string {
  * base in the ledger's order (pinned in the ledger service's
  * `verify-rustledger.ts`), so a same-direction duplicate's later line comes
  * later, by line number alone when the two quotes are in two files, as in
- * stock (w31/177); which direction wins a day quoted both ways is not left to
- * that order (w31/166).
+ * stock (w31-routine/177); which direction wins a day quoted both ways is not left to
+ * that order (w31-routine/166).
  */
 export const HOLDINGS_PRICES_QUERY =
   "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date";
@@ -144,7 +144,7 @@ function moneyIn(cell: BqlCell | undefined, currency: string): string | null {
  * A lot's book value in its cost currency. The money map drops a zero amount,
  * and stock beanquery's `cost(sum(position))` is an empty inventory there too,
  * so a lot bought at a zero cost (an airdrop at `{0 USD}`) reads `{}`: a basis
- * of 0, as `bea` sums it, not a row to skip (w31/354). A sold lot reads `{}`
+ * of 0, as `bea` sums it, not a row to skip (w31-routine/354). A sold lot reads `{}`
  * as well; its empty units cell is what leaves it out.
  */
 function basisIn(cell: BqlCell | undefined, held: string): string | null {
@@ -210,7 +210,7 @@ type PriceDay = {
  * w5/740; the ledger service's `settlePriceDays`): a day quoted in one
  * direction keeps its quote. A day quoted in both is won by the direction
  * quoted less often up to that day, and a tie favors the quote from the
- * alphabetically later currency, so line order never decides it (w31/166).
+ * alphabetically later currency, so line order never decides it (w31-routine/166).
  * The winning quote stays exact in its own direction; only the other
  * direction divides. Within one direction and day the last line still wins.
  *
@@ -219,7 +219,7 @@ type PriceDay = {
  * price map: a delisted share quoted at `0 USD` is worth nothing, not its
  * cost or an older quote (w1/292). It has no inverse, so the reverse pair
  * keeps its previous rate. A currency is worth 1 of itself, undated, as in
- * Beancount's price map (w31/141).
+ * Beancount's price map (w31-routine/141).
  */
 function priceLookup(priceRows: BqlCell[][], asOf: string) {
   // (first, second) in alphabetical order -> date -> that day's quotes.
@@ -240,7 +240,7 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
       days.set(date, day);
       // Rows keep the ledger's order within one direction and day (the
       // engine sorts the prices table by date and base currency, stably), so
-      // the later row is the later line, across files too (w31/177).
+      // the later row is the later line, across files too (w31-routine/177).
       if (forward) {
         day.forward = rate;
         day.forwardCount += 1;
@@ -291,7 +291,7 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
  * the dates of the two quotes, so a group merged from lots costed in different
  * currencies keeps its latest (w1/292). No market value is added here: the
  * composer sums a group's lots before it multiplies by a quote, as `bea` does,
- * so each product rounds once per group (w31/314).
+ * so each product rounds once per group (w31-routine/314).
  */
 export function valueHoldingRows(params: {
   columns: string[];
@@ -440,7 +440,7 @@ type HoldingPart = ValuedLot & {
 
 /**
  * Value one lot group, the CLI's `_value_holding`, each product rounded as
- * `Decimal` rounds it (w31/314). A quote in the requested currency values the
+ * `Decimal` rounds it (w31-routine/314). A quote in the requested currency values the
  * group directly, as Beancount's own conversion does (w5/1033, w1/290):
  * routed through the cost currency, a lot with no quote there was valued at
  * cost, and an older one there misvalued it. The basis still converts through
@@ -529,7 +529,7 @@ function rowQuotes(
  * and groups valued into the same currencies under a conversion are merged.
  * Every sum, product and quotient rounds to Python's `Decimal` context, so a
  * figure that goes through an inverse quote or an average cost reads the
- * CLI's 28 digits, not BigNumber's 20 decimal places (w31/314).
+ * CLI's 28 digits, not BigNumber's 20 decimal places (w31-routine/314).
  */
 export function composeHoldings(params: {
   columns: string[];
@@ -705,7 +705,7 @@ export function composeHoldings(params: {
       // `at_value`. A position in the requested currency is already in it,
       // at 1: through USD and back, 212 EUR read 211.999999999999999999152
       // EUR, and with no USD quote it named a leg this report never needed
-      // (w31/141).
+      // (w31-routine/141).
       const candidates = [
         ...new Set([
           ...(conversionTarget === null ? [] : [conversionTarget]),

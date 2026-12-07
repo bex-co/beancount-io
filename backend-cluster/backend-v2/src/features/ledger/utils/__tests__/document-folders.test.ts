@@ -1,6 +1,6 @@
 import { accountFolder, documentRoots } from "../document-folders";
 
-/** w31/149 — the folders an account rename moves, found as discovery finds them. */
+/** w31-routine/149 — the folders an account rename moves, found as discovery finds them. */
 describe("documentRoots", () => {
   it("reads each documents option of the entry point as a repository path", () => {
     expect(
@@ -39,7 +39,7 @@ describe("documentRoots", () => {
     ).toEqual([]);
   });
 
-  // w31/401: Beancount's lexer ends a line at "\n" alone, so the option is
+  // w31-routine/401: Beancount's lexer ends a line at "\n" alone, so the option is
   // still the comment's text after each of these, as discovery reads it.
   it.each([
     ["U+2028", "\u2028"],

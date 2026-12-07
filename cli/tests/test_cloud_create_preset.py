@@ -84,7 +84,7 @@ def evening_in_los_angeles(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 def test_create_with_preset_and_no_date_sends_the_local_date(
     httpx_mock: HTTPXMock, evening_in_los_angeles: str
 ) -> None:
-    """w31/225: left out, the server used its UTC date, already tomorrow in the
+    """w31-routine/225: left out, the server used its UTC date, already tomorrow in the
     Americas' evening, so every account opened after the user's today and the
     first entry dated today was refused for an inactive account. The CLI sends
     the local day instead, as `bea init --preset` does."""

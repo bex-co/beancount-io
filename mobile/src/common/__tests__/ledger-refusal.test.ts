@@ -516,7 +516,7 @@ describe("ledgerWriteFailureMessage with a single-entry refusal", () => {
     }
   });
 
-  // w31/110: an entry dated 2026/08/25 keeps its spelling in an edit. It read
+  // w31-routine/110: an entry dated 2026/08/25 keeps its spelling in an edit. It read
   // as the indent refusal, though the postings were indented.
   it("names the dashed date for an edit that keeps another spelling", () => {
     const words = {

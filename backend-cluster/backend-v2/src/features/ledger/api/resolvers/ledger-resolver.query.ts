@@ -113,7 +113,7 @@ export class LedgerQueryResolver {
     return this.workflow.getLedgerOptions({ ledgerId, identity: ctx.identity });
   }
 
-  /** The root twin of `Ledger.favaOptions` that REST and MCP bind to (w31/m1). */
+  /** The root twin of `Ledger.favaOptions` that REST and MCP bind to (w31-routine/m1). */
   @AllowAnonymous()
   @Query(() => FavaOptions, {
     description:
@@ -129,7 +129,7 @@ export class LedgerQueryResolver {
     });
   }
 
-  /** The root twin of `Ledger.bcioOptions` that REST and MCP bind to (w31/m1). */
+  /** The root twin of `Ledger.bcioOptions` that REST and MCP bind to (w31-routine/m1). */
   @AllowAnonymous()
   @Query(() => BcioOptions, {
     description:

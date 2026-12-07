@@ -13,7 +13,7 @@ import { capped } from "./star-columns";
 
 /**
  * A call whose string, built on one row, could pass what a worker holds
- * (w31/386).
+ * (w31-routine/386).
  *
  * rustledger 0.24.0 builds a call's whole string before it returns it, and
  * running out of memory traps the instance (`unreachable`). Four functions

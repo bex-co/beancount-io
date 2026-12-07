@@ -373,7 +373,7 @@ describe("a read-only credential is refused FORBIDDEN before any file lookup", (
 
 // w1/219: REST previewed an update or delete from a stale read as valid,
 // and only the commit was refused; MCP refused the preview.
-// w31/066: malformed SHAs are refused upfront as BAD_USER_INPUT instead of
+// w31-routine/066: malformed SHAs are refused upfront as BAD_USER_INPUT instead of
 // round-tripping to Gitea and answering CONFLICT.
 describe("a stale sha is refused as CONFLICT on preview and commit", () => {
   it.each([
@@ -460,10 +460,10 @@ describe("a stale sha is refused as CONFLICT on preview and commit", () => {
     }));
 });
 
-// w31/075: REST DELETE with dryRun: true and no sha skipped the repository
+// w31-routine/075: REST DELETE with dryRun: true and no sha skipped the repository
 // lookup and returned 200 OK for a nonexistent file or directory, diverging
 // from dryRun: false and MCP deleteLedgerFiles.
-describe("a SHA-less delete checks target existence and file type on preview (w31/075)", () => {
+describe("a SHA-less delete checks target existence and file type on preview (w31-routine/075)", () => {
   it("refuses deleting a nonexistent file without sha as 404 NOT_FOUND on REST dryRun and MCP dry_run", () =>
     withFixture({ projected: [] }, async (f) => {
       for (const dryRun of [true, false]) {
@@ -497,7 +497,7 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     }));
 
-  // w31/410: the hint names each surface's directory listing; it named MCP's
+  // w31-routine/410: the hint names each surface's directory listing; it named MCP's
   // and REST's in a shorthand. GraphQL's file writes take no preview and do
   // not reach this check.
   it("refuses deleting a directory without sha as 400 BAD_USER_INPUT on REST dryRun and MCP dry_run", () =>
@@ -559,7 +559,7 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
     }));
 });
 
-// w31/168: bean-check never reads a `custom "budget"` account, so a file write
+// w31-routine/168: bean-check never reads a `custom "budget"` account, so a file write
 // committed a budget on an account the ledger never opens as "No new
 // bean-check errors", while addLedgerEntries, appendLedgerText and
 // updateEntrySource refused the same line.
@@ -904,13 +904,13 @@ describe("a file write that adds a budget in a currency its account's open forbi
       });
     }));
 
-  // w31/276: Beancount reads `40 + 10 USD` as 50 USD and `50.00EUR` as
+  // w31-routine/276: Beancount reads `40 + 10 USD` as 50 USD and `50.00EUR` as
   // 50.00 EUR; the check read the `+` as the currency.
   const ARITHMETIC = (amount: string) =>
     `2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" ${amount}`;
 
   it.each(["40 + 10 USD", "600 / 12 USD"])(
-    "previews and commits a budget of %s, and an edit into one, as valid (w31/276)",
+    "previews and commits a budget of %s, and an edit into one, as valid (w31-routine/276)",
     (amount) => {
       const had = `${MAIN}${ARITHMETIC("50.00 USD")}\n`;
       return withFixture(ledger({ "main.bean": had }), async (f) => {
@@ -950,7 +950,7 @@ describe("a file write that adds a budget in a currency its account's open forbi
   );
 
   it.each(["50.00EUR", "(40 + 10) EUR"])(
-    "refuses a budget of %s as a EUR budget (w31/276)",
+    "refuses a budget of %s as a EUR budget (w31-routine/276)",
     (amount) =>
       withFixture(ledger(), async (f) => {
         const { edit, put } = append(ARITHMETIC(amount));
@@ -1182,7 +1182,7 @@ describe("a file write that adds a budget on an account closed by its date is a 
   });
 });
 
-// w31/169: the reverse of w31/168. A write or delete that drops an account's
+// w31-routine/169: the reverse of w31-routine/168. A write or delete that drops an account's
 // only `open` while a budget on it stays in another file committed with
 // "No new bean-check errors", leaving a budget that matches nothing.
 describe("a file write that drops the only open of a budget's account is a new error", () => {

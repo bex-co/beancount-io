@@ -96,7 +96,7 @@ describe("withPostWriteValidation", () => {
 });
 
 /**
- * w31/171. The errors read after a commit never sees a budget whose account
+ * w31-routine/171. The errors read after a commit never sees a budget whose account
  * the write leaves unopened, so a revert committed as clean. The commit checks
  * the budgets over the files it writes, before it writes them.
  */

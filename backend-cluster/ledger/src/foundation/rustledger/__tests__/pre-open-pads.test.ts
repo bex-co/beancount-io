@@ -5,7 +5,7 @@ import {
 } from "../pre-open-pads";
 
 /**
- * w31/343: rustledger sizes a pad from the postings after the padded
+ * w31-routine/343: rustledger sizes a pad from the postings after the padded
  * account's last `open`, and skips a never-opened account in its pads and
  * balance checks, where Beancount reads every posting. The engine runs its
  * pads and balance checks again over the source with each such account open

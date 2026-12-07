@@ -17,7 +17,7 @@ const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}`, "u");
 /**
  * Whether `location`'s line, in a file of `files`, starts no block of the
  * entry there: it starts with no date, or with a date whose directive stock
- * drops for a declaration later on the line, which is the entry (w31/287).
+ * drops for a declaration later on the line, which is the entry (w31-routine/287).
  */
 function startsNoBlock(
   files: FileMap,
@@ -93,7 +93,7 @@ export async function findEntrySlicesWithFullLedger(
     const location = sourceDetails?.[entryHash];
     // A directive stock's parser reads past an error on its line (`//
     // 2026-08-30 * …`, `#review 2026-08-30 * …`, `2026-08-29 balance … 49.75
-    // USD 2026-08-30 * …`, w31/269, w31/285, w31/287) has no block of its own
+    // USD 2026-08-30 * …`, w31-routine/269, w31-routine/285, w31-routine/287) has no block of its own
     // to write: the hash scan would find a byte-identical entry's block
     // instead, and the dated line's block holds the text stock dropped too.
     if (location !== undefined && startsNoBlock(files, location)) {

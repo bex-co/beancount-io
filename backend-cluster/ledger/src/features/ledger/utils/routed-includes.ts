@@ -13,7 +13,7 @@ const INCLUDE_LINE_RE = withStockLines(
 
 /**
  * Refuse a file path containing a Beancount `include` glob metacharacter
- * (`*`, `?`, or `[`) when writing a literal `include` line for it (w31/093).
+ * (`*`, `?`, or `[`) when writing a literal `include` line for it (w31-routine/093).
  * Both Python `glob.glob` and `rustledger` expand `[...]` as a character class,
  * so an unescaped literal include cannot load it.
  */
@@ -34,7 +34,7 @@ export function assertLiteralIncludePath(path: string, field = "path"): void {
  *
  * Each line goes after the entry point's last `include`, so a per-year list
  * stays together, or at its end when it has none. `onInsert` learns the
- * 0-based line the block starts on and how many lines it has (w31/116).
+ * 0-based line the block starts on and how many lines it has (w31-routine/116).
  */
 export function addIncludes(
   content: string,
@@ -56,7 +56,7 @@ export function addIncludes(
       eol === "\r\n" && line.endsWith("\r") ? line.slice(0, -1) : line,
     );
   // Read with the strings stock reads: a stray quote opens none, and a
-  // string a tag line opens holds no include (w31/266, w31/269).
+  // string a tag line opens holds no include (w31-routine/266, w31-routine/269).
   const read = withStrayQuotesMasked(content)
     .split("\n")
     .map((line) =>
@@ -66,7 +66,7 @@ export function addIncludes(
   let inString = false;
   for (let i = 0; i < read.length; i += 1) {
     const line = read[i];
-    // A line Beancount skips whole opens no string (w31/099).
+    // A line Beancount skips whole opens no string (w31-routine/099).
     if (!inString && isSkippedLine(line)) continue;
     if (!inString && INCLUDE_LINE_RE.test(line)) {
       last = i;

@@ -24,7 +24,7 @@ import { strayQuoteTokens, withStrayQuotesMasked } from "../stray-quotes";
  * replicating Beancount's lexer/grammar semantics for the `plugin` directive.
  *
  * ENTRY-POINT FILE ONLY (critical parity detail):
- * Beancount collects `plugin` (and `option`, save `operating_currency`, w31/182)
+ * Beancount collects `plugin` (and `option`, save `operating_currency`, w31-routine/182)
  * directives ONLY from the top-level entry-point file — directives of these
  * kinds in `include`d files are silently
  * ignored (verified live: `plugin "..."` in an included file does NOT appear in
@@ -158,16 +158,16 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  * Every `option` and `plugin` directive in `source`, read as Beancount's
  * lexer reads them. Strings and `;` comments are tokens, so directive text
  * inside either is none; a line Beancount skips whole opens no string
- * (w31/099); and a directive's strings may run over several lines (w31/237).
+ * (w31-routine/099); and a directive's strings may run over several lines (w31-routine/237).
  * A quote stock's lexer reads inside an invalid token opens none, nor does a
  * quote whose string never closes, and a string a tag line opens holds no
- * directive (`withStrayQuotesMasked`, w31/266, w31/269). A directive stock's
+ * directive (`withStrayQuotesMasked`, w31-routine/266, w31-routine/269). A directive stock's
  * parser reads past an error on its line is one (`// plugin "…"`, `#off
  * plugin "…"`), and one it refuses for a declaration after its fields
- * (`plugin "…" include "x"`) is none (`withDeclarationsRecovered`, w31/285).
+ * (`plugin "…" include "x"`) is none (`withDeclarationsRecovered`, w31-routine/285).
  * Lines count
  * `\n` breaks, a CRLF's `\r` with its `\n`, as stock's lexer counts them
- * and every caller splits the source: any other `\r` is a space (w31/347).
+ * and every caller splits the source: any other `\r` is a space (w31-routine/347).
  *
  * Every rule that settles a plugin reads its directives here, so a config
  * written over several lines is the same directive to all of them. The last
@@ -184,7 +184,7 @@ export function scanDirectives(source: string): DirectiveScan {
     ),
   };
   // Every offset is one in `source`: masking moves nothing, and nor does
-  // reading a declaration stock's parser reads past an error (w31/285).
+  // reading a declaration stock's parser reads past an error (w31-routine/285).
   const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
   let at = 0;
   let line = 1;

@@ -1,5 +1,5 @@
 /**
- * Where Beancount's lexer starts a string (w31/266).
+ * Where Beancount's lexer starts a string (w31-routine/266).
  *
  * Stock's lexer (beancount 3.2.3, `lexer.l`) reads a `"` as a string's start
  * only where a token starts, and only when the string closes: its rule is
@@ -28,11 +28,11 @@
  * A column-0 tag line (`#NOTE bought a 27" monitor`, see `tag-lines.ts`) is
  * no line stock skips: its lexer reads tokens there, so a quote stock's parser
  * reaches before any directive on it opens a string that runs to the next `"`
- * in the file, and the entry that quote opened is dropped (w31/269). So does a
+ * in the file, and the entry that quote opened is dropped (w31-routine/269). So does a
  * quote on a line of text (`Returned the 27" monitor`, `27" monitor`), or on
  * an indented line no dated directive holds: its parser refuses the line's
  * first token, or its INDENT, and drops the tokens after it, that string's
- * included (w31/299). The engine was handed the opening quote with the closing
+ * included (w31-routine/299). The engine was handed the opening quote with the closing
  * one blank, so its string ran on and lost every later entry.
  * {@link strayQuoteTokens} names such a string too (`runaway`):
  * `parseableFiles` hands the engine none of it or of the entry it runs into,
@@ -152,7 +152,7 @@ const DATE_START = /\uFEFF?[0-9]{4,}[-/][0-9]+[-/][0-9]+/y;
 /**
  * Where, in `line`, a line stock's parser errs on from its first token, a
  * string opens that its parser drops with the line's other tokens, or
- * `undefined` (w31/269, w31/299): the first quote that opens a string the line
+ * `undefined` (w31-routine/269, w31-routine/299): the first quote that opens a string the line
  * does not close, before any declaration its parser recovers to there
  * (`stop`, `refusedLineStop`), or the line's first character, a quote whose
  * string the line does not close.
@@ -171,10 +171,10 @@ function droppedStringAt(
  * with a comma in it (`1,000`, `1,00`), and each string stock's parser drops
  * that goes on past its line (`runaway`). Such a string opens on a line whose
  * first token its parser refuses, before any declaration it recovers to there:
- * a column-0 tag line (`#NOTE bought a 27" monitor`, w31/269), line of text
+ * a column-0 tag line (`#NOTE bought a 27" monitor`, w31-routine/269), line of text
  * (`Returned the 27" monitor`, `27" monitor`, `"Returned`), or indented line
  * that goes on no dated directive (after a blank line, a comment, a statement
- * or such a line; w31/299). Where `every` is unset, a run of characters that
+ * or such a line; w31-routine/299). Where `every` is unset, a run of characters that
  * runs into no `"` or `;` is skipped unread: it holds no string, no comment
  * and no quote. As a function, it says for an offset whether the tokens there
  * are read, and is asked in order.
@@ -318,7 +318,7 @@ const RECENT_LIMIT = 8;
  * reads the file: one a quote is reached inside (`Monitor"`, `$5"`), or one
  * that starts with a quote whose string cannot close (`"first line \`, a
  * last `"` with none after it). Among them, each string stock's parser drops
- * that goes on past its line (`runaway`, w31/269, w31/299), from its quote to
+ * that goes on past its line (`runaway`, w31-routine/269, w31-routine/299), from its quote to
  * the one closing it.
  */
 export function strayQuoteTokens(source: string): readonly StraySpan[] {
@@ -345,7 +345,7 @@ export function strayQuoteTokens(source: string): readonly StraySpan[] {
 
 /**
  * Where the `"` sits whose string runs from before `offset` to after it, or
- * `undefined` (w31/282). Before `offset`, it is a quote no later one closes
+ * `undefined` (w31-routine/282). Before `offset`, it is a quote no later one closes
  * (a half-typed `note Assets:Cash "called the bank`): stock reads it as an
  * invalid token and the lines below as usual. Text written after it that
  * holds a `"` closes it, and stock reads everything in between as the

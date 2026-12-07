@@ -1,6 +1,6 @@
 /**
- * Two close_tree leftovers of w31/310, on the live engine through the real
- * services (w31/311). Stock's `check_drained` runs over the entries the
+ * Two close_tree leftovers of w31-routine/310, on the live engine through the real
+ * services (w31-routine/311). Stock's `check_drained` runs over the entries the
  * plugins before it left: declared after `close_tree`, it never sees a
  * parent's close close_tree dropped, so it writes no zero balance there. And
  * declared after `auto_accounts`, close_tree closes a child only a note
@@ -142,6 +142,6 @@ export async function verifyCloseTreeDrainsAndNotes(): Promise<void> {
     bqlClosed: children,
   });
   console.log(
-    "✓ close_tree: no zero balance on a close it dropped, and a child only a note names closed with its parent (w31/311)",
+    "✓ close_tree: no zero balance on a close it dropped, and a child only a note names closed with its parent (w31-routine/311)",
   );
 }

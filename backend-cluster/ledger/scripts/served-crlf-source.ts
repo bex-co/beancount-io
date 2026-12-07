@@ -1,7 +1,7 @@
 /**
  * An entry of a file saved with Windows (CRLF) line endings, edited from the
  * text a read serves, on the live engine through the real journal service
- * over an in-memory repository that commits (w31/346). A read serves the
+ * over an in-memory repository that commits (w31-routine/346). A read serves the
  * block split on `\n`, so its last line keeps its `\r`. Sent back as served,
  * that text was stored `\r\r\n`: the entry's own text was not a no-op, the
  * engine read the stray `\r` as a parse error, and every edit an agent made of
@@ -93,7 +93,7 @@ export async function verifyServedCrlfSource(): Promise<void> {
   }
   if (files["main.bean"] !== original) fail("a resend changed the file");
   console.log(
-    "✓ every entry of a CRLF file, resent as a read serves it, is unchanged and writes nothing (w31/346)",
+    "✓ every entry of a CRLF file, resent as a read serves it, is unchanged and writes nothing (w31-routine/346)",
   );
 
   // An edit of the served text, as an agent makes it.
@@ -129,6 +129,6 @@ export async function verifyServedCrlfSource(): Promise<void> {
   if (files["main.bean"] !== expected || !isCleanCrlf(files["main.bean"]))
     fail(`the edits wrote ${JSON.stringify(files["main.bean"])}`);
   console.log(
-    "✓ an edit of a CRLF entry's served text stores CRLF lines with no stray CR, under the checksum the next read serves (w31/346)",
+    "✓ an edit of a CRLF entry's served text stores CRLF lines with no stray CR, under the checksum the next read serves (w31-routine/346)",
   );
 }

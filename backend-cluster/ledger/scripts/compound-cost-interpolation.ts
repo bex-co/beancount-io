@@ -1,6 +1,6 @@
 /**
  * A compound cost with one number left out, on the live engine through the
- * real services (w31/189). Beancount 3.2.3 fills the missing number from the
+ * real services (w31-routine/189). Beancount 3.2.3 fills the missing number from the
  * transaction's balance: `10 QACMP {# 5 USD}` paid with 1005 USD is a lot at
  * 100.50 USD a unit, as `{100 # USD}` is, and a sale written
  * `-10 QACMS {# 5 USD} @ 120 USD` books its one 100 USD lot by currency alone,
@@ -76,7 +76,7 @@ export async function verifyCompoundCostInterpolation(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     ["Transaction does not balance: residual -1000 USD"],
-    "the raw engine fills a left-out compound number now; check it books {# 5 USD} as stock does, then drop the rewrite (w31/189)",
+    "the raw engine fills a left-out compound number now; check it books {# 5 USD} as stock does, then drop the rewrite (w31-routine/189)",
   );
 
   const lot = (currency: string, cost: string, held: string, value: string) => [
@@ -106,7 +106,7 @@ export async function verifyCompoundCostInterpolation(): Promise<void> {
         ["Income:Gains", units("-195", "USD")],
       ],
     },
-    "a buy with a left-out compound number books the lot the balance gives, and a sale books its one lot, as stock does (w31/189)",
+    "a buy with a left-out compound number books the lot the balance gives, and a sale books its one lot, as stock does (w31-routine/189)",
   );
   deepStrictEqual(
     await surfaces("compound-ambiguous", AMBIGUOUS),
@@ -130,15 +130,15 @@ export async function verifyCompoundCostInterpolation(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("-1110", "USD")]],
     },
-    "a sale with a left-out compound number matching two lots is refused and counted nowhere, as stock refuses it (w31/189)",
+    "a sale with a left-out compound number matching two lots is refused and counted nowhere, as stock refuses it (w31-routine/189)",
   );
   console.log(
-    "✓ a compound cost with a number left out books the lot the balance gives, and a sale books its lot by currency, as stock (w31/189)",
+    "✓ a compound cost with a number left out books the lot the balance gives, and a sale books its lot by currency, as stock (w31-routine/189)",
   );
 }
 
 /**
- * Units left out at a full compound cost (w31/218): a broker fill with the
+ * Units left out at a full compound cost (w31-routine/218): a broker fill with the
  * commission folded into the basis. Stock fills them as `(weight − total) /
  * per-unit` and books `5.00 QACU {11 USD}`; rustledger 0.24.0 refused the
  * buy and left the units empty, and that empty number failed every read of
@@ -202,7 +202,7 @@ export async function verifyCompoundCostUnits(): Promise<void> {
     [
       'interpolation failed: cannot interpolate the units number for the Assets:Broker posting: a compound cost `{a # b}` can balance at two different units numbers, one positive and one negative (2026-08-21, "buy")',
     ],
-    "the raw engine fills units left out at a compound cost now; check it books {10 # 5 USD} as stock does, then drop the rewrite (w31/218)",
+    "the raw engine fills units left out at a compound cost now; check it books {10 # 5 USD} as stock does, then drop the rewrite (w31-routine/218)",
   );
 
   // Stock 3.2.3's bean-query answers: 5.00 QACU at 11 USD, sold for a 5 USD
@@ -210,7 +210,7 @@ export async function verifyCompoundCostUnits(): Promise<void> {
   // value is 4.95 times that to 28 digits (bean-query prints it `55 USD` at
   // the ledger's display precision). The engine books the lot at stock's
   // figure, not its own 29-digit one, whose book value rounded to 55
-  // (w31/334).
+  // (w31-routine/334).
   deepStrictEqual(
     await surfaces("compound-units", UNITS_LEFT_OUT),
     {
@@ -236,7 +236,7 @@ export async function verifyCompoundCostUnits(): Promise<void> {
         ["Income:Gains", units("-5.00", "USD")],
       ],
     },
-    "units left out at a compound cost are filled from the balance and booked at per-unit + total / units, as stock books them (w31/218)",
+    "units left out at a compound cost are filled from the balance and booked at per-unit + total / units, as stock books them (w31-routine/218)",
   );
   deepStrictEqual(
     await surfaces("compound-units-total-only", TOTAL_ONLY),
@@ -247,9 +247,9 @@ export async function verifyCompoundCostUnits(): Promise<void> {
       lots: [],
       balances: [["Assets:Cash", units("3000", "USD")]],
     },
-    "units left out at a total cost alone are refused on the posting's line in stock's words, and every read still answers (w31/218)",
+    "units left out at a total cost alone are refused on the posting's line in stock's words, and every read still answers (w31-routine/218)",
   );
   console.log(
-    "✓ units left out at a compound cost book as stock books them, and at a total cost alone are refused in stock's words, without failing the ledger (w31/218)",
+    "✓ units left out at a compound cost book as stock books them, and at a total cost alone are refused in stock's words, without failing the ledger (w31-routine/218)",
   );
 }

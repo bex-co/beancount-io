@@ -45,7 +45,7 @@ describe("repository path validation", () => {
     );
   });
 
-  // w31/137: MCP carries the message but not the field, so a bare "Invalid
+  // w31-routine/137: MCP carries the message but not the field, so a bare "Invalid
   // file path" left an agent with two or three paths unable to tell which
   // was wrong. Each rule quotes the value and says what to change.
   it.each([

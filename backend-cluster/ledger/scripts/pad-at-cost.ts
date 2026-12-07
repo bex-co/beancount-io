@@ -1,6 +1,6 @@
 /**
  * A `pad` into a currency the account holds at cost, on the live engine
- * (w31/194). Beancount's pad plugin still pads, without a cost, and reports
+ * (w31-routine/194). Beancount's pad plugin still pads, without a cost, and reports
  * "Attempt to pad an entry with cost for balance: <inventory>" on the
  * balance once per lot in that currency; rustledger 0.24.0 pads silently, so
  * the ledger read clean and a write that added the pad passed every gate.
@@ -71,7 +71,7 @@ export async function verifyPadAtCost(): Promise<void> {
   deepStrictEqual(
     [rawErrors, padded],
     [[], 1],
-    "the raw engine reports a pad into lots held at cost now; drop pad-at-cost.ts if it says what stock says (w31/194)",
+    "the raw engine reports a pad into lots held at cost now; drop pad-at-cost.ts if it says what stock says (w31-routine/194)",
   );
 
   const lots = "(5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})";
@@ -147,7 +147,7 @@ export async function verifyPadAtCost(): Promise<void> {
     deepStrictEqual(
       await padAtCost(files),
       expected,
-      `${name}: bean-check 3.2.3's pad-at-cost errors (w31/194)`,
+      `${name}: bean-check 3.2.3's pad-at-cost errors (w31-routine/194)`,
     );
   }
 
@@ -195,7 +195,7 @@ export async function verifyPadAtCost(): Promise<void> {
       ]),
     ],
     [0, [[`${MESSAGE}(5 QAPADC {10 USD, 2026-11-02})`, 9]]],
-    "the pad previews one new pad-at-cost error on the balance's line (w31/194)",
+    "the pad previews one new pad-at-cost error on the balance's line (w31-routine/194)",
   );
   let refusal: unknown;
   try {
@@ -220,9 +220,9 @@ export async function verifyPadAtCost(): Promise<void> {
   deepStrictEqual(
     [edited.errorsBefore, edited.errorsAfter, edited.newErrors],
     [1, 1, []],
-    "an edit above the balance keeps the error the ledger already had (w31/194)",
+    "an edit above the balance keeps the error the ledger already had (w31-routine/194)",
   );
   console.log(
-    "✓ a pad into a currency held at cost is refused as bean-check refuses it, once per lot, on the balance (w31/194)",
+    "✓ a pad into a currency held at cost is refused as bean-check refuses it, once per lot, on the balance (w31-routine/194)",
   );
 }

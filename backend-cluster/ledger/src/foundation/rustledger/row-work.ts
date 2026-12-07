@@ -5,7 +5,7 @@ import { buildsStrings, stringCalls, VALUE_BYTES } from "./string-output";
 
 /**
  * A query whose work on each row, times the rows the ledger holds, passes
- * what a worker does in about a second (w31/384, w31/385).
+ * what a worker does in about a second (w31-routine/384, w31-routine/385).
  *
  * rustledger 0.24.0 evaluates a SELECT's expressions on every row it reads:
  * its columns, its `WHERE`, `GROUP BY` and `ORDER BY` keys, its `HAVING`
@@ -34,7 +34,7 @@ import { buildsStrings, stringCalls, VALUE_BYTES } from "./string-output";
  *   row;
  * - so is each string a `subst()`, `upper()`, `lower()` or `joinstr()` call
  *   can build, a value read from the ledger counted as `VALUE_BYTES`
- *   (`string-output.ts`, w31/386): the engine builds it on every row, and
+ *   (`string-output.ts`, w31-routine/386): the engine builds it on every row, and
  *   `subst('', '<4,096 × x>', '<4,096 × y>')` builds 16 MB;
  * - each column a SELECT builds, a `*` counting as the columns of the table
  *   or `FROM (SELECT …)` it reads, and each `GROUP BY` and `ORDER BY` key, is
@@ -80,7 +80,7 @@ export const ANY_LEDGER_ROW_WORK = 1024;
  * Most units a query may do over a ledger past {@link ANY_LEDGER_ROW_WORK}:
  * its units on each row times the rows of the ledger's largest table. At the
  * limit `IN ('x', …(52,000))` over 322 postings answers in about 1.6 s in
- * process, and a query of columns alone keeps about w31/384's bound of
+ * process, and a query of columns alone keeps about w31-routine/384's bound of
  * 2,097,152 values: 1,864 dates on each of 1,000 postings answer in 0.7 s,
  * as many positions in 1.3 s.
  */

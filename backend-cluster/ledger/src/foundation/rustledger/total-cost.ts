@@ -32,7 +32,7 @@ import {
  * `total / abs(units)` — the booked per-unit cost of a total-cost component.
  * Returns `null` when the units are missing, empty or zero: a bare total is not
  * resolvable to a per-unit without a usable unit count. The engine leaves the
- * number empty on a posting it could not fill (`QAR {{55 USD}}`, w31/218).
+ * number empty on a posting it could not fill (`QAR {{55 USD}}`, w31-routine/218).
  */
 export function perUnitFromTotalCost(
   totalNumber: string,

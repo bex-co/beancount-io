@@ -541,7 +541,7 @@ const textCases: {
       t: "table",
     },
     // The ledger writes PRINT's text as Beancount, the layout stock's shell
-    // prints, not a padded table (w31/418); every surface carries it as is.
+    // prints, not a padded table (w31-routine/418); every surface carries it as is.
     text: printOpen + "\n\n" + printTransaction + "\n",
   },
 ];

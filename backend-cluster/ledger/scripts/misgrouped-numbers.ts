@@ -1,6 +1,6 @@
 /**
  * A number whose commas stock refuses, on the live engine through the real
- * services (w31/321). Beancount 3.2.3's lexer reads `1,2` as one number and
+ * services (w31-routine/321). Beancount 3.2.3's lexer reads `1,2` as one number and
  * refuses it (`ValueError: Invalid number format: '1,2'`), and its parser
  * drops the directive, so `bean-check`, `bea check` and Fava leave the
  * transaction out of every balance and name the number. rustledger 0.24.0
@@ -101,12 +101,12 @@ export async function verifyMisgroupedNumbers(): Promise<void> {
   deepStrictEqual(
     raw(ledger("meta", "  note: 1,2")),
     [[], 1],
-    "the raw engine refuses note: 1,2 now; check it drops the transaction as stock does, then drop the w31/321 report",
+    "the raw engine refuses note: 1,2 now; check it drops the transaction as stock does, then drop the w31-routine/321 report",
   );
   deepStrictEqual(
     (raw(DOUBLE_COMMAS)[0] as string[])[0],
     "parse errors in main.bean",
-    "the raw engine reads 1,,000.00 USD now; check it reads 1000 as stock does, then drop withDoubleCommasRead (w31/321)",
+    "the raw engine reads 1,,000.00 USD now; check it reads 1000 as stock does, then drop withDoubleCommasRead (w31-routine/321)",
   );
 
   for (const [place, line, at, number] of ROWS) {
@@ -123,7 +123,7 @@ export async function verifyMisgroupedNumbers(): Promise<void> {
         ],
         balances: [["Assets:Cash", units("100.00", "USD")]],
       },
-      `${line.trim()}: stock's error at its line, and the transaction leaves every balance, as stock drops it (w31/321)`,
+      `${line.trim()}: stock's error at its line, and the transaction leaves every balance, as stock drops it (w31-routine/321)`,
     );
   }
   for (const line of ["  note: 1,234.56", "  note: 1,,234"]) {
@@ -131,13 +131,13 @@ export async function verifyMisgroupedNumbers(): Promise<void> {
     deepStrictEqual(
       [read.errors, read.balances],
       [[], [["Assets:Cash", units("90.00", "USD")]]],
-      `${line.trim()}: a number stock reads stays clean and counts (w31/321)`,
+      `${line.trim()}: a number stock reads stays clean and counts (w31-routine/321)`,
     );
   }
   const doubled = await surfaces("misgrouped", DOUBLE_COMMAS);
   deepStrictEqual(
     [doubled.errors, doubled.balances],
     [[], [["Assets:Cash", units("1000.00", "USD")]]],
-    "1,,000.00 USD books 1000 USD, as stock reads it (w31/321)",
+    "1,,000.00 USD books 1000 USD, as stock reads it (w31-routine/321)",
   );
 }

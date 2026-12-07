@@ -239,7 +239,7 @@ async function fixture(identity: Identity) {
     getLatestByItemIds,
     /**
      * Each surface's bank listings, the reads the not-found hint names, as
-     * the id fields it tells a caller to tell apart (w31/409).
+     * the id fields it tells a caller to tell apart (w31-routine/409).
      */
     listings: async () => {
       const ids = (
@@ -285,7 +285,7 @@ async function fixture(identity: Identity) {
         },
       };
     },
-    /** Each surface's connection rows, as `{ id, lastSync }` (w31/m1). */
+    /** Each surface's connection rows, as `{ id, lastSync }` (w31-routine/m1). */
     lastSyncs: async (ledger = "alice/main") => {
       const pick = (rows: { id: string; lastSync: unknown }[]) =>
         rows.map(({ id, lastSync }) => ({ id, lastSync }));
@@ -321,7 +321,7 @@ async function fixture(identity: Identity) {
         gql: pick(gql.getPlaidItems as { id: string; lastSync: unknown }[]),
       };
     },
-    /** One connection's `lastSync` on each surface (w31/m1). */
+    /** One connection's `lastSync` on each surface (w31-routine/m1). */
     lastSyncOf: async (id: string, ledger = "alice/main") => {
       const restOne = await fetch(
         `${rest.url}/api-gateway/v1/ledgers/${ledger}/banks/${id}`,
@@ -503,7 +503,7 @@ const gqlHint = (result: Awaited<ReturnType<typeof graphql>>) => {
 
 /**
  * Where each surface lists bank connections and accounts, which a bank
- * NOT_FOUND names (w31/409). It named only MCP's `listBankConnections` on all
+ * NOT_FOUND names (w31-routine/409). It named only MCP's `listBankConnections` on all
  * three.
  */
 const BANK_LISTING = {
@@ -583,7 +583,7 @@ describe("one linked bank on REST, MCP and GraphQL", () => {
         expect((await f.gql(id)).errors?.[0]?.message).toBe(
           "Bank connection not found",
         );
-        // w31/409: each surface is pointed at its own bank listings.
+        // w31-routine/409: each surface is pointed at its own bank listings.
         expectBankHints({
           rest: rest.body.error?.metadata?.hint,
           mcp: mcp?.hint,
@@ -666,7 +666,7 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
         mcp: "NOT_FOUND",
         gql: "NOT_FOUND",
       });
-      // w31/409: an account miss names each surface's own listings too.
+      // w31-routine/409: an account miss names each surface's own listings too.
       expectBankHints({
         rest: missing.restError?.metadata?.hint,
         mcp: missing.mcpError?.hint,
@@ -724,7 +724,7 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
     "Assets:Bad Account",
     "assets:checking",
     "Assets",
-    // Another script's digit starts no part the hosted engine reads (w31/212).
+    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
     "Assets:Bank:Melli:۱۲۳۴",
   ])(
     "refuses invalid ledgerAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
@@ -813,7 +813,7 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
 });
 
 /**
- * w31/m1. GraphQL resolved `PlaidItemType.lastSync` from a loader of its own,
+ * w31-routine/m1. GraphQL resolved `PlaidItemType.lastSync` from a loader of its own,
  * and the REST and MCP rows had no such field, so a client off GraphQL could
  * not tell when a bank feed last synced or what that sync reported. The rows
  * now carry it from the service read every surface shares.

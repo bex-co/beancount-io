@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/212): the engine is never handed a directive that writes an
+ * Wiring test (w31-routine/212): the engine is never handed a directive that writes an
  * account part starting where it cannot start one, and the parse reports
  * that account at its line. The live engine's reading is pinned in
  * `scripts/verify-rustledger.ts`; here the loader is stubbed, records what it

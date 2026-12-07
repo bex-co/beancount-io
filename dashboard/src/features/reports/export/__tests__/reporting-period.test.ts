@@ -131,7 +131,7 @@ describe("statement reporting period", () => {
   );
 
   // A fiscal bucket starts where the ledger's fiscal year (or quarter)
-  // does, not on January 1 (w31/223).
+  // does, not on January 1 (w31-routine/223).
   it.each<[ChartInterval, { month: number; day: number }, string]>([
     ["fiscal_year", { month: 3, day: 31 }, "2024-04-01"],
     ["fiscal_quarter", { month: 3, day: 31 }, "2025-01-01"],

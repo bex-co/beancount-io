@@ -1,9 +1,9 @@
 import type { DirectiveJson, FileMap, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/028): inside `pushmeta qa-c: "pushed"`, an entry that
+ * Wiring test (w31-routine/028): inside `pushmeta qa-c: "pushed"`, an entry that
  * writes `qa-c: "own"` keeps `"own"` on the parse and in BQL, as in Beancount.
- * And a note in the scope carries none of the pushed key (w31/370), since
+ * And a note in the scope carries none of the pushed key (w31-routine/370), since
  * Beancount gives `pushmeta` to transactions alone. The stubbed engine reads
  * the push over the entry's key and onto the note, as rustledger 0.24 does,
  * unless the files it is given carry no `pushmeta`; the live engine runs the
@@ -134,7 +134,7 @@ describe("an entry's own key under pushmeta", () => {
   });
 });
 
-describe("a note inside a pushmeta scope (w31/370)", () => {
+describe("a note inside a pushmeta scope (w31-routine/370)", () => {
   const SCOPED = `${OPENS}pushmeta qa-c: "pushed"\n${ENTRY.replace('  qa-c: "own"\n', "")}2026-09-26 note Assets:Cash "counted the float"\npopmeta qa-c:\n`;
 
   beforeEach(() => {

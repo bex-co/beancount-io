@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { checkCurrencyAccounts } from "../currency-accounts";
 
 /**
- * w31/313: stock's currency_accounts opens each `<base>:<CURRENCY>` account it
+ * w31-routine/313: stock's currency_accounts opens each `<base>:<CURRENCY>` account it
  * books a leg to, and bean-check 3.2.3 reads a balance, note, close, pad or
  * document naming one clean. The engine opens and books them too, but its
  * checks read those directives as naming an account never opened. The stream
@@ -205,7 +205,7 @@ describe("checkCurrencyAccounts", () => {
     expect(errors).toEqual([error]);
   });
 
-  it("reads the base stock falls back to for an invalid config (w31/190)", () => {
+  it("reads the base stock falls back to for an invalid config (w31-routine/190)", () => {
     const { errors } = run(
       [
         'plugin "beancount.plugins.currency_accounts" "CurrencyAccounts"',

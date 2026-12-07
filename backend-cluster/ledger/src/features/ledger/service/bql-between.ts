@@ -1,12 +1,12 @@
 /**
  * Rewrites `x BETWEEN low AND high` into the ordering pair the engine does
- * evaluate (w23-routine/191, w31/298).
+ * evaluate (w23-routine/191, w31-routine/298).
  *
  * rustledger 0.24.0 refuses the whole query (`type error: cannot compare
  * values`) as soon as a BETWEEN operand is NULL on one row: `payee` on a
  * transaction without one (w23-routine/191), `cost_number` or `cost_date` on a
  * posting held without a cost, `number(price)` on one without a price
- * (w31/298), so on every real ledger. Its `>=` and `<=` read a NULL as not
+ * (w31-routine/298), so on every real ledger. Its `>=` and `<=` read a NULL as not
  * matching, and stock beanquery 0.2.0 reads BETWEEN over a NULL as NULL,
  * which drops the row. BETWEEN is inclusive on both ends, so
  * `x BETWEEN low AND high` is exactly `(x >= low AND x <= high)`, wrapped in

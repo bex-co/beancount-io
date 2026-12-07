@@ -46,7 +46,7 @@ export class QueryResourceTemplate extends UriTemplate {
     // separates list values with commas. No template here takes a list, so a
     // raw comma (`payee-transactions/Acme, Inc.`) is part of the value, as it
     // is in REST's query; encoded here, the decode below turns it back into
-    // `,` (w31/142).
+    // `,` (w31-routine/142).
     const path = uri.split("?")[0].split("#")[0].replace(/,/g, "%2C");
     let variables: Variables | null = null;
     for (const template of this.pathTemplates) {
@@ -69,9 +69,9 @@ export class QueryResourceTemplate extends UriTemplate {
     // Per RFC 3986 a literal `#` only begins a fragment, and no resource takes
     // one; an encoded `%23` stays valid in paths and query values. WHATWG
     // `new URL(uri).hash` is `""` for a bare trailing `#`, so read the raw URI
-    // (w31/063). After the `?`, a `#` is nearly always a tag the caller meant
+    // (w31-routine/063). After the `?`, a `#` is nearly always a tag the caller meant
     // to filter by, and dropping it reads the unfiltered report as the
-    // filtered one, so that hint says how to write it instead (w31/349).
+    // filtered one, so that hint says how to write it instead (w31-routine/349).
     const fragmentAt = uri.indexOf("#");
     if (fragmentAt !== -1) {
       const queryAt = uri.indexOf("?");
@@ -87,7 +87,7 @@ export class QueryResourceTemplate extends UriTemplate {
     // space. The templates are RFC 6570 `{?…}` expressions, whose expansion
     // writes a plus as `%2B` and a space as `%20`. `URLSearchParams` parses
     // form encoding instead, so `time=month+1` read `month 1` and a filter
-    // regex `.+` matched nothing (w31/349). It also kept an invalid `%XX`
+    // regex `.+` matched nothing (w31-routine/349). It also kept an invalid `%XX`
     // literally and mapped invalid UTF-8 to U+FFFD, so a truncated or
     // double-encoded filter answered an empty success; the path refuses the
     // same input above (w1/201, w23-routine/231).

@@ -4,7 +4,7 @@ import { ConflictError } from "@/shared/errors";
  * What a rename is told when it loses a race. Neither rename takes a file
  * `sha` or an entry `sha256sum`, so the hints a lost race otherwise maps to
  * (the file write's, w23-routine/178, or the category's, about entries) name an
- * argument the caller cannot send (w31/130).
+ * argument the caller cannot send (w31-routine/130).
  */
 const RENAME_WRITE_RACE_HINT =
   "Another write changed a file this rename touches after the rename read it, so nothing was renamed. Send the same call again: it re-reads the files and renames on their current content.";

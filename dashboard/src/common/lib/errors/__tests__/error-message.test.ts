@@ -161,7 +161,7 @@ describe("header filter diagnostics (w0/020)", () => {
   it.each([
     'Unterminated or misplaced quote — wrap the whole value in matching quotes, e.g. key:"a:b"',
     'Unexpected #trip after "payee:" — write payee:trip or a bare #trip term',
-    // w31/162: the refusals name `filter` and quote the whole value.
+    // w31-routine/162: the refusals name `filter` and quote the whole value.
     'Unexpected 7 after "payee:" in filter — quote the whole value when it starts with a digit, e.g. payee:"7eleven"',
     'Illegal character "." in filter — quote the whole value, e.g. "ACME.CORP"',
     'Illegal character "&" in filter — quote the whole value, e.g. "AT&T"',
@@ -171,7 +171,7 @@ describe("header filter diagnostics (w0/020)", () => {
     'Illegal character "\u00a0" in filter — separate terms with plain spaces',
     "Filter pattern exceeds 256 characters",
     "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
-    // w31/278: a construct the ledger cannot match as Python's re does.
+    // w31-routine/278: a construct the ledger cannot match as Python's re does.
     "Filter pattern uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
   ])("names newer filter diagnostics: %s", (message) => {
     expect(getErrorMessageKey(badInput(message))).toBe(
@@ -182,7 +182,7 @@ describe("header filter diagnostics (w0/020)", () => {
     );
   });
 
-  // w31/281: `*Food*` in the Account filter answered empty reports; the
+  // w31-routine/281: `*Food*` in the Account filter answered empty reports; the
   // ledger and backend-v2 now refuse it, and the words name that filter.
   it.each([
     "Invalid account filter '*Food*': nothing to repeat. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.",
@@ -197,7 +197,7 @@ describe("header filter diagnostics (w0/020)", () => {
     );
   });
 
-  // w31/394: since w31/392 the ledger refuses a report longer than 3,660
+  // w31-routine/394: since w31-routine/392 the ledger refuses a report longer than 3,660
   // intervals; the generic "information provided is invalid" named neither
   // the cause nor the way out.
   const tooManyIntervals =

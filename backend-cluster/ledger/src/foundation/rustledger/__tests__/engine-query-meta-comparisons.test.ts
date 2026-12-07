@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/372): the engine runs a metadata value compared with a
+ * Wiring test (w31-routine/372): the engine runs a metadata value compared with a
  * typed one with stock's conversion written out, under the column names the
  * query wrote, and keeps the conversion when another rewrite's query fails
  * and the query runs again as written. The live answers are pinned against

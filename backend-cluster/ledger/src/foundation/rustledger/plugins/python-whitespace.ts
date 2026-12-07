@@ -1,6 +1,6 @@
 /**
  * Whitespace as Python reads it, for the ports of `bea`'s bundled
- * `fava.plugins` (w31/320). Python's `str.isspace()` — what `\s` matches in a
+ * `fava.plugins` (w31-routine/320). Python's `str.isspace()` — what `\s` matches in a
  * `str` pattern and what `str.strip()` removes — differs from JavaScript's
  * `\s` and `String.prototype.trim()`: only Python counts U+001C–U+001F and
  * U+0085, and only JavaScript counts U+FEFF. A port that used JavaScript's

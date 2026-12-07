@@ -54,7 +54,7 @@ export const LEDGER_NAME_MAX = 100;
 /**
  * Why `name` can't name a new ledger, with the name to use when there is one.
  * The offer is the service's slug cut to {@link LEDGER_NAME_MAX}: offered
- * whole, a slug over the limit was refused again for its length (w31/397).
+ * whole, a slug over the limit was refused again for its length (w31-routine/397).
  * The pattern leaves no dot, so the service's reserved names (`.git`, dot
  * segments) can't be offered either.
  */

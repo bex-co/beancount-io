@@ -199,7 +199,7 @@ describe("collectLedgerAccounts", () => {
   it("counts a custom entry's account values toward last_entry, as Fava does", () => {
     // Fava 1.31's `AccountDict.load_file` groups entries with
     // `get_entry_accounts`, so a custom naming an account is its last entry,
-    // even after the account's close (w31/226). Values from FavaLedger.
+    // even after the account's close (w31-routine/226). Values from FavaLedger.
     const posting = (account: string, number?: string) => ({
       account,
       ...(number ? { units: { number, currency: "USD" } } : {}),

@@ -73,7 +73,7 @@ export function resolveMediaType(format: string, mediaType?: string): string {
  * goes to them as text and an image as an image part, but a file part reaches
  * them only as a PDF: both providers refuse any other type (a spreadsheet, a
  * Word file) while building the request, and a parse failed as an internal
- * error with no request sent (w31/411).
+ * error with no request sent (w31-routine/411).
  */
 export function isUnreadableFile(format: string, mediaType?: string): boolean {
   return (
@@ -98,7 +98,7 @@ const GENERIC_STORED_TYPES = new Set([
  * The stored type is read as its essence: the upload URL signs a declared
  * type as given, so `Application/PDF` or `image/jpeg; charset=binary` is
  * what the object keeps, and the format gates and the model take the
- * lowercased `type/subtype` (w31/396).
+ * lowercased `type/subtype` (w31-routine/396).
  */
 export function uploadedMediaType(
   contentType: string | undefined,
@@ -124,7 +124,7 @@ const CSV_MEDIA_TYPES = new Set(["application/csv", "application/x-csv"]);
  * CSV reads as `text/csv` whatever type it was signed with. Chrome and Edge on
  * Windows give a `.csv` the type `application/vnd.ms-excel` when Excel is
  * installed, and that type and `application/csv` went to the model as a file
- * part, which it refuses (w31/411). `application/vnd.ms-excel` also names an
+ * part, which it refuses (w31-routine/411). `application/vnd.ms-excel` also names an
  * Excel workbook, so it reads as CSV only when the parse is told the upload is
  * one: by `fileFormat`, or by the key's extension.
  */

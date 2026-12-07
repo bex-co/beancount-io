@@ -10,7 +10,7 @@ import {
 import { tokenize } from "./bql-tokens";
 
 /**
- * An `ORDER BY` whose keys rustledger would spend seconds finding (w31/382).
+ * An `ORDER BY` whose keys rustledger would spend seconds finding (w31-routine/382).
  *
  * rustledger 0.24.0 finds each `ORDER BY` key by reading the SELECT's columns
  * in order, twice: once for an item that already holds the key

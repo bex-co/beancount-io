@@ -98,7 +98,7 @@ export function validatePromptArgs(
  * before folding in.
  *
  * Every argument is optional, and a client with a form submits an unfilled
- * optional field as `""` (w31/011) or whitespace (w31/074). Dropping `""`
+ * optional field as `""` (w31-routine/011) or whitespace (w31-routine/074). Dropping `""`
  * before `validatePromptArgs` makes `""` mean omitted for every argument, as
  * `ledger: ""` already does on the tools. Fixed-shape arguments (`month`,
  * `ledger`) are still checked on any non-empty value so `" "` stays refused

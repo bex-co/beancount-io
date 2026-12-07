@@ -1,6 +1,6 @@
 /**
  * The server's date, as the relative `time` words and BQL `today()` read it
- * (w31/339). Fava resolves them against the date of the machine it runs on,
+ * (w31-routine/339). Fava resolves them against the date of the machine it runs on,
  * which for Fava is the user's own. Here that machine is the ledger service,
  * whose process runs in UTC (`localTodayStr` in the ledger package), and no
  * read takes the caller's date or zone: that input is the owner-approved

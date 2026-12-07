@@ -1,7 +1,7 @@
 /**
  * A plugin error that a write moves to another file, on the live engine
  * through the real projection, the journal service's delete and the write
- * gate's diff (w31/128). Three plugins issue an error once per thing and place
+ * gate's diff (w31-routine/128). Three plugins issue an error once per thing and place
  * it by a rule that reads entries across files, as stock Beancount does:
  * `coherent_cost` on the first transaction by date that holds the currency
  * without a cost, `unique_prices` on the day's first price by line whatever
@@ -18,7 +18,7 @@
  * says so with no location, so beside Beancount's error the ledger listed two
  * where bean-check lists one. A write adding the first priced gift to a ledger
  * that already had the error brought the engine's in as new, and it was
- * refused (w31/129). The ledger now lists Beancount's one error, at its line.
+ * refused (w31-routine/129). The ledger now lists Beancount's one error, at its line.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -199,7 +199,7 @@ async function verifyMovedCoherentCost(): Promise<void> {
     fail(`the delete left ${JSON.stringify(await located())}`);
   }
   console.log(
-    "✓ a coherent_cost error the ledger already has stays known when an earlier holding or a delete moves it to another file (w31/128)",
+    "✓ a coherent_cost error the ledger already has stays known when an earlier holding or a delete moves it to another file (w31-routine/128)",
   );
 }
 
@@ -284,7 +284,7 @@ async function verifyCoherentCostOnce(): Promise<void> {
   if (ledger.commits.length !== 1) fail("the priced gift did not commit");
   await once("the committed priced gift", files);
   console.log(
-    "✓ a priced gift beside a costed buy reports Beancount's one coherent_cost error, at its line, and a write adding one is nothing new (w31/129)",
+    "✓ a priced gift beside a costed buy reports Beancount's one coherent_cost error, at its line, and a write adding one is nothing new (w31-routine/129)",
   );
 }
 
@@ -326,7 +326,7 @@ async function verifyMovedPriceDisagreement(): Promise<void> {
     PRICES,
   );
   console.log(
-    "✓ a unique_prices disagreement the ledger already has stays known when lines above a price move it to another file (w31/128)",
+    "✓ a unique_prices disagreement the ledger already has stays known when lines above a price move it to another file (w31-routine/128)",
   );
 }
 
@@ -371,7 +371,7 @@ async function verifyMovedDuplicateBalance(): Promise<void> {
     duplicate.message,
   );
   console.log(
-    "✓ a noduplicates balance copy the ledger already has stays known when lines above the other copy move it to another file (w31/128)",
+    "✓ a noduplicates balance copy the ledger already has stays known when lines above the other copy move it to another file (w31-routine/128)",
   );
 }
 

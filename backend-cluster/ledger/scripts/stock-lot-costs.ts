@@ -1,6 +1,6 @@
 /**
  * A sale written at the per-unit cost of a lot bought with a total or
- * compound cost, on the live engine through the real services (w31/334).
+ * compound cost, on the live engine through the real services (w31-routine/334).
  * Stock books `3 QAL {{100.00 USD}}` at `33.33333333333333333333333333`, the
  * figure `bean-check`, `bea`, BQL and the journal show, and matches a sale on
  * it. rustledger 0.24.0 books the lot at its own 29-digit quotient, so a sale
@@ -144,7 +144,7 @@ export async function verifyStockLotCosts(): Promise<void> {
         errors: refused ? [[11, REFUSED]] : [],
         units: [[{ QAL: held }]],
       },
-      `${buy} then ${sale}: stock's verdict and units (w31/334)`,
+      `${buy} then ${sale}: stock's verdict and units (w31-routine/334)`,
     );
   }
 
@@ -156,7 +156,7 @@ export async function verifyStockLotCosts(): Promise<void> {
       "SELECT cost_number, position WHERE account = 'Assets:Broker' AND currency = 'QAL' AND date = 2026-01-02",
     ),
     [[THIRD, `3 QAL {${THIRD} USD, 2026-01-02}`]],
-    "BQL reads the lot at stock's figure (w31/334)",
+    "BQL reads the lot at stock's figure (w31-routine/334)",
   );
   const journal = new LedgerJournalService(
     singleFileRepoFactory(repro) as never,
@@ -177,7 +177,7 @@ export async function verifyStockLotCosts(): Promise<void> {
       ["sell", THIRD],
       ["buy", THIRD],
     ],
-    "the journal reads the lot and the sale at stock's figure (w31/334)",
+    "the journal reads the lot and the sale at stock's figure (w31-routine/334)",
   );
   const exported = (await journal.plaintextJournal(params)).content;
   deepStrictEqual(
@@ -190,7 +190,7 @@ export async function verifyStockLotCosts(): Promise<void> {
       "Assets:Broker 5 QAL {50.00 USD, 2026-01-03}",
       `Assets:Broker -3 QAL {${THIRD} USD, 2026-01-02} @ 40.00 USD`,
     ],
-    "the plaintext export writes the lot at stock's figure (w31/334)",
+    "the plaintext export writes the lot at stock's figure (w31-routine/334)",
   );
 
   // Stock weighs units × its 28-digit figure rounded to 28 digits: 13 ×
@@ -207,7 +207,7 @@ export async function verifyStockLotCosts(): Promise<void> {
       ),
     },
     { errors: [], gains: [[{ USD: "998.82" }]] },
-    "a lot at stock's figure is weighed as stock weighs it (w31/334)",
+    "a lot at stock's figure is weighed as stock weighs it (w31-routine/334)",
   );
   // Under infer_tolerance_from_cost stock rounds the elided leg by the sale's
   // lines as written: the total's share is none, the price's 0.5.
@@ -216,9 +216,9 @@ export async function verifyStockLotCosts(): Promise<void> {
       "SELECT sum(position) WHERE account = 'Income:Gains'",
     ),
     [[{ USD: "42" }]],
-    "an elided leg beside a sale written as a total rounds as stock rounds it (w31/334)",
+    "an elided leg beside a sale written as a total rounds as stock rounds it (w31-routine/334)",
   );
   console.log(
-    "✓ a sale written at the per-unit cost of a lot bought with a total books it, one at the engine's 29 digits is refused, and readers show stock's figure, as stock (w31/334)",
+    "✓ a sale written at the per-unit cost of a lot bought with a total books it, one at the engine's 29 digits is refused, and readers show stock's figure, as stock (w31-routine/334)",
   );
 }

@@ -5,9 +5,9 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/200: a swap out of an AVERAGE position into a LIFO lot is refused, as
+ * w31-routine/200: a swap out of an AVERAGE position into a LIFO lot is refused, as
  * Beancount 3.2.3 refuses every sale from an AVERAGE position, and marked not
- * booked (w31/183). The engine had booked it, so its 20 USD lot stayed in the
+ * booked (w31-routine/183). The engine had booked it, so its 20 USD lot stayed in the
  * engine's inventory: the next LIFO sale took it (a 20 USD gain where stock
  * books 40 USD), and a sale of 9 when stock holds 8 was booked where stock
  * refuses it. The engine is stubbed with what it books for the text it is

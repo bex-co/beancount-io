@@ -66,12 +66,12 @@ const limitKey = (owner: unknown) =>
  * "information provided is invalid" did not (w0/020). Only the category is
  * used; the server text itself is never shown. "Filter pattern" covers a
  * pattern too long, too complex, or using a construct the ledger cannot
- * match as Python's re does (w31/278).
+ * match as Python's re does (w31-routine/278).
  */
 const TIME_FILTER_ERROR = /^Failed to parse date:/;
 /**
  * An Account filter that is neither an account name nor a pattern Python's
- * `re` compiles, such as `*Food*` (w31/281), or one using a construct the
+ * `re` compiles, such as `*Food*` (w31-routine/281), or one using a construct the
  * pattern port cannot match as Python does: the ledger's statements and
  * journal and backend-v2's register, holdings and capital gains refuse it
  * in these words.
@@ -83,8 +83,8 @@ const ADVANCED_FILTER_ERROR =
  * A report whose interval splits its span into more intervals than one report
  * holds (3,660, ten years of days), refused in these words by
  * backend-cluster/ledger/src/foundation/rustledger/interval-series.ts since
- * w31/392. A reader reaches it on a ledger with over ten years of history at
- * Daily with no Time filter (w31/394).
+ * w31-routine/392. A reader reaches it on a ledger with over ten years of history at
+ * Daily with no Time filter (w31-routine/394).
  */
 const TOO_MANY_INTERVALS_ERROR = /^Too many intervals:/;
 
@@ -167,7 +167,7 @@ export function getErrorMessageKey(
  * Whether the ledger refused a report for spanning more intervals than one
  * report holds. The same read is refused the same way every time, so its
  * error view offers no Try Again: a longer interval or a narrower Time
- * filter is the way out (w31/394).
+ * filter is the way out (w31-routine/394).
  */
 export function isTooManyIntervalsError(error: unknown): boolean {
   return (

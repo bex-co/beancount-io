@@ -20,12 +20,12 @@ import { idPattern, type RepeatedAccounts } from "./stock-other-accounts";
 
 /**
  * BQL `accounts` on the default postings table read as stock reads it
- * (w31/352).
+ * (w31-routine/352).
  *
  * Stock beanquery 0.2.0 gives each posting its transaction's accounts, each
  * once (`getters.get_entry_accounts`, a set). rustledger 0.24.0 does the same
  * on `FROM #postings` and `#entries`, but on the default table (no `FROM`, or
- * a `FROM` filter) keeps one member per posting, the defect w31/304 found in
+ * a `FROM` filter) keeps one member per posting, the defect w31-routine/304 found in
  * `other_accounts`. So whenever a transaction names one account on two or
  * more postings (a buy and its cash in one brokerage account, a sale booked
  * against two lots, a payment split over two cash postings), every posting of
@@ -66,7 +66,7 @@ import { idPattern, type RepeatedAccounts } from "./stock-other-accounts";
  * so is a ledger whose transactions name each account once. The rewrite runs
  * after the guards, so they read the query as written, and the refusal names
  * the column, not the rewrite. Pinned against stock by the BQL oracle
- * (`scripts/bql-oracle/`, `source: w31/352`). Remove once the engine lists
+ * (`scripts/bql-oracle/`, `source: w31-routine/352`). Remove once the engine lists
  * each account once on the default table; `verify:rustledger` checks the raw
  * engine and fails when it does.
  */

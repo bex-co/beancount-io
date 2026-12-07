@@ -389,7 +389,7 @@ export class PullRequestService implements IPullRequestService {
         }
         // A new file's name has to be portable, and not collide with another
         // path this request creates or with the base branch on macOS and
-        // Windows (w23-routine/068, w31/084); nothing is written if it is not.
+        // Windows (w23-routine/068, w31-routine/084); nothing is written if it is not.
         assertPortableRepoPath(change.path);
         created.push(change.path);
         operations.push({ operation: "create", path: change.path, content });
@@ -426,7 +426,7 @@ export class PullRequestService implements IPullRequestService {
               })
             : [];
         };
-        // One lookup per folder, however many new files share it (w31/084).
+        // One lookup per folder, however many new files share it (w31-routine/084).
         const listings = new Map<string, ReturnType<typeof listFolder>>();
         const list = (dir: string | undefined) => {
           const key = dir ?? "";

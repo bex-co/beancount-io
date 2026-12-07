@@ -16,7 +16,7 @@ export function callArgSpans(query: string, name: string): ArgSpan[][] {
   return callSpans(query, name).map((call) => call.args);
 }
 
-/** Every call to `name`, with the offset of its name (w31/210's rewrite). */
+/** Every call to `name`, with the offset of its name (w31-routine/210's rewrite). */
 export function callSpans(query: string, name: string): CallSpan[] {
   const blanked = query.replace(
     /'[^']*'|"[^"]*"/g,
@@ -37,7 +37,7 @@ export function callSpans(query: string, name: string): CallSpan[] {
 /**
  * The top-level argument spans inside each `(` that closes, keyed by the
  * offset of the `(`, read in one pass: reading each call's parentheses from
- * its own `(` reads a nest once for each call in it (w31/379). A `)` with no
+ * its own `(` reads a nest once for each call in it (w31-routine/379). A `)` with no
  * open `(` before it is skipped, as a call's own scan never reaches it.
  */
 function parenGroups(text: string): Map<number, ArgSpan[]> {

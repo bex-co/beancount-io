@@ -108,7 +108,7 @@ describe("IntervalSelect", () => {
  * The fiscal groupings exist only where the hosted reports accept them: a
  * ledger whose `fiscal-year-end` is not 12-31, with fiscal quarters only for
  * a year that starts on the first of a month (Fava 1.31's
- * `available_intervals`, w31/223).
+ * `available_intervals`, w31-routine/223).
  */
 describe("IntervalSelect fiscal intervals", () => {
   const withFiscalYearEnd = (

@@ -406,7 +406,7 @@ describe("ledger star changes through actual transports and live relationship ch
     }
   });
 
-  // w31/068: GraphQL used to swallow parseLedgerId BadUserInputError into
+  // w31-routine/068: GraphQL used to swallow parseLedgerId BadUserInputError into
   // HTTP 200 { success: false, isStarred: true/false }, while MCP and REST
   // refused malformed ledger IDs upfront.
   it.each(["not-a-ledger", "", "a/b/c"])(
@@ -469,7 +469,7 @@ describe("ledger star changes through actual transports and live relationship ch
     }
   });
 
-  // w31/068: executeLedgerStar omitted errorCode on success:false, so
+  // w31-routine/068: executeLedgerStar omitted errorCode on success:false, so
   // splitToolFailure in production masked the message as INTERNAL_SERVER_ERROR.
   it("preserves upstream star failure message with OPERATION_NOT_ALLOWED on MCP in production", async () => {
     const f = await fixture(identity, prodConfig);

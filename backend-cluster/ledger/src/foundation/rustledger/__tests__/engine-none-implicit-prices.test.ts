@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/365: under `NONE`, stock dates each costed posting on its transaction's
+ * w31-routine/365: under `NONE`, stock dates each costed posting on its transaction's
  * day, and its `implicit_prices` draws a buy back at an earlier sale's cost
  * (an augmentation) and nothing from a sale at a lot's very cost and date (a
  * reduction). rustledger 0.24.0 leaves those postings undated and draws the

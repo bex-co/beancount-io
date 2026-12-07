@@ -1,7 +1,7 @@
 /**
  * A transaction that weighs in two currencies, on the live engine, through
  * the shell the REST, GraphQL and MCP query tools share and the journal
- * service that `listLedgerEntries` and `getEntryContext` read (w31/324).
+ * service that `listLedgerEntries` and `getEntryContext` read (w31-routine/324).
  * Stock books such a transaction one currency group at a time and lists its
  * postings that way; rustledger 0.24.0 keeps the written order, so a blank
  * equity leg filled in per currency read `Usd, Eur, Equity −USD, Equity −EUR`
@@ -117,7 +117,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       ["2026-08-30", "Assets:Qa:Eur", "50.00 EUR", { EUR: "50.00" }],
       ["2026-08-30", "Equity:Qa", "-50.00 EUR", {}],
     ],
-    "BQL lists the postings and their running balance as bean-query does (w31/324)",
+    "BQL lists the postings and their running balance as bean-query does (w31-routine/324)",
   );
   deepStrictEqual(
     await rows("SELECT account, position WHERE narration = 'fund' LIMIT 2"),
@@ -125,7 +125,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       ["Assets:Qa:Usd", "100.00 USD"],
       ["Equity:Qa", "-100.00 USD"],
     ],
-    "LIMIT 2 takes stock's first two postings (w31/324)",
+    "LIMIT 2 takes stock's first two postings (w31-routine/324)",
   );
   deepStrictEqual(
     (await rows("JOURNAL 'Qa'"))?.map((row) => [row[4], row[5], row[6]]),
@@ -137,7 +137,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       ["Assets:Qa:Usd", "-10.00 USD", { USD: "-10.00" }],
       ["Equity:Qa", "10.00 USD", {}],
     ],
-    "JOURNAL lists the postings as bean-query does (w31/324)",
+    "JOURNAL lists the postings as bean-query does (w31-routine/324)",
   );
   const text = await shell.queryShellText({
     ...params,
@@ -148,7 +148,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       .split("\n")
       .flatMap((line) => line.match(/(?:Assets|Equity):Qa\S*/u) ?? []),
     ["Assets:Qa:Usd", "Equity:Qa", "Assets:Qa:Eur", "Equity:Qa"],
-    "the text answer GraphQL serves lists stock's order (w31/324)",
+    "the text answer GraphQL serves lists stock's order (w31-routine/324)",
   );
   const printed = (await rows("PRINT"))?.find(([cell]) =>
     String(cell).includes('"fund"'),
@@ -159,7 +159,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       .slice(1, 5)
       .map((line) => line.trim().replace(/\s+/gu, " ")),
     FUND,
-    "PRINT writes stock's order (w31/324)",
+    "PRINT writes stock's order (w31-routine/324)",
   );
   // A one-currency transaction and a sale across two lots read as written.
   deepStrictEqual(
@@ -174,7 +174,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
       ["sale", "Assets:Broker:Cash", "30.00 USD"],
       ["sale", "Income:Gains", "-8.00 USD"],
     ],
-    "a one-currency transaction and a FIFO sale read as before (w31/324)",
+    "a one-currency transaction and a FIFO sale read as before (w31-routine/324)",
   );
 
   // The journal `listLedgerEntries` reads and the Entry Context.
@@ -193,7 +193,7 @@ export async function verifyStockPostingOrder(): Promise<void> {
   deepStrictEqual(
     written(entry?.postings ?? []),
     FUND,
-    "the journal lists stock's order (w31/324)",
+    "the journal lists stock's order (w31-routine/324)",
   );
   const context = await journal.getContext({
     ...params,
@@ -202,12 +202,12 @@ export async function verifyStockPostingOrder(): Promise<void> {
   deepStrictEqual(
     written((context.entry as { postings: Posting[] }).postings),
     FUND,
-    "the Entry Context lists stock's order (w31/324)",
+    "the Entry Context lists stock's order (w31-routine/324)",
   );
   deepStrictEqual(
     context.slice.split("\n").slice(1),
     ["  Assets:Qa:Usd  100.00 USD", "  Assets:Qa:Eur   50.00 EUR", "  Equity:Qa"],
-    "the Entry Context opens the text as written (w31/324)",
+    "the Entry Context opens the text as written (w31-routine/324)",
   );
 
   // Under currency_accounts, the exchange the plugin rewrites reads as before.
@@ -227,9 +227,9 @@ export async function verifyStockPostingOrder(): Promise<void> {
       ["Equity:CurrencyAccounts:EUR", "-99.00 EUR"],
       ["Equity:CurrencyAccounts:USD", "110.00 USD"],
     ],
-    "a transaction currency_accounts rewrites reads as before (w31/313)",
+    "a transaction currency_accounts rewrites reads as before (w31-routine/313)",
   );
   console.log(
-    "✓ a transaction in two currencies lists its postings one currency group at a time, as stock does, in BQL, JOURNAL, PRINT, the journal and Entry Context (w31/324)",
+    "✓ a transaction in two currencies lists its postings one currency group at a time, as stock does, in BQL, JOURNAL, PRINT, the journal and Entry Context (w31-routine/324)",
   );
 }

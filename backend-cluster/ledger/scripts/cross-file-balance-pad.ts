@@ -1,6 +1,6 @@
 /**
  * Two balances of one padded account on one day, in two files, on the live
- * engine (w31/375). Stock sorts a day's entries by type and line number, with
+ * engine (w31-routine/375). Stock sorts a day's entries by type and line number, with
  * no file in the key, and its pad plugin fills the pad for the first balance
  * it meets. The engine fills it for the balance it loads first: the entry
  * point's, then each include's, depth first. With `main.bean` asserting
@@ -102,7 +102,7 @@ export async function verifyCrossFileBalancePad(): Promise<void> {
         ),
     ),
     ["100.00"],
-    "the raw engine still pads for the same-day balance it loads first (w31/375)",
+    "the raw engine still pads for the same-day balance it loads first (w31-routine/375)",
   );
 
   const layouts: Array<[string, Record<string, string>, number]> = [
@@ -137,7 +137,7 @@ export async function verifyCrossFileBalancePad(): Promise<void> {
         bql: [["Assets:Cash", "180.00"]],
         trial: { USD: "180.00" },
       },
-      `the pad fills for stmt.bean's balance, stock's first by line (w31/375, ${name})`,
+      `the pad fills for stmt.bean's balance, stock's first by line (w31-routine/375, ${name})`,
     );
   }
 
@@ -172,9 +172,9 @@ export async function verifyCrossFileBalancePad(): Promise<void> {
       bql: [["Assets:Cash", "80.00"]],
       trial: { USD: "80.00" },
     },
-    "of two balances on one line, the file stock's loader reads first fills the pad (w31/375)",
+    "of two balances on one line, the file stock's loader reads first fills the pad (w31-routine/375)",
   );
   console.log(
-    "✓ of a padded account's same-day balances in two files, stock's first by line fills the pad (w31/375)",
+    "✓ of a padded account's same-day balances in two files, stock's first by line fills the pad (w31-routine/375)",
   );
 }

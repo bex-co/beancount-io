@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/206: `-4 QARXT {} @@ 60 USD` across two 2-unit lots. Stock divides the
+ * w31-routine/206: `-4 QARXT {} @@ 60 USD` across two 2-unit lots. Stock divides the
  * total by the posting's 4 units before booking, so both lots read
  * `@ 15 USD`; rustledger 0.24.0 divides it by each lot's 2 and reads
  * `@ 30 USD` on both, 120 USD of proceeds where 60 were received, so
@@ -190,7 +190,7 @@ describe("a `@@` sale the engine books against two lots", () => {
       ["2026-11-04", "15"],
     ]);
     // Booked a second time from the source with the price written per unit
-    // (and the cost currency the price gives, w31/198), every line where it
+    // (and the cost currency the price gives, w31-routine/198), every line where it
     // was.
     const again = booked.find((text) => text.includes("@ 15 USD"));
     expect(again?.split("\n")).toHaveLength(SOURCE.split("\n").length);

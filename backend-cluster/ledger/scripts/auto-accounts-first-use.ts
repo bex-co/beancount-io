@@ -1,6 +1,6 @@
 /**
  * `auto_accounts` opens an account on the first directive that names it, of
- * any kind, on the live engine through the real services (w31/309). The
+ * any kind, on the live engine through the real services (w31-routine/309). The
  * engine's opens it on its first posting, balance or pad, so a note,
  * document or close dated earlier read "Account … used on … but not opened
  * until …", and a write preview that added such a note was refused. The
@@ -129,7 +129,7 @@ export async function verifyAutoAccountsFirstUse(): Promise<void> {
       "2025-01-03 Assets:Cash",
     ],
     // A close after the first is stock's "Duplicate close directive", where
-    // the engine read the account never opened by then (w31/366).
+    // the engine read the account never opened by then (w31-routine/366).
     [
       "a close repeated",
       "auto_accounts",
@@ -230,6 +230,6 @@ export async function verifyAutoAccountsFirstUse(): Promise<void> {
     fail(`a preview that closes the account again adds ${JSON.stringify(again)}`);
   }
   console.log(
-    "✓ auto_accounts opens an account on its first note, document or close, a preview that adds such a note adds no error (w31/309), and one that closes it again adds one (w31/366)",
+    "✓ auto_accounts opens an account on its first note, document or close, a preview that adds such a note adds no error (w31-routine/309), and one that closes it again adds one (w31-routine/366)",
   );
 }

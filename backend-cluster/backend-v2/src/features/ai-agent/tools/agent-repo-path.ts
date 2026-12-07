@@ -18,7 +18,7 @@ export function normalizeAgentRepoPath(path: string): string {
 
 /**
  * A directory may also end in one `/`, as `ls -F` and shell completion print
- * it, so `Reports/` lists `Reports` (w31/137). A bare `/`, a doubled `//`, and
+ * it, so `Reports/` lists `Reports` (w31-routine/137). A bare `/`, a doubled `//`, and
  * a trailing `/` on `.` or `..` are not that spelling and stay as sent.
  */
 export function normalizeAgentDirPath(

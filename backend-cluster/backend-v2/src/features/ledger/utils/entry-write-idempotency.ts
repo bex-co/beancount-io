@@ -16,7 +16,7 @@ export const ENTRY_REQUEST_ID_MAX = CREATE_REQUEST_ID_MAX;
 
 /**
  * Refuse an empty, whitespace-only, or oversized `requestId` before touching
- * Redis or executing a write (w21/203, w31/044). Kept verbatim — never
+ * Redis or executing a write (w21/203, w31-routine/044). Kept verbatim — never
  * silently trimmed — so an agent sending `"   "` learns its key was blank
  * rather than silently disabling idempotency or colliding on a blank key.
  */
@@ -64,7 +64,7 @@ function canonical(value: unknown): unknown {
  * The refusal of a repeat that arrives while the first attempt with its
  * `requestId` is still running, for entry writes and ledger creation alike.
  * `requestInProgress` and `reasonCode` are the machine-readable markers a
- * client retries on, the same on REST, GraphQL and MCP (w31/391); the wording
+ * client retries on, the same on REST, GraphQL and MCP (w31-routine/391); the wording
  * may change. Every other CONFLICT either has a `reasonCode` of its own or
  * none, and never `requestInProgress`.
  */
@@ -95,7 +95,7 @@ function assertSameRequest(
 
 /**
  * What a preview says when its id already committed the same request: its
- * commit returns that first result and writes nothing (w31/136).
+ * commit returns that first result and writes nothing (w31-routine/136).
  */
 export function replayedPreviewMessage(commit: string | undefined): string {
   return `Would add nothing: this requestId already made this write${commit ? ` in commit ${commit}` : ""}, so the commit returns that result and writes nothing again`;
@@ -120,7 +120,7 @@ export function replayedPreviewMessage(commit: string | undefined): string {
  *
  * A dry run (`preview`) writes nothing, so it records nothing, but it answers
  * as its commit would, or a `valid: true` preview resent without `dry_run`
- * fails on an argument the preview accepted (w1/195, w31/136): it refuses a
+ * fails on an argument the preview accepted (w1/195, w31-routine/136): it refuses a
  * malformed id, and an id already used with a different request; and when the
  * id already committed this same request it returns `preview.replay(first)`
  * instead of projecting a second copy, because the commit would return `first`

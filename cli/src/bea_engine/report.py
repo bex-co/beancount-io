@@ -1036,7 +1036,7 @@ def _holdings(
             # as Fava's `at_value` values cost-less positions. A position in
             # the requested currency is already in it, at the price map's 1:
             # 50 GBP under `-x GBP` searched only USD and refused the report
-            # for a GBP→USD quote it never needed (w31/141).
+            # for a GBP→USD quote it never needed (w31-routine/141).
             candidates = [target] if target is not None else []
             candidates += [*operating, *sorted(_quote_currencies(prices, commodity))]
             candidates = [c for c in dict.fromkeys(candidates) if c != commodity or c == target]
@@ -1753,7 +1753,7 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     keeps the same one. A total the units do not divide runs to the decimal
     context's full precision, so the price times the quantity came back with
     a residue: `-0.333 AAA {100 USD} @@ 5.00 USD` read proceeds of
-    `5.000000000000000000000000002 USD` (w31/263). The share of the written
+    `5.000000000000000000000000002 USD` (w31-routine/263). The share of the written
     total is the total itself for a sale of one lot, `5.00 USD`.
 
     Only such a price is read again: a shorter one multiplies back exactly.
@@ -2408,8 +2408,8 @@ def _require_fiscal_interval(ledger: Any, file: Path, interval: str, ledger_erro
     Fava 1.31's `get_interval` offers them only for a fiscal year that does
     not end on 12-31, and fiscal quarters only for one that starts on the
     first of a month; elsewhere its interval selector falls back to months.
-    A report asked for fiscal periods says why it has none instead (w31/224),
-    as the hosted reports do (w31/222).
+    A report asked for fiscal periods says why it has none instead (w31-routine/224),
+    as the hosted reports do (w31-routine/222).
     """
     from fava.util.date import END_OF_YEAR
 

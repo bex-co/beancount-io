@@ -257,7 +257,7 @@ describe("MCP conformance checks", () => {
   });
 
   it("check 5 skips, naming --ledger, when an unpinned read-only credential names no ledger", async () => {
-    // w31/003: "select a ledger" is the documented answer to an unpinned
+    // w31-routine/003: "select a ledger" is the documented answer to an unpinned
     // credential that names none. It is no evidence about write authority.
     acceptTokens({ ro: { ...readOnly, ledgerScope: undefined } });
     const result = await checkScopeRefusal({ baseUrl, readOnlyToken: "ro" });
@@ -486,7 +486,7 @@ describe("MCP conformance checks", () => {
     expect(result.detail).toContain("oauth-protected-resource");
   });
 
-  // w31/030: production answered check 1's POST, then 503'd check 2's own, and
+  // w31-routine/030: production answered check 1's POST, then 503'd check 2's own, and
   // check 2 skipped blaming check 1 — so the run exited 0 as a pass.
   it("check 2 and the host checks fail, reporting the 503, when their own discovery POST fails after check 1's succeeded", async () => {
     let posts = 0;
@@ -674,7 +674,7 @@ describe("MCP conformance: what hosts gate on (ADR 019 D8)", () => {
     expect(result.detail).toContain("elsewhere.example");
   });
 
-  // w31/030: each is a request hostMetadata sends itself, so a failed one is a
+  // w31-routine/030: each is a request hostMetadata sends itself, so a failed one is a
   // failure here — not a skip naming a check whose own request may have passed.
   it.each([
     ["the anonymous POST", "/api-gateway/mcp"],

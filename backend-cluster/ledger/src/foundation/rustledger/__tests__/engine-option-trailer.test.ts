@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/184). The live WASM parse needs `--experimental-vm-modules`
+ * Wiring test (w31-routine/184). The live WASM parse needs `--experimental-vm-modules`
  * (see `loader.ts`), so the loader is stubbed with one that applies options as
  * rustledger 0.24 does: every `option "operating_currency"` line in every file
  * it is handed, text after the value or not. The live run is in

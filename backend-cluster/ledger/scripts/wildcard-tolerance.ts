@@ -1,6 +1,6 @@
 /**
  * A `*` in `inferred_tolerance_default` read as stock reads it, on the live
- * engine through the parse and a write preview (w31/229). Stock takes `*`
+ * engine through the parse and a write preview (w31-routine/229). Stock takes `*`
  * only for a currency the transaction implies no tolerance for and that has
  * no default of its own; it never widens one it does. rustledger 0.24.0 takes
  * the largest of the implied tolerance, the currency's own default and `*`,
@@ -117,7 +117,7 @@ export async function verifyWildcardTolerance(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    `the raw engine no longer lets \`*\` widen an implied tolerance; check it matches stock, then drop the \`*\` recheck of total-rounding.ts (w31/229; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine no longer lets \`*\` widen an implied tolerance; check it matches stock, then drop the \`*\` recheck of total-rounding.ts (w31-routine/229; got ${JSON.stringify(rawErrors)})`,
   );
 
   for (const [what, text, stock] of CASES) {
@@ -127,7 +127,7 @@ export async function verifyWildcardTolerance(): Promise<void> {
     deepStrictEqual(
       snapshot.errors.map((error) => [error.line, error.message]),
       stock,
-      `${what} reads stock's errors (w31/229)`,
+      `${what} reads stock's errors (w31-routine/229)`,
     );
   }
 
@@ -150,7 +150,7 @@ export async function verifyWildcardTolerance(): Promise<void> {
   deepStrictEqual(
     projected.newErrors.map((error) => [error.source?.lineno, error.message]),
     [[7, off("-0.001")]],
-    "a write appending the split previews stock's imbalance (w31/229)",
+    "a write appending the split previews stock's imbalance (w31-routine/229)",
   );
   let refusal: unknown;
   try {
@@ -179,6 +179,6 @@ export async function verifyWildcardTolerance(): Promise<void> {
     `the addLedgerEntries precheck refuses the split too (got ${JSON.stringify(structured)})`,
   );
   console.log(
-    "✓ a `*` tolerance default never widens a tolerance the transaction implies (w31/229)",
+    "✓ a `*` tolerance default never widens a tolerance the transaction implies (w31-routine/229)",
   );
 }

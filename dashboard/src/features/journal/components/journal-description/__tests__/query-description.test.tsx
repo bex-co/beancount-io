@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DirectiveType, type JournalQuery } from "@/common/types/journal";
 import { JournalDescription } from "..";
 
-// w31/145: the ledger lists a stored query as a `Query` with its name and
+// w31-routine/145: the ledger lists a stored query as a `Query` with its name and
 // BQL. It used to arrive as a `Custom`, so the Journal must keep showing both.
 const stored: JournalQuery = {
   directive_type: DirectiveType.QUERY,

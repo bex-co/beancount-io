@@ -44,7 +44,7 @@ describe("parseDirectiveText", () => {
     ]);
   });
 
-  // w31/151: `budget_file` routes a budget, and a budget is the custom type.
+  // w31-routine/151: `budget_file` routes a budget, and a budget is the custom type.
   it('classifies a custom "budget" as a budget and every other custom as custom', () => {
     const directives = parseDirectiveText(
       [
@@ -100,7 +100,7 @@ describe("parseDirectiveText", () => {
     expect(parsed[0]!.text.split("\n")[0]).toBe(
       '2026-01-02 * "Cafe" #food #trip ; lunch',
     );
-    // w31/018: Beancount, and the hosted engine, tag notes and documents from
+    // w31-routine/018: Beancount, and the hosted engine, tag notes and documents from
     // the stack too; the appended note and document had silently lost it.
     expect(parsed[1]!.text).toBe(
       '2026-01-02 note Assets:Cash "left a tip" #trip',
@@ -113,7 +113,7 @@ describe("parseDirectiveText", () => {
     expect(parsed[4]!.text).not.toContain("#trip");
   });
 
-  // w31/018: the header ends where its strings do.
+  // w31-routine/018: the header ends where its strings do.
   it("writes the stack onto a header whose string runs onto an indented line", () => {
     const [txn, note] = parseDirectiveText(
       [
@@ -138,7 +138,7 @@ describe("parseDirectiveText", () => {
         "  Expenses:Food",
       ].join("\n"),
     );
-    // A note takes the tag, and no pushed metadata (w31/370).
+    // A note takes the tag, and no pushed metadata (w31-routine/370).
     expect(note.text).toBe(
       [
         '2026-01-02 note Assets:Cash "first line',
@@ -219,7 +219,7 @@ describe("parseDirectiveText", () => {
     ]);
   });
 
-  // w31/370: Beancount's grammar gives the `pushmeta` stack to transactions
+  // w31-routine/370: Beancount's grammar gives the `pushmeta` stack to transactions
   // alone. A note written with the key under it read as a note with that key
   // on stock, where the text as sent gives it none.
   it("writes no pushed metadata under any other directive, and still tags a note", () => {
@@ -257,7 +257,7 @@ describe("parseDirectiveText", () => {
     ]);
   });
 
-  // w31/243: one value as Beancount's grammar reads it, however it is spelled.
+  // w31-routine/243: one value as Beancount's grammar reads it, however it is spelled.
   it.each([
     '"Lisbon"',
     '"Lisbon" ; the trip',
@@ -298,7 +298,7 @@ describe("parseDirectiveText", () => {
     ]);
   });
 
-  // w31/029: Beancount keeps a stack of values per key. A second `pushmeta`
+  // w31-routine/029: Beancount keeps a stack of values per key. A second `pushmeta`
   // of a key shadows the first until its `popmeta` brings the first back; the
   // text was refused at its second `popmeta`, and an entry between the two
   // pops lost the outer value.
@@ -389,7 +389,7 @@ describe("parseDirectiveText", () => {
       "2026-01-02 open Assets:Cash\npopmeta trip:",
       "line 2: `popmeta trip:` has no matching pushmeta",
     ],
-    // w31/029: one pop per push of the key, as stock Beancount counts them.
+    // w31-routine/029: one pop per push of the key, as stock Beancount counts them.
     [
       'pushmeta qa-k: "outer"\npushmeta qa-k: "inner"\n2026-01-02 open Assets:Cash\npopmeta qa-k:\npopmeta qa-k:\npopmeta qa-k:',
       "line 6: `popmeta qa-k:` has no matching pushmeta",
@@ -415,7 +415,7 @@ describe("parseDirectiveText", () => {
       'pushmeta 1k: "x"\n2026-01-02 open Assets:Cash',
       'line 1: `pushmeta` takes a metadata key: pushmeta 1k: "x"',
     ],
-    // w31/243: Beancount's grammar takes one value after a pushed key, and
+    // w31-routine/243: Beancount's grammar takes one value after a pushed key, and
     // nothing after a popped one; it drops either statement at its syntax
     // error, so it pushes or pops nothing.
     ...[
@@ -440,7 +440,7 @@ describe("parseDirectiveText", () => {
       'pushmeta trip: "x"\n2026-01-02 open Assets:Cash\npopmeta trip: "x"',
       'line 3: `popmeta` takes a metadata key and nothing after it: popmeta trip: "x"',
     ],
-    // w31/248: Beancount's bools are TRUE and FALSE. Its lexer refuses any
+    // w31-routine/248: Beancount's bools are TRUE and FALSE. Its lexer refuses any
     // other spelling, and a word that starts with one, and drops the
     // statement, so it pushes nothing; copied onto the entry, the word was
     // refused there.
@@ -450,7 +450,7 @@ describe("parseDirectiveText", () => {
         `line 1: \`pushmeta\` writes a bool as TRUE or FALSE, in capitals; Beancount refuses \`true\`, \`True\`, \`false\` and \`False\`: pushmeta reviewed: ${value}`,
       ],
     ),
-    // w31/259: Beancount builds a date with `datetime.date`, so a day the
+    // w31-routine/259: Beancount builds a date with `datetime.date`, so a day the
     // calendar lacks is its lexer's error and it drops the statement; copied
     // onto the entry, the date was refused there.
     ...[
@@ -472,7 +472,7 @@ describe("parseDirectiveText", () => {
     expect(() => parseDirectiveText(text)).toThrow(message);
   });
 
-  // w31/294: Beancount's lexer reads a token written against a stack
+  // w31-routine/294: Beancount's lexer reads a token written against a stack
   // statement's keyword as one of its own (`pushtag1` is the keyword and a
   // number) and drops the statement, as the ledger service now reads it, so
   // appended text with one is refused rather than written into the file.
@@ -526,7 +526,7 @@ describe("parseDirectiveText", () => {
     );
   });
 
-  // w31/244: stock's lexer skips a column-0 line that starts with `*`, `#`,
+  // w31-routine/244: stock's lexer skips a column-0 line that starts with `*`, `#`,
   // `:`, `!`, `&`, `?` or `%` only when another character follows, and reads
   // `#` and a tag character as a tag, so each of these lines is its syntax
   // error. The append writer never writes one: it refuses the text, whether
@@ -576,7 +576,7 @@ describe("parseDirectiveText", () => {
     },
   );
 
-  // w31/109: the w23-routine/240 hint matched only `YYYY/MM/DD`; the lexer also reads
+  // w31-routine/109: the w23-routine/240 hint matched only `YYYY/MM/DD`; the lexer also reads
   // an unpadded month or day, which got no hint at all.
   it.each(["2026/09/01", "2026-9-1", "2026/9/1", "2026-09-1", "2026-9/01"])(
     "refuses a %s date in new text with a hint naming its dashed, padded form",
@@ -834,7 +834,7 @@ describe("insertDirectives", () => {
   });
 });
 
-// w31/015: the target file's `pushtag`/`pushmeta` apply by position, so an
+// w31-routine/015: the target file's `pushtag`/`pushmeta` apply by position, so an
 // entry threaded into one of its scopes took the scope's tag or metadata.
 describe("insertDirectives around the target file's pushtag/pushmeta scopes", () => {
   /** Insert `text` into the file `existing` spells, line by line. */
@@ -898,12 +898,12 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
     },
   );
 
-  // w31/243: Beancount drops a stack statement at its syntax error, so it
+  // w31-routine/243: Beancount drops a stack statement at its syntax error, so it
   // opens or closes no scope. Closing one around the new entry wrote a
   // `popmeta` of a key never pushed and a second copy of the refused line.
-  // w31/248: its lexer drops one with a bool spelled `true` all the same, and
+  // w31-routine/248: its lexer drops one with a bool spelled `true` all the same, and
   // the second copy wrote the word again; and one with a date that is no
-  // calendar day (w31/259).
+  // calendar day (w31-routine/259).
   it("opens and closes no scope with a statement Beancount refuses", () => {
     const refused = [
       'pushmeta trip: "Lisbon" "Porto"',
@@ -946,7 +946,7 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
     );
   });
 
-  // w31/294: one with a token written against its keyword is dropped by
+  // w31-routine/294: one with a token written against its keyword is dropped by
   // Beancount too, as the ledger service now reads it, so it opens no scope;
   // a tag written against `pushtag` is its own, and opens one.
   it("opens no scope with a token written against the keyword, and one with a tag against it", () => {
@@ -1189,7 +1189,7 @@ describe("insertDirectives into a CRLF file", () => {
   });
 });
 
-// w31/098: every scanner over the existing target file in `insertDirectives`
+// w31-routine/098: every scanner over the existing target file in `insertDirectives`
 // must track multiline `"..."` string state so column-0 continuation lines
 // never split an existing entry, corrupt sort order, or spoof push/pop scopes.
 describe("insertDirectives with multiline strings in the existing file", () => {
@@ -1219,7 +1219,7 @@ describe("insertDirectives with multiline strings in the existing file", () => {
 
   it("ignores date, keyword, and blank lines inside a multiline string for sorting and placement", () => {
     // A quote inside the note is escaped: an unescaped one would close it,
-    // and Beancount reads the lines after it as directives (w31/266).
+    // and Beancount reads the lines after it as directives (w31-routine/266).
     const note = [
       '2026-08-30 note Assets:Cash "Summary:',
       "",
@@ -1409,9 +1409,9 @@ describe("insertDirectives with multiline strings in the existing file", () => {
     );
 
     // A quote no later one closes opens no string to Beancount, whose lexer
-    // reads `"unclosed` as an invalid token (w31/266): the note's line is a
+    // reads `"unclosed` as an invalid token (w31-routine/266): the note's line is a
     // dated line, and `line two` is no directive, so the entry goes by date,
-    // below `line two`, whose first word stock's lexer refuses (w31/271).
+    // below `line two`, whose first word stock's lexer refuses (w31-routine/271).
     const unclosed = '2026-08-30 note Assets:Cash "unclosed\nline two\n';
     const appended = insertDirectives(unclosed, parseDirectiveText(coffeeTxn));
     expect(appended.content).toBe(
@@ -1420,9 +1420,9 @@ describe("insertDirectives with multiline strings in the existing file", () => {
   });
 });
 
-// w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+// w31-routine/266: a `"` Beancount's lexer reads inside an invalid token opens no
 // string, so the directives after it are still directives.
-describe("insertDirectives after a stray quote (w31/266)", () => {
+describe("insertDirectives after a stray quote (w31-routine/266)", () => {
   const stray = [
     '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
     "  Expenses:Food   199.00 USD",
@@ -1445,9 +1445,9 @@ describe("insertDirectives after a stray quote (w31/266)", () => {
   });
 });
 
-// w31/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
+// w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
 // `"` on it opens no string; the scanners over the target file read it so.
-describe("insertDirectives over lines Beancount skips (w31/099)", () => {
+describe("insertDirectives over lines Beancount skips (w31-routine/099)", () => {
   const later = txn("2026-09-01", "Later");
 
   it.each(
@@ -1529,10 +1529,10 @@ describe("insertDirectives over lines Beancount skips (w31/099)", () => {
   );
 });
 
-// w31/100: the engine reads a file past a leading byte-order mark. In front of
+// w31-routine/100: the engine reads a file past a leading byte-order mark. In front of
 // line 1 it hid that line's `pushtag` and date from the scanners, so an entry
 // was threaded into the file's scope or out of date order.
-describe("insertDirectives into a file that starts with a byte-order mark (w31/100)", () => {
+describe("insertDirectives into a file that starts with a byte-order mark (w31-routine/100)", () => {
   const BOM = "\uFEFF";
 
   it("keeps an entry out of a first-line pushtag scope and keeps the mark", () => {
@@ -1595,10 +1595,10 @@ describe("insertDirectives into a file that starts with a byte-order mark (w31/1
   });
 });
 
-// w31/109: the lexer reads `2026/08/25` and `2026-8-26` as dates, and a ledger
+// w31-routine/109: the lexer reads `2026/08/25` and `2026-8-26` as dates, and a ledger
 // converted from ledger-cli is full of them. Read as `YYYY-MM-DD` only, such
 // an entry was no entry at all, so a new one dated after it landed above it.
-describe("insertDirectives among dates the file spells otherwise (w31/109)", () => {
+describe("insertDirectives among dates the file spells otherwise (w31-routine/109)", () => {
   const file = [
     txn("2026-08-22", "Bus"),
     "",
@@ -1710,12 +1710,12 @@ describe("insertDirectives among dates the file spells otherwise (w31/109)", () 
   );
 });
 
-// w31/271: stock's parser drops the dated directive straight above a column-0
-// line whose first token its lexer refuses, and since w31/270 the ledger
+// w31-routine/271: stock's parser drops the dated directive straight above a column-0
+// line whose first token its lexer refuses, and since w31-routine/270 the ledger
 // service does too. A new entry placed by date straight above such a line was
 // committed and reported as added, and in no balance; it goes below the line,
 // which leaves the entry above it as the file had it.
-describe("insertDirectives past a line Beancount's lexer refuses the start of (w31/271)", () => {
+describe("insertDirectives past a line Beancount's lexer refuses the start of (w31-routine/271)", () => {
   const coffee = txn("2026-08-30", "Coffee");
   const tea = txn("2026-08-31", "Tea");
   const last = txn("2026-09-05", "Last");
@@ -1881,7 +1881,7 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
     );
   });
 
-  // w31/299: a quote on such a line opens a string that the next header's
+  // w31-routine/299: a quote on such a line opens a string that the next header's
   // first quote closes, and stock drops that entry. The new entry goes past
   // the entry the string runs into, never between the line and the quote that
   // closes it, and stock books it there; with a blank line above the line of
@@ -1912,7 +1912,7 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
     });
   });
 
-  // w31/301: so does a string in a declaration stock's parser reads past a
+  // w31-routine/301: so does a string in a declaration stock's parser reads past a
   // refused word or an indent, whose narration runs to the next header's
   // first quote. The new entry goes past the entry the string runs into, or
   // straight after the entry above with a blank line between; stock books it
@@ -1962,7 +1962,7 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
   });
 });
 
-// w31/116: the insertions map an error below them back to its line in the
+// w31-routine/116: the insertions map an error below them back to its line in the
 // file as it stands, so taking them out again, last first, must give back
 // exactly the file the write started from.
 describe("where insertDirectives says it wrote", () => {
@@ -2014,7 +2014,7 @@ describe("where insertDirectives says it wrote", () => {
     ],
     ["a CRLF file", existing.replace(/\n/g, "\r\n"), txn("2026-02-05", "Feb")],
     [
-      "an entry past a line Beancount's lexer refuses the start of (w31/271)",
+      "an entry past a line Beancount's lexer refuses the start of (w31-routine/271)",
       [txn("2026-01-05", "Jan"), "remember", txn("2026-03-05", "Mar"), ""].join(
         "\n",
       ),
@@ -2043,7 +2043,7 @@ describe("where insertDirectives says it wrote", () => {
   });
 });
 
-// w31/282: written below a `"` no later one closes, text that holds a quote
+// w31-routine/282: written below a `"` no later one closes, text that holds a quote
 // closes it, and Beancount reads every line between as that string's text.
 describe("quoteOpeningLine", () => {
   const note = '2026-08-30 note Assets:Cash "called the bank ; not a comment';

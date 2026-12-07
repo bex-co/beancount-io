@@ -1,6 +1,6 @@
 /**
  * A ledger whose every added line the parser refuses, on the live engine
- * through the request path (w31/336). Each located parse error split its
+ * through the request path (w31-routine/336). Each located parse error split its
  * whole file into lines again, so a load took errors × file size: 20,000
  * lines of `x usd` took 30 s to preview on production, and 3,000 imported
  * rows with a lowercase `usd` took 16 s to load on a 1.7 MB ledger.
@@ -11,7 +11,7 @@
  * of each `x usd` line, the `usd` on each imported header. Stock drops each
  * refused entry, so the balance after them holds.
  *
- * A bank export pasted below the ledger (w31/337) is refused on every row by
+ * A bank export pasted below the ledger (w31-routine/337) is refused on every row by
  * the engine too, but stock reports one error for the whole run: its parser,
  * quiet after the header's invalid token or the first row's error, says
  * nothing of a row straight after another.
@@ -62,7 +62,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
   await parseLedgerFiles({ "main.bean": FUNDED.join("\n") }, "main.bean");
   // The note's production repro: lines appended below the balance.
   const N = 20_000;
-  const xusd = await timedLoad(`${N} lines of \`x usd\` (w31/336)`, [
+  const xusd = await timedLoad(`${N} lines of \`x usd\` (w31-routine/336)`, [
     ...FUNDED,
     ...Array.from({ length: N }, () => "x usd"),
   ]);
@@ -92,7 +92,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
   const first = lines.length + 1;
   for (let i = 0; i < REFUSED; i++) lines.push(...row(i, " usd"));
   const imported = await timedLoad(
-    `${REFUSED} refused imports after ${BOOKED} booked rows (w31/336)`,
+    `${REFUSED} refused imports after ${BOOKED} booked rows (w31-routine/336)`,
     lines,
   );
   deepStrictEqual(
@@ -107,7 +107,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
     BOOKED + 1,
   );
 
-  // w31/337: an export pasted below the balance, header and all, is the
+  // w31-routine/337: an export pasted below the balance, header and all, is the
   // header's one error, and none of its rows books.
   const ROWS = 20_000;
   const rows = Array.from(
@@ -115,7 +115,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
     (_, i) => `2026-08-30,COFFEE SHOP ${i},-${(i % 9) + 1}.50`,
   );
   const header = FUNDED.length + 2;
-  const pasted = await timedLoad(`${ROWS} pasted CSV rows (w31/337)`, [
+  const pasted = await timedLoad(`${ROWS} pasted CSV rows (w31-routine/337)`, [
     ...FUNDED,
     "",
     "Date,Description,Amount",
@@ -128,7 +128,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
   // Without the header, the first row's error, in stock's words.
   const COMMA =
     "syntax error, unexpected COMMA: a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
-  const headless = await timedLoad(`${ROWS} pasted CSV rows, no header (w31/337)`, [
+  const headless = await timedLoad(`${ROWS} pasted CSV rows, no header (w31-routine/337)`, [
     ...FUNDED,
     "",
     ...rows,
@@ -146,5 +146,5 @@ export async function verifyRefusedLineScale(): Promise<void> {
     [header + 2, COMMA],
     [header + 4, COMMA],
   ]);
-  console.log("✓ a run of pasted CSV rows is one error, as in stock (w31/337)");
+  console.log("✓ a run of pasted CSV rows is one error, as in stock (w31-routine/337)");
 }

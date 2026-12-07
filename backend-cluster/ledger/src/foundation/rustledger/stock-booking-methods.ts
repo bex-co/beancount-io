@@ -113,7 +113,7 @@ function* writtenMethods(source: string): Generator<WrittenMethod> {
 
 /**
  * `source` with each booking method written as the `Booking` name stock
- * applies there (w31/246): `option "booking_method" "fifo"` as the method the
+ * applies there (w31-routine/246): `option "booking_method" "fifo"` as the method the
  * options above it set, `open Assets:Broker "fifo"` as that method too, and
  * `open Assets:Broker ""` with no method. rustledger 0.24 reads the option's
  * name in any case and applies it, so a `{}` sale stock refuses as ambiguous
@@ -215,7 +215,7 @@ function droppedDirectives(
 
 /**
  * `errors` with stock's for each booking method it does not read, in every
- * file `entryPoint` loads (w31/246, see {@link withStockBookingMethods}):
+ * file `entryPoint` loads (w31-routine/246, see {@link withStockBookingMethods}):
  * `Error for option 'booking_method': 'fifo'` (the value as Python's `repr`
  * writes it) at the option's line, and `Invalid booking method: fifo` at the
  * `open`'s. An `open` stock's parser drops for a syntax error (one among

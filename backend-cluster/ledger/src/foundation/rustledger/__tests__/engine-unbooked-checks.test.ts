@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/195: Beancount books before it pads and checks balances, so a
+ * w31-routine/195: Beancount books before it pads and checks balances, so a
  * transaction it refuses moves no pad and no balance. rustledger sizes a pad
  * with the refused transaction counted, and checks balances with a sale it
  * booked and the ledger refuses for AVERAGE booking counted, while every

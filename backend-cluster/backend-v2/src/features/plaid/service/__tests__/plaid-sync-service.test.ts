@@ -1220,9 +1220,9 @@ describe("PlaidSyncService", () => {
       ).not.toHaveBeenCalled();
     });
 
-    // w31/052: validate targetAccount, optional sourceAccount, and optional
+    // w31-routine/052: validate targetAccount, optional sourceAccount, and optional
     // filename upfront before authorization, Fava lookup, or Postgres reads.
-    describe("upfront submission input validation (w31/052)", () => {
+    describe("upfront submission input validation (w31-routine/052)", () => {
       it.each([
         "",
         "   ",
@@ -1230,7 +1230,7 @@ describe("PlaidSyncService", () => {
         "Expenses:Bad Account",
         "expenses:food",
         "Expenses",
-        // Stock and the hosted check report a caseless first part (w31/252).
+        // Stock and the hosted check report a caseless first part (w31-routine/252).
         "Expenses:食物",
       ])(
         "refuses invalid targetAccount %j before auth, Fava, or Postgres",

@@ -30,7 +30,7 @@ describe("include lines", () => {
     (line) => expect(parseIncludeLine(line)).toBeNull(),
   );
 
-  // w31/286: stock's grammar takes one path after `include`, then the line's
+  // w31-routine/286: stock's grammar takes one path after `include`, then the line's
   // end or a `;` comment, and loads no file for any other line, as the
   // ledger service now reads it, so none of these includes its file here.
   it.each([
@@ -45,7 +45,7 @@ describe("include lines", () => {
     expect(parseIncludeLine(line)).toBeNull(),
   );
 
-  // w31/294: stock's lexer reads a token written against `include` as one of
+  // w31-routine/294: stock's lexer reads a token written against `include` as one of
   // its own (`include1` is the keyword and a number) and loads no file, as
   // the ledger service now reads it.
   it.each([
@@ -70,7 +70,7 @@ describe("include lines", () => {
     expect(parseIncludeLine(rewritten)?.target).toBe(target);
   });
 
-  // w31/097: stateful scanning skips lines inside multiline Beancount strings.
+  // w31-routine/097: stateful scanning skips lines inside multiline Beancount strings.
   it("scanIncludeLines tracks multiline strings, escapes, comments, org headings, and CRLF", () => {
     const content = [
       '; comment with "unclosed',
@@ -96,9 +96,9 @@ describe("include lines", () => {
   });
 });
 
-// w31/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
+// w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
 // `"` on it opens no string, so the include after it is still an include.
-describe("scanIncludeLines over lines Beancount skips (w31/099)", () => {
+describe("scanIncludeLines over lines Beancount skips (w31-routine/099)", () => {
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
       [start, "without a quote", ""],
@@ -133,9 +133,9 @@ describe("scanIncludeLines over lines Beancount skips (w31/099)", () => {
   );
 });
 
-// w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+// w31-routine/266: a `"` Beancount's lexer reads inside an invalid token opens no
 // string, so the include after it is still an include.
-describe("scanIncludeLines after a stray quote (w31/266)", () => {
+describe("scanIncludeLines after a stray quote (w31-routine/266)", () => {
   it.each([
     '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
     'option "title" "Joe"s Books"',
@@ -150,9 +150,9 @@ describe("scanIncludeLines after a stray quote (w31/266)", () => {
   });
 });
 
-// w31/100: the engine reads a file past a leading byte-order mark, so line 1
+// w31-routine/100: the engine reads a file past a leading byte-order mark, so line 1
 // behind one is read as written, and the mark survives every rewrite.
-describe("scanIncludeLines behind a byte-order mark (w31/100)", () => {
+describe("scanIncludeLines behind a byte-order mark (w31-routine/100)", () => {
   it("finds the include after a first-line odd-quote # line", () => {
     const content = '\uFEFF# a 5" ruler\ninclude "a.bean"\n';
     expect(
@@ -180,7 +180,7 @@ describe("scanIncludeLines behind a byte-order mark (w31/100)", () => {
   });
 });
 
-// w31/133: a relative `document` filename resolves against its own file's
+// w31-routine/133: a relative `document` filename resolves against its own file's
 // folder, so a file moving to another folder has it rewritten.
 describe("document lines", () => {
   const documentOf = (line: string) => scanIncludeLines(line)[0]!.document;
@@ -263,7 +263,7 @@ describe("document lines", () => {
   });
 });
 
-// w31/214: an `option` line read as Beancount applies one, so a rename can
+// w31-routine/214: an `option` line read as Beancount applies one, so a rename can
 // rewrite the account an option names.
 describe("option lines", () => {
   const optionOf = (line: string) => scanIncludeLines(line)[0]!.option;
@@ -312,7 +312,7 @@ describe("option lines", () => {
   });
 });
 
-// w31/181: a file that stays has each `document` filename naming a moved file
+// w31-routine/181: a file that stays has each `document` filename naming a moved file
 // rewritten to name it where it went.
 describe("refileDocuments", () => {
   const MOVES = new Map([
@@ -485,7 +485,7 @@ describe("addIncludeLines", () => {
     expect(addIncludeLines("x\n", [])).toBe("x\n");
   });
 
-  // w31/116: where the lines went maps an error below them back to its line.
+  // w31-routine/116: where the lines went maps an error below them back to its line.
   it("says where it put the lines", () => {
     const seen: { at: number; lines: number }[] = [];
     const record = (insertion: { at: number; lines: number }) =>
@@ -506,7 +506,7 @@ describe("addIncludeLines", () => {
     ]);
   });
 
-  // w31/093: glob metacharacters in an include target cannot be matched literally.
+  // w31-routine/093: glob metacharacters in an include target cannot be matched literally.
   it.each([
     "books/q[1].bean",
     "books/q[1.bean",
@@ -530,7 +530,7 @@ describe("addIncludeLines", () => {
     ).not.toThrow();
   });
 
-  // w31/097: lines inside multiline Beancount strings are content, not include directives.
+  // w31-routine/097: lines inside multiline Beancount strings are content, not include directives.
   it("ignores include-like lines inside multiline strings when anchoring new includes", () => {
     const noRealIncludes = [
       '2026-08-30 * "Landlord" "Monthly rent',

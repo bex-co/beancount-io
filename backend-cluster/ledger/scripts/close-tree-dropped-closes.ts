@@ -1,6 +1,6 @@
 /**
  * `close_tree` drops the written close of an account nothing opened, on the
- * live engine through the real services (w31/310). Its docstring closes
+ * live engine through the real services (w31-routine/310). Its docstring closes
  * `Assets:Brokerage` over the opened `…:AAPL` and `…:ORNG`: stock keeps the
  * two child closes it adds and drops the parent's, so Fava's accounts list
  * names the children alone. The engine kept the parent's close, and the
@@ -121,6 +121,6 @@ export async function verifyCloseTreeDroppedCloses(): Promise<void> {
     [7, "Account Assets:Brokerage was never opened"],
   ]);
   console.log(
-    "✓ close_tree drops the close of a parent nothing opened from the accounts, attributes, entry counts, journal and BQL (w31/310)",
+    "✓ close_tree drops the close of a parent nothing opened from the accounts, attributes, entry counts, journal and BQL (w31-routine/310)",
   );
 }

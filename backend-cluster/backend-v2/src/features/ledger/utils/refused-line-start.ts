@@ -10,7 +10,7 @@ const STOCK_DATE = /^(\d{4,})[-/](\d+)[-/](\d+)/;
  * Whether `value` is a date Beancount's lexer refuses: it builds each date
  * with Python's `datetime.date`, each part read as a C `int` (its low 32
  * bits), so `2026-02-30`, `0000-00-00`, `2026-13-01` and `10000-01-01` are
- * its `ValueError`, and it drops the statement that holds one (w31/259).
+ * its `ValueError`, and it drops the statement that holds one (w31-routine/259).
  */
 export function isRefusedDate(value: string): boolean {
   const parts = STOCK_DATE.exec(value);
@@ -44,7 +44,7 @@ const NUMBER = /^(?:\d[\d,]+\d|\d+)(?:\.\d*)?/;
 
 /**
  * Whether stock reads the commas in `number`, a number its lexer took, or
- * refuses it (w31/321). Its `pydecimal_from_cstring` (beancount 3.2.3) checks
+ * refuses it (w31-routine/321). Its `pydecimal_from_cstring` (beancount 3.2.3) checks
  * no comma among the first three characters, wants three digits before each
  * later one since the comma before it, and three after the last before the
  * `.` or the end: `1,234` and `1,,234` read, `1,00` and `12,,345` do not. The
@@ -72,7 +72,7 @@ const PUNCTUATION = /^(?:\^[A-Za-z0-9_/.-]|[@{},~+\-/()*:|#!&?%])/;
 
 /**
  * Whether stock's lexer refuses the token a column-0 line starts with
- * (w31/270), read outside a string with its stray quotes masked
+ * (w31-routine/270), read outside a string with its stray quotes masked
  * (`withStrayQuotesMasked`), and with the `\r` of a CRLF line break: an
  * invalid token (`remember`, `Amex`, `Paid`, `café`, `$4.50`, `=`, `.50`,
  * `^`, a `'` a never-closing `"` was masked to, a capital alone before a
@@ -85,7 +85,7 @@ const PUNCTUATION = /^(?:\^[A-Za-z0-9_/.-]|[@{},~+\-/()*:|#!&?%])/;
  * Stock's parser, which still needs that token to tell whether the dated
  * directive straight above goes on, drops that directive with it: a coffee
  * with `remember to ask for a receipt` typed under it is in no balance of
- * `bean-check`, `bea check` or Fava, and since w31/270 in none of the ledger
+ * `bean-check`, `bea check` or Fava, and since w31-routine/270 in none of the ledger
  * service's. The ledger service reads the same rule (`refusesLineStart` in
  * `backend-cluster/ledger/src/foundation/rustledger/parse-refused-directives.ts`);
  * packages share no code, so it is restated here. Each package's tests keep

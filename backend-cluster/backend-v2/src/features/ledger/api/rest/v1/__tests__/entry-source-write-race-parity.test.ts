@@ -22,7 +22,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 /**
- * w31/131 — an entry edit that a concurrent write overtakes, on all three
+ * w31-routine/131 — an entry edit that a concurrent write overtakes, on all three
  * surfaces.
  *
  * The ledger service checks an `updateEntrySource` edit against the files it
@@ -70,7 +70,7 @@ const BALANCE_FAILED =
   "Balance failed for Assets:Cash: expected 49.75 USD, got 48.75 USD";
 const ENTRY = "11".repeat(16);
 const ENTRY_EDITED = "33".repeat(16);
-/** The ledger service's wording once every attempt lost (w31/131). */
+/** The ledger service's wording once every attempt lost (w31-routine/131). */
 const RACE_LOST =
   "Ledger conflict: concurrent writes changed the files this write touches before each of 3 attempts could commit; nothing was written";
 const ATTEMPTS = 3;
@@ -139,7 +139,7 @@ async function fixture() {
     commits: 0,
   };
 
-  // The ledger service's source-slice update as it now runs (w31/131): each
+  // The ledger service's source-slice update as it now runs (w31-routine/131): each
   // attempt reads, locates and checks, then commits only onto what it read.
   const updateSourceSlice = jest.fn(
     async (
@@ -348,7 +348,7 @@ const appendRival = (state: { main: string }) => () => {
   state.main = `${state.main}${RIVAL}`;
 };
 
-describe("updateEntrySource overtaken by a concurrent write (w31/131)", () => {
+describe("updateEntrySource overtaken by a concurrent write (w31-routine/131)", () => {
   it.each(SURFACES)(
     "via %s is refused on what landed, and commits nothing",
     async (surface) => {

@@ -230,7 +230,7 @@ const SINGLE_ENTRY_REFUSALS: [RegExp, string][] = [
   [/^\S+ holds \d+ entries;/, "ledgerEntryOneAtATime"],
   // An entry dated `2026/08/25` loads and Edit shows it as written, but a save
   // that keeps the spelling is refused for it; read as the indent refusal, it
-  // told the user to indent postings that already were (w31/110).
+  // told the user to indent postings that already were (w31-routine/110).
   [
     /^\S+ dates its entry \S+; an entry edit takes YYYY-MM-DD: write \S+ as (?<date>\d{4}-\d{2}-\d{2})$/,
     "ledgerEntryDashedDate",

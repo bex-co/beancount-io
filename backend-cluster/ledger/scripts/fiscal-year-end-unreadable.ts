@@ -1,6 +1,6 @@
 /**
  * A `fiscal-year-end` Fava option hosted cannot read, on the live engine
- * through the real services (w31/326). Hosted dropped it without a word:
+ * through the real services (w31-routine/326). Hosted dropped it without a word:
  * the errors stayed empty, `time=FY2026` reported calendar 2026 and
  * `interval=fiscal_year` said to set the option the ledger sets. The errors
  * are Fava 1.31's (`FavaLedger.errors`) for the same text, the refusals
@@ -50,7 +50,7 @@ const errorsOf = (errors: Array<{ message: string; source?: unknown }>) =>
 
 export async function verifyFiscalYearEndUnreadable(): Promise<void> {
   const fail = (message: string) =>
-    `unreadable fiscal-year-end (w31/326): ${message}`;
+    `unreadable fiscal-year-end (w31-routine/326): ${message}`;
 
   const broken = services("invalid", repro(INVALID));
   deepStrictEqual(
@@ -164,6 +164,6 @@ export async function verifyFiscalYearEndUnreadable(): Promise<void> {
     fail("a misspelled name with no declaration is refused"),
   );
   console.log(
-    "✓ an unreadable fiscal-year-end is one of the ledger's errors at its line, and a fiscal time or interval is refused naming it (w31/326)",
+    "✓ an unreadable fiscal-year-end is one of the ledger's errors at its line, and a fiscal time or interval is refused naming it (w31-routine/326)",
   );
 }

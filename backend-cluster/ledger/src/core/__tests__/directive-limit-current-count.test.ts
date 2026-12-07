@@ -108,7 +108,7 @@ describe("which ledgers a checked write counts", () => {
     expect(await countedSizes()).toEqual([1, 2]);
   });
 
-  // w31/400: the load drops a file's leading byte-order mark, and so does the
+  // w31-routine/400: the load drops a file's leading byte-order mark, and so does the
   // projection, or a write that keeps the mark hid its first-line entry from
   // the count of the projected ledger.
   it("counts a marked file's first-line entry, as the load counts it", async () => {

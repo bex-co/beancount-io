@@ -10,7 +10,7 @@ import {
 import { withStockLines } from "./stock-lines";
 
 /**
- * Account names stock Beancount refuses and the engine reads (w31/251).
+ * Account names stock Beancount refuses and the engine reads (w31-routine/251).
  *
  * Stock's lexer reads an account with any non-ASCII character, and its
  * grammar checks each account it reads against `valid_account_regexp`
@@ -99,7 +99,7 @@ export function isValidLeafAccount(value: string): boolean {
  * `is_valid_root` takes, so no option names it, or its first part after the
  * root starts with neither an uppercase letter nor a digit (`Expenses:食物`).
  * The structured writes ask this before they render a line, since they do
- * not know the ledger's roots (w31/252); the check asks the roots in force.
+ * not know the ledger's roots (w31-routine/252); the check asks the roots in force.
  */
 export function stockAccountProblem(
   account: string,
@@ -313,7 +313,7 @@ const ENGINE_INVALID_LEAF_RE = /^Invalid leaf account name: '([\s\S]*)'$/u;
  *
  * The engine checks every `open` against the entry point's roots, wherever
  * it stands, so its E1005 is dropped where stock's roots for that file and
- * line take the account (w31/335): an included file that renames a root for
+ * line take the account (w31-routine/335): an included file that renames a root for
  * itself, or one that keeps Beancount's root where `main.bean` renames it,
  * and a line above the entry point's own `name_*` option.
  */

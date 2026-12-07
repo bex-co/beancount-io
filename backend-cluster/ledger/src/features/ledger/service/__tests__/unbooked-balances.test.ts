@@ -60,7 +60,7 @@ const units = (account: string, number: string, currency: string): Posting => ({
 /**
  * `fee` adds an `Expenses:Fees 10.00 USD` leg to the sale. `lunch` adds a
  * transaction with two postings and no amount, which stock refuses before it
- * books anything and keeps no entry for (w31/215).
+ * books anything and keeps no entry for (w31-routine/215).
  */
 function fixture({ fee = false, lunch = false } = {}): DirectiveJson[] {
   const sell = txn("2026-03-01", "QA Sell", [
@@ -231,7 +231,7 @@ describe("the account journal of a ledger with a sale that failed booking", () =
 });
 
 /**
- * w31/376: with a `time` window, the account journal clamped the sale into
+ * w31-routine/376: with a `time` window, the account journal clamped the sale into
  * its opening balances, so cash opened 600 high and the broker 5 VTI short.
  * Each expected opening is Fava 1.31's `account_journal` over the same
  * window; the hosted journal also lists the sale inside the window, on
@@ -309,7 +309,7 @@ describe("the account journal of a ledger with a sale that failed booking, in a 
 });
 
 /**
- * w31/312: the account page, Cash Flow, Budget, Statistics and Accounts read
+ * w31-routine/312: the account page, Cash Flow, Budget, Statistics and Accounts read
  * through `LedgerDataService` and `LedgerAccountService`, which still counted
  * the sale. Every expected value is Fava 1.31's on the same ledger: stock
  * keeps the sale with no postings, so it is in no balance or posting count,

@@ -437,7 +437,7 @@ describe("statement adapter contracts", () => {
 });
 
 /**
- * w31/362. On a USD ledger, a day whose only entry moves 40 EUR from Travel to
+ * w31-routine/362. On a USD ledger, a day whose only entry moves 40 EUR from Travel to
  * Meals nets to nothing: the net-profit point and the roots are empty maps.
  * The income statement fell back to USD, read both accounts as zero there and
  * dropped them, on REST and MCP alike, while interval totals and the balance
@@ -586,7 +586,7 @@ describe("a zero-net statement in a non-operating currency", () => {
   );
 
   /**
-   * w31/363. With an explicit `conversion=USD` and no EUR price, the EUR
+   * w31-routine/363. With an explicit `conversion=USD` and no EUR price, the EUR
    * stays EUR on both accounts while no total holds any. `missingPrices`
    * read only the totals, so every summary read as an empty USD period. It
    * now names EUR on REST and MCP alike, and the EUR accounts stay out of
@@ -784,7 +784,7 @@ describe("report refusals", () => {
 });
 
 /**
- * w31/308. The ledger refuses an unknown `interval` or `conversion` quoting
+ * w31-routine/308. The ledger refuses an unknown `interval` or `conversion` quoting
  * it, and a value that holds `"` (a pasted CSV row) ended the quoted span
  * early, so every surface relayed the rest of it whole: a 1,981-character
  * interval refusal for 400 short words.
@@ -857,7 +857,7 @@ describe("a relayed refusal of a value that holds a quote", () => {
 });
 
 /**
- * w31/392. The ledger service refuses a report whose `interval` splits its
+ * w31-routine/392. The ledger service refuses a report whose `interval` splits its
  * span into more intervals than a report holds, instead of building them all
  * (an anonymous daily overview of 1980-2020 held the API for 12 s) or cutting
  * the last row short. Every surface relays the refusal whole, as

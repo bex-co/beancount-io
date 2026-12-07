@@ -3,7 +3,7 @@ import { openAutoAccounts, withoutUnreadAutoOpens } from "../auto-accounts";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
- * w31/309: Beancount's auto_accounts opens an account on the first directive
+ * w31-routine/309: Beancount's auto_accounts opens an account on the first directive
  * that names it, of any kind. The engine's opens it on its first posting,
  * balance or pad, so a note, document or close dated earlier read as "used on
  * … but not opened until …", where bean-check 3.2.3 reads the ledger clean.
@@ -317,7 +317,7 @@ describe("openAutoAccounts on an account the engine opens late", () => {
     ]);
   });
 
-  // w31/310: declared before auto_accounts, close_tree drops the close of a
+  // w31-routine/310: declared before auto_accounts, close_tree drops the close of a
   // parent the source does not open, so auto_accounts never sees it: the
   // parent opens on a later use, or not at all.
   it("does not open an account on a close close_tree dropped", () => {
@@ -369,7 +369,7 @@ describe("openAutoAccounts on an account the engine opens late", () => {
   });
 });
 
-// w31/311: declared after auto_accounts, Beancount's close_tree sees every
+// w31-routine/311: declared after auto_accounts, Beancount's close_tree sees every
 // account it opened, and closes each one under a closed parent. The engine's
 // closes only the accounts its own run opened, none named only by a note or a
 // document, so the snapshot listed such a child open after its parent's close.
@@ -456,7 +456,7 @@ describe("openAutoAccounts before close_tree", () => {
           : directive.type,
       ),
     ).toEqual([
-      // Each open auto_accounts makes leads its day (w31/309).
+      // Each open auto_accounts makes leads its day (w31-routine/309).
       "open Assets:Broker:VTI",
       "open Assets:Broker:AAPL",
       "open Income:Salary",
@@ -575,7 +575,7 @@ describe("openAutoAccounts before close_tree", () => {
 });
 
 /**
- * w31/366: the engine reads a close before its own open as a close of an
+ * w31-routine/366: the engine reads a close before its own open as a close of an
  * account never opened, and the first close after that open as the
  * account's first. Once auto_accounts opened the account on its first use,
  * that error went with the rest, so a second close read clean. bean-check
@@ -842,7 +842,7 @@ describe("openAutoAccounts on an account closed twice", () => {
 });
 
 /**
- * w31/325: stock books before any plugin runs, so its auto_accounts reads no
+ * w31-routine/325: stock books before any plugin runs, so its auto_accounts reads no
  * posting of a transaction it refuses before booking or fails to book. The
  * engine's opened each account such a transaction names, on its date.
  */
@@ -1004,7 +1004,7 @@ describe("withoutUnreadAutoOpens", () => {
     expect(keep(SPLIT, stream)).toBe(stream);
   });
 
-  // w31/356: stock drops a blank posting whose transaction already balances
+  // w31-routine/356: stock drops a blank posting whose transaction already balances
   // before its auto_accounts runs. The engine's opened the posting's account
   // on its date, as written.
   const COFFEE = [
@@ -1102,7 +1102,7 @@ describe("withoutUnreadAutoOpens", () => {
 });
 
 /**
- * w31/342: `option "documents"` discovery reports a statement of an account
+ * w31-routine/342: `option "documents"` discovery reports a statement of an account
  * never opened, or opened after it, on the option's line. Stock's
  * auto_accounts runs after discovery and opens the account on its first
  * use, the statement included, so bean-check 3.2.3 reads either clean.

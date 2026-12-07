@@ -94,7 +94,7 @@ type FileChangesParams = {
   dryRun?: boolean;
   /**
    * The caller's spelling of the delete's opt-in to drop the include lines
-   * too, named by the refusal of a still-included delete (w31/398). Omitted
+   * too, named by the refusal of a still-included delete (w31-routine/398). Omitted
    * by a caller that has none.
    */
   removeIncludesFlag?: RemoveIncludesFlag;
@@ -103,7 +103,7 @@ type FileChangesParams = {
 /**
  * Moves the file at `from_path` to `path` with its bytes unchanged: a create
  * and a delete at `sha` in the same commit, so a binary statement in an
- * account's documents folder moves with the account (w31/149).
+ * account's documents folder moves with the account (w31-routine/149).
  */
 type GeneratedFileMove = {
   operation: "move";
@@ -212,7 +212,7 @@ export class LedgerRepoService
     const { ledgerId, identity, branchName = "main" } = params;
     assertCommitRef(branchName, "branchName");
     // Gitea treats an empty `sha` query parameter as the default branch rather
-    // than refusing it, and tab-only strings bypass assertCommitRef (w31/047).
+    // than refusing it, and tab-only strings bypass assertCommitRef (w31-routine/047).
     if (branchName.trim() === "") {
       throw new BadUserInputError(
         "branchName must not be empty",
@@ -630,7 +630,7 @@ export class LedgerRepoService
       // the preview has to as well — otherwise it approves a write that will
       // then fail, or tempts the caller to believe it overwrote something.
       // The same holds for an update or delete whose target does not exist,
-      // is a directory, or carries a stale `sha` (w1/219, w31/075).
+      // is a directory, or carries a stale `sha` (w1/219, w31-routine/075).
       const created = new Set<string>();
       const freed = new Set<string>();
       const versioned = new Map<string, string | null>();
@@ -693,7 +693,7 @@ export class LedgerRepoService
         // *didn't* know that broke: REST `PUT …/files/{path}` forwarded the
         // request body verbatim and Gitea refused it as illegal base64, while
         // the MCP edit tool encoded first and worked (w2/011). A moved file's
-        // bytes were read as base64 and go as they are (w31/149).
+        // bytes were read as base64 and go as they are (w31-routine/149).
         files: operations.map(({ encoded, ...operation }) =>
           encoded ||
           operation.content === null ||

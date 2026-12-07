@@ -1,5 +1,5 @@
 /**
- * Numbers with commas, as stock Beancount reads them (w31/321).
+ * Numbers with commas, as stock Beancount reads them (w31-routine/321).
  *
  * Stock's lexer (beancount 3.2.3) reads `[0-9][0-9,]+[0-9]`, then any `.` and
  * digits, as one number wherever a token starts. Its `pydecimal_from_cstring`

@@ -1,5 +1,5 @@
 /**
- * A padding transaction's metadata on the live engine (w31/350). Stock's pad
+ * A padding transaction's metadata on the live engine (w31-routine/350). Stock's pad
  * plugin builds each padding transaction with `active_pad.meta.copy()` and
  * gives its postings the meta of the balance that drew it; Fava 1.31 reads
  * and filters both. The engine's padding has none, so the journal row of the
@@ -105,9 +105,9 @@ export async function verifyPaddingMeta(): Promise<void> {
         ],
       ],
     },
-    "a padding transaction carries its pad's and its balance's metadata, as in stock (w31/350)",
+    "a padding transaction carries its pad's and its balance's metadata, as in stock (w31-routine/350)",
   );
   console.log(
-    "✓ a padding transaction carries its pad's metadata, its postings the balance's (w31/350)",
+    "✓ a padding transaction carries its pad's metadata, its postings the balance's (w31-routine/350)",
   );
 }

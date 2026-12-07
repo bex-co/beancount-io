@@ -226,7 +226,7 @@ describe("addBulkEntries with a requestId", () => {
   });
 
   it.each([false, true])(
-    "refuses empty entries without touching Redis or writing (dryRun: %s, w31/048)",
+    "refuses empty entries without touching Redis or writing (dryRun: %s, w31-routine/048)",
     async (dryRun) => {
       const { service, writer } = entryService();
       const failure = await service
@@ -376,7 +376,7 @@ describe("a requestId the commit refuses", () => {
       ["   ", "\t\n"].map((id) => [write, id] as const),
     ),
   )(
-    "%s refuses a whitespace-only requestId (%j) on a dry run and on a commit without touching Redis (w31/044)",
+    "%s refuses a whitespace-only requestId (%j) on a dry run and on a commit without touching Redis (w31-routine/044)",
     async (write, id) => {
       const { service, writer, directiveAppend } = entryService();
       const call = writes[write as keyof typeof writes];
@@ -406,7 +406,7 @@ describe("a requestId the commit refuses", () => {
 });
 
 /**
- * w31/136. A preview read nothing from the store, so it answered `valid: true`
+ * w31-routine/136. A preview read nothing from the store, so it answered `valid: true`
  * for an id that had already committed a different write, and its commit was
  * refused; for an id that had committed the same write it projected a second
  * copy that its commit would never write.
@@ -670,7 +670,7 @@ describe("insertReceiptTransaction with a requestId", () => {
   });
 
   it.each(["   ", "\t\n"])(
-    "refuses a whitespace-only requestId (%j) before touching Redis or promoting the receipt (w31/044)",
+    "refuses a whitespace-only requestId (%j) before touching Redis or promoting the receipt (w31-routine/044)",
     async (requestId) => {
       const getAdminClient = jest.fn();
       const getPublicApiClient = jest.fn();

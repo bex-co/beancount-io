@@ -1,6 +1,6 @@
 /**
  * Two balances for one account, currency and day with different amounts, on
- * the live engine (w31/193). Beancount's `validate_duplicate_balances`
+ * the live engine (w31-routine/193). Beancount's `validate_duplicate_balances`
  * refuses the later one, "Duplicate balance assertion with different
  * amounts", even when each passes on its own tolerance; rustledger 0.24.0
  * has no such rule, so the ledger read clean and a write that made the
@@ -62,7 +62,7 @@ export async function verifyDuplicateBalances(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    "the raw engine reports two balance figures for one day now; drop duplicate-balances.ts if it says what stock says (w31/193)",
+    "the raw engine reports two balance figures for one day now; drop duplicate-balances.ts if it says what stock says (w31-routine/193)",
   );
 
   const drained = (...lines: string[]) => ({
@@ -117,7 +117,7 @@ export async function verifyDuplicateBalances(): Promise<void> {
       ["main.bean:10"],
     ],
     [
-      "check_drained's zero balance where the close date has a balance (w31/158)",
+      "check_drained's zero balance where the close date has a balance (w31-routine/158)",
       drained(
         "2026-11-05 balance Assets:Cash  0.004 USD",
         "2026-11-05 close Assets:Cash",
@@ -166,7 +166,7 @@ export async function verifyDuplicateBalances(): Promise<void> {
     deepStrictEqual(
       await duplicates(files),
       expected,
-      `${name}: bean-check 3.2.3's duplicate-balance errors (w31/193)`,
+      `${name}: bean-check 3.2.3's duplicate-balance errors (w31-routine/193)`,
     );
   }
 
@@ -201,7 +201,7 @@ export async function verifyDuplicateBalances(): Promise<void> {
       ]),
     ],
     [0, [[DUPLICATE, 9]]],
-    "the second figure previews one new duplicate-balance error on its line (w31/193)",
+    "the second figure previews one new duplicate-balance error on its line (w31-routine/193)",
   );
   let refusal: unknown;
   try {
@@ -215,6 +215,6 @@ export async function verifyDuplicateBalances(): Promise<void> {
     `the write is refused without allowInvalid (got ${String(refusal)})`,
   );
   console.log(
-    "✓ two balance figures for one account, currency and day are refused as bean-check refuses them, plugins' zero balances included (w31/193)",
+    "✓ two balance figures for one account, currency and day are refused as bean-check refuses them, plugins' zero balances included (w31-routine/193)",
   );
 }

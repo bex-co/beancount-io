@@ -102,7 +102,7 @@ describe("extractSingleBudget", () => {
     });
   });
 
-  // w31/276: Beancount reads a number expression wherever a budget's amount
+  // w31-routine/276: Beancount reads a number expression wherever a budget's amount
   // holds a number, and a currency right after it with no space. Each
   // currency below is the one stock beancount 3.2.3 reads for the same text.
   it.each([
@@ -157,7 +157,7 @@ describe("extractSingleBudget", () => {
       [start, "with an unmatched quote", ' 5"'],
     ]),
   )(
-    "finds a budget under a %s line Beancount skips, %s (w31/099)",
+    "finds a budget under a %s line Beancount skips, %s (w31-routine/099)",
     (start, _case, quote) => {
       expect(
         extractSingleBudget(
@@ -167,7 +167,7 @@ describe("extractSingleBudget", () => {
     },
   );
 
-  // w31/269: stock's lexer reads a tag line (`#TODO`) as tokens, not as a
+  // w31-routine/269: stock's lexer reads a tag line (`#TODO`) as tokens, not as a
   // line it skips, but its parser refuses the tag and reads the budget below.
   it.each(["#TODO Monthly caps", "#2026 caps"])(
     "finds a budget under the tag line %j",
@@ -180,13 +180,13 @@ describe("extractSingleBudget", () => {
     },
   );
 
-  // w31/100: the engine reads text past a leading byte-order mark, so a `#`
+  // w31-routine/100: the engine reads text past a leading byte-order mark, so a `#`
   // line 1 behind one is still skipped.
   it.each([
     ["without a quote", ""],
     ["with an unmatched quote", ' "q'],
   ])(
-    "finds a budget under a first-line # line %s behind a byte-order mark (w31/100)",
+    "finds a budget under a first-line # line %s behind a byte-order mark (w31-routine/100)",
     (_case, quote) => {
       expect(
         extractSingleBudget(
@@ -196,7 +196,7 @@ describe("extractSingleBudget", () => {
     },
   );
 
-  it("finds a first-line budget behind a byte-order mark (w31/100)", () => {
+  it("finds a first-line budget behind a byte-order mark (w31-routine/100)", () => {
     expect(
       extractSingleBudget(
         '\uFEFF2026-02-10 custom "budget" Expenses:Nope "monthly" 100 USD',
@@ -222,7 +222,7 @@ describe("extractSingleBudget", () => {
   });
 });
 
-// w31/168: what a file write adds is read from the whole file it leaves.
+// w31-routine/168: what a file write adds is read from the whole file it leaves.
 describe("fileBudgetAccounts", () => {
   it("reads each budget's account, date and line, and the file's opens and closes, as the engine reads them", () => {
     const file = [

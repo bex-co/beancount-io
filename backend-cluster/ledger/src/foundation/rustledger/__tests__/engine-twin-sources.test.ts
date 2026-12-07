@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/390): two same-day entries alike but for the file they are
+ * Wiring test (w31-routine/390): two same-day entries alike but for the file they are
  * written in keep their own file and line. Stock sorts a day by type and line
  * number with no file in the key, so `other/c.bean:1` comes before
  * `books/a.bean:2`; the engine lists them in load order, `books/a.bean` first.
@@ -132,7 +132,7 @@ async function labels(
   });
 }
 
-describe("same-day twins in two files keep their own source (w31/390)", () => {
+describe("same-day twins in two files keep their own source (w31-routine/390)", () => {
   // The journal's parse: documents are indexed for their paths.
   it("labels documents in two includes as stock orders them", async () => {
     expect(await labels(twoIncludes(DOCUMENT), false)).toEqual([

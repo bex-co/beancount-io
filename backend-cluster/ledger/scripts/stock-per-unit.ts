@@ -1,7 +1,7 @@
 /**
  * The per-unit figure of a `@@` total price and a `{{…}}` total cost in the
  * journal, on the live engine through the real services and the worker
- * (w31/265). Stock divides a total in Python's 28-significant-digit context.
+ * (w31-routine/265). Stock divides a total in Python's 28-significant-digit context.
  * rustledger 0.24.0 keeps up to 29 digits and at most 28 places, so the
  * journal read `15.015015015015015015015015015` for `-0.333 AAA {} @@ 5.00
  * USD` and `0.0333333333333333333333333333` for `-3 AAA {} @@ 0.10 USD`,
@@ -14,7 +14,7 @@
  * divides exactly and a `@` price read as written.
  *
  * The price `implicit_prices` draws from a `@@` total is stock's per-unit
- * figure too (w31/377): after `257.43 QAFXR @@ 356.91 USD` stock's
+ * figure too (w31-routine/377): after `257.43 QAFXR @@ 356.91 USD` stock's
  * commodities, journal and BQL read `1.386435147418715767393077730`, where
  * the engine draws its own `1.3864351474187157673930777299`.
  *
@@ -63,7 +63,7 @@ const LEDGER = [
   "",
 ].join("\n");
 
-/** The repro of w31/377: a `@@` total whose quotient does not end. */
+/** The repro of w31-routine/377: a `@@` total whose quotient does not end. */
 const DRAWN = [
   'option "operating_currency" "USD"',
   'plugin "beancount.plugins.implicit_prices"',
@@ -141,10 +141,10 @@ export async function verifyStockPerUnit(): Promise<void> {
     // Newest first.
     [...journal].reverse().flatMap((row) => figures(row.postings ?? [])),
     STOCK,
-    "the journal reads stock's per-unit figure of each total (w31/265)",
+    "the journal reads stock's per-unit figure of each total (w31-routine/265)",
   );
   console.log(
-    "✓ the journal reads stock's per-unit figure of a `@@` total price and a `{{…}}` total cost (w31/265)",
+    "✓ the journal reads stock's per-unit figure of a `@@` total price and a `{{…}}` total cost (w31-routine/265)",
   );
   await verifyDrawnTotalPrice();
 }
@@ -200,9 +200,9 @@ async function verifyDrawnTotalPrice(): Promise<void> {
       journal: [STOCK_DRAWN],
       bql: [[{ USD: STOCK_DRAWN }, STOCK_DRAWN]],
     },
-    "the price implicit_prices draws from a `@@` total is stock's per-unit figure (w31/377)",
+    "the price implicit_prices draws from a `@@` total is stock's per-unit figure (w31-routine/377)",
   );
   console.log(
-    "✓ the commodities, the journal and BQL read stock's figure of a price drawn from a `@@` total (w31/377)",
+    "✓ the commodities, the journal and BQL read stock's figure of a price drawn from a `@@` total (w31-routine/377)",
   );
 }

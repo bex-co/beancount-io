@@ -22,7 +22,7 @@ import { withStockLines } from "./stock-lines";
  * are told apart by order, as the engine reports them in the order it books
  * them (w21/534). When the counts of errors and transactions differ, the
  * transaction the engine left unbooked is the one ({@link pairBookErrors},
- * w31/315); else, the one transaction whose text writes the posting a failed
+ * w31-routine/315); else, the one transaction whose text writes the posting a failed
  * reduction names ({@link mayBeAbout}); when that does not settle it either,
  * the error is left as it was.
  */
@@ -30,7 +30,7 @@ import { withStockLines } from "./stock-lines";
 const BOOK_ENTRY = withStockLines(
   /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
 );
-/** A transaction's first line, its date spelled any way the lexer reads (w31/107). */
+/** A transaction's first line, its date spelled any way the lexer reads (w31-routine/107). */
 const TRANSACTION_LINE = new RegExp(
   String.raw`^${SOURCE_DATE}\s+(?:[*!]|txn)(\s|$)`,
   "u",
@@ -155,7 +155,7 @@ interface PairedBookError {
  * and when each error fits one alone, it is that one. A sale that oversells
  * and a cash transfer on the same day with the same narration are told apart
  * so: the failed sale alone holds a posting to the account the error names
- * that the engine did not book (w31/315). Twins the engine's output cannot
+ * that the engine did not book (w31-routine/315). Twins the engine's output cannot
  * tell apart stay unpaired, so an unproven twin stays counted. `settled`
  * holds the transactions the ledger refused itself, whose engine errors gave
  * way to its own: no error left is about them.
@@ -294,7 +294,7 @@ function mayBeAbout(
  * only when a date and narration names more transactions than errors: the
  * twin the engine left unbooked is the one ({@link pairBookErrors}, with
  * `booked.settled`), placed on the line of its place among its twins in the
- * text (w31/315). Twins in several files are not placed so: the stream's
+ * text (w31-routine/315). Twins in several files are not placed so: the stream's
  * order of them is the engine's or stock's, and the two differ. Those, and
  * twins the stream does not tell apart, are told apart by their text: of a
  * failed reduction's twins, the only one that writes a posting to the account
@@ -417,7 +417,7 @@ export function locateBookErrors(
 /**
  * Whether the engine left a posting of `directive` with an empty units
  * number: it could not fill it (`QAR {10 # 5 USD}` beside a leg it cannot
- * balance, `QAR {{55 USD}}`), so it did not book the transaction (w31/218).
+ * balance, `QAR {{55 USD}}`), so it did not book the transaction (w31-routine/218).
  */
 const holdsUnfilledPosting = (directive: DirectiveJson): boolean =>
   directive.type === "transaction" &&
@@ -428,17 +428,17 @@ const holdsUnfilledPosting = (directive: DirectiveJson): boolean =>
  * narration its message ends with. Beancount books none of such an entry's
  * postings; the engine keeps it, half booked, so balances must be told which
  * to skip (w21/678). A sale that fails in one currency group of several is
- * booked again without that group first (`currency-groups.ts`, w31/201).
+ * booked again without that group first (`currency-groups.ts`, w31-routine/201).
  *
  * Transactions sharing a date and narration cannot be told apart by the
  * message alone: a key's transactions are marked when they are exactly as
  * many as the errors that name it, or else the ones the engine left unbooked
- * as the errors say ({@link pairBookErrors}, w31/315); an unproven twin stays
+ * as the errors say ({@link pairBookErrors}, w31-routine/315); an unproven twin stays
  * counted rather than a good entry being hidden; `settled` holds those the
  * ledger refused itself. A transaction holding a posting the
  * engine could not fill is one it did not book whatever its errors say, so it
  * is always among them: its twin, or a plugin's revalidation that dropped its
- * error, must not let a balance read the empty number (w31/218).
+ * error, must not let a balance read the empty number (w31-routine/218).
  */
 export function unbookedTransactions(
   errors: readonly BeancountError[],
@@ -517,7 +517,7 @@ function loneElidedAccount(directive: DirectiveJson): string | undefined {
  * engine reports for them. Stock interpolation fills an elided posting from
  * the transaction's residual. With no other posting there is no residual, so
  * stock drops the posting and reports nothing: the entry loads with no
- * postings. The engine reports "cannot infer currency" instead (w31/138).
+ * postings. The engine reports "cannot infer currency" instead (w31-routine/138).
  *
  * An error is paired with its transaction by date, narration and account.
  * A key is taken only when its transactions and errors are as many, as in
@@ -572,7 +572,7 @@ export function loneElidedTransactions(
  * when no error could be placed on a transaction, leaving the files as they
  * are. Blank lines keep every other line number, and so every other error's
  * place, where it was. An error on a posting's line (`Failed to categorize
- * posting 1`, w31/198) blanks the transaction that holds it.
+ * posting 1`, w31-routine/198) blanks the transaction that holds it.
  */
 export function withoutUnbookedTransactions(
   files: Readonly<Record<string, string>>,

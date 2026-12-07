@@ -2,10 +2,10 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import { withStockImplicitPrices } from "../stock-implicit-prices";
 
 /**
- * w31/365: stock's `implicit_prices` draws a posting's `@` price, else its
+ * w31-routine/365: stock's `implicit_prices` draws a posting's `@` price, else its
  * cost unless it reduces a position held at the very same cost (number,
  * currency, date, label) of the other sign, once per (date, currency, number,
- * quote). w31/368: stock lists each drawn price at its transaction's line,
+ * quote). w31-routine/368: stock lists each drawn price at its transaction's line,
  * among the day's written prices. The streams below are booked as the parse
  * holds them, `NONE` lots dated, a day's transactions in stock's order; the
  * engine's drawn prices are what the source does not write, listed after the
@@ -265,7 +265,7 @@ describe("withStockImplicitPrices", () => {
   });
 });
 
-describe("withStockImplicitPrices, a day's order (w31/368)", () => {
+describe("withStockImplicitPrices, a day's order (w31-routine/368)", () => {
   /** Source lines for a buy of 2 QA at `cost` on 2026-08-03. */
   const buyLines = (cost: string, account = "Assets:Broker") => [
     '2026-08-03 * "Buy"',
@@ -461,7 +461,7 @@ describe("withStockImplicitPrices, a day's order (w31/368)", () => {
   });
 
   it("lists a NONE buy back's drawn price before a price written below it", () => {
-    // The engine drew nothing from the buy back (w31/365).
+    // The engine drew nothing from the buy back (w31-routine/365).
     const writtenPrice = price("2026-08-11", "110.00");
     expect(
       quotes(

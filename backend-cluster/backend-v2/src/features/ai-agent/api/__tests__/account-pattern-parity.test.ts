@@ -24,7 +24,7 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 /**
- * w31/280. The register, holdings and capital gains read an `account` value
+ * w31-routine/280. The register, holdings and capital gains read an `account` value
  * that is no account name as `bea report` does, with Python's
  * `re.compile(value, re.IGNORECASE).search`: `izmir` selects
  * `Assets:Banka:İzmir`, `\A` and `\Z` are the ends of the name, and `(?i)` is
@@ -366,7 +366,7 @@ describe("an account pattern on the register, holdings and capital gains", () =>
 });
 
 /**
- * w31/316, the CLI's w5/1034. With `Assets:Banka` opened, the parent nobody
+ * w31-routine/316, the CLI's w5/1034. With `Assets:Banka` opened, the parent nobody
  * posts to directly is the register's root for any spelling that names it,
  * as `bea report register` answers on the same ledger; without the open
  * (above), `Banka\Z` selects nothing and `\AAssets:Banka` the child.

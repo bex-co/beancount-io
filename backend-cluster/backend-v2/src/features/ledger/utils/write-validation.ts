@@ -191,9 +191,9 @@ function withStrandedBudgets(
  * before and after, with the files the write moves carried to their new path.
  *
  * The errors read never sees a `custom "budget"` whose account the write
- * leaves unopened (w31/170), so given the services that read budgets, a
+ * leaves unopened (w31-routine/170), so given the services that read budgets, a
  * commit checks them over the same files before it writes them, and its
- * verdict names each budget the preview names (w31/171).
+ * verdict names each budget the preview names (w31-routine/171).
  */
 export async function runWriteWithValidation<T>(params: {
   services: FileWriteGateServices & Partial<ValidationServices>;

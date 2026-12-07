@@ -857,18 +857,21 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
         "compound lot cost",
         '2026-08-01 * "Buy" "lot"\n  Assets:Bank:Savings 10.00 USD {1.0000000000000000000000000001 # 0 USD}\n  Assets:Bank:Checking\n',
       ],
-    ])("refuses %s past 28 digits (w31/095)", async (_label, content) => {
-      const f = await fixture();
-      try {
-        expect(await f.write(surface, content)).toMatchObject({
-          ok: false,
-          code: "BAD_USER_INPUT",
-        });
-        expect(f.commits).toHaveLength(0);
-      } finally {
-        await f.close();
-      }
-    });
+    ])(
+      "refuses %s past 28 digits (w31-routine/095)",
+      async (_label, content) => {
+        const f = await fixture();
+        try {
+          expect(await f.write(surface, content)).toMatchObject({
+            ok: false,
+            code: "BAD_USER_INPUT",
+          });
+          expect(f.commits).toHaveLength(0);
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([
       [
@@ -883,12 +886,12 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
         "org heading",
         '* Ref 123456789012345678901234567890 USD\n2026-08-01 * "Cafe"\n  Expenses:Food 10.00 USD\n  Assets:Cash\n',
       ],
-      // w31/099: every line Beancount skips whole, with an unmatched quote.
+      // w31-routine/099: every line Beancount skips whole, with an unmatched quote.
       ...["#", ":", "!", "&", "?", "%"].map((start) => [
         `a skipped ${start} line`,
         `${start} ref 5" 123456789012345678901234567890 USD\n2026-08-01 * "Cafe"\n  Expenses:Food 10.00 USD\n  Assets:Cash\n`,
       ]),
-    ])("accepts %s (w31/095)", async (_label, content) => {
+    ])("accepts %s (w31-routine/095)", async (_label, content) => {
       const f = await fixture();
       try {
         expect(await f.write(surface, content)).toMatchObject({ ok: true });
@@ -901,13 +904,13 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
 );
 
 /**
- * w31/108. Posting units with no currency, a number flush against its
+ * w31-routine/108. Posting units with no currency, a number flush against its
  * currency, and a `custom` value under an unpadded date are amounts the engine
  * reads back rounded: a create or a replacement holding one is refused on
  * every surface, and the same text with 28 digits still commits.
  */
 describe.each<Surface>(["rest", "gql", "mcp"])(
-  "amounts written without a spaced currency via %s (w31/108)",
+  "amounts written without a spaced currency via %s (w31-routine/108)",
   (surface) => {
     const BIG = "1.0000000000000000000000000000001";
     const FITS = "1.000000000000000000000000001";

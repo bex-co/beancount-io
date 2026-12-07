@@ -6,7 +6,7 @@ import {
 } from "../custom-strings";
 import { readAsWritten } from "../parseable-files";
 
-// w31/262: rustledger 0.24.0 hands a custom directive's string values over as
+// w31-routine/262: rustledger 0.24.0 hands a custom directive's string values over as
 // written between the quotes. The live engine and stock's answers on the same
 // text are checked by `verify:rustledger` (scripts/custom-string-escapes.ts);
 // here the engine's wire is scripted.

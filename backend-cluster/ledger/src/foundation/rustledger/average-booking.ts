@@ -9,7 +9,7 @@ import { BOOKING_METHODS } from "./stock-booking-methods";
 import { withStockLines } from "./stock-lines";
 
 const AVERAGE = "AVERAGE";
-/** Text after the value makes the line a syntax error stock drops (w31/184). */
+/** Text after the value makes the line a syntax error stock drops (w31-routine/184). */
 const OPTION = withStockLines(
   /^option\s+"booking_method"\s+"([A-Z_]+)"[ \t]*(?:;.*)?$/gmu,
 );
@@ -63,13 +63,13 @@ function saleLocator(files: FileMap, entryPoint: string) {
  *
  * Beancount leaves the refused sale out of its booked entries, so no balance
  * counts it. The sales come back with their errors, for the snapshot to mark
- * them not booked as it marks the engine's own failures (w31/183).
+ * them not booked as it marks the engine's own failures (w31-routine/183).
  *
  * Stock stops at that error: it tries no other sale of the group, so a sale
  * that is also larger than the position, or an `AVERAGE` sale a later posting
  * of the account repeats, has that error alone. The engine refuses the same
  * sale in its own words (`Not enough units in Assets:Avg: …`), and both were
- * listed (w31/202). `superseded` holds those of `engineErrors` that name the
+ * listed (w31-routine/202). `superseded` holds those of `engineErrors` that name the
  * sale's account on a refused transaction, for the caller to drop. A
  * transaction that shares its date and narration with one not refused keeps
  * them, as the error could be the other's.
@@ -117,7 +117,7 @@ export function averageBookingErrors(
     }
     // A refused sale holds nothing afterwards, as Beancount does not book it:
     // counted, a buy after a sale larger than the position was refused too
-    // (w31/195).
+    // (w31-routine/195).
     if (sale === null) {
       after.forEach((units, key) => held.set(key, units));
       continue;
@@ -194,7 +194,7 @@ function supersededBySale(
  * last one wins, as the engine says when an option is set twice; the first
  * was read, so AVERAGE then FIFO raised a false error (w21/722). A value that
  * is no `Booking` name sets nothing, as in stock: AVERAGE then BOGUS is still
- * AVERAGE (w31/246).
+ * AVERAGE (w31-routine/246).
  */
 export function defaultBookingMethod(
   files: FileMap,

@@ -133,7 +133,7 @@ function stockLotCostLine(line: string): string | undefined {
  * (`{10.00 # 5.00 USD}`) whose per-unit figure does not end within 28
  * significant digits written as the per-unit cost stock books the lot at
  * (`{33.33333333333333333333333333 USD}` for 3 units), its date and label
- * kept (w31/334).
+ * kept (w31-routine/334).
  *
  * Stock's booking divides the total by `|units|` in Python's `Decimal`
  * context, 28 significant digits, and books the lot at that figure; a sale

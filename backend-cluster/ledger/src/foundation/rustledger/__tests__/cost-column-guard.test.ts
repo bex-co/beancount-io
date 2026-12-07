@@ -1,6 +1,6 @@
 import { costColumnError } from "../cost-column-guard";
 
-/** w31/163: the engine's `cost` column drops the sign of a reduction. */
+/** w31-routine/163: the engine's `cost` column drops the sign of a reduction. */
 describe("costColumnError", () => {
   it.each([
     // The note's repro: per posting, summed, and on the example ledger.

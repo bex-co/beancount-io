@@ -54,7 +54,7 @@ export async function executeListLedgerFiles(
       });
       // Everything the listing knows, as REST and GraphQL return it: sha is
       // the lock of a delete or update (w21/200), the dates say which files
-      // changed recently (w31/395).
+      // changed recently (w31-routine/395).
       return entries.map((e) => ({
         path: e.path,
         name: e.name,

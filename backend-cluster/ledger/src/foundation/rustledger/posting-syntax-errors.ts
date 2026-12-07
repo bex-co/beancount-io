@@ -8,7 +8,7 @@ import { utcDate } from "./utc-date";
 
 /**
  * What stock's parser refuses in one posting's cost and price that rustledger
- * 0.24.0 loads without a word (w31/120), each with stock's wording:
+ * 0.24.0 loads without a word (w31-routine/120), each with stock's wording:
  *
  *  - a negative per-unit or total price (`10 EUR @ -1.10 USD`): `Negative
  *    prices are not allowed`. The engine keeps the sign, so the entry balanced
@@ -20,7 +20,7 @@ import { utcDate } from "./utc-date";
  *  - a second amount, date or label in one `{…}`: `Duplicate cost`,
  *    `Duplicate date`, `Duplicate label`. The engine keeps the first;
  *  - a cost and a price in two currencies (`{100.00 USD} @ 90.00 EUR`):
- *    `Cost and price currencies must match: USD != EUR` (w31/148). The engine
+ *    `Cost and price currencies must match: USD != EUR` (w31-routine/148). The engine
  *    books the lot at its cost and keeps the price. A `{}` or a cost with no
  *    currency is no mismatch, and the first amount of the cost spec is the one
  *    stock compares;
@@ -43,34 +43,34 @@ import { utcDate } from "./utc-date";
  *
  * Six syntax errors are read here too, for `stock-syntax-errors.ts`:
  *
- *  - a currency that runs into a `-` (`1 QAB-`, w31/154). Stock's currency
+ *  - a currency that runs into a `-` (`1 QAB-`, w31-routine/154). Stock's currency
  *    ends in a capital or a digit, so it reads `QAB` and then a `-` its grammar
  *    cannot take; the engine reads one currency named `QAB-`. See
  *    {@link postingCurrencyMinus};
- *  - a keyword where a currency goes (`1 TRUE-`, w31/157). Stock's lexer reads
+ *  - a keyword where a currency goes (`1 TRUE-`, w31-routine/157). Stock's lexer reads
  *    `TRUE`, `FALSE` and `NULL` as a bool and a null before it reads a
  *    currency; the engine reads one currency named `TRUE-`. See
  *    {@link postingKeywordCurrency};
  *  - a token after a posting's amount, cost or price (`1 QAB -`, `1 QAB ,`,
- *    w31/157), and after a number with no currency (`-3.00 #food`,
- *    `@ 1 ~`, w31/297), which the engine skips. See
+ *    w31-routine/157), and after a number with no currency (`-3.00 #food`,
+ *    `@ 1 ~`, w31-routine/297), which the engine skips. See
  *    {@link postingStrayToken};
- *  - a cost the engine reads short (w31/242): a second number in one of its
+ *  - a cost the engine reads short (w31-routine/242): a second number in one of its
  *    amounts (`{1 500.00 USD}`, a thousands group written with a space), which
  *    the engine skips, keeping the first, and a second cost or one after the
  *    price (`{1 USD} {1500 USD}`, `@ 2 USD {3 USD}`). See
  *    {@link postingStrayToken}'s `readShort`;
  *  - any other token stock's `cost_spec` refuses before the cost's close
- *    (`{10.00 | USD}`, `{10.0)0 USD}`, `{~10.00 USD}`, w31/291), which the
+ *    (`{10.00 | USD}`, `{10.0)0 USD}`, `{~10.00 USD}`, w31-routine/291), which the
  *    engine mostly skips. See {@link costRefusal};
  *  - a number expression in the units or the price that stock's grammar
  *    gives up on, at the line's end (`-5.00 +`, `@ 1.10 *`) or at a token
- *    (`5 - @ 1 USD`), w31/292. The engine reads most past. See
+ *    (`5 - @ 1 USD`), w31-routine/292. The engine reads most past. See
  *    {@link postingStrayToken}.
  *
  * {@link stockTokenAt} names a token the way stock's grammar does in those
  * messages. {@link postingAmounts} gives a posting's units and price as stock
- * reads them, for `total-rounding.ts` (w31/174).
+ * reads them, for `total-rounding.ts` (w31-routine/174).
  */
 
 export interface PostingSyntaxError {
@@ -111,7 +111,7 @@ const NUMBER = /(?:\d[\d,]*\d|\d)(?:\.\d*)?/y;
 /**
  * A currency as stock's lexer reads one: a capital, then capitals, digits and
  * `'._-`, ending in a capital or a digit, or a futures contract (`/` and a run
- * with a capital in it). `QAB.` is `QAB` and then a `.` (w31/154).
+ * with a capital in it). `QAB.` is `QAB` and then a `.` (w31-routine/154).
  */
 export const STOCK_CURRENCY = String.raw`[A-Z][A-Z0-9'._-]*[A-Z0-9]|\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const CURRENCY = new RegExp(`(?:${STOCK_CURRENCY})`, "y");
@@ -322,7 +322,7 @@ function literal(text: string): Decimal {
 /**
  * A reader over one run of tokens, with stock's precedence. It reads a
  * number expression without recursion, keeping each open `(` and sign on a
- * list, so no nesting can overflow the stack (w31/293).
+ * list, so no nesting can overflow the stack (w31-routine/293).
  */
 class Reader {
   private at = 0;
@@ -842,7 +842,7 @@ export interface PostingCurrencies {
    * The price's currency, when the line has a price, and where one left out
    * of a price with a number is written into it: `before` the currency, at
    * offset `at` of the line, after the number (`@ 120.00` → `@ 120.00 USD`,
-   * w31/300). `insert` is left out for a price that writes its currency or
+   * w31-routine/300). `insert` is left out for a price that writes its currency or
    * no number, and for a `@@` with no units, a price stock's parser drops.
    */
   price?: {
@@ -851,7 +851,7 @@ export interface PostingCurrencies {
   };
   /**
    * Where the units currency goes on a line that leaves it out at a cost or a
-   * price, which stock takes from the account's holdings (w31/245): `before`
+   * price, which stock takes from the account's holdings (w31-routine/245): `before`
    * it, at offset `at`, after the units number or the account. Left out for
    * a line that writes the currency, and for a `@@` with no units, a price
    * stock's parser drops.
@@ -861,7 +861,7 @@ export interface PostingCurrencies {
 
 /**
  * A posting line's units, cost and price currencies as stock's parser reads
- * them, for `cost-currency.ts` (w31/198), or `undefined` when the line is not
+ * them, for `cost-currency.ts` (w31-routine/198), or `undefined` when the line is not
  * a posting stock reads. A cost's currency goes after its amount (`{10}` →
  * `{10 USD}`), alone in an empty cost (`{}` → `{USD}`), and first in a cost
  * of a date or a label only (`{2026-02-01}` → `{USD, 2026-02-01}`).
@@ -970,7 +970,7 @@ export interface PostingDecimals {
 /**
  * A posting line's units, cost spec and price as stock's parser reads them,
  * numbers held as Python's `Decimal` holds them, for
- * `interpolation-rounding.ts` (w31/199), or `undefined` when the line is not a
+ * `interpolation-rounding.ts` (w31-routine/199), or `undefined` when the line is not a
  * posting stock reads.
  */
 export function postingDecimals(line: string): PostingDecimals | undefined {
@@ -1055,7 +1055,7 @@ const CURRENCY_TAIL = /^[-'._]*/u;
 
 /**
  * A posting line's currency that runs into a `-` (`1 QAB-`, `{1 QAB-}`,
- * `@ 1 QAB-`, w31/154): stock's lexer ends the currency at its last capital or
+ * `@ 1 QAB-`, w31-routine/154): stock's lexer ends the currency at its last capital or
  * digit, and its grammar takes no `-` there, so the posting is the syntax
  * error `unexpected MINUS` at the `-`. The engine reads one currency named
  * `QAB-` and loads it clean. Returns the `-`'s column (from 0), the currency
@@ -1103,7 +1103,7 @@ const STOCK_NUMBER = /(?:\d[\d,]+\d|\d+)(?:\.\d*)?/y;
 
 /**
  * Whether stock reads the commas in `number`, a number its lexer took
- * (`1,234.56`), or refuses it: `ValueError: Invalid number format` (w31/321).
+ * (`1,234.56`), or refuses it: `ValueError: Invalid number format` (w31-routine/321).
  * Its `pydecimal_from_cstring` (beancount 3.2.3) checks no comma among the
  * first three characters, wants three digits before each later one since the
  * comma before it, and three after the last before the `.` or the end. So
@@ -1229,7 +1229,7 @@ const KEYWORD_CURRENCY =
 
 /**
  * A posting's units, cost or price whose currency is a keyword the engine
- * reads as part of a currency (`1 TRUE-`, `{1 FALSE-}`, `@ 1 NULL-`, w31/157):
+ * reads as part of a currency (`1 TRUE-`, `{1 FALSE-}`, `@ 1 NULL-`, w31-routine/157):
  * stock's lexer reads `TRUE` as a bool before it reads a currency, so the
  * posting is the syntax error `unexpected BOOL` (`NONE` for `NULL`) at the
  * keyword, with the tokens stock expected; the engine books a currency named
@@ -1288,7 +1288,7 @@ const BRACE_NAMES: Readonly<Record<string, string>> = {
  * What the engine refuses itself after a posting's amount, cost or price, or
  * reads as more of it: a number, a currency, a capital or a `(`. A `{` or `{{`
  * there it reads as a second cost and skips, or as the cost after a price
- * (w31/242).
+ * (w31-routine/242).
  */
 const ENGINE_REFUSES_AFTER_POSTING: ReadonlySet<string> = new Set([
   "NUMBER",
@@ -1310,21 +1310,21 @@ interface PostingStray {
   engineRefuses: boolean;
   /**
    * The engine may refuse it itself or read past it: it is reported only
-   * when the engine raised no parse error on the line (w31/291).
+   * when the engine raised no parse error on the line (w31-routine/291).
    */
   unlessEngineRefuses?: boolean;
   /** What the message says to write instead. */
   hint?: string;
   /**
    * It is the line's end, at `column`: stock names it `EOL`, on the next
-   * line, or `end of file` on a file's last line (w31/292).
+   * line, or `end of file` on a file's last line (w31-routine/292).
    */
   atLineEnd?: boolean;
   /** It stands where the posting's amount goes, which it has none of. */
   noAmount?: boolean;
   /**
    * The engine reads the posting's cost short here and loads it clean
-   * (w31/242): a second number in a cost's amount, whose text runs from the
+   * (w31-routine/242): a second number in a cost's amount, whose text runs from the
    * first number to the second (`written`), or a second cost, or one after
    * the price. Stock drops the transaction, so the engine must not read it
    * (`cost-read-short.ts`).
@@ -1352,7 +1352,7 @@ const STARTS_NUMBER = ["NUMBER", "PLUS", "MINUS", "LPAREN"];
 const CURRENCIES = ["CURRENCY", "CAPITAL"];
 
 /**
- * The first token stock's grammar refuses in a cost spec (w31/291), read as
+ * The first token stock's grammar refuses in a cost spec (w31-routine/291), read as
  * its `cost_spec` reads one from `from`, just past the `{` (`total`: the
  * `{{`) in `text`. Commas stand between components, and the first may be
  * empty (`{, 1 USD}`). A component is a date, a label, a `*` or an amount: an
@@ -1399,7 +1399,7 @@ function costRefusal(
     },
   });
   type Refusal = ReturnType<typeof refuse> | undefined;
-  /** A number expression, its `(`s counted rather than recursed into (w31/293). */
+  /** A number expression, its `(`s counted rather than recursed into (w31-routine/293). */
   const expression = (): Refusal => {
     let open = 0;
     for (;;) {
@@ -1512,7 +1512,7 @@ function componentNumberAfterNumber(
  * A cost's first syntax error when it is a second number expression in one
  * of its amounts (see {@link componentNumberAfterNumber}), which rustledger
  * 0.24.0 skips: it keeps the first number and loads the posting clean, so
- * `2 QAR {1 500.00 USD}` booked a lot at 1 USD (w31/242). `tokens` are the
+ * `2 QAR {1 500.00 USD}` booked a lot at 1 USD (w31-routine/242). `tokens` are the
  * cost's, from after its `{` or `{{` up to its close or the line's end, and
  * `text` is the line they were read from. `undefined` when its first error is
  * another one, or it has none.
@@ -1568,7 +1568,7 @@ function numberAfterNumber(
 /**
  * A token after a posting's units, cost or price, where stock's grammar takes
  * only the end of the line (`1 QAB -`, `1 QAB {1 USD} ,`, `@ 1 USD ~`,
- * w31/157): the posting is the syntax error `unexpected <TOKEN>` there, with
+ * w31-routine/157): the posting is the syntax error `unexpected <TOKEN>` there, with
  * the tokens stock expected; a posting with no amount takes one after its
  * account the same way. The engine skips the token and loads the posting
  * clean. Returns the token's column (from 0), its name, the expected tokens
@@ -1582,12 +1582,12 @@ function numberAfterNumber(
  * A number expression straight after another in one of the cost's amounts
  * (`{1 500.00 USD}`, `{10 # 1 500 USD}`) is the stray too, wherever the cost
  * ends, and so is a `{` or `{{` after the cost or the price: the engine reads
- * the cost short there (`readShort`, w31/242). So is any other token the
- * cost's grammar refuses before its close ({@link costRefusal}, w31/291), and
+ * the cost short there (`readShort`, w31-routine/242). So is any other token the
+ * cost's grammar refuses before its close ({@link costRefusal}, w31-routine/291), and
  * the token or the line's end (`atLineEnd`) where it gives up on the units'
  * or the price's number expression (`-5.00 +`, `@ 1.10 *`, `5 - @ 1 USD`,
- * w31/292). A token after units or a price with no currency is the stray
- * too, reported unlessEngineRefuses (`-3.00 #food`, `@ 1 ~`, w31/297).
+ * w31-routine/292). A token after units or a price with no currency is the stray
+ * too, reported unlessEngineRefuses (`-3.00 #food`, `@ 1 ~`, w31-routine/297).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
   const account = POSTING.exec(line);
@@ -1622,7 +1622,7 @@ function strayAfterAmount(
 ): PostingStray | undefined {
   /**
    * Where stock's grammar gives up on the number expression `read` began at
-   * token `from` (w31/292): at the token the reader stopped at, or at the
+   * token `from` (w31-routine/292): at the token the reader stopped at, or at the
    * line's end (`-5.00 +`). After an operator, a sign or a `(` it wanted an
    * operand; after one inside a `(`, more tokens than it lists. The engine
    * refuses some such lines itself (`- (`, `(5 +`, `-5.00 + USD`) and reads
@@ -1666,8 +1666,8 @@ function strayAfterAmount(
   const units = new Reader(tokens);
   const number = units.numberExpression();
   if (number === null) return malformed(units, 0);
-  // Units with no currency go on to their cost and price (w31/292), and a
-  // token after them is the stray as after a currency (w31/297). The engine
+  // Units with no currency go on to their cost and price (w31-routine/292), and a
+  // token after them is the stray as after a currency (w31-routine/297). The engine
   // refuses some such lines itself (`4.50 , USD`, `-3.00 7`) and reads past
   // others (`-3.00 #food`), so the error is reported unlessEngineRefuses; so
   // is one after a price with no currency (`@ 1 #food`) or none at all
@@ -1688,7 +1688,7 @@ function strayAfterAmount(
       total,
     );
     if (short !== undefined) return short;
-    /** Where stock's grammar refuses a token in the cost (w31/291). */
+    /** Where stock's grammar refuses a token in the cost (w31-routine/291). */
     const refused = () => costRefusal(text, tokens[open]!.end, total);
     // A cost the line never closes is stock's error at the line's end, and
     // the engine's own.

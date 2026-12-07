@@ -1,9 +1,11 @@
-"""`--interval fiscal_year` and `fiscal_quarter` group by the ledger's fiscal year end, as Fava 1.31 does (w31/224).
+"""`--interval fiscal_year` and `fiscal_quarter` group by the ledger's fiscal year end, as Fava 1.31 does.
+
+w31-routine/224.
 
 `bea report … --interval fiscal_year` stopped at argument parsing, though the
 ledger declared `custom "fava-option" "fiscal-year-end"`, Fava 1.31's
 `get_interval` groups by both names there, and the hosted reports do too
-(w31/222). The expected rows are Fava 1.31's `interval_totals` and `net_worth`
+(w31-routine/222). The expected rows are Fava 1.31's `interval_totals` and `net_worth`
 over the MCP agent eval fixture's activity plus that option line; the last
 bucket is dated at the report's as-of date, as every bea series is (w5/261).
 Without a fiscal year end, both names are refused naming the option, and

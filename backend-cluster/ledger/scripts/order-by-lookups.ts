@@ -1,6 +1,6 @@
 /**
  * An `ORDER BY` of many keys over a long SELECT list, on the live engine in
- * process (w31/382). rustledger 0.24.0 finds each key by reading every column
+ * process (w31-routine/382). rustledger 0.24.0 finds each key by reading every column
  * name, lowercasing each one when the key matches none exactly, so
  * `SELECT x, x, … ORDER BY y, y, …` at the 262,144 bytes backend-v2 lets a
  * query hold took 13 s and answered no error, and uppercase or non-ASCII
@@ -142,6 +142,6 @@ export async function verifyOrderByLookups(): Promise<void> {
     );
   }
   console.log(
-    "✓ an ORDER BY of many keys over a long SELECT list is refused past the lookup limit and answered in milliseconds within it (w31/382)",
+    "✓ an ORDER BY of many keys over a long SELECT list is refused past the lookup limit and answered in milliseconds within it (w31-routine/382)",
   );
 }

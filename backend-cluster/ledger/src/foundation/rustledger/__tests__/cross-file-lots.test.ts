@@ -10,7 +10,7 @@ import {
 } from "../cross-file-lots";
 
 /**
- * w31/178: stock books a day's transactions by line number alone across
+ * w31-routine/178: stock books a day's transactions by line number alone across
  * files; the engine books them in load order (the entry point's, then each
  * include's). `lots.bean` buys at 200 USD on line 1 and `main.bean` at 100 USD
  * on line 4, both on 2026-03-02, so stock's FIFO sale takes the 200 USD lot and
@@ -68,7 +68,7 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
 
   // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
   // buys on one line `y.bean`'s is booked first; the engine loads `z.bean`
-  // first (w31/375).
+  // first (w31-routine/375).
   it("finds lots tied on one line against stock's breadth-first file order", () => {
     expect(
       rebooks({
@@ -80,7 +80,7 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
     ).toBe(true);
   });
 
-  // The lexer reads `2026/03/02` and `2026-3-2` as the same day (w31/107).
+  // The lexer reads `2026/03/02` and `2026-3-2` as the same day (w31-routine/107).
   it.each(["2026/03/02", "2026-3-2", "﻿2026-03-02"])(
     "sees an included lot dated %j as the same day",
     (date) => {
@@ -143,7 +143,7 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
 });
 
 /**
- * w31/331: of two pads of one account on one day, stock's pad plugin pads from
+ * w31-routine/331: of two pads of one account on one day, stock's pad plugin pads from
  * the one on the later line, whatever the file, and the engine from the one it
  * loads last. With `b.bean` padding from `Equity:Other` on line 1 and
  * `main.bean` from `Equity:Open` on line 8, stock books the padding to
@@ -178,7 +178,7 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
     );
   });
 
-  // The lexer reads `2026/01/04` and `2026-1-4` as the same day (w31/107).
+  // The lexer reads `2026/01/04` and `2026-1-4` as the same day (w31-routine/107).
   it.each(["2026/01/04", "2026-1-4", "﻿2026-01-04"])(
     "sees an included pad dated %j as the same day",
     (date) => {
@@ -190,7 +190,7 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
 
   // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
   // pads on one line `b.bean`'s, from `Equity:Other`, is the last it meets;
-  // the engine loads `c.bean` last (w31/375).
+  // the engine loads `c.bean` last (w31-routine/375).
   it("finds pads tied on one line against stock's breadth-first file order", () => {
     expect(
       rebooks({
@@ -216,7 +216,7 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
 
   it.each([
     [
-      "twin pads, whose padding names the twin stock pads from (w31/330)",
+      "twin pads, whose padding names the twin stock pads from (w31-routine/330)",
       { ...later, "b.bean": `${pad("Equity:Open")}\n` },
     ],
     [
@@ -251,7 +251,7 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
 });
 
 /**
- * w31/375: of two balances of a padded account on one day, stock's pad plugin
+ * w31-routine/375: of two balances of a padded account on one day, stock's pad plugin
  * fills the pad for the one it meets first, by line whatever the file, and the
  * engine for the one it loads first. With `main.bean` asserting 80.00 USD on
  * line 14 and `stmt.bean` 180.00 USD on line 1, stock pads 200.00 USD and the
@@ -301,7 +301,7 @@ describe("stockOrderedSource: when two files assert a padded account on one day"
     ).toBe(true);
   });
 
-  // The lexer reads `2026/02/01` and `2026-2-1` as the same day (w31/107).
+  // The lexer reads `2026/02/01` and `2026-2-1` as the same day (w31-routine/107).
   it.each(["2026/02/01", "2026-2-1", "﻿2026-02-01"])(
     "sees an included balance dated %j as the same day",
     (date) => {
@@ -326,7 +326,7 @@ describe("stockOrderedSource: when two files assert a padded account on one day"
 
   // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
   // balances on one line `b.bean`'s comes first; the engine loads `c.bean`
-  // first (w31/374).
+  // first (w31-routine/374).
   it("breaks a tie on one line by stock's breadth-first file order", () => {
     const tie = (b: string, c: string) =>
       rebooks({
@@ -699,7 +699,7 @@ describe("rebookInStockOrder", () => {
     ).toBeUndefined();
   });
 
-  // w31/369: the engine's `implicit_prices` draws from the postings as it
+  // w31-routine/369: the engine's `implicit_prices` draws from the postings as it
   // booked them, so the prices of the files as written are those of its own
   // order. Both parses list the written price.
   describe("the prices implicit_prices drew", () => {

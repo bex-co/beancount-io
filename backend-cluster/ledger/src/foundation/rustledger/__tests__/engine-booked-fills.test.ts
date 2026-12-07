@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/234: after `4.5 QAY {101 USD}`, `-4.5 QAY {} @ 500 USD` against
+ * w31-routine/234: after `4.5 QAY {101 USD}`, `-4.5 QAY {} @ 500 USD` against
  * `2249.72 USD` with the gains leg elided. Under `infer_tolerance_from_cost`
  * stock caps the price's share of USD's tolerance at 0.5 and fills the leg
  * `-1795 USD`; rustledger 0.24.0 takes the uncapped 25 and books `-1800`.

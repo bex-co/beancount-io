@@ -1,9 +1,9 @@
 import { withStockOnly } from "../stock-only";
 
 /**
- * w31/254: stock's `only(c, x)` reads `0 c` when the inventory holds none of
+ * w31-routine/254: stock's `only(c, x)` reads `0 c` when the inventory holds none of
  * `c`; the engine reads NULL. The rewrite's answers are pinned against stock
- * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31/254`) and
+ * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/254`) and
  * the raw engine by `verify:rustledger`; these pin its text.
  */
 const zero = (c: string, x: string) =>

@@ -76,7 +76,7 @@ const CAP = 262_144;
 const REFUSED =
   /^Query refused: its (subst|upper|lower|joinstr)\(\) at position \d+ can build a string of up to [\d,]+ bytes on each row, more than the limit of 16,777,216\./;
 
-/** w31/386: an 80 KB query that built 1.6 GB and trapped rustledger 0.24.0. */
+/** w31-routine/386: an 80 KB query that built 1.6 GB and trapped rustledger 0.24.0. */
 const REPRO = `SELECT subst('', '${"x".repeat(40_000)}', '${"y".repeat(40_000)}') LIMIT 1`;
 
 /** What each subst(), upper(), lower() or joinstr() call can build. */

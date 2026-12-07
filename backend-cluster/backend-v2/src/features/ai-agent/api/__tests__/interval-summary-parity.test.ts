@@ -354,7 +354,7 @@ describe("interval summaries through actual report adapters", () => {
       conversion: "USD",
       currency: "USD",
       total: 0,
-      // The EUR legs stayed EUR under a USD conversion (w31/363).
+      // The EUR legs stayed EUR under a USD conversion (w31-routine/363).
       missingPrices: [{ from: "EUR", to: "USD" }],
       byAccount: [
         { account: "Assets:Bank:USD:Checking", balance: -500 },
@@ -368,7 +368,7 @@ describe("interval summaries through actual report adapters", () => {
       currency: "EUR",
       total: 0,
       // JPY was asked for and nothing carries it: say which currencies
-      // stayed, the USD legs included though they net to zero (w31/363).
+      // stayed, the USD legs included though they net to zero (w31-routine/363).
       missingPrices: [
         { from: "EUR", to: "JPY" },
         { from: "USD", to: "JPY" },
@@ -418,7 +418,7 @@ describe("interval summaries through actual report adapters", () => {
   });
 
   /**
-   * w31/363. On a USD ledger with no EUR price, an explicit `conversion=USD`
+   * w31-routine/363. On a USD ledger with no EUR price, an explicit `conversion=USD`
    * leaves a EUR transfer in EUR on both accounts while the interval's total
    * holds nothing. `missingPrices` read only the totals, so the summary read
    * as an empty USD month; it now names EUR on REST and MCP alike, and the

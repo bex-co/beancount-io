@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/203: after `6 QAV {30 USD}` and a sale written without its cost
+ * w31-routine/203: after `6 QAV {30 USD}` and a sale written without its cost
  * (`-2 QAV @ 25 USD`), stock reads `1 QAV {10 USD}` as a reduction of the
  * uncosted position, finds no lot at 10 USD, and refuses the buy `No position
  * matches`. The engine books it as a new lot and draws a 10 USD price from it

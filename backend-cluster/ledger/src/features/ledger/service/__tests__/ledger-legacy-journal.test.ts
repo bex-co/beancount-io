@@ -72,7 +72,7 @@ describe("serialiseV1Directive", () => {
     );
   });
 
-  it("renders a total's per-unit cost and price at stock's 28 digits, like the journal (w31/265)", () => {
+  it("renders a total's per-unit cost and price at stock's 28 digits, like the journal (w31-routine/265)", () => {
     // The engine's stream for `0.7 DDD {{33.33 USD}} @@ 33.33 USD`: both
     // figures at its 29 digits, where stock reads 47.61428571428571428571428571.
     const directive = {
@@ -191,7 +191,7 @@ describe("runLegacyJournal", () => {
     expect(out[0].meta).toEqual({ note: "keep" });
   });
 
-  // w31/281: compared as text, "[expenses" matched no account and answered
+  // w31-routine/281: compared as text, "[expenses" matched no account and answered
   // an empty journal, where `bea report` refuses the pattern.
   it("refuses an account pattern Python's re cannot compile", () => {
     const run = () =>

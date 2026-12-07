@@ -4,7 +4,7 @@ import {
 } from "@/features/ledger/utils/refused-line-start";
 import { REFUSED_LINE_STARTS } from "./refused-line-starts";
 
-// w31/271: the ledger service's rule for a column-0 line whose first token
+// w31-routine/271: the ledger service's rule for a column-0 line whose first token
 // stock's lexer refuses, restated. The table is the ledger package's, copied.
 describe("refusesLineStart", () => {
   it.each(REFUSED_LINE_STARTS)(

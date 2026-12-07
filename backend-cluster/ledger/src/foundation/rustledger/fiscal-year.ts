@@ -6,7 +6,7 @@ import { utcDate } from "./utc-date";
  * year in the following calendar year (Japan's `15-31`: FY2025 runs from
  * 2025-04-01 to 2026-03-31). The `fiscal-year-end` option, the `FY` time
  * filter and the `years` vocabulary all read this one copy, so the year a
- * date is listed under is the year whose period holds it (w31/211).
+ * date is listed under is the year whose period holds it (w31-routine/211).
  */
 export interface FiscalYearEnd {
   month: number;
@@ -20,7 +20,7 @@ export const END_OF_YEAR: FiscalYearEnd = { month: 12, day: 31 };
  * The ledger's `fiscal-year-end` option as the fiscal periods read it: the
  * year end in force as `MM-DD`, or why there is none. That is a declaration
  * they cannot read: the last one's value does not parse, or the option is
- * never declared but a near miss of its name is (w31/326). Fava 1.31 lists
+ * never declared but a near miss of its name is (w31-routine/326). Fava 1.31 lists
  * the error and keeps the calendar year, so `FY2026` reported calendar 2026
  * under the fiscal label; the fiscal periods refuse instead, as `bea` does.
  */
@@ -122,7 +122,7 @@ export function fiscalYearOf(fye: FiscalYearEnd, date: string): number {
 /**
  * Port of `FiscalYear.get_prev`: the first day of the fiscal year a date is
  * in. `FiscalYear.get_next` is the same day a year later. The `FY` time
- * filter and the `fiscal_year` report interval both read it (w31/222).
+ * filter and the `fiscal_year` report interval both read it (w31-routine/222).
  */
 export function fiscalYearBegin(
   fye: FiscalYearEnd,

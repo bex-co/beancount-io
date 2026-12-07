@@ -37,7 +37,7 @@ const LEDGER_FILE_CONFLICT =
   /^(?:Ledger file conflict:|the ledger changed under a concurrent write\b)/i;
 /**
  * The ledger service's refusal of an entry-source edit, delete or move that
- * another write overtook on every attempt (w31/131). Each attempt re-reads
+ * another write overtook on every attempt (w31-routine/131). Each attempt re-reads
  * the ledger and checks the write against what landed, so the caller's
  * `entryHash` and `sha256sum` still name the entry; the fix is to send the
  * same call again, not to fetch a file `sha` these writes do not take.
@@ -64,7 +64,7 @@ const RESOURCE_LIMIT_MESSAGE =
 
 /**
  * The ledger service's refusal of an entry edit dated `2026/08/25` or
- * `2026-8-25` (its `assertDashedEntryDate`, w31/110), pinned by this
+ * `2026-8-25` (its `assertDashedEntryDate`, w31-routine/110), pinned by this
  * package's tests. Its envelope carries no field or hint, so MCP's category
  * fallback said only to fix the argument, with nothing about why the spelling
  * is refused or what the rewrite changes.
@@ -73,9 +73,9 @@ const LEDGER_UNDASHED_ENTRY_DATE =
   /^(\S+) dates its entry (\S+); an entry edit takes YYYY-MM-DD: write \2 as (\d{4}-\d{2}-\d{2})$/;
 
 /**
- * The hint for {@link LEDGER_UNDASHED_ENTRY_DATE}, the way w31/109 words it
+ * The hint for {@link LEDGER_UNDASHED_ENTRY_DATE}, the way w31-routine/109 words it
  * for appends. REST, GraphQL and MCP all edit entries, so it names each
- * surface's file update; it named MCP's only (w31/410).
+ * surface's file update; it named MCP's only (w31-routine/410).
  */
 function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
   const [message, field, written, dashed] = match;
@@ -92,11 +92,11 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
  * its journal service's refusal of a move whose `toPath` or `includeFrom` the
  * ledger does not load. `boundEchoes` bounds a quoted value but cannot see
  * these, so the value is re-echoed bounded here; a 2,000-character `time` of
- * short words came back whole (w31/284).
+ * short words came back whole (w31-routine/284).
  *
  * Its `Unsupported interval "…": ` and `Unsupported conversion "…": `
  * refusals quote the value, but a value that holds `"` ends the quoted span
- * early and the rest reads as prose the backstop keeps whole (w31/308). The
+ * early and the rest reads as prose the backstop keeps whole (w31-routine/308). The
  * value runs to the last `": `, since the ledger's sentence after it has none.
  */
 const LEDGER_VALUE_ECHOES = [
@@ -124,7 +124,7 @@ function withValueBounded(message: string): string {
 /**
  * What a stale entry hash is told. REST, GraphQL and MCP all read and edit
  * entries by hash, so it names each surface's journal, whose rows carry the
- * hashes; it named MCP's `listLedgerEntries` only (w31/410).
+ * hashes; it named MCP's `listLedgerEntries` only (w31-routine/410).
  */
 export const ENTRY_NOT_FOUND_HINT =
   "Entry hashes change when an entry is edited or an identical twin is deleted. Read fresh ones from the ledger's journal: MCP `listLedgerEntries`, GraphQL `getLedgerJournal`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`.";
@@ -196,14 +196,14 @@ function resourceLimitFromError(
  * one, MCP falls back to the CONFLICT category's hint, which is about
  * re-reading an entry's hash — nothing to do with a name (w5/042). REST,
  * GraphQL and MCP all raise it, so it names each surface's ledger list; it
- * named `listLedgers`, which REST has no operation called (w31/410).
+ * named `listLedgers`, which REST has no operation called (w31-routine/410).
  */
 export const LEDGER_NAME_TAKEN_HINT =
   "Choose a different ledger name. List your existing ledgers with MCP and GraphQL `listLedgers`, or REST `GET /api-gateway/v1/ledgers`.";
 
 /**
  * The ledger service's refusal of a name another ledger holds. A rename
- * preview raises the same one before anything commits (w31/006).
+ * preview raises the same one before anything commits (w31-routine/006).
  */
 export function ledgerNameExistsConflict(): ConflictError {
   return new ConflictError("Ledger", "Name already exists", {
@@ -225,7 +225,7 @@ export const FILE_EXISTS_HINT =
  * What a whole-file write or a delete is told when the file changed since the
  * caller read it, whether backend-v2's own `sha` check caught it or Gitea's at
  * commit time. Both take a file `sha`, never an entry `sha256sum`, so the
- * CONFLICT fallback about `getEntryContext` cannot help (w23-routine/178, w31/405).
+ * CONFLICT fallback about `getEntryContext` cannot help (w23-routine/178, w31-routine/405).
  * REST, GraphQL and MCP all reach it, so it names each surface's read.
  */
 export const FILE_SHA_CONFLICT_HINT =
@@ -236,7 +236,7 @@ export const FILE_SHA_CONFLICT_HINT =
  * pre-check found the file or the commit did. A create that loses a race to
  * another create of the same path passes the pre-check and is refused by the
  * ledger at commit time; that refusal read the CONFLICT fallback about an
- * entry's `sha256sum` (w31/008).
+ * entry's `sha256sum` (w31-routine/008).
  */
 export function fileExistsConflict(path: string): ConflictError {
   return new ConflictError("File", `${echoValue(path)} already exists`, {
@@ -246,7 +246,7 @@ export function fileExistsConflict(path: string): ConflictError {
 
 /**
  * What a create or rename onto another ledger's former name is told, naming
- * each surface's ledger list as {@link LEDGER_NAME_TAKEN_HINT} does (w31/410).
+ * each surface's ledger list as {@link LEDGER_NAME_TAKEN_HINT} does (w31-routine/410).
  */
 export const LEDGER_NAME_RESERVED_HINT =
   "Choose a different ledger name. A renamed ledger's old name keeps redirecting to it, so the name stays taken; your ledger list shows that ledger under its new name: MCP and GraphQL `listLedgers`, or REST `GET /api-gateway/v1/ledgers`.";
@@ -359,9 +359,9 @@ export function favaApiErrorToDomainError(
       if (taken) return fileExistsConflict(taken[1]);
       // A file commit another commit overtook, in either of the ledger's
       // wordings. Without a hint the category fallback names an entry
-      // `sha256sum`, which cannot satisfy it (w23-routine/178, w31/405). The writes
+      // `sha256sum`, which cannot satisfy it (w23-routine/178, w31-routine/405). The writes
       // with a better answer rewrite it: entry writes and exact-text edits
-      // retry, renames and reverts say to resend (w31/406).
+      // retry, renames and reverts say to resend (w31-routine/406).
       if (LEDGER_FILE_CONFLICT.test(message)) {
         return new ConflictError("Ledger resource", message, {
           hint: FILE_SHA_CONFLICT_HINT,

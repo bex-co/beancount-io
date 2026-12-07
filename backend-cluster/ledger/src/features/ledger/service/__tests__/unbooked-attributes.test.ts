@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/215: Fava's autocomplete reads (`payee_transaction`,
+ * w31-routine/215: Fava's autocomplete reads (`payee_transaction`,
  * `narration_transaction`, `payee_accounts` and the payee, narration,
  * currency, tag, link and year lists) walk the entries stock keeps. Stock
  * leaves out a transaction it cannot categorize, here a lunch with two

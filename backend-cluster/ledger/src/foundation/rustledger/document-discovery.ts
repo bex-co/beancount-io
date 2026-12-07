@@ -6,7 +6,7 @@ import { pluginError } from "./plugins/types";
 import { stockDateRefusal } from "./refused-dates";
 import { withStockLines } from "./stock-lines";
 
-/** Text after the value makes the line a syntax error stock drops (w31/184). */
+/** Text after the value makes the line a syntax error stock drops (w31-routine/184). */
 const DOCUMENTS_OPTION = withStockLines(
   /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
 );
@@ -39,7 +39,7 @@ const normalize = (path: string) =>
  * A document dated before its account opens is an inactive reference, as
  * Beancount validates it, and one of an account never opened an unknown one;
  * the engine had validated before discovery, so it raised nothing (w21/758,
- * w31/342). Each error names the file and sits on the `option "documents"`
+ * w31-routine/342). Each error names the file and sits on the `option "documents"`
  * line that found it (bean-check gives that file's line 0). `reported` names
  * those accounts: a revalidation after the fava plugins reports them again,
  * unlocated. auto_accounts, which opens an account on its first use, this
@@ -48,7 +48,7 @@ const normalize = (path: string) =>
  * A root that does not exist raises Beancount's `Document root '<root>' does
  * not exist` on its option line, naming the root by repository path. The engine
  * stopped reporting it in 0.24 and cannot tell, having no filesystem, so a
- * mistyped root found nothing and said nothing (w31/021). A Git repository
+ * mistyped root found nothing and said nothing (w31-routine/021). A Git repository
  * holds no empty folder, so a root exists when it is a path or some path lies
  * under it.
  */

@@ -17,13 +17,13 @@ import { withStockLines } from "./stock-lines";
  *   hyphen and a leading digit. The error is dropped only when the quoted leaf
  *   IS valid there; a genuinely bad one (`rounding`, `my rounding`) stays, and
  *   so does a caseless or titlecase start (`收益`, `ǅx`), which the engine
- *   reports and stock refuses too (w31/251). The parse puts stock's own
+ *   reports and stock refuses too (w31-routine/251). The parse puts stock's own
  *   `Error for option …` in its place (`stock-account-names.ts`), which also
  *   covers a later part the engine does not check (`Earnings:本期`).
  * - `[E7007] Option 'account_rounding' is accepted for compatibility but has no
  *   effect`: a compatibility notice, not an error. It is kept, as a warning.
  *
- * Two more spellings `bean-check` loads without a word read red (w31/139):
+ * Two more spellings `bean-check` loads without a word read red (w31-routine/139):
  *
  * - `[E7003] Option "title" is set more than once; the last value wins`.
  *   Beancount's `option()` overwrites a scalar option and reports nothing, and
@@ -36,7 +36,7 @@ import { withStockLines } from "./stock-lines";
  *   second as Beancount reads it, since `on` changes the books; this rule
  *   catches a value it leaves. Every other E7002 (a bad decimal) stays. A
  *   bad booking method never reaches the engine: `parseableFiles` hands it
- *   the method stock applies, and the parse reports stock's error (w31/246).
+ *   the method stock applies, and the parse reports stock's error (w31-routine/246).
  *
  * None of these errors carries a source line (their `code` is null; the code
  * is a tag in the message), so they are told apart by that tag, as the
@@ -66,7 +66,7 @@ export function reconcileOptionErrors(
 
 /**
  * `option "name" "value"`, a top-level directive: a comment never matches,
- * nor a line with text after the value, which stock does not apply (w31/184).
+ * nor a line with text after the value, which stock does not apply (w31-routine/184).
  */
 const OPTION_RE = withStockLines(
   /^[^\S\r\n]*option[^\S\r\n]+"([^"]*)"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
@@ -169,7 +169,7 @@ export function locateOptionErrors(
  * plugins, so Beancount's own documents, pad and balance steps run only when
  * the ledger names their `beancount.ops` modules. The engine accepts the
  * option and ignores it (w21/656), so the parse undoes the steps that do not
- * run itself (`ops-plugins.ts`, w31/371).
+ * run itself (`ops-plugins.ts`, w31-routine/371).
  */
 export function isRawPluginProcessing(
   files: Readonly<Record<string, string>>,

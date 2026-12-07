@@ -1,5 +1,5 @@
 /**
- * A carriage return that ends no CRLF pair (w31/347).
+ * A carriage return that ends no CRLF pair (w31-routine/347).
  *
  * Beancount 3.2.3's lexer (`lexer.l`) reads `\r` as whitespace: its rule
  * `[ \t\r]+` skips it between tokens and at a line's end, a `;` comment and a
@@ -90,7 +90,7 @@ function leadingToken(read: string, first: number): number | undefined {
  */
 export function withStrayCarriageReturnsAsSpaces(source: string): string {
   if (!STRAY_CR.test(source)) return source;
-  // Each stray quote masked, so the strings read are stock's (w31/266).
+  // Each stray quote masked, so the strings read are stock's (w31-routine/266).
   const read = withStrayQuotesMasked(source);
   let written = "";
   let last = 0;

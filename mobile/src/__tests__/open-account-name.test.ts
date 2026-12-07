@@ -85,7 +85,7 @@ describe("open account name", () => {
   it("accepts a caseless-script initial below the first part", () => {
     // Han, Hiragana, Arabic and Hebrew letters are `\p{Lo}`: they have no
     // uppercase form. Beancount's grammar takes one at the start of any part
-    // but the first after the root (w31/252).
+    // but the first after the root (w31-routine/252).
     for (const name of [
       "Expenses:Food:日本",
       "Expenses:Food:日本:交通",
@@ -100,9 +100,9 @@ describe("open account name", () => {
     expect(validateAccountName("Expenses:Japan日本")).toEqual({ ok: true });
   });
 
-  // w31/251: stock Beancount, bea check, Fava and the ledger's check report
+  // w31-routine/251: stock Beancount, bea check, Fava and the ledger's check report
   // a caseless or titlecase initial right after the root on every line that
-  // writes the account, so the form names the root and the part (w31/252).
+  // writes the account, so the form names the root and the part (w31-routine/252).
   it("refuses a caseless or titlecase initial right after the root", () => {
     for (const [name, component] of [
       ["Expenses:日本", "日本"],
@@ -600,7 +600,7 @@ describe("Open Account currencies", () => {
 // refused by the engine, while a ZWNJ inside a Persian word was blocked.
 describe("validateAccountName against the engine's grammar", () => {
   // The engine reads a caseless or titlecase initial right after the root,
-  // but stock Beancount and the ledger's check report it (w31/252), so those
+  // but stock Beancount and the ledger's check report it (w31-routine/252), so those
   // open one part down.
   const accepted = [
     "Assets:Bank:خانه‌ها",
@@ -654,7 +654,7 @@ describe("Open Account's typed currency", () => {
       ["V", "V"],
       ["BRK.B", "BRK.B"],
       ["TSLA23", "TSLA23"],
-      // w31/378: Beancount 3 reads a currency of any length, and a futures
+      // w31-routine/378: Beancount 3 reads a currency of any length, and a futures
       // contract after its slash; the server takes both.
       ["QA20261205RLONGCURRENCYTOKEN", "QA20261205RLONGCURRENCYTOKEN"],
       [

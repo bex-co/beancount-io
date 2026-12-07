@@ -6,9 +6,9 @@ import {
 } from "../entry-accounts";
 
 /**
- * w31/249: the engine reads `accounts` on `#entries` only for a transaction.
+ * w31-routine/249: the engine reads `accounts` on `#entries` only for a transaction.
  * The answers are pinned against stock beanquery by the BQL oracle
- * (`scripts/bql-oracle/`, `source: w31/249`); these pin the rewrite's text,
+ * (`scripts/bql-oracle/`, `source: w31-routine/249`); these pin the rewrite's text,
  * the cells it fills and the reads it refuses.
  */
 const DIRECTIVES = [

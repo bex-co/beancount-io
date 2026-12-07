@@ -298,7 +298,7 @@ describe("a commit that loses the race for the branch ref", () => {
 });
 
 /**
- * w31/131. A caller that checked its write against the files it loaded passes
+ * w31-routine/131. A caller that checked its write against the files it loaded passes
  * that content as `checked`, and the commit lands only on exactly that content.
  * Re-applying the transform to whatever another write left committed a change
  * the caller's check never saw.

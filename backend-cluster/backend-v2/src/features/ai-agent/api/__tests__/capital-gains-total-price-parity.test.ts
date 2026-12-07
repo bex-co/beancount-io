@@ -12,16 +12,16 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 /**
- * w31/264. A `@@` total reaches the journal only as the total over the
+ * w31-routine/264. A `@@` total reaches the journal only as the total over the
  * posting's units, and the hosted report multiplied that price back by each
  * lot's quantity: `-0.333 QAAAA {} @@ 5.00 USD` read proceeds of
  * `4.999999999999999999999999999995` and a gain of
  * `-28.300000000000000000000000000005` on the MCP resource, REST and
  * GraphQL, where `bea report capital-gains` reads `5.00` and `-28.300`
- * (w31/263). Every surface now gives each lot its share of the written
+ * (w31-routine/263). Every surface now gives each lot its share of the written
  * total. The stub answers the journal with the rows the ledger produces
  * for the repro: a one-lot sale at the engine's 29-digit quotient, a sale
- * split over two lots at stock's 28-digit one (w31/206), and
+ * split over two lots at stock's 28-digit one (w31-routine/206), and
  * `-3 QAAAB {} @@ 70.00 USD` over a 2-unit lot at 10 and a 1-unit lot at 12.
  */
 const lot = (number: string, date: string) => ({

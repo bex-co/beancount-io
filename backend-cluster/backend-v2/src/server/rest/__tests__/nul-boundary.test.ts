@@ -205,7 +205,7 @@ describe("the argument ceilings", () => {
   });
 });
 
-describe("jsonQuery argument limits on REST (w31/065)", () => {
+describe("jsonQuery argument limits on REST (w31-routine/065)", () => {
   const journalQuery = JOURNAL_READS[0].query;
 
   const runJournalRest = async (directiveTypes: string) => {

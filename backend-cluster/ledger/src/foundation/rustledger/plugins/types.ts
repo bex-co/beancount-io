@@ -12,7 +12,7 @@ export interface PluginContext {
   today: string;
   /**
    * How the source writes a metadata value, where the wire leaves out its
-   * type (`link_documents`, w31/345). Without it, every text value is read
+   * type (`link_documents`, w31-routine/345). Without it, every text value is read
    * as a string.
    */
   writtenMeta?: WrittenMeta;

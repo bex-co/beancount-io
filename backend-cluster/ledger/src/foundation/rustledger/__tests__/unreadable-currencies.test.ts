@@ -6,7 +6,7 @@ import {
 
 /**
  * A futures currency with a digit, `'`, `.`, `_` or `-` after its slash
- * (w31/250). Stock Beancount 3.2.3 loads every ledger below clean, reading
+ * (w31-routine/250). Stock Beancount 3.2.3 loads every ledger below clean, reading
  * `/6E` as one currency; rustledger 0.24.0 reads it as `/`, `6` and `E`, so
  * `2 /6E` books two sixths of `E` and `price /6E 1.09 USD` reads as
  * `price E 6 USD`, with no error. The live engine's reading is pinned in

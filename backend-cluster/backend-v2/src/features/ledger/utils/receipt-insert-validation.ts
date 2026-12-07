@@ -8,7 +8,7 @@ const DOCUMENT_ACCOUNT_HINT =
 
 /**
  * Validate receipt-insert input shape before authorization, ledger reads,
- * S3 promotion, or Git commits (w31/053).
+ * S3 promotion, or Git commits (w31-routine/053).
  */
 export function assertValidReceiptInsertInput(input: {
   postings: readonly unknown[];

@@ -1,13 +1,13 @@
 /**
  * The prices `implicit_prices` draws on a day booked in stock's order, on the
- * live engine through the real services (w31/369). A sale `@ 120.00 USD` in
+ * live engine through the real services (w31-routine/369). A sale `@ 120.00 USD` in
  * `main.bean`, on a higher line than the same-day buy in `lots.bean` that it
  * sells from, comes after the buy in stock's line order. rustledger 0.24.0
  * loads `main.bean`'s entries first, so it booked the sale first: a sale
  * written `{}` failed and drew no price, and one written at the lot's cost
  * opened a short lot that the buy then reduced, which drew no cost. The
  * ledger is booked again from one file in stock's order (`cross-file-lots.ts`,
- * w31/178), and the prices are now taken from that run too, so the
+ * w31-routine/178), and the prices are now taken from that run too, so the
  * commodities, BQL's `prices` table (which the hosted holdings read),
  * `getprice` and the `at_value` balance sheet read the sale's 120.00, as
  * stock does, under every booking method and with the include above or below
@@ -148,7 +148,7 @@ export async function verifyCrossFileDrawnPrices(): Promise<void> {
   deepStrictEqual(
     rawPrices,
     ["100.00"],
-    `the raw engine draws the sale's price now; it may book a day across files by line (w31/369; got ${JSON.stringify(rawPrices)})`,
+    `the raw engine draws the sale's price now; it may book a day across files by line (w31-routine/369; got ${JSON.stringify(rawPrices)})`,
   );
 
   const cases: Array<[string, string, string, boolean]> = [
@@ -168,10 +168,10 @@ export async function verifyCrossFileDrawnPrices(): Promise<void> {
     deepStrictEqual(
       await surfaces(name, ledger(booking, spec, includeOnTop)),
       STOCK,
-      `a sale in main.bean below the same-day buy it sells from in an included file draws its price, as stock (${name}; w31/369)`,
+      `a sale in main.bean below the same-day buy it sells from in an included file draws its price, as stock (${name}; w31-routine/369)`,
     );
   }
   console.log(
-    "✓ a day booked in stock's order across files draws stock's prices (w31/369)",
+    "✓ a day booked in stock's order across files draws stock's prices (w31-routine/369)",
   );
 }

@@ -243,7 +243,7 @@ describe("moveSourceSlices (w1/m45)", () => {
     expect(commitMock).not.toHaveBeenCalled();
   });
 
-  // w31/093: a bracketed path is portable on disk, but writing `include` for
+  // w31-routine/093: a bracketed path is portable on disk, but writing `include` for
   // it expands as a glob on load.
   it.each([false, true])(
     "refuses adding an include for a bracketed toPath (dryRun=%s)",
@@ -298,7 +298,7 @@ describe("moveSourceSlices (w1/m45)", () => {
     ]);
   });
 
-  // w31/332: reach was read on the files loaded before the move, where a file
+  // w31-routine/332: reach was read on the files loaded before the move, where a file
   // it creates never is, so a glob include that covers it did not count.
   describe("into a new file under a glob include", () => {
     beforeEach(() => {
@@ -386,7 +386,7 @@ describe("moveSourceSlices (w1/m45)", () => {
     expect(forced.validation.newErrors).toHaveLength(1);
   });
 
-  // w31/097: adding an include for a new move target must not splice inside a multiline string.
+  // w31-routine/097: adding an include for a new move target must not splice inside a multiline string.
   it("inserts includeFrom outside a multiline narration containing an include line", async () => {
     const multilineEntry = [
       '2026-08-30 * "Landlord" "Monthly rent',
@@ -433,10 +433,10 @@ describe("moveSourceSlices (w1/m45)", () => {
   });
 });
 
-// w31/016: Beancount applies pushtag/pushmeta by position within their own
+// w31-routine/016: Beancount applies pushtag/pushmeta by position within their own
 // file, so an entry moved out of a scope as bare text lost the scope's tag or
 // metadata, and the hash reported for a tagged one no longer existed.
-describe("moveSourceSlices out of a pushtag/pushmeta scope (w31/016)", () => {
+describe("moveSourceSlices out of a pushtag/pushmeta scope (w31-routine/016)", () => {
   const PAYEE_A = [
     '2026-09-02 * "PAYEE-A" "tagged by the scope"',
     "  Expenses:Food:Coffee   3.00 USD",
@@ -579,11 +579,11 @@ describe("moveSourceSlices out of a pushtag/pushmeta scope (w31/016)", () => {
   });
 });
 
-// w31/116: a move cuts entries out of their file and can add an include line
+// w31-routine/116: a move cuts entries out of their file and can add an include line
 // to `includeFrom`; both move every line below them. A preview and a refusal
 // name the new error where the reader finds it in the file as it stands, and
 // a forced move names the line it has afterwards.
-describe("where a move's new errors are reported (w31/116)", () => {
+describe("where a move's new errors are reported (w31-routine/116)", () => {
   const BALANCE = "2026-09-01 balance Assets:Cash -8.00 USD";
 
   beforeEach(() => {
@@ -671,10 +671,10 @@ describe("where a move's new errors are reported (w31/116)", () => {
   });
 });
 
-// w31/126: an entry that already has an error carries it to toPath. Matched
+// w31-routine/126: an entry that already has an error carries it to toPath. Matched
 // on message and file, the same error read as new there, so the preview said
 // `valid: false` with the error count unchanged and the commit was refused.
-describe("an error the moved entry already has (w31/126)", () => {
+describe("an error the moved entry already has (w31-routine/126)", () => {
   const UNOPENED = "Account Expenses:Qa:Unopened was never opened";
   const BALANCE = "2026-09-01 balance Assets:Cash -8.00 USD";
   /** Cake, too, carries the error once it sits in the target. */
@@ -811,13 +811,13 @@ describe("an error the moved entry already has (w31/126)", () => {
   });
 });
 
-// w31/133: Beancount resolves a relative `document` filename against the
+// w31-routine/133: Beancount resolves a relative `document` filename against the
 // folder of the file that declares it, so a document entry moved to another
 // folder as it stood named a file that is not there, and the move was refused
 // for the error it would add. Its filename is now written for toPath's
 // folder, and since the filename is part of its hash, the hash it reports is
 // the one the moved entry has.
-describe("moving a document entry to another folder (w31/133)", () => {
+describe("moving a document entry to another folder (w31-routine/133)", () => {
   const RECEIPT = '2026-08-30 document Assets:Cash "receipt.txt" #trip';
   const SCAN = '2026/9/1 document Assets:Cash "./scans/s.pdf" ; scanned';
   const document = (date: string, path: string, tags: string[] = []) =>

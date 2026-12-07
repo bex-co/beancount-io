@@ -3,7 +3,7 @@ import { blankBlockComments } from "./bql-guard-scans";
 import { nearestCalendarDay, stockDateRefusal } from "./refused-dates";
 
 /**
- * A date literal that is not a calendar day (w31/196).
+ * A date literal that is not a calendar day (w31-routine/196).
  *
  * Stock beanquery 0.2.0 lexes `[0-9]{4}-[0-9]{2}-[0-9]{2}` as a date
  * wherever it starts a token and builds it with `date.fromisoformat`, so

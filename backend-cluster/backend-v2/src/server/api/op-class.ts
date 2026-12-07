@@ -419,7 +419,7 @@ const ACCOUNT_VERBS: readonly VerbEntry[] = [
     rest: "GET /api-gateway/v1/user-profile",
     mcpResource: "userProfile",
     // Field-level, so the verb stays on MCP and is not a `directory*` reason.
-    mcpExempt: `Exposed as an MCP resource; profile inspection needs no action tool. The resource leaves out the plan fields \`tier\`, \`limits\`, and \`hasEverSubscribed\` (w31/388). ${M.directoryPlans}`,
+    mcpExempt: `Exposed as an MCP resource; profile inspection needs no action tool. The resource leaves out the plan fields \`tier\`, \`limits\`, and \`hasEverSubscribed\` (w31-routine/388). ${M.directoryPlans}`,
     authorizationAction: AUTHORIZATION_ACTIONS.USER_PROFILE_READ,
   },
   {
@@ -1016,7 +1016,7 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
     {
       // The root twins of `Ledger.favaOptions` and `Ledger.bcioOptions`, bound
       // the way `getLedgerOptions` is: dropping the REST route or the resource
-      // leaves a stale row the coverage test names (w31/m1).
+      // leaves a stale row the coverage test names (w31-routine/m1).
       verb: "Query.getLedgerFavaOptions",
       class: "read",
       gql: "Query.getLedgerFavaOptions",
@@ -1750,7 +1750,7 @@ const LLM_VERBS: readonly VerbEntry[] = [
   // Parsing mutations retain write-class transport budgets. Their canonical
   // PDP actions permit read capability and enforce ownership/quota independently;
   // the operation class is not a credential ceiling, so their MCP tools declare
-  // `ledger.read` (`mcpToolSecuritySchemes`, w31/004).
+  // `ledger.read` (`mcpToolSecuritySchemes`, w31-routine/004).
   {
     verb: "Mutation.parseFile",
     class: "write",
@@ -2306,7 +2306,7 @@ type SchemeVerb = Pick<VerbEntry, "mcp" | "class" | "authorizationAction">;
  * action that checks no capability needs OAuth but no particular scope, as a
  * `session-only` verb does. Only a verb without an action falls back to its
  * op class, which is otherwise a rate budget and may be stronger: parsing and
- * upload-URL minting spend write budgets yet accept `ledger.read` (w31/004).
+ * upload-URL minting spend write budgets yet accept `ledger.read` (w31-routine/004).
  */
 function credentialClass({
   class: opClass,

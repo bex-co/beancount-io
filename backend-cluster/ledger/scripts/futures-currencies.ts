@@ -1,6 +1,6 @@
 /**
  * A futures currency with a digit after its slash on the live engine through
- * the real services (w31/250). Beancount's lexer reads `/6E` (Euro FX),
+ * the real services (w31-routine/250). Beancount's lexer reads `/6E` (Euro FX),
  * `/6J` and `/6JZ26` as one currency; rustledger 0.24.0 reads a currency only
  * with a capital right after the slash, so it reads `/6E` as `/`, `6` and
  * `E`: `2 /6E {1.0850 USD}` booked a third of `E`, `price /6E 1.09 USD` read
@@ -123,7 +123,7 @@ export async function verifyFuturesCurrencies(): Promise<void> {
         "balance 0.3333333333333333333333333333 E",
       ],
     ],
-    "the raw engine reads /6E as written now; delete unreadable-currencies.ts (w31/250)",
+    "the raw engine reads /6E as written now; delete unreadable-currencies.ts (w31-routine/250)",
   );
 
   const files = { "main.bean": LEDGER };
@@ -147,7 +147,7 @@ export async function verifyFuturesCurrencies(): Promise<void> {
       ],
       ["commodity /ESZ26", "price /ESZ26 5000 USD", "1 /ESZ26"],
     ],
-    "each line that writes /6E or /6JZ26 is reported, naming it, and nothing books E or JZ26 (w31/250)",
+    "each line that writes /6E or /6JZ26 is reported, naming it, and nothing books E or JZ26 (w31-routine/250)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -175,7 +175,7 @@ export async function verifyFuturesCurrencies(): Promise<void> {
       [["/ESZ26", { USD: "5000" }]],
       [["/ESZ26"]],
     ],
-    "BQL books, prices and lists no E or JZ26 (w31/250)",
+    "BQL books, prices and lists no E or JZ26 (w31-routine/250)",
   );
 
   // Every write preview and gate diffs this error list: appending the buy
@@ -210,9 +210,9 @@ export async function verifyFuturesCurrencies(): Promise<void> {
         `${OPENS.length + 2} Currency "/6E" cannot be read here yet: the hosted engine needs a capital letter right after "/", not "6"`,
       ],
     ],
-    "appending the buy previews the refusal naming /6E, not a misread (w31/250)",
+    "appending the buy previews the refusal naming /6E, not a misread (w31-routine/250)",
   );
   console.log(
-    "✓ a futures currency with a digit after its slash is reported, not read as a division, in checks, BQL and write previews (w31/250)",
+    "✓ a futures currency with a digit after its slash is reported, not read as a division, in checks, BQL and write previews (w31-routine/250)",
   );
 }

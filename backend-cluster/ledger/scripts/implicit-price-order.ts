@@ -1,6 +1,6 @@
 /**
  * A day's written and drawn prices in stock's order, on the live engine
- * through the real services (w31/368). Stock sorts a day's entries by line
+ * through the real services (w31-routine/368). Stock sorts a day's entries by line
  * alone and lists each price `implicit_prices` draws at its transaction's
  * line, so a `price QAORD 110.00 USD` written below a same-day buy at
  * `{100.00 USD}` is the day's last quote: the holding of 2 reads 220 USD.
@@ -180,7 +180,7 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
   deepStrictEqual(
     rawPrices,
     ["110.00", "100.00"],
-    `the raw engine lists a day's prices by line now; drop the reordering in stock-implicit-prices.ts (w31/368; got ${JSON.stringify(rawPrices)})`,
+    `the raw engine lists a day's prices by line now; drop the reordering in stock-implicit-prices.ts (w31-routine/368; got ${JSON.stringify(rawPrices)})`,
   );
 
   const later = {
@@ -205,13 +205,13 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
         below(booking),
       ),
       later,
-      `a price written below a same-day buy is the day's last quote, as stock (${booking.trim() || "default booking"}; w31/368)`,
+      `a price written below a same-day buy is the day's last quote, as stock (${booking.trim() || "default booking"}; w31-routine/368)`,
     );
   }
   deepStrictEqual(
     await surfaces("two-files", FIXTURES.twoFiles),
     later,
-    "a price on a higher line of another file is the day's last quote, as stock (w31/368)",
+    "a price on a higher line of another file is the day's last quote, as stock (w31-routine/368)",
   );
   deepStrictEqual(
     await surfaces("above", FIXTURES.above),
@@ -222,7 +222,7 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
       getprice: [["100.00"]],
       broker: { USD: "200.00" },
     },
-    "a price written above a same-day buy gives way to the buy's, as stock (w31/368)",
+    "a price written above a same-day buy gives way to the buy's, as stock (w31-routine/368)",
   );
   deepStrictEqual(
     await surfaces("drawn-in-two-files", FIXTURES.drawnInTwoFiles),
@@ -233,9 +233,9 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
       getprice: [["100.00"]],
       broker: { USD: "200.00" },
     },
-    "of two same-day buys in two files, the one on the higher line draws the day's last quote, as stock (w31/368)",
+    "of two same-day buys in two files, the one on the higher line draws the day's last quote, as stock (w31-routine/368)",
   );
   console.log(
-    "✓ a day's written and drawn prices read in stock's line order (w31/368)",
+    "✓ a day's written and drawn prices read in stock's line order (w31-routine/368)",
   );
 }

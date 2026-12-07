@@ -49,7 +49,7 @@ export function parseIncludeLine(line: string): IncludeLine | null {
  * whether one was open at its start: `\"` and `\\` escape inside strings;
  * outside strings, `;` starts a comment running to the end of the line, and a
  * line Beancount skips whole (`isSkippedLine`: a `*` org-mode heading, a `#`
- * line, and the rest, w31/099) opens no string.
+ * line, and the rest, w31-routine/099) opens no string.
  */
 function endsInsideString(line: string, startsInside: boolean): boolean {
   if (!startsInside && isSkippedLine(line)) return false;
@@ -77,7 +77,7 @@ interface DocumentLine {
 
 /**
  * A `document` header: a date as the lexer reads it (`2026/08/30` and
- * `2026-8-30` too, w31/106), the keyword, the account, then the filename as a
+ * `2026-8-30` too, w31-routine/106), the keyword, the account, then the filename as a
  * one-line double-quoted string. Its tags, links and comment are the suffix.
  */
 const DOCUMENT_LINE =
@@ -138,7 +138,7 @@ export function formatOptionLine(line: OptionLine, value: string): string {
  * The filename a `document` line in a file moving from `oldPath` to `newPath`
  * must read to name the same repository file, or `undefined` when it needs no
  * rewrite. Beancount resolves a relative filename against the directory of
- * the file that declares it, as it does an include (w31/133), so a move to
+ * the file that declares it, as it does an include (w31-routine/133), so a move to
  * another folder points it elsewhere. A root-anchored or URL filename, one
  * that resolves the same from both folders, and one that names no file in
  * the repository (`exists`) are left as written: the last names nothing to
@@ -161,7 +161,7 @@ export function movedDocumentTarget(
 /**
  * `content`, a file at `path` that stays where it is, with each `document`
  * filename naming a file in `moves` (old repository path to new) rewritten to
- * name it where it moves (w31/181). The filename resolves from `path`'s folder
+ * name it where it moves (w31-routine/181). The filename resolves from `path`'s folder
  * as {@link movedDocumentTarget} resolves it, and the rewrite keeps its form:
  * root-anchored, `./` or relative. A URL names nothing to move.
  */
@@ -189,19 +189,19 @@ interface ScannedIncludeLine {
   line: string;
   index: number;
   include: IncludeLine | null;
-  /** The line's `document` directive, read under the same rules (w31/133). */
+  /** The line's `document` directive, read under the same rules (w31-routine/133). */
   document: DocumentLine | null;
-  /** The line's `option` directive, read under the same rules (w31/214). */
+  /** The line's `option` directive, read under the same rules (w31-routine/214). */
   option: OptionLine | null;
 }
 
 /**
  * Walk `content` line by line while tracking Beancount multiline string state,
  * so lines that start inside an open `"..."` string never produce an
- * `include`, `document` or `option` directive (w31/097). A `"` Beancount's
+ * `include`, `document` or `option` directive (w31-routine/097). A `"` Beancount's
  * lexer reads inside an invalid token (`"Dell 27" Monitor"`) opens no string
- * (`withStrayQuotesMasked`, w31/266). Line 1 is read past a
- * leading byte-order mark, as the engine reads it (w31/100); the mark stays at
+ * (`withStrayQuotesMasked`, w31-routine/266). Line 1 is read past a
+ * leading byte-order mark, as the engine reads it (w31-routine/100); the mark stays at
  * the front of that line and of its directive's `prefix`, so joining the lines
  * or rewriting the directive keeps the file's bytes.
  */
@@ -242,7 +242,7 @@ export function formatIncludeLine(line: IncludeLine, target: string): string {
  * `content` with an `include` line for each path after its last `include`,
  * or at its end: how a file a write routes to joins the include closure
  * (w23-routine/062). The ledger service's `addIncludes` is the bulk route's twin.
- * `onInsert` learns where the lines went (w31/116).
+ * `onInsert` learns where the lines went (w31-routine/116).
  */
 export function addIncludeLines(
   content: string,
@@ -312,7 +312,7 @@ export function isGlobPattern(target: string): boolean {
 
 /**
  * Refuse a file path containing a Beancount `include` glob metacharacter
- * (`*`, `?`, or `[`) when writing a literal `include` line for it (w31/093).
+ * (`*`, `?`, or `[`) when writing a literal `include` line for it (w31-routine/093).
  * Both Python `glob.glob` and `rustledger` expand `[...]` as a character class,
  * and {@link isGlobPattern} treats it as a non-rewritable glob. Non-included
  * files (e.g. attachments like `receipt[1].pdf`) never call this guard.

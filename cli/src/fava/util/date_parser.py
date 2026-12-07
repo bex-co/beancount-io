@@ -1,7 +1,7 @@
 """Parsing of the date expressions that Fava's time filter supports.
 
 From Fava 1.31 (`fava/util/date_parser.py`), which replaced the regex grammar
-that read `month-2027-03` as the single day 1858-01-03 (w31/221). See
+that read `month-2027-03` as the single day 1858-01-03 (w31-routine/221). See
 :func:`parse_date` for the supported syntax and the Beancount.io changes.
 """
 

@@ -351,7 +351,7 @@ function nestedObject(depth: number): Record<string, unknown> {
   return current;
 }
 
-describe("MCP protocol handler argument limits (w31/079)", () => {
+describe("MCP protocol handler argument limits (w31-routine/079)", () => {
   const overLimitString = "x".repeat(ARGUMENT_LIMITS.maxStringLength + 1);
   const overLimitArray = new Array<string>(
     ARGUMENT_LIMITS.maxArrayLength + 1,
@@ -705,7 +705,7 @@ describe("MCP protocol handler argument limits (w31/079)", () => {
   });
 });
 
-describe("MCP task-augmented requests (w31/080)", () => {
+describe("MCP task-augmented requests (w31-routine/080)", () => {
   const validMethodBaseParams: {
     method: string;
     baseParams: Record<string, unknown>;
@@ -824,13 +824,13 @@ describe("MCP task-augmented requests (w31/080)", () => {
 });
 
 /**
- * w31/135. A misspelt key is the caller's mistake on both MCP paths that parse
+ * w31-routine/135. A misspelt key is the caller's mistake on both MCP paths that parse
  * arguments with Zod, and its echo is short and inert (w1/225): every control
  * character `\uXXXX`, the run cut at 120 with `…`. The bound used to run on
  * the issue array's JSON text before it was parsed, so a cut inside an escape
  * answered an unmasked INTERNAL_SERVER_ERROR dump, and ESC came back raw.
  */
-describe("a misspelt argument key on MCP (w31/135)", () => {
+describe("a misspelt argument key on MCP (w31-routine/135)", () => {
   const production = { ...config, env: "production" } as AppConfig;
   const RAW_CONTROL = /(?![\t\n])\p{Cc}/u;
   const Z = (n: number) => "Z".repeat(n);

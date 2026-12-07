@@ -14,7 +14,7 @@ import {
 } from "../relative-time-description";
 
 /**
- * w31/339: the relative `time` words (`day`, `month`, `year`, …) and BQL
+ * w31-routine/339: the relative `time` words (`day`, `month`, `year`, …) and BQL
  * `today()` resolve against the ledger service's date, which is UTC. At 17:11
  * PST on 2026-12-04 `time=day` read 2026-12-05 on every surface, so an agent
  * asking for the user's day got an empty period and answered zero. No read
@@ -22,7 +22,7 @@ import {
  * surface a caller reads a `time` or BQL description from says which date
  * applies and how to name the user's own period.
  */
-describe("relative time words say whose date they resolve against (w31/339)", () => {
+describe("relative time words say whose date they resolve against (w31-routine/339)", () => {
   it("names the words, the UTC date, both directions it is off, and explicit dates", () => {
     for (const phrase of [
       "day, week, month, quarter, year, fiscal_year, fiscal_quarter",

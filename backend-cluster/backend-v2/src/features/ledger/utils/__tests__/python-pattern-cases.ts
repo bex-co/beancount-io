@@ -4,7 +4,7 @@
  * (`backend-cluster/ledger/src/foundation/rustledger/`) and backend-v2's
  * (`backend-cluster/backend-v2/src/features/ledger/utils/`). The two copies of
  * this file are identical, and each package's `python-pattern.test.ts` fails
- * when they differ: a row added here belongs in both (w31/280).
+ * when they differ: a row added here belongs in both (w31-routine/280).
  */
 
 /**
@@ -75,7 +75,7 @@ export const PYTHON_ANSWERS: [string, string, boolean][] = [
   ["(?=a)?b", "b", true],
   ["ſ", "S", true],
   ["k", "K", true],
-  // w31/279: i, I, ı and İ are one letter to Python's ignore-case, however
+  // w31-routine/279: i, I, ı and İ are one letter to Python's ignore-case, however
   // the pattern writes it.
   ["yapi", "Yapı Kredi", true],
   ["ısparta", "ISPARTA GIDA", true],
@@ -93,7 +93,7 @@ export const PYTHON_ANSWERS: [string, string, boolean][] = [
   ["[^\\x00-\\x7f]", "ş", true],
   ["[\\u0131\\W]", "I", true],
   ["[^\\u0131\\W]", "i", false],
-  // w31/280: an `account` value that is no account name, searched in the
+  // w31-routine/280: an `account` value that is no account name, searched in the
   // names `bea report` selects with it.
   ["izmir", "Assets:Banka:İzmir", true],
   ["IZMIR", "Assets:Banka:İzmir", true],
@@ -117,7 +117,7 @@ export const PYTHON_ANSWERS: [string, string, boolean][] = [
 /**
  * [pattern, text, Python's answer] where case counts: each answer is
  * `bool(re.compile(pattern).search(text))` on Python 3.12, as Beancount's
- * `onecommodity` and `check_commodity` compile their patterns (w31/317).
+ * `onecommodity` and `check_commodity` compile their patterns (w31-routine/317).
  */
 export const PYTHON_CASE_ANSWERS: [string, string, boolean][] = [
   ["Assets:Qa:Multi\\Z", "Assets:Qa:Multi", true],

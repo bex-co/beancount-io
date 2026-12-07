@@ -1,4 +1,4 @@
-"""`--time` reads Fava 1.31's date expressions, as the hosted service does (w31/221).
+"""`--time` reads Fava 1.31's date expressions, as the hosted service does (w31-routine/221).
 
 The vendored parser was the regex grammar Fava replaced in 1.31. It took any
 number of digits as an offset, so `month-2027-03` (this month through March

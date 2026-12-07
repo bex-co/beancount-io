@@ -79,10 +79,10 @@ export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
  * the columns `SELECT *` hides (`balance`, `weight`, …) — or a hidden-column
  * projection would fail wrapped while working bare. `transaction` is not
  * projectable (the engine rejects it in both spots) and stays out. `id` is
- * listed so an outer `GROUP BY id` or `count(id)` finds it (w31/283): the
+ * listed so an outer `GROUP BY id` or `count(id)` finds it (w31-routine/283): the
  * id guard lets a subquery's `id` through only while the outer query groups
  * by it, counts it, or leaves it alone, and refuses an outer projection,
- * comparison or `*` as before. `cost` stays out (w31/163,
+ * comparison or `*` as before. `cost` stays out (w31-routine/163,
  * `cost-column-guard.ts`): listing it would trip that guard on every
  * wrapped query.
  * Order: the engine's `SELECT *` order first, then the hidden columns

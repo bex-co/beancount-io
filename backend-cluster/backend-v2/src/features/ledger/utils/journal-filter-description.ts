@@ -7,9 +7,9 @@
  * (`directive-filter.test.ts`, including the golden Fava-parity cases) and
  * every surface passes the string through untouched (journal-parity.test.ts).
  * Words and values are Fava's case-insensitive regular expressions, so the
- * escape a card processor's `SQ *COFFEE` needs is spelled out (w31/180).
+ * escape a card processor's `SQ *COFFEE` needs is spelled out (w31-routine/180).
  * Only posting tests go inside `any(...)`/`all(...)`; the evaluator refuses
- * a tag, link or word there, as Fava 1.31 does (w31/261).
+ * a tag, link or word there, as Fava 1.31 does (w31-routine/261).
  */
 export const JOURNAL_FILTER_DESCRIPTION =
   "Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or " +

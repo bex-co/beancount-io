@@ -77,7 +77,7 @@ describe("selectRegisterRoot", () => {
 });
 
 /**
- * w31/316, the CLI's w5/1034. A parent the pattern names is the register's
+ * w31-routine/316, the CLI's w5/1034. A parent the pattern names is the register's
  * root although only its children post, when the period holds an entry for
  * it (its `open`), for any spelling of the selector; a parent nobody opened is
  * no account, so an anchored pattern finds nothing and a loose one spans the
@@ -202,7 +202,7 @@ describe("resolveRegisterConversion", () => {
     expect(resolveRegisterConversion(undefined, ["USD", "EUR"])).toBeNull();
   });
 
-  // w31/378: no 24-character cap, and a futures contract after its slash.
+  // w31-routine/378: no 24-character cap, and a futures contract after its slash.
   it.each([
     "A".repeat(25),
     "QA20261205RLONGCURRENCYTOKEN",

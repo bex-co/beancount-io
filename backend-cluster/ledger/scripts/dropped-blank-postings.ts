@@ -1,7 +1,7 @@
 /**
  * A blank posting stock drops because its transaction already balances is no
  * use of its account, on the live engine through the real services
- * (w31/356). Stock fills a blank posting from its currency group's residual
+ * (w31-routine/356). Stock fills a blank posting from its currency group's residual
  * and drops it where that residual is zero, so neither its account checks nor
  * its `auto_accounts` read the posting. The engine's read the transaction as
  * written: the account read never opened, closed or not yet opened, a write
@@ -67,7 +67,7 @@ async function served(name: string, source: string) {
 export async function verifyDroppedBlankPostings(): Promise<void> {
   // The raw engine still reads the dropped posting's account. Once it does
   // not, check it matches stock, then drop withoutDroppedBlankPostingErrors
-  // and the w31/356 half of withoutUnreadAutoOpens.
+  // and the w31-routine/356 half of withoutUnreadAutoOpens.
   const mod = await loadRustledger();
   const raw = (text: string) => {
     const read = mod.Ledger.fromFiles({ "main.bean": text }, "main.bean");
@@ -91,7 +91,7 @@ export async function verifyDroppedBlankPostings(): Promise<void> {
     ]);
   } catch {
     fail(
-      `the raw engine no longer reads the dropped posting's account (got ${JSON.stringify([raw(REPRO), raw(ledger(AUTO))])}); check it matches stock, then drop withoutDroppedBlankPostingErrors and the w31/356 half of withoutUnreadAutoOpens`,
+      `the raw engine no longer reads the dropped posting's account (got ${JSON.stringify([raw(REPRO), raw(ledger(AUTO))])}); check it matches stock, then drop withoutDroppedBlankPostingErrors and the w31-routine/356 half of withoutUnreadAutoOpens`,
     );
   }
 
@@ -161,6 +161,6 @@ export async function verifyDroppedBlankPostings(): Promise<void> {
     fail(`appending the repro previews new errors ${JSON.stringify(fresh)}`);
   }
   console.log(
-    "✓ a blank posting stock drops because its transaction already balances raises no account error, opens nothing under auto_accounts, and previews clean (w31/356)",
+    "✓ a blank posting stock drops because its transaction already balances raises no account error, opens nothing under auto_accounts, and previews clean (w31-routine/356)",
   );
 }

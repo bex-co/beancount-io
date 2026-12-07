@@ -1,5 +1,5 @@
 ; A padding transaction carries its pad's metadata, and each of its postings
-; the metadata of the balance that drew it, as in stock (w31/350).
+; the metadata of the balance that drew it, as in stock (w31-routine/350).
 option "operating_currency" "USD"
 
 2026-01-01 open Assets:Cash

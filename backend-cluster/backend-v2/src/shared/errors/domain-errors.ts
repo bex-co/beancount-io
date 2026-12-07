@@ -102,7 +102,7 @@ export class ForbiddenError extends DomainError {
 export class NotFoundError extends DomainError {
   constructor(resource: string, id?: string, hint?: string) {
     // The id is the caller's (a path, a hash, a name), so the message and
-    // the metadata both carry it bounded, words and all (w31/284).
+    // the metadata both carry it bounded, words and all (w31-routine/284).
     const echoed = id === undefined ? undefined : echoValue(id);
     const message = echoed
       ? `${resource} with ID '${echoed}' not found`

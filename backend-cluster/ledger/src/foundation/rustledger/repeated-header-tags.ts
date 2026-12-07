@@ -1,5 +1,5 @@
 /**
- * A tag or a link a transaction's header writes twice (w31/417).
+ * A tag or a link a transaction's header writes twice (w31-routine/417).
  *
  * Beancount 3.2.3 holds a directive's tags and links as frozensets, so
  * `2026-09-05 * "Cafe" #trip #trip ^inv-1 ^inv-1` is one tag and one link to
@@ -102,7 +102,7 @@ function headerRepeats(header: string): Array<{ start: number; end: number }> {
  */
 export function withRepeatedHeaderTagsBlank(source: string): string {
   if (!repeatsATagOnALine(source)) return source;
-  // Each stray quote masked, so the strings read are stock's (w31/266).
+  // Each stray quote masked, so the strings read are stock's (w31-routine/266).
   const read = withStrayQuotesMasked(source);
   let written = "";
   let last = 0;

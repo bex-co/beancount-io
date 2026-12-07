@@ -1,6 +1,6 @@
 /**
  * A cost rustledger 0.24.0 reads short, on the live engine through the real
- * services (w31/242). A thousands group written with a space
+ * services (w31-routine/242). A thousands group written with a space
  * (`2 QAR {1 500.00 USD}`) is two numbers to Beancount 3.2.3's grammar, which
  * takes one in a cost's amount (and one more after a `#`), so `bean-check`,
  * `bea check` and Fava refuse it `syntax error, unexpected NUMBER, expecting
@@ -149,7 +149,7 @@ export async function verifyCostReadShort(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    "the raw engine refuses a cost it read short now; check it gives stock's errors, then drop withoutCostsReadShort (w31/242)",
+    "the raw engine refuses a cost it read short now; check it gives stock's errors, then drop withoutCostsReadShort (w31-routine/242)",
   );
 
   deepStrictEqual(
@@ -172,7 +172,7 @@ export async function verifyCostReadShort(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("3702.01", "USD")]],
     },
-    "a cost the engine reads short is stock's syntax error, and its transaction leaves the journal, the trial balance and BQL, as stock drops it (w31/242)",
+    "a cost the engine reads short is stock's syntax error, and its transaction leaves the journal, the trial balance and BQL, as stock drops it (w31-routine/242)",
   );
 
   const refused = (await parseLedgerFiles({ "main.bean": ENGINE_REFUSED }, "main.bean"))
@@ -181,9 +181,9 @@ export async function verifyCostReadShort(): Promise<void> {
   deepStrictEqual(
     refused,
     [5, 9, 13, 17].map((line) => [line, "parse error"]),
-    "a cost the engine refuses itself keeps the engine's own error, and only it (w31/242)",
+    "a cost the engine refuses itself keeps the engine's own error, and only it (w31-routine/242)",
   );
   console.log(
-    "✓ a cost the engine reads short is stock's syntax error and leaves every balance, as stock drops it (w31/242)",
+    "✓ a cost the engine reads short is stock's syntax error and leaves every balance, as stock drops it (w31-routine/242)",
   );
 }

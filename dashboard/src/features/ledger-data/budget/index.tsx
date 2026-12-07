@@ -47,7 +47,7 @@ function getLast12MonthsRange(): string {
  * A whole calendar year as an explicit range. The page names the year from
  * the browser's date, never through the relative `year` / `year-1`, which the
  * server resolves on its own UTC date: near New Year those charted the year
- * before or after the reader's (w31/340, as mobile's w21/148).
+ * before or after the reader's (w31-routine/340, as mobile's w21/148).
  */
 const calendarYearRange = (year: number) => `${year}-01-01 - ${year}-12-31`;
 

@@ -1,6 +1,6 @@
 /**
  * One error per account a transaction names while the account is not open,
- * on the live engine through the real services (w31/338). Stock's
+ * on the live engine through the real services (w31-routine/338). Stock's
  * `validate_active_accounts` reads an entry's accounts as a set; the engine
  * checks each posting, so a transaction that posted to an unopened or closed
  * account twice read the same error twice, every count carried the copy,
@@ -51,7 +51,7 @@ export async function verifyInactiveAccountErrors(): Promise<void> {
     deepStrictEqual(rawErrors, [NEVER, NEVER]);
   } catch {
     fail(
-      `the raw engine no longer reports the repro once per posting (got ${JSON.stringify(rawErrors)}); check it matches stock, then drop oncePerAccountPerEntry (w31/338)`,
+      `the raw engine no longer reports the repro once per posting (got ${JSON.stringify(rawErrors)}); check it matches stock, then drop oncePerAccountPerEntry (w31-routine/338)`,
     );
   }
 
@@ -197,6 +197,6 @@ export async function verifyInactiveAccountErrors(): Promise<void> {
     }
   }
   console.log(
-    "✓ a transaction that posts to an unopened or closed account twice reads one error, and a preview counts it as stock does (w31/338)",
+    "✓ a transaction that posts to an unopened or closed account twice reads one error, and a preview counts it as stock does (w31-routine/338)",
   );
 }

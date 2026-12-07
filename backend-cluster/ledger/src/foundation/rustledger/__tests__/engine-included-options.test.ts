@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/335): each file's `option` lines are checked as stock
+ * Wiring test (w31-routine/335): each file's `option` lines are checked as stock
  * checks them, against that file's own options. The live engine's reading
  * is pinned in `scripts/verify-rustledger.ts`
  * (`verifyIncludedFileOptions`); here the loader is stubbed with one that

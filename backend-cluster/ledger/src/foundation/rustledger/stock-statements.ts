@@ -19,7 +19,7 @@ import {
 
 /**
  * The statements stock's grammar reads outside dated directives, read as it
- * reads them (w31/243): `option` takes two strings, `plugin` one or two,
+ * reads them (w31-routine/243): `option` takes two strings, `plugin` one or two,
  * `include` one, `pushtag` and `poptag` a tag, `pushmeta` a key and at most
  * one value, `popmeta` a key, and nothing may follow. Anything else is
  * `syntax error, unexpected <TOKEN>, expecting <what it took>`, and stock
@@ -29,16 +29,16 @@ import {
  *
  * A token stock's lexer refuses on the line (`include "2024.bean" archived`,
  * `plugin "…" # auto`) is its `Invalid token`, and the statement is dropped
- * all the same (w31/286). So is one written against the keyword: its lexer
+ * all the same (w31-routine/286). So is one written against the keyword: its lexer
  * reads `pushtag1 #trip`, `pushtags #trip` and `options "…" "…"` as the
- * keyword and a token after it (`STATEMENT_KEYWORD_RE`, w31/294).
+ * keyword and a token after it (`STATEMENT_KEYWORD_RE`, w31-routine/294).
  *
  * `stockSyntaxErrors` reports these errors, and `parseableFiles` hands the
  * engine no `option`, `include`, `plugin` or stack statement stock refuses
  * (`withoutRefusedStatements`), so the option is not set, its file is not
  * loaded, its plugin does not run, and its tags and metadata reach no entry,
  * as in stock. Text after an option's two strings is `optionsWithTrailers`'
- * (w31/184).
+ * (w31-routine/184).
  */
 
 /** A statement's fields after its keyword: what stock expects after them, `null` when another rule reads the rest, `false` where its grammar stops. */
@@ -152,11 +152,11 @@ export function statementHint(line: string): string | undefined {
 /**
  * Whether stock refuses the statement on `line`, so it sets, loads, runs,
  * pushes and pops nothing: its grammar, or its lexer at any token it cannot
- * read (`include "2024.bean" archived`, `1,00`, w31/286), among them a bool
+ * read (`include "2024.bean" archived`, `1,00`, w31-routine/286), among them a bool
  * spelled `true`, `True`, `false` or `False` (`pushmeta reviewed: true`,
- * w31/248) and a date that is no calendar day (`pushmeta due: 2026-02-30`,
- * w31/259). One that holds a number expression nested past the engine's
- * stack (w31/293) is handed to it blank, so it pushes nothing either.
+ * w31-routine/248) and a date that is no calendar day (`pushmeta due: 2026-02-30`,
+ * w31-routine/259). One that holds a number expression nested past the engine's
+ * stack (w31-routine/293) is handed to it blank, so it pushes nothing either.
  */
 export function stockRefusesStatement(line: string): boolean {
   return (
@@ -168,7 +168,7 @@ export function stockRefusesStatement(line: string): boolean {
   );
 }
 
-/** A declaration stock's parser reads past an error on its line (w31/285). */
+/** A declaration stock's parser reads past an error on its line (w31-routine/285). */
 export interface DeclarationRead {
   /** Where the parser starts reading it. */
   stop: DeclarationStop;

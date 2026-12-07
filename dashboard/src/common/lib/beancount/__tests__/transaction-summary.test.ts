@@ -538,7 +538,7 @@ describe("summarizeTransaction", () => {
     });
 
     // Fava's re.IGNORECASE reads i, I, ı and İ as one letter, and the ledger
-    // folds them for a plain name and a pattern alike (w31/279), so
+    // folds them for a plain name and a pattern alike (w31-routine/279), so
     // `Akaryakit` returns the fuel rows there. The summary must select the
     // same posting or those rows lose their amounts.
     it("reads a Turkish ı or İ as its plain i, the way the ledger folds it", () => {
@@ -583,7 +583,7 @@ describe("summarizeTransaction", () => {
     });
 
     // The ledger translates `\A` and `\Z` to `^` and `$`, `{,n}` to `{0,n}`,
-    // and drops `(?#…)` comments and `(?x)` whitespace (w31/278), so those
+    // and drops `(?#…)` comments and `(?x)` whitespace (w31-routine/278), so those
     // spellings select postings there. JavaScript reads `\A` as a literal A
     // and `{,n}` as literal text, so without the same translations the
     // summary selects nothing — or a literal "AFood" the ledger refuses —

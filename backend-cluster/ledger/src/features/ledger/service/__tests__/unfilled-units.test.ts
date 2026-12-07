@@ -5,9 +5,9 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/218: the engine leaves the units of a posting it cannot fill as an
+ * w31-routine/218: the engine leaves the units of a posting it cannot fill as an
  * empty number (`Assets:Broker  QACT {{55 USD}}`), and `new BigNumber("")`
- * throws. The zero-units check (w31/140) read every posting at cost that way,
+ * throws. The zero-units check (w31-routine/140) read every posting at cost that way,
  * so one such line failed the whole parse and every read of the ledger with
  * it. Stock refuses that posting with "Cannot infer per-unit cost only from
  * total" on its line and books none of it. Here it has a same-day twin of the

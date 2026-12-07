@@ -85,7 +85,7 @@ function decodeText(buffer: Buffer, limits: GiteaTextReadLimits): string {
  * `TextDecoder` drops a leading byte-order mark, so a marked file loads clean.
  * A check that projects a write over the loaded ledger must read the written
  * bytes the same way, or every write that keeps the mark previews `Invalid
- * token` on line 1 of a file the ledger reads clean (w31/400). Only the check
+ * token` on line 1 of a file the ledger reads clean (w31-routine/400). Only the check
  * reads this text: the bytes a write commits keep their mark. An undecodable
  * byte becomes U+FFFD, as it always did here.
  */

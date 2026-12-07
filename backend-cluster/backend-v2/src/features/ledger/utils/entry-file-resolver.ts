@@ -86,7 +86,7 @@ function writtenAs(value: string, path: string): string {
  * The repository file an option's interpolated value names. The value is a
  * path from the ledger root ({@link fromLedgerRoot}). Used as written, the
  * `./` failed the repository path check, which then blamed the call's
- * `paths[0]` although no caller sent a path (w31/152). Normalized here, the
+ * `paths[0]` although no caller sent a path (w31-routine/152). Normalized here, the
  * existing-file lookup, the include check and the include line all see the
  * file the ledger loads. A value that still leads outside the ledger, or
  * breaks another path rule, is the option's fault, so the refusal names the
@@ -118,7 +118,7 @@ const DEFAULT_RECEIPT_FOLDER = "documents";
  * ({@link fromLedgerRoot}), so `./receipts` and `receipts/` are both
  * `receipts`. Used as written, the receipt was stored as `./receipts/…` or
  * `receipts//…`, which the ledger refuses, and every insert failed as an
- * outage (w31/153). `""` is the ledger root. A folder outside the ledger, or
+ * outage (w31-routine/153). `""` is the ledger root. A folder outside the ledger, or
  * one a new file can't be stored under, is the option's fault, so the
  * refusal names the option and not an argument.
  */

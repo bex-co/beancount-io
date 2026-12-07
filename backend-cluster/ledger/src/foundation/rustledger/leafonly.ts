@@ -17,7 +17,7 @@ function heldBy(directives: readonly DirectiveJson[]): Map<string, string[]> {
   for (const directive of directives) {
     switch (directive.type) {
       case "transaction":
-        // Stock refuses it while booking, before any plugin sees it (w31/204).
+        // Stock refuses it while booking, before any plugin sees it (w31-routine/204).
         if (isUnbookedDirective(directive)) break;
         for (const posting of directive.postings) {
           hold(posting.account, "posting");
@@ -71,7 +71,7 @@ export function reconcileLeafOnlyErrors(
   entryPoint: string,
 ): BeancountError[] {
   // Each run reads the stream at its place among the plugins: before
-  // close_tree, the parent close it drops and none it adds (w31/205).
+  // close_tree, the parent close it drops and none it adds (w31-routine/205).
   const runs = checkRuns("leafonly", directives, files, entryPoint);
   if (runs.length === 0) return [...errors];
   const parents = runs.map(({ entries }) => {

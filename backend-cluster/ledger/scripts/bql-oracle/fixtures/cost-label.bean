@@ -1,4 +1,4 @@
-; w31/209: a labelled lot, an unlabelled lot, a sale from the labelled one,
+; w31-routine/209: a labelled lot, an unlabelled lot, a sale from the labelled one,
 ; and postings held without a cost (cash, income, a price conversion).
 option "operating_currency" "USD"
 

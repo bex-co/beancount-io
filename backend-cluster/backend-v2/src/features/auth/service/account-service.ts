@@ -136,7 +136,7 @@ export class AccountService implements IAccountService {
   ): Promise<UserProfile | null> => {
     // Empty or whitespace-only userId passes REST/MCP string schemas and
     // GraphQL's nullable String, so guard here for all three surfaces before
-    // building a malformed `user:` resource for the PDP (w31/037).
+    // building a malformed `user:` resource for the PDP (w31-routine/037).
     if (targetUserId.trim() === "") {
       throw new BadUserInputError(
         "userId must not be empty",

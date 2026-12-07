@@ -193,7 +193,7 @@ describe("linkDocuments", () => {
   });
 
   // Fava's `get_entry_accounts` decides which accounts an entry-level
-  // reference may be filed under (w31/226). Stock bean-check with Fava 1.31
+  // reference may be filed under (w31-routine/226). Stock bean-check with Fava 1.31
   // accepts both ledgers below and links each document.
   it("files a pad's reference under its source account too", () => {
     const d = {
@@ -255,7 +255,7 @@ describe("linkDocuments", () => {
 
   // Fava 1.31 adds the link to every entry that has `links`, and a Beancount
   // 3 note does. The engine's note has none; the parse restores a written
-  // one's onto `tags`/`links`, which the link joins (w31/341).
+  // one's onto `tags`/`links`, which the link joins (w31-routine/341).
   it("links a note that references a document, keeping its own tags and links", () => {
     const d = {
       ...doc("Assets:Cash", "qa-20261204-r21/docs/receipt.pdf"),
@@ -321,7 +321,7 @@ describe("linkDocuments", () => {
   });
 
   // Fava 1.31 also reads each posting's `document*` metadata and files it
-  // under that posting's account only (w31/226).
+  // under that posting's account only (w31-routine/226).
   it("links a posting's reference under the posting's account", () => {
     const d = {
       ...doc("Expenses:Food", "documents/Expenses/Food/2026-08-31.found.pdf"),
@@ -406,7 +406,7 @@ describe("linkDocuments", () => {
   });
 
   // Python keeps a `document*` value only when it is a `str`; the wire gives
-  // a bare `1001` or `2026-01-04` as text too (w31/345).
+  // a bare `1001` or `2026-01-04` as text too (w31-routine/345).
   it("reads a number or a date written bare as no reference, as Fava 1.31 does", () => {
     const d = doc("Assets:Bank", "docs/1001");
     const t = txn(

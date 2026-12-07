@@ -34,7 +34,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * A posting at cost into an account that holds the commodity without a cost,
- * of the opposite sign (w31/203).
+ * of the opposite sign (w31-routine/203).
  *
  * A sale written without its lot (`-2 QAV @ 25 USD`), or a short sale written
  * that way, leaves the account a position with no cost beside its lots.
@@ -51,7 +51,7 @@ import { withStockLines } from "./stock-lines";
  *
  * {@link uncostedReductionRefusals} reports the transactions stock refuses,
  * for the snapshot to mark them not booked as it marks the ledger's other
- * refusals (w31/183, w31/198), and {@link withMatchedLotCosts} writes the
+ * refusals (w31-routine/183, w31-routine/198), and {@link withMatchedLotCosts} writes the
  * matched lot's cost into the braces of a posting stock books into one, so
  * the engine books it there too. An account opened `"NONE"` takes no part.
  */
@@ -522,7 +522,7 @@ function walk(
       if (method === undefined || method === "NONE" || !units || !cost) {
         continue;
       }
-      // A posting the engine could not fill has an empty number (w31/218).
+      // A posting the engine could not fill has an empty number (w31-routine/218).
       const number = bookedNumber(units.number);
       if (number === undefined || number.isZero()) continue;
       const own = holding(posting.account, units.currency);
@@ -738,8 +738,8 @@ export function uncostedReductionRefusals(
  * bought on its own date. No line moves.
  *
  * `booked` is the engine's booking of `files`: the transactions it failed,
- * and those the ledger refuses for AVERAGE (w31/183) or a cost currency
- * (w31/198), hold nothing.
+ * and those the ledger refuses for AVERAGE (w31-routine/183) or a cost currency
+ * (w31-routine/198), hold nothing.
  */
 export function withMatchedLotCosts(
   booked: {

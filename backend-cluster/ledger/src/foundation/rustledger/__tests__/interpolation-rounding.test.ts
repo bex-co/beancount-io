@@ -6,7 +6,7 @@ import {
 import { parseableFiles } from "../parseable-files";
 
 /**
- * w31/199: stock rounds an elided posting to twice its currency's tolerance,
+ * w31-routine/199: stock rounds an elided posting to twice its currency's tolerance,
  * where `*` in `inferred_tolerance_default` is only the fallback for a
  * currency the transaction implies none for. rustledger 0.24.0 rounds with
  * the largest of the transaction's decimals, the currency's own default and
@@ -40,7 +40,7 @@ const elided = (options: string[], postings: string[]): string =>
     line.startsWith("  Equity:E"),
   )!;
 
-describe("withStockInterpolation (w31/199)", () => {
+describe("withStockInterpolation (w31-routine/199)", () => {
   it.each([
     ["*:0.005", "  Assets:A  20.057 USD", "  Equity:E  -20.057 USD"],
     ["*:0.005", "  Assets:A  1.4335 USD", "  Equity:E  -1.4335 USD"],
@@ -182,7 +182,7 @@ describe("withStockInterpolation (w31/199)", () => {
     expect(lines.at(-3)).toBe("  ! Equity:E  -87.50 USD ; card");
   });
 
-  // A lone `#` is stock's HASH flag, not a tag line (w31/302).
+  // A lone `#` is stock's HASH flag, not a tag line (w31-routine/302).
   it.each([
     [["  # Assets:A  10.004 USD", "  Assets:B  3.3333 USD"], "-13.337 USD"],
     [["  # Assets:A  80.00 EUR @ 1.0937 USD"], "-87.50 USD"],
@@ -256,7 +256,7 @@ describe("withStockInterpolation (w31/199)", () => {
   );
 });
 
-describe("parseableFiles writes stock's elided number (w31/199)", () => {
+describe("parseableFiles writes stock's elided number (w31-routine/199)", () => {
   const HOTEL = [
     '2026-02-02 * "night"',
     "  Assets:A  80.00 EUR @ 1.0937 USD",
@@ -304,14 +304,14 @@ describe("parseableFiles writes stock's elided number (w31/199)", () => {
 });
 
 /**
- * w31/218: stock fills units left out at a full compound cost as
+ * w31-routine/218: stock fills units left out at a full compound cost as
  * `(weight − total) / per-unit`, rounded as any interpolated number, and
  * books the lot at `per-unit + total / units`. rustledger 0.24.0 refuses the
  * posting and leaves its units empty. Each expected number is the one stock
  * 3.2.3's `loader.load_file` books; the live run is
  * `scripts/compound-cost-interpolation.ts`.
  */
-describe("withStockCompoundUnits (w31/218)", () => {
+describe("withStockCompoundUnits (w31-routine/218)", () => {
   const BUY = [
     "2026-01-01 open Assets:Broker",
     "2026-01-01 open Assets:Cash",

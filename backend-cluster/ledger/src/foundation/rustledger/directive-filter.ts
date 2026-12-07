@@ -78,7 +78,7 @@ export interface FilterOptions {
   filter?: string;
   /**
    * Fiscal-year end used by `time` parsing, as `MM-DD` (Fava default `12-31`),
-   * or the unreadable declaration a fiscal period is refused for (w31/326).
+   * or the unreadable declaration a fiscal period is refused for (w31-routine/326).
    * Mirrors `FavaOptions.fiscal_year_end`.
    */
   fiscalYearEnd?: FiscalYearEndOption;
@@ -103,8 +103,8 @@ export class TimeFilterParseError extends Error {
     value: string,
     // The prefix is what the dashboard maps to its own words; the rest names
     // the argument and a form it takes, which the bare value did not (w1/216),
-    // and the relative forms Fava 1.31 reads (w31/221). A fiscal period the
-    // ledger's option cannot define says so instead (w31/326).
+    // and the relative forms Fava 1.31 reads (w31-routine/221). A fiscal period the
+    // ledger's option cannot define says so instead (w31-routine/326).
     message = `Failed to parse date: ${value} — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, one relative to today such as month, month-1 or (month)-10, or a range such as 2016-01 - 2016-03`,
   ) {
     super(message);
@@ -223,7 +223,7 @@ const plainTextSearch: UncompilableSearch =
  * `re.IGNORECASE` reads i, I, ı and İ as one letter; the `i` flag keeps ı and
  * İ apart (their case mapping is language-specific), so "iş" and "izmir"
  * missed "İşBank ATM" and "İZMİR Kahve" (w21/569), and "yapi" and "akaryakit"
- * missed "Yapı Kredi" and "Akaryakıt" (w31/279). Applied to the pattern and to
+ * missed "Yapı Kredi" and "Akaryakıt" (w31-routine/279). Applied to the pattern and to
  * the text it searches; `python-pattern.ts` reads an escaped ı or İ, and a
  * range holding one, as all four.
  */
@@ -302,7 +302,7 @@ function foldForSearch(text: string): string {
 
 /**
  * Fava's `Match` on the search as Python's `re` reads it (`python-pattern.ts`,
- * w31/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
+ * w31-routine/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
  * text's ends. A pattern Python cannot compile goes to `uncompilable`, which
  * compares it as plain text unless told otherwise, as Fava does; one
  * JavaScript cannot match as Python does is refused by name.
@@ -393,7 +393,7 @@ export function makeAccountNameMatcher(
  * in `bea report`'s words (`_invalid_pattern`) and backend-v2's for the
  * register, holdings and capital gains. Fava compares it as plain text, which
  * no account name is, so a shell-glob habit such as `*Food*` answered every
- * statement, trial balance and journal with nothing and no error (w31/281).
+ * statement, trial balance and journal with nothing and no error (w31-routine/281).
  * The `filter` expression keeps Fava's plain-text reading.
  */
 function refuseAccountPattern(value: string): UncompilableSearch {
@@ -408,7 +408,7 @@ function refuseAccountPattern(value: string): UncompilableSearch {
  * A whole run of `:`-delimited components, case-insensitively, with the run
  * and the account compared as a search is (`foldForSearch`): "Akaryakit" and
  * "izmir" select `Expenses:Akaryakıt` and `Assets:Banka:İzmir`, as the
- * filter's `account:` key does (w31/279).
+ * filter's `account:` key does (w31-routine/279).
  */
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
   if (run.length > MAX_PATTERN_LENGTH) {
@@ -514,7 +514,7 @@ function wordFrom(data: string, start: number): string {
 
 /**
  * Fava raises FilterIllegalCharError; we fail the whole parse (keep-all) and
- * name the fix (w1/215, w31/162): quote the whole word that holds the
+ * name the fix (w1/215, w31-routine/162): quote the whole word that holds the
  * character, keeping a `key:` outside the quotes. Quoting only the character,
  * as the hint once did, splits the word into two terms.
  */
@@ -611,7 +611,7 @@ function makeToken(type: TokenType, raw: string, start: number): FilterToken {
  * and `-` opens one until its term is read, so `((a))` and `--a` nest two
  * deep, `-(-a)` three and `-a -b` one. Fava 1.31's parser stops near 246
  * parentheses with a `RecursionError`; no filter anyone writes comes near
- * this (w31/380).
+ * this (w31-routine/380).
  */
 export const MAX_FILTER_DEPTH = 100;
 
@@ -634,12 +634,12 @@ export const MAX_FILTER_DEPTH = 100;
  *
  * Inside `ALL`/`ANY` the test runs against each posting, so — as Fava 1.31's
  * `_FilterParser._atom(in_postings=True)` does — a TAG, LINK, STRING or a
- * nested ALL/ANY is refused there (w31/261): a posting has no tags, links,
+ * nested ALL/ANY is refused there (w31-routine/261): a posting has no tags, links,
  * payee or narration, and the older grammar read them as a silent match-none.
  *
  * Each `(`, `any(`, `all(` and `-` opens a level, and the parser and the
  * predicate it builds recurse once per open level. Past
- * {@link MAX_FILTER_DEPTH} the filter is refused (w31/380): a few thousand
+ * {@link MAX_FILTER_DEPTH} the filter is refused (w31-routine/380): a few thousand
  * levels overflowed the stack, and the read answered "dependency down, retry".
  * A run of terms joined by `,` or by juxtaposition is one level, evaluated in
  * a loop, so its length never deepens the stack.
@@ -688,7 +688,7 @@ class FilterParser {
   // and stopping at the first term that settles it, as Fava 1.31's
   // `_FilterParser` checks its `any`/`all` of a list. Nesting one closure per
   // term recursed as deep as the run was long: 10,000 terms overflowed the
-  // stack (w31/380).
+  // stack (w31-routine/380).
   private parseOr(): EntryPredicate {
     const terms = [this.parseAnd()];
     while (this.peek()?.type === ",") {
@@ -874,7 +874,7 @@ class FilterParser {
    * Refuse a `key:` value that lexed as something a lookup cannot take, naming
    * the fix: a `#tag`/`^link` after the colon (w23-routine/m2/t002) or a value starting
    * with a digit, which lexes as NUMBER (w23-routine/m2/t005). The example quotes the
-   * whole value (w31/162): the NUMBER token is only its digits, and quoting
+   * whole value (w31-routine/162): the NUMBER token is only its digits, and quoting
    * those alone (`payee:"7"eleven`) parses as a different filter. Anything
    * else falls through to the generic `expect("STRING")` refusal.
    */
@@ -1070,7 +1070,7 @@ function directiveAttribute(
     }
     // Beancount 3's Note and Document carry `tags` and `links` (pushed tags
     // included), so `tags:`/`links:` read them and never fall through to the
-    // metadata (w31/416). The parse restores them on the directive.
+    // metadata (w31-routine/416). The parse restores them on the directive.
     case "note": {
       const values: Record<string, unknown> = {
         account: directive.account,
@@ -1130,7 +1130,7 @@ function postingAttribute(posting: PostingJson, key: string): AttributeLookup {
  * A posting's cost as a `cost:` search reads it: the lot, as the journal
  * shows it — booked per-unit number and currency, date, label — so
  * `any(cost:"grant-1")`, `any(cost:"150")` and `any(cost:"USD")` find the
- * lot's buy and the sales booked from it (w31/277). The engine's cost holds
+ * lot's buy and the sales booked from it (w31-routine/277). The engine's cost holds
  * its number as an object, which read as `[object Object] USD`.
  *
  * Deviation: Fava searches `str(Cost)`, the namedtuple repr
@@ -1836,7 +1836,7 @@ export function parseDateRange(
     throw error;
   }
   // Fava reads a fiscal period under the calendar year when the option does
-  // not parse, and lists the error apart; `bea` refuses it (w31/326).
+  // not parse, and lists the error apart; `bea` refuses it (w31-routine/326).
   const refusal = tokens.some(readsFiscalYear)
     ? unreadableFiscalYearEndRefusal(
         fiscalYearEnd,

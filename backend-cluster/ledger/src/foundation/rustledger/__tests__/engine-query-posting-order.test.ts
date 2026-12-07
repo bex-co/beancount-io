@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/324): BQL runs over the materialized stream, where the
+ * Wiring test (w31-routine/324): BQL runs over the materialized stream, where the
  * snapshot lists a two-currency transaction's postings one currency group at
  * a time as stock does, when the snapshot moved one. Every other ledger is
  * queried as written. The live check is `verifyStockPostingOrder` in

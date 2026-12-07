@@ -1,7 +1,7 @@
 import { type ArgSpan, callSpans } from "./bql-call-args";
 
 /**
- * BQL `parent()` and `leaf()` read as stock reads them (w31/210).
+ * BQL `parent()` and `leaf()` read as stock reads them (w31-routine/210).
  *
  * Stock beancount's `parent()` is the text before the last `:`, `''` for a
  * one-component name and NULL for an empty one. Its `leaf()` is the text after
@@ -10,7 +10,7 @@ import { type ArgSpan, callSpans } from "./bql-call-args";
  * more components, so `parent(account)` agrees with stock, but a chain does
  * not: on `Assets:Cash`, `parent(parent(account))` is `''` in stock and NULL
  * in the engine, so `WHERE parent(parent(account)) = ''` matched nothing
- * (w31/164).
+ * (w31-routine/164).
  *
  * The engine has no `CASE`, and `coalesce(parent(x), '')` would turn
  * `parent('')` into `''` too. But `grepn(pattern, text, n)` reads the n-th
@@ -31,7 +31,7 @@ import { type ArgSpan, callSpans } from "./bql-call-args";
  * this after the guards. When the rewritten query fails, the query runs again
  * as written, so `parent(1)` reports PARENT and not GREPN. The result keeps the
  * column names of the query as written. The BQL oracle pins the answers against
- * stock (`scripts/bql-oracle/`, `source: w31/164` and `w31/210`). Remove this
+ * stock (`scripts/bql-oracle/`, `source: w31-routine/164` and `w31-routine/210`). Remove this
  * once the engine reads both edges as stock does: `verify:rustledger` checks
  * the raw engine and fails when it does.
  */

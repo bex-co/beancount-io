@@ -7,7 +7,7 @@ import { LedgerFinanceService } from "../ledger-finance-service";
 import { LedgerJournalService } from "../ledger-journal-service";
 
 /**
- * w31/281: every hosted read with an `account` argument filters through
+ * w31-routine/281: every hosted read with an `account` argument filters through
  * `directive-filter.ts`, so an `account` value Python's `re` cannot compile
  * (`*Food*`, a shell-glob habit) is the caller's 400 on each of them, as
  * `bea report` refuses it. Compared as plain text, it answered zero totals and

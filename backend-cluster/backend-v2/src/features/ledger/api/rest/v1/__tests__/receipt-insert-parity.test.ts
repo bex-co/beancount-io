@@ -353,7 +353,7 @@ it("stores the receipt in git with a linked document when configured", async () 
   }
 });
 
-// w31/019: the document directive is routed to document_file (else
+// w31-routine/019: the document directive is routed to document_file (else
 // default_file), and Beancount resolves its path from that file's directory.
 // A repo-root path written into a subdirectory file named a missing file, so
 // every insert was refused. The stored path stays repo-root-relative.
@@ -405,8 +405,8 @@ it.each<[Record<string, string>, string]>([
   },
 );
 
-// w31/153: `receipt_base_folder` is a folder from the ledger root, read the
-// way a routing option is (w31/152). Used as written, `./receipts` and
+// w31-routine/153: `receipt_base_folder` is a folder from the ledger root, read the
+// way a routing option is (w31-routine/152). Used as written, `./receipts` and
 // `receipts/` built `./receipts/…` and `receipts//…`, which the ledger
 // refuses to store, so every insert failed as an outage after its check.
 describe("receipt_base_folder written with ./ or a trailing /", () => {
@@ -994,7 +994,7 @@ describe("requestId on receipt insertion", () => {
   );
 
   it.each(["rest", "gql", "mcp"] as const)(
-    "refuses the repeat sent while the first insert runs with requestInProgress and its reasonCode via %s, then replays it (w31/391)",
+    "refuses the repeat sent while the first insert runs with requestInProgress and its reasonCode via %s, then replays it (w31-routine/391)",
     async (surface) => {
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
@@ -1069,7 +1069,7 @@ describe("requestId on receipt insertion", () => {
   );
 
   it.each(["rest", "gql", "mcp"] as const)(
-    "refuses a whitespace-only requestId via %s without touching Redis or promoting the receipt (w31/044)",
+    "refuses a whitespace-only requestId via %s without touching Redis or promoting the receipt (w31-routine/044)",
     async (surface) => {
       const f = await fixture();
       try {
@@ -1151,7 +1151,7 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
     storage.copyTempToPermanent(params),
   );
   try {
-    // w31/410: the same hint on every surface, naming each surface's
+    // w31-routine/410: the same hint on every surface, naming each surface's
     // upload-URL request; it named `generateTempAssetUploadUrl` alone, which
     // REST has no operation called.
     const r = await f.rest();
@@ -1236,11 +1236,11 @@ it("refuses an unbalanced receipt without offering allowInvalid on every surface
 });
 
 /**
- * w31/053. Blank or malformed documentAccount and empty postings: [] used to
+ * w31-routine/053. Blank or malformed documentAccount and empty postings: [] used to
  * pass validation across MCP, REST, and GraphQL, reaching ledger options reads,
  * S3 promotion, or Git receipt commits before failing or silently succeeding.
  */
-describe("upfront documentAccount and postings validation (w31/053)", () => {
+describe("upfront documentAccount and postings validation (w31-routine/053)", () => {
   beforeEach(() => fakeRedisIdempotencyState.reset());
 
   it.each([
@@ -1254,10 +1254,10 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
-    // Another script's digit starts no part the hosted engine reads (w31/212).
+    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
     "Expenses:Receipts:۱۲۳۴",
     "Expenses:١٢",
-    // The engine reads it; stock and the hosted check report it (w31/252).
+    // The engine reads it; stock and the hosted check report it (w31-routine/252).
     "Expenses:日本",
   ])(
     "refuses invalid documentAccount %j as BAD_USER_INPUT on REST, GraphQL, and MCP before any effect",
@@ -1464,12 +1464,12 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
 });
 
 /**
- * w23-routine/058 + w31/092. Wiring the real `FavaLedgerEntryWriter` verifies the
+ * w23-routine/058 + w31-routine/092. Wiring the real `FavaLedgerEntryWriter` verifies the
  * outgoing `addBulkEntries` payload carries `dryRun: true, allowInvalid: false`
  * (not `allowInvalid: true` from w23-routine/219), so refused receipt entries fail up
  * front with UNBALANCED / VALIDATION_FAILED before touching S3 or Git.
  */
-describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31/092)", () => {
+describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-routine/092)", () => {
   async function wiredFixture(opts: {
     storage: "s3" | "git";
     failure: "unbalanced" | "wouldBreak";

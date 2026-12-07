@@ -6,9 +6,9 @@ import {
 } from "../stock-posting-accounts";
 
 /**
- * w31/352: the engine's default table lists a posting's `accounts` once per
+ * w31-routine/352: the engine's default table lists a posting's `accounts` once per
  * posting of its transaction. The answers are pinned against stock beanquery
- * by the BQL oracle (`scripts/bql-oracle/`, `source: w31/352`); these pin the
+ * by the BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/352`); these pin the
  * rewrite's text, the cells and rows it fixes, and the reads it refuses.
  */
 const transaction = (...accounts: string[]) =>

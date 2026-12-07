@@ -6,7 +6,7 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
  * The calendar check every date parser shares, so a fix lands once: `new
  * Date` rolls `2026-02-30` over into March rather than refusing it, and
  * `Date.UTC` maps years 0–99 to 1900–1999, which refused every valid
- * 0001–0099 date as off the calendar (w4/m38, w31/060) — `setUTCFullYear`
+ * 0001–0099 date as off the calendar (w4/m38, w31-routine/060) — `setUTCFullYear`
  * keeps the year. Year 0000 is not a Beancount date and stays refused.
  * Returns the date when the parts form a real calendar date, `undefined`
  * otherwise; the caller reports the refusal in its own words.

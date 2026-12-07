@@ -59,7 +59,7 @@ export async function executeListBankConnections(
 export const listStagedBankTransactionsDescription =
   "List bank transactions staged for import, newest first. Each row's `transactionId` — not its `id` — is what importStagedBankTransactions and discardStagedBankTransactions take. Page with `page` and `limit` (`page.hasMore` says whether more remain; omit both for all rows). Imported and discarded rows leave the list, so after acting on a page read page 1 again.";
 
-// Strict JSON input (w23-routine/112, w31/070): unlike REST's `unsyncedTransactionsQuery`
+// Strict JSON input (w23-routine/112, w31-routine/070): unlike REST's `unsyncedTransactionsQuery`
 // (which uses `intQuery()` for URL query strings and `.openapi()` for
 // OpenAPI descriptions), MCP arguments arrive as JSON and publish `.describe()`
 // in `tools/list`.

@@ -51,7 +51,7 @@ export const isTransactionBlock = (block: SourceBlock): boolean =>
  * A body line that is no posting: metadata, a comment, tags or links. A `#`
  * is a tag only with a tag character after it, as stock's lexer reads it;
  * alone it is the `#` flag, so `  # Assets:Cash  -10.00 USD` is a posting
- * (w31/302).
+ * (w31-routine/302).
  */
 export const NOT_POSTING =
   /^\s*(?:;|[#^][A-Za-z0-9_/.-]|[a-z][A-Za-z0-9_-]*\s*:)/u;
@@ -113,7 +113,7 @@ export function headerNarration(block: SourceBlock): string | undefined {
   return narration;
 }
 
-// A written `2026/08/30 close` is no close_tree close (w31/106).
+// A written `2026/08/30 close` is no close_tree close (w31-routine/106).
 const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");
 const CLOSE = new RegExp(String.raw`^${SOURCE_DATE}\s+close\s+(\S+)`, "u");
 
@@ -248,7 +248,7 @@ export function entryLocator(
   const order = includeTraversalOrder(files, entryPoint);
   const claimed = new Set<string>();
   // Each day's dated blocks, in include order, read once: a ledger with many
-  // entries to find scanned every block for each (w31/200).
+  // entries to find scanned every block for each (w31-routine/200).
   let days:
     | Map<string, Array<{ file: string; startLine: number; text: string }>>
     | undefined;

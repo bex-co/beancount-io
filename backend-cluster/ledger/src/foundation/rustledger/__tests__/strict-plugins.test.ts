@@ -109,7 +109,7 @@ describe("reconcileNounusedErrors", () => {
     ]);
   });
 
-  // w31/204: stock books before its plugins run, so an account named only by
+  // w31-routine/204: stock books before its plugins run, so an account named only by
   // a sale that failed to book (one larger than the lots) is unused.
   it("skips a transaction the ledger refused, which stock's plugins never see", () => {
     const sale = transaction([
@@ -198,7 +198,7 @@ describe("reconcileCheckCommodityErrors", () => {
     ]);
   });
 
-  // w31/237: the config is a Python dict, often written one key per line
+  // w31-routine/237: the config is a Python dict, often written one key per line
   // with a trailing comma, its strings read with Python's escapes.
   it("reads an ignore dict as Python does, written over several lines or not", () => {
     const equityOnly = [
@@ -227,7 +227,7 @@ describe("reconcileCheckCommodityErrors", () => {
   });
 
   /**
-   * w31/317: stock compiles each key and value with `re.compile` and matches
+   * w31-routine/317: stock compiles each key and value with `re.compile` and matches
    * from the start, case counting. Each row's errors are bean-check 3.2.3's.
    */
   describe("reads its patterns as Python's re does", () => {
@@ -292,7 +292,7 @@ describe("reconcileCheckCommodityErrors", () => {
     expect(check("")).toEqual([]);
   });
 
-  // w31/204: a commodity a refused sale alone used in an account is not
+  // w31-routine/204: a commodity a refused sale alone used in an account is not
   // used there in stock, whose plugins run after booking.
   it("skips a transaction the ledger refused, which stock's plugins never see", () => {
     const sale = transaction([["Assets:Broker", "QAZ", "USD"]]);
@@ -323,7 +323,7 @@ describe("pedantic's other checks", () => {
     expect(beancountPluginRuns(PEDANTIC, "check_drained")).toEqual([null]);
   });
 
-  // w31/155: Beancount's other bundle.
+  // w31-routine/155: Beancount's other bundle.
   it("reads auto as auto_accounts and implicit_prices", () => {
     const AUTO = 'plugin "beancount.plugins.auto"\n';
     expect(beancountPluginRuns(AUTO, "auto_accounts")).toEqual([null]);

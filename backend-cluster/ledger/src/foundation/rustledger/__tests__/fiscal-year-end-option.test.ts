@@ -11,7 +11,7 @@ import { intervalRanges } from "@/foundation/rustledger/interval-series";
 import { BadUserInputError } from "@/shared/errors";
 
 /**
- * w31/326. A `fiscal-year-end` option hosted could not read (`"06-31"`,
+ * w31-routine/326. A `fiscal-year-end` option hosted could not read (`"06-31"`,
  * `"06/30"`, a misspelled `"fiscal-year-ends"`) was dropped without a word,
  * and `time=FY2026` reported calendar 2026 under the fiscal label. The
  * errors are Fava 1.31's `FavaLedger.errors` for the same lines, and the
@@ -169,7 +169,7 @@ describe("ledgerFiscalYearEnd (bea's reading)", () => {
   });
 });
 
-describe("a fiscal period under an unreadable option (w31/326)", () => {
+describe("a fiscal period under an unreadable option (w31-routine/326)", () => {
   const unreadable = ledgerFiscalYearEnd(
     [declare("06-31")],
     ledger(line('"06-31"')),

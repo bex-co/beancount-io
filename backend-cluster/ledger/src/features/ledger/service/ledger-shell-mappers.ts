@@ -72,7 +72,7 @@ function unitsToCurrencyMap(units: AmountValue[]): CurrencyMap {
     // a repeated currency is summed at the widest scale written, as the tree and
     // series serializers do: `toString()` sent `5e-7` and dropped trailing zeros
     // (`1250.50` → `1250.5`) (w21/125, w21/329).
-    // The sum is one more operation, so it rounds like stock's (w31/117).
+    // The sum is one more operation, so it rounds like stock's (w31-routine/117).
     out[currency] =
       numbers.length === 1
         ? numbers[0]
@@ -287,7 +287,7 @@ function positionWithPythonContext<
 }
 
 /**
- * A cell's numbers as stock beanquery prints them (w31/117). Beanquery runs
+ * A cell's numbers as stock beanquery prints them (w31-routine/117). Beanquery runs
  * BQL arithmetic in Python's default `Decimal` context, 28 significant digits;
  * the engine keeps up to 29, so `number / 3` on `10000.00` read
  * `3333.3333333333333333333333333` instead of `3333.333333333333333333333333`.
@@ -369,7 +369,7 @@ const DESCRIPTION_SEPARATOR = " | ";
  * narration]))`, so an empty payee or narration drops out: `"Shop" ""` reads
  * `Shop`, `"" "Rent"` reads `Rent`, `"" ""` reads nothing. The pinned engine
  * joins every non-NULL part, so the separator an empty part leaves sits at
- * the end (`Shop | `), at the start (` | Rent`) or alone (` | `) (w31/161).
+ * the end (`Shop | `), at the start (` | Rent`) or alone (` | `) (w31-routine/161).
  * The query cannot spell stock's column (the engine has no CASE and no string
  * `+`), so the cell drops one separator at each end instead. A payee or
  * narration that itself begins or ends with ` | ` loses it too: the cell no
@@ -394,7 +394,7 @@ const STOCK_JOINSTR_SEPARATOR = ",";
  * Stock beanquery's `joinstr(values)` is `','.join(values)`; the pinned engine
  * joins with a hardcoded `", "`, so `joinstr(other_accounts)` read
  * `Assets:Bank:Savings, Assets:Cash` where stock and `bea` read
- * `Assets:Bank:Savings,Assets:Cash` (w31/197). Only applied to a set column's
+ * `Assets:Bank:Savings,Assets:Cash` (w31-routine/197). Only applied to a set column's
  * members, which never hold `", "`: tags and links have no spaces or commas,
  * and account names have no spaces. So the split recovers the members exactly,
  * and one engine text maps to one stock text.
@@ -430,9 +430,9 @@ function selectItemSource(
  * How a result column's cells become stock's text, if they need to. Two items
  * qualify, bare or aliased:
  *
- * - the `description` column (w31/161). An alias named `description` over
+ * - the `description` column (w31-routine/161). An alias named `description` over
  *   anything else (`payee AS description`) does not.
- * - one `joinstr` call over a set column (w31/197): `joinstr(tags)`,
+ * - one `joinstr` call over a set column (w31-routine/197): `joinstr(tags)`,
  *   `JOINSTR( other_accounts ) AS o`.
  *
  * An expression over either (`upper(description)`, `length(joinstr(tags))`)
@@ -471,7 +471,7 @@ function withStockStrings(
 }
 
 /**
- * Whether a result column is one `only()` call, bare or aliased (w31/254).
+ * Whether a result column is one `only()` call, bare or aliased (w31-routine/254).
  * Stock's `only(c, x)` is an Amount, and `0 c` when the inventory holds none
  * of `c`, which the query path fills in where the engine reads NULL
  * (`stock-only.ts`). A structured Amount cell otherwise reads as a
@@ -547,7 +547,7 @@ function formatTextCell(cell: CellValue): string {
  * The lots a Beancount `Inventory` holds. A sale that empties a lot leaves it
  * in the engine's inventory as a zero-unit position (rustledger 0.24.0), where
  * stock removes it: `0 VTI, 3 VTI` is one lot, `3 VTI`. Neither renderer shows
- * one, and its scale does not widen the structured sum (w31/160).
+ * one, and its scale does not widen the structured sum (w31-routine/160).
  */
 function heldPositions<P extends { units: AmountValue }>(positions: P[]): P[] {
   return positions.filter(

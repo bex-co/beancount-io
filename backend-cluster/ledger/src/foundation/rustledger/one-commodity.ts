@@ -14,7 +14,7 @@ const PLUGIN = "beancount.plugins.onecommodity";
 const RUSTLEDGER = withStockLines(/^Account '.*' uses multiple currencies: /u);
 /** A posting line's account, after its flag if it has one. */
 const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
-/** An entry's header; its date any spelling the lexer reads (w31/107). */
+/** An entry's header; its date any spelling the lexer reads (w31-routine/107). */
 const HEADER = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+(?:balance\s+(\S+)|txn\b|[*!&#?%PSTCURM](?:\s|$))`,
   "u",
@@ -60,7 +60,7 @@ type WrittenOptOut = (open: Open) => string | undefined | null;
  * Beancount skips an account whose open has `not meta.get("onecommodity",
  * True)`: a value Python reads as false. That is `FALSE`, `NULL` or no value
  * (`None`), `""`, and a zero number or amount (`0`, `-0.00`, `1 - 1`, `0
- * USD`); the text `"0"` or `"FALSE"` is not (w31/317). The engine writes a
+ * USD`); the text `"0"` or `"FALSE"` is not (w31-routine/317). The engine writes a
  * number as text, so a zero is told from the text by how the open writes it.
  * A value the open does not write came from `pushmeta`, which stock gives
  * transactions alone.
@@ -159,7 +159,7 @@ function mixedAccounts(
   for (const entry of entries) {
     if (entry.type === "balance")
       add("units", entry.account, entry.amount.currency);
-    // Stock refuses it while booking, before any plugin sees it (w31/203).
+    // Stock refuses it while booking, before any plugin sees it (w31-routine/203).
     if (entry.type !== "transaction" || isUnbookedDirective(entry)) continue;
     for (const posting of entry.postings) {
       add("units", posting.account, posting.units?.currency);
@@ -229,9 +229,9 @@ function bookedEntries(
  * the account; for costs, a posting at cost. Pads are expanded after the
  * plugin runs (`PLUGINS_POST`), so no padding is among them. A transaction
  * holds what it booked: one the ledger refused holds nothing, and an elided
- * posting stock dropped for a zero residual is not held (w31/204). One found
+ * posting stock dropped for a zero residual is not held (w31-routine/204). One found
  * in no entry holds what its lines name. A zero balance check_drained made
- * before this run sorts on its close's line, the day after (w31/205).
+ * before this run sorts on its close's line, the day after (w31-routine/205).
  */
 function lastPlaces(
   files: FileMap,
@@ -320,7 +320,7 @@ function lastPlaces(
  * (`entries`): "More than one currency in account 'X': A,B", and the same for
  * cost currencies.
  *
- * The pattern is read as `re.compile(pattern).match` reads it (w31/317). One
+ * The pattern is read as `re.compile(pattern).match` reads it (w31-routine/317). One
  * Python refuses fails stock's plugin, which then checks nothing: its error
  * goes on the `plugin` line. One Python compiles and this check cannot run
  * (too complex, or a construct with no faithful form) is reported, and the
@@ -333,7 +333,7 @@ export function reconcileOneCommodityErrors(
   entryPoint: string,
 ): BeancountError[] {
   // Each run reads the stream at its place among the plugins: before
-  // check_drained, none of its zero balances (w31/205).
+  // check_drained, none of its zero balances (w31-routine/205).
   const runs = checkRuns("onecommodity", entries, files, entryPoint);
   if (runs.length === 0) return [...errors];
   // A run with a config is its own declaration; a bundle's has none.

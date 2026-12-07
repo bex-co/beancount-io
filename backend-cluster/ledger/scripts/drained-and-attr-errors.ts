@@ -1,16 +1,16 @@
 /**
  * `check_drained` and `commodity_attr` errors on the live engine, against
- * bean-check 3.2.3 (w31/156). The engine reported both plugins' findings with
+ * bean-check 3.2.3 (w31-routine/156). The engine reported both plugins' findings with
  * no file or line and in its own words, and ignored a `commodity_attr` config
  * that is not a dict. Each now sits on the `close` or `commodity` line in
  * stock's words, and a write elsewhere in a ledger that already has one, or
  * one that only changes the closed account's figure, is not refused for it.
  * The engine also read `commodity_attr`'s config itself: a tuple or set of
  * values checked nothing, an empty value counted as set, and a value with a
- * comma or a number was refused (w31/238). Declared beside `check_closing`,
+ * comma or a number was refused (w31-routine/238). Declared beside `check_closing`,
  * a failed `closing: TRUE` balance on an account closed later went on the
  * close line as a second copy of check_drained's error, where bean-check
- * reports it at `<check_closing>:0` (w31/367).
+ * reports it at `<check_closing>:0` (w31-routine/367).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -92,7 +92,7 @@ async function verifyStockPlacement(): Promise<void> {
       ],
       [],
     ],
-    // w31/158: a balance on the close date makes stock skip its zero
+    // w31-routine/158: a balance on the close date makes stock skip its zero
     // balance in that currency; the engine still checked it.
     [
       "check_drained on a close whose own date's balance holds the money",
@@ -178,7 +178,7 @@ async function verifyStockPlacement(): Promise<void> {
       [attr("[1, 2]"), "2026-08-30 commodity QAX"],
       ["null Invalid configuration for commodity_attr plugin; skipping."],
     ],
-    // w31/238: the engine read the config itself, unlike Python's eval.
+    // w31-routine/238: the engine read the config itself, unlike Python's eval.
     [
       "a tuple of values",
       [
@@ -251,12 +251,12 @@ async function verifyStockPlacement(): Promise<void> {
     }
   }
   console.log(
-    "✓ check_drained and commodity_attr errors sit on the close or commodity line in bean-check's words, and a config that is not a dict is reported (w31/156); a balance on the close date skips the zero balance in its currency (w31/158); commodity_attr reads its config as Python does: tuples, sets, empty values, commas and numbers (w31/238)",
+    "✓ check_drained and commodity_attr errors sit on the close or commodity line in bean-check's words, and a config that is not a dict is reported (w31-routine/156); a balance on the close date skips the zero balance in its currency (w31-routine/158); commodity_attr reads its config as Python does: tuples, sets, empty values, commas and numbers (w31-routine/238)",
   );
 }
 
 /**
- * w31/367: each failure of check_closing's balance keeps the engine's words
+ * w31-routine/367: each failure of check_closing's balance keeps the engine's words
  * and no line, as without check_drained; check_drained's is on the close.
  */
 async function verifyCheckClosingBeside(): Promise<void> {
@@ -355,7 +355,7 @@ async function verifyCheckClosingBeside(): Promise<void> {
     }
   }
   console.log(
-    "✓ beside check_drained, check_closing's failed balance keeps no line, as bean-check's <check_closing>:0, and check_drained's stays on the close; its balance on the close date skips the drain only for a check_drained declared after it, and each run skips a currency the close date's balance checks (w31/367)",
+    "✓ beside check_drained, check_closing's failed balance keeps no line, as bean-check's <check_closing>:0, and check_drained's stays on the close; its balance on the close date skips the drain only for a check_drained declared after it, and each run skips a currency the close date's balance checks (w31-routine/367)",
   );
 }
 
@@ -423,7 +423,7 @@ async function verifyKnownErrors(): Promise<void> {
     fail(`a second commodity: ${JSON.stringify(messages(second.newErrors))}`);
   }
   console.log(
-    "✓ a check_drained or commodity_attr error the ledger already has is not new after a write elsewhere, or one that changes the closed account's figure (w31/156)",
+    "✓ a check_drained or commodity_attr error the ledger already has is not new after a write elsewhere, or one that changes the closed account's figure (w31-routine/156)",
   );
 }
 

@@ -5,7 +5,7 @@ import {
 } from "../refused-dates";
 
 /**
- * w31/259: stock's lexer builds each date with Python's `datetime.date`, each
+ * w31-routine/259: stock's lexer builds each date with Python's `datetime.date`, each
  * part read as a C `int`. Each reason below is stock 3.2.3's `bean-check` on
  * `  due: <date>`.
  */

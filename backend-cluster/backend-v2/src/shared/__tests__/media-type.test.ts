@@ -1,6 +1,6 @@
 import { isMediaType, mediaTypeCharset, mediaTypeEssence } from "../media-type";
 
-// One rule for both ends of an upload (w31/396): what the URL signer accepts
+// One rule for both ends of an upload (w31-routine/396): what the URL signer accepts
 // as a media type is what a parse reads the format of.
 describe("media type rule", () => {
   it.each([
@@ -42,7 +42,7 @@ describe("media type rule", () => {
   });
 });
 
-// w31/412: a parse decodes a text upload in the charset its stored type names.
+// w31-routine/412: a parse decodes a text upload in the charset its stored type names.
 describe("media type charset", () => {
   it.each([
     ["text/csv; charset=windows-1252", "windows-1252"],

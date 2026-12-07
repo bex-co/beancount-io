@@ -288,7 +288,7 @@ describe("updateSourceSlice newContent", () => {
   });
 });
 
-// w31/110: since w31/106 the engine slices an entry dated `2026/03/04` and
+// w31-routine/110: since w31-routine/106 the engine slices an entry dated `2026/03/04` and
 // serves its text as written, so every edit of it starts from that text. The
 // single-entry check read only `YYYY-MM-DD` and refused it, unchanged or not.
 describe("updateSourceSlice on an entry dated 2026/03/04", () => {

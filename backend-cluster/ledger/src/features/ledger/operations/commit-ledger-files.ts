@@ -94,7 +94,7 @@ const MAX_ATTEMPTS = 5;
 
 /**
  * Another write changed a file after the caller checked its write against
- * that file, so nothing was committed (w31/131). Thrown only for a caller that
+ * that file, so nothing was committed (w31-routine/131). Thrown only for a caller that
  * passes `checked`: it runs its whole write again on what landed, check
  * included, instead of the commit applying the change to content the check
  * never saw.
@@ -227,7 +227,7 @@ async function readFileOrNull(
  * exist. The commit then lands only on exactly that content. A file that holds
  * anything else when an attempt reads it was changed by a write the check
  * never saw, and the commit stops with a {@link LostWriteRaceError} rather
- * than re-applying the transform to it (w31/131).
+ * than re-applying the transform to it (w31-routine/131).
  *
  * Every commit made here is held to the free-tier directive limit, checked on
  * each attempt against the content that attempt would commit, so no caller has

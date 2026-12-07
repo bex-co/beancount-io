@@ -694,7 +694,7 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
       });
 
-      it("refuses a whitespace-only requestId before touching Redis or creating a ledger (w31/044)", async () => {
+      it("refuses a whitespace-only requestId before touching Redis or creating a ledger (w31-routine/044)", async () => {
         const { withStore, records } = workflowWithStore();
         for (const requestId of ["   ", "\t\n"]) {
           await expect(
@@ -882,7 +882,7 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
       });
 
-      // w31/059: 0001-01-01 + known opening would underflow to 0000-12-31.
+      // w31-routine/059: 0001-01-01 + known opening would underflow to 0000-12-31.
       it("refuses historyStart 0001-01-01 with a known opening before checking or creating a ledger", async () => {
         const setup = {
           preset: "personal@1" as const,
@@ -919,7 +919,7 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
       });
 
-      // w31/078: setup opening amounts exceeding the 28-significant-digit
+      // w31-routine/078: setup opening amounts exceeding the 28-significant-digit
       // engine Decimal limit must fail upfront before checkSetupFiles or repo
       // creation.
       it.each([
@@ -2059,7 +2059,7 @@ describe("LedgerWorkflow", () => {
       ).rejects.toThrow(OperationNotAllowedError);
     });
 
-    // w31/066: malformed blob SHAs refuse upfront without calling Gitea.
+    // w31-routine/066: malformed blob SHAs refuse upfront without calling Gitea.
     it.each(["", "   ", "not-a-sha", "A".repeat(40)])(
       "refuses malformed sha=%j as BadUserInputError without calling Fava",
       async (badSha) => {
@@ -2217,7 +2217,7 @@ describe("LedgerWorkflow", () => {
       expect(result).toEqual({ path: "second.bean", commit: "c0mm1t5ha" });
     });
 
-    // w31/100: an includer that starts with a byte-order mark is read past it,
+    // w31-routine/100: an includer that starts with a byte-order mark is read past it,
     // as the engine reads it, and keeps it when the include is dropped.
     it.each([
       ["a first-line include", 'include "second.bean"\n; main\n', "; main\n"],
@@ -2324,7 +2324,7 @@ describe("LedgerWorkflow", () => {
       expect(result).toEqual({ path: "second.bean" });
     });
 
-    // w31/066: malformed blob SHAs refuse upfront without calling Gitea.
+    // w31-routine/066: malformed blob SHAs refuse upfront without calling Gitea.
     it.each(["", "   ", "not-a-sha", "A".repeat(40)])(
       "refuses malformed sha=%j as BadUserInputError without calling Fava",
       async (badSha) => {
@@ -2498,7 +2498,7 @@ describe("LedgerWorkflow", () => {
         await expect(read(true)).rejects.toThrow(BadUserInputError);
       });
 
-      it("fails a directory path with BAD_USER_INPUT when upstream getLedgerFile returns null (w31/087)", async () => {
+      it("fails a directory path with BAD_USER_INPUT when upstream getLedgerFile returns null (w31-routine/087)", async () => {
         mockFavaApiClient.ledgers.getLedgerFile.mockResolvedValue({
           data: { success: true, data: null },
         });
@@ -2848,7 +2848,7 @@ describe("LedgerWorkflow", () => {
       );
     });
 
-    it("should refuse when oldPath is an existing directory (w31/087)", async () => {
+    it("should refuse when oldPath is an existing directory (w31-routine/087)", async () => {
       mockFavaApiClient.ledgers.getLedgerFile.mockResolvedValue({
         data: { success: true, data: null },
       });
@@ -3358,7 +3358,7 @@ describe("LedgerWorkflow", () => {
     });
   });
 
-  // w31/088: revertLedgerCommit runs assertNoPortableTwin on every create
+  // w31-routine/088: revertLedgerCommit runs assertNoPortableTwin on every create
   // operation before dry-run validation or changeLedgerFiles, while ignoring
   // files and emptied directories removed by the same revert.
   describe("revertLedgerCommit", () => {

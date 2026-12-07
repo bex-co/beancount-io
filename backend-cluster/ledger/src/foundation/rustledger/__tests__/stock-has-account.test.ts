@@ -4,10 +4,10 @@ import { hasAccountIds, withStockHasAccount } from "../stock-has-account";
 
 /**
  * `has_account()` on `#entries`, which the engine has only on the postings
- * table (w31/328). The answers are pinned against stock by the BQL oracle
+ * table (w31-routine/328). The answers are pinned against stock by the BQL oracle
  * (`has-account-*`) in `verify:rustledger`; here the rewrite itself.
  */
-describe("withStockHasAccount (w31/328)", () => {
+describe("withStockHasAccount (w31-routine/328)", () => {
   const asked: string[] = [];
   const matching = (pattern: string) => {
     asked.push(pattern);
@@ -86,7 +86,7 @@ describe("withStockHasAccount (w31/328)", () => {
   });
 });
 
-describe("hasAccountIds (w31/328)", () => {
+describe("hasAccountIds (w31-routine/328)", () => {
   const accounts: EntryAccounts = {
     byId: new Map([
       [0, ["Assets:Cash"]],

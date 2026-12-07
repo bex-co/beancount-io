@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { priceAtCostErrors } from "../price-at-cost";
 
 /**
- * w31/219: stock bean-check 3.2.3 refuses a price that leaves its number out
+ * w31-routine/219: stock bean-check 3.2.3 refuses a price that leaves its number out
  * on a posting held at cost (`-5 QAR {10.00 USD} @ USD`), "Cannot infer price
  * for postings with units held at cost" on the posting's line; rustledger
  * 0.24.0 books the posting with no price at all and reports nothing. The
@@ -215,13 +215,13 @@ describe("priceAtCostErrors", () => {
     ]);
   });
 
-  it("leaves a `@@` price beside units left out alone: stock's parser drops it (w31/220)", () => {
+  it("leaves a `@@` price beside units left out alone: stock's parser drops it (w31-routine/220)", () => {
     expect(
       check([SALE], saleText("Assets:Inv  QAR {10.00 USD} @@ USD")),
     ).toEqual([]);
   });
 
-  it("does not take a sale's line for a buy into the account that day (w31/220)", () => {
+  it("does not take a sale's line for a buy into the account that day (w31-routine/220)", () => {
     // The engine did not book the sale; the buy writes no price.
     const refused: BeancountError = {
       message:

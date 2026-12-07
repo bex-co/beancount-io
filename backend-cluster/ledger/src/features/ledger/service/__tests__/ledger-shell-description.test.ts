@@ -63,7 +63,7 @@ const ENGINE_ROWS: CellValue[][] = [
 const STOCK = ["empty payee", "Shop", "", "only narration", "Both | parts", ""];
 
 /**
- * w31/161: the engine joins an empty payee or narration into `description`
+ * w31-routine/161: the engine joins an empty payee or narration into `description`
  * with ` | `, where stock drops the empty part. MCP, REST and GraphQL all
  * read these two renderers, so both answer stock's text.
  */

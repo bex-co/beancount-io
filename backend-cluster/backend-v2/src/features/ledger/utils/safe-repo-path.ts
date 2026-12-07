@@ -1,6 +1,6 @@
 import { BadUserInputError } from "@/shared/errors";
 
-/** Refuse `path` for breaking `rule`, quoting it (w23-routine/054, w31/137). */
+/** Refuse `path` for breaking `rule`, quoting it (w23-routine/054, w31-routine/137). */
 function refusePath(path: string, field: string, rule: string): never {
   throw new BadUserInputError(
     `File path ${JSON.stringify(path)} ${rule}`,
@@ -17,7 +17,7 @@ function refusePath(path: string, field: string, rule: string): never {
  *
  * Each refusal quotes the path and names the rule it broke. MCP carries the
  * message but not `field`, so the quoted value is what tells an agent which of
- * `oldPath` and `newPath`, or which `files[]` entry, to fix (w31/137).
+ * `oldPath` and `newPath`, or which `files[]` entry, to fix (w31-routine/137).
  */
 export function assertSafeRepoPath(
   path: unknown,
@@ -34,7 +34,7 @@ export function assertSafeRepoPath(
  * The rule a non-empty `path` breaks under {@link assertSafeRepoPath}, worded
  * to follow the quoted path, or `undefined` when it breaks none. A path that
  * came from the ledger rather than the call is refused with its own message
- * (w31/152), so the rules are readable apart from the throw.
+ * (w31-routine/152), so the rules are readable apart from the throw.
  */
 export function unsafeRepoPathRule(path: string): string | undefined {
   if (path.includes("\0")) return "contains a NUL (U+0000) character";
@@ -73,7 +73,7 @@ export function assertPortableRepoPath(path: unknown, field = "path"): void {
  * The portability rule a safe `path` breaks under
  * {@link assertPortableRepoPath}, worded like {@link unsafeRepoPathRule}, or
  * `undefined` when it breaks none. A receipt folder named by the ledger's
- * option is refused with its own message (w31/153).
+ * option is refused with its own message (w31-routine/153).
  */
 export function unportableRepoPathRule(path: string): string | undefined {
   if (/[\p{Cc}\u2028\u2029]/u.test(path)) return "contains a control character";

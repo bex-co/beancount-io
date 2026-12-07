@@ -72,7 +72,7 @@ function addTo(
 }
 
 /**
- * A lot a sale took, as stock's inventory held it (w31/333): what
+ * A lot a sale took, as stock's inventory held it (w31-routine/333): what
  * {@link withStockBookedLots} needs to list a sale's lots in stock's order.
  */
 export interface TakenLot {
@@ -102,7 +102,7 @@ export interface StockBookedLots {
 
 /**
  * The units stock books each sale at, where they differ from the engine's
- * (w31/231). Stock's booking hands a reduction `min(abs(lot), abs(units))`
+ * (w31-routine/231). Stock's booking hands a reduction `min(abs(lot), abs(units))`
  * of a lot (`booking_method.py`, STRICT and FIFO, LIFO, HIFO alike), and
  * Python's `min` returns the first of two equal `Decimal`s, so a sale that
  * takes a whole lot carries the lot's exponent: `-6 QAY {}` from a `6.0`
@@ -132,7 +132,7 @@ export function stockBookedUnits(
 
 /**
  * {@link stockBookedUnits}, with the lots each sale that takes two or more
- * took: when its account took each, and its date and cost (w31/333).
+ * took: when its account took each, and its date and cost (w31-routine/333).
  */
 export function stockBookedLots(
   directives: readonly DirectiveJson[],
@@ -182,7 +182,7 @@ export function stockBookedLots(
             ? cost.number.per_unit
             : undefined;
       const method = methods.get(posting.account) ?? byDefault();
-      // Zero units at cost are refused (w31/140).
+      // Zero units at cost are refused (w31-routine/140).
       if (
         perUnit === undefined ||
         cost?.currency === undefined ||

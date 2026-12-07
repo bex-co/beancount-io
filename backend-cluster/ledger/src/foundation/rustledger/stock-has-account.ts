@@ -13,7 +13,7 @@ import {
 } from "./entry-accounts";
 
 /**
- * BQL `has_account(pattern)` on `#entries`, as stock reads it (w31/328).
+ * BQL `has_account(pattern)` on `#entries`, as stock reads it (w31-routine/328).
  *
  * Stock beanquery 0.2.0 compiles `has_account(p)` to
  * `('(?i)' + p) ?~ any (accounts)`: true when the pattern matches somewhere in
@@ -27,7 +27,7 @@ import {
  * pattern runs as `(findfirst(p, accounts) IS NOT NULL)`. This runs after
  * `stock-findfirst.ts`, which anchors only the calls the user wrote. The
  * engine fills `accounts` for a transaction only (`entry-accounts.ts`,
- * w31/249), so the entries stock reads other accounts for (an `open`,
+ * w31-routine/249), so the entries stock reads other accounts for (an `open`,
  * `close`, `balance`, `note`, `document` or `pad`) join by id:
  * `(findfirst(p, accounts) IS NOT NULL OR id IN (…))`. Their accounts are
  * matched by the engine's own `~`, which reads a pattern as `has_account` does
@@ -38,7 +38,7 @@ import {
  * string literal (the engine has no string concatenation to build stock's
  * `'(?i)' + p`), a pattern the engine refuses (stock refuses it too), and
  * `has_account` on another table. The BQL oracle pins the
- * answers against stock (`scripts/bql-oracle/`, `source: w31/328`). Remove
+ * answers against stock (`scripts/bql-oracle/`, `source: w31-routine/328`). Remove
  * this once the engine has the function on `#entries`: `verify:rustledger`
  * checks the raw engine and fails when it does.
  */

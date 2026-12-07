@@ -4,7 +4,7 @@ import { BadUserInputError, echoValue } from "@/shared/errors";
  * Beancount's commodity grammar, as the ledger checks a structured write's
  * currency: one uppercase letter, or an uppercase letter then letters, digits
  * and `'._-`, ending in a letter or digit (USD, USDC, MUSD, VBTLX, A1B,
- * TSLA23), of any length, as Beancount 3 reads one (w31/378); or a futures
+ * TSLA23), of any length, as Beancount 3 reads one (w31-routine/378); or a futures
  * contract, a slash then such a code (`/ESZ26`, w21/651).
  */
 const COMMODITY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;

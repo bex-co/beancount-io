@@ -1,6 +1,6 @@
 /**
  * A `GROUP BY` key of inventory calls nested to the 262,144 bytes backend-v2
- * lets a query hold, on the live engine through the worker pool (w31/381).
+ * lets a query hold, on the live engine through the worker pool (w31-routine/381).
  * The inventory GROUP BY guard read each level's arguments again and recursed
  * once per level, so at 64 KB it threw `RangeError: Maximum call stack size
  * exceeded` and failed the query in place of the engine's own refusal of the
@@ -56,6 +56,6 @@ export async function verifyNestedGroupKeys(): Promise<void> {
     }
   }
   console.log(
-    "✓ a GROUP BY key of units( nested to the query size cap gets the answer it gets 400 levels deep (w31/381)",
+    "✓ a GROUP BY key of units( nested to the query size cap gets the answer it gets 400 levels deep (w31-routine/381)",
   );
 }

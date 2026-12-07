@@ -22,7 +22,7 @@ export interface EntryDocumentFiles {
 
 /**
  * The `document` entry each `document*` metadata value names, so a journal
- * row can link a receipt as Fava 1.31's journal does (w31/389). Fava links
+ * row can link a receipt as Fava 1.31's journal does (w31-routine/389). Fava links
  * such a value to `statement_path`, which takes the first `document` in
  * ledger order whose file is the value resolved from the entry's own source
  * file, or that has the value as its basename and is filed under one of the

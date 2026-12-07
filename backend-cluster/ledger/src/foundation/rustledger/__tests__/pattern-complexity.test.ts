@@ -3,7 +3,7 @@ import { MAX_PATTERN_LENGTH, patternRefusal } from "../pattern-complexity";
 /*
  * The ledger service and backend-v2 each keep `pattern-complexity.ts` and
  * this file, byte for byte; each package's `python-pattern.test.ts` fails
- * when the copies differ (w31/387).
+ * when the copies differ (w31-routine/387).
  */
 
 /** The refusal for `source` compiled case-insensitively, as filters are. */
@@ -135,7 +135,7 @@ describe("patternRefusal", () => {
     );
   });
 
-  // A filter's `\w` and `\d` run as `[\p{L}\p{N}_]` and `\p{Nd}` (w31/278).
+  // A filter's `\w` and `\d` run as `[\p{L}\p{N}_]` and `\p{Nd}` (w31-routine/278).
   // Read as any character, `\p{Nd}+-\p{Nd}+-\p{Nd}+` was three repeats in a
   // row of the same text.
   it("reads a Unicode property as the characters it holds", () => {

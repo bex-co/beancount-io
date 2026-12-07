@@ -105,7 +105,7 @@ describe("accountPredicate", () => {
     expect(() => accountPredicate("([", ROOTS)).toThrow(BadUserInputError);
   });
 
-  // w31/280: a value that is no account name is searched as `bea report`'s
+  // w31-routine/280: a value that is no account name is searched as `bea report`'s
   // `account_predicate` searches it, with Python's re.IGNORECASE.
   const NAMES = [
     "Assets:Banka:İzmir",
@@ -136,7 +136,7 @@ describe("accountPredicate", () => {
     ["Hisse", ["Assets:Yatırım:Hisse"]],
     ["^Assets:Bank:Checking", ["Assets:Bank:Checking"]],
     ["Checking$", ["Assets:Bank:Checking"]],
-    // Within the ledger service's limits (w31/387).
+    // Within the ledger service's limits (w31-routine/387).
     [".*Food.*", ["Expenses:Food:日本"]],
     ["^Expenses:(Café|Food)", ["Expenses:Café", "Expenses:Food:日本"]],
     [
@@ -169,7 +169,7 @@ describe("assertValidAccountPattern", () => {
     );
   });
 
-  // w31/280: Python's re compiles each, JavaScript's did not.
+  // w31-routine/280: Python's re compiles each, JavaScript's did not.
   it.each(["(?i)broker", "(?P<b>Bro)ker", "(?#note)Broker", "(?x)Bro ker"])(
     "accepts %j, which Python's re compiles",
     (pattern) => {
@@ -215,7 +215,7 @@ describe("assertValidAccountPattern", () => {
     expect(() => assertValidAccountPattern(deep)).toThrow(BadUserInputError);
   });
 
-  // w31/387: the value runs on the API process's one thread against every
+  // w31-routine/387: the value runs on the API process's one thread against every
   // account a read checks, and `(.|.)*Z` took 22.8 s on one 31-character
   // name. The ledger service's journal and statements refuse these values,
   // and so do the register, holdings and capital gains, in the same words.
@@ -290,7 +290,7 @@ describe("assertValidAccountPattern", () => {
   });
 });
 
-describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
+describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
   it.each([
     // [name, one lexer token, loads in stock Beancount]
     ["Assets:Bank:Checking", true, true],
@@ -312,7 +312,7 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
     ["Expenses:日本", true, false],
     ["日本:Food", true, false],
     ["ǅ:Bank", true, false],
-    // The lexer splits these, so neither loader reads one account (w31/081).
+    // The lexer splits these, so neither loader reads one account (w31-routine/081).
     ["Expenses:Food:coffee", false, false],
     ["Expenses:Food:éclair", false, false],
     ["Assets:Bank:épargne", false, false],
@@ -320,7 +320,7 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
     ["épargne:Bank", false, false],
     ["١:Bank", false, false],
     // Another script's digit: stock loads it, the hosted engine reads the
-    // parent (w31/212).
+    // parent (w31-routine/212).
     ["Assets:Bank:١", false, false],
     ["Assets:Bank:۱۲۳۴", false, false],
     ["Assets:Bank:１２", false, false],
@@ -358,7 +358,7 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
   });
 });
 
-describe("writtenAsAccount (w31/212)", () => {
+describe("writtenAsAccount (w31-routine/212)", () => {
   it.each([
     // Read by the hosted engine.
     "Assets:Bank:Checking",

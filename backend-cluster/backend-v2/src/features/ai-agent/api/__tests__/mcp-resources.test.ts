@@ -316,7 +316,7 @@ describe("resource path encoding", () => {
     }
   });
 
-  // w31/069: resources/list must percent-encode each segment of files/{+path}
+  // w31-routine/069: resources/list must percent-encode each segment of files/{+path}
   // so every listed URI round-trips directly into resources/read.
   it("lists segment-encoded file URIs that round-trip through resources/read", async () => {
     const cases: ReadonlyArray<
@@ -417,7 +417,7 @@ describe("a malformed resource URI", () => {
       `${RESOURCE_SCHEME}://alice/main/errors#qa`,
       "Resource fragments are not supported",
     ],
-    // w31/063: WHATWG `new URL(...).hash` is `""` for a bare trailing `#`, so
+    // w31-routine/063: WHATWG `new URL(...).hash` is `""` for a bare trailing `#`, so
     // an empty fragment bypassed `if (url.hash)` on every resource shape.
     [
       `${RESOURCE_SCHEME}://alice/main/errors#`,
@@ -557,7 +557,7 @@ describe("a malformed resource URI", () => {
     }
   });
 
-  // w31/349: after the `?`, a `#` is nearly always a tag the caller meant to
+  // w31-routine/349: after the `?`, a `#` is nearly always a tag the caller meant to
   // filter by. "Drop the `#` fragment" led an agent to read the unfiltered
   // journal as the tagged one; the hint says to write it as `%23` instead.
   it.each([
@@ -610,7 +610,7 @@ describe("a malformed resource URI", () => {
     }
   });
 
-  // w31/142: commas are encoded before the SDK matcher for simple path
+  // w31-routine/142: commas are encoded before the SDK matcher for simple path
   // variables; `{+path}` already took them, and still reads the same file.
   it.each(["a,b.beancount", "a%2Cb.beancount"])(
     "reads files/%s as the file a,b.beancount",
@@ -633,7 +633,7 @@ describe("a malformed resource URI", () => {
 });
 
 /**
- * w31/349. A resource URI is an RFC 3986 URI and its template an RFC 6570
+ * w31-routine/349. A resource URI is an RFC 3986 URI and its template an RFC 6570
  * expression, whose expansion writes a plus as `%2B` and a space as `%20`.
  * The query was read as form encoding instead, so `time=month+1` — the form
  * every `time` template description offers — read `month 1`, a filter regex
@@ -880,7 +880,7 @@ describe("an unmatched resource URI", () => {
     // Shaped like a template but registered as none of them; this is the URI
     // the prompt-list guard was written for.
     `${RESOURCE_SCHEME}://alice/main/bank/list`,
-    // A raw comma is now part of a path value (w31/142); a URI that still
+    // A raw comma is now part of a path value (w31-routine/142); a URI that still
     // matches no template keeps its NOT_FOUND.
     `${RESOURCE_SCHEME}://alice/main/nosuch/No,Such`,
   ];
@@ -922,12 +922,12 @@ describe("an unmatched resource URI", () => {
 });
 
 /**
- * w31/065. Resource reads enforce the same argument limits as tools, REST and
+ * w31-routine/065. Resource reads enforce the same argument limits as tools, REST and
  * GraphQL: raw/percent-encoded NUL, unpaired surrogates (refused before
  * `new URL` rewrites them to U+FFFD), over-limit URIs, and hostile values
  * inside `jsonQuery`-decoded JSON parameters.
  */
-describe("argument limits on resource reads (w31/065)", () => {
+describe("argument limits on resource reads (w31-routine/065)", () => {
   const services = () => {
     const getFilesContent = contentOf("main.beancount", "ok");
     const getNarrationTransactions = jest.fn();
@@ -1094,11 +1094,11 @@ describe("argument limits on resource reads (w31/065)", () => {
 });
 
 /**
- * w31/071. Numeric query parameters on MCP resources must accept only strict
+ * w31-routine/071. Numeric query parameters on MCP resources must accept only strict
  * base-10 integer strings — never silently coerce `""` / whitespace to `0` or
  * accept hex / binary / octal / scientific / float literals.
  */
-describe("strict numeric query parameters on resource reads (w31/071)", () => {
+describe("strict numeric query parameters on resource reads (w31-routine/071)", () => {
   const makeContext = () => {
     const getJournal = jest.fn(async () => ({
       total: 0,

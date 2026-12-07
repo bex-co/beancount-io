@@ -5,9 +5,9 @@ import {
 } from "../stock-group-keys";
 
 /**
- * w31/235: the engine keys a group by a number's written places and a
+ * w31-routine/235: the engine keys a group by a number's written places and a
  * position by its units alone. The rewrite's answers are pinned against stock
- * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31/235`) and
+ * beanquery by the BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/235`) and
  * the raw engine by `verify:rustledger`; these pin its text.
  */
 const N = exactNumberKey("number");
@@ -126,9 +126,9 @@ describe("withStockGroupKeys", () => {
 });
 
 /**
- * w31/353: the engine orders an amount and a position by the number alone.
+ * w31-routine/353: the engine orders an amount and a position by the number alone.
  * The rewrite's answers are pinned against stock beanquery by the BQL oracle
- * (`source: w31/353`) and the raw engine by `verify:rustledger`.
+ * (`source: w31-routine/353`) and the raw engine by `verify:rustledger`.
  */
 const ranked = (direction: string) =>
   [

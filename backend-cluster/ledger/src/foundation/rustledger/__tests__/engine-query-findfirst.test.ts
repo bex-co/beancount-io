@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/253): the engine runs `findfirst()` with a literal pattern
+ * Wiring test (w31-routine/253): the engine runs `findfirst()` with a literal pattern
  * anchored and case-sensitive, as stock's `re.match` reads it. An invalid
  * pattern fails the rewritten query, which then runs again as written, so the
  * error quotes the user's pattern. The live answers are pinned against stock

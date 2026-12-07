@@ -51,8 +51,8 @@ import { withStockLines } from "./stock-lines";
  * Stock's lexer skips such a line only when another character follows, and
  * reads `#` and a tag character as a tag, so `#TODO` and a line holding only
  * `#` or `*` are its syntax errors (`stockSyntaxErrors` reports them,
- * w31/244). A lone character is commented here all the same. A tag line is
- * no line it skips (`SKIPPED_LINE`, w31/269): a `"` on it opens a string, and
+ * w31-routine/244). A lone character is commented here all the same. A tag line is
+ * no line it skips (`SKIPPED_LINE`, w31-routine/269): a `"` on it opens a string, and
  * a directive after the tag is read, so {@link withDeclarationsRecovered}
  * hands the engine what stock reads of it.
  */
@@ -66,8 +66,8 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 
 /**
  * Whether Beancount skips `line` whole, so a `"` on it opens no string. The
- * one rule every line scanner here applies (w31/099): a tag line (`#TODO …`)
- * is read, as stock's lexer reads it (w31/269). Only meaningful for a line
+ * one rule every line scanner here applies (w31-routine/099): a tag line (`#TODO …`)
+ * is read, as stock's lexer reads it (w31-routine/269). Only meaningful for a line
  * that starts outside a string: inside one, the first character is the
  * string's content.
  */
@@ -93,10 +93,10 @@ const STOCK_DATE_START = String.raw`\d{4,}[-/]\d+[-/]\d`;
  * column-0 line that starts with no date, no statement's keyword and nothing
  * a blank, `;`, skipped line or byte-order mark starts with, or with a tag;
  * a statement's line with another keyword or a date later on it; a dated
- * line with a keyword or another date later on it (w31/287); or an indented
+ * line with a keyword or another date later on it (w31-routine/287); or an indented
  * line with a statement's keyword, or a date and what may be a flag or a
- * keyword, on it, first or later (w31/289). The cheap test before a file's
- * lines are read (w31/285).
+ * keyword, on it, first or later (w31-routine/289). The cheap test before a file's
+ * lines are read (w31-routine/285).
  */
 const MAY_RECOVER_RE = withStockLines(
   new RegExp(
@@ -111,7 +111,7 @@ const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
  * `source` (after {@link withoutStrayQuoteDirectives}) with each declaration
  * stock's parser reads past an error written from its line's start, the
  * columns before it moved to after its date or keyword, so the line keeps its
- * length (w31/269, w31/285, see `tag-lines.ts`). Stock's parser, recovering
+ * length (w31-routine/269, w31-routine/285, see `tag-lines.ts`). Stock's parser, recovering
  * from a syntax error, drops each token up to a date and the flag or keyword
  * after it, or a statement's keyword, and reads the directive or statement
  * that starts there with its indented lines. So it books the coffee on
@@ -120,7 +120,7 @@ const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
  * `option "title" "x" include "2024.bean"`, and applies `TODO: pushtag
  * #trip`; an indented `include` or date in a dated directive, first on its
  * line or after a posting's or a metadata line's fields (`  Assets:Cash
- * -5.00 USD 2026-08-30 * "Coffee"`, a lost line break, w31/289), drops the
+ * -5.00 USD 2026-08-30 * "Coffee"`, a lost line break, w31-routine/289), drops the
  * directive, which the engine is then handed as spaces. A statement stock
  * refuses in turn (`// include "x" junk`) is read as no declaration. Every
  * line and every offset stays where it was. rustledger 0.24 refuses
@@ -195,7 +195,7 @@ export function withDeclarationsRecovered(source: string): string {
  * expression nested too deep blanked, and each declaration stock's parser
  * reads past an error, indented or on another's line, written from its
  * line's start, the directive it drops blank ({@link withDeclarationsRecovered}).
- * The source probe reads its blocks and pushed tags from it (w31/295).
+ * The source probe reads its blocks and pushed tags from it (w31-routine/295).
  */
 export function withDeclarationsAsRead(source: string): string {
   return withDeclarationsRecovered(
@@ -224,7 +224,7 @@ const FLAG_AGAINST_ACCOUNT_RE = withStockLines(
  * is a `!` posting, as `  ! Assets:Cash` is. rustledger 0.24 needs the space:
  * it refused the line `parse error: unexpected input` and dropped the posting,
  * so the transaction read unbalanced and each later `balance` on the account
- * failed where `bean-check` reads clean (w31/256). The space is taken from the
+ * failed where `bean-check` reads clean (w31-routine/256). The space is taken from the
  * indent, so the flag moves one column left and the rest of the line keeps its
  * columns; a one-character indent has none to give, and its line grows by one.
  */
@@ -262,7 +262,7 @@ const LONG_DATE_PART_RE = /\d{5}[-/]\d+[-/]\d|\d{4}[-/](?:\d{3}|\d+[-/]\d{3})/u;
  * rustledger 0.24 reads a four-digit year and a month and day of one or two
  * digits only: a directive so dated was `parse error: unexpected input` and
  * lost, a cost date lost its transaction, and a metadata or `custom` value
- * read as the number 5 (w31/258). The date is padded with spaces to its
+ * read as the number 5 (w31-routine/258). The date is padded with spaces to its
  * length, so no other column moves.
  */
 export function withStockDates(source: string): string {
@@ -297,7 +297,7 @@ const FLAG_SLOT_RE = withStockLines(
  * ({@link withFlagsSpacedFromAccounts}), since `QAssets:Cash` is an account;
  * none of `PSTCURM`, which Beancount gives meanings. The engine reads a bare
  * `2026-01-17 Q` header, at the end of its line or its file, as flag `Q`
- * (w31/303).
+ * (w31-routine/303).
  */
 const PERCENT_STAND_INS = ["&", "?", ..."QXYZWVKJHGFDBNOL"];
 /** What may follow a `%` a capital stands in for: nothing it would join. */
@@ -343,7 +343,7 @@ function freeStandIn(files: FileMap): string | null {
  * lexer reads `%` as a flag, as it reads `!`, `&`, `#` and `?`; rustledger
  * 0.24 reads it as a comment, so an indented `% Assets:Cash -10 USD` posting
  * was dropped without a word, and a `2026-08-30 % "payee"` transaction was
- * refused `parse error: unexpected input` (w31/192). The stand-in is a flag
+ * refused `parse error: unexpected input` (w31-routine/192). The stand-in is a flag
  * no dated or indented line of `files` starts with, so reading it back as `%`
  * never takes a real flag for one.
  */
@@ -421,7 +421,7 @@ const LEADING_DOT_OR_TOKEN_RE = withStockLines(
  * `source` with a number written without its leading zero (`.5`, `-.5`,
  * `+.5`) given one. Beancount's lexer refuses `.5`: its number rule needs a
  * leading digit, so it answers `Invalid token: '.5'` and drops the directive,
- * and `stockSyntaxErrors` reports that error at each dot found here (w31/121).
+ * and `stockSyntaxErrors` reports that error at each dot found here (w31-routine/121).
  * rustledger 0.24 rejects the dot too, then keeps the posting with the number
  * 5 and drops the sign, so Home, Accounts and Reports totalled ten times the
  * amount written (w21/969); with the zero, the figure is the one the writer
@@ -449,7 +449,7 @@ export function leadingDotOffsets(source: string): number[] {
 /**
  * `source` with each block that holds a stray quote, and each other line that
  * holds one with the indented lines below it, blanked, line breaks kept, so
- * no line moves (w31/266, see `stray-quotes.ts`). Stock's lexer reads a `"`
+ * no line moves (w31-routine/266, see `stray-quotes.ts`). Stock's lexer reads a `"`
  * inside an invalid token (`"Dell 27" Monitor"`) as part of that token, and
  * its parser drops the directive; the engine opened a string there that ran
  * to the next `"` in the file, so each later directive was lost.
@@ -472,7 +472,7 @@ const STATEMENT_LINE_RE = withStockLines(
 
 /**
  * `source` with each `option`, `include`, `plugin` and tag or metadata stack
- * statement stock refuses blanked, its line breaks kept (w31/243, w31/286).
+ * statement stock refuses blanked, its line breaks kept (w31-routine/243, w31-routine/286).
  * Stock drops a statement at its syntax error or at a token its lexer cannot
  * read (`stockSyntaxErrors` reports either, `stockRefusesStatement`), so
  * `include "2024.bean" "2025.bean"`, `include "2024.bean" # archived` or
@@ -480,11 +480,11 @@ const STATEMENT_LINE_RE = withStockLines(
  * nothing, `pushmeta trip: "a" "b"` pushes nothing and a `popmeta trip:`
  * below pops a key never pushed. The engine loaded the file, ran the plugin
  * and pushed `"a"` onto every entry under it. A statement with a bool spelled
- * `true`, `True`, `false` or `False` (`pushmeta reviewed: true`, w31/248) or
- * a date that is no calendar day (`pushmeta due: 2026-02-30`, w31/259) is
+ * `true`, `True`, `false` or `False` (`pushmeta reviewed: true`, w31-routine/248) or
+ * a date that is no calendar day (`pushmeta due: 2026-02-30`, w31-routine/259) is
  * one stock refuses too, and so is one with a token written against its
  * keyword (`includes "2024.bean"`, `pushtag1 #trip`, `options
- * "booking_method" "LIFO"`, w31/294), which the engine read as the statement:
+ * "booking_method" "LIFO"`, w31-routine/294), which the engine read as the statement:
  * it loaded the file, set the option, and pushed or popped the tag.
  */
 export function withoutRefusedStatements(source: string): string {
@@ -511,7 +511,7 @@ export function withoutRefusedStatements(source: string): string {
 /**
  * `source` with each dated directive that holds a bool spelled `true`,
  * `True`, `false` or `False` blanked, its line breaks kept, so no line moves
- * (w31/248, see `lowercase-bools.ts`). Stock's lexer refuses the word and its
+ * (w31-routine/248, see `lowercase-bools.ts`). Stock's lexer refuses the word and its
  * parser drops the directive, so its postings, its `open` and its
  * check_closing marker count nowhere; the engine read it as a bool.
  * `stockSyntaxErrors` reports `Invalid token` at the same offsets, so the
@@ -525,7 +525,7 @@ export function withoutLowercaseBoolDirectives(source: string): string {
 /**
  * `source` with each dated directive that holds a date stock's lexer refuses
  * blanked, its own date included, line breaks kept, so no line moves
- * (w31/259, see `refused-dates.ts`). Stock's parser drops the directive, so
+ * (w31-routine/259, see `refused-dates.ts`). Stock's parser drops the directive, so
  * its postings count nowhere; the engine read a metadata or `custom` value
  * as `null` or a difference of numbers, and a cost's date as the
  * transaction's. `stockSyntaxErrors` reports stock's `ValueError` at the
@@ -543,7 +543,7 @@ export function withoutRefusedDateDirectives(source: string): string {
  * `source` with each directive or statement that holds a number expression
  * nested past `MAX_EXPRESSION_DEPTH` blanked, with its indented lines, and
  * any other line that holds one, line breaks kept, so no line moves
- * (w31/293, see `deep-expressions.ts`). The engine's parser overflows its
+ * (w31-routine/293, see `deep-expressions.ts`). The engine's parser overflows its
  * stack on one, and the whole load failed. `stockSyntaxErrors` reports each,
  * so the directive never leaves without a word.
  */
@@ -654,7 +654,7 @@ function oneSign(signs: string): string {
  * start of an amount or after an operator, and a sign set apart from its
  * number after an operator, then keeps the posting with only the sign nearest
  * its number, or with the number before the operator, so the refund counted as
- * a 42.10 charge (w31/227). Strings, `;` comments, dates and words
+ * a 42.10 charge (w31-routine/227). Strings, `;` comments, dates and words
  * (`Assets:A--B`, a `X--5` currency, `#a--b`) are matched first and left as
  * they are; the signs become spaces, so no line or column moves. The live
  * check is `scripts/stacked-signs.ts`.
@@ -689,7 +689,7 @@ const TOLERANCE_FROM_COST_OR_TOKEN_RE = withStockLines(
  * any case, or `1`, as true and every other value as false, with no error.
  * rustledger 0.24 takes `true` or `false` in any case, `1` or `0`, and
  * leaves the flag off for anything else, so `on` lost the cost tolerance a
- * buy needs to balance (w31/139). Strings and `;` comments are matched whole,
+ * buy needs to balance (w31-routine/139). Strings and `;` comments are matched whole,
  * so an option line inside a multi-line string is left as it is; a value with
  * an escape or a line break is not rewritten, so no line moves.
  */
@@ -744,7 +744,7 @@ export function mayHoldOptionWithTrailer(source: string): boolean {
  * error (`stockSyntaxErrors` reports it) and the option is not applied, in
  * the entry file or an included one. rustledger 0.24 applies it, with or
  * without an error, so `option "operating_currency" "EUR" "USD"` added EUR
- * to the operating currencies stock and `bea` read without it (w31/184).
+ * to the operating currencies stock and `bea` read without it (w31-routine/184).
  * Strings and `;` comments are matched whole, so a line inside a multi-line
  * string is left as it is; the line break stays, so no line moves.
  */
@@ -819,7 +819,7 @@ function compoundTotalCost(inner: string): string | undefined {
  * out of every balance, and a positive one that covers a short panicked the
  * engine, failing the whole load; the compound books the lot whose per-unit
  * cost is the total over the units, and refuses a total that matches none, as
- * stock does (w31/187, w31/188). A buy books the same either way. A total that
+ * stock does (w31-routine/187, w31-routine/188). A buy books the same either way. A total that
  * is already a compound, has no currency or is a syntax error (`{{500 USD,}}`)
  * stays as written. Strings and `;` comments are matched whole and left as
  * they are; no line moves. Upstream fixed the booking after 0.24
@@ -931,7 +931,7 @@ function currencyOnlyCompoundCost(inner: string): string | undefined {
  * does. rustledger 0.24 reads the missing number as zero (upstream keeps that
  * on purpose, rustledger#1943), so that buy booked a 0.50 USD lot and was
  * refused `Transaction does not balance`, and such a sale found no lot
- * (w31/189). The number and `#` become spaces, so no line or column moves.
+ * (w31-routine/189). The number and `#` become spaces, so no line or column moves.
  *
  * Left as written: `{# USD}` with both numbers out, a full `{100 # 5 USD}`, a
  * `#` Beancount lexes as a tag (`{#5 USD}`, `{100 #USD}`), a malformed number,
@@ -1030,10 +1030,10 @@ export function withTotalCostsRead(
  * glob `include` written as the files Beancount's glob loads for it
  * ({@link withGlobIncludesListed}), since the engine's matches
  * `txns/2025/b.bean` and `y/.draft.bean` for `include "txns/*.bean"` and
- * `include "y/*.bean"` where Beancount's does not (w21/657, w31/247), and,
+ * `include "y/*.bean"` where Beancount's does not (w21/657, w31-routine/247), and,
  * last, each repeat of a tag or a link on a transaction's header read as
  * blanks, a recovered declaration's included, where stock reads a set
- * ({@link withRepeatedHeaderTagsBlank}, w31/417).
+ * ({@link withRepeatedHeaderTagsBlank}, w31-routine/417).
  * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {

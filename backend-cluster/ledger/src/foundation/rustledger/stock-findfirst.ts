@@ -1,7 +1,7 @@
 import { type ArgSpan, callSpans } from "./bql-call-args";
 
 /**
- * BQL `findfirst(pattern, values)` matched as stock matches it (w31/253).
+ * BQL `findfirst(pattern, values)` matched as stock matches it (w31-routine/253).
  *
  * Stock beanquery 0.2.0 returns the first of `sorted(values)` for which
  * `re.match(pattern, value)` holds: the match starts at the beginning of the
@@ -33,7 +33,7 @@ import { type ArgSpan, callSpans } from "./bql-call-args";
  * the order: on the default table the engine hands `other_accounts` over in
  * posting order, not name order, so when two accounts match it can pick
  * another one than stock (README, "BQL `findfirst()`"). The BQL oracle pins
- * the answers against stock (`scripts/bql-oracle/`, `source: w31/253`).
+ * the answers against stock (`scripts/bql-oracle/`, `source: w31-routine/253`).
  * Remove this once the engine matches as stock does: `verify:rustledger`
  * checks the raw engine and fails when it does.
  */

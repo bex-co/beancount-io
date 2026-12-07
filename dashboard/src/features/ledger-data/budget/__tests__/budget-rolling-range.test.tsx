@@ -205,7 +205,7 @@ describe("Budget's Last 12 months range", () => {
 /**
  * This year and Last year are the reader's calendar years, not the server's:
  * the relative `year` / `year-1` resolve on its UTC date, a day ahead of Los
- * Angeles on New Year's Eve evening (w31/340).
+ * Angeles on New Year's Eve evening (w31-routine/340).
  */
 describe("Budget's calendar years on New Year's Eve in Los Angeles", () => {
   const originalTz = process.env.TZ;

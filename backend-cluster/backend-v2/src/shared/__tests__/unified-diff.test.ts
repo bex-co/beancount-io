@@ -76,7 +76,7 @@ describe("unifiedDiff", () => {
     );
   });
 
-  // w31/361: the preview cap counts the change, not the file. A ledger file
+  // w31-routine/361: the preview cap counts the change, not the file. A ledger file
   // past 10,000 lines still previews a small write as its own hunk.
   const lines = (count: number, label = "line") =>
     Array.from({ length: count }, (_, i) => `${label} ${i + 1}\n`).join("");

@@ -23,7 +23,7 @@ const filters = z
   .object({
     account: z.string().optional(),
     // The same contract the GraphQL journal inputs and the MCP tool publish
-    // (w31/180): before this, the REST journal reads described no filter.
+    // (w31-routine/180): before this, the REST journal reads described no filter.
     filter: z.string().optional().describe(JOURNAL_FILTER_DESCRIPTION),
     time: z
       .string()

@@ -66,7 +66,7 @@ const llmServiceLogger = logger.child({ module: "llm-service" });
  * What to do about an upload stored as the wrong type (w1/231). REST, GraphQL
  * and MCP all parse an upload, so it names each surface's upload-URL request;
  * it named `generateTempAssetUploadUrl` only, which REST has no operation
- * called (w31/410).
+ * called (w31-routine/410).
  */
 const REUPLOAD_HINT =
   "request an upload URL with its `mimeType` (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`) and PUT with the `uploadHeaders` it returns.";
@@ -74,13 +74,13 @@ export const UPLOAD_TYPE_HINT = `Upload the file again: ${REUPLOAD_HINT}`;
 
 /**
  * What to do about a statement in a format the models do not read: a
- * spreadsheet workbook, a Word file, an iPhone's HEIC (w21/325, w31/411).
+ * spreadsheet workbook, a Word file, an iPhone's HEIC (w21/325, w31-routine/411).
  */
 export const UNREADABLE_STATEMENT_HINT = `Save or export it in a format the models read (a spreadsheet as CSV UTF-8, a document as PDF, a photo as JPEG or PNG) and upload that: ${REUPLOAD_HINT}`;
 
 /**
  * What to do about a text statement whose bytes are not text in the encoding
- * it names or in UTF-8 or Windows-1252 (w31/412).
+ * it names or in UTF-8 or Windows-1252 (w31-routine/412).
  */
 export const TEXT_ENCODING_HINT = `Export it as UTF-8 (in Excel, save as "CSV UTF-8"), or name its encoding in the upload's type (\`text/csv; charset=windows-1250\`), and upload that: ${REUPLOAD_HINT}`;
 
@@ -276,7 +276,7 @@ export class LLMService implements ILLMService {
     // and any charge. An image of another kind (an iPhone's HEIC, a TIFF)
     // failed at the model as a generic parse error (w21/325, as w21/108 did
     // for receipts), and a spreadsheet or Word file failed before the request
-    // as an internal error (w31/411).
+    // as an internal error (w31-routine/411).
     if (
       (mediaType?.startsWith("image/") && !MODEL_IMAGE_TYPES.has(mediaType)) ||
       isUnreadableFile(format, mediaType)
@@ -293,7 +293,7 @@ export class LLMService implements ILLMService {
 
     // A text upload is decoded by its byte-order mark, the stored type's
     // charset, UTF-8, its own header's charset, or Windows-1252; bytes none
-    // of those read are refused before the model and any charge (w31/412).
+    // of those read are refused before the model and any charge (w31-routine/412).
     const { transactions, tokenUsage, removedDescriptionCount } =
       await extractTransactionsFromFile({
         llmClient: this.llmClient,
@@ -356,7 +356,7 @@ export class LLMService implements ILLMService {
     // iPhone's HEIC reached the model, failed there, and read only as "Could
     // not read receipt" (w21/108). The type is the stored one's essence, so a
     // signed `Application/PDF` or `image/jpeg; charset=binary` passes too
-    // (w31/396).
+    // (w31-routine/396).
     if (!mediaType || !RECEIPT_CONTENT_TYPES.has(mediaType)) {
       throw new BadUserInputError(
         `objectKey must name an image (JPEG, PNG, GIF, WEBP) or PDF file; it was uploaded as ${stored ?? "no type"}`,

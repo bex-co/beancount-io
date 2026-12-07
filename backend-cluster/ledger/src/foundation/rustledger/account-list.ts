@@ -202,7 +202,7 @@ function accountLastReferencingDirective(
   directives.forEach((directive) => {
     // `get_last_entry` passes over an unrealized transaction's postings. A
     // transaction the ledger did not book names no account either: stock
-    // keeps it with no postings, or not at all (w31/312).
+    // keeps it with no postings, or not at all (w31-routine/312).
     if (
       directive.type === "transaction" &&
       (directive.flag === FLAG_UNREALIZED || isUnbookedDirective(directive))

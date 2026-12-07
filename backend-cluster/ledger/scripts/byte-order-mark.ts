@@ -1,6 +1,6 @@
 /**
  * A file that starts with a UTF-8 byte-order mark, through the real
- * projection on the live engine (w31/400). The load reads a committed file
+ * projection on the live engine (w31-routine/400). The load reads a committed file
  * with `TextDecoder`, which drops a leading mark, so the hosted ledger reads a
  * marked file clean; stock 3.2.3 reports `Invalid token` there instead, a
  * difference the README records. The projection every bean-check-gated write
@@ -68,7 +68,7 @@ export async function verifyByteOrderMark(): Promise<void> {
       deepStrictEqual(
         show(await service.getErrors(params)),
         [],
-        `${where} loads clean (w31/400)`,
+        `${where} loads clean (w31-routine/400)`,
       );
 
       // An append keeps the mark; so does writing the file's own bytes back.
@@ -84,7 +84,7 @@ export async function verifyByteOrderMark(): Promise<void> {
         deepStrictEqual(
           [projected.errorsAfter, show(projected.newErrors)],
           [0, []],
-          `${write} to ${where} previews clean, as the load reads it after the commit (w31/400)`,
+          `${write} to ${where} previews clean, as the load reads it after the commit (w31-routine/400)`,
         );
         // A first-line entry is read, not dropped as stock drops it.
         if (first !== "a dated entry") continue;
@@ -105,12 +105,12 @@ export async function verifyByteOrderMark(): Promise<void> {
       deepStrictEqual(
         show(setup),
         [],
-        `the guided-setup check of ${where} reads clean (w31/400)`,
+        `the guided-setup check of ${where} reads clean (w31-routine/400)`,
       );
     }
   }
   console.log(
-    "✓ a write that keeps a file's leading byte-order mark previews what the load reads: no new error for a first-line comment, option, pushtag or dated entry, in main.bean or an included file (w31/400)",
+    "✓ a write that keeps a file's leading byte-order mark previews what the load reads: no new error for a first-line comment, option, pushtag or dated entry, in main.bean or an included file (w31-routine/400)",
   );
 
   // Adding the mark to `main.bean`: the preview and the load after the commit
@@ -127,21 +127,21 @@ export async function verifyByteOrderMark(): Promise<void> {
   deepStrictEqual(
     show(await service.checkProjectedErrors({ ...params, overlays })),
     [],
-    "adding a mark to main.bean previews clean (w31/400)",
+    "adding a mark to main.bean previews clean (w31-routine/400)",
   );
   deepStrictEqual(
     await service.projectedSourceFiles({ ...params, overlays }),
     ["main.bean", "qa/marked.bean"],
-    "an include on a marked main.bean's first line still loads its file (w31/400)",
+    "an include on a marked main.bean's first line still loads its file (w31-routine/400)",
   );
   files["main.bean"] = withMark;
   deepStrictEqual(
     show(await service.getErrors(params)),
     [],
-    "and the ledger the commit leaves loads clean, the verdict the preview gave (w31/400)",
+    "and the ledger the commit leaves loads clean, the verdict the preview gave (w31-routine/400)",
   );
   console.log(
-    "✓ adding a mark to main.bean previews the verdict its commit loads, and a first-line include still reaches its file (w31/400)",
+    "✓ adding a mark to main.bean previews the verdict its commit loads, and a first-line include still reaches its file (w31-routine/400)",
   );
 
   // A first line that is wrong after the mark reports its own error, the one
@@ -166,10 +166,10 @@ export async function verifyByteOrderMark(): Promise<void> {
     deepStrictEqual(
       await projected(`${BOM}${wrong}`),
       unmarked,
-      "a wrong first line after the mark reports its own error (w31/400)",
+      "a wrong first line after the mark reports its own error (w31-routine/400)",
     );
   }
   console.log(
-    "✓ a first line that is wrong after the mark still reports its own error, not the mark (w31/400)",
+    "✓ a first line that is wrong after the mark still reports its own error, not the mark (w31-routine/400)",
   );
 }

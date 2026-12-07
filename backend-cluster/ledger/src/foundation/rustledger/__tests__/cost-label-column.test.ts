@@ -1,9 +1,9 @@
 import { STOCK_COST_LABEL, withStockCostLabel } from "../cost-label-column";
 
 /**
- * w31/209: stock reads `''` for a posting held without a cost, the engine
+ * w31-routine/209: stock reads `''` for a posting held without a cost, the engine
  * NULL. The rewrite's answers are pinned against stock beanquery by the BQL
- * oracle (`scripts/bql-oracle/`, `source: w31/209`); these pin its text.
+ * oracle (`scripts/bql-oracle/`, `source: w31-routine/209`); these pin its text.
  */
 const E = STOCK_COST_LABEL;
 

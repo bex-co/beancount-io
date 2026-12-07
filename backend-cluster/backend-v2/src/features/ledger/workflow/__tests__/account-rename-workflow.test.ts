@@ -235,7 +235,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
   });
 
-  describe("errors the ledger already had (w31/114)", () => {
+  describe("errors the ledger already had (w31-routine/114)", () => {
     const failing = (account: string) => ({
       message: `Balance failed for ${account}: expected -5.00 USD, got -3.00 USD`,
       source: { filename: "2026.bean", lineno: 4 },
@@ -326,7 +326,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     expect(ledgerRepo.projectedSourceFiles).not.toHaveBeenCalled();
   });
 
-  describe("non-Latin names (w31/013)", () => {
+  describe("non-Latin names (w31-routine/013)", () => {
     const FOOD = [
       "2026-01-01 open Expenses:Food:日本 USD",
       "2026-01-01 open Expenses:日本 USD",
@@ -630,9 +630,9 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     });
   });
 
-  // w31/149: a documents folder moves with its account, but a ledger file
+  // w31-routine/149: a documents folder moves with its account, but a ledger file
   // inside it stays where its include names it.
-  describe("reverting a rename (w31/150)", () => {
+  describe("reverting a rename (w31-routine/150)", () => {
     const MAPPINGS = [
       {
         id: "pacc_1",
@@ -788,7 +788,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       ]);
     });
 
-    it("rewrites each document line naming a moved file and checks the tree the moves leave (w31/181)", async () => {
+    it("rewrites each document line naming a moved file and checks the tree the moves leave (w31-routine/181)", async () => {
       const STATEMENTS = [
         '2026-08-15 document Assets:Bank:Checking "2026-08-15.statement.pdf" ^stmt',
         '2026-08-16 document Expenses:Coffee "/Assets/Bank/Checking/2026-08-15.statement.pdf"',
@@ -898,7 +898,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     });
   });
 
-  // w31/214: Beancount books net income, conversions and a time filter's
+  // w31-routine/214: Beancount books net income, conversions and a time filter's
   // earlier earnings and opening balances to `<name_equity>:<leaf>`, the leaf
   // an option names.
   describe("options that name the account by its equity leaf", () => {

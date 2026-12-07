@@ -8,7 +8,7 @@ import { clearQueryLedgerCache } from "@/foundation/rustledger/engine";
 import { LedgerShellService } from "../ledger-shell-service";
 
 /**
- * w31/268: stock's `BALANCES` lists the accounts by type (`ORDER BY
+ * w31-routine/268: stock's `BALANCES` lists the accounts by type (`ORDER BY
  * account_sortkey(account)`: Assets, Liabilities, Equity, Income, Expenses, as
  * the ledger's `name_*` options name them), then by name. The engine lists
  * them by name alone. This runs the statement through `queryShell` and

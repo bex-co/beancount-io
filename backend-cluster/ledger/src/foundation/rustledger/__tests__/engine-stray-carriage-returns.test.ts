@@ -1,7 +1,7 @@
 import type { LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/347): every way a ledger reaches the engine hands it each
+ * Wiring test (w31-routine/347): every way a ledger reaches the engine hands it each
  * stray `\r` as the space stock reads it as. The raw engine refuses one as
  * `parse error: unexpected input`; the live check against stock bean-check
  * is `verify:rustledger` (`scripts/stray-carriage-returns.ts`). Here the

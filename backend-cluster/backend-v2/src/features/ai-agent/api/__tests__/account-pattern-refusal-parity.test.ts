@@ -26,13 +26,13 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 /**
- * w31/281. The ledger service computes the statements, the trial balance and
+ * w31-routine/281. The ledger service computes the statements, the trial balance and
  * the journal, and now refuses an `account` value Python's `re` cannot
  * compile as `bea report` does; it compared `*Food*` as plain text and
  * answered zero totals and no rows. The stub below answers as the ledger
  * service does. Each surface must hand that refusal on as `BAD_USER_INPUT`
  * with its words, the same answer the register gives, which backend-v2
- * computes and refuses itself (w31/280).
+ * computes and refuses itself (w31-routine/280).
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 
@@ -49,7 +49,7 @@ const refusal = (account: string) =>
 
 /**
  * [label, value, the ledger service's words]: values past its limits on how
- * long and how complex a pattern may be (`pattern-complexity.ts`, w31/387).
+ * long and how complex a pattern may be (`pattern-complexity.ts`, w31-routine/387).
  */
 const PAST_LIMITS: [string, string, string][] = [
   [
@@ -211,7 +211,7 @@ async function fixture() {
     return { code: formatted.extensions?.code, message: formatted.message };
   };
 
-  /** The three GraphQL queries backend-v2 computes itself (w31/280). */
+  /** The three GraphQL queries backend-v2 computes itself (w31-routine/280). */
   const COMPUTED_QUERIES = {
     register: `query($a: String!) { getLedgerRegister(ledgerId: "alice/main", account: $a) { account } }`,
     holdings: `query($a: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a) { groups { account } } }`,
@@ -361,7 +361,7 @@ describe("an account pattern Python's re cannot compile", () => {
 });
 
 /**
- * w31/387. The ledger service refuses a journal or statement `account` past
+ * w31-routine/387. The ledger service refuses a journal or statement `account` past
  * its limits on how long and how complex a pattern may be. backend-v2 matches
  * the register's, the holdings' and the capital gains' `account` itself, on
  * the API process's one thread, and held it to neither: `(.|.)*Z` took 22.8 s

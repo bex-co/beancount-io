@@ -37,7 +37,7 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const ACCOUNT = "Assets:US:ETrade:ITOT";
 /**
- * w31/378: currencies Beancount 3 reads and this ledger names, past Beancount
+ * w31-routine/378: currencies Beancount 3 reads and this ledger names, past Beancount
  * 2's 24-character cap or after a futures slash, which holdings and the
  * register refused as a `conversion` the statements accepted.
  */
@@ -358,7 +358,7 @@ describe("the register's conversion on a cost-basis account", () => {
     },
   );
 
-  // w31/039: empty account match or empty time window still validates conversion.
+  // w31-routine/039: empty account match or empty time window still validates conversion.
   it.each([
     ["BOGUS", { account: "Assets:NoSuchAcct" }],
     ["USD,EUR", { account: "Assets:NoSuchAcct" }],
@@ -441,7 +441,7 @@ describe("holdings' conversion", () => {
 });
 
 /**
- * w31/308. A conversion that holds the `"` its refusal wraps it in (a pasted
+ * w31-routine/308. A conversion that holds the `"` its refusal wraps it in (a pasted
  * CSV row) ended the quoted span early, so the rest of it came back whole
  * on every surface: a 1,971-character "Unsupported conversion".
  */

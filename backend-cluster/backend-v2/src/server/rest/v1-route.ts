@@ -167,7 +167,7 @@ async function requireIdentity(
 /**
  * The caller of a route anonymous callers may use. When it sent a credential
  * that was refused, the refusal a private ledger raises below the handler says
- * so instead of asking for a credential (w31/025), as `requireIdentity` does.
+ * so instead of asking for a credential (w31-routine/025), as `requireIdentity` does.
  */
 async function optionalIdentity(
   ctx: RouterContext,

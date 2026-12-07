@@ -385,7 +385,7 @@ export const FILE_ROUTES = [
             ALLOW_INVALID_NAMES,
           ),
         {
-          // Name each new error at the includer's line as it stands (w31/102).
+          // Name each new error at the includer's line as it stands (w31-routine/102).
           droppedLines: new Map(
             removals.map(({ path, droppedLines }) => [path, droppedLines]),
           ),

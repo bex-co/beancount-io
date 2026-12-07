@@ -22,7 +22,7 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 /**
- * w31/354. A lot bought at a zero cost (an airdrop, `100 QAUNI {0 USD}`) has
+ * w31-routine/354. A lot bought at a zero cost (an airdrop, `100 QAUNI {0 USD}`) has
  * an empty `cost(sum(position))`, in the ledger service's money map as in
  * stock beanquery's inventory, and holdings left it out on every surface:
  * beside 10 QAUNI bought at 5.00 USD, REST, MCP and GraphQL read 10 QAUNI

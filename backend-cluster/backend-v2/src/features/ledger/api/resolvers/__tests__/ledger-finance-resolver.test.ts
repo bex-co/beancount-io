@@ -322,7 +322,7 @@ describe("LedgerFinanceQueryResolver", () => {
       expect(mockFinanceService.getHoldings).not.toHaveBeenCalled();
     });
 
-    // w31/308: a quote inside the value ended the quoted span the backstop
+    // w31-routine/308: a quote inside the value ended the quoted span the backstop
     // bounds, so the rest of a pasted paragraph came back whole.
     it("should bound a grouping that holds a quote", async () => {
       const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");

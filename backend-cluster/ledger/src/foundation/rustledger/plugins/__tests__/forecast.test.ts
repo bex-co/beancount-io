@@ -180,7 +180,7 @@ describe("fava.plugins.forecast — marker and field semantics", () => {
     expect(run([template])).toEqual([template]);
   });
 
-  // `bea`'s marker reads what this one reads (w31/320): ASCII digits only, and
+  // `bea`'s marker reads what this one reads (w31-routine/320): ASCII digits only, and
   // Python's whitespace, which counts U+001C-U+001F and U+0085 but not U+FEFF.
   it.each([
     "Bill [MONTHLY REPEAT 1\u0660 TIMES]",
@@ -391,7 +391,7 @@ describe("forecast provenance", () => {
   });
 });
 
-// w31/319: `bea check` names a refused template at its own line; hosted read
+// w31-routine/319: `bea check` names a refused template at its own line; hosted read
 // it with no file or line, so a client could not say which entry to fix.
 describe("forecast refusals name the template's own line", () => {
   function placeAt(

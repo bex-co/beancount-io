@@ -135,7 +135,7 @@ describe("collectAttributes", () => {
     expect(attrs.links).toEqual(["ref-1", "ref-2"]);
   });
 
-  it("collects the tags and links the parse restored on a note (w31/144)", () => {
+  it("collects the tags and links the parse restored on a note (w31-routine/144)", () => {
     const directives = [
       {
         type: "transaction",
@@ -201,7 +201,7 @@ describe("collectAttributes", () => {
     ]);
   });
 
-  describe("fiscal years as Fava 1.31 numbers them (w31/211)", () => {
+  describe("fiscal years as Fava 1.31 numbers them (w31-routine/211)", () => {
     const dated = (dates: string[]): DirectiveJson[] =>
       dates.map((date) => ({
         type: "transaction",
@@ -394,7 +394,7 @@ describe("commodityPairsWithPrices", () => {
     ]);
   });
 
-  describe("a day quoted both ways (w31/167)", () => {
+  describe("a day quoted both ways (w31-routine/167)", () => {
     const price = (
       date: string,
       base: string,

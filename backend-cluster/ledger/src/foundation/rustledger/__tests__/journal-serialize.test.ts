@@ -84,7 +84,7 @@ function normalizeItem(item: Record<string, unknown>): Record<string, unknown> {
     delete normalized.tolerance;
   }
   // It dropped a Note's tags and links too; Fava 1.31 serialises both, and so
-  // do we (w31/341), pinned by the dedicated test below.
+  // do we (w31-routine/341), pinned by the dedicated test below.
   if (item.directive_type === DirectiveType.Note) {
     delete normalized.tags;
     delete normalized.links;
@@ -150,7 +150,7 @@ describe("serializeDirective (golden parity)", () => {
 
   // Fava 1.31 serialises a Note with `tags` and `links`, as a Document. The
   // engine's note has neither; the parse restores them from source and
-  // link_documents adds its `dok-` link onto the same fields (w31/341).
+  // link_documents adds its `dok-` link onto the same fields (w31-routine/341).
   it("serializes a Note's restored tags and links, and [] when it has none", () => {
     const plain: DirectiveJson = {
       type: "note",
@@ -178,7 +178,7 @@ describe("serializeDirective (golden parity)", () => {
     );
   });
 
-  // w31/389: the file a `document*` value names rides the entry and the
+  // w31-routine/389: the file a `document*` value names rides the entry and the
   // posting the key is on, and only an entry that has one carries the field.
   it("adds document_files to the entry and the posting a key is on, and nothing else", () => {
     const receipt: DirectiveJson = {

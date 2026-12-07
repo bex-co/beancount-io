@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/372): metadata compared with a value
+; Offline fixture for the BQL oracle (w31-routine/372): metadata compared with a value
 ; of another type. Unquoted metadata is typed (check: 1234 is a number, due a
 ; date, reimbursed a boolean), quoted metadata is text that reads as a number
 ; or a date ("12", "2026-04-01"), and one transaction holds text that reads as

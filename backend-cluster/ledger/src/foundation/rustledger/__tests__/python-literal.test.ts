@@ -24,7 +24,7 @@ const repr = (literal: string) => {
 };
 
 describe("readPythonLiteral", () => {
-  it("reads a dict written one key per line, trailing commas and all (w31/237)", () => {
+  it("reads a dict written one key per line, trailing commas and all (w31-routine/237)", () => {
     expect(
       readPythonLiteral(
         "{\n  'sector': ['Technology', 'Energy',],\n  'name': None, # who\n}",
@@ -66,7 +66,7 @@ describe("readPythonLiteral", () => {
     expect(readPythonLiteral(literal)).toEqual(str(value));
   });
 
-  // w31/238: allowed values may be numbers.
+  // w31-routine/238: allowed values may be numbers.
   it.each([
     ["1", int(1)],
     ["-2", int(-2)],
@@ -87,7 +87,7 @@ describe("readPythonLiteral", () => {
     expect(readPythonLiteral(literal)).toEqual(value);
   });
 
-  // w31/238: a set of allowed values read as an invalid configuration.
+  // w31-routine/238: a set of allowed values read as an invalid configuration.
   it("reads sets and dicts, holding equal values once", () => {
     expect(readPythonLiteral("{'sector': {'Technology', 'Energy'}}")).toEqual({
       type: "dict",
@@ -142,7 +142,7 @@ describe("readPythonLiteral", () => {
 });
 
 describe("pythonEquals", () => {
-  it("compares numbers by exact value across int, float, bool and Decimal (w31/238)", () => {
+  it("compares numbers by exact value across int, float, bool and Decimal (w31-routine/238)", () => {
     const one = [int(1), float(1), { type: "bool", value: true } as const];
     for (const a of [...one, decimal("1"), decimal("1.00")]) {
       for (const b of one)

@@ -104,7 +104,7 @@ type BalanceInput = {
 
 /**
  * The booking methods an `open` may name: the six beancount books with.
- * `AVERAGE` parses but stock refuses it on a reduction (w31/146). Tracks the
+ * `AVERAGE` parses but stock refuses it on a reduction (w31-routine/146). Tracks the
  * IDL enum.
  */
 type BookingMethod = NonNullable<Open["booking"]>;
@@ -387,7 +387,7 @@ export type AddBulkEntriesResult = {
   /**
    * On a preview only: the requestId already committed this batch, so the
    * commit returns that result and writes nothing; `message` says so
-   * (w31/136).
+   * (w31-routine/136).
    */
   replayed?: true;
   /**
@@ -479,7 +479,7 @@ export interface ILedgerEntryWriter {
     /** Run every check the write would and commit nothing (w23-routine/058). */
     dryRun?: boolean,
     /**
-     * Controls dry-run refusal behavior (w31/092): caller previews return new
+     * Controls dry-run refusal behavior (w31-routine/092): caller previews return new
      * errors with `valid: false` instead of refusing (w23-routine/219), while internal
      * pre-write guards pass `{ refuseOnError: true }` so invalid entries throw
      * before any file creation, S3 promotion, or Git receipt commit.
@@ -533,7 +533,7 @@ export class LedgerEntryService implements ILedgerEntryService {
       );
     // A dry run writes nothing, so there is nothing to make idempotent; its
     // id is still checked as the commit's would be. Nor can it lose a race:
-    // only a commit is run again on fresh content (w31/007).
+    // only a commit is run again on fresh content (w31-routine/007).
     return runIdempotentEntryWrite({
       userId: identity.userId,
       ledgerId,
@@ -833,7 +833,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     if (missing.length > 0) {
       // Ask the ledger first: a refused write (unbalanced, a new bean-check
       // error, the directive limit) must not leave an empty routed file and a
-      // "chore: create file" commit behind (w21/683, w31/092).
+      // "chore: create file" commit behind (w21/683, w31-routine/092).
       await this.addEntries(
         favaApiClient,
         ledgerOwner,
@@ -1137,7 +1137,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           // A caller preview returns the new bean-check errors and a `valid`
           // flag instead of refusing, as the append preview does (w1/037,
           // w23-routine/219); a commit and an internal pre-write guard (w21/683,
-          // w23-routine/058, w31/092) respect `allowInvalid` so invalid entries are
+          // w23-routine/058, w31-routine/092) respect `allowInvalid` so invalid entries are
           // refused before any file or receipt is written.
           allowInvalid: allowInvalid || previewing,
           ...(dryRun && { dryRun }),

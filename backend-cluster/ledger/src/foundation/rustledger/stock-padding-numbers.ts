@@ -12,7 +12,7 @@ const sortRank = (directive: DirectiveJson) =>
 
 /**
  * Each padding amount at the decimal places stock's pad plugin gives it
- * (w31/357).
+ * (w31-routine/357).
  *
  * Stock sums the padded account and its children in an `Inventory`, in
  * `posting_sortkey` order (a day's balances before its transactions), and

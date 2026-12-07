@@ -115,7 +115,7 @@ export function quotedColumnError(query: string): QueryResult | undefined {
 /**
  * Whether `/\bas\s*$/i` matches `query.slice(0, end)`, read back from
  * `end`: the expression tries every offset of the text before it, once for
- * each quoted span (w31/379).
+ * each quoted span (w31-routine/379).
  */
 function endsWithAs(query: string, end: number): boolean {
   let at = end;

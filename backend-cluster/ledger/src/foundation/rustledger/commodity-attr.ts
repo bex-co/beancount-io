@@ -118,10 +118,10 @@ function rulesOf(
  * valid options: Tech". A config that is not a dict is reported, with no
  * location (`<commodity_attr>:0`).
  *
- * The engine reported its findings unlocated and in other words (w31/156),
+ * The engine reported its findings unlocated and in other words (w31-routine/156),
  * and reads the config itself: it dropped a tuple or a set of values, read an
  * empty value as set, split a value at its commas and compared a number by
- * its debug text (w31/238). So its findings give way to stock's check, run
+ * its debug text (w31-routine/238). So its findings give way to stock's check, run
  * over the booked stream (`directives`) with the config read as Python reads
  * it. A run with no config, or one stock raises on, checks nothing here.
  */
@@ -152,7 +152,7 @@ export function reconcileCommodityAttrErrors(
   };
   let lookup: QuotedMetaLookup | undefined | null = null;
   /**
-   * Whether a value is written as text, in quotes or as a tag (w31/414): on
+   * Whether a value is written as text, in quotes or as a tag (w31-routine/414): on
    * its key's line in the directive, else where the source writes it
    * (`pushmeta`).
    */

@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/191): the engine reads each true `closing` value as
+ * Wiring test (w31-routine/191): the engine reads each true `closing` value as
  * `TRUE`, the parse takes the key off the marked posting, and BQL runs over
  * that stream rather than the files, where the engine keeps the key. The live
  * check against stock bean-check and bean-query is `verify:rustledger`; here

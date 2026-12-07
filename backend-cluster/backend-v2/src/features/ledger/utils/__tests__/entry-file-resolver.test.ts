@@ -68,7 +68,7 @@ describe("resolveEntryFile empty-option fallback", () => {
   });
 });
 
-// w31/152: Beancount reads a routing option's `./txns/{year}.bean` as
+// w31-routine/152: Beancount reads a routing option's `./txns/{year}.bean` as
 // `txns/{year}.bean`, as it reads that include. Used as written, the `./`
 // failed the repository path check, which blamed the call's `paths[0]`.
 describe("resolveEntryFile path normalization", () => {
@@ -121,7 +121,7 @@ describe("resolveEntryFile path normalization", () => {
     expect(error.metadata?.hint).toContain(
       'custom "beancountio-option" "transaction_file"',
     );
-    // w31/410: each surface's text append, which takes `path`. It named
+    // w31-routine/410: each surface's text append, which takes `path`. It named
     // `appendLedgerText` alone, which REST has no operation called.
     expect(error.metadata?.hint).toContain("with `path` naming a file");
     for (const name of [
@@ -157,7 +157,7 @@ describe("resolveEntryFile path normalization", () => {
   });
 });
 
-// w31/153: `receipt_base_folder` is a folder from the ledger root, read like
+// w31-routine/153: `receipt_base_folder` is a folder from the ledger root, read like
 // a routing option. Used as written, `./receipts` and `receipts/` stored the
 // receipt as `./receipts/…` and `receipts//…`, which the ledger refuses.
 describe("resolveReceiptFolder", () => {

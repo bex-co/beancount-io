@@ -94,7 +94,7 @@ describe("plaintextJournal filter", () => {
     await expect(read(filter as string)).rejects.toThrow(hint as RegExp);
   });
 
-  // w31/380: nested a few thousand deep, a filter overflowed the parser's
+  // w31-routine/380: nested a few thousand deep, a filter overflowed the parser's
   // stack, and the RangeError reached every surface as "dependency down,
   // retry" instead of the caller's own 400.
   it.each([

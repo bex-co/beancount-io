@@ -6,7 +6,7 @@ import {
 import { withStockLines } from "./stock-lines";
 
 /**
- * A division in ledger text, written as the number stock gives it (w31/228).
+ * A division in ledger text, written as the number stock gives it (w31-routine/228).
  *
  * Beancount evaluates a number expression with Python's `Decimal`. An exact
  * quotient keeps the ideal exponent, the dividend's minus the divisor's, or
@@ -155,7 +155,7 @@ const CUSTOM_LINE_RE = withStockLines(
 /**
  * `source` with each number expression in a `custom` directive's values that
  * holds an operator or a parenthesis written as the number stock's `Decimal`
- * gives it (w31/267).
+ * gives it (w31-routine/267).
  *
  * Stock's grammar takes a number expression wherever a `custom` value holds a
  * number, as it does in an amount: `custom "budget" Expenses:Food:Coffee

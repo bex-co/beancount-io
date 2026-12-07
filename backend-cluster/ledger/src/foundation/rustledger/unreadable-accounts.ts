@@ -19,7 +19,7 @@ import { withStockLines } from "./stock-lines";
  * app have it) or `0-9`, and ends the account before anything else: `open`,
  * `close`, `note`, `pad`, `balance`, `document`, a `custom` value and a
  * metadata value act on the parent, and a posting is refused with amount
- * errors that never name the account (w31/212 covered another script's
+ * errors that never name the account (w31-routine/212 covered another script's
  * digit, which the engine reads as the start of a number; every other
  * unreadable start reads the same way). At the first part (`Assets:١٢`)
  * the line is a bare `parse error: unexpected input`.

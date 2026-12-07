@@ -7,10 +7,10 @@ import {
 } from "../stock-other-accounts";
 
 /**
- * w31/304: the engine leaves every posting to a row's own account out of
+ * w31-routine/304: the engine leaves every posting to a row's own account out of
  * `other_accounts` and, on the default table, lists the others once per
  * posting. The answers are pinned against stock beanquery by the BQL oracle
- * (`scripts/bql-oracle/`, `source: w31/304`); these pin the rewrite's text,
+ * (`scripts/bql-oracle/`, `source: w31-routine/304`); these pin the rewrite's text,
  * the cells it fills and the reads it refuses.
  */
 const transaction = (...accounts: string[]) =>

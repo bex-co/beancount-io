@@ -35,16 +35,16 @@ const MAIN =
   'include "2026.bean"\n2026-01-01 open Assets:Bank:Checking USD\n2026-01-01 open Expenses:Coffee USD\n';
 const YEAR =
   '2026-02-01 * "Coffee at Assets:Bank:Checking"\n  Expenses:Coffee  3 USD\n  Assets:Bank:Checking\n';
-/** A non-Latin leaf, which stock Beancount and the hosted engine both load (w31/013). */
+/** A non-Latin leaf, which stock Beancount and the hosted engine both load (w31-routine/013). */
 const FOOD =
   '2026-01-01 open Expenses:Food:日本 USD\n2026-03-01 * "Ramen"\n  Expenses:Food:日本  12 USD\n  Expenses:Coffee\n';
 /**
  * An account whose last part starts with a Persian digit, which stock
- * Beancount loads and the hosted engine cannot read (w31/212).
+ * Beancount loads and the hosted engine cannot read (w31-routine/212).
  */
 const DIGITS =
   "2026-08-30 open Assets:Cash:۱۲۳۴ USD\n2026-08-31 close Assets:Cash:۱۲۳۴\n";
-/** Lines Beancount skips whole, one with an unmatched quote (w31/099). */
+/** Lines Beancount skips whole, one with an unmatched quote (w31-routine/099). */
 const SKIPPED = [
   "2026-08-30 open Assets:Qa:Wallet USD",
   "# Assets:Qa:Wallet is the petty cash box",
@@ -72,7 +72,7 @@ beforeAll(async () => {
   });
 });
 
-/** An assertion that fails before the rename and after it, naming `account` (w31/114). */
+/** An assertion that fails before the rename and after it, naming `account` (w31-routine/114). */
 const failingAssertion = (account: string) => ({
   message: `Balance failed for ${account}: expected 40.00 USD, got 49.75 USD`,
   source: { filename: "2026.bean", lineno: 4 },
@@ -80,7 +80,7 @@ const failingAssertion = (account: string) => ({
 
 /**
  * check_commodity's error for USD, which names the first account using it
- * (w31/127): `Assets:Bank:Checking` before a rename to `Assets:Bank:Wells`,
+ * (w31-routine/127): `Assets:Bank:Checking` before a rename to `Assets:Bank:Wells`,
  * and `Assets:Bank:Savings` after it.
  */
 const missingUsd = (account: string) => ({
@@ -91,14 +91,14 @@ const SAVINGS = "2026-01-01 open Assets:Bank:Savings USD\n";
 /**
  * A documents root, as Fava files an uploaded statement: each file in
  * `docs/Assets/Bank/Checking/` is a document of that account while an entry
- * names it (w31/149).
+ * names it (w31-routine/149).
  */
 const DOCS_OPTION = 'option "documents" "docs"\n';
 const STATEMENT = "docs/Assets/Bank/Checking/2026-08-15.statement.pdf";
 const JOINT = "docs/Assets/Bank/Checking/Joint/2026-08-16.joint.pdf";
 
 /**
- * Explicit `document` lines naming the moved files (w31/181): from main.bean
+ * Explicit `document` lines naming the moved files (w31-routine/181): from main.bean
  * at the root with `./`, and from a file in a subfolder by a relative and a
  * root-anchored path, one of them for an account the rename leaves alone.
  */
@@ -110,7 +110,7 @@ const STATEMENTS = [
 ].join("\n");
 
 /**
- * Options that name equity accounts by their leaf under `Equity` (w31/214):
+ * Options that name equity accounts by their leaf under `Equity` (w31-routine/214):
  * every balance sheet books net income to `Equity:NetIncome`, and a time
  * filter books opening balances to `Equity:Opening`.
  */
@@ -124,7 +124,7 @@ const EQUITY_OPTIONS = [
 ].join("\n");
 
 /**
- * What the engine checks against the tree (w31/027): a `document` line whose
+ * What the engine checks against the tree (w31-routine/027): a `document` line whose
  * file, resolved from its own file's folder, is not in the tree, and a
  * documents root `main.bean` declares that holds no file.
  */
@@ -168,11 +168,11 @@ async function fixture(
     documents?: string[];
     /** Lines main.bean adds after the documents option. */
     options?: string;
-    /** main.bean and books/statements.bean name the statements (w31/181). */
+    /** main.bean and books/statements.bean name the statements (w31-routine/181). */
     documentLines?: boolean;
-    /** digits.bean holds an account whose part starts with `۱` (w31/212). */
+    /** digits.bean holds an account whose part starts with `۱` (w31-routine/212). */
     digits?: boolean;
-    /** Lines main.bean starts with (w31/214). */
+    /** Lines main.bean starts with (w31-routine/214). */
     head?: string;
   } = {},
 ) {
@@ -497,7 +497,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("previews and commits a rename whose account already fails an assertion, with no allowInvalid (w31/114)", async () => {
+  it("previews and commits a rename whose account already fails an assertion, with no allowInvalid (w31-routine/114)", async () => {
     const env = await fixture({ failing: true });
     try {
       const preview = await env.call(surface, { ...RENAME, dryRun: true });
@@ -523,7 +523,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("previews and commits a rename that makes another account the first to use an undeclared currency (w31/127)", async () => {
+  it("previews and commits a rename that makes another account the first to use an undeclared currency (w31-routine/127)", async () => {
     const env = await fixture({ undeclaredUsd: true });
     const rename = { from: "Assets:Bank:Checking", to: "Assets:Bank:Wells" };
     try {
@@ -545,7 +545,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("still refuses an error the rename adds beside one the account already had (w31/114)", async () => {
+  it("still refuses an error the rename adds beside one the account already had (w31-routine/114)", async () => {
     const env = await fixture({ failing: true, newErrors: true });
     try {
       const refused = await env.call(surface, RENAME);
@@ -562,7 +562,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("previews and commits a non-Latin leaf renamed in and out (w31/013)", async () => {
+  it("previews and commits a non-Latin leaf renamed in and out (w31-routine/013)", async () => {
     const env = await fixture();
     try {
       const preview = await env.call(surface, {
@@ -612,7 +612,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("leaves lines Beancount skips and the narrations after them alone, renaming every posting (w31/099)", async () => {
+  it("leaves lines Beancount skips and the narrations after them alone, renaming every posting (w31-routine/099)", async () => {
     const env = await fixture();
     try {
       const wallet = { from: "Assets:Qa:Wallet", to: "Assets:Qa:Purse" };
@@ -670,7 +670,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     ["a full-width digit start", "Expenses:Food:１２"],
     ["a Devanagari digit start", "Expenses:Food:२०२६"],
   ])(
-    "refuses a to with %s by BAD_USER_INPUT, stating the rule (w31/013, w31/081, w31/212)",
+    "refuses a to with %s by BAD_USER_INPUT, stating the rule (w31-routine/013, w31-routine/081, w31-routine/212)",
     async (_case, to) => {
       const env = await fixture();
       try {
@@ -696,7 +696,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     },
   );
 
-  // w31/284: an account of short words formed no run long enough for the
+  // w31-routine/284: an account of short words formed no run long enough for the
   // w1/225 bound, so the refusal quoted all 1,889 characters of it.
   it("refuses a from of short words quoting it bounded", async () => {
     const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
@@ -719,7 +719,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("renames out of an account whose part starts with another script's digit (w31/212)", async () => {
+  it("renames out of an account whose part starts with another script's digit (w31-routine/212)", async () => {
     const env = await fixture({ digits: true });
     const rename = { from: "Assets:Cash:۱۲۳۴", to: "Assets:Cash:N1234" };
     try {
@@ -758,27 +758,30 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     "Expenses:Food:Épargne",
     "Expenses:Food:Café",
     "Expenses:Food:خانه‌ها",
-  ])("accepts valid Unicode target %s on preview (w31/081)", async (to) => {
-    const env = await fixture();
-    try {
-      const preview = await env.call(surface, {
-        from: "Expenses:Food:日本",
-        to,
-        dryRun: true,
-      });
-      expect(preview.success).toBe(true);
-      const verdict = preview.result as {
-        valid?: boolean;
-        validation?: { valid: boolean };
-      };
-      expect(verdict.valid ?? verdict.validation?.valid).toBe(true);
-      expect(env.commits).toHaveLength(0);
-    } finally {
-      await env.close();
-    }
-  });
+  ])(
+    "accepts valid Unicode target %s on preview (w31-routine/081)",
+    async (to) => {
+      const env = await fixture();
+      try {
+        const preview = await env.call(surface, {
+          from: "Expenses:Food:日本",
+          to,
+          dryRun: true,
+        });
+        expect(preview.success).toBe(true);
+        const verdict = preview.result as {
+          valid?: boolean;
+          validation?: { valid: boolean };
+        };
+        expect(verdict.valid ?? verdict.validation?.valid).toBe(true);
+        expect(env.commits).toHaveLength(0);
+      } finally {
+        await env.close();
+      }
+    },
+  );
 
-  it("moves the account's documents folder in the same commit and lists each move (w31/149)", async () => {
+  it("moves the account's documents folder in the same commit and lists each move (w31-routine/149)", async () => {
     const env = await fixture({ documents: [STATEMENT, JOINT] });
     const moves = [
       {
@@ -844,7 +847,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("moves the folders of every account under a renamed parent (w31/149)", async () => {
+  it("moves the folders of every account under a renamed parent (w31-routine/149)", async () => {
     const env = await fixture({ documents: [STATEMENT, JOINT] });
     try {
       const renamed = await env.call(surface, {
@@ -873,7 +876,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("refuses a rename onto a documents folder that already holds a file, committing nothing (w31/149)", async () => {
+  it("refuses a rename onto a documents folder that already holds a file, committing nothing (w31-routine/149)", async () => {
     const held = "docs/Assets/Bank/Main/2025-12-31.old.pdf";
     const env = await fixture({ documents: [STATEMENT, held] });
     try {
@@ -893,7 +896,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("renames as before when the documents root has no folder for the account (w31/149)", async () => {
+  it("renames as before when the documents root has no folder for the account (w31-routine/149)", async () => {
     const env = await fixture({ documents: [STATEMENT] });
     try {
       const renamed = await env.call(surface, {
@@ -912,7 +915,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("rewrites each document line naming a moved file, previewing and committing a ledger that checks clean (w31/181)", async () => {
+  it("rewrites each document line naming a moved file, previewing and committing a ledger that checks clean (w31-routine/181)", async () => {
     const env = await fixture({
       documents: [STATEMENT, JOINT],
       documentLines: true,
@@ -986,7 +989,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("checks the tree the moves leave: a documents root inside the moved folder refuses the commit (w31/181)", async () => {
+  it("checks the tree the moves leave: a documents root inside the moved folder refuses the commit (w31-routine/181)", async () => {
     const archive = "docs/Assets/Bank/Checking/archive";
     const env = await fixture({
       documents: [STATEMENT, `${archive}/2025-12-31.old.pdf`],
@@ -1022,7 +1025,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("rewrites the option that names the account by its equity leaf, previewing and committing it (w31/214)", async () => {
+  it("rewrites the option that names the account by its equity leaf, previewing and committing it (w31-routine/214)", async () => {
     const env = await fixture({ head: EQUITY_OPTIONS });
     const rename = { from: "Equity:NetIncome", to: "Equity:CurrentYear" };
     const earnings = 'option "account_current_earnings" "CurrentYear"';
@@ -1075,7 +1078,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("refuses a new name the option cannot hold, committing nothing (w31/214)", async () => {
+  it("refuses a new name the option cannot hold, committing nothing (w31-routine/214)", async () => {
     const env = await fixture({ head: EQUITY_OPTIONS });
     try {
       const refused = await env.call(surface, {

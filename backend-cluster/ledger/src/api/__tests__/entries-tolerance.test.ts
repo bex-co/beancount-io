@@ -5,7 +5,7 @@ import bodyParser from "koa-bodyparser";
 import { setEntriesHandler } from "@/api/entries";
 import { restErrorMiddleware } from "@/server/error-middleware";
 
-// w31/103: both engines honor `option "inferred_tolerance_default"` only in
+// w31-routine/103: both engines honor `option "inferred_tolerance_default"` only in
 // the entry point. The balance precheck read it only from the files a batch
 // writes to, so an entry routed away from main.bean got no tolerance: the
 // preview (which skips the precheck) said valid and the commit refused it
@@ -277,7 +277,7 @@ describe("bulk entries read the tolerance from the entry point", () => {
   });
 
   /**
-   * w31/233: stock books a sale at cost that takes a whole lot at the lot's
+   * w31-routine/233: stock books a sale at cost that takes a whole lot at the lot's
    * units, so after `6.0 QAY {465 USD}` the sale `-6 QAY {465 USD} @ 240.31
    * USD` is booked `-6.0` and widens USD by 0.5 + 0.5 under the option:
    * stock accepts it against `2789.5 USD`. The precheck sees the entry alone
@@ -287,7 +287,7 @@ describe("bulk entries read the tolerance from the entry point", () => {
    * verify:rustledger` pins the live one. REST, GraphQL and MCP all write
    * through this route.
    */
-  describe("a sale at cost that takes a whole lot (w31/233)", () => {
+  describe("a sale at cost that takes a whole lot (w31-routine/233)", () => {
     const FROM_COST = 'option "infer_tolerance_from_cost" "TRUE"\n';
     const ledger = (lot: string, option = FROM_COST) =>
       `${option}2026-01-01 open Assets:Cash\n2026-01-01 open Assets:Broker\n\n2026-01-02 * "buy"\n  Assets:Broker  ${lot} QAY {465 USD}\n  Assets:Cash  -2790 USD\n`;

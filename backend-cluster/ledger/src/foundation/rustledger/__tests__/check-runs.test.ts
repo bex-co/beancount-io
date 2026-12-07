@@ -8,7 +8,7 @@ import { reconcileOneCommodityErrors } from "../one-commodity";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
- * w31/205: stock runs its plugins in the order declared, each over the
+ * w31-routine/205: stock runs its plugins in the order declared, each over the
  * entries the ones before it left, so a check declared before and after
  * `close_tree` or `check_drained` reads their entries only in its later run.
  * The engine runs them all first, so both runs read the same stream. The
@@ -406,7 +406,7 @@ describe("checkRuns", () => {
   });
 });
 
-// w31/311: stock's close_tree drops the close of a parent it does not see
+// w31-routine/311: stock's close_tree drops the close of a parent it does not see
 // opened before its check_drained runs, so declared after close_tree, that
 // plugin drains nothing there. The engine's drains it whatever the order.
 // The expected streams and errors are bean-check 3.2.3's on the same text.

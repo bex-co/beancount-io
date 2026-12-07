@@ -18,9 +18,9 @@ import { TEMP_ASSET_NOT_FOUND_HINT } from "../authorization";
 import { VERB_TABLE } from "../op-class";
 
 /**
- * w31/410. A refusal raised on REST, GraphQL and MCP carries one hint, and a
+ * w31-routine/410. A refusal raised on REST, GraphQL and MCP carries one hint, and a
  * hint that sends the caller to another operation names it on each surface,
- * in that surface's own spelling (w31/405-w31/410). Hints that named only an
+ * in that surface's own spelling (w31-routine/405-w31-routine/410). Hints that named only an
  * MCP tool or resource reached REST and GraphQL clients, which looked for an
  * operation their surface does not have; each one was found by hand.
  *
@@ -193,7 +193,7 @@ function oneSurfaceHints(): Map<string, string[]> {
   return found;
 }
 
-describe("refusal hints name each surface's own operation (w31/410)", () => {
+describe("refusal hints name each surface's own operation (w31-routine/410)", () => {
   const found = oneSurfaceHints();
 
   it("no hint outside the MCP-only files names an MCP tool or resource alone", () => {
@@ -209,7 +209,7 @@ describe("refusal hints name each surface's own operation (w31/410)", () => {
     );
   });
 
-  // The check itself: the hint texts w31/410 replaced fail it, and their
+  // The check itself: the hint texts w31-routine/410 replaced fail it, and their
   // replacements pass.
   it.each([
     "Re-check the objectKey from `generateTempAssetUploadUrl`: keys belong to the uploading user and expire.",
@@ -229,7 +229,7 @@ describe("refusal hints name each surface's own operation (w31/410)", () => {
     expect(missingSurfaces(hint).missing).toEqual([]);
   });
 
-  // The w31/410 hints whose REST spelling is a route name the bindings
+  // The w31-routine/410 hints whose REST spelling is a route name the bindings
   // `VERB_TABLE` holds for each surface, so a renamed operation fails here.
   it.each([
     ["ENTRY_NOT_FOUND_HINT", ENTRY_NOT_FOUND_HINT, "Query.getLedgerJournal"],

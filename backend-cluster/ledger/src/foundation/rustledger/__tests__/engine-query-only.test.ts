@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/254): the engine runs `only(c, x)` with stock's zero
+ * Wiring test (w31-routine/254): the engine runs `only(c, x)` with stock's zero
  * filled in, where it reads NULL for an inventory that holds none of `c`. A
  * rewritten query that fails (`only()` of one posting's position, which
  * `filter_currency()` does not take) runs again as written. The live answers

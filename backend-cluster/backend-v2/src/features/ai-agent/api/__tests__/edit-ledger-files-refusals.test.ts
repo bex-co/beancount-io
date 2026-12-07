@@ -40,7 +40,7 @@ async function fixture() {
     "aux.bean",
     // Holds a long literal committed before the 28-digit refusal (w23-routine/081).
     "legacy.bean",
-    // Holds a normal posting and multiline narration for fragment checks (w31/095).
+    // Holds a normal posting and multiline narration for fragment checks (w31-routine/095).
     "amounts.bean",
   ]);
   const LEGACY_BEAN = [
@@ -1052,7 +1052,7 @@ describe("amounts past 28 digits in file writes", () => {
     }
   });
 
-  // w31/095: exact-text updates validate the post-fold changed lines so a
+  // w31-routine/095: exact-text updates validate the post-fold changed lines so a
   // numeric-only replacement (leaving " USD" outside old_string) cannot
   // bypass the 28-digit gate, while multiline string context and untouched
   // legacy lines stay accurate.
@@ -1188,12 +1188,12 @@ describe("amounts past 28 digits in file writes", () => {
 });
 
 /**
- * w31/108. An exact-text edit that writes posting units with no currency, a
+ * w31-routine/108. An exact-text edit that writes posting units with no currency, a
  * number flush against its currency, or a `custom` value under an unpadded
  * date puts an amount the engine reads back rounded into the file: refused on
  * preview and commit, while the same edit with 28 digits lands.
  */
-describe("amounts written without a spaced currency in exact-text edits (w31/108)", () => {
+describe("amounts written without a spaced currency in exact-text edits (w31-routine/108)", () => {
   const BIG = "1.0000000000000000000000000000001";
   const FITS = "1.000000000000000000000000001";
   const edits = (amount: string): [string, string, string][] => [
@@ -1268,12 +1268,12 @@ describe("amounts written without a spaced currency in exact-text edits (w31/108
 });
 
 /**
- * w31/085. A batch creating files inside case-, Unicode-, or
+ * w31-routine/085. A batch creating files inside case-, Unicode-, or
  * invisible-character-colliding parent folders must be refused upfront on both
  * dry-run and commit, while multiple files in the exact same new folder remain
  * allowed.
  */
-describe("colliding parent folders in createLedgerFiles (w31/085)", () => {
+describe("colliding parent folders in createLedgerFiles (w31-routine/085)", () => {
   it.each([
     [
       "Reports/q1.bean",

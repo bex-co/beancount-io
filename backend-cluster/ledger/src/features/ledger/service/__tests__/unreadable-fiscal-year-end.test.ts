@@ -7,7 +7,7 @@ import { LedgerFinanceService } from "../ledger-finance-service";
 import { LedgerJournalService } from "../ledger-journal-service";
 
 /**
- * w31/326. With `custom "fava-option" "fiscal-year-end" "06-31"`, hosted
+ * w31-routine/326. With `custom "fava-option" "fiscal-year-end" "06-31"`, hosted
  * dropped the option without a word: `time=FY2026` answered calendar 2026
  * (Food 10.00 USD where the June year end gives 31.00), and
  * `interval=fiscal_year` told the user to set the option the ledger already
@@ -138,7 +138,7 @@ const REFUSED =
 
 beforeEach(() => jest.clearAllMocks());
 
-describe("an unreadable fiscal-year-end (w31/326)", () => {
+describe("an unreadable fiscal-year-end (w31-routine/326)", () => {
   it.each(timeReads("FY2026"))(
     "refuses time=FY2026 on the %s, naming main.bean:2 and 06-31",
     async (_name, read) => {

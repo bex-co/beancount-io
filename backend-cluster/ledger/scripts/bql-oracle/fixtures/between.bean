@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/298): BETWEEN over columns that
+; Offline fixture for the BQL oracle (w31-routine/298): BETWEEN over columns that
 ; read NULL on some rows. Postings held with and without a cost, with and
 ; without a price, and a transaction without a payee.
 option "operating_currency" "USD"

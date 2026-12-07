@@ -102,7 +102,7 @@ export function listingOf(
 
 /**
  * Refuses a batch that creates two paths — or two parent folders — with one
- * portable key (w21/770, w31/085).
+ * portable key (w21/770, w31-routine/085).
  */
 export function assertNoTwinsAmong(paths: readonly string[]): void {
   const seen = new Map<string, string>();

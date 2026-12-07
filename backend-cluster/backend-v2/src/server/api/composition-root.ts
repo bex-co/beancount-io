@@ -361,7 +361,7 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     // matrix like the transport it extends: it authenticates the MCP audience
     // itself, checks the read capability and goes through the same ledger
     // archive service as the v1 route. The shared limiter spends the archive
-    // budget once, against the credential (w31/112).
+    // budget once, against the credential (w31-routine/112).
     feature: "ai-agent-mcp-archive",
     gate: "outside",
     oauthResource: OAUTH_CONFIG.resourceBindings.mcp,
@@ -559,7 +559,7 @@ export function assembleMcpRegistry(
   // before any registered handler runs whenever `params.task` matches
   // `TaskMetadataSchema`. The SDK's default throws a plain `Error` (no `code`,
   // no `data`), which serializes as uncoded `-32603` and bypasses handler
-  // parameter checks (w31/080). Refuse every task-augmented request in this
+  // parameter checks (w31-routine/080). Refuse every task-augmented request in this
   // server's coded `-32602` `BAD_USER_INPUT` envelope instead.
   (
     server.server as unknown as {
@@ -641,7 +641,7 @@ export function assembleMcpRegistry(
     if (!parsed.success) {
       // A Zod error's issues, which `envelopeFromThrown` reduces to
       // `path: reason` per wrong field, nested paths included. Masked like
-      // every other tool failure, should one ever not reduce (w31/135).
+      // every other tool failure, should one ever not reduce (w31-routine/135).
       const envelope = envelopeFromThrown(parsed.error);
       mcpLogger.info("MCP tool arguments refused", {
         tool: name,
@@ -909,7 +909,7 @@ export function assembleMcpRegistry(
         // The fixed-shape arguments are checked here rather than in the
         // advertised `argsSchema`, so a malformed one is refused in this
         // server's envelope instead of the SDK's prose (w4/070). An empty
-        // one counts as omitted (w31/011).
+        // one counts as omitted (w31-routine/011).
         return {
           messages: [
             {
@@ -1086,7 +1086,7 @@ export function assembleMcpRegistry(
   }
 
   // `ping` keeps the SDK's `{}` success response, wrapped so its `params`
-  // observe the same argument boundary and coded parameter refusals (w31/079).
+  // observe the same argument boundary and coded parameter refusals (w31-routine/079).
   const pingParamsHint =
     "`ping` takes no required parameters; omit `params` or pass `{}`.";
   server.server.setRequestHandler(
@@ -1185,7 +1185,7 @@ function refuseMcpParameters(error: unknown, hint: string): never {
   throw new McpRequestFailure({ ...envelopeFromThrown(error), hint });
 }
 
-/** Enforce `assertNoNulDeep` on an MCP method's raw `params` (w31/079). */
+/** Enforce `assertNoNulDeep` on an MCP method's raw `params` (w31-routine/079). */
 function assertMcpParams(rawRequest: unknown, hint: string): void {
   try {
     assertNoNulDeep(
@@ -1201,7 +1201,7 @@ function assertMcpParams(rawRequest: unknown, hint: string): void {
 /**
  * Enforce `assertNoNulDeep` on `tools/call` outer `params` (`name`, `_meta`,
  * `task`, and extra keys) while leaving `params.arguments` to `dispatchTool`
- * so `NUL_EXEMPT_PATHS` and the tool error envelope keep applying (w31/079).
+ * so `NUL_EXEMPT_PATHS` and the tool error envelope keep applying (w31-routine/079).
  */
 function assertMcpToolOuterParams(rawRequest: unknown, hint: string): void {
   const params = (rawRequest as { params?: unknown }).params;

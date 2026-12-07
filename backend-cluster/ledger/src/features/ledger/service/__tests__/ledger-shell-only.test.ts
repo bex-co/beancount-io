@@ -47,7 +47,7 @@ async function answer(query: string, columns: string[], rows: CellValue[][]) {
 const usd = (number: string) => ({ number, currency: "USD" });
 
 /**
- * w31/254: stock's `only(c, x)` is an Amount, `0 c` when the inventory holds
+ * w31-routine/254: stock's `only(c, x)` is an Amount, `0 c` when the inventory holds
  * none of `c`; the query path fills that zero in where the engine reads NULL
  * (`stock-only.ts`). A structured Amount cell drops a zero, because the engine
  * also answers with an Amount where stock's value is an inventory, so an

@@ -121,7 +121,7 @@ describe("splitIntoBlocks", () => {
     expect(lines[salaryBlock.endLine]).toBe("");
   });
 
-  // w31/294: stock's lexer reads a statement's keyword whatever is written
+  // w31-routine/294: stock's lexer reads a statement's keyword whatever is written
   // against it, so the line starts a statement; a key does not.
   it("starts a block at a statement's keyword with a token written against it", () => {
     const blocks = splitIntoBlocks(
@@ -201,8 +201,8 @@ describe("splitIntoBlocks — multiline strings", () => {
     expect(texts(source)).toHaveLength(2);
   });
 
-  it("keeps a date-like line inside a string a line between blocks opens out of any block (w31/301)", () => {
-    // Stock reads the `Cafe` past `old` (w31/285), and the `open` as its
+  it("keeps a date-like line inside a string a line between blocks opens out of any block (w31-routine/301)", () => {
+    // Stock reads the `Cafe` past `old` (w31-routine/285), and the `open` as its
     // narration's text.
     const source = [
       'old 2026-08-30 * "Cafe" "Latte',
@@ -234,7 +234,7 @@ describe("splitIntoBlocks — multiline strings", () => {
     ]);
   });
 
-  // w31/266: stock's lexer opens a string only where a token starts and the
+  // w31-routine/266: stock's lexer opens a string only where a token starts and the
   // string closes, so a `"` it reads inside an invalid token opens none.
   it("reads the strings stock's lexer reads around a stray quote", () => {
     const monitor = [
@@ -300,7 +300,7 @@ describe("splitIntoBlocks — multiline strings", () => {
 });
 
 describe("single-parse source details probe", () => {
-  // w31/282: a quoted marker closed the string of a quote no later one
+  // w31-routine/282: a quoted marker closed the string of a quote no later one
   // closes, so the blocks below it were the string's text and had no source.
   it("marks the blocks below a quote no later one closes without closing it", () => {
     const source = [
@@ -386,7 +386,7 @@ describe("single-parse source details probe", () => {
     });
   });
 
-  // w31/389: the journal resolves a `document*` value from the file of the
+  // w31-routine/389: the journal resolves a `document*` value from the file of the
   // entry it is on, so a syntax-only index keeps those entries' files too.
   it("keeps the source of an entry with a document* key in a syntax-only index", () => {
     const files = {
@@ -490,7 +490,7 @@ describe("source probe syntax for notes and pushed tags", () => {
     expect(byLine.get(9)?.syntaxTags).toBeUndefined();
   });
 
-  // w31/294: stock's lexer reads a tag written against the keyword as its
+  // w31-routine/294: stock's lexer reads a tag written against the keyword as its
   // field, and refuses a token written there, pushing nothing.
   it("pushes a tag written against the keyword, and nothing for a token there", () => {
     const source = [
@@ -515,7 +515,7 @@ describe("source probe syntax for notes and pushed tags", () => {
   });
 });
 
-// w31/295: stock's parser reads a note or document from an indented line, or
+// w31-routine/295: stock's parser reads a note or document from an indented line, or
 // past an error on its line, with its own tags and links and the pushed ones,
 // and applies a `pushtag` or `poptag` it reads so. The probe reads each file
 // as the engine is handed it, so each is a block with its own marker.
@@ -638,7 +638,7 @@ describe("source probe for declarations stock reads past an error", () => {
   });
 });
 
-// w31/296: the probe reads a note's or document's header with stock's lexer
+// w31-routine/296: the probe reads a note's or document's header with stock's lexer
 // rules: a `\r` before the line break is whitespace, a token may be written
 // against the one before it, and the string may span lines. A CRLF file
 // reads as its LF twin.
@@ -800,9 +800,9 @@ describe("findEntrySlice — Fava parity", () => {
   });
 });
 
-// w31/194: stock books a total cost's per-unit figure to 28 digits, where the
+// w31-routine/194: stock books a total cost's per-unit figure to 28 digits, where the
 // engine keeps 29, and keys a lot by its cost as a decimal, so `{10.00 USD}`
-// and `{10 USD}` on one date are one lot. w31/275: Fava 1.31's `context()`
+// and `{10 USD}` on one date are one lot. w31-routine/275: Fava 1.31's `context()`
 // lists an account's positions in the order it took them, from a `dict` that
 // keeps the cost it first stored. Each expected list is Fava 1.31's on the
 // same text.
@@ -1719,7 +1719,7 @@ describe("an edit with whitespace or a comment around the entry", () => {
   });
 });
 
-// w31/346: a read serves a CRLF entry split on `\n`, so its last line keeps its
+// w31-routine/346: a read serves a CRLF entry split on `\n`, so its last line keeps its
 // `\r`. Sent back as served, that text was stored `\r\r\n`: not a no-op, and
 // a parse error on the engine that refused every edit an agent made of it.
 describe("an entry's served text sent back", () => {
@@ -1874,7 +1874,7 @@ describe("entryBalances for an assertion on a parent account", () => {
   });
 });
 
-// w31/016: an entry moved out of its file keeps the pushtag/pushmeta scope its
+// w31-routine/016: an entry moved out of its file keeps the pushtag/pushmeta scope its
 // place there gave it, since the push statements stay behind.
 describe("slicesWithPushScopes", () => {
   /** The dated block whose first line starts with `head`, as the locator serves it. */
@@ -1898,7 +1898,7 @@ describe("slicesWithPushScopes", () => {
       heads.map((head) => sliceOf(files, file, head)),
     );
 
-  it("writes no scope a statement stock refuses opened or closed (w31/243)", () => {
+  it("writes no scope a statement stock refuses opened or closed (w31-routine/243)", () => {
     const files: FileMap = {
       "main.bean": [
         "pushtag #qa-a #qa-b",
@@ -1927,7 +1927,7 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
-  it("writes no scope a statement with a token stock's lexer refuses opened (w31/286)", () => {
+  it("writes no scope a statement with a token stock's lexer refuses opened (w31-routine/286)", () => {
     const files: FileMap = {
       "main.bean": [
         "pushtag #qa-a extra",
@@ -1950,7 +1950,7 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
-  it("writes no scope a pushmeta with a lowercase bool opened (w31/248)", () => {
+  it("writes no scope a pushmeta with a lowercase bool opened (w31-routine/248)", () => {
     const files: FileMap = {
       "main.bean": [
         "pushmeta qa-r10: true",
@@ -1971,7 +1971,7 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
-  it("writes no scope a pushmeta with a date stock refuses opened (w31/259)", () => {
+  it("writes no scope a pushmeta with a date stock refuses opened (w31-routine/259)", () => {
     const files: FileMap = {
       "main.bean": [
         "pushmeta due: 2026-02-30",
@@ -1992,7 +1992,7 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
-  it("writes no scope a statement with a token written against its keyword opened (w31/294)", () => {
+  it("writes no scope a statement with a token written against its keyword opened (w31-routine/294)", () => {
     const files: FileMap = {
       "main.bean": [
         "pushtag1 #qa-a",
@@ -2145,7 +2145,7 @@ describe("slicesWithPushScopes", () => {
     );
   });
 
-  it("reads a posting flagged `#` as a posting, not a tag line (w31/302)", () => {
+  it("reads a posting flagged `#` as a posting, not a tag line (w31-routine/302)", () => {
     const files: FileMap = {
       "main.bean": [
         'pushmeta place: "pushed"',
@@ -2168,7 +2168,7 @@ describe("slicesWithPushScopes", () => {
     );
   });
 
-  // w31/370: Beancount's grammar gives the pushed metadata to transactions
+  // w31-routine/370: Beancount's grammar gives the pushed metadata to transactions
   // alone, so no other directive takes it with it.
   it("tags a note and a document, and gives the metadata to the transaction alone", () => {
     const others = [
@@ -2255,7 +2255,7 @@ describe("slicesWithPushScopes", () => {
   });
 });
 
-// w31/106: Beancount's lexer reads `2026/08/30` and `2026-8-30` as dates, and
+// w31-routine/106: Beancount's lexer reads `2026/08/30` and `2026-8-30` as dates, and
 // the engine loads them, but only a `YYYY-MM-DD` line opened a dated block. Such
 // an entry had no slice: `source: null` on the journal, and every read or edit
 // by its hash was NOT_FOUND.
@@ -2269,7 +2269,7 @@ describe("every date spelling the lexer reads", () => {
     ].join("\n");
 
   // Stock reads any number of digits in each part, so `2026-08-030` and
-  // `02026-08-30` are 2026-08-30 as well (w31/258).
+  // `02026-08-30` are 2026-08-30 as well (w31-routine/258).
   it.each([
     "2026/08/30",
     "2026-8-30",

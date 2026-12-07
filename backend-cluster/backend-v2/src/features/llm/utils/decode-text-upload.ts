@@ -1,7 +1,7 @@
 /**
  * Why a text upload's bytes are not text in any encoding it names or the
  * parse falls back to. `parseFile` refuses the upload as bad input before the
- * model and any charge (w31/412).
+ * model and any charge (w31-routine/412).
  */
 export class UndecodableTextError extends Error {}
 
@@ -16,7 +16,7 @@ const BYTE_ORDER_MARKS: readonly { bytes: number[]; encoding: string }[] = [
  * `fetch().text()` read every upload as UTF-8 and replaced what was not, so
  * a Windows-1252 OFX or CSV reached the model as `Caf� M�ller`, a UTF-16 CSV
  * as letters split by NULs, and grounding then blanked the descriptions the
- * model had read right (w31/412). The first of these that applies decides:
+ * model had read right (w31-routine/412). The first of these that applies decides:
  *
  * 1. A byte-order mark: UTF-8, UTF-16LE or UTF-16BE. It wins over any
  *    declaration, as in the WHATWG Encoding standard and XML.

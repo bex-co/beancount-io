@@ -27,7 +27,7 @@ import { sourceDateOf } from "./source-date";
 /**
  * Transactions with more postings left to fill than stock fills.
  *
- * A transaction with more than one auto posting (w31/216). Stock's
+ * A transaction with more than one auto posting (w31-routine/216). Stock's
  * `categorize_by_currency` allows one posting with no amount (the account
  * alone, an auto posting) per transaction, whatever its currencies. It
  * reports `You may not have more than one auto-posting per currency` on the
@@ -35,7 +35,7 @@ import { sourceDateOf } from "./source-date";
  * (`booking_full.py:164-167`, `450-459`): no balance, BQL row or assertion
  * sees any of its postings.
  *
- * A currency group with two numbers left out (w31/217). Stock puts a posting
+ * A currency group with two numbers left out (w31-routine/217). Stock puts a posting
  * with a currency and no number (`Assets:Bank  USD`) in that currency's
  * group, and the auto posting joins every group. `interpolate_group` fills
  * one number per group: with two left out, as such a posting beside the auto
@@ -45,9 +45,9 @@ import { sourceDateOf } from "./source-date";
  * `865-874`). The transaction keeps its other groups' postings; with none
  * left, it keeps its entry and no posting. A price with no number on a
  * posting at cost (`10 QAV {5 USD} @ USD`) is a number left out too
- * (w31/220): beside a blank leg, units left out or a second such price,
+ * (w31-routine/220): beside a blank leg, units left out or a second such price,
  * stock fails the group this way, where alone it says it cannot infer that
- * price (`price-at-cost.ts`, w31/219).
+ * price (`price-at-cost.ts`, w31-routine/219).
  *
  * The engine reports `E3002` on the transaction's first line instead:
  * "Transaction has 2 postings with missing amounts", or "multiple postings
@@ -103,7 +103,7 @@ interface Placed {
  * A transaction's postings as written: each one's account, and its units
  * where it writes them; the engine may drop a posting that leaves its number
  * out. `priced` says whether the engine books it with a price, where it
- * writes one: not one that leaves its number out at a cost (w31/220).
+ * writes one: not one that leaves its number out at a cost (w31-routine/220).
  */
 type Written = Array<{
   account: string;
@@ -136,7 +136,7 @@ const readLine = (line: string): Read | undefined => {
  * Whether a booking of `files` with `errors` may hold a currency group stock
  * cannot fill, which may refuse a transaction whole: the engine reported a
  * transaction with more than one posting it has no amount for, or a file
- * writes a price with no number after a cost spec (w31/220). Most ledgers
+ * writes a price with no number after a cost spec (w31-routine/220). Most ledgers
  * never do.
  */
 export function mayLeaveGroupUnfilled(
@@ -188,7 +188,7 @@ const fullCost = ({ amount, refused }: NonNullable<Read["decimals"]["cost"]>) =>
  * out, with stock's error on the first posting of the group that leaves one
  * out, and the group's own postings. A posting leaves out its units' number
  * where it gives a currency and no number, and its price's where it writes a
- * price with no number at a cost (w31/220): `QAV {5 USD} @ USD` leaves out
+ * price with no number at a cost (w31-routine/220): `QAV {5 USD} @ USD` leaves out
  * both. Stock books the groups in the order their first postings come, and
  * `whole` says no other group is left to book.
  *
@@ -289,7 +289,7 @@ interface Place {
  * unfilled, each once: where the engine reported `E3002` for more than one
  * posting it has no amount for, and where the text writes a price with no
  * number after a cost spec, which the engine books with no price and no error
- * (w31/220). Each comes with the accounts whose sale the engine refused in
+ * (w31-routine/220). Each comes with the accounts whose sale the engine refused in
  * a transaction of its date and narration.
  */
 function unfilledPlaces(
@@ -422,10 +422,10 @@ function refusalOf(
 /**
  * The transactions stock books none of for the postings it cannot fill,
  * found by the engine's `E3002` on each one's first line, in `directives` (a
- * booking of `files`) and its `errors`: a second auto posting (w31/216), and
+ * booking of `files`) and its `errors`: a second auto posting (w31-routine/216), and
  * currency groups with two numbers left out where no other group is left to
- * book (w31/217), a price with no number at a cost among them, found by its
- * text (w31/220). Each comes with stock's
+ * book (w31-routine/217), a price with no number at a cost among them, found by its
+ * text (w31-routine/220). Each comes with stock's
  * errors, and `uncategorized` holds those stock keeps no entry for. `replaces`
  * tells the engine's errors that stock does not report beside them: every
  * error on the transaction's first line but a parse error, and each `BOOK`
@@ -541,7 +541,7 @@ export function autoPostingRefusals(
   }
   // A `BOOK` error names a transaction by its date and narration alone: it
   // is dropped when every transaction it may name is refused, or when the
-  // twin the engine left unbooked as it says is (w31/315).
+  // twin the engine left unbooked as it says is (w31-routine/315).
   const named = new Set(
     [...keys].filter((key) =>
       (transactions.get(key) ?? []).every((directive) =>
@@ -585,9 +585,9 @@ interface PartlyUnfilled {
 
 /**
  * The transactions where a currency group has two numbers left out and stock
- * books the others (w31/217), found by the engine's `E3002` on each one's
+ * books the others (w31-routine/217), found by the engine's `E3002` on each one's
  * first line in `errors`, or by a price with no number at a cost in their
- * text (w31/220): each with the postings of its failed groups, and stock's
+ * text (w31-routine/220): each with the postings of its failed groups, and stock's
  * error for each failed group. `undefined` when there is none.
  */
 export function partlyUnfilled(

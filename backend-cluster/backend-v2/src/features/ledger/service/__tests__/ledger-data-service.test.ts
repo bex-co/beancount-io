@@ -402,7 +402,7 @@ describe("LedgerDataService", () => {
     );
   });
 
-  // w31/040: empty or whitespace-only accountName must fail fast before
+  // w31-routine/040: empty or whitespace-only accountName must fail fast before
   // authorizing or hitting the ledger service.
   it.each(["", "  ", "\t", "\n"])(
     "getAccountReport — refuses empty or whitespace-only accountName=%j as BadUserInputError before calling the ledger",
@@ -490,7 +490,7 @@ describe("LedgerDataService", () => {
     );
   });
 
-  // w31/045: whitespace-only accountName (non-empty) must fail fast before
+  // w31-routine/045: whitespace-only accountName (non-empty) must fail fast before
   // authorizing or hitting the ledger service on both interval-totals paths.
   it.each(["  ", "\t", "\n"])(
     "getIntervalTotals & getIntervalTotalsForSummary — refuse whitespace-only accountName=%j as BadUserInputError before calling the ledger",

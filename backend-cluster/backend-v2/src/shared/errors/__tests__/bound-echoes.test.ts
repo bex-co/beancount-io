@@ -64,7 +64,7 @@ describe("boundEchoes", () => {
 });
 
 /**
- * w31/284. Only a run of more than 120 non-space characters was cut, so a
+ * w31-routine/284. Only a run of more than 120 non-space characters was cut, so a
  * value of short words — a pasted CSV row, a paragraph, a file's text sent as
  * a path — formed no such run and came back whole: 1,889 characters in a
  * 1,914-character "File with ID", and the same on every surface.
@@ -140,7 +140,7 @@ describe("a DomainError", () => {
     });
   });
 
-  it("bounds an id of short words in its message and metadata (w31/284)", () => {
+  it("bounds an id of short words in its message and metadata (w31-routine/284)", () => {
     const error = new NotFoundError("File", WORDS);
     expect(error.message).toBe(`File with ID '${WORDS_CUT}' not found`);
     expect(error.metadata).toMatchObject({ id: WORDS_CUT });
@@ -189,7 +189,7 @@ describe("on each surface", () => {
 });
 
 /**
- * w31/135. MCP bounded a Zod refusal's JSON text and then parsed it. A cut
+ * w31-routine/135. MCP bounded a Zod refusal's JSON text and then parsed it. A cut
  * inside an escape (`\u00…`, `\…`) left JSON that no longer parsed, so a
  * misspelt key became an INTERNAL_SERVER_ERROR carrying the issue dump; and
  * the bound saw the JSON's own `\u001b`, which parsing turned back into ESC.

@@ -2,7 +2,7 @@ import { bqlComplexityRefusal } from "../bql-complexity";
 import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
 /**
- * w31/381: `normalizeBqlQueryForEngine` runs on the ledger service's request
+ * w31-routine/381: `normalizeBqlQueryForEngine` runs on the ledger service's request
  * thread, before the worker pool, so no other request moves while it reads a
  * query. Each stage reads a query in time that grows with its length alone.
  * Before, at the 262,144 bytes backend-v2 lets a query hold

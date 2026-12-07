@@ -1,7 +1,7 @@
 /**
  * A balance, note, close, pad or document naming an account
  * `currency_accounts` opens, on the live engine through the real services
- * (w31/313). Stock Beancount 3.2.3 opens `Equity:CurrencyAccounts:USD` and
+ * (w31-routine/313). Stock Beancount 3.2.3 opens `Equity:CurrencyAccounts:USD` and
  * the rest on the ledger's earliest date, before validation, so `bean-check`
  * and `bea check` read each such directive as on any other account.
  * rustledger 0.24.0 opens and books them too, but its checks read the
@@ -125,7 +125,7 @@ export async function verifyCurrencyAccountDirectives(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [`Account ${USD} was never opened`],
-    "the raw engine reads a currency_accounts open in its checks now; check each row still reads as stock's, then drop the w31/313 workaround",
+    "the raw engine reads a currency_accounts open in its checks now; check each row still reads as stock's, then drop the w31-routine/313 workaround",
   );
 
   for (const [name, lines, expected] of ROWS) {
@@ -137,7 +137,7 @@ export async function verifyCurrencyAccountDirectives(): Promise<void> {
     deepStrictEqual(
       errors.map((error) => [error.line, error.message]),
       expected,
-      `under currency_accounts, ${name} naming one of its accounts reads as bean-check reads it (w31/313)`,
+      `under currency_accounts, ${name} naming one of its accounts reads as bean-check reads it (w31-routine/313)`,
     );
   }
 
@@ -158,7 +158,7 @@ export async function verifyCurrencyAccountDirectives(): Promise<void> {
         { positions: [{ units: { number: "-10.00", currency: "USD" } }] },
       ],
     ],
-    "BQL reads a pad into a currency account at the padding bean-query reads (w31/313)",
+    "BQL reads a pad into a currency account at the padding bean-query reads (w31-routine/313)",
   );
 
   // Every write preview and gate (appendLedgerText, addLedgerEntries,
@@ -190,9 +190,9 @@ export async function verifyCurrencyAccountDirectives(): Promise<void> {
   deepStrictEqual(
     projected,
     { errorsBefore: 0, errorsAfter: 0, newErrors: [] },
-    "appending a balance, note and close on currency accounts previews no new error (w31/313)",
+    "appending a balance, note and close on currency accounts previews no new error (w31-routine/313)",
   );
   console.log(
-    "✓ a balance, note, close, pad or document naming a currency_accounts account reads as bean-check reads it, and its write previews clean (w31/313)",
+    "✓ a balance, note, close, pad or document naming a currency_accounts account reads as bean-check reads it, and its write previews clean (w31-routine/313)",
   );
 }

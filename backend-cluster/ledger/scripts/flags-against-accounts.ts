@@ -1,6 +1,6 @@
 /**
  * A posting flag written against its account on the live engine through the
- * real services (w31/256). Beancount's lexer reads `!`, `*`, `&`, `?` and `%`
+ * real services (w31-routine/256). Beancount's lexer reads `!`, `*`, `&`, `?` and `%`
  * as tokens of their own, so `  !Assets:Cash  -5.00 USD` is a `!` posting, as
  * `  ! Assets:Cash` is, and `bean-check` 3.2.3 reads it clean. rustledger
  * 0.24.0 needs the space: it refused the line `parse error: unexpected input`
@@ -77,7 +77,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
   deepStrictEqual(
     rawRead,
     [true, ["- Expenses:Food:Coffee 5.00"]],
-    "the raw engine reads a flag written against its account now; drop withFlagsSpacedFromAccounts (w31/256)",
+    "the raw engine reads a flag written against its account now; drop withFlagsSpacedFromAccounts (w31-routine/256)",
   );
 
   // Each flag stock reads, at a two-space and a tab indent, reads clean with
@@ -92,7 +92,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
       deepStrictEqual(
         [snapshot.errors, read(snapshot.directives)],
         [[], ["- Expenses:Food:Coffee 5.00", `${flag} Assets:Cash -5.00`]],
-        `${JSON.stringify(posting)} reads clean with its ${flag} posting, as in bean-check (w31/256)`,
+        `${JSON.stringify(posting)} reads clean with its ${flag} posting, as in bean-check (w31-routine/256)`,
       );
     }
   }
@@ -120,7 +120,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
       [10, extra.indexOf("2}") + 1],
       [12, 1],
     ],
-    "an error after the flag keeps its line and column as written (w31/256)",
+    "an error after the flag keeps its line and column as written (w31-routine/256)",
   );
 
   const text = `${BEFORE}${appended("  !Assets:Cash  -5.00 USD")}`;
@@ -141,7 +141,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
       ["2026-11-01", "*", null, "49.75 USD"],
       ["2026-11-30", "*", "!", "-5.00 USD"],
     ],
-    "BQL reads the ! posting, as bean-query does (w31/256)",
+    "BQL reads the ! posting, as bean-query does (w31-routine/256)",
   );
 
   // The journal lists the posting with its flag; its Entry Context opens the
@@ -155,7 +155,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
   deepStrictEqual(
     row?.postings.map((posting) => `${posting.flag ?? "-"} ${posting.account}`),
     ["- Expenses:Food:Coffee", "! Assets:Cash"],
-    "the journal lists the ! posting (w31/256)",
+    "the journal lists the ! posting (w31-routine/256)",
   );
   const context =
     row === undefined
@@ -168,7 +168,7 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
       "  Expenses:Food:Coffee  5.00 USD",
       "  !Assets:Cash  -5.00 USD",
     ],
-    "the Entry Context opens the text as written (w31/256)",
+    "the Entry Context opens the text as written (w31-routine/256)",
   );
 
   // The append's dry run previews no new error, as bean-check reads it.
@@ -189,9 +189,9 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "appending the repro previews no new error, as bean-check reads it (w31/256)",
+    "appending the repro previews no new error, as bean-check reads it (w31-routine/256)",
   );
   console.log(
-    "✓ a posting flag written against its account reads as stock reads it, in checks, BQL, the journal and write previews (w31/256)",
+    "✓ a posting flag written against its account reads as stock reads it, in checks, BQL, the journal and write previews (w31-routine/256)",
   );
 }

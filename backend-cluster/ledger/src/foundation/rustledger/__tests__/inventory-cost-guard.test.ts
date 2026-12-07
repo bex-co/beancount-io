@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { collapsedInventoryCostError } from "../inventory-cost-guard";
 
 /**
- * w23-routine/012, w31/358. rustledger 0.24.0 answers `cost(<inventory>)` with one
+ * w23-routine/012, w31-routine/358. rustledger 0.24.0 answers `cost(<inventory>)` with one
  * Amount: every position's cost added up under the first position's currency,
  * an emptied one included. The engine's shapes are stubbed here;
  * `scripts/verify-rustledger.ts` runs the real one.
@@ -366,7 +366,7 @@ describe("collapsedInventoryCostError", () => {
     });
   });
 
-  describe("a subquery's inventory column (w31/360)", () => {
+  describe("a subquery's inventory column (w31-routine/360)", () => {
     it.each([
       [
         "SELECT cost(b) FROM (SELECT balance AS b WHERE account ~ 'Qa:')",

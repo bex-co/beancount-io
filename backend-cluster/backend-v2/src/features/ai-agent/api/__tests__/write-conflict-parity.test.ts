@@ -66,7 +66,7 @@ beforeAll(async () => {
 /**
  * `present` puts qa.bean in the ledger before the call, so a create meets
  * the pre-check; otherwise it lands only as the commit is sent, the way a
- * concurrent create of the same path wins the race (w31/008).
+ * concurrent create of the same path wins the race (w31-routine/008).
  */
 async function fixture(answer: string, { present = false } = {}) {
   const changeLedgerFiles = jest.fn(async () => {
@@ -308,7 +308,7 @@ type FileWrite = "update" | "delete";
 type Refusal = { code: string; message: string; hint?: string };
 const SURFACES: Surface[] = ["mcp", "rest", "gql"];
 
-// w31/008: the race's loser passes the pre-check, and the ledger refuses its
+// w31-routine/008: the race's loser passes the pre-check, and the ledger refuses its
 // commit with TAKEN. That carried the CONFLICT fallback about an entry's
 // `sha256sum` on MCP and no hint on REST or GraphQL.
 describe("a create that loses a race to a create of the same path", () => {
@@ -352,14 +352,14 @@ describe("a create that loses a race to a create of the same path", () => {
   );
 });
 
-// w31/405: a whole-file write or a delete passes backend-v2's own `sha` check,
+// w31-routine/405: a whole-file write or a delete passes backend-v2's own `sha` check,
 // then another commit lands while the gate runs, so Gitea's check refuses the
 // commit. The ledger words that in either of two ways; it read the entry
 // `sha256sum` fallback on MCP, and no hint at all on REST or GraphQL.
 const LOST_RACE = [STALE, `Ledger file conflict: ${STALE}`];
 const WRITES: FileWrite[] = ["update", "delete"];
 
-describe("a whole-file write or delete another commit overtakes during its check (w31/405)", () => {
+describe("a whole-file write or delete another commit overtakes during its check (w31-routine/405)", () => {
   it.each(
     SURFACES.flatMap((surface) =>
       WRITES.flatMap((write) =>

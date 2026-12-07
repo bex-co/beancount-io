@@ -788,7 +788,7 @@ describe("LedgerJournalService", () => {
       },
     );
 
-    describe("portable twin and file-vs-folder collision guards (w31/086)", () => {
+    describe("portable twin and file-vs-folder collision guards (w31-routine/086)", () => {
       const dirListing = (entries: Array<{ path: string; type: string }>) => ({
         data: { success: true, data: entries },
       });
@@ -1249,7 +1249,7 @@ describe("LedgerJournalService", () => {
       ).rejects.toThrow(ConflictError);
     });
 
-    describe("custom budget account validation (w31/096)", () => {
+    describe("custom budget account validation (w31-routine/096)", () => {
       const UNOPENED_BUDGET =
         '2026-02-10 custom "budget" Expenses:DoesNotExist "monthly" 100 USD\n';
       const OPENED_PARENT_BUDGET =

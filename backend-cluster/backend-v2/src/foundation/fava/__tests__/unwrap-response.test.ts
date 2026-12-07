@@ -22,13 +22,13 @@ import {
 import { unwrapFavaResponse } from "../unwrap-response";
 import type { ErrorResponse, HttpResponse } from "../Api";
 
-/** How the ledger service ends a create-over-existing refusal (w31/008). */
+/** How the ledger service ends a create-over-existing refusal (w31-routine/008). */
 const LEDGER_FILE_EXISTS_TAIL =
   " already exists; update it with its sha, or choose another path";
 /**
  * How the ledger service words a file commit another commit overtook: its
  * error middleware alone for a conflict Gitea named, behind `Ledger file
- * conflict: ` for one its file routes settled by reading back (w31/405).
+ * conflict: ` for one its file routes settled by reading back (w31-routine/405).
  */
 const LEDGER_LOST_RACE =
   "the ledger changed under a concurrent write; re-read it and retry";
@@ -324,12 +324,12 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
-  // w31/405: a whole-file write or delete that another commit overtakes
+  // w31-routine/405: a whole-file write or delete that another commit overtakes
   // during the gate fails Gitea's `sha` check, which the ledger's error
   // middleware words without the `Ledger file conflict:` prefix. It carried
   // no hint on REST and GraphQL and the entry `sha256sum` fallback on MCP.
   it.each([LEDGER_LOST_RACE, `Ledger file conflict: ${LEDGER_LOST_RACE}`])(
-    "gives the ledger's lost-race wording %p the file re-read hint (w31/405)",
+    "gives the ledger's lost-race wording %p the file re-read hint (w31-routine/405)",
     async (error) => {
       const response = Promise.reject(
         new FavaApiError("conflict", 409, { success: false, error }),
@@ -347,7 +347,7 @@ describe("unwrapFavaResponse", () => {
     },
   );
 
-  it("pins the ledger service's lost-race wordings it maps (w31/405)", () => {
+  it("pins the ledger service's lost-race wordings it maps (w31-routine/405)", () => {
     const read = (file: string) =>
       readFileSync(
         path.resolve(__dirname, "../../../../../ledger/src", file),
@@ -361,11 +361,11 @@ describe("unwrapFavaResponse", () => {
     );
   });
 
-  // w31/008: a create that loses a race to a create of the same path passes
+  // w31-routine/008: a create that loses a race to a create of the same path passes
   // the pre-check and is refused at commit time with the ledger service's own
   // wording. It read the entry `sha256sum` fallback; it is the pre-check's
   // file-exists refusal.
-  it("maps the ledger's commit-time 'already exists' to the file-exists conflict (w31/008)", async () => {
+  it("maps the ledger's commit-time 'already exists' to the file-exists conflict (w31-routine/008)", async () => {
     const response = Promise.reject(
       new FavaApiError("conflict", 409, {
         success: false,
@@ -384,13 +384,13 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
-  // w31/110: the ledger refuses an entry edit dated 2026/08/25 by name, but
+  // w31-routine/110: the ledger refuses an entry edit dated 2026/08/25 by name, but
   // its envelope has no field or hint, so MCP said only "fix the argument".
   it.each([
     ["2026/08/25", "2026-08-25"],
     ["2026-8-5", "2026-08-05"],
   ])(
-    "gives the ledger's %s entry-date refusal its field and hint (w31/110)",
+    "gives the ledger's %s entry-date refusal its field and hint (w31-routine/110)",
     async (written, dashed) => {
       const error = `newContent dates its entry ${written}; an entry edit takes YYYY-MM-DD: write ${written} as ${dashed}`;
       const response = Promise.reject(
@@ -412,7 +412,7 @@ describe("unwrapFavaResponse", () => {
     },
   );
 
-  it("pins the ledger service's entry-date wording it maps (w31/110)", () => {
+  it("pins the ledger service's entry-date wording it maps (w31-routine/110)", () => {
     const tokens = readFileSync(
       path.resolve(
         __dirname,
@@ -425,7 +425,7 @@ describe("unwrapFavaResponse", () => {
     );
   });
 
-  it("pins the ledger service's 'already exists' wording it maps (w31/008)", () => {
+  it("pins the ledger service's 'already exists' wording it maps (w31-routine/008)", () => {
     const middleware = readFileSync(
       path.resolve(
         __dirname,

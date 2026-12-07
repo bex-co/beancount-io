@@ -7,7 +7,7 @@
  * Past one linear pass to split and trim, every cost is bounded by the change,
  * not the file: only the changed region and its context are diffed or
  * rendered, so a one-line append to a 100,000-line ledger previews as one
- * small hunk (w31/361).
+ * small hunk (w31-routine/361).
  */
 
 const CONTEXT_LINES = 3;

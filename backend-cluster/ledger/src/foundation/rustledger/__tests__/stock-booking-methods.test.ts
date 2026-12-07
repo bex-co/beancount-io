@@ -5,7 +5,7 @@ import {
 } from "../stock-booking-methods";
 
 /**
- * w31/246: stock Beancount 3.2.3 reads a booking method only by its exact
+ * w31-routine/246: stock Beancount 3.2.3 reads a booking method only by its exact
  * `Booking` name. rustledger 0.24 applied `option "booking_method" "fifo"`
  * (any case), so an ambiguous `{}` sale booked FIFO and read clean, and
  * refused `open Assets:Broker "fifo"` (and `""`) with `P0025`, dropping the

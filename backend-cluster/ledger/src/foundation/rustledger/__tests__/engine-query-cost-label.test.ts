@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/209): the engine runs the query with `cost_label` read as
+ * Wiring test (w31-routine/209): the engine runs the query with `cost_label` read as
  * stock reads it, while the guards still read the user's spelling. The live
  * answers are pinned against stock beanquery by the BQL oracle in
  * `verify:rustledger`; here the loader is stubbed and records what it runs.

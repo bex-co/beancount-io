@@ -77,7 +77,7 @@ export function extractSelectAliasInfo(query: string): SelectAliasInfo {
  * `NULL` are literals, not columns, and keep their spelling). A wildcard changes the
  * column count, so any `*` item makes the whole answer `undefined`, and so
  * does a query with no top-level SELECT list. So does a top-level PIVOT BY
- * (w31/159): its columns are one row key plus one per pivot value, not the
+ * (w31-routine/159): its columns are one row key plus one per pivot value, not the
  * SELECT items, and with one value fewer than items the counts would match.
  */
 export function sourceSelectHeaders(

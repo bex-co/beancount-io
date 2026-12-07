@@ -8,7 +8,7 @@ import {
 } from "../stock-account-names";
 
 /**
- * Account names stock Beancount refuses and the engine reads (w31/251). Stock
+ * Account names stock Beancount refuses and the engine reads (w31-routine/251). Stock
  * `bean-check` 3.2.3 reports each error expected below on these lines (and
  * Fava 1.31 and `bea check` agree); rustledger 0.24.0 reads every one of
  * these ledgers clean, but the `open` of an account no root names (its
@@ -180,7 +180,7 @@ describe("an account stock refuses and the engine reads", () => {
 });
 
 /**
- * w31/335: the engine checks every `open` against the entry point's roots,
+ * w31-routine/335: the engine checks every `open` against the entry point's roots,
  * wherever the `open` and the option stand (its E1005), where stock checks
  * an account against the roots its own file has set by that line. Stock
  * `bean-check` 3.2.3 reads each ledger below as the test expects.

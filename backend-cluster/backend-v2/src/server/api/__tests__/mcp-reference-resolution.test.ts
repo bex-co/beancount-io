@@ -42,29 +42,29 @@ const ALLOWED_PUBLISHED: Record<string, string> = {
 /** Hint sources that name another surface's operation on purpose. */
 const ALLOWED_HINT_SOURCES: Record<string, string> = {
   updateLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint and the revert-conflict hint (w31/407), and in the entry-point, appended-text and entry-date hints (w31/410, entry-point-delete-parity, directive-text-parity, source-slice-parity)",
+    "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint and the revert-conflict hint (w31-routine/407), and in the entry-point, appended-text and entry-date hints (w31-routine/410, entry-point-delete-parity, directive-text-parity, source-slice-parity)",
   createLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31/407, revert-commit-parity.test.ts)",
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407, revert-commit-parity.test.ts)",
   deleteLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31/407, revert-commit-parity.test.ts)",
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407, revert-commit-parity.test.ts)",
   getLedgerDirContent:
-    "the GraphQL query, named beside the MCP and REST listings in the directory-rename hint (w31/408, rename-parity.test.ts) and the directory-not-a-file hint (w31/410, file-read-directory-parity.test.ts)",
+    "the GraphQL query, named beside the MCP and REST listings in the directory-rename hint (w31-routine/408, rename-parity.test.ts) and the directory-not-a-file hint (w31-routine/410, file-read-directory-parity.test.ts)",
   getLedgerFile:
-    "the GraphQL query, named beside the MCP and REST reads in the file-sha conflict hint (w31/405, write-conflict-parity.test.ts), the revert-conflict hint (w31/407), and the blob-sha and file-not-a-directory hints (w31/410, file-blob-sha-parity, directory-listing-parity)",
+    "the GraphQL query, named beside the MCP and REST reads in the file-sha conflict hint (w31-routine/405, write-conflict-parity.test.ts), the revert-conflict hint (w31-routine/407), and the blob-sha and file-not-a-directory hints (w31-routine/410, file-blob-sha-parity, directory-listing-parity)",
   bulkEntries:
-    "the GraphQL mutation, named beside MCP `addLedgerEntries` and REST `POST .../entries` in the multi-line-string append hint (w31/410, directive-text-parity.test.ts)",
+    "the GraphQL mutation, named beside MCP `addLedgerEntries` and REST `POST .../entries` in the multi-line-string append hint (w31-routine/410, directive-text-parity.test.ts)",
   getLedgerEntryContext:
-    "the GraphQL query, named beside MCP `getEntryContext` and REST `GET .../entry-context` in the sha256sum hint (w31/410, source-slice-parity.test.ts)",
+    "the GraphQL query, named beside MCP `getEntryContext` and REST `GET .../entry-context` in the sha256sum hint (w31-routine/410, source-slice-parity.test.ts)",
   listCommits:
-    "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31/407, revert-commit-parity.test.ts) and the unknown-commit hint (w31/408, commit-parity.test.ts)",
+    "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31-routine/407, revert-commit-parity.test.ts) and the unknown-commit hint (w31-routine/408, commit-parity.test.ts)",
   listLedgerCollaborators:
-    "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31/010, collaborator-parity.test.ts)",
+    "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31-routine/010, collaborator-parity.test.ts)",
   getPlaidItems:
-    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31/409, bank-item-read-parity.test.ts)",
+    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31-routine/409, bank-item-read-parity.test.ts)",
   getPlaidAccountsForLedger:
-    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31/409, bank-item-read-parity.test.ts)",
+    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31-routine/409, bank-item-read-parity.test.ts)",
   getLedgerJournal:
-    "the GraphQL query, named beside MCP `listLedgerEntries` and REST `GET .../journal` in the already-imported hint (w31/409, bank-submit-validation-parity.test.ts)",
+    "the GraphQL query, named beside MCP `listLedgerEntries` and REST `GET .../journal` in the already-imported hint (w31-routine/409, bank-submit-validation-parity.test.ts)",
 };
 
 /** Docs that name GraphQL operations next to their MCP counterparts. */
@@ -215,7 +215,7 @@ describe("names the MCP surface cites resolve to something it publishes (w23-rou
     for (const file of [
       ...sourceFiles(path.join(SRC, "features")),
       ...sourceFiles(path.join(SRC, "shared")),
-      // The ledger-service error mapping writes hints too (w31/008).
+      // The ledger-service error mapping writes hints too (w31-routine/008).
       ...sourceFiles(path.join(SRC, "foundation")),
     ]) {
       let text = readFileSync(file, "utf8");

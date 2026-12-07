@@ -1,6 +1,6 @@
 /**
  * Where an edit's new error is reported, on the live engine through the real
- * journal service (w31/116). Making the FARMERS MARKET entry one posting
+ * journal service (w31-routine/116). Making the FARMERS MARKET entry one posting
  * longer breaks the balance assertion below it. The engine reads the edited
  * text, where the assertion sits one line lower, and the preview and the
  * refusal named that line. Neither commits, so both now name the line in the
@@ -8,7 +8,7 @@
  * assertion has once the edit lands.
  *
  * backend-v2's `updateLedgerFiles` maps an exact-text edit's errors back the
- * same way (w31/118), from the projected check this package answers. The
+ * same way (w31-routine/118), from the projected check this package answers. The
  * packages share no code, so that mapping is tested there; the premise it
  * maps from, that the check names an error at its line in the edited text, is
  * checked here.
@@ -95,7 +95,7 @@ export async function verifyEditErrorLines(): Promise<void> {
     fail(`the refusal says: ${refused}`);
   if (commits.length !== 0) fail("the preview or the refusal committed");
   console.log(
-    "✓ an edit that makes an entry longer is previewed and refused at the assertion's current line (w31/116)",
+    "✓ an edit that makes an entry longer is previewed and refused at the assertion's current line (w31-routine/116)",
   );
 
   const forced = await journal.updateSourceSlice({
@@ -106,14 +106,14 @@ export async function verifyEditErrorLines(): Promise<void> {
   if (after !== current + 1 || lines(forced.validation.newErrors) !== `[${after}]`)
     fail(`the forced edit names ${JSON.stringify(forced.validation.newErrors)}`);
   console.log(
-    "✓ a forced edit reports the line the assertion has once the edit lands (w31/116)",
+    "✓ a forced edit reports the line the assertion has once the edit lands (w31-routine/116)",
   );
 }
 
 /**
  * A projected exact-text edit that grows a posting line into three, as
  * `updateLedgerFiles` sends it: the check names the assertion it breaks two
- * lines below its current line, at its line in the edited text (w31/118).
+ * lines below its current line, at its line in the edited text (w31-routine/118).
  */
 export async function verifyProjectedEditLines(): Promise<void> {
   const { factory } = committingRepo({ "main.bean": MAIN });
@@ -148,6 +148,6 @@ export async function verifyProjectedEditLines(): Promise<void> {
   )
     fail(`the projected edit names ${JSON.stringify(named)}`);
   console.log(
-    "✓ a projected file edit names the assertion it breaks at its line in the edited text, the line backend-v2 maps back (w31/118)",
+    "✓ a projected file edit names the assertion it breaks at its line in the edited text, the line backend-v2 maps back (w31-routine/118)",
   );
 }

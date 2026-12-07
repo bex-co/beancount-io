@@ -111,7 +111,7 @@ function buildReceiptPath(
  * `repoPath` as a `document` directive in `declaringFile` must spell it:
  * Beancount resolves a relative document path against the directory of the
  * file that declares it, not the repository root, so a receipt routed to
- * `books/docs.bean` names `../documents/…` (w31/019). Both paths are rooted
+ * `books/docs.bean` names `../documents/…` (w31-routine/019). Both paths are rooted
  * at `/` first so the result never depends on the process's working
  * directory.
  */
@@ -247,7 +247,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     } = params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     // A folder the ledger can't store the receipt in is refused before
-    // anything is checked or stored (w31/153).
+    // anything is checked or stored (w31-routine/153).
     const receiptFolder = resolveReceiptFolder(bcioData);
 
     const linkId = nanoidBase58(8);
@@ -255,7 +255,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const transaction = receiptTransaction(input, { links: [linkTag] });
     // Checked before the receipt is stored: a refused entry — unbalanced, an
     // unknown account — used to leave the stored receipt behind, one more
-    // with every retry (w23-routine/058, w31/092). Its document directive can only be
+    // with every retry (w23-routine/058, w31-routine/092). Its document directive can only be
     // checked once the file exists.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,
@@ -386,7 +386,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Checked before the upload is promoted, so a refused entry leaves no
-    // permanent copy behind (w23-routine/058, w31/092); the receipt URL is not yet
+    // permanent copy behind (w23-routine/058, w31-routine/092); the receipt URL is not yet
     // known and does not change what is checked.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,

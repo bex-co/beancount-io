@@ -60,7 +60,7 @@ export function opMethodsForLayer(methods: readonly string[]): string[] {
  * Classified as `REST HEAD …` it matched no op: the scope gate treated it as an
  * unclassified write, refusing a read-only credential, and the limiter charged
  * it to a bucket of its own, so a `HEAD` of an archive URL fetched the archive
- * outside the archive budget (w31/112).
+ * outside the archive budget (w31-routine/112).
  */
 export function requestOpId(
   layerMethods: readonly string[],

@@ -26,7 +26,7 @@ import type { McpRequestContext } from "../mcp-context";
  * root — so a misspelled `Imports` read as empty.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-/** Where each surface reads a file, which a listing of one names (w31/410). */
+/** Where each surface reads a file, which a listing of one names (w31-routine/410). */
 const FILE_READ: Record<string, string> = {
   mcp: "MCP `readLedgerFiles`",
   gql: "GraphQL `getLedgerFile`",
@@ -50,7 +50,7 @@ const TREE: Record<string, ReturnType<typeof entry>[]> = {
   "": [entry("imports", "dir"), entry("main.bean", "file")],
   imports: [entry("imports/2026.bean", "file")],
 };
-/** w31/284: a path of short words, and a file named by one. */
+/** w31-routine/284: a path of short words, and a file named by one. */
 const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
 const WORDS_FILE = `${WORDS}.bean`;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
@@ -191,7 +191,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
 
   // w21/200: REST and MCP dropped size, sha and lastCommitSha, which GraphQL
   // returned, so a client could not do a sha-guarded delete from a listing.
-  // w31/395: they dropped lastCommitterDate and lastAuthorDate too, so "which
+  // w31-routine/395: they dropped lastCommitterDate and lastAuthorDate too, so "which
   // files changed recently?" took one commit read per file off GraphQL.
   it("returns the same fields for the same directory on every surface", async () => {
     const f = await fixture();
@@ -255,7 +255,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
     }
   });
 
-  // w31/410: a path that names a file says how each surface reads it. It
+  // w31-routine/410: a path that names a file says how each surface reads it. It
   // said "read it with readLedgerFiles" on all three.
   it("names each surface's own file read for a path that names a file", async () => {
     const f = await fixture();
@@ -276,7 +276,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
     }
   });
 
-  // w31/284: a path of short words formed no run long enough for the w1/225
+  // w31-routine/284: a path of short words formed no run long enough for the w1/225
   // bound, so the message, the resource in metadata and the file hint all
   // carried it whole.
   it.each([
@@ -338,7 +338,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
     },
   );
 
-  // w31/064: MCP listLedgerFiles normalizes shell-style current-directory
+  // w31-routine/064: MCP listLedgerFiles normalizes shell-style current-directory
   // spellings and leading `./` prefixes; REST and GraphQL stay strict behind
   // assertSafeRepoPath.
   describe("MCP shell-style dir_path normalization", () => {
@@ -369,7 +369,7 @@ describe("directory listing on REST, MCP and GraphQL", () => {
       }
     });
 
-    // w31/137: `ls -F` prints a folder as `imports/`. REST and GraphQL stay
+    // w31-routine/137: `ls -F` prints a folder as `imports/`. REST and GraphQL stay
     // strict, but their refusal now quotes the value and names the rule.
     it.each(["imports/", "./imports/"])(
       "lists %p on MCP as its folder while REST and GraphQL refuse it naming the rule",

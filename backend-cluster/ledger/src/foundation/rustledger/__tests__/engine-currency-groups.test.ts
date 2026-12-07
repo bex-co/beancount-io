@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/201: a FIFO sale larger than the lots, with a 3 EUR fee on the same
+ * w31-routine/201: a FIFO sale larger than the lots, with a 3 EUR fee on the same
  * transaction. Beancount refuses the sale's USD group alone and books the EUR
  * legs, so `balance Assets:Eur -3 EUR` passes. The engine refused the whole
  * transaction: the fee was in no balance and the assertion failed. The ledger

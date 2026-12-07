@@ -8,7 +8,7 @@ import {
 } from "../source-meta-quoting";
 
 /**
- * w31/179: the engine's wire flattens Number and Date metadata to text, so a
+ * w31-routine/179: the engine's wire flattens Number and Date metadata to text, so a
  * re-rendered stream must read from the source which values were quoted.
  */
 function lookup(files: Record<string, string>, entryPoint = "main.bean") {
@@ -84,7 +84,7 @@ describe("quotedMetaInSource", () => {
     expect(quoted("2026-08-31", "other", "5")).toBe(true);
   });
 
-  // w31/414: stock reads `po: #0007` as the str "0007", and the engine hands
+  // w31-routine/414: stock reads `po: #0007` as the str "0007", and the engine hands
   // over that text without the `#`.
   it("reads a value written as a tag as text", () => {
     const quoted = lookup({
@@ -136,7 +136,7 @@ describe("quotedMetaInSource", () => {
 });
 
 /**
- * w31/345: `link_documents` reads a `document*` value only when Python holds
+ * w31-routine/345: `link_documents` reads a `document*` value only when Python holds
  * it as a `str`, which the wire's text does not say.
  */
 describe("writtenMetaInSource", () => {
@@ -306,7 +306,7 @@ describe("directiveToText options for a stream the engine reads back", () => {
     expect(text).toContain("  ref: 00123\n");
   });
 
-  // w31/257: stock refuses a bare date that is no calendar day, so such a
+  // w31-routine/257: stock refuses a bare date that is no calendar day, so such a
   // value can only have been a string, whatever the lookup says.
   it("quotes a date-shaped value that is no calendar day", () => {
     const text = directiveToText(

@@ -181,7 +181,7 @@ describe("checkTransactionBalance", () => {
     });
   });
 
-  // w31/174: stock divides a total price into a per-unit one at 28
+  // w31-routine/174: stock divides a total price into a per-unit one at 28
   // significant digits and weighs units × that, so 3 EUR @@ 100 USD weighs
   // 99.99999999999999999999999999 USD; bean-check 3.2.3 refuses it against a
   // whole-number -100 USD, whose tolerance is zero.
@@ -231,7 +231,7 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w31/174: under infer_tolerance_from_cost stock widens a total price's
+  // w31-routine/174: under infer_tolerance_from_cost stock widens a total price's
   // currency by the units' half-unit × the per-unit price (21 / 10.5 = 2),
   // capped at 0.5: 0.05 × 2 = 0.1 here, not the 0.5 the total gave.
   it("widens a total price's currency by its per-unit price", () => {
@@ -484,7 +484,7 @@ describe("tolerance_multiplier", () => {
         'option "tolerance_multiplier" "2.0"\noption "tolerance_multiplier" "abc"\n',
       ]).toString(),
     ).toBe("2");
-    // An option outside the entry point is the caller's to withhold (w31/103):
+    // An option outside the entry point is the caller's to withhold (w31-routine/103):
     // each contents entry is one file, and only main.bean is passed.
     expect(
       scanToleranceMultiplier([
@@ -568,7 +568,7 @@ describe("infer_tolerance_from_cost", () => {
       ).toBe(true);
     }
     // Stock reads every other value as false, with no error — including
-    // "yes", which the engine used to take as true (w31/139).
+    // "yes", which the engine used to take as true (w31-routine/139).
     for (const value of ["FALSE", "false", "yes", "0", "", "2"]) {
       expect(
         scanInferToleranceFromCost([
@@ -585,7 +585,7 @@ describe("infer_tolerance_from_cost", () => {
 });
 
 /**
- * w31/233: stock books a sale at cost that takes a whole lot at the lot's
+ * w31-routine/233: stock books a sale at cost that takes a whole lot at the lot's
  * units, so after `6.0 QAY {465 USD}` the sale `-6 QAY {465 USD} @ 240.31
  * USD` is booked `-6.0` and widens USD by 0.5 + 0.5 under the option: stock
  * accepts it against `2789.5 USD`. A write checks the entry before it reads

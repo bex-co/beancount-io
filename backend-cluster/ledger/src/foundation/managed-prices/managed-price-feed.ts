@@ -150,7 +150,7 @@ const HEADER_RE = withStockLines(/^;\s*([a-z][a-z0-9_-]*)\s*:\s*(.+?)\s*$/u);
 // A commodity ends in a letter or digit, as Beancount's lexer reads one:
 // `BTC-` lexed as `BTC` and a minus sign, a negative price, and `BTC.` broke
 // every load (w5/377). A trailing comment runs over U+2028 and U+2029, as
-// Beancount's does (w31/402).
+// Beancount's does (w31-routine/402).
 const PRICE_RE = withStockLines(
   /^(\d{4}-\d{2}-\d{2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+([0-9]+(?:\.[0-9]+)?)[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]*(?:;.*)?$/u,
 );

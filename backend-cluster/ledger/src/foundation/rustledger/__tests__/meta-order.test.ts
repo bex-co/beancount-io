@@ -86,7 +86,7 @@ describe("orderMetaAsWritten", () => {
     ]);
   });
 
-  // w31/107: stock's lexer reads `2026/10/01` and `2026-10-1` as dates, and
+  // w31-routine/107: stock's lexer reads `2026/10/01` and `2026-10-1` as dates, and
   // the engine dates both `2026-10-01`.
   it.each(["2026/10/01", "2026-10-1"])(
     "finds an entry whose source writes its date %s",

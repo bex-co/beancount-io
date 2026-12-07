@@ -26,14 +26,14 @@ import { utcDate } from "../utc-date";
  * passed through untransformed with a ledger error. Each such error
  * ({@link AMORTIZE_REFUSED_CODE}) is placed at the refused transaction's own
  * file and line, as `bea check` reports fava's `AmortizationError`, so two
- * refused transactions can be told apart (w31/319).
+ * refused transactions can be told apart (w31-routine/319).
  *
  * Fidelity notes vs. the Python original:
  * - `amortize_months` is read as `bea`'s copy reads it (`_whole_months`): a
  *   whole number written as a number or as ASCII digits in a string. An
  *   Amount (`3 USD`, which the WASM hands over as `{number, currency}`) and a
  *   string of other digits (an Arabic-Indic three) are refused in both
- *   (w31/320). The WASM serializes a number as a plain string (`3` as `"3"`).
+ *   (w31-routine/320). The WASM serializes a number as a plain string (`3` as `"3"`).
  * - Python interpolates the elided balancing posting before the plugin runs;
  *   rustledger does NOT (it emits the posting without `units`). We therefore
  *   derive either elided leg from the specified leg (a 2-posting amortized
@@ -117,7 +117,7 @@ function amortizeTransaction(
   const first = txn.postings[0];
   const second = txn.postings[1];
   // A posting the engine could not fill has an empty number: the transaction
-  // is not booked, so it passes through as written (w31/218).
+  // is not booked, so it passes through as written (w31-routine/218).
   if (first.units?.number === "" || second.units?.number === "") {
     return { entries: [txn], errs: [] };
   }
@@ -233,7 +233,7 @@ function decimalPlacesOf(numStr: string): number {
  * Read `amortize_months` as `bea`'s `_whole_months` does, or null when it is
  * not a whole number: ASCII digits with an optional sign and fraction, between
  * whitespace Python's `str.strip()` removes. The value is exact, so a count
- * past the cap is named in full, as `bea` names it (w31/320).
+ * past the cap is named in full, as `bea` names it (w31-routine/320).
  */
 function wholeMonths(value: unknown): BigNumber | null {
   if (typeof value !== "string") return null;

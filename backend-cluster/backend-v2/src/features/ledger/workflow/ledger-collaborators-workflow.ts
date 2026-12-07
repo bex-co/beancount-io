@@ -53,7 +53,7 @@ function translateUnknownUser(error: unknown, collaborator: string): unknown {
  * What an owner who tries to leave its own ledger is told. Giving up an
  * owner's access means deleting the ledger, which each surface spells its own
  * way; it named only `deleteLedger`, which REST has no operation called
- * (w31/408).
+ * (w31-routine/408).
  */
 export const OWNER_LEAVE_HINT =
   "An owner's access comes with owning the ledger. To give it up, delete the ledger: MCP and GraphQL `deleteLedger`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}`.";
@@ -63,7 +63,7 @@ export const OWNER_LEAVE_HINT =
  * (docs/mcp.md "Resources"). The ledger service refuses an account that is
  * not a member with a 404, and the host refuses a name no account has with
  * "user does not exist". Both become this one refusal, so the answer never
- * tells which accounts exist (w31/010). Any other upstream failure keeps its
+ * tells which accounts exist (w31-routine/010). Any other upstream failure keeps its
  * own meaning.
  */
 function collaboratorNotFound(
@@ -347,7 +347,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     // The limit check needs the members only on a limited plan, so an
     // unlimited commit never lists them. A preview lists them on every plan:
     // without the list it cannot tell a permission change from a new grant
-    // (w31/415).
+    // (w31-routine/415).
     const existing =
       max !== -1 || input?.dryRun === true
         ? await this.listAllMembers(favaApiClient, ledgerOwner, ledgerName)

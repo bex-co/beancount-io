@@ -2,11 +2,11 @@ import type { CellValue, QueryResult } from "@rustledger/wasm";
 import { withStockBalancesOrder } from "../stock-balances-order";
 
 /**
- * w31/268: stock's `BALANCES` is `ORDER BY account_sortkey(account)`, which
+ * w31-routine/268: stock's `BALANCES` is `ORDER BY account_sortkey(account)`, which
  * keys an account by its root's place among the ledger's `name_*` options and
  * then by name. The engine lists the rows by name alone. The live answers are
  * pinned against stock beanquery by the BQL oracle (`scripts/bql-oracle/`,
- * `source: w31/268`); these pin the sort.
+ * `source: w31-routine/268`); these pin the sort.
  */
 const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
 

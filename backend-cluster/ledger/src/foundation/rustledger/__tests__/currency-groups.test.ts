@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { failedCurrencyGroups, mayFailOneGroup } from "../currency-groups";
 
 /**
- * w31/201: Beancount books a transaction one currency group at a time and
+ * w31-routine/201: Beancount books a transaction one currency group at a time and
  * skips only the group whose sale cannot be booked; the transaction keeps its
  * other groups. The engine refused the whole transaction, so a sale with a
  * fee in EUR left the fee out of every balance, and a later EUR balance
@@ -283,7 +283,7 @@ describe("failedCurrencyGroups", () => {
   });
 
   it("keeps the AVERAGE refusal alone where the engine also refuses the sale", () => {
-    // w31/202: stock stops at AVERAGE; the engine's `Not enough units` for
+    // w31-routine/202: stock stops at AVERAGE; the engine's `Not enough units` for
     // the same sale is not listed beside it.
     const text = [
       '2026-01-01 open Assets:Broker "AVERAGE"',
@@ -362,7 +362,7 @@ describe("failedCurrencyGroups", () => {
   });
 });
 
-// w31/203: stock refuses a cover at cost of a short sale written without its
+// w31-routine/203: stock refuses a cover at cost of a short sale written without its
 // cost (`No position matches`); the engine books it. Its EUR fee is another
 // group, which stock keeps.
 describe("a cover refused for reducing a position held without a cost", () => {
@@ -426,7 +426,7 @@ describe("a cover refused for reducing a position held without a cost", () => {
 });
 
 describe("a currency group a posting with a currency and no number fails beside a blank one", () => {
-  // w31/217: stock books the EUR group, the blank leg taking its residual,
+  // w31-routine/217: stock books the EUR group, the blank leg taking its residual,
   // and none of the USD group's postings.
   const text = [
     "2026-01-01 open Expenses:Food",
@@ -486,7 +486,7 @@ describe("a currency group a posting with a currency and no number fails beside 
   });
 });
 
-// w31/355: the failed sale is a reduction, not every posting at cost in its
+// w31-routine/355: the failed sale is a reduction, not every posting at cost in its
 // account. A buy of a EUR fund in the brokerage account that sells a USD
 // share is booked with the EUR group, as stock books it, where the sale's
 // account alone put both groups in the failed set and refused the whole

@@ -8,7 +8,7 @@ import {
 } from "../stock-syntax-errors";
 
 /**
- * w31/321: a number whose commas stock beancount 3.2.3 refuses. Its lexer
+ * w31-routine/321: a number whose commas stock beancount 3.2.3 refuses. Its lexer
  * reads `[0-9][0-9,]+[0-9]` as one number, `pydecimal_from_cstring` refuses
  * it with `ValueError: Invalid number format: '…'`, and its parser drops the
  * directive. rustledger 0.24.0 reads `note: 1,2` as `1`, and `{1,2 USD}` or
@@ -365,7 +365,7 @@ describe("a number whose commas stock refuses", () => {
   });
 
   it("leaves a column-0 line's number to that line's own words", () => {
-    // The line drops the transaction above it (w31/270), which its hint says.
+    // The line drops the transaction above it (w31-routine/270), which its hint says.
     const [found] = stockSyntaxErrors(
       {
         "main.bean": `${OPENS}2026-01-02 * "qa"\n  Expenses:Food  1 USD\n  Assets:Cash\n1,00 coffee\n`,

@@ -5,7 +5,7 @@
  * `prices/https:/…` when `prices/live.bean` includes it), and the engine loads
  * it as a file. A ledger whose same-day lots, pads or balances sit in two
  * files is booked again from one file in stock's order (`cross-file-lots.ts`,
- * w31/178), and since w31/369 the snapshot keeps that run's prices. The
+ * w31-routine/178), and since w31-routine/369 the snapshot keeps that run's prices. The
  * source helpers skipped every URL include, so that file left the feed out
  * and the snapshot lost every feed price: `getprice`, `value()`, hosted
  * holdings and Holdings read BTC at its purchase, 50000, instead of the

@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/249): the engine reads `accounts` on `#entries` as stock
+ * Wiring test (w31-routine/249): the engine reads `accounts` on `#entries` as stock
  * does, from the parsed ledger's own directives, refuses the reads it cannot
  * answer before they run, and keeps the column names of the query as written.
  * The live answers are pinned against stock beanquery by the BQL oracle in

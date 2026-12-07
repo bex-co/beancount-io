@@ -58,7 +58,7 @@ const DECIMAL_LITERAL = /(?<![\w.$])\d+\.\d+(?![\w.$])/g;
  * split. One starts only where its digits do (`(?<!\d)`): no match ends
  * inside a run of digits, so one that starts inside a run fails where the
  * run's first digit failed. Without that, a run of digits with no point
- * after it is read once from each of its digits (w31/379).
+ * after it is read once from each of its digits (w31-routine/379).
  */
 export const DECIMAL_PARTS = /(?<!\d)\d+\.\d+|\.\d+|(?<!\d)\d+\./g;
 
@@ -204,7 +204,7 @@ function stripZeros(digits: string): string {
 /** Drop insignificant trailing zeros (`503350` → `50335`). */
 function stripTrailingZeros(digits: string): string {
   // Read back from the end: `/0+$/` reads on to the end from each zero of a
-  // run that does not end the numeral (w31/379).
+  // run that does not end the numeral (w31-routine/379).
   let end = digits.length;
   while (end > 0 && digits[end - 1] === "0") end -= 1;
   return digits.slice(0, end);

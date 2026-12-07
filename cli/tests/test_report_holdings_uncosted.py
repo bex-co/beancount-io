@@ -385,7 +385,7 @@ def test_a_quote_still_merges_uncosted_units_into_the_costed_group(tmp_path: Pat
     assert data["valuation"] == "complete"
 
 
-# w31/141: 212 EUR and 50 GBP held without a cost in a USD ledger, EUR quoted
+# w31-routine/141: 212 EUR and 50 GBP held without a cost in a USD ledger, EUR quoted
 # in USD and GBP not at all. Read in its own currency, a position is already
 # in it, at the price map's 1. The candidates dropped the requested currency
 # when it was the commodity and searched only USD: `-x GBP` refused the report

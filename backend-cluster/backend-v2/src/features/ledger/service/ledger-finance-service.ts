@@ -295,7 +295,7 @@ export class LedgerFinanceService
   }
 
   /**
-   * Refuse a conversion to a currency the ledger never names (w1/204, w31/039).
+   * Refuse a conversion to a currency the ledger never names (w1/204, w31-routine/039).
    * Interpolated into the BQL price lookup, a typo or a lowercase `usd` found
    * no price and answered `valuation: "partial"` as if it were a real target;
    * on an empty register root, the early return skipped the ledger service's
@@ -514,7 +514,7 @@ export class LedgerFinanceService
    * `group_entries_by_account` files them for `bea report register`. A
    * window keeps the opens still active at its start, as its clamp does. A
    * custom entry's account values are left out: the journal gives its values
-   * without their types (w31/316).
+   * without their types (w31-routine/316).
    */
   private async entryAccounts(
     favaApiClient: Pick<FavaApiClient, "journal">,

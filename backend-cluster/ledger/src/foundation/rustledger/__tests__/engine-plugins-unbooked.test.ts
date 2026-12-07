@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/204: stock books every transaction before any plugin runs, and a group
+ * w31-routine/204: stock books every transaction before any plugin runs, and a group
  * of postings that fails to book is gone from the entry, so its checking
  * plugins never read a refused sale. The ledger's plugin checks read it
  * whole: under `onecommodity` a sale of a ticker the account never held added

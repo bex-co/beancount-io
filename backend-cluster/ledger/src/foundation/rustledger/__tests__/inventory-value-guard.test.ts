@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { convertedInventoryValueError } from "../inventory-value-guard";
 
 /**
- * w31/360. rustledger 0.24.0 values an inventory that holds a lot by
+ * w31-routine/360. rustledger 0.24.0 values an inventory that holds a lot by
  * converting every currency it can price into that lot's cost currency, where
  * stock values only the positions held at cost. The engine's shapes are
  * stubbed here; `scripts/verify-rustledger.ts` runs the real one.

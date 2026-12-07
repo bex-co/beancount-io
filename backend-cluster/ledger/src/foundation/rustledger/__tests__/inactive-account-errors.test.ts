@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/338: stock's `validate_active_accounts` reads the accounts an entry
+ * w31-routine/338: stock's `validate_active_accounts` reads the accounts an entry
  * names as a set, so a transaction that posts to an unopened or closed
  * account twice is one error. The engine checks each posting, and hosted
  * read the same error once per posting: a preview listed it twice, the

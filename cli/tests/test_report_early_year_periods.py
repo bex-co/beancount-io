@@ -3,7 +3,7 @@
 The pre-1.31 grammar substituted `year-1027` as `999` and rebuilt `0999-W01`
 as `999-W1`, then rejected its own replacement. Fava 1.31 reads four digits
 after a variable as a year that starts a range, never as an offset
-(w31/221), so years before 1000 are named directly.
+(w31-routine/221), so years before 1000 are named directly.
 """
 
 from __future__ import annotations

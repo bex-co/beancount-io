@@ -2,7 +2,7 @@ import { foldBqlColumnFrom } from "../bql-from-fold";
 
 // w23-routine/153: `id` stays out of the wrap's inner list (the id guard would
 // trip on every wrapped query, and outer `id` refuses before running).
-// w31/163: `cost` stays out for the same reason (the cost column guard).
+// w31-routine/163: `cost` stays out for the same reason (the cost column guard).
 const INNER =
   "date, flag, payee, narration, account, position, accounts, balance, cost_currency, cost_date, cost_label, cost_number, currency, day, description, entry, filename, id, lineno, links, location, meta, month, number, other_accounts, posting_flag, price, tags, type, units, weight, year";
 

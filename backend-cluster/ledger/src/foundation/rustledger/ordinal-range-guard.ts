@@ -47,7 +47,7 @@ export function ordinalRangeError(query: string): QueryResult | undefined {
   );
   // The commas whose items to their list's end are judged already: for
   // every clause (1), or for a PIVOT BY too (2). Lists that hold one share
-  // the rest of it (`bql-key-lists.ts`, w31/379).
+  // the rest of it (`bql-key-lists.ts`, w31-routine/379).
   const judged = new Map<number, number>();
   for (const [index, match] of clauses.entries()) {
     const clause = (match[1] as string).toLowerCase().replace(/\s+/g, " ");

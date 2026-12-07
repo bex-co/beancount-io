@@ -1,6 +1,6 @@
 /**
  * A number expression nested 100,000 deep, on the live engine through the
- * real services (w31/293). `Assets:Cash  ((((…5 USD` and `----…5 USD`
+ * real services (w31-routine/293). `Assets:Cash  ((((…5 USD` and `----…5 USD`
  * overflowed the stack of the scans that read a line as stock does, which
  * recursed once per `(` and sign, and rustledger 0.24.0's parser overflows
  * its own at about 4,500 `(` in a worker, so one such line failed every read
@@ -102,7 +102,7 @@ export async function verifyDeepExpressions(): Promise<void> {
         errors: [[6, TOO_DEEP], ...(stock === undefined ? [] : [[6, stock]])],
         transactions: ["Lunch"],
       },
-      `${name}: an error at its line, its transaction dropped, and the rest loads (w31/293)`,
+      `${name}: an error at its line, its transaction dropped, and the rest loads (w31-routine/293)`,
     );
     ok(
       Date.now() - started < 5_000,
@@ -136,7 +136,7 @@ export async function verifyDeepExpressions(): Promise<void> {
       ],
       transactions: ["Lunch"],
     },
-    "a deep balance, price, custom value and pushmeta are each an error at their line (w31/293)",
+    "a deep balance, price, custom value and pushmeta are each an error at their line (w31-routine/293)",
   );
 
   // At the limit the engine reads the expression, as stock does: 500 `(`
@@ -150,7 +150,7 @@ export async function verifyDeepExpressions(): Promise<void> {
       ),
     ),
     { valid: true, errors: [], transactions: ["Groceries", "Lunch"] },
-    "an expression at the limit books as stock books it (w31/293)",
+    "an expression at the limit books as stock books it (w31-routine/293)",
   );
   const signs = await load(
     ledger(`Assets:Cash  ${"-".repeat(LIMIT)}5 USD`, "-6.00 USD"),
@@ -158,7 +158,7 @@ export async function verifyDeepExpressions(): Promise<void> {
   deepStrictEqual(
     [signs.errors.map(([line]) => line), signs.transactions],
     [[13], ["Groceries", "Lunch"]],
-    "500 signs book as stock books them, and the balance fails as in stock (w31/293)",
+    "500 signs book as stock books them, and the balance fails as in stock (w31-routine/293)",
   );
 
   // Every write preview and gate (updateLedgerFiles' dry run on MCP and
@@ -191,7 +191,7 @@ export async function verifyDeepExpressions(): Promise<void> {
       ]),
     ],
     [0, [[6, TOO_DEEP]]],
-    "the dry run previews the error (w31/293)",
+    "the dry run previews the error (w31-routine/293)",
   );
   let refusal = "";
   try {
@@ -205,6 +205,6 @@ export async function verifyDeepExpressions(): Promise<void> {
     `the write is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a number expression nested 100,000 deep is an error at its line, and the rest of the ledger loads (w31/293)",
+    "✓ a number expression nested 100,000 deep is an error at its line, and the rest of the ledger loads (w31-routine/293)",
   );
 }

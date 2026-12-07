@@ -67,7 +67,7 @@ def _first_legs(txns: list[data.Transaction]) -> list[Decimal]:
         "3 USD",
         "1201 USD",
         # Digits of other scripts, which Python's ``\d`` and ``Decimal`` read but
-        # the hosted port does not (w31/320).
+        # the hosted port does not (w31-routine/320).
         '"\u0663"',
         '"1\u0660"',
         '"\uff11"',

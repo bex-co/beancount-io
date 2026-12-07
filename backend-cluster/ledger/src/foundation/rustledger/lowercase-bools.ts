@@ -1,5 +1,5 @@
 /**
- * A bool spelled `true`, `True`, `false` or `False` (w31/248).
+ * A bool spelled `true`, `True`, `false` or `False` (w31-routine/248).
  *
  * Beancount's lexer has two bool words, `TRUE` and `FALSE`. Any other
  * spelling is no key, keyword, currency or account to it, so it is `Invalid

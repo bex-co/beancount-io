@@ -4,7 +4,7 @@ import { ECHO_MAX } from "@/shared/errors/bound-echoes";
 import { BadUserInputError, ErrorCategory } from "@/shared/errors";
 
 /**
- * w31/284. The ledger service echoes some values unquoted, so the quoted-span
+ * w31-routine/284. The ledger service echoes some values unquoted, so the quoted-span
  * backstop cannot see them: a 1,889-character `time` of short words came back
  * in a 2,037-character "Failed to parse date" on MCP, REST and GraphQL, and a
  * `moveEntrySources` `toPath` led a 2,072-character refusal.
@@ -84,7 +84,7 @@ describe("a ledger refusal relayed with the caller's value unquoted", () => {
 });
 
 /**
- * w31/308. The ledger quotes an unknown `interval` or `conversion`, but a
+ * w31-routine/308. The ledger quotes an unknown `interval` or `conversion`, but a
  * value that holds `"` closed the quoted span early, so the quoted-span
  * backstop left the rest of it whole: a 1,981-character interval refusal.
  */

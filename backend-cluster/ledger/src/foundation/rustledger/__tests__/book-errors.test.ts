@@ -70,7 +70,7 @@ describe("locateBookErrors", () => {
     expect(located.map((error) => error.line)).toEqual([8, 11]);
   });
 
-  // w31/107: the engine names the entry `2026-02-01` however its line spells
+  // w31-routine/107: the engine names the entry `2026-02-01` however its line spells
   // the date; stock's lexer reads `2026/02/01` and `2026-2-1` too.
   it.each(["2026-02-01", "2026/02/01", "2026-2-1"])(
     "finds a transaction dated %s",
@@ -178,7 +178,7 @@ describe("unbookedTransactions", () => {
     expect(unbookedTransactions([], [buy, sell])).toEqual([]);
   });
 
-  // w31/218: the engine leaves the units of a posting it could not fill
+  // w31-routine/218: the engine leaves the units of a posting it could not fill
   // empty. Its twin, or a plugin's revalidation that dropped its error, must
   // not let a balance read that number.
   const unfilled = (narration: string): DirectiveJson =>
@@ -214,7 +214,7 @@ describe("unbookedTransactions", () => {
   });
 });
 
-// w31/315: the engine names a transaction by its date and narration alone.
+// w31-routine/315: the engine names a transaction by its date and narration alone.
 // With a twin that shares both, the error had no place and the failed sale
 // stayed in every balance, half booked. The engine books every posting of a
 // transaction it does not refuse, so the twin it left as written is the one.
@@ -621,7 +621,7 @@ describe("same-day twins in two files, told apart by their text", () => {
   });
 });
 
-// w31/138: stock drops a transaction's only posting when it has no amount and
+// w31-routine/138: stock drops a transaction's only posting when it has no amount and
 // reports nothing; the engine reports it as "cannot infer currency".
 describe("loneElidedTransactions", () => {
   const tx = (
@@ -738,7 +738,7 @@ describe("withoutUnbookedTransactions", () => {
     expect(out).toContain("QA Buy");
   });
 
-  it("blanks the whole transaction for an error on one of its postings (w31/198)", () => {
+  it("blanks the whole transaction for an error on one of its postings (w31-routine/198)", () => {
     const categorize = {
       ...book("Failed to categorize posting 2"),
       file: "main.bean",

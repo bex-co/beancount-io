@@ -1,5 +1,5 @@
 /**
- * Wiring test (w31/182): the parse adds each included file's operating
+ * Wiring test (w31-routine/182): the parse adds each included file's operating
  * currencies to the entry file's, as stock Beancount's loader does. The live
  * WASM parse needs `--experimental-vm-modules` (see `loader.ts`), so the
  * loader is stubbed with what rustledger returns once the included `option`

@@ -1,5 +1,5 @@
 /**
- * A `%` flag on the live engine through the real services (w31/192).
+ * A `%` flag on the live engine through the real services (w31-routine/192).
  * Beancount's lexer reads `%` as a flag, on a transaction and on a posting,
  * as it reads `!`, `&`, `#` and `?`. rustledger 0.24.0 reads it as a comment:
  * an indented `% Assets:Cash -10.00 USD` posting was dropped without a word,
@@ -96,7 +96,7 @@ export async function verifyPercentFlags(): Promise<void> {
         ["2026-08-25", "*"],
       ],
     ],
-    "the raw engine reads a % posting now; check a % transaction too, then drop the stand-in (w31/192)",
+    "the raw engine reads a % posting now; check a % transaction too, then drop the stand-in (w31-routine/192)",
   );
 
   const files = { "main.bean": LEDGER };
@@ -112,7 +112,7 @@ export async function verifyPercentFlags(): Promise<void> {
         ["2026-08-27", "&", "? Assets:Cash -1.00", "- Expenses:Food:Coffee 1.00"],
       ],
     ],
-    "a % posting and transaction read with every posting, and & and ? as written, as stock reads them (w31/192)",
+    "a % posting and transaction read with every posting, and & and ? as written, as stock reads them (w31-routine/192)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -146,7 +146,7 @@ export async function verifyPercentFlags(): Promise<void> {
         ["Expenses:Food:Coffee", { USD: "12.00" }],
       ],
     },
-    "BQL reads the % postings and flags, as bean-query does (w31/192)",
+    "BQL reads the % postings and flags, as bean-query does (w31-routine/192)",
   );
 
   // The % transaction's detail opens on its own text.
@@ -161,7 +161,7 @@ export async function verifyPercentFlags(): Promise<void> {
   deepStrictEqual(
     context?.slice.split("\n")[0],
     '2026-08-26 % "qa" "percent transaction flag"',
-    "the % transaction's Entry Context opens its own text (w31/192)",
+    "the % transaction's Entry Context opens its own text (w31-routine/192)",
   );
 
   // Every write preview and gate diffs this error list: a % posting that
@@ -194,7 +194,7 @@ export async function verifyPercentFlags(): Promise<void> {
       projected.newErrors.map((error) => error.message.slice(0, failed.length)),
     ],
     [0, [failed]],
-    "a % posting dated before the assertion previews one new Balance failed error, as bean-check fails it (w31/192)",
+    "a % posting dated before the assertion previews one new Balance failed error, as bean-check fails it (w31-routine/192)",
   );
   let refusal: unknown;
   try {
@@ -210,7 +210,7 @@ export async function verifyPercentFlags(): Promise<void> {
 
   // An indented % line that is no posting is stock's syntax error; the
   // engine read it as a comment. Stock drops its transaction, so the balance
-  // after it fails, as bean-check 3.2.3 says (w31/255).
+  // after it fails, as bean-check 3.2.3 says (w31-routine/255).
   const stray = await parseLedgerFiles(
     {
       "main.bean": LEDGER.replace(
@@ -230,12 +230,12 @@ export async function verifyPercentFlags(): Promise<void> {
       [19, "Invalid token: 'posting'"],
       [22, "Balance failed for Assets:Cash: expected 37.75 USD, got 38.75 USD"],
     ],
-    "an indented % line that is no posting is stock's invalid tokens at its line, and its transaction leaves the balance, as in bean-check (w31/192, w31/255)",
+    "an indented % line that is no posting is stock's invalid tokens at its line, and its transaction leaves the balance, as in bean-check (w31-routine/192, w31-routine/255)",
   );
 
   // A bare % header, at the end of its line or its file: the capital stand-in
   // joins nothing there, so the engine reads it as a flag, as stock does
-  // (w31/303).
+  // (w31-routine/303).
   const bare = await parseLedgerFiles(
     {
       "main.bean": `${LEDGER}2026-08-30 %\n  Assets:Cash  -2.00 USD\n  Expenses:Food:Coffee\n\n2026-08-31 balance Assets:Cash 35.75 USD\n2026-09-01 %`,
@@ -251,9 +251,9 @@ export async function verifyPercentFlags(): Promise<void> {
         ["2026-09-01", "%"],
       ],
     ],
-    "a bare % header in a ledger that writes & and ? reads clean with its postings, as bean-check 3.2.3 reads it (w31/303)",
+    "a bare % header in a ledger that writes & and ? reads clean with its postings, as bean-check 3.2.3 reads it (w31-routine/303)",
   );
   console.log(
-    "✓ a % flag on a posting or a transaction reads as stock reads it, in checks, BQL, the journal and write previews (w31/192)",
+    "✓ a % flag on a posting or a transaction reads as stock reads it, in checks, BQL, the journal and write previews (w31-routine/192)",
   );
 }

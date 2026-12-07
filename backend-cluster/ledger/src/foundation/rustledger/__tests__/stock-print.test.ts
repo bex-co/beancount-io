@@ -7,7 +7,7 @@ import { restoreStockPerUnitFigures } from "../stock-per-unit";
 import { isPlainPrint, stockPrintResult, stockPrintText } from "../stock-print";
 
 /**
- * w31/322: plain BQL `PRINT` writes what stock beanquery 0.2.0 prints. The
+ * w31-routine/322: plain BQL `PRINT` writes what stock beanquery 0.2.0 prints. The
  * stream is the snapshot's for the note's repro (WASM-free); each expected
  * line is stock's `PRINT` of the same source with its spaces collapsed. The
  * live check through the shell is `scripts/stock-print.ts`.

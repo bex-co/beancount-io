@@ -1,6 +1,6 @@
 /**
  * A `NULL` among a `custom` directive's values, on the live engine through
- * the real services (w31/288). Stock's grammar takes a custom value as a
+ * the real services (w31-routine/288). Stock's grammar takes a custom value as a
  * string, a date, a bool, an account or an amount; `NULL` is its lexer's
  * `NONE`, which only a metadata value may be. So `bean-check`, `bea check`
  * and Fava refuse `custom "budget" Expenses:Food "monthly" NULL` with
@@ -77,7 +77,7 @@ export async function verifyCustomNullValues(): Promise<void> {
   deepStrictEqual(
     rawRead,
     [[], [["x", ["a", "b"], {}]]],
-    "the raw engine refuses a NULL custom value now; drop the w31/288 report so it is not doubled",
+    "the raw engine refuses a NULL custom value now; drop the w31-routine/288 report so it is not doubled",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean");
@@ -97,7 +97,7 @@ export async function verifyCustomNullValues(): Promise<void> {
         ],
       ],
     ],
-    "each NULL custom value is stock's syntax error and its directive is dropped; a NULL metadata value and an expression value read as before (w31/288)",
+    "each NULL custom value is stock's syntax error and its directive is dropped; a NULL metadata value and an expression value read as before (w31-routine/288)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -128,7 +128,7 @@ export async function verifyCustomNullValues(): Promise<void> {
       ]),
     ],
     [0, [[4, NONE]]],
-    "the note's budget previews stock's syntax error (w31/288)",
+    "the note's budget previews stock's syntax error (w31-routine/288)",
   );
   let refusal = "";
   try {
@@ -142,6 +142,6 @@ export async function verifyCustomNullValues(): Promise<void> {
     `the append is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a NULL among a custom directive's values is stock's syntax error, drops the directive and fails a write's preview (w31/288)",
+    "✓ a NULL among a custom directive's values is stock's syntax error, drops the directive and fails a write's preview (w31-routine/288)",
   );
 }

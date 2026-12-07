@@ -97,7 +97,7 @@ describe("valueHoldingRows", () => {
   /**
    * The three values it adds: the quote, the conversion rate, and the quote
    * in the conversion currency. The composer values a lot group, not a row,
-   * so no market value is added (w31/314).
+   * so no market value is added (w31-routine/314).
    */
   const added = (valued: ReturnType<typeof value>) =>
     valued.rows[0]!.slice(DETAIL.length, DETAIL.length + 3);
@@ -168,7 +168,7 @@ describe("valueHoldingRows", () => {
     expect(dates(valued)).toEqual(["2026-10-01", "2026-10-01"]);
   });
 
-  // w31/141: 200 EUR bought at a cost of 1.10 USD, read in EUR. Beancount's
+  // w31-routine/141: 200 EUR bought at a cost of 1.10 USD, read in EUR. Beancount's
   // price map answers 1 for a currency in itself; without it the lot went
   // through USD and back and read 199.9999999999999999992 EUR.
   it("quotes the conversion currency in itself at 1, undated", () => {
@@ -178,7 +178,7 @@ describe("valueHoldingRows", () => {
       "EUR",
     );
     // The inverse is Python's 28-digit quotient, as in `bea`, not
-    // BigNumber's 20 decimal places (w31/314).
+    // BigNumber's 20 decimal places (w31-routine/314).
     expect(added(valued)).toEqual([
       "1.2",
       "0.8333333333333333333333333333",
@@ -234,7 +234,7 @@ describe("resolveHoldingsConversion", () => {
     expect(resolveHoldingsConversion("UNITS", ["USD"])).toBeNull();
   });
 
-  // w31/378: Beancount 3 reads a currency of any length and a futures
+  // w31-routine/378: Beancount 3 reads a currency of any length and a futures
   // contract; the 24-character cap refused both as a conversion, and turned a
   // long operating currency's default into units.
   it.each([
@@ -332,7 +332,7 @@ describe("composeHoldings", () => {
         accounts: ["Assets:Broker:AAPL", "Assets:IRA:AAPL"],
         commodity: "AAPL",
         units: { number: "15", currency: "AAPL" },
-        // 2500 / 15 in Python's 28 digits, as `bea` divides (w31/314).
+        // 2500 / 15 in Python's 28 digits, as `bea` divides (w31-routine/314).
         average_cost: {
           number: "166.6666666666666666666666667",
           currency: "USD",
@@ -850,7 +850,7 @@ describe("composeHoldings", () => {
       });
     });
 
-    // w31/141: 212 EUR and 50 GBP held without a cost in a USD ledger, EUR
+    // w31-routine/141: 212 EUR and 50 GBP held without a cost in a USD ledger, EUR
     // quoted in USD and GBP not at all. Read in its own currency, each is
     // worth its units at 1, as the balance sheet and `bea report holdings`
     // answer. Valued through USD and back, 212 EUR read
@@ -911,7 +911,7 @@ describe("composeHoldings", () => {
       });
     });
 
-    // w31/166: 100 EUR in a USD ledger, with a day quoted in both directions.
+    // w31-routine/166: 100 EUR in a USD ledger, with a day quoted in both directions.
     // `bea report holdings`, the balance sheet, stock beancount and hosted
     // `getprice()` settle such a day by the shared rule: the direction quoted
     // less often up to that day wins, a tie goes to the quote from the
@@ -1014,7 +1014,7 @@ describe("composeHoldings", () => {
         ).toEqual([usd("105"), usd("1.05")]);
       });
 
-      // w31/177: one day in two files. `prices.bean` quotes EUR at 1.10 USD
+      // w31-routine/177: one day in two files. `prices.bean` quotes EUR at 1.10 USD
       // on line 1, and `main.bean` quotes USD at 0.80 EUR and then EUR at
       // 1.20 USD. The ledger lists each base in stock's line order across
       // files (pinned in its `verify-rustledger.ts`). USD→EUR, quoted once to
@@ -1435,7 +1435,7 @@ describe("composeHoldings", () => {
         operatingCurrencies: ["USD"],
       });
 
-    // w31/141: `bea report holdings -x EUR` answers 200.00 EUR at a price of
+    // w31-routine/141: `bea report holdings -x EUR` answers 200.00 EUR at a price of
     // 1 EUR for 200 EUR held at a cost of 1.10 USD.
     it.each(["account", "commodity"] as const)(
       "values a %s group of the conversion currency at its units",
@@ -1737,7 +1737,7 @@ describe("composeHoldings", () => {
       });
     });
 
-    // w31/314: `bea report holdings` computes in Python's `Decimal` context,
+    // w31-routine/314: `bea report holdings` computes in Python's `Decimal` context,
     // 28 significant digits rounded half-even after every operation, and
     // sums a group's lots before it values them. The hosted composer divided
     // with BigNumber's 20 decimal places and valued each lot apart, so a
@@ -1931,7 +1931,7 @@ describe("composeHoldings", () => {
       });
     });
 
-    // w31/314: under a conversion `bea` merges every part valued into the
+    // w31-routine/314: under a conversion `bea` merges every part valued into the
     // same currencies (w1/288), an uncosted position valued on its own
     // included. Its basis is unknown, so the merged row's is too. The
     // hosted composer kept that position on a row of its own.
@@ -2028,7 +2028,7 @@ describe("composeHoldings", () => {
       });
     });
 
-    // w31/354: the engine's `cost(sum(position))` of a lot bought at
+    // w31-routine/354: the engine's `cost(sum(position))` of a lot bought at
     // `{0 USD}` (an airdrop, a gift) is `{}`, as stock beanquery's is an
     // empty inventory. `bea report holdings` holds the lot at a basis of
     // 0 USD; the composer left it out, so 100 airdropped QAUNI beside 10

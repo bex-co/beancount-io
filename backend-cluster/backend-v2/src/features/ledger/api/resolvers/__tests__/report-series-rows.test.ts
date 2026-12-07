@@ -16,7 +16,7 @@ import { graphqlRateLimitMiddleware } from "@/server/graphql/rate-limit-middlewa
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 
 /**
- * w31/392. A report holds up to 3,660 intervals in each of its series, and
+ * w31-routine/392. A report holds up to 3,660 intervals in each of its series, and
  * TypeGraphQL ran every field of every row through the global middlewares'
  * async chain, though each acts on root fields only: a 20-year daily overview
  * (51,000 rows) took 0.85 s to resolve in process, 85% of it that chain, and
@@ -37,7 +37,7 @@ beforeAll(async () => {
 const isList = (type: GraphQLOutputType): boolean =>
   isNonNullType(type) ? isList(type.ofType) : isListType(type);
 
-describe("report series rows (w31/392)", () => {
+describe("report series rows (w31-routine/392)", () => {
   it.each(ROWS)("%s resolves its fields as plain properties", (name) => {
     const type = schema.getType(name);
     if (!isObjectType(type)) throw new Error(`${name} is not an object type`);

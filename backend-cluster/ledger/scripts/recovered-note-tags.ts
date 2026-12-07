@@ -1,7 +1,7 @@
 /**
  * The tags and links of a note or document stock reads from an indented line,
  * or past an error on its line, on the live engine through the real services
- * (w31/295). Beancount 3.2.3's parser reads `  2026-03-06 note
+ * (w31-routine/295). Beancount 3.2.3's parser reads `  2026-03-06 note
  * Liabilities:Card "Called" #t1 ^call-1` under an `event` (or any directive),
  * a note run onto a posting's line, or one after a second date, with its own
  * tags and links and the tags a `pushtag` holds there. rustledger 0.24.0
@@ -72,20 +72,20 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
     deepStrictEqual(
       (await load([...parent, NOTE])).syntax,
       called(["t1"]),
-      `a note indented under ${name} keeps its tags and links (w31/295)`,
+      `a note indented under ${name} keeps its tags and links (w31-routine/295)`,
     );
     deepStrictEqual(
       (await load(pushed([...parent, NOTE]))).syntax,
       called(["p", "t1"]),
-      `a note indented under ${name} keeps the pushed tag too (w31/295)`,
+      `a note indented under ${name} keeps the pushed tag too (w31-routine/295)`,
     );
     deepStrictEqual(
       (await load(pushed([...parent, DOCUMENT]))).syntax,
       [["2026-03-06", "document", ["p", "t1"], ["d1"]]],
-      `a document indented under ${name} keeps the pushed tag (w31/295)`,
+      `a document indented under ${name} keeps the pushed tag (w31-routine/295)`,
     );
   }
-  // A note run onto a posting's line (w31/289), or after a second date (w31/287).
+  // A note run onto a posting's line (w31-routine/289), or after a second date (w31-routine/287).
   deepStrictEqual(
     (
       await load(
@@ -97,7 +97,7 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       )
     ).syntax,
     called(["p", "t1"], ["l1"]),
-    "a note run onto a posting's line keeps its tags and links (w31/295)",
+    "a note run onto a posting's line keeps its tags and links (w31-routine/295)",
   );
   deepStrictEqual(
     (
@@ -108,9 +108,9 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       )
     ).syntax,
     called(["p", "t1"], ["l1"]),
-    "a note after a second date keeps its tags and links (w31/295)",
+    "a note after a second date keeps its tags and links (w31-routine/295)",
   );
-  // A `pushtag` stock reads past an error (w31/294's last gap), and one on an
+  // A `pushtag` stock reads past an error (w31-routine/294's last gap), and one on an
   // indented line no dated directive holds, which the engine reads itself.
   deepStrictEqual(
     (
@@ -121,7 +121,7 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       ])
     ).syntax,
     called(["trip"], []),
-    "a pushtag stock reads past a tag tags the note below (w31/295)",
+    "a pushtag stock reads past a tag tags the note below (w31-routine/295)",
   );
   deepStrictEqual(
     (
@@ -134,7 +134,7 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       ])
     ).syntax,
     called(["p", "q", "t1"]),
-    "an indented pushtag, and a note indented under a statement, read as stock reads them (w31/295)",
+    "an indented pushtag, and a note indented under a statement, read as stock reads them (w31-routine/295)",
   );
   // Controls: a note at the start of its line, and an indented transaction.
   deepStrictEqual(
@@ -176,7 +176,7 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       filter: "#t1",
     }).map((directive) => [directive.date, directive.type]),
     [["2026-03-06", "note"]],
-    "the journal's #t1 filter lists the recovered note (w31/295)",
+    "the journal's #t1 filter lists the recovered note (w31-routine/295)",
   );
   const bql = async (lines: string[], tag: string) =>
     (
@@ -194,7 +194,7 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
   deepStrictEqual(
     await bql(repro, "t1"),
     called(["p", "t1"]),
-    "BQL lists the recovered note with the pushed tag (w31/295)",
+    "BQL lists the recovered note with the pushed tag (w31-routine/295)",
   );
   deepStrictEqual(
     await bql(
@@ -202,9 +202,9 @@ export async function verifyRecoveredNoteTags(): Promise<void> {
       "p",
     ),
     called(["p", "t1"]),
-    "BQL gives a note at the start of its line its pushed tag (w31/295)",
+    "BQL gives a note at the start of its line its pushed tag (w31-routine/295)",
   );
   console.log(
-    "✓ a note or document read from an indented line, or past an error on it, keeps its tags and links and the pushed ones (w31/295)",
+    "✓ a note or document read from an indented line, or past an error on it, keeps its tags and links and the pushed ones (w31-routine/295)",
   );
 }

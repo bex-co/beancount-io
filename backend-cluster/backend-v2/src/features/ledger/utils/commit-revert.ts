@@ -116,14 +116,14 @@ export function planRevert(
  * What a revert is told when a later commit changed a file it would restore,
  * so undoing the commit would discard that work. REST, GraphQL and MCP all
  * reach it, so it names each surface's read and file writes, as
- * `FILE_SHA_CONFLICT_HINT` does (w31/405, w31/407).
+ * `FILE_SHA_CONFLICT_HINT` does (w31-routine/405, w31-routine/407).
  */
 export const REVERT_NEWER_CHANGES_HINT =
   "Read the current files (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, or REST `GET` on the file) and make the change yourself with the file writes (MCP `updateLedgerFiles`, `createLedgerFiles` and `deleteLedgerFiles`; GraphQL `updateLedgerFile`, `createLedgerFile` and `deleteLedgerFile`; REST `PUT` and `DELETE` on the file). Revert only a commit whose files nothing has changed since.";
 
 /**
  * What a revert of a root or merge commit is told: where each surface lists
- * the ordinary commits it can revert (w31/407).
+ * the ordinary commits it can revert (w31-routine/407).
  */
 export const REVERT_ORDINARY_COMMIT_HINT =
   "Pass the sha of an ordinary commit, one with a single parent, from the ledger's commits: MCP `beancount://{owner}/{name}/commits`, GraphQL `listCommits`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/commits`.";
@@ -131,8 +131,8 @@ export const REVERT_ORDINARY_COMMIT_HINT =
 /**
  * What a revert is told when another write lands between its read and its
  * commit. It takes a commit, never a file `sha`, and chooses no path, so the
- * hints a lost race otherwise maps to (the file write's, w31/405, or the
- * create's, w31/008) name an argument it cannot send (w31/406).
+ * hints a lost race otherwise maps to (the file write's, w31-routine/405, or the
+ * create's, w31-routine/008) name an argument it cannot send (w31-routine/406).
  */
 export const REVERT_WRITE_RACE_HINT =
   "Another write changed a file this revert touches after the revert read it, so nothing was reverted. Send the same call again: it re-reads the files, then reverts the commit, or refuses naming each file a newer commit changed.";
@@ -161,7 +161,7 @@ export async function commitRevert<T>(commit: () => Promise<T>): Promise<T> {
 
 /**
  * Each file the commit modified, as text at its parent and at the commit, for
- * telling whether the commit renamed an account (w31/150). None when one of
+ * telling whether the commit renamed an account (w31-routine/150). None when one of
  * them is not UTF-8 text: a rename rewrites text files only.
  */
 export function modifiedTexts(
@@ -218,6 +218,6 @@ export const REVERT_SHA_DESCRIPTION =
 export const REVERT_MESSAGE_DESCRIPTION =
   'The revert commit\'s message; defaults to `Revert "<subject>"` and the sha it reverts.';
 
-/** The revert result's `bankMappings`, as REST, GraphQL and MCP publish it (w31/150). */
+/** The revert result's `bankMappings`, as REST, GraphQL and MCP publish it (w31-routine/150). */
 export const REVERTED_BANK_MAPPINGS_DESCRIPTION =
   "Bank mappings moved back, when the commit renamed an account (renameAccount); empty otherwise.";

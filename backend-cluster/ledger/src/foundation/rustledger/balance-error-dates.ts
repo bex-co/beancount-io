@@ -12,7 +12,7 @@ const DATED_HEADER = new RegExp(String.raw`^${SOURCE_DATE}\s+balance\s`, "u");
  * names the account and both amounts but no date, so two assertions of one
  * amount (the monthly "0.00" card checks) could not be told apart when only one
  * failed (w21/677); the line it reports can. The date is the engine's
- * `YYYY-MM-DD`, however the line spells it (w31/107).
+ * `YYYY-MM-DD`, however the line spells it (w31-routine/107).
  */
 export function withBalanceErrorDates(
   errors: readonly BeancountError[],

@@ -13,7 +13,7 @@ describe("isCompleteAccountToken", () => {
     "Assets:Qa-20261020:\u0939\u093F\u0902\u0926\u0940",
     "Assets:Qa-20261020:E\u0301pargne",
     "Assets:Qa-20261020:\u01C5ep",
-    // w31/252: a caseless letter may start a part below the first one, or
+    // w31-routine/252: a caseless letter may start a part below the first one, or
     // follow the first one's capital or digit.
     "Assets:Cash:现金",
     "Expenses:1食物",
@@ -43,7 +43,7 @@ describe("isCompleteAccountToken", () => {
     // w4/1048: an initial Roman numeral or circled letter.
     "Assets:\u2163Fund",
     "Assets:\u24B6Fund",
-    // w31/252: stock Beancount, and so the ledger's check, reports these.
+    // w31-routine/252: stock Beancount, and so the ledger's check, reports these.
     "Assets:现金",
     "Expenses:\u01C5ep",
     "资产:Cash",
@@ -183,7 +183,7 @@ describe("account name reasons (w0/017)", () => {
     expect(message("Assets:Bank_1")).toBe("invalid-character:Bank_1");
   });
 
-  // w31/252: the check reports a first part that starts with a caseless or
+  // w31-routine/252: the check reports a first part that starts with a caseless or
   // titlecase letter, as stock Beancount does, so the form says so first.
   it.each([
     ["Expenses:食物", "食物"],

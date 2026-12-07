@@ -83,7 +83,7 @@ describe("intervalRanges", () => {
 
   it("preserves chart series when a ledger includes a 9999-12-31 transaction", () => {
     // The first entry is within ten years of it: from 2024 the years are
-    // more than a report holds (w31/392).
+    // more than a report holds (w31-routine/392).
     const directives: DirectiveJson[] = [
       {
         type: "transaction",
@@ -855,7 +855,7 @@ describe("interval name case", () => {
 });
 
 /**
- * w31/222. A ledger with a `fiscal-year-end` could not group a report by
+ * w31-routine/222. A ledger with a `fiscal-year-end` could not group a report by
  * fiscal year or quarter: `fiscal_year` and `fiscal_quarter` were refused as
  * unknown names, though Fava 1.31 offers both (`get_interval(value, fye)`).
  */
@@ -1005,12 +1005,12 @@ describe("fiscal intervals", () => {
 });
 
 /**
- * w31/307. The key was validated only once there was something to bucket: a
+ * w31-routine/307. The key was validated only once there was something to bucket: a
  * selection without a transaction returned `[]` before the interval was
  * resolved, so `interval=bogus` with a filter matching nothing (or on a ledger
  * with no transaction yet) answered an empty 200 instead of the refusal.
  */
-describe("an empty selection still validates the interval (w31/307)", () => {
+describe("an empty selection still validates the interval (w31-routine/307)", () => {
   const opens: DirectiveJson[] = ["Assets:Cash", "Expenses:Food"].map(
     (account) => ({
       type: "open",
@@ -1076,13 +1076,13 @@ describe("an empty selection still validates the interval (w31/307)", () => {
 });
 
 /**
- * w31/392. A report took a span of any length: `interval=day` over 1980-2020
+ * w31-routine/392. A report took a span of any length: `interval=day` over 1980-2020
  * held the API for 12 s in production, and past a 100,000-step loop guard the
  * last row silently covered every remaining year, holding every expense of
  * the ledger. A span of more intervals than a report holds is refused before
  * any row is built, naming the count Fava 1.31 would build.
  */
-describe("the report interval limit (w31/392)", () => {
+describe("the report interval limit (w31-routine/392)", () => {
   const corpus = favaIntervalCounts as unknown as {
     cases: Array<[IntervalKey, string, string, string, boolean, number]>;
   };

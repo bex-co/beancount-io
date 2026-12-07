@@ -17,7 +17,7 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * The prices stock's `implicit_prices` draws, and the order stock lists a
- * day's prices in (w31/365, w31/368).
+ * day's prices in (w31-routine/365, w31-routine/368).
  *
  * Stock's plugin keeps an inventory of its own for each account and walks the
  * booked postings in order. A posting draws its `@` price when it has one.
@@ -31,7 +31,7 @@ import { withStockLines } from "./stock-lines";
  * quotes of one pair is the day's quote.
  *
  * The engine lists a day's written prices first and the prices it draws
- * after them, in the order it reads its transactions (w31/368). A `price HOOL
+ * after them, in the order it reads its transactions (w31-routine/368). A `price HOOL
  * 110 USD` written below a same-day buy at `{100 USD}` is the day's last
  * quote in stock; the engine's last was the buy's 100. And of two same-day
  * buys in two files, stock's last quote is the one on the higher line, the
@@ -40,12 +40,12 @@ import { withStockLines } from "./stock-lines";
  * Under `NONE` stock books each costed posting as written and dates it on its
  * transaction's day. The engine leaves a posting that runs against the
  * account's holdings undated, and its own `implicit_prices` reads those
- * undated costs as one lot (w31/260). After `2 QA {100 USD}`, a sale
+ * undated costs as one lot (w31-routine/260). After `2 QA {100 USD}`, a sale
  * `-2 QA {100 USD} @ 120 USD` and a buy back `2 QA {100 USD}`, it read the
  * buy back as a reduction of the sale and drew no 100 USD price, so the
  * holding was valued at the sale's 120. The other way round, a sale written
  * at a lot's very cost and date reduces that lot in stock and draws nothing;
- * undated, it drew the cost again (w31/365).
+ * undated, it drew the cost again (w31-routine/365).
  *
  * {@link withStockImplicitPrices} draws stock's prices from the booked stream,
  * whose `NONE` lots are dated by then, and lists each day's prices in stock's
@@ -476,7 +476,7 @@ export function withStockImplicitPrices(
     }
     if (order === undefined) {
       // The source does not place the day's written prices: they stay, and
-      // stock's drawn prices follow them in the order drawn (w31/365).
+      // stock's drawn prices follow them in the order drawn (w31-routine/365).
       if (!redraw || sameKeys(drawnByEngine, drawnByStock)) continue;
       // Where both draw a price, it stays the engine's own.
       const shared = new Map<string, Price>();
@@ -541,7 +541,7 @@ export function withStockImplicitPrices(
 
 /**
  * `directives` with each price `implicit_prices` drew at a figure the engine
- * divided from a total given stock's figure instead (w31/377). `figures`
+ * divided from a total given stock's figure instead (w31-routine/377). `figures`
  * maps the {@link priceKey} a posting draws at, with the engine's number, to
  * stock's number for it (`stock-per-unit.ts`).
  *

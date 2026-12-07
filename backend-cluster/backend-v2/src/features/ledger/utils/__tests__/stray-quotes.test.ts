@@ -1,7 +1,7 @@
 import { withStrayQuotesMasked } from "../stray-quotes";
 
 /**
- * w31/266: stock's lexer opens a string only where a token starts and the
+ * w31-routine/266: stock's lexer opens a string only where a token starts and the
  * string closes; a `"` it reaches inside an invalid token is part of that
  * token. The ledger service reads the same (its `stray-quotes.ts`); each
  * masked token below is what stock 3.2.3's `bean-check` names in
@@ -25,7 +25,7 @@ describe("withStrayQuotesMasked", () => {
     expect(masked).toBe(source.replace(tokens, tokens.replace(/"/g, "'")));
   });
 
-  // w31/269: stock's lexer reads a column-0 tag line as tokens, so its quote
+  // w31-routine/269: stock's lexer reads a column-0 tag line as tokens, so its quote
   // opens a string that the narration's opening quote closes, and the
   // narration's closing quote lands inside an invalid token.
   it("reads a tag line's quote as a string's start", () => {
@@ -36,7 +36,7 @@ describe("withStrayQuotesMasked", () => {
     expect(withStrayQuotesMasked(skipped)).toBe(skipped);
   });
 
-  // w31/299: so does a line of text, a number at column 0, and an indented
+  // w31-routine/299: so does a line of text, a number at column 0, and an indented
   // line no entry holds: stock's lexer reads tokens there, and the string the
   // quote opens runs to the header's first quote.
   it.each([

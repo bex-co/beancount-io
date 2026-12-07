@@ -2,7 +2,7 @@ import type { BeancountError } from "@rustledger/wasm";
 import { locateRepeatedOpenCloseErrors } from "../repeated-opens-closes";
 
 /**
- * w31/374: the engine flags a second `open` or `close` on the copy it loads
+ * w31-routine/374: the engine flags a second `open` or `close` on the copy it loads
  * later; bean-check 3.2.3 on the copy with the higher line, whatever its file
  * (`entry_sortkey`). The engine's errors are scripted here (WASM-free); the
  * expected places are stock's on the same text.

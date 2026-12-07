@@ -5,13 +5,13 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/217: stock puts a posting with a currency and no number
+ * w31-routine/217: stock puts a posting with a currency and no number
  * (`Assets:Bank  USD`) in that currency's group, where the blank posting
  * joins it, and fills one number per group. With two left out it reports
  * `Too many missing numbers for currency group 'USD'` on the first and books
  * none of that group's postings; the transaction keeps its other groups. The
  * engine reports `E3002` instead and books the bank leg against the
- * residual, so every balance counted it. w31/220: a price with no number on
+ * residual, so every balance counted it. w31-routine/220: a price with no number on
  * a posting at cost is a number left out too; the engine books it with no
  * price and reports nothing, and the ledger's own error for it gives way to
  * stock's. The engine is stubbed with what it returns for each text
@@ -44,7 +44,7 @@ const TRIP = [
   "  Liabilities:Card",
 ].join("\n");
 
-/** A buy whose price leaves its number out, beside a blank leg (w31/220). */
+/** A buy whose price leaves its number out, beside a blank leg (w31-routine/220). */
 const PRICED_BUY = [
   "2026-01-01 open Assets:Inv",
   "2026-01-01 open Assets:Bank",
@@ -308,7 +308,7 @@ describe("a posting with a currency and no number beside a blank one", () => {
     );
     expect(queried).toHaveLength(1);
     // Each line commented out reads one column past the posting above it,
-    // where the engine reads no end to that posting's metadata (w31/348).
+    // where the engine reads no end to that posting's metadata (w31-routine/348).
     expect(queried[0]!.split("\n").slice(5)).toEqual([
       '2026-08-24 * "trip"',
       "  Expenses:Hotel  100.00 EUR",
@@ -319,7 +319,7 @@ describe("a posting with a currency and no number beside a blank one", () => {
   });
 });
 
-describe("a price with no number at a cost beside a blank leg (w31/220)", () => {
+describe("a price with no number at a cost beside a blank leg (w31-routine/220)", () => {
   it("books none of the buy, with stock's one error in place of the ledger's", async () => {
     const snapshot = await parseLedgerFilesInProcess(
       { "main.bean": PRICED_BUY },

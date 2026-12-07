@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * The bare `cost` column (w31/163).
+ * The bare `cost` column (w31-routine/163).
  *
  * Stock beanquery 0.2.0 has no `cost` column. rustledger 0.24.0 has one, and
  * on a reduction it reads the lot's cost without its sign: `-2 VTI {100.00

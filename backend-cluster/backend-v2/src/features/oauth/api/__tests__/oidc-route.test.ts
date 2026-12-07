@@ -2337,7 +2337,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     );
   });
 
-  it("consent: a refused credential is told so, not asked for one (w31/026)", async () => {
+  it("consent: a refused credential is told so, not asked for one (w31-routine/026)", async () => {
     for (const bearer of ["garbage.token.value", `bcio_${"0".repeat(32)}`]) {
       const { jar, uid } = await startAuthorization();
 

@@ -8,7 +8,7 @@ const COMMIT_REF_SPACE_HINT =
 
 /**
  * Refuse a commit ref with a line break or with a space where git never allows
- * one, before the repository host is asked (w31/024, w31/061, w31/062).
+ * one, before the repository host is asked (w31-routine/024, w31-routine/061, w31-routine/062).
  *
  * Line breaks (`\r`, `\n`) are refused anywhere in the ref — including inside
  * `@{…}` / `^{…}` groups and after `:/` — because the host's line-oriented git

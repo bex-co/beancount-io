@@ -60,7 +60,7 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
  * combining dot a lowercase pass leaves, as a plain "i". Python's
  * `re.IGNORECASE`, which Fava uses, reads i, I, ı and İ as one letter; the `i`
  * flag keeps ı and İ apart (their case mapping is language-specific). Ported
- * from the ledger's `directive-filter.ts` (w21/569, w31/279); keep the two in
+ * from the ledger's `directive-filter.ts` (w21/569, w31-routine/279); keep the two in
  * step.
  */
 function foldDottedI(text: string): string {
@@ -121,7 +121,7 @@ function foldForSearch(text: string): string {
 
 /**
  * The Python-only spellings JavaScript reads as other text, translated the
- * way the ledger's `python-pattern.ts` (w31/278) translates them so a value
+ * way the ledger's `python-pattern.ts` (w31-routine/278) translates them so a value
  * the ledger honors selects the same postings here. `\A` and `\Z` are the
  * letters A and Z to `new RegExp` — `\AFood` selected `Expenses:AFood`,
  * which the ledger refuses — and `{,n}` is literal text, while `(?#…)`

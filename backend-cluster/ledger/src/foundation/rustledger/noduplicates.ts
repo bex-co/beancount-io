@@ -19,7 +19,7 @@ const COMMENT = withStockLines(/\s;.*$/u);
 /** A metadata line, which Beancount leaves out when it compares entries. */
 const METADATA = /^\s+[a-z][\w-]*:(?:\s|$)/u;
 
-/** A date at the start of a block, any spelling the lexer reads (w31/107). */
+/** A date at the start of a block, any spelling the lexer reads (w31-routine/107). */
 const LEADING_DATE = new RegExp(String.raw`^${SOURCE_DATE}(?!\d)`, "u");
 
 /**
@@ -47,7 +47,7 @@ const identity = (text: string) =>
  * their files (`entry_sortkey`), whatever file they are in. Read in include
  * order, a copy in an included file on a lower line than one in `main.bean`
  * took the error from the copy bean-check flags, and lines written above the
- * earlier copy moved it between files (w31/374).
+ * earlier copy moved it between files (w31-routine/374).
  */
 export function locateDuplicateErrors(
   errors: readonly BeancountError[],
@@ -271,7 +271,7 @@ const documentPath = (written: string, file: string) =>
 /**
  * What `noduplicates` compares a note, event, query, pad, document or custom
  * directive by: stock's `hash_entry(entry, exclude_meta=True)` over the fields
- * its header holds (w31/373). A note's and a document's tags and links are
+ * its header holds (w31-routine/373). A note's and a document's tags and links are
  * sets, the tags a `pushtag` holds there among them, and a custom directive's
  * values a list compared in any order (none is `None`). `undefined` where
  * stock's grammar does not read the header, which drops the directive.
@@ -358,12 +358,12 @@ interface Compared {
  * (`hash_entries`, metadata aside), on the later copy. The engine compares
  * transactions only, so a duplicated balance, note or event read as healthy
  * where bean-check refuses it (w21/847), and a custom (a budget among them),
- * query, pad or document too (w31/373). A balance compares as its source text
+ * query, pad or document too (w31-routine/373). A balance compares as its source text
  * does; the others by the fields stock hashes ({@link fieldsHash}). Files go
  * in stock's load order; Beancount's own wording prints both entries'
  * internals, so this names the type and the repeated line. A run after
  * `check_drained` compares its zero balances too, each on its close's line,
- * so a written `0` balance the day after a close repeats one (w31/205).
+ * so a written `0` balance the day after a close repeats one (w31-routine/205).
  */
 export function duplicateEntryErrors(
   files: FileMap,

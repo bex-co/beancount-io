@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/368: stock lists each price `implicit_prices` draws at its
+ * w31-routine/368: stock lists each price `implicit_prices` draws at its
  * transaction's line, among the day's written prices, and a day's last quote
  * of a pair is its quote. rustledger 0.24.0 lists a day's written prices
  * first and the prices it draws after them, in load order. The engine is

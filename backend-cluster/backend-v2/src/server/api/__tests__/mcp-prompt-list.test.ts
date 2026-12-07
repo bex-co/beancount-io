@@ -306,7 +306,7 @@ describe("MCP prompts", () => {
   });
 
   /**
-   * w31/011. A client form submits an unfilled optional field as `""`; on the
+   * w31-routine/011. A client form submits an unfilled optional field as `""`; on the
    * wire that refused `month` and `ledger` and blanked the others. Each prompt
    * fetched with every argument empty is the one fetched with none.
    */
@@ -328,7 +328,7 @@ describe("MCP prompts", () => {
   });
 
   /**
-   * w31/074. Whitespace-only values on free-text optional arguments count as
+   * w31-routine/074. Whitespace-only values on free-text optional arguments count as
    * omitted over the MCP wire, while whitespace-only fixed-shape arguments
    * (`month`, `ledger`) stay refused with BAD_USER_INPUT.
    */
@@ -499,7 +499,7 @@ describe("MCP prompts", () => {
     expect(isMcpHandshakeRequest({ method: "prompts/get" })).toBe(false);
   });
 
-  // w31/065: prompts/get enforces the same argument limits as tools and resources.
+  // w31-routine/065: prompts/get enforces the same argument limits as tools and resources.
   it.each([
     ["NUL character", { question: "foo\u0000bar" }, /question.*NUL/],
     [

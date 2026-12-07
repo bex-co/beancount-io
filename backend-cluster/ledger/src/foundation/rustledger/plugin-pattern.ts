@@ -11,7 +11,7 @@ import {
  * `re.compile(pattern)`, case counting, matched with `.match` from the text's
  * start. JavaScript's `RegExp` read `\Z` as the letter Z and `\w` as ASCII,
  * and refused `(?i)` and `(?P<n>…)`, so the pattern is read through
- * `python-pattern.ts` (w31/317).
+ * `python-pattern.ts` (w31-routine/317).
  */
 export type PluginPattern =
   | { regex: RegExp }

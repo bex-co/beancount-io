@@ -34,7 +34,7 @@ it("returns exactly the downloaded text used in the model message without anothe
   expect(fetchFile).toHaveBeenCalledWith(url);
 });
 
-// w31/412: the stored type's charset decodes the bytes, for the model and
+// w31-routine/412: the stored type's charset decodes the bytes, for the model and
 // grounding alike; Windows-1250 bytes read as Windows-1252 would be "£ódŸ".
 it("decodes downloaded text in the charset it is given", async () => {
   jest

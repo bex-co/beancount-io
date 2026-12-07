@@ -3,7 +3,7 @@ import { postingDecimals } from "../posting-syntax-errors";
 import { stockLotCost, withStockLotCosts } from "../stock-lot-costs";
 
 /**
- * w31/334: stock books a lot bought with a total or compound cost at the
+ * w31-routine/334: stock books a lot bought with a total or compound cost at the
  * per-unit figure its 28-digit `Decimal` context divides, and matches a sale
  * on it; rustledger 0.24.0 books it at its own 29-digit quotient. Every
  * expected figure is the one stock 3.2.3's `bean-query` reads as the lot's

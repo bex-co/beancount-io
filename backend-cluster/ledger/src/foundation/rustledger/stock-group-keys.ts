@@ -8,7 +8,7 @@ import {
 } from "./mixed-comparison-guard";
 
 /**
- * `GROUP BY` and `DISTINCT` keys read as stock compares them (w31/235).
+ * `GROUP BY` and `DISTINCT` keys read as stock compares them (w31-routine/235).
  *
  * Stock beanquery 0.2.0 groups on Python values: `Decimal('4.5')` and
  * `Decimal('4.50')` are equal and hash alike, an Amount compares its number
@@ -55,11 +55,11 @@ import {
  *
  * A key the engine cannot compute (an integer part past 2^63) fails the
  * rewritten query, and the query then runs as written. Pinned against stock
- * by the BQL oracle (`scripts/bql-oracle/`, `source: w31/235`). Remove once
+ * by the BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/235`). Remove once
  * the engine keys numbers, amounts and positions as stock does;
  * `verify:rustledger` checks the raw engine and fails when it does.
  *
- * `ORDER BY` keys are read here too ({@link withStockOrderKeys}, w31/353).
+ * `ORDER BY` keys are read here too ({@link withStockOrderKeys}, w31-routine/353).
  */
 
 /** 10^18 and 10^10: the two halves of a Decimal's 28 places. */
@@ -154,7 +154,7 @@ export function withStockGroupKeys(query: string): string {
 }
 
 /**
- * `ORDER BY` keys read as stock orders them (w31/353).
+ * `ORDER BY` keys read as stock orders them (w31-routine/353).
  *
  * Stock beanquery 0.2.0 sorts rows on Python values. An Amount sorts by
  * `(currency, number)` (`amount.sortkey`), and a Position by
@@ -259,7 +259,7 @@ type Statement = {
   /**
    * The expression of the first item each `AS` name is given. A key reads
    * its alias from here, as finding the item for each key cost time that
-   * grew with the square of the query's length (w31/381).
+   * grew with the square of the query's length (w31-routine/381).
    */
   aliases: Map<string, string>;
   clauses: Map<string, Clause>;

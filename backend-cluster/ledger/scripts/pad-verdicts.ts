@@ -1,6 +1,6 @@
 /**
  * Balance verdicts around pads, on the live engine through the real services
- * (w31/273). rustledger 0.24.0 checks balances in a pass of its own, which
+ * (w31-routine/273). rustledger 0.24.0 checks balances in a pass of its own, which
  * reads pads otherwise than the padding it books and the service serves:
  * that pass closes a pad at the second balance in a currency it padded, so a
  * later currency's first balance failed beside its own padding; and it goes
@@ -133,23 +133,23 @@ export async function verifyPadVerdicts(): Promise<void> {
       errors: [failed(8, "50.00 EUR", "0 EUR")],
       padded: ["USD", "EUR"],
     },
-    "canary: the raw engine fails the EUR balance it pads; drop the two-currency re-check once it passes (w31/273)",
+    "canary: the raw engine fails the EUR balance it pads; drop the two-currency re-check once it passes (w31-routine/273)",
   );
   deepStrictEqual(
     raw(UNUSED_PAD).errors,
     [failed(8, "30.00 USD", "50.00 USD")],
-    "canary: the raw engine reads 50.00 USD after an unused pad (w31/273)",
+    "canary: the raw engine reads 50.00 USD after an unused pad (w31-routine/273)",
   );
 
   deepStrictEqual(
     await errorsOf(SECOND_CURRENCY),
     [],
-    "a pad's first EUR balance after a second USD one passes on its padding, as stock (w31/273)",
+    "a pad's first EUR balance after a second USD one passes on its padding, as stock (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(AFTER_A_FAILURE),
     [failed(7, "120.00 USD", "100.00 USD")],
-    "a pad's first EUR balance after a failing USD one passes, and only the USD one fails, as stock (w31/273)",
+    "a pad's first EUR balance after a failing USD one passes, and only the USD one fails, as stock (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(UNUSED_PAD),
@@ -158,12 +158,12 @@ export async function verifyPadVerdicts(): Promise<void> {
       failed(8, "30.00 USD", "0 USD"),
       unused(5),
     ],
-    "after an unused pad each failing balance is reported once, at stock's amount (w31/273)",
+    "after an unused pad each failing balance is reported once, at stock's amount (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(TWINS),
     [failed(8, "50.00 USD", "10.00 USD"), unused(5)],
-    "after twin pads a balance stock passes is not failed with padding the engine never booked (w31/273)",
+    "after twin pads a balance stock passes is not failed with padding the engine never booked (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(TWO_SOURCES),
@@ -172,17 +172,17 @@ export async function verifyPadVerdicts(): Promise<void> {
       failed(8, "10.00 USD", "30.00 USD"),
       unused(5),
     ],
-    "after two pads from two sources each failing balance is reported once, at stock's amount (w31/273)",
+    "after two pads from two sources each failing balance is reported once, at stock's amount (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(PAD_AFTER_TWINS),
     [failed(9, "20.00 USD", "10.00 USD"), unused(5)],
-    "a pad after twin pads whose padding is served is not reported unused, as stock (w31/273)",
+    "a pad after twin pads whose padding is served is not reported unused, as stock (w31-routine/273)",
   );
   deepStrictEqual(
     await errorsOf(TWINS_WITHIN_TOLERANCE),
     [unused(8), unused(9)],
-    "twin pads padded within tolerance are each reported unused once, as stock (w31/273)",
+    "twin pads padded within tolerance are each reported unused once, as stock (w31-routine/273)",
   );
 
   // Every write preview (updateLedgerFiles' dry run on MCP and REST,
@@ -210,7 +210,7 @@ export async function verifyPadVerdicts(): Promise<void> {
   deepStrictEqual(
     await preview(SECOND_CURRENCY),
     [],
-    "a write adding a pad filled in two currencies previews no new error (w31/273)",
+    "a write adding a pad filled in two currencies previews no new error (w31-routine/273)",
   );
   deepStrictEqual(
     await preview(UNUSED_PAD),
@@ -219,9 +219,9 @@ export async function verifyPadVerdicts(): Promise<void> {
       "7 Balance failed for Assets:Bank:Checking: expected 50.00 USD, got 0 USD",
       "8 Balance failed for Assets:Bank:Checking: expected 30.00 USD, got 0 USD",
     ],
-    "a write adding an unused pad previews stock's three errors, each balance once (w31/273)",
+    "a write adding an unused pad previews stock's three errors, each balance once (w31-routine/273)",
   );
   console.log(
-    "✓ balances around pads read the padding the ledger serves: a pad's later currency, a balance after an unused or twin pad, and a pad after twins, as stock (w31/273)",
+    "✓ balances around pads read the padding the ledger serves: a pad's later currency, a balance after an unused or twin pad, and a pad after twins, as stock (w31-routine/273)",
   );
 }

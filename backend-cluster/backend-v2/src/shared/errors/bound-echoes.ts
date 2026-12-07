@@ -1,5 +1,5 @@
 /**
- * A refusal's text with what it echoes kept short and inert (w1/225, w31/284).
+ * A refusal's text with what it echoes kept short and inert (w1/225, w31-routine/284).
  *
  * Messages interpolate the caller's input — a path, a query, an id, a
  * username — and a 5,000-character value came back whole, terminal escapes
@@ -11,11 +11,11 @@
  * non-space characters; every control character but tab and line feed is
  * escaped as `\uXXXX`. A quoted span is measured whole, so a value of short
  * words cannot slip past the bound the way it did when only runs were cut
- * (w31/284). The prose around the quotes is the server's and stays whole.
+ * (w31-routine/284). The prose around the quotes is the server's and stays whole.
  *
  * The backstop cannot tell a quote inside the value from the one that closes
  * it, so a value holding `" ` (a CSV row, a line of ledger text) ended its
- * span early and its tail read as prose (w31/308). A message that quotes a
+ * span early and its tail read as prose (w31-routine/308). A message that quotes a
  * caller's value therefore passes it through {@link echoValue} where it is
  * built; the backstop is for a site that was missed.
  */

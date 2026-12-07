@@ -60,7 +60,7 @@ const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 /**
  * Where an entry's `sha256sum` comes from. REST, GraphQL and MCP all edit
  * entry sources, so it names each surface's entry-context read; the message
- * named MCP's `getEntryContext` and `listLedgerEntries` only (w31/410).
+ * named MCP's `getEntryContext` and `listLedgerEntries` only (w31-routine/410).
  */
 export const SHA256SUM_HINT =
   "Read the entry's current `sha256sum` with MCP `getEntryContext`, GraphQL `getLedgerEntryContext`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/entry-context`, and pass it verbatim.";

@@ -34,7 +34,7 @@ const identity: Identity = {
   ledgerScope: "alice/main",
 };
 
-/** Each surface's own journal, which a stale hash's refusal names (w31/410). */
+/** Each surface's own journal, which a stale hash's refusal names (w31-routine/410). */
 const JOURNAL: Record<string, string> = {
   mcp: "MCP `listLedgerEntries`",
   gql: "GraphQL `getLedgerJournal`",
@@ -202,7 +202,7 @@ async function fixture() {
     },
     /**
      * Each surface's refusal message for an entry hash. Its hint names this
-     * surface's own journal, where fresh hashes come from (w31/410); it named
+     * surface's own journal, where fresh hashes come from (w31-routine/410); it named
      * MCP's `listLedgerEntries` on all three.
      */
     refusal: async (surface: string, entryHash: string) => {

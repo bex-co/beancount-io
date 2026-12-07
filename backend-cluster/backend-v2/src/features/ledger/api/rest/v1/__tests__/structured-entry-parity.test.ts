@@ -133,7 +133,7 @@ async function fixture(
     accountFile: null as string | null,
     /** bcio `transaction_file` routing template, when the ledger routes transactions. */
     transactionFile: null as string | null,
-    /** Paths treated as missing by getLedgerFile until created (w21/683, w31/092). */
+    /** Paths treated as missing by getLedgerFile until created (w21/683, w31-routine/092). */
     missingFiles: new Set<string>(),
     /** The sha of the commit the ledger reports for a write (w23-routine/m42). */
     commit: undefined as string | undefined,
@@ -155,7 +155,7 @@ async function fixture(
     hold: null as Promise<void> | null,
     /**
      * The ledger's token refusal (`assertEntryTokens`), which it sends before
-     * reading anything, a dry run included (w23-routine/033, w31/252).
+     * reading anything, a dry run included (w23-routine/033, w31-routine/252).
      */
     tokenRefusal: null as string | null,
   };
@@ -979,7 +979,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/252: since w31/251 the check reports an account whose first part after
+// w31-routine/252: since w31-routine/251 the check reports an account whose first part after
 // the root starts with a caseless or titlecase letter, as stock does, so the
 // ledger service refuses one in a structured entry before it reads anything.
 // Every surface must refuse it the same way, as bad input, on a preview too:
@@ -1913,7 +1913,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w31/146: every method beancount books with is accepted, not only the
+    // w31-routine/146: every method beancount books with is accepted, not only the
     // four the first enum listed; a preview reaches the ledger, which renders
     // and checks the quoted method, and the commit carries it.
     it.each(["HIFO", "STRICT_WITH_SIZE"])(
@@ -1957,7 +1957,7 @@ describe.each(["rest", "gql", "mcp"])(
       },
     );
 
-    // w23-routine/m6/t009, w31/146: the booking enum refuses any other method on every
+    // w23-routine/m6/t009, w31-routine/146: the booking enum refuses any other method on every
     // surface, AVERAGE included (stock cannot reduce a position booked that
     // way), and the refusal names the six it takes.
     it.each(["AVERAGE", "BOGUS"])(
@@ -2473,7 +2473,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// Size 0 is refused on every surface (w31/048, tested below); batches above
+// Size 0 is refused on every surface (w31-routine/048, tested below); batches above
 // 100 still pass up to MAX_BULK_ENTRIES.
 it("preserves GraphQL batch size 101 on every surface", async () => {
   const size = 101;
@@ -2827,7 +2827,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // w31/104: a preview names the include it would add, but writes nothing,
+    // w31-routine/104: a preview names the include it would add, but writes nothing,
     // so MCP's `wrote` stays empty — the entry point included.
     it("names the include a preview would add, and writes nothing", async () => {
       const f = await fixture();
@@ -2868,7 +2868,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/152: Beancount reads a routing option's `./txns/{year}.bean` as
+// w31-routine/152: Beancount reads a routing option's `./txns/{year}.bean` as
 // `txns/{year}.bean`. Sent as written, each entry's `filename` failed the
 // ledger service's path check, so every routed transaction was refused.
 describe.each(["rest", "gql", "mcp"])(
@@ -3310,10 +3310,10 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
     }
   });
 
-  // w31/136: a preview answers as the commit it previews would.
+  // w31-routine/136: a preview answers as the commit it previews would.
   const preview = surface === "mcp" ? { dry_run: true } : { dryRun: true };
 
-  it("refuses a preview of different entries under a committed id, as their commit is refused (w31/136)", async () => {
+  it("refuses a preview of different entries under a committed id, as their commit is refused (w31-routine/136)", async () => {
     const f = await fixture(writer());
     try {
       await f.call(surface, entries, { requestId: "rent-4" });
@@ -3341,7 +3341,7 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
     }
   });
 
-  it("says a preview of the committed entries would replay them, not add them again (w31/136)", async () => {
+  it("says a preview of the committed entries would replay them, not add them again (w31-routine/136)", async () => {
     const f = await fixture(writer());
     f.state.commit = "c0ffee1";
     try {
@@ -3417,7 +3417,7 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
     }
   });
 
-  it("refuses a whitespace-only requestId on preview and commit without touching Redis (w31/044)", async () => {
+  it("refuses a whitespace-only requestId on preview and commit without touching Redis (w31-routine/044)", async () => {
     const f = await fixture(writer());
     try {
       for (const requestId of ["   ", "\t\n"]) {
@@ -3467,7 +3467,7 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
 });
 
 describe.each(["rest", "gql", "mcp"])(
-  "empty entries via %s (w31/048)",
+  "empty entries via %s (w31-routine/048)",
   (surface) => {
     beforeEach(() => fakeRedisIdempotencyState.reset());
     let n = 0;
@@ -3530,11 +3530,11 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w21/683 + w31/092: w23-routine/219 set allowInvalid: true on every dryRun hop,
+// w21/683 + w31-routine/092: w23-routine/219 set allowInvalid: true on every dryRun hop,
 // disabling the missing-routed-file pre-write guard so refused writes created
 // empty routed files and "chore: create file" commits before failing.
 describe.each(["rest", "gql", "mcp"])(
-  "missing routed file pre-write guard via %s (w21/683, w31/092)",
+  "missing routed file pre-write guard via %s (w21/683, w31-routine/092)",
   (surface) => {
     const routedTx: LedgerEntryInput[] = [
       {

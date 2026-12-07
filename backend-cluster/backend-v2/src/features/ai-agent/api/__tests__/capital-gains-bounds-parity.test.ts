@@ -12,7 +12,7 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 /**
- * w31/060. `parseBound` validated `fromDate` / `toDate` via `Date.UTC`, which
+ * w31-routine/060. `parseBound` validated `fromDate` / `toDate` via `Date.UTC`, which
  * maps years 0–99 to 1900–1999 and therefore refused every valid Beancount
  * calendar date in years `0001`–`0099` across REST, MCP, and GraphQL.
  */
@@ -78,7 +78,7 @@ const LONG_ROW = {
   gain: { number: "300", currency: "USD" },
 };
 
-describe("capital gains date bounds in years 0001-0099 (w31/060)", () => {
+describe("capital gains date bounds in years 0001-0099 (w31-routine/060)", () => {
   let f: Awaited<ReturnType<typeof capitalGainsSurfaces>>;
   beforeAll(async () => {
     f = await capitalGainsSurfaces(journal);

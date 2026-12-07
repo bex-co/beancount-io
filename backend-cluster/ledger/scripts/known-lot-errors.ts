@@ -1,6 +1,6 @@
 /**
  * A lot-booking error the ledger already has, on the live engine through the
- * real projection and the write gate's diff (w31/115). A sale whose buys are
+ * real projection and the write gate's diff (w31-routine/115). A sale whose buys are
  * missing fails to book, and the engine's error quotes the lots the account
  * holds: "requested 10, available 5" on a FIFO account, "2 lots match" on a
  * STRICT one. Importing one of the missing buys, dated before the sale, moves
@@ -123,7 +123,7 @@ export async function verifyKnownLotErrors(): Promise<void> {
     fail(`a buy that covers the sale: ${JSON.stringify(complete.after)}`);
   }
   console.log(
-    "✓ a buy dated before a sale that fails to book keeps its error known: available and lot count are not new (w31/115)",
+    "✓ a buy dated before a sale that fails to book keeps its error known: available and lot count are not new (w31-routine/115)",
   );
 
   const larger = await project(MAIN.replace(SELL_A(10), SELL_A(12)));
@@ -140,6 +140,6 @@ export async function verifyKnownLotErrors(): Promise<void> {
     fail(`a second failing sale: ${JSON.stringify(messages(second.newErrors))}`);
   }
   console.log(
-    "✓ a changed requested amount and a second failing sale still count as new (w31/115)",
+    "✓ a changed requested amount and a second failing sale still count as new (w31-routine/115)",
   );
 }

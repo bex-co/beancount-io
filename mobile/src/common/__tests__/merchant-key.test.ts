@@ -32,7 +32,7 @@ describe("merchantKey with a Turkish dotted capital", () => {
     expect(names("İş")).toEqual(["İşBank ATM"]);
   });
 
-  // w31/279: the ledger reads ı as i (Python re.IGNORECASE), so a dotless
+  // w31-routine/279: the ledger reads ı as i (Python re.IGNORECASE), so a dotless
   // spelling must key and find like the dotted one.
   it("reads the dotless ı as i", () => {
     expect(merchantKey("Yapı Kredi")).toBe(merchantKey("Yapi Kredi"));

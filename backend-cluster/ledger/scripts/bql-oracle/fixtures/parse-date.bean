@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/327): one-argument parse_date() of a
+; Offline fixture for the BQL oracle (w31-routine/327): one-argument parse_date() of a
 ; short year, the form bank CSVs and receipts write. Narrations and entry
 ; metadata hold dates for parse_date() to read from a column; the transactions
 ; fall on both sides of 2016-01-01 and 2015-12-31.

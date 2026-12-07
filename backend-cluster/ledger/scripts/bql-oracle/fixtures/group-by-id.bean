@@ -1,4 +1,4 @@
-; BQL groups by the entry's `id` as stock does (w31/283): one row per
+; BQL groups by the entry's `id` as stock does (w31-routine/283): one row per
 ; transaction, whatever the ordinals' values.
 option "operating_currency" "USD"
 

@@ -18,7 +18,7 @@ import { withStrayQuotesMasked } from "./stray-quotes";
  * shows when.
  *
  * Syntactic and abstaining on doubt: only a line that starts with a date (any
- * spelling stock's lexer reads, `2026/08/30` and `2026-8-30` too: w31/107) and
+ * spelling stock's lexer reads, `2026/08/30` and `2026-8-30` too: w31-routine/107) and
  * `balance`, then an account, a plain number expression, a currency, and
  * `~`. The valid spelling has `~` straight after the number, so it never
  * matches; an unrelated line or a comment cannot start with a date at
@@ -36,12 +36,12 @@ export function midCurrencyToleranceErrors(
 ): BeancountError[] {
   const errors: BeancountError[] = [];
   for (const file of loadedFiles(files, entryPoint)) {
-    // Read with the strings stock reads (w31/266, w31/269).
+    // Read with the strings stock reads (w31-routine/266, w31-routine/269).
     const lines = withStrayQuotesMasked(files[file] ?? "").split("\n");
     let inString = false;
     lines.forEach((line, index) => {
       // Beancount skips a line starting with `*`, `#`, `:`, `!`, `&`, `?` or
-      // `%` whole: a `"` on it opens nothing (w31/099). Inside a string the
+      // `%` whole: a `"` on it opens nothing (w31-routine/099). Inside a string the
       // character is content instead.
       if (!inString && isSkippedLine(line)) return;
       if (!inString) {

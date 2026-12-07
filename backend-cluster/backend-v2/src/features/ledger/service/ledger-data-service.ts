@@ -448,7 +448,7 @@ export class LedgerDataService
     const { ledgerId, identity, accountName, ...rest } = params;
     // Empty or whitespace-only accountName strings pass REST/MCP string schemas
     // and GraphQL's non-null String, so guard here for all three surfaces before
-    // authorizing or calling the ledger (w31/040).
+    // authorizing or calling the ledger (w31-routine/040).
     if (accountName.trim() === "") {
       throw new BadUserInputError("accountName is required", "accountName");
     }
@@ -515,7 +515,7 @@ export class LedgerDataService
     // Omitted or empty accountName means all accounts (GraphQL types
     // accountName as String!), whereas a non-empty whitespace-only string
     // passes REST/MCP/GraphQL schemas and silently yields all-zero intervals
-    // unless refused before authorizing or calling the ledger (w31/045).
+    // unless refused before authorizing or calling the ledger (w31-routine/045).
     if (accountName && accountName.trim() === "") {
       throw new BadUserInputError(
         "accountName must not be blank",

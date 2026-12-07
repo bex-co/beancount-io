@@ -1,6 +1,6 @@
 /**
  * Dates written with an extra zero (`2026-11-030`, `2026-011-30`,
- * `02026-11-30`) on the live engine through the real services (w31/258).
+ * `02026-11-30`) on the live engine through the real services (w31-routine/258).
  * Beancount's lexer reads a date's year from four digits or more and its month
  * and day from any number, each with `int()`, so `bean-check` 3.2.3 reads
  * each as 2026-11-30 and checks the ledger clean. rustledger 0.24.0 refused
@@ -81,7 +81,7 @@ export async function verifyStockDates(): Promise<void> {
   deepStrictEqual(
     rawRead,
     [true, ["balance 2026-12-01"]],
-    "the raw engine reads 2026-11-030 now; drop withStockDates (w31/258)",
+    "the raw engine reads 2026-11-030 now; drop withStockDates (w31-routine/258)",
   );
 
   // Every spelling the note names, and the controls, read clean, with the
@@ -106,7 +106,7 @@ export async function verifyStockDates(): Promise<void> {
           "balance 2026-12-01",
         ],
       ],
-      `a transaction dated ${date} reads clean as 2026-11-30, as in bean-check (w31/258)`,
+      `a transaction dated ${date} reads clean as 2026-11-30, as in bean-check (w31-routine/258)`,
     );
   }
 
@@ -146,7 +146,7 @@ export async function verifyStockDates(): Promise<void> {
       ],
       "2026-11-05",
     ],
-    "an open, price, balance, cost date and metadata date with an extra zero read as bean-check reads them (w31/258)",
+    "an open, price, balance, cost date and metadata date with an extra zero read as bean-check reads them (w31-routine/258)",
   );
 
   // A year past 9999 is still refused: the coffee leaves the balance.
@@ -160,7 +160,7 @@ export async function verifyStockDates(): Promise<void> {
       read(refused.directives),
     ],
     [true, true, ["balance 2026-12-01"]],
-    "a year past 9999 is still refused, as in bean-check (w31/258)",
+    "a year past 9999 is still refused, as in bean-check (w31-routine/258)",
   );
 
   // The entry has a source and a context by the journal's hash, resent as
@@ -192,7 +192,7 @@ export async function verifyStockDates(): Promise<void> {
   deepStrictEqual(
     [served?.date, served?.source?.lineno, served?.source?.sha256sum],
     ["2026-11-30", 9, sliceSha256(text)],
-    "the journal lists the entry dated 2026-11-30 with its source (w31/258)",
+    "the journal lists the entry dated 2026-11-30 with its source (w31-routine/258)",
   );
   const { entry_hash: entryHash, source } = served!;
   const context = await journal.getContext({
@@ -203,7 +203,7 @@ export async function verifyStockDates(): Promise<void> {
   deepStrictEqual(
     context.slice,
     text,
-    "the Entry Context opens the text as written (w31/258)",
+    "the Entry Context opens the text as written (w31-routine/258)",
   );
   const same = await journal.updateSourceSlice({
     ...params,
@@ -229,7 +229,7 @@ export async function verifyStockDates(): Promise<void> {
       "BadUserInputError: newContent dates its entry 2026-11-030; an entry edit takes YYYY-MM-DD: write 2026-11-030 as 2026-11-30",
       0,
     ],
-    "resent as served writes nothing, and an edit keeping the spelling names the rewrite (w31/258)",
+    "resent as served writes nothing, and an edit keeping the spelling names the rewrite (w31-routine/258)",
   );
   const dashed = `${entry("2026-11-30")}\n  memo: "edited"`;
   await journal.updateSourceSlice({
@@ -241,7 +241,7 @@ export async function verifyStockDates(): Promise<void> {
   deepStrictEqual(
     [commits.length, files["main.bean"]!.includes(dashed), (await row())?.source?.sha256sum],
     [1, true, sliceSha256(dashed)],
-    "an edit that writes YYYY-MM-DD edits the entry by its hash (w31/258)",
+    "an edit that writes YYYY-MM-DD edits the entry by its hash (w31-routine/258)",
   );
 
   // A whole-file write's dry run previews no new error, as bean-check reads it.
@@ -265,9 +265,9 @@ export async function verifyStockDates(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "a write holding 2026-11-030 previews no new error, as bean-check reads it (w31/258)",
+    "a write holding 2026-11-030 previews no new error, as bean-check reads it (w31-routine/258)",
   );
   console.log(
-    "✓ a date written with an extra zero reads as stock reads it, in checks, the journal, edits by hash and write previews (w31/258)",
+    "✓ a date written with an extra zero reads as stock reads it, in checks, the journal, edits by hash and write previews (w31-routine/258)",
   );
 }

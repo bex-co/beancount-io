@@ -1,5 +1,5 @@
 ; BQL reads a metadata value written as a tag as the text after its `#`, as
-; stock does, on a ledger with a pad (w31/414). No value here is quoted, so
+; stock does, on a ledger with a pad (w31-routine/414). No value here is quoted, so
 ; only the tags say which number- or date-shaped values are text.
 option "operating_currency" "USD"
 

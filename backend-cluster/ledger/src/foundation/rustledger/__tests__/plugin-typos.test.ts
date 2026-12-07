@@ -32,7 +32,7 @@ describe("refusedPlugin", () => {
     });
   });
 
-  // w31/172: the engine runs these natively; stock Beancount 3.2.3 cannot
+  // w31-routine/172: the engine runs these natively; stock Beancount 3.2.3 cannot
   // import any of them.
   it("refuses a bare stock module, pointing at its beancount.plugins name", () => {
     expect(refusedPlugin("noduplicates")).toEqual({
@@ -89,7 +89,7 @@ describe("refusedPlugin", () => {
     }
   });
 
-  // w31/173: the engine ran a native plugin chosen by a dotted path's last
+  // w31-routine/173: the engine ran a native plugin chosen by a dotted path's last
   // segment; stock cannot import any of these modules.
   it("refuses any other module path, whatever its last segment", () => {
     for (const name of [
@@ -108,7 +108,7 @@ describe("refusedPlugin", () => {
     }
   });
 
-  // w31/371: Beancount's own steps, which a raw-mode ledger names to run.
+  // w31-routine/371: Beancount's own steps, which a raw-mode ledger names to run.
   it("leaves Beancount's own documents, pad and balance steps alone", () => {
     for (const name of [
       "beancount.ops.documents",

@@ -117,7 +117,7 @@ describe("CommitsService.getCommitDetails missing revisions", () => {
     ).rejects.toBeInstanceOf(InternalServerError);
   });
 
-  // w31/034: Gitea treats an empty sha query parameter as default-branch HEAD,
+  // w31-routine/034: Gitea treats an empty sha query parameter as default-branch HEAD,
   // so an empty or whitespace-only sha must be refused before any Gitea call.
   it.each(["", "\t"])(
     "refuses empty or whitespace-only sha=%j as BadUserInputError before calling Gitea",
@@ -140,7 +140,7 @@ describe("CommitsService.getCommitDetails missing revisions", () => {
     },
   );
 
-  // w31/062: line-break refs must be refused upfront before any Gitea call.
+  // w31-routine/062: line-break refs must be refused upfront before any Gitea call.
   it.each(["\n", "\r\n", "main\nfoo", ":/restore\nfoo"])(
     "refuses line-break sha=%j as BadUserInputError before calling Gitea",
     async (badSha) => {
@@ -300,7 +300,7 @@ describe("CommitsService.listCommits unknown branches", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  // w31/047: Gitea treats an empty sha query parameter as the default branch,
+  // w31-routine/047: Gitea treats an empty sha query parameter as the default branch,
   // and tab-only branch strings bypass assertCommitRef, so explicit empty or
   // whitespace-only branches must be refused before any Gitea call.
   it.each(["", "\t"])(
@@ -332,7 +332,7 @@ describe("CommitsService.listCommits unknown branches", () => {
     },
   );
 
-  // w31/062: line-break branch refs must be refused upfront before calling Gitea.
+  // w31-routine/062: line-break branch refs must be refused upfront before calling Gitea.
   it.each(["\n", "\r\n", "main\nfoo", ":/restore\nfoo"])(
     "refuses line-break branch=%j as BadUserInputError before calling Gitea",
     async (badBranch) => {

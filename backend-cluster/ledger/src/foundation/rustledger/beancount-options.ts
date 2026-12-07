@@ -88,7 +88,7 @@ function parseBoolean(value: string): boolean {
  *   and an optional `;` comment are permitted.
  * Both string literals are double-quoted; embedded quotes must be escaped
  * (`\"`), so each value capture stops at the first unescaped quote.
- * - The comment runs to the line's end over U+2028 and U+2029 (w31/402).
+ * - The comment runs to the line's end over U+2028 and U+2029 (w31-routine/402).
  */
 export const OPTION_LINE_RE = withStockLines(
   /^[ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/,
@@ -104,7 +104,7 @@ interface ParsedOption {
  * them (`aggregate_options_map`): the entry file's, then each included
  * file's in the order the loader reads the files, without duplicates. This
  * is the one option stock takes from an included file; the engine reads
- * none, as every other is ignored there (w31/182).
+ * none, as every other is ignored there (w31-routine/182).
  *
  * `entryCurrencies` are the engine's, from the entry file alone.
  */
@@ -131,9 +131,9 @@ function declaredOperatingCurrencies(source: string): string[] {
   const currencies: string[] = [];
   let inString = false;
   // Read with the strings stock reads: a stray quote opens none, and what a
-  // tag line's runaway string holds is no option (w31/266, w31/269). An
+  // tag line's runaway string holds is no option (w31-routine/266, w31-routine/269). An
   // option stock's parser reads past an error on its line is one (`// option
-  // …`, w31/285).
+  // …`, w31-routine/285).
   const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
   for (const line of read.split(/\r?\n/u)) {
     if (!inString && isSkippedLine(line)) continue;
@@ -151,7 +151,7 @@ function declaredOperatingCurrencies(source: string): string[] {
 
 /**
  * Each `option` line of `source`, an option stock's parser reads past an
- * error on its line included (`// option "name_assets" "Activos"`, w31/285).
+ * error on its line included (`// option "name_assets" "Activos"`, w31-routine/285).
  */
 function scanOptions(source: string): ParsedOption[] {
   const results: ParsedOption[] = [];
@@ -171,7 +171,7 @@ function scanOptions(source: string): ParsedOption[] {
 export interface DeriveBeancountOptionsInput {
   /** Ledger title as resolved by the WASM engine (`null` when unset). */
   title: string | null;
-  /** The snapshot's operating currencies, included files' too (w31/182). */
+  /** The snapshot's operating currencies, included files' too (w31-routine/182). */
   operatingCurrencies: string[];
   /**
    * Raw ledger source text. When provided it is scanned for `option` directives
@@ -327,7 +327,7 @@ export interface ReportAccounts {
  * conversion legs are priced in its `conversion_currency`, as stock's
  * `clamp_opt` reads them (`options.get_previous_accounts` /
  * `get_current_accounts`), so a time-filtered report books the period's
- * opening summaries and earlier earnings where `bea` and Fava do (w31/186).
+ * opening summaries and earlier earnings where `bea` and Fava do (w31-routine/186).
  */
 export function deriveReportAccounts(input: {
   source: string | undefined;
@@ -372,7 +372,7 @@ const quoted = (text: string) =>
  * spelling set it) and `infer_tolerance_from_cost`. A text that holds the
  * ledger's transactions without them re-checks against the defaults: a
  * transaction balanced within the ledger's tolerance reads unbalanced, and a
- * reduction booked `NONE` reads as a lot match that fails (w31/175). The CLI's
+ * reduction booked `NONE` reads as a lot match that fails (w31-routine/175). The CLI's
  * export writes the same options (w5/474).
  */
 export function validityOptionLines(source: string | undefined): string[] {

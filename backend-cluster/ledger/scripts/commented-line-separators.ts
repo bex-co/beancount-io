@@ -1,6 +1,6 @@
 /**
  * A comment that holds U+2028, U+2029, U+0085 or a lone `\r`, on the live
- * engine through the real services (w31/401). Beancount 3.2.3's lexer ends a
+ * engine through the real services (w31-routine/401). Beancount 3.2.3's lexer ends a
  * line at `\n` alone, so `; note<U+2028>include "hidden.bean"` is one comment
  * to it and to the engine. The line scanners that stand in for stock's
  * parser matched with the `m` flag, which ends a line at each of those but
@@ -80,7 +80,7 @@ export async function verifyCommentedLineSeparators(): Promise<void> {
   deepStrictEqual(
     live.sourceFiles,
     ["hidden.bean", "main.bean"],
-    "a live include is no longer listed; the probe below proves nothing (w31/401)",
+    "a live include is no longer listed; the probe below proves nothing (w31-routine/401)",
   );
   deepStrictEqual(
     live.errors.map(([, message]) => message),
@@ -88,7 +88,7 @@ export async function verifyCommentedLineSeparators(): Promise<void> {
       "Document root 'nowhere' does not exist",
       "AVERAGE method is not supported",
     ],
-    "a live AVERAGE option or documents root no longer reports; the probe below proves nothing (w31/401)",
+    "a live AVERAGE option or documents root no longer reports; the probe below proves nothing (w31-routine/401)",
   );
   for (const [name, separator] of SEPARATORS) {
     deepStrictEqual(
@@ -101,24 +101,24 @@ export async function verifyCommentedLineSeparators(): Promise<void> {
           ["Income:Gains", { USD: "-2.00" }, { USD: "-2.00" }],
         ],
       },
-      `a comment holding ${name} reads as one line, as stock reads it (w31/401)`,
+      `a comment holding ${name} reads as one line, as stock reads it (w31-routine/401)`,
     );
   }
   console.log(
-    "✓ a comment holding U+2028, U+2029, U+0085 or a lone \\r names no include, booking method or documents root, as stock reads it (w31/401)",
+    "✓ a comment holding U+2028, U+2029, U+0085 or a lone \\r names no include, booking method or documents root, as stock reads it (w31-routine/401)",
   );
 }
 
 /**
  * A live line whose trailing comment holds U+2028, U+2029 or U+0085, on the
- * live engine (w31/402). The line scanners without the `m` flag read one
+ * live engine (w31-routine/402). The line scanners without the `m` flag read one
  * line, but their `.` stopped at U+2028 and U+2029, so such a line matched no
  * `(?:;.*)?$`: the options endpoint answered `name_assets` `Assets`, and a
  * `closing: "yes"` was no closing posting, so `check_closing`'s balance
  * failure went unheard. Stock `bean-check` 3.2.3 reads `Activos` and the
  * failure (`expected 0 USD != accumulated -50 USD`) with each separator.
  * A lone `\r` there stopped `.` too, and stock reads it the same, on a CRLF
- * ledger as well (w31/403).
+ * ledger as well (w31-routine/403).
  */
 const closingLedger = (line: (written: string) => string, eol = "\n") =>
   [
@@ -170,7 +170,7 @@ export async function verifyTrailingCommentSeparators(): Promise<void> {
       closingLedger((written) => written.replace(/^[ \t]*/u, "$&; ")),
     ),
     { nameAssets: "Assets", balanceErrors: [] },
-    "a commented-out option or closing marker now applies; the probe below proves nothing (w31/402)",
+    "a commented-out option or closing marker now applies; the probe below proves nothing (w31-routine/402)",
   );
   for (const [name, separator] of [["a space", " "], ...SEPARATORS]) {
     for (const eol of ["\n", "\r\n"]) {
@@ -179,11 +179,11 @@ export async function verifyTrailingCommentSeparators(): Promise<void> {
           closingLedger((written) => `${written} ; note${separator}more`, eol),
         ),
         LIVE,
-        `a trailing comment holding ${name} leaves its line live, as stock reads it, with ${JSON.stringify(eol)} line ends (w31/402, w31/403)`,
+        `a trailing comment holding ${name} leaves its line live, as stock reads it, with ${JSON.stringify(eol)} line ends (w31-routine/402, w31-routine/403)`,
       );
     }
   }
   console.log(
-    "✓ a trailing comment holding U+2028, U+2029, U+0085 or a lone \\r leaves its option and closing marker live, on an LF or a CRLF ledger, as stock reads them (w31/402, w31/403)",
+    "✓ a trailing comment holding U+2028, U+2029, U+0085 or a lone \\r leaves its option and closing marker live, on an LF or a CRLF ledger, as stock reads them (w31-routine/402, w31-routine/403)",
   );
 }

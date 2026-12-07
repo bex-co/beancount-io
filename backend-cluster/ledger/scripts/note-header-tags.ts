@@ -1,6 +1,6 @@
 /**
  * The tags and links on a note's or document's header, read as stock's lexer
- * reads them, on the live engine through the real services (w31/296).
+ * reads them, on the live engine through the real services (w31-routine/296).
  * Beancount 3.2.3 reads a file saved with Windows (CRLF) line endings as its
  * LF twin, an account or a tag written against the string
  * (`note Assets:Cash"Counted" #audit`, `"Counted"#audit`), and the tags after
@@ -75,7 +75,7 @@ export async function verifyNoteHeaderTags(): Promise<void> {
     deepStrictEqual(
       (await load(REPRO, ending)).syntax,
       REPRO_SYNTAX,
-      `${name}: notes and a document keep their own and pushed tags (w31/296)`,
+      `${name}: notes and a document keep their own and pushed tags (w31-routine/296)`,
     );
     deepStrictEqual(
       (
@@ -88,7 +88,7 @@ export async function verifyNoteHeaderTags(): Promise<void> {
         )
       ).syntax,
       [["2026-03-06", "note", ["t1"], ["call-1"]]],
-      `${name}: an indented note keeps its tags and links (w31/295, w31/296)`,
+      `${name}: an indented note keeps its tags and links (w31-routine/295, w31-routine/296)`,
     );
     // No pushtag and no document: the note alone has to run the probe.
     for (const [spelling, lines, tags, links] of [
@@ -114,7 +114,7 @@ export async function verifyNoteHeaderTags(): Promise<void> {
       deepStrictEqual(
         (await load([...lines], ending)).syntax,
         [["2026-02-08", "note", tags, links]],
-        `${name}: a note keeps its tags and links after ${spelling} (w31/296)`,
+        `${name}: a note keeps its tags and links after ${spelling} (w31-routine/296)`,
       );
     }
     deepStrictEqual(
@@ -134,7 +134,7 @@ export async function verifyNoteHeaderTags(): Promise<void> {
         ["2026-02-10", "note", ["audit", "trip"], ["n2"]],
         ["2026-02-11", "document", ["d", "trip"], []],
       ],
-      `${name}: the pushed tag on a note whose string spans lines (w31/296)`,
+      `${name}: the pushed tag on a note whose string spans lines (w31-routine/296)`,
     );
   }
 
@@ -148,12 +148,12 @@ export async function verifyNoteHeaderTags(): Promise<void> {
   deepStrictEqual(
     kept("#audit"),
     [["2026-02-10", "note"]],
-    "the journal's #audit filter lists the CRLF note (w31/296)",
+    "the journal's #audit filter lists the CRLF note (w31-routine/296)",
   );
   deepStrictEqual(
     kept("^n-1"),
     [["2026-02-10", "note"]],
-    "the journal's ^n-1 filter lists the CRLF note (w31/296)",
+    "the journal's ^n-1 filter lists the CRLF note (w31-routine/296)",
   );
   deepStrictEqual(
     kept("#trip"),
@@ -162,10 +162,10 @@ export async function verifyNoteHeaderTags(): Promise<void> {
       ["2026-02-08", "note"],
       ["2026-02-09", "document"],
     ],
-    "the journal's #trip filter lists the CRLF note and document (w31/296)",
+    "the journal's #trip filter lists the CRLF note and document (w31-routine/296)",
   );
   // Fava 1.31's `tags:`/`links:` read the Note's attributes, pushed tags
-  // included, on this text (w31/416).
+  // included, on this text (w31-routine/416).
   deepStrictEqual(
     kept("tags:trip"),
     [
@@ -173,12 +173,12 @@ export async function verifyNoteHeaderTags(): Promise<void> {
       ["2026-02-08", "note"],
       ["2026-02-09", "document"],
     ],
-    "the journal's tags:trip filter lists the pushed note and document (w31/416)",
+    "the journal's tags:trip filter lists the pushed note and document (w31-routine/416)",
   );
   deepStrictEqual(
     kept("links:n-1"),
     [["2026-02-10", "note"]],
-    "the journal's links:n-1 filter lists the note (w31/416)",
+    "the journal's links:n-1 filter lists the note (w31-routine/416)",
   );
   deepStrictEqual(
     kept("-tags:trip"),
@@ -187,7 +187,7 @@ export async function verifyNoteHeaderTags(): Promise<void> {
       ["2026-01-01", "open"],
       ["2026-02-10", "note"],
     ],
-    "the journal's -tags:trip filter drops the pushed note (w31/416)",
+    "the journal's -tags:trip filter drops the pushed note (w31-routine/416)",
   );
   const bql = async (lines: string[], ending: string) =>
     (
@@ -205,9 +205,9 @@ export async function verifyNoteHeaderTags(): Promise<void> {
   deepStrictEqual(
     await bql(REPRO, "\r\n"),
     REPRO_SYNTAX,
-    "BQL gives the CRLF notes and document their tags (w31/296)",
+    "BQL gives the CRLF notes and document their tags (w31-routine/296)",
   );
   console.log(
-    "✓ a note's or document's header tags and links read as stock's lexer reads them: CRLF, written against the string, after a string that spans lines (w31/296)",
+    "✓ a note's or document's header tags and links read as stock's lexer reads them: CRLF, written against the string, after a string that spans lines (w31-routine/296)",
   );
 }

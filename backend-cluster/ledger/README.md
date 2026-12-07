@@ -61,7 +61,7 @@ a coarser `interval` or a shorter `time`. Without `time`, the span is the
 ledger's own, from its first transaction to its last transaction or price. A
 report never cuts a series short: before the limit, a 100,000-step loop guard
 let the last row of `interval=day` over `1000-01-01 - 9000-01-01` cover every
-remaining year (w31/392).
+remaining year (w31-routine/392).
 
 Each interval costs this service's request thread (every held lot valued at
 each interval's end) and backend-v2 (every row resolved). In production,
@@ -178,7 +178,7 @@ answers `1989`, a comparison fails with `cannot compare values`, and
 `FROM OPEN ON` with `unexpected token 'ON'`. The query is refused before it
 runs instead, naming the literal, stock's reason and the nearest real day
 (`invalid date literal 2026-06-31: day is out of range for month. Write
-dates as YYYY-MM-DD …, for example 2026-06-30.`, w31/196). A date inside a
+dates as YYYY-MM-DD …, for example 2026-06-30.`, w31-routine/196). A date inside a
 string is text and is not checked.
 
 ## BQL `FROM OPEN ON` is suffix-only
@@ -218,13 +218,13 @@ header fields of each other directive, and escapes no string. It dropped lot
 costs, prices, metadata, posting flags, booking methods, balance tolerances,
 custom values and `pad` lines, and wrote `"Cafe "Q""` for a payee with a quote
 in it: on the example ledger, the printed text reloaded in stock with 212
-`Transaction does not balance` errors (w31/322). Plain `PRINT` is now answered
+`Transaction does not balance` errors (w31-routine/322). Plain `PRINT` is now answered
 from the parse's snapshot, the stream BQL itself reads (`stock-print.ts`): the
 entries stock keeps (a failed sale with no postings, a transaction stock
 refuses before booking left out), one row per directive in stock's order,
 written by the plaintext export's printer. A number or date the source quoted
-in metadata stays quoted (w31/257), and a total cost or price reads stock's
-per-unit figure (w31/265). On the example ledger, the 2,053 rows reload clean
+in metadata stays quoted (w31-routine/257), and a total cost or price reads stock's
+per-unit figure (w31-routine/265). On the example ledger, the 2,053 rows reload clean
 and equal stock's `PRINT` entry for entry, whitespace aside.
 
 As text (`queryShellText`: MCP `runBqlQuery`, REST `query` with
@@ -232,7 +232,7 @@ As text (`queryShellText`: MCP `runBqlQuery`, REST `query` with
 the layout stock's shell writes (its `beancount` format,
 `printer.print_entries`): each directive as it is, a blank line before every
 transaction and commodity and wherever the directive type changes, and no
-header, rule or padding (`stockPrintText`, w31/418). It was the one-column
+header, rule or padding (`stockPrintText`, w31-routine/418). It was the one-column
 text table, which padded every directive to the longest one: on a
 2,139-directive example ledger the text was 92% spaces, and `runBqlQuery`'s
 cap (1,002 lines or 100 KB) showed the first 82 directives, where it now shows
@@ -262,7 +262,7 @@ or a short opening it reads the lot's cost without its minus sign:
 `-2 VTI {100.00 USD}` reads `200.00 USD`, where `cost(position)` and `weight`
 read `-200.00 USD`. So `sum(cost)` added every sale to the cost basis (10710.40
 USD on an account whose basis is 4559.80). The shell refuses the bare column
-before the query runs (`The cost column is not supported …`, w31/163) and names
+before the query runs (`The cost column is not supported …`, w31-routine/163) and names
 `cost(position)`, which keeps the sign, and `number * cost_number` for the
 signed cost number. It does not rewrite `cost` to `cost(position)`: that call
 reads a posting held without cost as its units, where the column reads NULL,
@@ -291,7 +291,7 @@ first one names.
 
 The shell checks each `cost(…)` of an inventory against a query the engine
 answers per currency, and refuses the query when any row would be wrong
-(`… holds more than one currency here …`, w23-routine/012, w31/358), naming
+(`… holds more than one currency here …`, w23-routine/012, w31-routine/358), naming
 `sum(cost(position))`:
 
 - `cost(sum(…))` of a posting's value (`position`, `units(position)`), in any
@@ -305,7 +305,7 @@ answers per currency, and refuses the query when any row would be wrong
   query shows.
 - A subquery column that is one of those (`cost(t) FROM (SELECT sum(position)
   AS t …)`, `cost(b) FROM (SELECT balance AS b …)`) is checked the same way on
-  the subquery's own groups or rows (w31/360).
+  the subquery's own groups or rows (w31-routine/360).
 - Any other inventory (`units(…)`, `value(…)`, `convert(…)` or
   `filter_currency(…)` of one, `sum(balance)`, `account_balance`, an alias)
   has no such check and is refused as written.
@@ -333,7 +333,7 @@ and an inventory without a lot converts nothing. `value(position)` is right.
 The shell checks each `value(…)` of an inventory, with or without a date,
 against the engine's `value(position)`, and refuses the query when any row
 would differ (`… holds a lot at cost beside another currency here …`,
-w31/360), naming `sum(value(position))` (`sum(value(position, <date>))` for a
+w31-routine/360), naming `sum(value(position))` (`sum(value(position, <date>))` for a
 dated call):
 
 - `value(sum(…))` of a posting's value, in any clause or call: its SELECT runs
@@ -418,7 +418,7 @@ afterwards: a chained figure looks like a direct one, and the lookup can sit
 anywhere in an expression. The hosted reports are unaffected, since they value
 from the ledger's own price map. `yarn verify:rustledger` fails its "hosted
 getprice and convert still chain" check once an engine bump stops chaining;
-then this section goes (w31/143).
+then this section goes (w31-routine/143).
 
 ## BQL `description` with an empty payee or narration
 
@@ -438,7 +438,7 @@ the groups `Shop | ` and `Shop` stay apart. Filter and group on `payee` and
 `narration` instead, which match stock exactly. The oracle query
 `description-filter` is allowlisted for this, so `yarn verify:rustledger`
 fails once an engine bump joins the parts as stock does. The stripping can go
-then (w31/161).
+then (w31-routine/161).
 
 ## BQL `joinstr()` separator
 
@@ -487,7 +487,7 @@ The same posting order reaches `findfirst(pattern, other_accounts)` without a
 The oracle queries `joinstr-filter` and `joinstr-member-order` are allowlisted
 for these two differences, so `yarn verify:rustledger` fails once an engine
 bump joins with `,` or sorts the accounts. When `joinstr-filter` fails, the
-rewrite can go (w31/197). The refusal of a second argument (w23-routine/186) names `,`
+rewrite can go (w31-routine/197). The refusal of a second argument (w23-routine/186) names `,`
 too.
 
 ## BQL `parent()` and `leaf()` at a root
@@ -501,13 +501,13 @@ is NULL and `leaf('')` is `''`. A real account has two or more components, so
 `WHERE parent(parent(account)) = ''` matched nothing, the two-component
 accounts grouped under NULL instead of `''`, and
 `DISTINCT parent(parent(parent(account)))` gave one NULL row where stock gives
-`''` and NULL (w31/164).
+`''` and NULL (w31-routine/164).
 
 The engine has no `CASE`, and `coalesce(parent(x), '')` would also turn
 `parent('')` into `''`. But `grepn(pattern, text, n)` reads a group of the
 first match, and reads NULL when nothing matches or the text is NULL. So the
 query path runs each call as stock reads it (`parent-leaf-functions.ts`,
-w31/210):
+w31-routine/210):
 
 ```sql
 -- parent(x)
@@ -528,7 +528,7 @@ The names come from the query as written, run on an empty ledger. That also
 names a `PIVOT BY` key column.
 
 `root(account, n)` agrees with stock with or without the rewrite. The oracle
-queries from w31/164 and w31/210 (`parent-*`, `leaf-*`) pin the answers
+queries from w31-routine/164 and w31-routine/210 (`parent-*`, `leaf-*`) pin the answers
 against stock, and every query that calls `parent()` or `leaf()` fails with
 the rewrite turned off. `yarn verify:rustledger` fails its "raw engine still
 reads parent('Assets') NULL" check once an engine bump reads either edge as
@@ -551,7 +551,7 @@ empty text and NULL for any other, on both engines. So the query path runs
 coalesce(cost_label, grep('^$', coalesce(cost_currency, '')))
 ```
 
-in place of the column (`cost-label-column.ts`, w31/209). It does this after
+in place of the column (`cost-label-column.ts`, w31-routine/209). It does this after
 the guards, so they still read the query as written. The rewrite covers the
 SELECT list, where an unaliased `cost_label` keeps its name, and `WHERE`,
 `GROUP BY`, `ORDER BY` and `HAVING`, in every SELECT over postings. A
@@ -585,7 +585,7 @@ The engine has no function that drops trailing zeros, and `grep` over
 `str(number)` compiles its pattern on every row (over a second on 100,000
 postings). So the query path groups by arithmetic that reads a number's value
 alone: `round(x, 0)`, then the first 18 and the next 10 places of the
-fraction as integers (`stock-group-keys.ts`, w31/235). On one SELECT over
+fraction as integers (`stock-group-keys.ts`, w31-routine/235). On one SELECT over
 postings with no subquery:
 
 - a `GROUP BY` key that reads a number (`number`, `cost_number`,
@@ -613,7 +613,7 @@ then runs as written. A `PIVOT BY` on a number column named anything but
 apart" check once an engine bump keys any of them as stock does. That part of
 the rewrite can go then.
 
-A `GROUP BY` on a set is refused (`inventory-group-by-guard.ts`, w31/351). Stock
+A `GROUP BY` on a set is refused (`inventory-group-by-guard.ts`, w31-routine/351). Stock
 refuses a `GROUP BY` on `tags`, `links`, `other_accounts` or `accounts`
 (`GROUP-BY a non-hashable type is not supported`). The engine answers it but
 keys each set by the order its members were written in, while the cell prints
@@ -634,7 +634,7 @@ set, and fails its "raw engine no longer splits one tag set" check once an
 engine bump keys a set by its members. The set refusal can go then.
 
 A `GROUP BY` on an inventory a call computes is refused the same way
-(w31/359). Stock refuses any key whose value is an inventory: `units`, `cost`,
+(w31-routine/359). Stock refuses any key whose value is an inventory: `units`, `cost`,
 `value`, `convert` or `filter_currency` of `balance`, of `account_balance`, or
 of another such call. The engine collapses `units(balance)`, `value(balance)`
 and `filter_currency(balance, 'USD')` into one group (on the public example
@@ -675,7 +675,7 @@ order the ledger added them, and a settled account by its zero position, as
 `0`.
 
 The query path orders amounts and positions as stock does
-(`withStockOrderKeys` in `stock-group-keys.ts`, w31/353). On one SELECT over
+(`withStockOrderKeys` in `stock-group-keys.ts`, w31-routine/353). On one SELECT over
 postings with no subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an
 `ORDER BY` key that reads an amount (`weight`, `price`, `units(position)`,
 `cost(position)`, an alias or an ordinal of one) runs as
@@ -725,7 +725,7 @@ later keys read too. The work grows with the keys times the length of the
 column names, and nothing ends it early: on a one-line ledger, raw engine, in
 process, at the 262,144 bytes backend-v2 lets a query hold,
 `SELECT x, x, … ORDER BY y, y, …` took 14.8 s, the same with `X` and `Y`
-43 s, and with `Ä` and `Ö` 47 s, each answering no error (w31/382).
+43 s, and with `Ä` and `Ö` 47 s, each answering no error (w31-routine/382).
 
 The ledger service refuses such a query before the engine reads it
 (`order-by-lookups.ts`). Each SELECT is measured on its own: its `ORDER BY`
@@ -776,7 +776,7 @@ ledger, raw engine, in process, `SELECT *, …(1,000) FROM (SELECT x, …(8,000)
 18 KB, built 8,000,000 columns in about a second and up to 330 MB, answering
 no error. At the 262,144 bytes backend-v2 lets a query hold, 200 stars over a
 subquery of 87,000 columns built 17 million in 2.5 s and 1.2 GB, and 2,000
-stars trapped the instance (`unreachable`) after 23 s and 3.9 GB (w31/383).
+stars trapped the instance (`unreachable`) after 23 s and 3.9 GB (w31-routine/383).
 Each row of the ledger costs as much again: 131,072 columns took about 0.1 s
 over one transaction's two postings, and 0.6 to 1 s over twenty.
 
@@ -826,15 +826,15 @@ through the worker's query path:
 
 - `SELECT date, …(43,000)` (258 KB) took 2.2 s and 1.2 GB over 100 postings,
   and over 1,000 trapped the instance (`unreachable`) after 45 s; 52,000
-  `GROUP BY` keys over 1,000 postings took 4.8 s and 2.1 GB (w31/384).
+  `GROUP BY` keys over 1,000 postings took 4.8 s and 2.1 GB (w31-routine/384).
 - `SELECT date WHERE account IN ('x', …(52,000))` (260 KB) took 0.94 s over
   100 postings, 4.2 s over 1,000 and 18.8 s over 5,000: the engine builds the
   list again on every row and compares the row with each element in turn,
-  about 40 ns an element (w31/385). A list in a SELECT item, an `ORDER BY`
+  about 40 ns an element (w31-routine/385). A list in a SELECT item, an `ORDER BY`
   key, a `FROM` filter or a `JOURNAL … FROM` costs the same on each row or
   entry it reads, and a call's arguments a little less.
 - `SELECT '…'` with a 250 KB literal took 0.5 s over 1,000 postings and
-  11.7 s over 5,000, the literal copied into every row (w31/385).
+  11.7 s over 5,000, the literal copied into every row (w31-routine/385).
 
 A `LIMIT` spares nothing: 52,000 columns with `LIMIT 1` over 1,000 postings
 took 1.6 s and 1.8 GB, every row built before the first was kept. A narrow
@@ -908,7 +908,7 @@ short scalar, and `+` adds numbers only. In process, raw engine:
 
 - `SELECT subst('', '<40,000 × x>', '<40,000 × y>') LIMIT 1`, an 80 KB query,
   built about 1.6 GB and trapped the instance (`unreachable`) in under a
-  second over two postings (w31/386).
+  second over two postings (w31-routine/386).
 - Thirty nested `subst('.+', '$0$0', …)` around `narration`, 654 bytes,
   trapped it after 12 s and 3.5 GB.
 - `SELECT subst('', '<64,000 × x>', narration)` over 2,000 postings answered
@@ -976,7 +976,7 @@ notes, documents and close. Upstream fixed it after 0.24.0 (rustledger
 
 The engine has no expression that builds a set, but its `#entries` `id` is
 the entry's index in the parsed ledger, so the service reads stock's accounts
-of those entries from the ledger itself (`entry-accounts.ts`, w31/249). After
+of those entries from the ledger itself (`entry-accounts.ts`, w31-routine/249). After
 the guards, in a SELECT over `#entries`:
 
 - `'Assets:Cash' IN accounts` runs as
@@ -1028,7 +1028,7 @@ transaction that names each account once reads as stock.
 
 The engine's postings `id` is the transaction's index in the parsed ledger,
 whose postings are the booked ones, so the service counts each transaction's
-accounts there (`stock-other-accounts.ts`, w31/304). On a ledger where some
+accounts there (`stock-other-accounts.ts`, w31-routine/304). On a ledger where some
 transaction names an account twice, after the guards, in a SELECT over
 postings:
 
@@ -1082,7 +1082,7 @@ against two lots repeated its account the same way. A membership test was
 right: `'Assets:Cash' IN accounts` reads the members alike, repeated or not.
 
 The engine's list holds every account of the transaction, so the service drops
-the repeats (`stock-posting-accounts.ts`, w31/352). On a ledger where some
+the repeats (`stock-posting-accounts.ts`, w31-routine/352). On a ledger where some
 transaction names an account twice, after the guards, in a SELECT over the
 default table:
 
@@ -1138,7 +1138,7 @@ reads `Income:Salary`. `grep`, `grepn`, `subst` and `~` already agree with
 stock on case and anchoring.
 
 The query path runs a string-literal pattern anchored and case-sensitive
-(`stock-findfirst.ts`, w31/253):
+(`stock-findfirst.ts`, w31-routine/253):
 
 ```sql
 -- findfirst('Income', other_accounts)
@@ -1191,7 +1191,7 @@ engine fix). So a credit card paid off in July read a blank
 not `0`, `HAVING number(only(…)) = 0` listed no settled account, and
 `ORDER BY only(…)` put the settled accounts before every negative balance.
 
-The query path fills the zero in (`stock-only.ts`, w31/254):
+The query path fills the zero in (`stock-only.ts`, w31-routine/254):
 
 ```sql
 -- only('USD', units(sum(position)))
@@ -1246,7 +1246,7 @@ drops out of a `WHERE`. The pinned engine refuses the whole query
 (`type error: cannot compare values`) as soon as the operand is NULL on one
 row: `payee` on a transaction without one (w23-routine/191), `cost_number` or
 `cost_date` on a posting held without a cost, and `number(price)` on one
-without a price (w31/298). Every real ledger has such rows, so
+without a price (w31-routine/298). Every real ledger has such rows, so
 `WHERE cost_number BETWEEN 100 AND 200` failed where stock and `bea query`
 answer. Its `>=` and `<=` read a NULL as not matching.
 
@@ -1289,7 +1289,7 @@ first unless the first one cannot be a month. The pinned engine tries a fixed
 list of formats whose year takes any width. So `parse_date('12/31/25')` read
 `0025-12-31`, `'4/7/26'` read `0004-07-26` (year first), `'July 2026'` read
 `0026-07-20`, and `WHERE date >= parse_date('1/1/16')` kept every row, with no
-error (w31/327).
+error (w31-routine/327).
 
 The query path reads these as stock does (`stock-parse-date.ts`):
 
@@ -1338,7 +1338,7 @@ against a date. Each cast reads a value it cannot convert as NULL, so that row
 drops out. The pinned engine compares the value's own type and converts
 nothing. `WHERE entry_meta('check') = '1234'` read no rows, `!= '1234'` kept
 the very rows it should drop, and `entry_meta('due') < '2026-10-01'` and
-`entry_meta('due') ~ '2026-09'` were refused (w31/372).
+`entry_meta('due') ~ '2026-09'` were refused (w31-routine/372).
 
 The query path writes stock's conversion out (`stock-meta-comparisons.ts`).
 It does so when one side of `=`, `!=`, `<`, `<=`, `>`, `>=`, `~` or `!~` reads
@@ -1406,7 +1406,7 @@ go then.
 Stock beanquery has some functions, fields and argument counts the pinned
 engine has none of, and the engine refused each one: `no function matches
 "REPR"`, `DATE_PART: unknown field 'ISODOW'`, `invalid arguments for function
-GETITEM: expected 2 argument(s), got 3` (w31/328). The query path answers the
+GETITEM: expected 2 argument(s), got 3` (w31-routine/328). The query path answers the
 ones it can build from the engine's own functions, as stock does, and refuses
 the others before the query runs, naming the spelling that works:
 
@@ -1475,7 +1475,7 @@ REST and GraphQL.
 
 The statement takes no `ORDER BY`, and the engine refuses one on an expression
 it does not select, so the query path sorts the engine's rows by stock's key
-(`stock-balances-order.ts`, w31/268), with or without `AT`, `FROM` and
+(`stock-balances-order.ts`, w31-routine/268), with or without `AT`, `FROM` and
 `WHERE`. The root names come from the entry file's `option` lines, which are
 the ones stock and the engine read: with `option "name_income" "Revenue"` and
 `option "name_equity" "Capital"`, the order is Assets, Liabilities, Capital,
@@ -1497,8 +1497,8 @@ A ledger with a `pad` is not queried as written. Its parsed entries, with the
 padding the statements show, are written out again as one file, and the query
 runs over that file (w21/323). The same happens for a ledger with a handled
 Fava plugin, a tagged document, a pushed key that an entry also writes
-(w31/028) or that the engine gave a directive other than a transaction
-(w31/370), a day's entries in two files out of stock's order, or a transaction
+(w31-routine/028) or that the engine gave a directive other than a transaction
+(w31-routine/370), a day's entries in two files out of stock's order, or a transaction
 whose postings stock lists in another order than written (see the next two
 sections).
 
@@ -1508,14 +1508,14 @@ reads that from the source, by the entry's date, the key and the value
 (`source-meta-quoting.ts`). So `entry_meta('ref')` stays the string `"00123"`,
 and a bare `3` or `2025-03-01` stays a number or a date, with or without a
 pad, as in stock. A transaction written `* "" "Rent"` keeps its empty payee,
-so `WHERE payee = ''` finds it on both (w31/179). If one key has the same
+so `WHERE payee = ''` finds it on both (w31-routine/179). If one key has the same
 value written both ways on one date, the value is read as a number or a date
 when it looks like one. The plaintext export reads the source the same way,
 so `invoice: "00123"` is exported quoted, and a date-shaped value that is no
 calendar day (`"0000-00-00"`, `"2026-02-30"`) is always quoted, since stock
-refuses it bare (w31/257). A value written as a tag (`po: #0007`,
+refuses it bare (w31-routine/257). A value written as a tag (`po: #0007`,
 `day: #2026-12-03`) is the string after its `#` in stock, and the engine hands
-over that text, so it is read and exported as quoted text too (w31/414).
+over that text, so it is read and exported as quoted text too (w31-routine/414).
 
 The file is built once for each cached parse, not once for each query. On a
 4.3 MB ledger of 37,000 transactions, each with two quoted number-shaped
@@ -1538,7 +1538,7 @@ after the pad. Fava 1.31 shows and filters both. The engine's padding has
 none, so with `memo: "opening from statement"` on a pad, the journal row of
 its padding read `meta: null`, a `memo:` filter found the pad but not the
 padding, and BQL `entry_meta('memo')` was NULL on the padding postings
-(w31/350).
+(w31-routine/350).
 
 `mergePaddingTransactions` (`engine.ts`) gives the padding those copies where
 it puts it after its pad. A pad or balance with no metadata leaves the
@@ -1546,13 +1546,13 @@ engine's. The meta is ordered as written before the merge, so a copy keeps
 its source's key order. The journal, account journal, Entry Context, every
 report's `filter` and BQL (`entry_meta`, `meta`, `any_meta`, `PRINT`) read
 it, and the plaintext export writes it when it writes a padding in place of
-its pad (w31/213).
+its pad (w31-routine/213).
 
 Checked against stock bean-query 3.2.3 and Fava 1.31's `AdvancedFilter` on
 300 random ledgers of pads and balances with metadata of every kind: the
 padding's metadata differed on 81, and differs on none now. The 41 that
 still differ each have a balance on a child account that fills its parent's
-pad, padding the engine does not make (w31/014). The BQL oracle's `pad-meta`
+pad, padding the engine does not make (w31-routine/014). The BQL oracle's `pad-meta`
 queries and `scripts/padding-meta.ts` pin stock's answers.
 
 ## Metadata a `pushmeta` pushes
@@ -1560,9 +1560,9 @@ queries and `scripts/padding-meta.ts` pin stock's answers.
 Stock's grammar adds the `pushmeta` stack's metadata when it builds a
 transaction, under the keys the transaction writes itself, and nowhere else.
 rustledger 0.24 applies the stack last and to every directive, so an entry's
-own value lost to the pushed one (w31/028), and a `note`, `event`, `price`,
+own value lost to the pushed one (w31-routine/028), and a `note`, `event`, `price`,
 `balance`, `open`, `commodity`, `pad`, `custom`, `query` or `close` in the
-scope carried the key too (w31/370). With `pushmeta statement: "2026-08"`
+scope carried the key too (w31-routine/370). With `pushmeta statement: "2026-08"`
 around a payment, a note and an event, the journal filter
 `statement:"2026-08"` listed all three where Fava 1.31 lists the payment,
 and BQL `meta('statement')` read `2026-08` on the note where stock reads
@@ -1572,7 +1572,7 @@ NULL.
 `pushmeta` and `popmeta` lines blanked and matches the two parses by entry
 ID, which excludes metadata. A transaction keeps its pushed keys and takes
 back the value of each key it writes. Any other directive keeps only what it
-writes, so a pad's padding copies none of the scope either (w31/350). The
+writes, so a pad's padding copies none of the scope either (w31-routine/350). The
 second parse runs only when a file pushes a key one of its lines also
 writes, or the engine gave such a key to a directive other than a
 transaction. On that second kind of ledger BQL runs over the snapshot's
@@ -1594,7 +1594,7 @@ the option and runs all three steps, so the parse leaves out each one the
 ledger does not name (`ops-plugins.ts`, w21/656). Hosted also refused the
 three names as unknown plugins, so a ledger that turned padding and balance
 checks back on read two plugin errors, no padding, and no failed balance
-(w31/371).
+(w31-routine/371).
 
 | Step named in raw mode | What runs |
 | --- | --- |
@@ -1628,7 +1628,7 @@ amount starts at its own decimal places: after `28.050 USD` and
 keeps the wider places of a sum, so a position kept at `0.000` passes three
 places on. rustledger 0.24.0 keeps a cost-less position at zero, at the places
 it had (upstream does so on purpose: #2385 removes only a lot held at cost),
-and the lunch read `-21.750 USD` (w31/357).
+and the lunch read `-21.750 USD` (w31-routine/357).
 
 Stock's pad plugin sums the padded account in the same `Inventory`. With a
 pad behind such a zero, the engine padded `71.750 USD` "for difference
@@ -1652,7 +1652,7 @@ These read stock's places now:
 
 One gap remains: a BQL inventory cell (`balance`, `sum(position)`,
 `BALANCES`) is the engine's arithmetic, so it still reads `-21.750 USD` and
-`50.000 USD`. The value is the same; only the places differ. w31/160 hides the
+`50.000 USD`. The value is the same; only the places differ. w31-routine/160 hides the
 engine's zero positions themselves (`heldPositions`), but not the places they
 pass on. No rewrite fixes it: which places stock keeps depends on where each
 group's running sum crossed zero, which no query reads. `sum(number)` keeps
@@ -1674,14 +1674,14 @@ read the grocery first. Its rows, the running `balance` column, `JOURNAL`,
 `first()`/`last()`, a tie under `ORDER BY date` and `LIMIT` then disagreed
 with `bean-query`, and with the hosted journal and register, which read the
 directives in stock's order (w21/843). An account's register could show an
-overdraft that never happened (w31/318).
+overdraft that never happened (w31-routine/318).
 
 So a ledger whose files list a day's entries of one kind out of stock's order
 runs its queries over the materialized stream, which is in stock's order
 (`cross-file-order.ts`). The kinds are those whose order a query shows:
 transactions, balances, notes, events, documents, commodities, and one
 commodity's prices, which also covers `getprice`, `value` and `convert`
-(w31/177) and the lots a day books (w31/178). The engine lists `#accounts` by
+(w31-routine/177) and the lots a day books (w31-routine/178). The engine lists `#accounts` by
 name, and no table of its own lists a `custom` or a `query`, so opens, closes,
 customs and queries do not count. Files that already load in stock's order,
 which every one-file ledger does, are queried as written. Two entries on the
@@ -1719,7 +1719,7 @@ line 1 of `other/c.bean`, or on line 5 of `main.bean` and line 1 of a file it
 includes, each twin took the other's file and line: its Entry Context, its
 edit and delete, the path a document resolves to, the Journal's order of the
 two rows, and the file a `document*` value links to, where Fava's
-`statement_path` opens the copy stock lists first (w31/390). The probe's
+`statement_path` opens the copy stock lists first (w31-routine/390). The probe's
 entries are now put in the stream's order, read from the lines of the files
 the engine booked, before they are numbered. Every kind was affected alike.
 Twins on one line of two files keep load order, as above.
@@ -1750,7 +1750,7 @@ the blank leg's first currency in its place and the others after every
 written posting, and it expands a reduction's lots in place. Every reader of
 its booked postings showed that order: BQL's rows, `LIMIT` and running
 `balance`, `JOURNAL`, `PRINT`, the journal, Entry Context and the plaintext
-export (w31/324). A transaction that writes each currency's postings together,
+export (w31-routine/324). A transaction that writes each currency's postings together,
 with no blank leg, reads the same both ways. So does one in a single
 currency. The example ledger's payroll, with its `IRAUSD` and `VACHR` legs
 after the USD ones, is such a transaction.
@@ -1768,7 +1768,7 @@ Every other ledger is queried as written. Entry IDs do not change, because
 A transaction keeps the engine's order unless each of its booked postings is
 explained by a written one: a posting, the lots of a reduction, or a currency
 of the blank leg. So a transaction `currency_accounts` rewrites keeps its
-neutralizing legs where the engine appends them (w31/313), and a transaction
+neutralizing legs where the engine appends them (w31-routine/313), and a transaction
 the engine could not book keeps its order. A `forecast` copy of such a
 transaction, made after the parse, keeps the written order.
 
@@ -1802,13 +1802,13 @@ lots by date. So after `2 QAR16 {110 USD, 2026-09-03}` was bought and
 `1 QAR16 {100 USD, 2026-09-02}` moved in, `-3.0 QAR16 {} @ 120 USD` read
 `-1 {100}`, `-2.0 {110}` in BQL, `JOURNAL`, `PRINT`, the journal, Entry
 Context and the capital-gains rows, where `bean-query`, `bea` and Fava read
-`-2 {110}`, `-1 {100}` (w31/333). No balance or gain total changed; w31/231
+`-2 {110}`, `-1 {100}` (w31-routine/333). No balance or gain total changed; w31-routine/231
 already weighed the checks on stock's units.
 
 The parse now writes stock's units and order into the snapshot
 (`booked-lots.ts`), from the lot walk `total-rounding.ts` reads
 (`stockBookedLots` in `booked-units.ts`, which notes when the account took each
-lot). It runs after every check and before the posting order of w31/324, which
+lot). It runs after every check and before the posting order of w31-routine/324, which
 keeps a sale's lots together. A sale's lots are reordered only when they come
 from one written line, found by the same block matcher the balance check uses,
 so two sales written on two lines keep their order. Every reader of the
@@ -1851,21 +1851,21 @@ These things stock `bean-check` refuses load without an error in the pinned
 engine (`@rustledger/wasm` 0.24.0), so the ledger reports them at their line, in
 the same error list `checkLedger`, the post-write report and the write gates
 read. Three scans in `src/foundation/rustledger/` read the source text for them:
-`stock-syntax-errors.ts` (w23-routine/240, w31/120, w31/121, w31/148, w31/154, w31/157, w31/240, w31/242, w31/243, w31/244, w31/248, w31/255, w31/259, w31/266, w31/269, w31/270, w31/274, w31/285, w31/286, w31/287, w31/289, w31/290, w31/291, w31/294, w31/297, w31/299, w31/301, w31/305, w31/321, w31/337, w31/344), which reads a posting's
+`stock-syntax-errors.ts` (w23-routine/240, w31-routine/120, w31-routine/121, w31-routine/148, w31-routine/154, w31-routine/157, w31-routine/240, w31-routine/242, w31-routine/243, w31-routine/244, w31-routine/248, w31-routine/255, w31-routine/259, w31-routine/266, w31-routine/269, w31-routine/270, w31-routine/274, w31-routine/285, w31-routine/286, w31-routine/287, w31-routine/289, w31-routine/290, w31-routine/291, w31-routine/294, w31-routine/297, w31-routine/299, w31-routine/301, w31-routine/305, w31-routine/321, w31-routine/337, w31-routine/344), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, `balance-tolerance-syntax.ts`
-(w23-routine/197) and `stock-booking-methods.ts` (w31/246). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
-(w31/140), `price-at-cost.ts` (w31/219), which reads the source only when it
-writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229, w31/230, w31/231, w31/232, w31/234, with `booked-units.ts`), `duplicate-balances.ts`
-(w31/193), which reads the source only for a day whose figures differ,
-`pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
-`cost-currency.ts` (w31/198, w31/245), which reads the account's holdings
+(w23-routine/197) and `stock-booking-methods.ts` (w31-routine/246). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
+(w31-routine/140), `price-at-cost.ts` (w31-routine/219), which reads the source only when it
+writes a price with no number after a cost spec, `total-rounding.ts` (w31-routine/174, w31-routine/229, w31-routine/230, w31-routine/231, w31-routine/232, w31-routine/234, with `booked-units.ts`), `duplicate-balances.ts`
+(w31-routine/193), which reads the source only for a day whose figures differ,
+`pad-at-cost.ts` (w31-routine/194), which reads it only to place an error it found,
+`cost-currency.ts` (w31-routine/198, w31-routine/245), which reads the account's holdings
 before a transaction whose text leaves a cost currency unsettled, or a units
 currency at a cost or a price, and
-`uncosted-reductions.ts` (w31/203), which reads the account's positions before
+`uncosted-reductions.ts` (w31-routine/203), which reads the account's positions before
 a posting at cost into an account that also writes the currency without one.
-`auto-postings.ts` (w31/216, w31/217) reads the text of each transaction the
+`auto-postings.ts` (w31-routine/216, w31-routine/217) reads the text of each transaction the
 engine reports `E3002` on, and of each that writes a price with no number
-after a cost spec (w31/220). Each row names the file whose rule finds it:
+after a cost spec (w31-routine/220). Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
@@ -1884,49 +1884,49 @@ after a cost spec (w31/220). Each row names the file whose rule finds it:
 | `P0012` | a string where a dated line's flag goes (`2026-09-02 "x"`) | `syntax error, unexpected STRING` | `stock-syntax-errors.ts` |
 | `P0012` | a number with no leading digit (`.50 USD`), at each one | `Invalid token: '.50'` | `stock-syntax-errors.ts` |
 | `P0012` | a currency that ends in `.`, `_` or `'` (`1 QAB.`, `commodity QAB_`), or a lone capital before one of `-'._` (`1 X.`), wherever it stands | `Invalid token: '.'` (the token runs to the next whitespace: `{1 QAB.}` is `.}`) | `stock-syntax-errors.ts` |
-| `P0012` | a lone capital that goes on into no currency or account (`{1 X}`, `open Assets:Cash X,USD`, `1 X;note`, `X:`), one before a CRLF line's `\r`, and one that ends a file with no line break, wherever a currency stands (w31/157) | `Invalid token: 'X}'` (to the next whitespace) | `stock-syntax-errors.ts` |
-| `P0012` | a keyword where a currency goes: `TRUE`, `FALSE` or `NULL` with a `-`, `.`, `_` or `'` after it in a posting's units, cost or price, a `commodity`, `price` or `balance` (`1 TRUE-`, `commodity FALSE-`), and alone too after a posting's number, in an `open` currency list, after a metadata value's number and (`NULL`) after a `custom` number (`ref: 1 TRUE`, w31/157) | `syntax error, unexpected BOOL` (`NONE` for `NULL`), with the tokens stock expected there | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
-| `P0012` | a token after a line's last field, which the engine skips: after a `close` account, an `event` or `query` line's two strings, a `commodity`, `pad`, `price`, `balance` or `open` line, a `note` or `document` line's tags and links, a `custom` line's values, a metadata value, or a posting's amount, cost or price (`close Assets:Cash USD`, `event "a" "b" 1`, `1 QAB -`, `{1 USD}}`, w31/157); one the engine refuses itself (a tag or a link after a directive's fields, as on a `close`, a link after a metadata value, a number after a posting's amount) is left to the engine's error, and still ends what stock reads of the directive. A tag after a metadata value (`invoice: "INV-1" #reimbursable`, `statement: "2026-02" #reconciled`) the engine reads clean, so it is reported here and the directive dropped, as stock drops it (w31/305); `inv: #t` stays clean. Stock stops at the token, so what the engine refuses after it on the line (`"x" #t ^l`) gives way | `syntax error, unexpected CURRENCY, expecting end of file or EOL` (the token, and the tokens stock expected there) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
-| `P0012` | a token in place of a dated directive's field (w31/290): between its keyword and its first field, a doubled keyword (`2026-08-30 open open Assets:Wallet USD`, `close close`, `balance balance`, `price price`, `custom custom`), one written against the keyword (`openopen`, `open-`, `open1`, `open*`, which stock's lexer reads as two tokens), a date typed twice (`open 2026-01-01 Assets:Bank`), a currency, number, bool, `NULL`, `txn` or punctuation (`open 1 …`, `note * …`, `commodity TRUE EUR`); and such a token before a later fixed field (`pad Assets:Cash pad Equity:Opening`, `note Assets:Cash 1 "x"`, `event "a" * "b"`). Stock's grammar takes only the field there, an account (`ACCOUNT`), a quoted string (`STRING`) or a currency (`CAPITAL or CURRENCY`), and drops the directive. The engine skipped the token and read the directive, so the account opened, the close and the balance took effect, the note, pad, price and commodity were kept, and a write previewed "No new bean-check errors"; now each is stock's error at the token, and the directive is handed to the engine blank (`directivesStockDrops`), so a posting to the account reads `was never opened`, as stock's `Invalid reference to unknown account` does. Where the engine refuses the token itself (a tag, a link or a string after `open`, `balance 1 …`, a bare `commodity TRUE`), its error stands, and the directive is dropped all the same. A misspelled keyword (`opens`, `Open`, `open_`) keeps the lexer's error. `yarn verify:rustledger` (`scripts/directive-field-tokens.ts`) fails once the raw engine refuses `open open` itself | `syntax error, unexpected OPEN, expecting ACCOUNT` (`CLOSE`, `DATE`, `NUMBER`, `BOOL`, `ASTERISK`, …; `expecting STRING`, `expecting CAPITAL or CURRENCY`) | `stock-syntax-errors.ts` |
-| `P0012` | a `NULL` among a `custom` directive's values (w31/288): alone, first, or after a string, date, bool, account or amount (`custom "x" NULL`, `custom "budget" Expenses:Food "monthly" NULL`, `custom "x" 5 USD NULL`). Stock's grammar takes a `custom` value as a string, date, bool, account or amount, and `NULL` (its lexer's `NONE`) only as a metadata value, so stock drops the directive. The engine read the `NULL` as no value with no error, so the directive was kept without it and a write previewed clean; now it is dropped with stock's error. Right after a number it is the keyword row's error above; `key: NULL` metadata on a `custom` directive stays clean. `yarn verify:rustledger` (`scripts/custom-null-values.ts`) fails once the raw engine refuses the `NULL` itself, when the error would be reported twice | `syntax error, unexpected NONE` | `stock-syntax-errors.ts` |
+| `P0012` | a lone capital that goes on into no currency or account (`{1 X}`, `open Assets:Cash X,USD`, `1 X;note`, `X:`), one before a CRLF line's `\r`, and one that ends a file with no line break, wherever a currency stands (w31-routine/157) | `Invalid token: 'X}'` (to the next whitespace) | `stock-syntax-errors.ts` |
+| `P0012` | a keyword where a currency goes: `TRUE`, `FALSE` or `NULL` with a `-`, `.`, `_` or `'` after it in a posting's units, cost or price, a `commodity`, `price` or `balance` (`1 TRUE-`, `commodity FALSE-`), and alone too after a posting's number, in an `open` currency list, after a metadata value's number and (`NULL`) after a `custom` number (`ref: 1 TRUE`, w31-routine/157) | `syntax error, unexpected BOOL` (`NONE` for `NULL`), with the tokens stock expected there | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
+| `P0012` | a token after a line's last field, which the engine skips: after a `close` account, an `event` or `query` line's two strings, a `commodity`, `pad`, `price`, `balance` or `open` line, a `note` or `document` line's tags and links, a `custom` line's values, a metadata value, or a posting's amount, cost or price (`close Assets:Cash USD`, `event "a" "b" 1`, `1 QAB -`, `{1 USD}}`, w31-routine/157); one the engine refuses itself (a tag or a link after a directive's fields, as on a `close`, a link after a metadata value, a number after a posting's amount) is left to the engine's error, and still ends what stock reads of the directive. A tag after a metadata value (`invoice: "INV-1" #reimbursable`, `statement: "2026-02" #reconciled`) the engine reads clean, so it is reported here and the directive dropped, as stock drops it (w31-routine/305); `inv: #t` stays clean. Stock stops at the token, so what the engine refuses after it on the line (`"x" #t ^l`) gives way | `syntax error, unexpected CURRENCY, expecting end of file or EOL` (the token, and the tokens stock expected there) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
+| `P0012` | a token in place of a dated directive's field (w31-routine/290): between its keyword and its first field, a doubled keyword (`2026-08-30 open open Assets:Wallet USD`, `close close`, `balance balance`, `price price`, `custom custom`), one written against the keyword (`openopen`, `open-`, `open1`, `open*`, which stock's lexer reads as two tokens), a date typed twice (`open 2026-01-01 Assets:Bank`), a currency, number, bool, `NULL`, `txn` or punctuation (`open 1 …`, `note * …`, `commodity TRUE EUR`); and such a token before a later fixed field (`pad Assets:Cash pad Equity:Opening`, `note Assets:Cash 1 "x"`, `event "a" * "b"`). Stock's grammar takes only the field there, an account (`ACCOUNT`), a quoted string (`STRING`) or a currency (`CAPITAL or CURRENCY`), and drops the directive. The engine skipped the token and read the directive, so the account opened, the close and the balance took effect, the note, pad, price and commodity were kept, and a write previewed "No new bean-check errors"; now each is stock's error at the token, and the directive is handed to the engine blank (`directivesStockDrops`), so a posting to the account reads `was never opened`, as stock's `Invalid reference to unknown account` does. Where the engine refuses the token itself (a tag, a link or a string after `open`, `balance 1 …`, a bare `commodity TRUE`), its error stands, and the directive is dropped all the same. A misspelled keyword (`opens`, `Open`, `open_`) keeps the lexer's error. `yarn verify:rustledger` (`scripts/directive-field-tokens.ts`) fails once the raw engine refuses `open open` itself | `syntax error, unexpected OPEN, expecting ACCOUNT` (`CLOSE`, `DATE`, `NUMBER`, `BOOL`, `ASTERISK`, …; `expecting STRING`, `expecting CAPITAL or CURRENCY`) | `stock-syntax-errors.ts` |
+| `P0012` | a `NULL` among a `custom` directive's values (w31-routine/288): alone, first, or after a string, date, bool, account or amount (`custom "x" NULL`, `custom "budget" Expenses:Food "monthly" NULL`, `custom "x" 5 USD NULL`). Stock's grammar takes a `custom` value as a string, date, bool, account or amount, and `NULL` (its lexer's `NONE`) only as a metadata value, so stock drops the directive. The engine read the `NULL` as no value with no error, so the directive was kept without it and a write previewed clean; now it is dropped with stock's error. Right after a number it is the keyword row's error above; `key: NULL` metadata on a `custom` directive stays clean. `yarn verify:rustledger` (`scripts/custom-null-values.ts`) fails once the raw engine refuses the `NULL` itself, when the error would be reported twice | `syntax error, unexpected NONE` | `stock-syntax-errors.ts` |
 | `P0012` | a currency that ends in `-` (`1 QAB-`), on a posting's units, cost or price, an `open`, `commodity`, `price` (the quoted currency) or `balance` line, or a metadata value; `price QAB- 1.00 USD` stays clean, since stock reads `price QAB -1.00 USD` | `syntax error, unexpected MINUS, expecting …` (the tokens stock expected there) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
 | `P0012` | a `custom` amount whose currency ends in `-` (`custom "budget" 1 QAB-`), where stock reads the `-` as the next value's sign and refuses the token after it; a line's end is reported on the next line, as stock does, and a number after it stays clean | `syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or NUMBER` (or `STRING`, `DATE`, `BOOL`, `ACCOUNT`, `end of file`) | `stock-syntax-errors.ts` |
-| `P0012` | a cost the engine reads short (w31/242): a second number in one of its amounts, as a thousands group written with a space (`2 QAR {1 500.00 USD}`, `{{3 000.00 USD}}`, `{1 (5) USD}`; after a `#` number, `{10 # 1 500 USD}`), which the engine skipped, keeping the first, and a second cost or one after the price (`{1 USD} {1500 USD}`, `{10 USD} {{20 USD}}`, `@ 2 USD {3 USD}`), on the posting's line. Stock drops the transaction, so the engine is handed none of it (`cost-read-short.ts` blanks its lines): its lots and legs leave every balance, BQL and the journal. Where the first error in it is one only the engine reports, this one stands in for it. `{1,500.00 USD}`, `{1 -5 USD}` and `{1 * 5 USD}` stay clean, and a cost the engine refuses itself (`{10 USD 2026-01-01}`, `{1 USD 2}`, `{1 USD EUR}`) keeps the engine's error alone | `syntax error, unexpected NUMBER, expecting RCURL or COMMA` (`RCURLCURL or COMMA` in `{{…}}`, `CAPITAL or CURRENCY` after a `#` number), `syntax error, unexpected LCURL, expecting end of file or EOL or ATAT or AT` (`end of file or EOL` after the price) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `cost-read-short.ts` |
-| `P0012` | a token stock's grammar refuses inside a cost, before its close (w31/291): punctuation, a tag, a link, a keyword, an account or a key where a number, a `#`, a currency or the cost's close or comma goes (`2 QAR {10.00 \| USD}`, `{10.00 : USD}`, `{10.00 #lot USD}`, `{~10.00 USD}`, `{10.00 USD, #lot}`, `{2^00.00 USD}`), a misplaced parenthesis (`{10.0)0 USD}`, `{{20.0)0 USD}}`), an operator with no operand after it (`{10.00 * USD}`), a `#` with no currency after it (`{10 # \| USD}`), and an empty component after a comma (`{1 USD,}`). The cost is read as stock's `cost_spec` reads it, and the error names the tokens stock's parser expected where its default reductions left it. The engine skipped the token and booked the lot, so the balance after it passed and a write previewed "No new bean-check errors"; now the transaction is handed to the engine blank (`directivesStockDrops`), as stock drops it, and the balance after it fails as in stock. A first component stock takes empty (`{, 1 USD}`) stays clean, and where the engine refuses the token itself (a token after the cost's currency, date or label: `{10.00 USD \|}`, `{10.00 USD "lot"}`), its error stands, and the transaction is dropped all the same. `yarn verify:rustledger` (`scripts/cost-spec-tokens.ts`) fails once the raw engine refuses `{10.00 \| USD}` itself | `syntax error, unexpected PIPE, expecting RCURL or COMMA` (`RCURLCURL or COMMA` in `{{…}}`; `expecting HASH or CAPITAL or CURRENCY` where a component reads no number, `CAPITAL or CURRENCY` after a `#`, `PLUS or MINUS or LPAREN or NUMBER` after an operator; none listed inside a `(`) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
-| `P0012` | a posting's units or price that end in an operator, a sign or a `(` (w31/292): `Assets:Cash  -5.00 +`, `-5.00 *`, `(5) +`, `10 EUR @ 1.10 +`, `@@ 11 /`, `{200.00 USD} @ 210 *`, a bare `@ +`, and units with no currency before a cost or price (`3 @@ 7 *`); and an operator stock's grammar finds no operand after, on the same line (`5 - @ 1 USD`, `-5.00 + "s"`, `1,000.00-/`; inside a `(`, `(5 + 1 USD`). Stock's grammar wants an operand and meets the line's end, which it places on the next line (`end of file` on a file's last line), and drops the transaction. The engine read past the operator with no parse error, and the scan, taking the error for the engine's, handed it the transaction blank, so it was neither booked nor reported and a write previewed "No new bean-check errors"; now stock's error is reported at its line and the transaction is dropped. Where the engine refuses the line itself (`- (`, `(5 +`, `-5.00 + USD`), its own error stands, and the transaction is dropped all the same. A complete expression (`-5.00 + 1 USD`) books as before, and a division by zero is left to the engine. `yarn verify:rustledger` (`scripts/posting-operator-ends.ts`) fails once the raw engine refuses `-5.00 +` itself | `syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or NUMBER` (`end of file`; `unexpected AT` and the like at a token; none listed inside a `(`) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
-| `P0012` | a number expression nested more than 500 levels deep, anywhere one is read (w31/293): each `(` and each sign before a number opens a level until the number is read, so `((((…5 USD` with 501 `(`, 501 signs (`----…5`) and `-(-(…5))` with 251 pairs are each one, in a posting's units, cost or price, a metadata value, a `balance`, `price` or `custom` line, or a statement. The scans that read a line as stock does recursed once per `(` and sign and overflowed the stack at about 3,000 `(` or 10,000 signs, and rustledger 0.24.0's parser overflows its own at about 4,500 `(` in a worker, so one such line failed every read of its ledger (`RustLedger worker failed`). The scans now read an expression in a loop, and the directive or line that holds a deep one is handed to the engine blank (`withoutDeepExpressions`), so the rest of the ledger loads and a write previewing one is refused without `allowInvalid`. Stock 3.2.3 reads up to about 10,000 levels and then reads none of the file (`MemoryError: Parser ran out of memory`); between 501 and that, it books what this service refuses. Strings, comments and lines Beancount skips are left alone. `yarn verify:rustledger` (`scripts/deep-expressions.ts`) loads 100,000-deep rows through the live engine | `Number expression nested more than 500 levels deep` (at the expression's first token) | `deep-expressions.ts`, `parseable-files.ts`, `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `stock-token-walk.ts` |
-| `P0012` | a token after a posting's number that has no currency, in its units or its price (w31/297): `Assets:Cash  -3.00 #food`, `-3.00 ^r-1`, `-3.00 "memo"`, `-3.00 Assets:Bank`, `-3.00 2026-08-30`, `-3.00 ,` (and `-3.00,`), `:`, `\|`, `~`, `!`, `)`, `}`, `-3.00 USD @ 1 #food`, and one after a price with no number either (`@ #food`). Stock's grammar takes only the line's end there, or a cost or a price after the units, as after a currency (the w31/157 row), and drops the transaction. The engine skipped the token and booked the leg with its currency inferred, so the balance after it passed and a write previewed "No new bean-check errors"; now stock's error is reported at the token and the transaction is handed to the engine blank (`directivesStockDrops`). Where the engine refuses the line itself (`-3.00 7`, `-3.00 (`, `4.50 , USD`, `@ ,`), its own error stands, and the transaction is dropped all the same. `-3.00`, `-3.00 ; #food` and `-3.00 USD` stay clean. `yarn verify:rustledger` (`scripts/bare-number-tokens.ts`) fails once the raw engine refuses `-3.00 #food` itself | `syntax error, unexpected TAG, expecting end of file or EOL or ATAT or AT` (`end of file or EOL` after the price) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
-| `P0012` | a token where stock's grammar needs another, which the engine reads past (w31/243): after an `open` currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`; an empty list then `,USD` stays clean), between a `balance` or `price` amount's number and its currency (`49.75 ~ 0.01, USD`), after a number expression's operator or in place of its `)`, in any reading's number (`ref: 1 +`, `(1 USD`), and a `(` after a metadata value's number. A line's end is reported on the next line, as stock does. Where the engine raises its own parse error on the line read (`USD, #tag`, `49.75 ~ 0.01 ,`), that error stands alone | `syntax error, unexpected EOL, expecting CAPITAL or CURRENCY`, `syntax error, unexpected COMMA` (no list after an amount's number), `… expecting PLUS or MINUS or LPAREN or NUMBER` | `stock-syntax-errors.ts`, `stock-token-walk.ts` |
-| `P0012` | an `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line short of its fields or with one too many (w31/243): `option` takes two strings (`option "title"`), `plugin` one or two, `include` one, a tag stack statement one tag, `pushmeta` a key and at most one value (`pushmeta trip: "a" "b"`), `popmeta` a key. Stock drops the statement and stays quiet after it as after any error. A token its lexer cannot read on the line (`include "2024.bean" archived`, `# archived` after the path, `plugin "…" extra`, `1,00`) is its `Invalid token` (or `Invalid number format`), each one reported, and drops the statement too (w31/286). A column-0 `option`, `include`, `plugin` or stack statement it refused is handed to the engine blank (`withoutRefusedStatements`, `parseable-files.ts`; `option` since w31/294), so it loads no file, runs no plugin, and pushes or pops nothing: `include "2024.bean" "2025.bean"` and `include "2024.bean" #archived` load neither file and the include scan lists none (`extractIncludeTargets`), an account the refused plugin would open is never opened, entries under the refused `pushmeta` lose the key, and its `popmeta` is the engine's `popmeta attempted on key … which was never pushed` (stock: `Attempting to pop absent metadata key`). One refused for a declaration after its fields (`plugin "…" include "x"`) gives way to that declaration (w31/285). An `include` indented alone, not in a dated directive, is still loaded by the engine whatever follows its path, where stock refuses it after its `unexpected INDENT`; an `option` with a token after its value is the w31/184 row's | `syntax error, unexpected EOL, expecting STRING`, `syntax error, unexpected STRING, expecting end of file or EOL`, `syntax error, unexpected HASH, expecting end of file or EOL`, `Invalid token: 'archived'` | `stock-statements.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `file-map-loader.ts` |
-| `P0012` | a token written against a statement's keyword (w31/294): stock's lexer reads `pushtag1`, `pushtagX`, `pushtag-`, `pushtag&`, `pushtag"q"`, `includes`, `plugins`, `options`, `pushmeta-` or `popmeta1` as the keyword and a token after it (`STATEMENT_KEYWORD_RE`, `tag-lines.ts`), which its grammar refuses (`syntax error, unexpected NUMBER, expecting TAG`) or its lexer does (`Invalid token: 's'`), and drops the statement. rustledger 0.24.0 read the keyword as the statement and skipped the token, so the file loaded, the plugin ran, the option was set and the tag or key was pushed or popped, with no error for a digit, a capital, `-`, `&` or `"`. Such a line now starts a statement's block (`splitIntoBlocks`), reports stock's error, and is handed to the engine blank (`withoutRefusedStatements`, which reads `option` too now, and blanks a refused statement's indented lines with it, which stock drops unheard, unless a declaration may start on one), so a `poptag` below it is the engine's `poptag attempted on tag … which was never pushed` (stock: `Attempting to pop absent tag`). A doubled keyword (`pushtagpushtag #trip`, `includeinclude "x"`) or another one written against it (`pushtaginclude "x"`) is stock's error at the second keyword, which stock reads on from, as the engine and the include scan now do (`statementTrailerStop`). A field written against the keyword (`pushtag#trip`, `plugin"…"`, `option"title" "x"`) is read, and a key (`pushtag:`) starts no statement. `yarn verify:rustledger` (`scripts/glued-statement-keywords.ts`) fails once the raw engine refuses `pushtag1 #trip` itself | `syntax error, unexpected NUMBER, expecting TAG` (`CAPITAL`, `MINUS`, `FLAG`, `STRING`, `PUSHTAG`, …; `expecting STRING`, `expecting KEY`), `Invalid token: 's'` | `tag-lines.ts`, `stock-statements.ts`, `source-slice.ts`, `parseable-files.ts` |
+| `P0012` | a cost the engine reads short (w31-routine/242): a second number in one of its amounts, as a thousands group written with a space (`2 QAR {1 500.00 USD}`, `{{3 000.00 USD}}`, `{1 (5) USD}`; after a `#` number, `{10 # 1 500 USD}`), which the engine skipped, keeping the first, and a second cost or one after the price (`{1 USD} {1500 USD}`, `{10 USD} {{20 USD}}`, `@ 2 USD {3 USD}`), on the posting's line. Stock drops the transaction, so the engine is handed none of it (`cost-read-short.ts` blanks its lines): its lots and legs leave every balance, BQL and the journal. Where the first error in it is one only the engine reports, this one stands in for it. `{1,500.00 USD}`, `{1 -5 USD}` and `{1 * 5 USD}` stay clean, and a cost the engine refuses itself (`{10 USD 2026-01-01}`, `{1 USD 2}`, `{1 USD EUR}`) keeps the engine's error alone | `syntax error, unexpected NUMBER, expecting RCURL or COMMA` (`RCURLCURL or COMMA` in `{{…}}`, `CAPITAL or CURRENCY` after a `#` number), `syntax error, unexpected LCURL, expecting end of file or EOL or ATAT or AT` (`end of file or EOL` after the price) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `cost-read-short.ts` |
+| `P0012` | a token stock's grammar refuses inside a cost, before its close (w31-routine/291): punctuation, a tag, a link, a keyword, an account or a key where a number, a `#`, a currency or the cost's close or comma goes (`2 QAR {10.00 \| USD}`, `{10.00 : USD}`, `{10.00 #lot USD}`, `{~10.00 USD}`, `{10.00 USD, #lot}`, `{2^00.00 USD}`), a misplaced parenthesis (`{10.0)0 USD}`, `{{20.0)0 USD}}`), an operator with no operand after it (`{10.00 * USD}`), a `#` with no currency after it (`{10 # \| USD}`), and an empty component after a comma (`{1 USD,}`). The cost is read as stock's `cost_spec` reads it, and the error names the tokens stock's parser expected where its default reductions left it. The engine skipped the token and booked the lot, so the balance after it passed and a write previewed "No new bean-check errors"; now the transaction is handed to the engine blank (`directivesStockDrops`), as stock drops it, and the balance after it fails as in stock. A first component stock takes empty (`{, 1 USD}`) stays clean, and where the engine refuses the token itself (a token after the cost's currency, date or label: `{10.00 USD \|}`, `{10.00 USD "lot"}`), its error stands, and the transaction is dropped all the same. `yarn verify:rustledger` (`scripts/cost-spec-tokens.ts`) fails once the raw engine refuses `{10.00 \| USD}` itself | `syntax error, unexpected PIPE, expecting RCURL or COMMA` (`RCURLCURL or COMMA` in `{{…}}`; `expecting HASH or CAPITAL or CURRENCY` where a component reads no number, `CAPITAL or CURRENCY` after a `#`, `PLUS or MINUS or LPAREN or NUMBER` after an operator; none listed inside a `(`) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
+| `P0012` | a posting's units or price that end in an operator, a sign or a `(` (w31-routine/292): `Assets:Cash  -5.00 +`, `-5.00 *`, `(5) +`, `10 EUR @ 1.10 +`, `@@ 11 /`, `{200.00 USD} @ 210 *`, a bare `@ +`, and units with no currency before a cost or price (`3 @@ 7 *`); and an operator stock's grammar finds no operand after, on the same line (`5 - @ 1 USD`, `-5.00 + "s"`, `1,000.00-/`; inside a `(`, `(5 + 1 USD`). Stock's grammar wants an operand and meets the line's end, which it places on the next line (`end of file` on a file's last line), and drops the transaction. The engine read past the operator with no parse error, and the scan, taking the error for the engine's, handed it the transaction blank, so it was neither booked nor reported and a write previewed "No new bean-check errors"; now stock's error is reported at its line and the transaction is dropped. Where the engine refuses the line itself (`- (`, `(5 +`, `-5.00 + USD`), its own error stands, and the transaction is dropped all the same. A complete expression (`-5.00 + 1 USD`) books as before, and a division by zero is left to the engine. `yarn verify:rustledger` (`scripts/posting-operator-ends.ts`) fails once the raw engine refuses `-5.00 +` itself | `syntax error, unexpected EOL, expecting PLUS or MINUS or LPAREN or NUMBER` (`end of file`; `unexpected AT` and the like at a token; none listed inside a `(`) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
+| `P0012` | a number expression nested more than 500 levels deep, anywhere one is read (w31-routine/293): each `(` and each sign before a number opens a level until the number is read, so `((((…5 USD` with 501 `(`, 501 signs (`----…5`) and `-(-(…5))` with 251 pairs are each one, in a posting's units, cost or price, a metadata value, a `balance`, `price` or `custom` line, or a statement. The scans that read a line as stock does recursed once per `(` and sign and overflowed the stack at about 3,000 `(` or 10,000 signs, and rustledger 0.24.0's parser overflows its own at about 4,500 `(` in a worker, so one such line failed every read of its ledger (`RustLedger worker failed`). The scans now read an expression in a loop, and the directive or line that holds a deep one is handed to the engine blank (`withoutDeepExpressions`), so the rest of the ledger loads and a write previewing one is refused without `allowInvalid`. Stock 3.2.3 reads up to about 10,000 levels and then reads none of the file (`MemoryError: Parser ran out of memory`); between 501 and that, it books what this service refuses. Strings, comments and lines Beancount skips are left alone. `yarn verify:rustledger` (`scripts/deep-expressions.ts`) loads 100,000-deep rows through the live engine | `Number expression nested more than 500 levels deep` (at the expression's first token) | `deep-expressions.ts`, `parseable-files.ts`, `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `stock-token-walk.ts` |
+| `P0012` | a token after a posting's number that has no currency, in its units or its price (w31-routine/297): `Assets:Cash  -3.00 #food`, `-3.00 ^r-1`, `-3.00 "memo"`, `-3.00 Assets:Bank`, `-3.00 2026-08-30`, `-3.00 ,` (and `-3.00,`), `:`, `\|`, `~`, `!`, `)`, `}`, `-3.00 USD @ 1 #food`, and one after a price with no number either (`@ #food`). Stock's grammar takes only the line's end there, or a cost or a price after the units, as after a currency (the w31-routine/157 row), and drops the transaction. The engine skipped the token and booked the leg with its currency inferred, so the balance after it passed and a write previewed "No new bean-check errors"; now stock's error is reported at the token and the transaction is handed to the engine blank (`directivesStockDrops`). Where the engine refuses the line itself (`-3.00 7`, `-3.00 (`, `4.50 , USD`, `@ ,`), its own error stands, and the transaction is dropped all the same. `-3.00`, `-3.00 ; #food` and `-3.00 USD` stay clean. `yarn verify:rustledger` (`scripts/bare-number-tokens.ts`) fails once the raw engine refuses `-3.00 #food` itself | `syntax error, unexpected TAG, expecting end of file or EOL or ATAT or AT` (`end of file or EOL` after the price) | `stock-syntax-errors.ts`, `posting-syntax-errors.ts` |
+| `P0012` | a token where stock's grammar needs another, which the engine reads past (w31-routine/243): after an `open` currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`; an empty list then `,USD` stays clean), between a `balance` or `price` amount's number and its currency (`49.75 ~ 0.01, USD`), after a number expression's operator or in place of its `)`, in any reading's number (`ref: 1 +`, `(1 USD`), and a `(` after a metadata value's number. A line's end is reported on the next line, as stock does. Where the engine raises its own parse error on the line read (`USD, #tag`, `49.75 ~ 0.01 ,`), that error stands alone | `syntax error, unexpected EOL, expecting CAPITAL or CURRENCY`, `syntax error, unexpected COMMA` (no list after an amount's number), `… expecting PLUS or MINUS or LPAREN or NUMBER` | `stock-syntax-errors.ts`, `stock-token-walk.ts` |
+| `P0012` | an `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line short of its fields or with one too many (w31-routine/243): `option` takes two strings (`option "title"`), `plugin` one or two, `include` one, a tag stack statement one tag, `pushmeta` a key and at most one value (`pushmeta trip: "a" "b"`), `popmeta` a key. Stock drops the statement and stays quiet after it as after any error. A token its lexer cannot read on the line (`include "2024.bean" archived`, `# archived` after the path, `plugin "…" extra`, `1,00`) is its `Invalid token` (or `Invalid number format`), each one reported, and drops the statement too (w31-routine/286). A column-0 `option`, `include`, `plugin` or stack statement it refused is handed to the engine blank (`withoutRefusedStatements`, `parseable-files.ts`; `option` since w31-routine/294), so it loads no file, runs no plugin, and pushes or pops nothing: `include "2024.bean" "2025.bean"` and `include "2024.bean" #archived` load neither file and the include scan lists none (`extractIncludeTargets`), an account the refused plugin would open is never opened, entries under the refused `pushmeta` lose the key, and its `popmeta` is the engine's `popmeta attempted on key … which was never pushed` (stock: `Attempting to pop absent metadata key`). One refused for a declaration after its fields (`plugin "…" include "x"`) gives way to that declaration (w31-routine/285). An `include` indented alone, not in a dated directive, is still loaded by the engine whatever follows its path, where stock refuses it after its `unexpected INDENT`; an `option` with a token after its value is the w31-routine/184 row's | `syntax error, unexpected EOL, expecting STRING`, `syntax error, unexpected STRING, expecting end of file or EOL`, `syntax error, unexpected HASH, expecting end of file or EOL`, `Invalid token: 'archived'` | `stock-statements.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `file-map-loader.ts` |
+| `P0012` | a token written against a statement's keyword (w31-routine/294): stock's lexer reads `pushtag1`, `pushtagX`, `pushtag-`, `pushtag&`, `pushtag"q"`, `includes`, `plugins`, `options`, `pushmeta-` or `popmeta1` as the keyword and a token after it (`STATEMENT_KEYWORD_RE`, `tag-lines.ts`), which its grammar refuses (`syntax error, unexpected NUMBER, expecting TAG`) or its lexer does (`Invalid token: 's'`), and drops the statement. rustledger 0.24.0 read the keyword as the statement and skipped the token, so the file loaded, the plugin ran, the option was set and the tag or key was pushed or popped, with no error for a digit, a capital, `-`, `&` or `"`. Such a line now starts a statement's block (`splitIntoBlocks`), reports stock's error, and is handed to the engine blank (`withoutRefusedStatements`, which reads `option` too now, and blanks a refused statement's indented lines with it, which stock drops unheard, unless a declaration may start on one), so a `poptag` below it is the engine's `poptag attempted on tag … which was never pushed` (stock: `Attempting to pop absent tag`). A doubled keyword (`pushtagpushtag #trip`, `includeinclude "x"`) or another one written against it (`pushtaginclude "x"`) is stock's error at the second keyword, which stock reads on from, as the engine and the include scan now do (`statementTrailerStop`). A field written against the keyword (`pushtag#trip`, `plugin"…"`, `option"title" "x"`) is read, and a key (`pushtag:`) starts no statement. `yarn verify:rustledger` (`scripts/glued-statement-keywords.ts`) fails once the raw engine refuses `pushtag1 #trip` itself | `syntax error, unexpected NUMBER, expecting TAG` (`CAPITAL`, `MINUS`, `FLAG`, `STRING`, `PUSHTAG`, …; `expecting STRING`, `expecting KEY`), `Invalid token: 's'` | `tag-lines.ts`, `stock-statements.ts`, `source-slice.ts`, `parseable-files.ts` |
 | `P0012` | a `\|` after a transaction header's tags or links (`* "x" #tag \|`) | `syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK` | `stock-syntax-errors.ts` |
-| `P0012` | an indented `;` comment or `*` org-mode line that no dated directive's block holds: after a blank or whitespace-only line, a column-0 comment or org-mode line, an `option`, `plugin`, `include`, `pushtag` or other non-dated line, or on a file's first line (w31/240). One straight under a dated directive's header, posting or metadata line stays clean, as does one inside a string. After it, and after a directive stock refused, stock's parser reports nothing until it has shifted three more tokens, so a second one with at most one blank or comment line between them is not reported; any other stray indented line is the engine's own `parse error: unexpected input` | `syntax error, unexpected INDENT` | `stock-syntax-errors.ts` |
-| `P0012` | a column-0 line stock's lexer does not skip (w31/244). It skips a line that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%` only when another character follows (a CRLF's `\r` counts), and reads `#` and a tag character as a tag: `#TODO reconcile`, `#2026`, `#comment`, `#a`, `#.` start with a tag, and a line holding only `#`, `*`, `:`, `!`, `&`, `?` or `%` is a token of its own. Each invalid token after the tag is reported too (`Invalid token: 'reconcile'`). After one, stock's parser reports nothing until it has shifted three more tokens, as after any error, though its lexer still reports an invalid token. `# comment`, `#!x`, `#+TITLE`, `##x`, `#été`, `* heading`, `*bold*`, `:tag:`, `!x` stay clean. The engine is handed a lone character as a `;` comment. The rest of a tag line is read as stock reads it (w31/269, `tag-lines.ts`): its parser drops each token after the tag up to a date, and a dated directive that starts there books with its indented lines (`#review 2026-08-30 * "Coffee"`, `#a 2026-08-01 open Assets:Wallet`), so the engine is handed the line from the date on, the tag's columns moved to after the date (`withDeclarationsRecovered`); where the engine refuses that directive, stock's parser, still quiet, drops it without a word, and the engine's parse error gives way. A quote before any directive (`#NOTE bought a 27" monitor`) opens a string that runs to the next `"` in the file: the engine is handed blank every line from the tag line to the one that quote is on, with the indented lines below it, as for a stray quote, and each token stock's lexer refuses after the string closes is reported (`Invalid token: 'Coffee'`). Any other tag line is handed as a `;` comment. A statement after a tag (`#a pushtag #trip`, `#a include …`), which stock applies, is read too, as the w31/285 row reads it | `syntax error, unexpected TAG`, `… unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), `Invalid token: '…'` | `stock-syntax-errors.ts`, `tag-lines.ts`, `stray-quotes.ts`, `parseable-files.ts` |
-| `P0012` | a bool spelled `true`, `True`, `false` or `False` (w31/248), and a word that starts with one (`true,`, `trueX`, `true"x"`), wherever stock's lexer meets it after a space or a tab: a metadata value on any directive or posting, a `custom` value, a `pushmeta` value, after a header's strings or a posting's amount. Stock's bools are `TRUE` and `FALSE`; it drops the directive or statement, and the engine read a bool. The engine is handed no dated directive that holds one (`withoutLowercaseBoolDirectives`), so its postings, its `open` and a check_closing `closing: true` count nowhere and a balance after it fails as stock's does, and no stack statement that does, so `pushmeta k: true` pushes nothing and the `popmeta` below it is the engine's `popmeta attempted on key … which was never pushed`. An engine error on the directive's lines leaves with it. `TRUE`, `FALSE`, `"true"`, a key (`true:`), an account (`True:Cash`), a tag, and a word at column 0 stay as they were; `yes`, `null`, `None` and `tRUE` are the engine's own `parse error`, read as the w31/255 row reads it. An `option` it ends is not set by either; a `plugin` or `include` it ends is neither run nor loaded (w31/286) | `Invalid token: 'true'` (the token runs to the next whitespace: `true,`) | `lowercase-bools.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `stock-statements.ts` |
-| `P0012` | a line of a dated directive the engine refuses with its own parse error (w31/255): a token stock's lexer cannot read (`source: bank`, `note: two words`, `kk: null`, `kk: None`, a one-letter or capitalised key `k: "x"`, `Source: "x"`, `hello world`, `Expenses:Food  10.00 USD extra`, a lowercase currency `10.00 usd`, `$10.00`, `expenses:food`, `ref: abc` under a posting), a number not grouped in threes (`10,00 USD`), or a transaction's body line no posting, key or tags line starts with (`- note`, `5 USD`, `txn`). Stock drops the directive at its first syntax error; the engine skipped the line or the token and kept the rest, so `10.00 usd` booked `10.00 USD`, `10,00 USD` booked `10 USD`, and a `balance` after the entry passed where stock's failed. A load whose engine reports a syntax error is located, and the engine is handed each dated directive it refused a line of blank, line breaks kept (`parse-refused-directives.ts`, `ledgerFromFiles` in `engine.ts`): its postings leave every balance, BQL, the journal and the write previews. Stock's words, where its lexer or the line's first token gives them, stand in for the engine's `parse error: unexpected input` on that line, and each invalid token on it is reported; elsewhere the engine's located error stands (a number after a posting's amount, `{10 USD 2}`, a header's third string). A posting flag written against its account (`!Assets:Cash`), which stock reads, reaches the engine spaced and is no refused line (w31/256, below). `source: "bank"` stays clean. A line the engine reads clean and the scan above refuses (`Expenses:Food:`, `1.00 USD,`, `ref: (1`) is dropped too (w31/274, below) | `Invalid token: 'bank'` (to the next whitespace), `ValueError: Invalid number format: '10,00'`, `syntax error, unexpected MINUS, expecting end of file or EOL or TAG or LINK` | `parse-refused-directives.ts`, `stock-syntax-errors.ts`, `engine.ts` |
-| `P0012` | a number whose commas stock refuses, wherever its lexer reads one on a dated directive's line or an indented line (w31/321): a metadata value on any directive or posting (`note: 1,2`, `amt: 12,34.5 USD`, `ref: 1,2 + 1`), a cost or total cost in any place (`{1,2 USD}`, `{1 # 12,34.5 USD}`), a price, a balance tolerance (`0 ~ 1,2 USD`), a `custom` value, and a number after an `event`, `note`, `document`, `query` or `open` line's fields. Stock's `pydecimal_from_cstring` checks no comma among a number's first three characters, then wants three digits before each later comma and after the last (`stockReadsCommas`), so `1,234` and `1,,234` read and `1,2`, `1,00`, `1234,567` and `12,,345` do not. rustledger 0.24.0 read `note: 1,2` as `1` and the rest clean: the scan dropped such a transaction with no error, or the engine kept it. Now stock's error is reported at the number and the directive is dropped (`stock-numbers.ts`). The engine refuses `1,,234` in an amount, so it is handed `01,234` (`withDoubleCommasRead`), the number stock reads, at the same columns. A syntax error before the number on its line (`-5, USD {1,2 USD}`) is reported beside it, as stock does, and the engine's error gives way after a string over two lines (`"a⏎b" 1,2`) and on a stray indented line where stock's parser is quiet. Strings, comments, accounts (`Assets:Cash:1,2`) and currencies (`USD1,2`) are left alone; column-0 lines and statements keep their own rows. `yarn verify:rustledger` (`scripts/misgrouped-numbers.ts`) fails once the raw engine refuses `note: 1,2` or reads `1,,000.00 USD` itself | `ValueError: Invalid number format: '1,2'` | `stock-numbers.ts`, `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `parseable-files.ts` |
-| `P0012` | a date that is no calendar day, in any position stock's lexer reads a date (w31/259): a metadata value on any directive or posting (`due: 2026-02-30`, `posted: 0000-00-00`), a `custom` value (`2026-13-01`), a cost's date (`{6 USD, 2026-13-05}`), a `pushmeta` value, a directive's own date (`2026-02-30 *`), and one where the grammar wants an amount (`balance Assets:Cash  2026-02-30 USD`), in any spelling (`2026/02/30`, `2026-02-030`, `10000-01-01`). Stock builds each date with Python's `datetime.date`, each part read as a C `int`, and drops the directive or statement at its `ValueError`; the engine refused only a directive's own date, read a metadata or `custom` value as `null` or a difference of numbers (`10000-01-01` read 9998), and a cost's date as the transaction's, so the transaction counted in every balance. The engine is handed no dated directive that holds one (`withoutRefusedDateDirectives`), its own date included, so stock's words stand in for the engine's there too, and no stack statement that does (`stockRefusesStatement`), so `pushmeta due: 2026-02-30` pushes nothing. A syntax error at the same token is not reported: stock's parser is handed the lexer's error, not the date. A calendar day (`2024-02-29`, `2026-02-028`, `4294967297-01-01`, which stock's `int` reads as `0001-01-01`), a quoted value (`"0000-00-00"`), and a date inside a string, a `;` comment, an account, a tag, a link, a currency or a number stay as they were. A directive dropped for its date reports none of the engine's own parse errors in it, so a second refused token there (`source: bank`) is not reported, as with a lowercase bool | `ValueError: day is out of range for month`, `month must be in 1..12`, `year 0 is out of range` | `refused-dates.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `stock-statements.ts` |
-| `P0012` | a `"` stock's lexer reads inside an invalid token (w31/266): after a word (`"Dell 27" Monitor"`, `"Pizza 12"large"`), after `$` (`$5"`), in metadata, a `note`, an `event`, an `option` (`"Joe"s Books"` is `s`, then `Books"`), after a posting's amount, an even number of them (`"Movie "Up" tickets"`), and a string that a `\` ends its line in (`"first line \`), which cannot close. Stock opens a string only where a token starts and the string closes, reads the token to the next whitespace, drops the directive or statement and reads the next line as usual; the engine opened a string at the quote that ran to the next `"` in the file, so each later directive was `parse error: unexpected input` and lost, and a scanner here read a `true` or a `2026-02-30` inside a later narration as a token. `stray-quotes.ts` reads the file token by token as stock's lexer does, behind a pass over its quotes that a ledger whose strings each open after a blank and close on their line costs nothing more. The engine is handed blank the block that holds one, or the line that does with the indented lines below it (`withoutStrayQuoteDirectives`, first in `parseableFiles`), so every scan after it reads the strings stock reads; `splitIntoBlocks` and `stockSyntaxErrors` read the file with the quote masked. Each token stock's lexer refuses on the lines blanked is reported, and an indented one no directive holds is `unexpected INDENT` too. Before a CRLF, a `\` escapes the `\r` and stock's string closes. A quote that opens a string where a token starts (`USD"x"`, `{"lot"}`) and one in a `;` comment or a line Beancount skips stay as they were | `Invalid token: 'Monitor"'` (to the next whitespace), `Invalid token: '"first'` | `stray-quotes.ts`, `source-slice.ts`, `parseable-files.ts`, `stock-syntax-errors.ts` |
-| `P0012` | a column-0 line of text that starts no entry (w31/270): a note typed without its `;`, a line pasted from a statement. Where stock's lexer refuses the token it starts with (`remember to ask for a receipt`, `Amex card`, `Paid`, `café receipt`, `$4.50 paid`, `= x`, `1,00 coffee`, a `2026-13-45` header), its parser, which still needed that token to tell whether the dated directive straight above went on, drops that directive too: a transaction, `open`, `balance`, `pad`, `price`, `note` or any other, with only its own indented lines between (an indented `;` comment included). A blank or whitespace-only line, a column-0 `;` comment or a line Beancount skips ends the directive first, and so does a line whose first token stock reads (`TODO check this`, `12 coffees`, `- x`, `Assets:Cash`, a string), which is its `syntax error, unexpected …` where its parser is not quiet; a statement above (`option`, `pushtag`, `plugin`) is never dropped. The engine skipped the line and kept the directive, so a `balance` after a coffee passed where stock's failed, and the line read `parse error: unexpected input`. The engine is handed the directive blank (`withoutDirectivesAboveRefusedLines`, in `parseableFiles`), its keys, tags and commodity go unchecked, and each token stock's lexer refuses in it is reported. Its own first syntax error, which stock's parser reports before the line below drops it, is reported too (w31/344): the engine is handed the directive alone for its errors (`directivesAboveRefusedLineErrors`, in `ledgerFromFiles`), so a posting's `4.50 USD 2.00` or an unclosed `{` keeps the engine's error, as with no line below; where the scan has stock's words for the error (`(4.50 USD`, `4.50 + USD`, a number after the header), they stand in for it. Only the first line it refuses counts, and a check stock makes only once it has read the directive (`Too many strings on transaction description`, an `open`'s booking method) is left out. Stock's errors stand in for the engine's on the line. A line that starts with a date or a statement keyword stock reads on (`2026-08-30USD`, `includeX`) is not read, unless the next token is one stock's lexer refuses (`optional text`, `2026-08-30x y`); straight after another error, where stock's parser is quiet, the engine's error on a date with a token written against it that starts no entry (`2026-08-30TRUE`) gives way (w31/337). A string that runs on from the line is read as the w31/299 row reads it; a date after the text that starts a directive stock books (`remember 2026-08-31 * "Tea"`) is read as the w31/285 row reads it | `Invalid token: 'remember'` (each token), `ValueError: Invalid number format: '1,00'`, `syntax error, unexpected CURRENCY` | `parse-refused-directives.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `engine.ts` |
-| `P0012` | a quote on a line stock's parser refuses (w31/299): a line of text (`Returned the 27" monitor, refund pending`, `Ask about "refund`, `"Returned the monitor`), one that starts with a number, an account or a date stock does not read (`27" monitor returned`, `2026"-08-30 open …`), or an indented line no dated directive holds (after a blank line, a comment, a line Beancount skips, a statement or such a line). Stock's parser refuses the line's first token, or its INDENT, and drops each token after it up to a declaration's start, so the string the quote opens runs to the next `"` in the file and is dropped too: the entry that quote opened is dropped, and every later one booked. The engine was handed the opening quote with the closing one blank, so its string ran on and lost every later entry without a word, and a `balance` after it was never checked. `stray-quotes.ts` names that string as it names a tag line's (`runaway`), so the engine is handed blank every line from the line to the one its closing quote is on, with the indented lines below that one, and the masked text reads it as blanks. The line's words are reported as any line of text's (`Invalid token: 'Returned'`, `syntax error, unexpected NUMBER`, `… INDENT`), and each token after the string closes with a hint naming the quote above (`Invalid token: 'Bakery"'`); a string that starts the line is `syntax error, unexpected STRING` on the line it closes on. An indented line a dated directive holds is the directive's (w31/255), and a string a metadata value runs on in is read as before. Not read: a declaration after the closing quote on its line (`x" 2026-08-31 * "Bakery"`), which stock books, as for a tag line's string | `Invalid token: 'Bakery"'`, `syntax error, unexpected STRING` | `stray-quotes.ts`, `source-slice.ts`, `stock-syntax-errors.ts`, `parseable-files.ts` |
-| `P0012` | a declaration stock's parser reads past an error on its line (w31/285): a transaction, `balance`, `open` or other dated directive, or an `include`, `option`, `plugin`, `pushtag`, `poptag`, `pushmeta` or `popmeta`, after a column-0 token stock refuses (`// 2026-08-30 * "Coffee"`, `-- …`, `TODO: …`, `old …`, `x include "2024.bean"`, `#TODO include …`), after a statement's fields (`option "title" "x" include "2024.bean"`, `plugin "…" include …`, `include "a" include "b"`), or on an indented line of a dated directive (`  include "2024.bean"` under a posting, `  2026-08-30 * …`). Stock's parser, recovering from its error, drops each token up to a date and the flag or keyword after it, or a statement's keyword, and reads what starts there with its indented lines: the coffee books, the file loads, the tag is pushed, the plugin runs, and a directive an indented one is in is dropped. rustledger 0.24 refused the line and the postings under it, so a balance stock passed failed and an included file's entries counted nowhere. The engine is handed the declaration from the line's start, the columns before it moved to after its date or keyword (`withDeclarationsRecovered`), and a directive an indented one is in as spaces; the include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`). What stock says of the line before the declaration is reported; after a declaration read clean its parser is heard again, and one the engine refuses is dropped without a word, as stock's quiet parser drops it. A statement stock refuses in turn (`// include "x" junk`) is read as no declaration. A line stock skips (`* …`, `# …`, `; …`) stays a comment. An entry so read has no block of its own, so an edit or delete of it finds none rather than an identical entry's (`source-slice-resolver.ts`). A string in the declaration that its line does not close (`old 2026-08-30 * "Cafe" "Latte`, or one after an indent, w31/301) runs to the next `"` in the file as a column-0 directive's does, so where that quote lands in an invalid token (`Bakery"`) stock drops the declaration and that entry and books every later one: the engine is handed both blank (`strayQuoteLineRanges` starts a block at such a line), where it had been handed the declaration with the closing quote blank and its string ran on and lost every later entry; the line's words keep a line of text's hints, and `splitIntoBlocks` reads a date-like line inside such a string as its text. A stray quote indented under a statement drops that line, not the statement. An indented line with a declaration after its first token (`  x 2026-08-30 * …`, `  Assets:Cash -5.00 USD 2026-08-30 * …`) is the w31/289 row's, and a dated directive's header with a declaration after it (`2026-08-30 * "a" include "x"`) the w31/287 row's | `syntax error, unexpected SLASH` (`MINUS`, `CURRENCY`, `TAG`), `Invalid token: 'old'`, `syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK` (`… or KEY`) | `tag-lines.ts`, `parseable-files.ts`, `stock-statements.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts`, `plugins/collect-plugins.ts` |
-| `P0012` | a dated line stock's parser refuses partway (w31/287): a second date typed in front of the real one (`2026-08-30 2026-08-31 * "Coffee"`, `2026-08-30 // 2026-08-31 * …`), a statement's keyword after a date (`2026-01-31 include "2024.bean"`, `2026-01-31 pushtag #trip`), or two declarations run together on one line where a line break was lost (`2026-08-29 balance Assets:Cash 49.75 USD 2026-08-30 * "Coffee"`, after an `open`, `close`, `commodity`, `pad`, `price`, `event`, `query`, `note`, `document` or a transaction's header, or `2026-08-30 * "a" include "2024.bean"`). Stock's parser reports the first token the directive's grammar refuses (`tag-lines.ts` `datedLineError`), drops the directive there, and reads on from that token as the w31/285 row reads a line: the coffee books with its postings, the account opens, the balance is checked, the file loads, the tag is pushed, the option is set and the plugin runs. A `custom` value may be a date, so `2026-08-30 custom "budget" 2026-08-31 * "Coffee"` reads nothing after it. rustledger 0.24 refused the line and every posting under it, so a balance stock passed failed. The engine is handed the declaration from the line's start (`withDeclarationsRecovered`), and the declaration read is checked as any dated directive is, after the error, so the dropped directive's block is not dropped with it; each declaration read in turn on the line before it reports its own error once stock's parser has shifted three of its tokens (`… balance … 2026-08-30 note Assets:Cash "n" 2026-08-31 * "c"`), and one stock refuses in turn with none after it is dropped, as stock drops it. The include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`), and an entry so read has no block of its own to edit (`source-slice-resolver.ts`). Not read: the account-name, interpolation and tolerance option readers outside `parseableFiles` (as for w31/285), a recovered directive's same-day order against entries of another kind (`entry-sort-order.ts` reads the line as written), and a stray indented line under a recovered statement, which the engine refuses line by line where stock reports one `unexpected INDENT` | `syntax error, unexpected DATE` (`SLASH`, `NUMBER`, `INCLUDE`, `PUSHTAG`, …), `syntax error, unexpected DATE, expecting end of file or EOL` (`… or TAG or LINK`) | `tag-lines.ts`, `parseable-files.ts`, `stock-statements.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts`, `source-slice-resolver.ts` |
-| `P0012` | a declaration run onto an indented line of a dated directive (w31/289): a transaction's header, an `open`, a `balance` or another dated directive, or an `include`, `option`, `plugin`, `pushtag` or other statement, after a posting's fields (`  Assets:Cash  -2.00 USD 2026-08-31 * "Coffee"`, with a cost, a price, a flag or no amount), a metadata line's (`  receipt: "r-1" 2026-08-31 * …`, `  ref: "x" pushtag #trip`, on any dated directive) or a tags line's (`  #t 2026-08-31 * …`), or after a token stock refuses there (`  x 2026-08-31 * …`, `  Assets:Cash -5.00 USD junk 2026-08-31 * …`): a line break lost between a posting and the next header. Stock's parser reads the line as a posting, a key and its value, or tags and links (`tag-lines.ts` `indentedLineError`; any other directive's line only as a key and its value), reports the first token it refuses, drops the directive the line is in, and reads on from that token as the w31/285 row reads a line: the coffee books with the postings under it, the account opens, the balance is checked, the file loads, the tag is pushed and the option is set. A date that is a metadata value or a cost's (`  due: 2026-08-31 * "y"`, `{5 USD, 2026-08-30} * "y"`) is that value, so the line reads nothing after it. rustledger 0.24 read past the header, so the coffee's postings joined the transaction above, or refused the line and every posting under it, and the scan then dropped both: a balance stock passed failed. The engine is handed the directive the line is in as spaces and the declaration from the line's start (`withDeclarationsRecovered`), and the directive read is checked as any dated directive is, so its own errors drop it; stock's error on the line is reported in the words the posting, key or tags scan has for it, each token its lexer refuses before the declaration too, and an error above it that the scan left to the engine (a tags line with more on it, a currency after a posting's units) is reported, since the engine is handed that line blank. The include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`), and an entry so read has no block of its own to edit (`source-slice-resolver.ts`). Not read: an indented line after an earlier error in the same directive, where stock's parser is still recovering and a date and a flag after a metadata key or in a cost start a declaration (`{5 USD,` then `  due: 2026-08-31 * "y"`); an indented line under no dated directive (below a statement, or first in the file); the stray indented lines under a recovered statement, and a posting under a recovered `open` or `balance`, which the engine refuses line by line where stock reports one `unexpected INDENT` or `unexpected ACCOUNT, expecting end of file or EOL or KEY`; and, as for w31/287, a recovered directive's same-day order against entries of another kind and the place of a booking error on it | `syntax error, unexpected DATE, expecting end of file or EOL or ATAT or AT` (`… expecting end of file or EOL`, `… or TAG or LINK`, `… or KEY`, `… RCURL or COMMA`, `… ACCOUNT`), `syntax error, unexpected PUSHTAG, …`, `Invalid token: 'junk'` | `tag-lines.ts`, `parseable-files.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts` |
-| `P0012` | a token after a transaction's flag that the engine reads past (w31/274): a second flag, `txn`, a lone `#`, a capital or a date, spaced or written against the flag (`2026-02-01 ** "Cafe" "Latte"`, `!*`, `* !`, `*!`, `* %`, `txn *`, `* txn`, `*txn`, `* #`, `* X`, `* 2026-01-01`), and any other token after the header's strings or a `\|` that the engine reads past (`* "Cafe" % "Latte"`, the `%` read as a comment), at the token; stock's lexer reads the flag as a token of its own, so a space after it is not needed. The engine booked each as a `*` (or `!`) transaction. Where the engine refuses the token itself (`* 5`, `* Assets:Cash`, `* "Cafe" # "Latte"`, `* "Cafe" "Latte" !`), its error stands. `M "Cafe"`, `*"Cafe"` and `* "Cafe" "Latte"#t` stay clean. A token where the flag goes that starts no entry, directive or statement (`2026-02-01 @ "Cafe"`, `~`, `{`, `5`, `#tag`, `Ptxn`, `'M`) is stock's one error, `syntax error, unexpected AT` with no list or its lexer's, where the engine said `parse error: unexpected input` on the header and each line below it; straight below a directive stock refused, its parser drops it without a word. A token written against the date is read the same way (w31/337): a bank export pasted below a ledger (`2026-08-30,COFFEE SHOP 0,-1.50` row after row) is `syntax error, unexpected COMMA` on its first row alone, as stock's parser is quiet on each row straight after another, and nothing at all below a header its lexer refuses (`Date,Description,Amount`), where the engine reported every row. A date with nothing after it but a comment is read so too, though where stock is heard the engine's error on the line stands (stock's `unexpected EOL` is on the line below). A statement keyword after a date (`2026-02-01 option …`) keeps the engine's errors. Every dated directive this scan finds stock's parser drops, at a syntax error or a lexer error, the engine reading it clean or not, is handed to the engine blank (`directivesStockDrops`, `withoutDirectivesStockDrops` in `ledgerFromFiles`), as w31/255 hands it each directive it refused a line of: the note's `**`, `\|` after the tags, `Expenses:Food:`, `5.00 USD,`, `{1 USD}}`, `ref: (1` and `P*`, and a flagless header, `.50`, `USD.`, `USD-`, `5.00 TRUE` or `close Assets:Cash USD`, which booked before, now leave every balance, BQL, the journal and the write previews. Stock reports nothing more of such a directive but its lexer's errors, so the engine's parse errors on its later lines give way. `verify:rustledger` (`scripts/header-flag-tokens.ts`) fails once the raw engine refuses `**` or `Expenses:Food:` itself | `syntax error, unexpected ASTERISK, expecting end of file or EOL or TAG or LINK` (`FLAG`, `TXN`, `HASH`, `CAPITAL`, `DATE`), `syntax error, unexpected AT` | `stock-syntax-errors.ts`, `parse-refused-directives.ts`, `engine.ts` |
-| `E7002` | an `option "booking_method"` value that is no `Booking` name (`"fifo"`, `"Lifo"`, `"average"`, `"BOGUS"`, `""`), at its line, in any file the entry point loads (w31/246). Stock keeps the method the options above it set, STRICT by default, so an ambiguous `{}` sale is refused; the engine applied the name in any case and booked it FIFO, LIFO, HIFO or at the average cost, and read `BOGUS` as STRICT after `FIFO`. The engine is handed the option as stock applies it | `Error for option 'booking_method': 'fifo'` (the value as Python's `repr` writes it) | `stock-booking-methods.ts`, `parseable-files.ts` |
-| `E7001`, `E7002`, `E7004`, `E7005` | an `option` line in an included file that stock's `Builder.option` refuses, at its line, in every file the entry point loads (w31/335): an unknown name (`"bogus_option"`, `"experiment_explicit_tolerances"`, `"Title"`), a read-only one (`filename`, `plugin`), a value its converter refuses (`inferred_tolerance_default` and `display_precision` other than `<currency>:<number>`, a `tolerance_multiplier` that is no Python `Decimal`, a `plugin_processing_mode` other than `raw` or `default`) and a deprecated name (`inferred_tolerance_multiplier`, which is then converted as `tolerance_multiplier`, `allow_pipe_separator`, `allow_deprecated_none_for_tags_and_links`). Stock checks each file's option lines with that file's own `Builder`, though it applies none of them beyond the file; the engine is handed an included file without them (`neutralizeIncludedOptionsAndPlugins`), so it checked none and each read clean. A `name_*`, leaf or `booking_method` value and text after the value are the w31/251, w31/246 and w31/184 rows'. The entry point's option lines are the engine's own errors, which differ from stock's in a few rarely written names: `long_string_maxlines "abc"`, `commodities`, `dcontext`, `input_hash`, `include`, `allow_deprecated_none_for_tags_and_links` and a `tolerance_multiplier` of `""`, `"Infinity"` or `" 0.5 "` are errors there that stock does not raise (stock loads an `include` option's file, and applies those multipliers), `plugin` is a deprecation there, and `experiment_explicit_tolerances` is clean. Not read: an indented `option` or `plugin` line in an included file, which stock also reports as `syntax error, unexpected INDENT` | `Invalid option: 'bogus_option'`, `Option 'filename' may not be set`, `Error for option 'inferred_tolerance_default': Invalid value 'USD'`, `Error for option 'tolerance_multiplier': Impossible to create Decimal instance from abc: [<class 'decimal.ConversionSyntax'>]`, `Renamed to 'tolerance_multiplier'.`, `Allowing pipe separator temporarily; this will go away eventually.` | `included-option-errors.ts`, `plugins/collect-plugins.ts` |
-| `P0025` | an `open`'s quoted booking method that is no `Booking` name (`open Assets:Broker "fifo"`, `"FIFIO"`, `" FIFO"`), at the `open`'s line (w31/246). Stock opens the account with the method the file's options set above it, with its currencies and metadata; the engine dropped the `open`, so each posting, `balance` and `close` on the account read `was never opened` and its currencies went unchecked, and it refused `""`, which stock reads as no method. The engine is handed the `open` as stock reads it. An `open` stock's parser drops for a syntax error (`open Assets:Broker USD, "fifo"`) reports neither this nor the engine's refusal. An `open` in an included file takes the method that file's own options set, as in stock, though no other option there counts | `Invalid booking method: fifo` | `stock-booking-methods.ts`, `parseable-files.ts`, `plugins/strip.ts` |
+| `P0012` | an indented `;` comment or `*` org-mode line that no dated directive's block holds: after a blank or whitespace-only line, a column-0 comment or org-mode line, an `option`, `plugin`, `include`, `pushtag` or other non-dated line, or on a file's first line (w31-routine/240). One straight under a dated directive's header, posting or metadata line stays clean, as does one inside a string. After it, and after a directive stock refused, stock's parser reports nothing until it has shifted three more tokens, so a second one with at most one blank or comment line between them is not reported; any other stray indented line is the engine's own `parse error: unexpected input` | `syntax error, unexpected INDENT` | `stock-syntax-errors.ts` |
+| `P0012` | a column-0 line stock's lexer does not skip (w31-routine/244). It skips a line that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%` only when another character follows (a CRLF's `\r` counts), and reads `#` and a tag character as a tag: `#TODO reconcile`, `#2026`, `#comment`, `#a`, `#.` start with a tag, and a line holding only `#`, `*`, `:`, `!`, `&`, `?` or `%` is a token of its own. Each invalid token after the tag is reported too (`Invalid token: 'reconcile'`). After one, stock's parser reports nothing until it has shifted three more tokens, as after any error, though its lexer still reports an invalid token. `# comment`, `#!x`, `#+TITLE`, `##x`, `#été`, `* heading`, `*bold*`, `:tag:`, `!x` stay clean. The engine is handed a lone character as a `;` comment. The rest of a tag line is read as stock reads it (w31-routine/269, `tag-lines.ts`): its parser drops each token after the tag up to a date, and a dated directive that starts there books with its indented lines (`#review 2026-08-30 * "Coffee"`, `#a 2026-08-01 open Assets:Wallet`), so the engine is handed the line from the date on, the tag's columns moved to after the date (`withDeclarationsRecovered`); where the engine refuses that directive, stock's parser, still quiet, drops it without a word, and the engine's parse error gives way. A quote before any directive (`#NOTE bought a 27" monitor`) opens a string that runs to the next `"` in the file: the engine is handed blank every line from the tag line to the one that quote is on, with the indented lines below it, as for a stray quote, and each token stock's lexer refuses after the string closes is reported (`Invalid token: 'Coffee'`). Any other tag line is handed as a `;` comment. A statement after a tag (`#a pushtag #trip`, `#a include …`), which stock applies, is read too, as the w31-routine/285 row reads it | `syntax error, unexpected TAG`, `… unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), `Invalid token: '…'` | `stock-syntax-errors.ts`, `tag-lines.ts`, `stray-quotes.ts`, `parseable-files.ts` |
+| `P0012` | a bool spelled `true`, `True`, `false` or `False` (w31-routine/248), and a word that starts with one (`true,`, `trueX`, `true"x"`), wherever stock's lexer meets it after a space or a tab: a metadata value on any directive or posting, a `custom` value, a `pushmeta` value, after a header's strings or a posting's amount. Stock's bools are `TRUE` and `FALSE`; it drops the directive or statement, and the engine read a bool. The engine is handed no dated directive that holds one (`withoutLowercaseBoolDirectives`), so its postings, its `open` and a check_closing `closing: true` count nowhere and a balance after it fails as stock's does, and no stack statement that does, so `pushmeta k: true` pushes nothing and the `popmeta` below it is the engine's `popmeta attempted on key … which was never pushed`. An engine error on the directive's lines leaves with it. `TRUE`, `FALSE`, `"true"`, a key (`true:`), an account (`True:Cash`), a tag, and a word at column 0 stay as they were; `yes`, `null`, `None` and `tRUE` are the engine's own `parse error`, read as the w31-routine/255 row reads it. An `option` it ends is not set by either; a `plugin` or `include` it ends is neither run nor loaded (w31-routine/286) | `Invalid token: 'true'` (the token runs to the next whitespace: `true,`) | `lowercase-bools.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `stock-statements.ts` |
+| `P0012` | a line of a dated directive the engine refuses with its own parse error (w31-routine/255): a token stock's lexer cannot read (`source: bank`, `note: two words`, `kk: null`, `kk: None`, a one-letter or capitalised key `k: "x"`, `Source: "x"`, `hello world`, `Expenses:Food  10.00 USD extra`, a lowercase currency `10.00 usd`, `$10.00`, `expenses:food`, `ref: abc` under a posting), a number not grouped in threes (`10,00 USD`), or a transaction's body line no posting, key or tags line starts with (`- note`, `5 USD`, `txn`). Stock drops the directive at its first syntax error; the engine skipped the line or the token and kept the rest, so `10.00 usd` booked `10.00 USD`, `10,00 USD` booked `10 USD`, and a `balance` after the entry passed where stock's failed. A load whose engine reports a syntax error is located, and the engine is handed each dated directive it refused a line of blank, line breaks kept (`parse-refused-directives.ts`, `ledgerFromFiles` in `engine.ts`): its postings leave every balance, BQL, the journal and the write previews. Stock's words, where its lexer or the line's first token gives them, stand in for the engine's `parse error: unexpected input` on that line, and each invalid token on it is reported; elsewhere the engine's located error stands (a number after a posting's amount, `{10 USD 2}`, a header's third string). A posting flag written against its account (`!Assets:Cash`), which stock reads, reaches the engine spaced and is no refused line (w31-routine/256, below). `source: "bank"` stays clean. A line the engine reads clean and the scan above refuses (`Expenses:Food:`, `1.00 USD,`, `ref: (1`) is dropped too (w31-routine/274, below) | `Invalid token: 'bank'` (to the next whitespace), `ValueError: Invalid number format: '10,00'`, `syntax error, unexpected MINUS, expecting end of file or EOL or TAG or LINK` | `parse-refused-directives.ts`, `stock-syntax-errors.ts`, `engine.ts` |
+| `P0012` | a number whose commas stock refuses, wherever its lexer reads one on a dated directive's line or an indented line (w31-routine/321): a metadata value on any directive or posting (`note: 1,2`, `amt: 12,34.5 USD`, `ref: 1,2 + 1`), a cost or total cost in any place (`{1,2 USD}`, `{1 # 12,34.5 USD}`), a price, a balance tolerance (`0 ~ 1,2 USD`), a `custom` value, and a number after an `event`, `note`, `document`, `query` or `open` line's fields. Stock's `pydecimal_from_cstring` checks no comma among a number's first three characters, then wants three digits before each later comma and after the last (`stockReadsCommas`), so `1,234` and `1,,234` read and `1,2`, `1,00`, `1234,567` and `12,,345` do not. rustledger 0.24.0 read `note: 1,2` as `1` and the rest clean: the scan dropped such a transaction with no error, or the engine kept it. Now stock's error is reported at the number and the directive is dropped (`stock-numbers.ts`). The engine refuses `1,,234` in an amount, so it is handed `01,234` (`withDoubleCommasRead`), the number stock reads, at the same columns. A syntax error before the number on its line (`-5, USD {1,2 USD}`) is reported beside it, as stock does, and the engine's error gives way after a string over two lines (`"a⏎b" 1,2`) and on a stray indented line where stock's parser is quiet. Strings, comments, accounts (`Assets:Cash:1,2`) and currencies (`USD1,2`) are left alone; column-0 lines and statements keep their own rows. `yarn verify:rustledger` (`scripts/misgrouped-numbers.ts`) fails once the raw engine refuses `note: 1,2` or reads `1,,000.00 USD` itself | `ValueError: Invalid number format: '1,2'` | `stock-numbers.ts`, `stock-syntax-errors.ts`, `posting-syntax-errors.ts`, `parseable-files.ts` |
+| `P0012` | a date that is no calendar day, in any position stock's lexer reads a date (w31-routine/259): a metadata value on any directive or posting (`due: 2026-02-30`, `posted: 0000-00-00`), a `custom` value (`2026-13-01`), a cost's date (`{6 USD, 2026-13-05}`), a `pushmeta` value, a directive's own date (`2026-02-30 *`), and one where the grammar wants an amount (`balance Assets:Cash  2026-02-30 USD`), in any spelling (`2026/02/30`, `2026-02-030`, `10000-01-01`). Stock builds each date with Python's `datetime.date`, each part read as a C `int`, and drops the directive or statement at its `ValueError`; the engine refused only a directive's own date, read a metadata or `custom` value as `null` or a difference of numbers (`10000-01-01` read 9998), and a cost's date as the transaction's, so the transaction counted in every balance. The engine is handed no dated directive that holds one (`withoutRefusedDateDirectives`), its own date included, so stock's words stand in for the engine's there too, and no stack statement that does (`stockRefusesStatement`), so `pushmeta due: 2026-02-30` pushes nothing. A syntax error at the same token is not reported: stock's parser is handed the lexer's error, not the date. A calendar day (`2024-02-29`, `2026-02-028`, `4294967297-01-01`, which stock's `int` reads as `0001-01-01`), a quoted value (`"0000-00-00"`), and a date inside a string, a `;` comment, an account, a tag, a link, a currency or a number stay as they were. A directive dropped for its date reports none of the engine's own parse errors in it, so a second refused token there (`source: bank`) is not reported, as with a lowercase bool | `ValueError: day is out of range for month`, `month must be in 1..12`, `year 0 is out of range` | `refused-dates.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `stock-statements.ts` |
+| `P0012` | a `"` stock's lexer reads inside an invalid token (w31-routine/266): after a word (`"Dell 27" Monitor"`, `"Pizza 12"large"`), after `$` (`$5"`), in metadata, a `note`, an `event`, an `option` (`"Joe"s Books"` is `s`, then `Books"`), after a posting's amount, an even number of them (`"Movie "Up" tickets"`), and a string that a `\` ends its line in (`"first line \`), which cannot close. Stock opens a string only where a token starts and the string closes, reads the token to the next whitespace, drops the directive or statement and reads the next line as usual; the engine opened a string at the quote that ran to the next `"` in the file, so each later directive was `parse error: unexpected input` and lost, and a scanner here read a `true` or a `2026-02-30` inside a later narration as a token. `stray-quotes.ts` reads the file token by token as stock's lexer does, behind a pass over its quotes that a ledger whose strings each open after a blank and close on their line costs nothing more. The engine is handed blank the block that holds one, or the line that does with the indented lines below it (`withoutStrayQuoteDirectives`, first in `parseableFiles`), so every scan after it reads the strings stock reads; `splitIntoBlocks` and `stockSyntaxErrors` read the file with the quote masked. Each token stock's lexer refuses on the lines blanked is reported, and an indented one no directive holds is `unexpected INDENT` too. Before a CRLF, a `\` escapes the `\r` and stock's string closes. A quote that opens a string where a token starts (`USD"x"`, `{"lot"}`) and one in a `;` comment or a line Beancount skips stay as they were | `Invalid token: 'Monitor"'` (to the next whitespace), `Invalid token: '"first'` | `stray-quotes.ts`, `source-slice.ts`, `parseable-files.ts`, `stock-syntax-errors.ts` |
+| `P0012` | a column-0 line of text that starts no entry (w31-routine/270): a note typed without its `;`, a line pasted from a statement. Where stock's lexer refuses the token it starts with (`remember to ask for a receipt`, `Amex card`, `Paid`, `café receipt`, `$4.50 paid`, `= x`, `1,00 coffee`, a `2026-13-45` header), its parser, which still needed that token to tell whether the dated directive straight above went on, drops that directive too: a transaction, `open`, `balance`, `pad`, `price`, `note` or any other, with only its own indented lines between (an indented `;` comment included). A blank or whitespace-only line, a column-0 `;` comment or a line Beancount skips ends the directive first, and so does a line whose first token stock reads (`TODO check this`, `12 coffees`, `- x`, `Assets:Cash`, a string), which is its `syntax error, unexpected …` where its parser is not quiet; a statement above (`option`, `pushtag`, `plugin`) is never dropped. The engine skipped the line and kept the directive, so a `balance` after a coffee passed where stock's failed, and the line read `parse error: unexpected input`. The engine is handed the directive blank (`withoutDirectivesAboveRefusedLines`, in `parseableFiles`), its keys, tags and commodity go unchecked, and each token stock's lexer refuses in it is reported. Its own first syntax error, which stock's parser reports before the line below drops it, is reported too (w31-routine/344): the engine is handed the directive alone for its errors (`directivesAboveRefusedLineErrors`, in `ledgerFromFiles`), so a posting's `4.50 USD 2.00` or an unclosed `{` keeps the engine's error, as with no line below; where the scan has stock's words for the error (`(4.50 USD`, `4.50 + USD`, a number after the header), they stand in for it. Only the first line it refuses counts, and a check stock makes only once it has read the directive (`Too many strings on transaction description`, an `open`'s booking method) is left out. Stock's errors stand in for the engine's on the line. A line that starts with a date or a statement keyword stock reads on (`2026-08-30USD`, `includeX`) is not read, unless the next token is one stock's lexer refuses (`optional text`, `2026-08-30x y`); straight after another error, where stock's parser is quiet, the engine's error on a date with a token written against it that starts no entry (`2026-08-30TRUE`) gives way (w31-routine/337). A string that runs on from the line is read as the w31-routine/299 row reads it; a date after the text that starts a directive stock books (`remember 2026-08-31 * "Tea"`) is read as the w31-routine/285 row reads it | `Invalid token: 'remember'` (each token), `ValueError: Invalid number format: '1,00'`, `syntax error, unexpected CURRENCY` | `parse-refused-directives.ts`, `stock-syntax-errors.ts`, `parseable-files.ts`, `engine.ts` |
+| `P0012` | a quote on a line stock's parser refuses (w31-routine/299): a line of text (`Returned the 27" monitor, refund pending`, `Ask about "refund`, `"Returned the monitor`), one that starts with a number, an account or a date stock does not read (`27" monitor returned`, `2026"-08-30 open …`), or an indented line no dated directive holds (after a blank line, a comment, a line Beancount skips, a statement or such a line). Stock's parser refuses the line's first token, or its INDENT, and drops each token after it up to a declaration's start, so the string the quote opens runs to the next `"` in the file and is dropped too: the entry that quote opened is dropped, and every later one booked. The engine was handed the opening quote with the closing one blank, so its string ran on and lost every later entry without a word, and a `balance` after it was never checked. `stray-quotes.ts` names that string as it names a tag line's (`runaway`), so the engine is handed blank every line from the line to the one its closing quote is on, with the indented lines below that one, and the masked text reads it as blanks. The line's words are reported as any line of text's (`Invalid token: 'Returned'`, `syntax error, unexpected NUMBER`, `… INDENT`), and each token after the string closes with a hint naming the quote above (`Invalid token: 'Bakery"'`); a string that starts the line is `syntax error, unexpected STRING` on the line it closes on. An indented line a dated directive holds is the directive's (w31-routine/255), and a string a metadata value runs on in is read as before. Not read: a declaration after the closing quote on its line (`x" 2026-08-31 * "Bakery"`), which stock books, as for a tag line's string | `Invalid token: 'Bakery"'`, `syntax error, unexpected STRING` | `stray-quotes.ts`, `source-slice.ts`, `stock-syntax-errors.ts`, `parseable-files.ts` |
+| `P0012` | a declaration stock's parser reads past an error on its line (w31-routine/285): a transaction, `balance`, `open` or other dated directive, or an `include`, `option`, `plugin`, `pushtag`, `poptag`, `pushmeta` or `popmeta`, after a column-0 token stock refuses (`// 2026-08-30 * "Coffee"`, `-- …`, `TODO: …`, `old …`, `x include "2024.bean"`, `#TODO include …`), after a statement's fields (`option "title" "x" include "2024.bean"`, `plugin "…" include …`, `include "a" include "b"`), or on an indented line of a dated directive (`  include "2024.bean"` under a posting, `  2026-08-30 * …`). Stock's parser, recovering from its error, drops each token up to a date and the flag or keyword after it, or a statement's keyword, and reads what starts there with its indented lines: the coffee books, the file loads, the tag is pushed, the plugin runs, and a directive an indented one is in is dropped. rustledger 0.24 refused the line and the postings under it, so a balance stock passed failed and an included file's entries counted nowhere. The engine is handed the declaration from the line's start, the columns before it moved to after its date or keyword (`withDeclarationsRecovered`), and a directive an indented one is in as spaces; the include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`). What stock says of the line before the declaration is reported; after a declaration read clean its parser is heard again, and one the engine refuses is dropped without a word, as stock's quiet parser drops it. A statement stock refuses in turn (`// include "x" junk`) is read as no declaration. A line stock skips (`* …`, `# …`, `; …`) stays a comment. An entry so read has no block of its own, so an edit or delete of it finds none rather than an identical entry's (`source-slice-resolver.ts`). A string in the declaration that its line does not close (`old 2026-08-30 * "Cafe" "Latte`, or one after an indent, w31-routine/301) runs to the next `"` in the file as a column-0 directive's does, so where that quote lands in an invalid token (`Bakery"`) stock drops the declaration and that entry and books every later one: the engine is handed both blank (`strayQuoteLineRanges` starts a block at such a line), where it had been handed the declaration with the closing quote blank and its string ran on and lost every later entry; the line's words keep a line of text's hints, and `splitIntoBlocks` reads a date-like line inside such a string as its text. A stray quote indented under a statement drops that line, not the statement. An indented line with a declaration after its first token (`  x 2026-08-30 * …`, `  Assets:Cash -5.00 USD 2026-08-30 * …`) is the w31-routine/289 row's, and a dated directive's header with a declaration after it (`2026-08-30 * "a" include "x"`) the w31-routine/287 row's | `syntax error, unexpected SLASH` (`MINUS`, `CURRENCY`, `TAG`), `Invalid token: 'old'`, `syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK` (`… or KEY`) | `tag-lines.ts`, `parseable-files.ts`, `stock-statements.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts`, `plugins/collect-plugins.ts` |
+| `P0012` | a dated line stock's parser refuses partway (w31-routine/287): a second date typed in front of the real one (`2026-08-30 2026-08-31 * "Coffee"`, `2026-08-30 // 2026-08-31 * …`), a statement's keyword after a date (`2026-01-31 include "2024.bean"`, `2026-01-31 pushtag #trip`), or two declarations run together on one line where a line break was lost (`2026-08-29 balance Assets:Cash 49.75 USD 2026-08-30 * "Coffee"`, after an `open`, `close`, `commodity`, `pad`, `price`, `event`, `query`, `note`, `document` or a transaction's header, or `2026-08-30 * "a" include "2024.bean"`). Stock's parser reports the first token the directive's grammar refuses (`tag-lines.ts` `datedLineError`), drops the directive there, and reads on from that token as the w31-routine/285 row reads a line: the coffee books with its postings, the account opens, the balance is checked, the file loads, the tag is pushed, the option is set and the plugin runs. A `custom` value may be a date, so `2026-08-30 custom "budget" 2026-08-31 * "Coffee"` reads nothing after it. rustledger 0.24 refused the line and every posting under it, so a balance stock passed failed. The engine is handed the declaration from the line's start (`withDeclarationsRecovered`), and the declaration read is checked as any dated directive is, after the error, so the dropped directive's block is not dropped with it; each declaration read in turn on the line before it reports its own error once stock's parser has shifted three of its tokens (`… balance … 2026-08-30 note Assets:Cash "n" 2026-08-31 * "c"`), and one stock refuses in turn with none after it is dropped, as stock drops it. The include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`), and an entry so read has no block of its own to edit (`source-slice-resolver.ts`). Not read: the account-name, interpolation and tolerance option readers outside `parseableFiles` (as for w31-routine/285), a recovered directive's same-day order against entries of another kind (`entry-sort-order.ts` reads the line as written), and a stray indented line under a recovered statement, which the engine refuses line by line where stock reports one `unexpected INDENT` | `syntax error, unexpected DATE` (`SLASH`, `NUMBER`, `INCLUDE`, `PUSHTAG`, …), `syntax error, unexpected DATE, expecting end of file or EOL` (`… or TAG or LINK`) | `tag-lines.ts`, `parseable-files.ts`, `stock-statements.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts`, `source-slice-resolver.ts` |
+| `P0012` | a declaration run onto an indented line of a dated directive (w31-routine/289): a transaction's header, an `open`, a `balance` or another dated directive, or an `include`, `option`, `plugin`, `pushtag` or other statement, after a posting's fields (`  Assets:Cash  -2.00 USD 2026-08-31 * "Coffee"`, with a cost, a price, a flag or no amount), a metadata line's (`  receipt: "r-1" 2026-08-31 * …`, `  ref: "x" pushtag #trip`, on any dated directive) or a tags line's (`  #t 2026-08-31 * …`), or after a token stock refuses there (`  x 2026-08-31 * …`, `  Assets:Cash -5.00 USD junk 2026-08-31 * …`): a line break lost between a posting and the next header. Stock's parser reads the line as a posting, a key and its value, or tags and links (`tag-lines.ts` `indentedLineError`; any other directive's line only as a key and its value), reports the first token it refuses, drops the directive the line is in, and reads on from that token as the w31-routine/285 row reads a line: the coffee books with the postings under it, the account opens, the balance is checked, the file loads, the tag is pushed and the option is set. A date that is a metadata value or a cost's (`  due: 2026-08-31 * "y"`, `{5 USD, 2026-08-30} * "y"`) is that value, so the line reads nothing after it. rustledger 0.24 read past the header, so the coffee's postings joined the transaction above, or refused the line and every posting under it, and the scan then dropped both: a balance stock passed failed. The engine is handed the directive the line is in as spaces and the declaration from the line's start (`withDeclarationsRecovered`), and the directive read is checked as any dated directive is, so its own errors drop it; stock's error on the line is reported in the words the posting, key or tags scan has for it, each token its lexer refuses before the declaration too, and an error above it that the scan left to the engine (a tags line with more on it, a currency after a posting's units) is reported, since the engine is handed that line blank. The include, plugin and option scans read the same (`extractIncludeTargets`, `scanDirectives`, `beancount-options.ts`), and an entry so read has no block of its own to edit (`source-slice-resolver.ts`). Not read: an indented line after an earlier error in the same directive, where stock's parser is still recovering and a date and a flag after a metadata key or in a cost start a declaration (`{5 USD,` then `  due: 2026-08-31 * "y"`); an indented line under no dated directive (below a statement, or first in the file); the stray indented lines under a recovered statement, and a posting under a recovered `open` or `balance`, which the engine refuses line by line where stock reports one `unexpected INDENT` or `unexpected ACCOUNT, expecting end of file or EOL or KEY`; and, as for w31-routine/287, a recovered directive's same-day order against entries of another kind and the place of a booking error on it | `syntax error, unexpected DATE, expecting end of file or EOL or ATAT or AT` (`… expecting end of file or EOL`, `… or TAG or LINK`, `… or KEY`, `… RCURL or COMMA`, `… ACCOUNT`), `syntax error, unexpected PUSHTAG, …`, `Invalid token: 'junk'` | `tag-lines.ts`, `parseable-files.ts`, `stock-syntax-errors.ts`, `file-map-loader.ts` |
+| `P0012` | a token after a transaction's flag that the engine reads past (w31-routine/274): a second flag, `txn`, a lone `#`, a capital or a date, spaced or written against the flag (`2026-02-01 ** "Cafe" "Latte"`, `!*`, `* !`, `*!`, `* %`, `txn *`, `* txn`, `*txn`, `* #`, `* X`, `* 2026-01-01`), and any other token after the header's strings or a `\|` that the engine reads past (`* "Cafe" % "Latte"`, the `%` read as a comment), at the token; stock's lexer reads the flag as a token of its own, so a space after it is not needed. The engine booked each as a `*` (or `!`) transaction. Where the engine refuses the token itself (`* 5`, `* Assets:Cash`, `* "Cafe" # "Latte"`, `* "Cafe" "Latte" !`), its error stands. `M "Cafe"`, `*"Cafe"` and `* "Cafe" "Latte"#t` stay clean. A token where the flag goes that starts no entry, directive or statement (`2026-02-01 @ "Cafe"`, `~`, `{`, `5`, `#tag`, `Ptxn`, `'M`) is stock's one error, `syntax error, unexpected AT` with no list or its lexer's, where the engine said `parse error: unexpected input` on the header and each line below it; straight below a directive stock refused, its parser drops it without a word. A token written against the date is read the same way (w31-routine/337): a bank export pasted below a ledger (`2026-08-30,COFFEE SHOP 0,-1.50` row after row) is `syntax error, unexpected COMMA` on its first row alone, as stock's parser is quiet on each row straight after another, and nothing at all below a header its lexer refuses (`Date,Description,Amount`), where the engine reported every row. A date with nothing after it but a comment is read so too, though where stock is heard the engine's error on the line stands (stock's `unexpected EOL` is on the line below). A statement keyword after a date (`2026-02-01 option …`) keeps the engine's errors. Every dated directive this scan finds stock's parser drops, at a syntax error or a lexer error, the engine reading it clean or not, is handed to the engine blank (`directivesStockDrops`, `withoutDirectivesStockDrops` in `ledgerFromFiles`), as w31-routine/255 hands it each directive it refused a line of: the note's `**`, `\|` after the tags, `Expenses:Food:`, `5.00 USD,`, `{1 USD}}`, `ref: (1` and `P*`, and a flagless header, `.50`, `USD.`, `USD-`, `5.00 TRUE` or `close Assets:Cash USD`, which booked before, now leave every balance, BQL, the journal and the write previews. Stock reports nothing more of such a directive but its lexer's errors, so the engine's parse errors on its later lines give way. `verify:rustledger` (`scripts/header-flag-tokens.ts`) fails once the raw engine refuses `**` or `Expenses:Food:` itself | `syntax error, unexpected ASTERISK, expecting end of file or EOL or TAG or LINK` (`FLAG`, `TXN`, `HASH`, `CAPITAL`, `DATE`), `syntax error, unexpected AT` | `stock-syntax-errors.ts`, `parse-refused-directives.ts`, `engine.ts` |
+| `E7002` | an `option "booking_method"` value that is no `Booking` name (`"fifo"`, `"Lifo"`, `"average"`, `"BOGUS"`, `""`), at its line, in any file the entry point loads (w31-routine/246). Stock keeps the method the options above it set, STRICT by default, so an ambiguous `{}` sale is refused; the engine applied the name in any case and booked it FIFO, LIFO, HIFO or at the average cost, and read `BOGUS` as STRICT after `FIFO`. The engine is handed the option as stock applies it | `Error for option 'booking_method': 'fifo'` (the value as Python's `repr` writes it) | `stock-booking-methods.ts`, `parseable-files.ts` |
+| `E7001`, `E7002`, `E7004`, `E7005` | an `option` line in an included file that stock's `Builder.option` refuses, at its line, in every file the entry point loads (w31-routine/335): an unknown name (`"bogus_option"`, `"experiment_explicit_tolerances"`, `"Title"`), a read-only one (`filename`, `plugin`), a value its converter refuses (`inferred_tolerance_default` and `display_precision` other than `<currency>:<number>`, a `tolerance_multiplier` that is no Python `Decimal`, a `plugin_processing_mode` other than `raw` or `default`) and a deprecated name (`inferred_tolerance_multiplier`, which is then converted as `tolerance_multiplier`, `allow_pipe_separator`, `allow_deprecated_none_for_tags_and_links`). Stock checks each file's option lines with that file's own `Builder`, though it applies none of them beyond the file; the engine is handed an included file without them (`neutralizeIncludedOptionsAndPlugins`), so it checked none and each read clean. A `name_*`, leaf or `booking_method` value and text after the value are the w31-routine/251, w31-routine/246 and w31-routine/184 rows'. The entry point's option lines are the engine's own errors, which differ from stock's in a few rarely written names: `long_string_maxlines "abc"`, `commodities`, `dcontext`, `input_hash`, `include`, `allow_deprecated_none_for_tags_and_links` and a `tolerance_multiplier` of `""`, `"Infinity"` or `" 0.5 "` are errors there that stock does not raise (stock loads an `include` option's file, and applies those multipliers), `plugin` is a deprecation there, and `experiment_explicit_tolerances` is clean. Not read: an indented `option` or `plugin` line in an included file, which stock also reports as `syntax error, unexpected INDENT` | `Invalid option: 'bogus_option'`, `Option 'filename' may not be set`, `Error for option 'inferred_tolerance_default': Invalid value 'USD'`, `Error for option 'tolerance_multiplier': Impossible to create Decimal instance from abc: [<class 'decimal.ConversionSyntax'>]`, `Renamed to 'tolerance_multiplier'.`, `Allowing pipe separator temporarily; this will go away eventually.` | `included-option-errors.ts`, `plugins/collect-plugins.ts` |
+| `P0025` | an `open`'s quoted booking method that is no `Booking` name (`open Assets:Broker "fifo"`, `"FIFIO"`, `" FIFO"`), at the `open`'s line (w31-routine/246). Stock opens the account with the method the file's options set above it, with its currencies and metadata; the engine dropped the `open`, so each posting, `balance` and `close` on the account read `was never opened` and its currencies went unchecked, and it refused `""`, which stock reads as no method. The engine is handed the `open` as stock reads it. An `open` stock's parser drops for a syntax error (`open Assets:Broker USD, "fifo"`) reports neither this nor the engine's refusal. An `open` in an included file takes the method that file's own options set, as in stock, though no other option there counts | `Invalid booking method: fifo` | `stock-booking-methods.ts`, `parseable-files.ts`, `plugins/strip.ts` |
 | `TOLERANCE` | a currency before a balance tolerance's `~` (`balance Assets:Cash 49.75 USD ~ 0.05 USD`, where the grammar wants `49.75 ~ 0.05 USD`), on the `balance` line | `syntax error, unexpected TILDE, expecting end of file or EOL` | `balance-tolerance-syntax.ts` |
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
-| `BOOK` | units left out at a cost with no per-unit number (`QAR {{55 USD}}`, `QAR {0 # 500 USD}`, `QAR {0 USD}`), on the posting's line, in place of the engine's refusal on the transaction's; the transaction stays not booked (w31/218) | `Cannot infer per-unit cost only from total` | `zero-units-at-cost.ts` |
-| `PRICE_AT_COST` | an `@` or `@@` price that leaves its number out on a posting with a cost spec (`-5 QAR {10.00 USD} @ USD`, `5 QAR {10.00 USD} @ USD`, `{{50.00 USD}} @@ USD`, `{} @ USD`, a bare `@`), on the posting's line, which the engine books with no price; the posting stays booked, as in stock. `100.00 EUR @ USD` stays clean, filled to `1.20 USD` as in stock, a `@@` price beside units left out stays clean but for stock's parser error, which drops the price, and a transaction the engine did not book keeps its own error alone (w31/219). Where the group leaves a second number out too (a blank leg, units left out, a second such price), stock's `Too many missing numbers` stands in its place (w31/220, the `BOOK` row below) | `Cannot infer price for postings with units held at cost` | `price-at-cost.ts` |
-| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`), and a cost whose share of its currency's tolerance stock caps at 0.5 where the engine does not (`10.7 QAX {101 USD}` or `{{1080.7 USD}}` against `-1081.3 USD`, a sale at cost the cap leaves off, w31/230), and a sale that takes a whole lot, which stock books at the lot's units where the engine keeps the written ones (`-6.0 QAY {}` from a `6 QAY {465 USD}` lot against `2789.6 USD`; w31/231, below); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, the typo under `USD:0.01`, and `10.7 QAX {101 USD} @ 110 USD` against `-1081.3 USD` (a capped cost and a capped price, 0.5 + 0.5) stay clean, as in stock, and the engine's own imbalance on `-6 QAY {}` from a `6.0` lot against `2789.6 USD` is withdrawn, as stock books it `-6.0`; beside such a sale, an elided leg is weighed at the number stock fills it with (`-2.00 QAY {} @ 240.31 USD` from a `2` lot against `480.62 USD` and an elided gains leg is refused `-0.38`, w31/232), and beside a filled leg, a sale from a lot whose cost runs to 28 digits is weighed as stock rounds each product, so the engine's imbalance its 28th digit tips past the tolerance is withdrawn (`-10.70 QAY {} @ 683.37 USD` over a `4.2 QAY {{911 USD}}` lot, the fees leg filled `-1444.4`, w31/234) | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
+| `BOOK` | units left out at a cost with no per-unit number (`QAR {{55 USD}}`, `QAR {0 # 500 USD}`, `QAR {0 USD}`), on the posting's line, in place of the engine's refusal on the transaction's; the transaction stays not booked (w31-routine/218) | `Cannot infer per-unit cost only from total` | `zero-units-at-cost.ts` |
+| `PRICE_AT_COST` | an `@` or `@@` price that leaves its number out on a posting with a cost spec (`-5 QAR {10.00 USD} @ USD`, `5 QAR {10.00 USD} @ USD`, `{{50.00 USD}} @@ USD`, `{} @ USD`, a bare `@`), on the posting's line, which the engine books with no price; the posting stays booked, as in stock. `100.00 EUR @ USD` stays clean, filled to `1.20 USD` as in stock, a `@@` price beside units left out stays clean but for stock's parser error, which drops the price, and a transaction the engine did not book keeps its own error alone (w31-routine/219). Where the group leaves a second number out too (a blank leg, units left out, a second such price), stock's `Too many missing numbers` stands in its place (w31-routine/220, the `BOOK` row below) | `Cannot infer price for postings with units held at cost` | `price-at-cost.ts` |
+| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`), and a cost whose share of its currency's tolerance stock caps at 0.5 where the engine does not (`10.7 QAX {101 USD}` or `{{1080.7 USD}}` against `-1081.3 USD`, a sale at cost the cap leaves off, w31-routine/230), and a sale that takes a whole lot, which stock books at the lot's units where the engine keeps the written ones (`-6.0 QAY {}` from a `6 QAY {465 USD}` lot against `2789.6 USD`; w31-routine/231, below); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31-routine/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, the typo under `USD:0.01`, and `10.7 QAX {101 USD} @ 110 USD` against `-1081.3 USD` (a capped cost and a capped price, 0.5 + 0.5) stay clean, as in stock, and the engine's own imbalance on `-6 QAY {}` from a `6.0` lot against `2789.6 USD` is withdrawn, as stock books it `-6.0`; beside such a sale, an elided leg is weighed at the number stock fills it with (`-2.00 QAY {} @ 240.31 USD` from a `2` lot against `480.62 USD` and an elided gains leg is refused `-0.38`, w31-routine/232), and beside a filled leg, a sale from a lot whose cost runs to 28 digits is weighed as stock rounds each product, so the engine's imbalance its 28th digit tips past the tolerance is withdrawn (`-10.70 QAY {} @ 683.37 USD` over a `4.2 QAY {{911 USD}}` lot, the fees leg filled `-1444.4`, w31-routine/234) | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
-| `BOOK` | a posting with a cost or a price and no units currency (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`, a number alone, `100 @ 1.10 USD`) whose account holds no currency or more than one before the transaction, at cost or not (nothing yet, nothing but a pad's, which stock adds after it books, a position sold out, EUR beside GBP), once per such posting, on its line, after a second auto posting's error; a posting whose cost stock could not categorize gets that error alone. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. Where the account holds one currency, the posting books in it (w31/245, below). A `@@` price with no units (stock's parser drops it) and a currency written in stay as they were | `Could not resolve units currency` | `cost-currency.ts` |
+| `BOOK` | a posting with a cost or a price and no units currency (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`, a number alone, `100 @ 1.10 USD`) whose account holds no currency or more than one before the transaction, at cost or not (nothing yet, nothing but a pad's, which stock adds after it books, a position sold out, EUR beside GBP), once per such posting, on its line, after a second auto posting's error; a posting whose cost stock could not categorize gets that error alone. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. Where the account holds one currency, the posting books in it (w31-routine/245, below). A `@@` price with no units (stock's parser drops it) and a currency written in stay as they were | `Could not resolve units currency` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
 | `BOOK` | a second posting with no amount, currency or price (an auto posting) in one transaction, whatever its currencies (`100.00 EUR` and `20.00 USD` against two blank card legs, which the engine booked against one currency's residual each; `10 USD` against two blank legs), once, on the last auto posting's line, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. The transaction is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out (below). A lone blank posting stays clean (below), a posting with a currency and no number beside a blank one is the next row's, and a transaction its date, narration, accounts and written units cannot tell from a twin keeps the engine's errors | `You may not have more than one auto-posting per currency` | `auto-postings.ts` |
-| `BOOK` | a currency group with two numbers left out: a posting with a currency and no number (`Assets:Bank  USD`, `USD @ 1.10 EUR` in the EUR group) beside the one blank posting, which joins every group, or beside another such posting in its group (`12 USD` against `Assets:Bank  USD` and a blank cash leg; a bank and a card leg both `USD`), and a price with no number at a cost (`5 QAX {10 USD} @ USD`) beside either, units left out at a cost or a second such price (w31/220), once per such group, in the order their first postings come, on the group's first posting that leaves its number out, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. With no other group, the transaction is booked none of: it is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out, but keeps its entry, as stock does. Otherwise it keeps its other groups (below). One posting with a currency and no number and no blank one is filled, as in stock; a price and no units, a price that leaves its number out without a cost, a cost that leaves its number out where the group leaves one other number out (a buy leaves it out, a sale does not, and the text does not tell them apart), a sale the engine could not match in the group, a currency stock infers, and a twin its text cannot tell apart keep the engine's errors | `Too many missing numbers for currency group 'USD'` | `auto-postings.ts` |
+| `BOOK` | a currency group with two numbers left out: a posting with a currency and no number (`Assets:Bank  USD`, `USD @ 1.10 EUR` in the EUR group) beside the one blank posting, which joins every group, or beside another such posting in its group (`12 USD` against `Assets:Bank  USD` and a blank cash leg; a bank and a card leg both `USD`), and a price with no number at a cost (`5 QAX {10 USD} @ USD`) beside either, units left out at a cost or a second such price (w31-routine/220), once per such group, in the order their first postings come, on the group's first posting that leaves its number out, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. With no other group, the transaction is booked none of: it is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out, but keeps its entry, as stock does. Otherwise it keeps its other groups (below). One posting with a currency and no number and no blank one is filled, as in stock; a price and no units, a price that leaves its number out without a cost, a cost that leaves its number out where the group leaves one other number out (a buy leaves it out, a sale does not, and the text does not tell them apart), a sale the engine could not match in the group, a currency stock infers, and a twin its text cannot tell apart keep the engine's errors | `Too many missing numbers for currency group 'USD'` | `auto-postings.ts` |
 | `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
@@ -1939,7 +1939,7 @@ every transaction the ledger refuses (below).
 A second `open` or `close` of an account (the engine's `E1002` and `E1003`) and
 a transaction `noduplicates` refuses sit on the copy stock flags: the later one
 by date, then line, then stock's load order (breadth first), whatever its file
-(w31/374, `repeated-opens-closes.ts`, `noduplicates.ts`). The engine flagged
+(w31-routine/374, `repeated-opens-closes.ts`, `noduplicates.ts`). The engine flagged
 the copy it loads later, so with one day's copies in two files the error
 pointed at another copy than `bean-check` whenever the included file's sat on
 a lower line, and lines written above the earlier copy moved it between files.
@@ -1953,7 +1953,7 @@ files that stock loads in another order than the engine. `yarn verify:rustledger
 pins stock's places and the write gate's verdict.
 
 A transaction that failed to book moves no pad and no balance, as in stock,
-which books before its pad plugin and its balance checks run (w31/195). The
+which books before its pad plugin and its balance checks run (w31-routine/195). The
 engine sizes a pad with such a transaction counted, and checks balances with a
 sale it booked and the ledger refuses for `AVERAGE` counted. When one posts
 under a padded account, or such a sale under an asserted one, the pads and the
@@ -1965,7 +1965,7 @@ skips it.
 
 A posting to an account before its `open`, or to one never opened, moves the
 pads and the balances as in stock, which reads every posting and reports the
-inactive account only in `validate_active_accounts` (w31/343). The engine
+inactive account only in `validate_active_accounts` (w31-routine/343). The engine
 sized a pad from the postings after the padded account's (or a child's) last
 `open` and from none of an account never opened, and its balance checks
 skipped a never-opened account, left one out of its parent's subtree and
@@ -1985,7 +1985,7 @@ once an engine bump pads from every posting, the cue to delete
 `pre-open-pads.ts` and this paragraph.
 
 Nor does any of stock's checking plugins read it, since they run after booking
-too (w31/204). `onecommodity`, `nounused`, `leafonly`, `coherent_cost`,
+too (w31-routine/204). `onecommodity`, `nounused`, `leafonly`, `coherent_cost`,
 `check_commodity` and `sellgains` skip every transaction the ledger refuses:
 one the engine failed to book (a sale larger than the lots, a failed
 interpolation), and one refused for `AVERAGE`, a cost currency or a position
@@ -2001,7 +2001,7 @@ random ledgers that declare these plugins and 1,850 ledgers of earlier corpora:
 the plugin errors of 432 more match stock's, none that matched differs, and the
 balances, BQL and prices are unchanged. Of the 5 still off, 4 declared a check
 twice, before and after `close_tree` or `check_drained`, an older difference
-(w31/205, below), and 1 is such a twin. `yarn verify:rustledger`
+(w31-routine/205, below), and 1 is such a twin. `yarn verify:rustledger`
 (`scripts/plugins-over-refused.ts`) pins stock's errors and a write preview's
 new ones for each plugin over a refused sale, and the place of an error beside
 an elided posting.
@@ -2011,7 +2011,7 @@ narration alone. When more transactions share them than errors name them, the
 one the error is about is the twin the engine left unbooked as the error says:
 a posting to the account it names with no lot or no units, or, for an error
 that names no account, any such posting; a twin the ledger refused itself is
-not one (`pairBookErrors`, w31/315). Its error is placed on its line, every
+not one (`pairBookErrors`, w31-routine/315). Its error is placed on its line, every
 balance, BQL and the checking plugins leave it out, and a write that adds or
 removes a valid twin adds no error. Twins the engine left alike stay counted.
 The stream does not place an error among twins in two files, since the
@@ -2039,7 +2039,7 @@ before.
 `yarn verify:rustledger` (`scripts/same-day-twins.ts`) pins stock's answers.
 
 Each check also reads the stream as it stands at its place among the plugins
-(w31/205). Stock runs them in the order declared, a bundle's in its own
+(w31-routine/205). Stock runs them in the order declared, a bundle's in its own
 (`pedantic` drains last), each over what the ones before it left; the engine
 runs them all before any check is reconciled. So a check declared before
 `close_tree` reads the parent close it drops and none of the closes it adds,
@@ -2063,7 +2063,7 @@ out once per parse: a 20,000-transaction ledger that declares `pedantic`,
 write preview's new ones for each of the four.
 
 `auto_accounts`, or `auto`, opens each account the source does not open on the
-first directive that names it, of any kind, as stock's does (w31/309,
+first directive that names it, of any kind, as stock's does (w31-routine/309,
 `auto-accounts.ts`). The engine opens it on its first posting, balance or pad,
 so a `note`, `document` or `close` dated earlier read `Account … used on … but
 not opened until …`, and a write that added such a note was refused. The open
@@ -2075,7 +2075,7 @@ pad after it `Invalid reference to inactive account`, as stock reports them.
 An account the source opens keeps its `open`, and a note before it stays an
 error. The engine read each close before its own open as a close of an
 account never opened, so once that error was dropped a second close read
-clean, where stock reports `Duplicate close directive` (w31/366). Each close
+clean, where stock reports `Duplicate close directive` (w31-routine/366). Each close
 of such an account after its first, by date and then line, is now `Account …
 already closed` at its line, the engine's words for one of its own accounts;
 a close the engine already reports keeps its one error. Against stock 3.2.3
@@ -2086,7 +2086,7 @@ the open's date, a preview that adds such a note, and one that closes the
 account again.
 
 Stock books before any plugin runs, so its `auto_accounts` reads no posting of
-a transaction it refuses before booking or fails to book (w31/325,
+a transaction it refuses before booking or fails to book (w31-routine/325,
 `withoutUnreadAutoOpens`). The engine's opens every account such a
 transaction names, on its date: the accounts list carried accounts stock does
 not have, `nounused` reported each, `leafonly` blamed a valid entry's parent,
@@ -2104,7 +2104,7 @@ through the services and the raw engine's extra opens.
 `currency_accounts` opens each `<base>:<CURRENCY>` account it books a leg to
 on the ledger's earliest date, as stock's does, but the engine's checks read a
 `balance`, `note`, `close`, `pad` or `document` naming one against the opens
-the source writes (w31/313, `currency-accounts.ts`). Each read `… was never
+the source writes (w31-routine/313, `currency-accounts.ts`). Each read `… was never
 opened` or `Invalid reference to unknown account`, and a write that added one
 was refused. Those errors are dropped, and a close of such an account is
 checked as the engine checks any other: each transaction that posts to it after
@@ -2120,7 +2120,7 @@ errors for each directive, BQL's padded balance, and a preview that adds a
 balance, note and close.
 
 An entry names each account that is not open on its date once, as stock's
-`validate_active_accounts` reads an entry's accounts as a set (w31/338,
+`validate_active_accounts` reads an entry's accounts as a set (w31-routine/338,
 `inactive-account-errors.ts`). The engine checks each posting, so a
 transaction that posted to an unopened or closed account twice read `Account …
 was never opened` or `Posting to inactive account …` twice on its line, every
@@ -2140,7 +2140,7 @@ opened. `yarn verify:rustledger` (`scripts/inactive-account-errors.ts`) pins
 the MCP QA repro, the controls, `amortize_over`'s copies and both previews.
 
 A blank posting stock drops because its transaction already balances is no
-use of its account (w31/356, `withoutDroppedBlankPostingErrors` in
+use of its account (w31-routine/356, `withoutDroppedBlankPostingErrors` in
 `inactive-account-errors.ts`). Stock fills a blank posting from its currency
 group's residual and drops it where the residual is zero, so a tip leg left
 blank beside two legs that balance names no account in the booked entry, and
@@ -2162,7 +2162,7 @@ sale that still names its accounts, a balance stock reports twice, or
 (`scripts/dropped-blank-postings.ts`) pins the repro's preview, the four
 account states and the controls through the services.
 
-The snapshot leaves out each close `close_tree` drops (w31/310,
+The snapshot leaves out each close `close_tree` drops (w31-routine/310,
 `withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close
 only of an account it sees opened when it runs, which its docstring shows with
 `close Assets:Brokerage` over opened children, and closes only those children.
@@ -2170,7 +2170,7 @@ The engine kept the parent's close, so the account lists (`status=closed`
 too), attributes, entry counts and journal named an account nothing opened,
 and a ledger near its directive limit was charged for it. The closes leave the
 stream once every check has read it, so a check declared before `close_tree`
-still reads the parent's close (w31/205); BQL reads the snapshot's stream for
+still reads the parent's close (w31-routine/205); BQL reads the snapshot's stream for
 such a ledger (`closeTreeDropsCloses`), so `#accounts` and `#entries` leave it
 out too. Declared after `close_tree`, `auto_accounts` never sees that close and
 opens no account on it, and a second close of the parent is no error. Against
@@ -2180,7 +2180,7 @@ errors bean-check does not report went (30). `yarn verify:rustledger`
 (`scripts/close-tree-dropped-closes.ts`) pins each read over the docstring's
 ledger.
 
-Two leftovers of that rule follow stock too (w31/311). Stock's
+Two leftovers of that rule follow stock too (w31-routine/311). Stock's
 `check_drained` runs over the entries the plugins before it left, so declared
 after `close_tree` it never sees a close `close_tree` dropped, a parent's or a
 child's, and writes no zero balance there; the engine's drains it whatever
@@ -2206,10 +2206,10 @@ names, or one posted only after the close. `yarn verify:rustledger`
 (`scripts/close-tree-drains-and-notes.ts`) pins both over the live engine.
 
 `check_drained`'s failures sit on the account's `close` line, in stock's
-words (w31/156). Declared beside `check_closing`, a failed `closing: TRUE`
+words (w31-routine/156). Declared beside `check_closing`, a failed `closing: TRUE`
 balance on an account closed later went there too, as a second copy of
 check_drained's error, though stock reports it at `<check_closing>:0`: the
-engine words and places both plugins' balances alike (w31/367). The two are
+engine words and places both plugins' balances alike (w31-routine/367). The two are
 now told apart by figure: each balance fails with what the account and its
 sub-accounts held at the end of the day before it, so walking an account's
 marked postings and drained closes by date, check_closing's take their
@@ -2217,7 +2217,7 @@ failures, which keep the engine's words and no line, as without
 `check_drained` (`closingBalances` in `check-drained.ts`). Of one day's,
 which read alike, check_closing's is listed first, as stock's line 0 sorts.
 Stock's `check_drained` skips a currency a balance on the close date
-checks (w31/158); a check_closing balance there counts only for a
+checks (w31-routine/158); a check_closing balance there counts only for a
 `check_drained` declared after it, which sees it, and each run skips it, so
 a second `check_drained` no longer leaves one of the engine's two drains on
 the close line. Against stock 3.2.3 on 1,600 random ledgers that close
@@ -2230,7 +2230,7 @@ to drop now shows. `yarn verify:rustledger`
 (`scripts/drained-and-attr-errors.ts`) pins stock's lines.
 
 `sellgains` reads stock's figures where the engine's stream loses them
-(w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
+(w31-routine/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
 postings the ledger wrote: booking marks an interpolated one `__automatic__`
 and `infer_tolerances` skips it. The stream marks none, so an elided gains leg
 of `-69.625 USD` widened USD to 0.001, and a sale of 3 units `@@ 100 USD`
@@ -2257,27 +2257,27 @@ write preview.
 `pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
 still differs from stock's, its errors follow the ledger's: stock lets a
 `balance` on a child account fill or use up its parent's `pad`, and the engine
-does not (w31/014 waits on the engine for it). Checked against stock 3.2.3 on
+does not (w31-routine/014 waits on the engine for it). Checked against stock 3.2.3 on
 3,000 random ledgers with pads, balances, failed and `FIFO`, `LIFO` or `STRICT`
 sales and no child-account balance: the padding and every account's balance
 match stock's.
 
 The engine checks balances in a pass of its own, which reads pads otherwise
-than the padding it books and the ledger serves (w31/273). That pass closes a
+than the padding it books and the ledger serves (w31-routine/273). That pass closes a
 pad at the second balance in a currency it padded, so the first balance in a
 later currency failed beside its own padding. It also goes on padding after an
 unused pad, twin pads or two pads on one account, so a later balance failed at
 an amount nothing served, beside the failure the re-check reported. When a pad
-padded nothing (w21/675) or has a twin (w31/272), fills one currency where its
-account asserts another (w21/705), fills two (w31/273), or its padding moves a
-balance checked before it (w31/014), the balances are checked again with the
+padded nothing (w21/675) or has a twin (w31-routine/272), fills one currency where its
+account asserts another (w21/705), fills two (w31-routine/273), or its padding moves a
+balance checked before it (w31-routine/014), the balances are checked again with the
 unused pads blanked and the other pads in question written as their padding,
 and the balance errors are that run's (`pad-recheck.ts`). An `Unused Pad entry`
 on a pad whose padding is served is dropped. Checked against stock 3.2.3 on
 20,500 random ledgers with pads, twins, two or three currencies, tolerances,
 child accounts, pads between asset accounts and two files: 1,132 differed
 before and 727 differ now, and each of those 727 pads differently from stock.
-710 are the engine's padding w31/014 waits on (a balance on a child account,
+710 are the engine's padding w31-routine/014 waits on (a balance on a child account,
 pads between two accounts). 16 hold two pads on one account and day, from two
 sources, in two files: stock pads from the one on the later line, whatever the
 file, and the engine by its own file order. One sizes a second pad with an
@@ -2375,7 +2375,7 @@ posting grammar, and evaluate a price or cost expression (`@ (1-2.1) USD`) the
 way Python's `Decimal` does, so each message prints the number stock prints. A
 line stock refuses as a syntax error, or a label that spans lines, is left
 alone. Checked against stock 3.2.3 on 1,800 random postings and the 126 tracked
-ledger fixtures with no difference. The w31/148 rules (cost and price
+ledger fixtures with no difference. The w31-routine/148 rules (cost and price
 currencies, a per-unit cost in a total cost, a total price with no units, a late
 tags line, a header's `|`) were checked against stock 3.2.3's parser on 14,000
 random transactions, where it reported 21,257 errors, and on the same fixtures,
@@ -2414,7 +2414,7 @@ metadata value then acts on the parent with no error (closing the sub-account
 closed its parent), a posting is refused with `invalid number in amount
 (likely exceeds 28-digit Decimal precision)` and its amount booked to the
 parent, and a first part (`Assets:١٢`) is a bare `parse error: unexpected
-input` (w31/212).
+input` (w31-routine/212).
 
 So the engine is never handed such a directive: `parseableFiles` blanks its
 lines (`unreadable-accounts.ts`), and the check reports `P0012` `Account
@@ -2443,7 +2443,7 @@ only with a capital right after the slash, and reads `/6E` as `/`, `6` and
 -0.36 USD, `price /6E 1.09 USD` read as `price E 6 USD`, `commodity /6E` and
 an `open`'s `/6E` named `E`, and `1/6JZ26` booked a sixth of `JZ26`, all with
 no error, while a buy with every leg written was refused as unbalanced
-(w31/250). Upstream fixed its lexer in rustledger 8013f043b9, which no release
+(w31-routine/250). Upstream fixed its lexer in rustledger 8013f043b9, which no release
 carries yet.
 
 So the engine is never handed such a directive: `parseableFiles` blanks its
@@ -2480,7 +2480,7 @@ keeps the entries. `Expenses:Food:食物`, `Expenses:Ölkosten`, `Expenses:Ед�
 and `Expenses:1食物` load clean. The pinned engine starts a part at an
 uppercase, titlecase or caseless letter (upstream keeps that on purpose,
 rustledger#2908) and reports an unknown root only on its `open` (`E1005`), so
-every other such line read clean (w31/251).
+every other such line read clean (w31-routine/251).
 
 The root options go the same way. Stock refuses a `name_*` value that is not a
 capital followed by letters, digits or hyphens (`option "name_expenses" "支出"`,
@@ -2505,7 +2505,7 @@ accounts of a `pad`, `note`, `document`, `custom` and metadata values, and a
 `pushmeta` value. Where the engine's own `E1005` already names an account stock
 refuses on its `open`, that one stands. The engine checks every `open` against the entry
 point's roots, wherever the `open` and the option stand, so its `E1005` gives
-way where the file's own roots at that line take the account (w31/335): an
+way where the file's own roots at that line take the account (w31-routine/335): an
 included file that renames a root for itself, one that keeps Beancount's root
 where `main.bean` renames it, and an `open` above the entry point's own
 `name_*` option; `yarn verify:rustledger` (`verifyIncludedFileOptions`) fails
@@ -2519,7 +2519,7 @@ stock's lexer reads them, outside strings and comments; one whose part starts
 where the engine cannot start one is the error above, and one whose root the
 engine cannot start is its own parse error. Every structured write refuses
 such a name up front, with the rule in the message, instead of previewing an
-invalid line (w31/252): `addLedgerEntries` (`entry-tokens.ts` asks
+invalid line (w31-routine/252): `addLedgerEntries` (`entry-tokens.ts` asks
 `stockAccountProblem`: a root `is_valid_root` takes, and a first part that
 starts with an uppercase letter or a digit), backend-v2's setup, receipt and
 bank tools, and the dashboard's and app's Open Account. backend-v2's
@@ -2538,7 +2538,7 @@ writes exactly this for a refund. The pinned engine refuses a second sign at
 the start of an amount or after an operator, and a sign set apart from its
 number after an operator, then keeps the posting anyway, with only the sign
 nearest the number or with the number before the operator. The refund counted
-as a 42.10 charge and its transaction read unbalanced by twice that (w31/227).
+as a 42.10 charge and its transaction read unbalanced by twice that (w31-routine/227).
 
 So the engine is handed one sign per run: `withCollapsedSigns`
 (`parseable-files.ts`) writes the run as `-` for an odd number of minuses and
@@ -2566,7 +2566,7 @@ and loads clean in `bean-check`, `bea check` and Fava. The pinned engine needs
 a space after the flag. It refused the line with `parse error: unexpected
 input` and dropped the posting, so the transaction read unbalanced and every
 later `balance` on the account failed, on a ledger stock reads clean
-(w31/256).
+(w31-routine/256).
 
 So the engine is handed the flag spaced: `withFlagsSpacedFromAccounts`
 (`parseable-files.ts`) writes a space after each of those flags that opens an
@@ -2578,7 +2578,7 @@ spare, and that line grows by one column, so an engine error after the flag
 there reads one column to the right; the API reports errors by file and line
 only. The posting keeps its flag in the journal and in BQL's `posting_flag`,
 and Entry Context, editing and source slices see the text as written. `%` is
-spaced before its stand-in is chosen (w31/192), so a ledger that already uses
+spaced before its stand-in is chosen (w31-routine/192), so a ledger that already uses
 `&` and `?` as flags gets a capital. `#Assets:Cash` stays refused, since
 stock reads `#Assets` as a tag, and strings and `;` comments are left alone.
 Checked against stock 3.2.3 on 400 random ledgers that mix every flag, glued
@@ -2597,7 +2597,7 @@ Fava. The pinned engine reads a four-digit year and a month and day of one or
 two digits only. It refused such a directive with `parse error: unexpected
 input`, so a transaction left every balance and an `open` left its account
 never opened; a cost date lost its transaction, and a metadata or `custom`
-value read as the number 5 (w31/258).
+value read as the number 5 (w31-routine/258).
 
 So the engine is handed each such date at its width: `withStockDates`
 (`parseable-files.ts`) drops each part's leading zeros down to a four-digit
@@ -2608,13 +2608,13 @@ engine to refuse, and a date inside a string, a `;` comment, an account, a tag
 or a link is left alone. `SOURCE_DATE` and `sourceDateOf` (`source-date.ts`)
 read stock's pattern, so such an entry has a source slice and is read, edited
 and deleted by its hash like a dash-dated one; an edit that keeps the spelling
-is told the `YYYY-MM-DD` rewrite (w31/110). Checked against stock 3.2.3 on 300
+is told the `YYYY-MM-DD` rewrite (w31-routine/110). Checked against stock 3.2.3 on 300
 random ledgers that write every directive, cost, metadata and `custom` date
 with extra zeros: the entries kept matched in 274, where 8 had before. The
 rest held a calendar date stock refuses (`2026-13-05`, `2026-02-30`) as a
 metadata, `custom` or cost value, which the engine read without an error
 however it was spelled; such a directive is now withheld from the engine as
-stock drops it (w31/259, see the table above). `yarn verify:rustledger` (`scripts/stock-dates.ts`)
+stock drops it (w31-routine/259, see the table above). `yarn verify:rustledger` (`scripts/stock-dates.ts`)
 fails once the raw engine reads `2026-11-030`, which is the cue to delete the
 rewrite.
 
@@ -2632,7 +2632,7 @@ place (`2.50`, `0.750`, `2.0`) and keeps 29 digits of an inexact quotient, so
 stock reads it clean inside the ±0.05 that `2.5` gives, `0.5 / 0.25 USD`
 against `-2.04 USD` read clean where stock refuses it, a balance of
 `-5 / 2 USD` failed against `-2.54 USD`, and three `10 / 3 USD` read clean
-against `-10 USD` (w31/228).
+against `-10 USD` (w31-routine/228).
 
 So the engine is handed stock's number: `withStockQuotients`
 (`stock-quotients.ts`), after the sign rewrite in the `parseableFiles` chain,
@@ -2673,7 +2673,7 @@ with no error, so the Budget page, which reads a budget's third value as its
 amount, dropped that budget; `-(1) USD` read as `1`; and `(50) USD` was
 refused with `bare currency literal is not a valid custom directive value`,
 losing the directive and failing every write preview that added one
-(w31/267).
+(w31-routine/267).
 
 So the engine is handed stock's number: `withStockCustomValues`
 (`stock-quotients.ts`), after the sign rewrite and before the division one in
@@ -2705,7 +2705,7 @@ no postings, and `bean-query` returns no row for it. The engine reports `BOOK`
 "interpolation failed: cannot infer currency for posting to account …" for it.
 `loneElidedTransactions` (`book-errors.ts`) pairs that error with its
 transaction by date, narration and account, and `engine.ts` drops the error and
-books the entry with no postings, as stock does (w31/138). The entry keeps the
+books the entry with no postings, as stock does (w31-routine/138). The entry keeps the
 ID its source text hashes to, so it still opens in the journal. The engine's
 `E3004` "Transaction has only one posting" warning stays. A lone posting with a
 cost or a price, or two elided postings, is still an error, as it is in stock.
@@ -2714,7 +2714,7 @@ posting" check once the engine stops reporting it, which is the cue to delete
 the rule.
 
 Two or more elided postings in one transaction are refused in stock's words,
-not the engine's (w31/216). Stock's `categorize_by_currency` allows one auto
+not the engine's (w31-routine/216). Stock's `categorize_by_currency` allows one auto
 posting per transaction, whatever its currencies, reports `You may not have
 more than one auto-posting per currency` on the last one, and books nothing of
 the transaction. The engine reports `E3002` "Transaction has 2 postings with
@@ -2732,7 +2732,7 @@ trial balance, the pads and balance checks, the checking plugins,
 Stock's words and place were chosen over `E3002`'s so that the hosted error
 list reads as `bea check`'s does, line for line. A posting with a currency and
 no number (`Assets:Bank  USD`) beside an elided one is no auto posting in
-stock, which refuses it otherwise (below, w31/217); a price and no units keeps
+stock, which refuses it otherwise (below, w31-routine/217); a price and no units keeps
 the engine's errors, as does a transaction that shares its date and narration
 with another that writes the same accounts and units. Checked against stock
 3.2.3 on 500 random ledgers of one to three amounts in USD, EUR and GBP (some
@@ -2747,7 +2747,7 @@ stock's answers through the services, and fails its raw-engine check once the
 engine no longer books the two-currency trip, the cue to delete the rule.
 
 A posting with a currency and no number beside an elided one fails its
-currency group in stock's words too (w31/217). Stock puts `Assets:Bank  USD`
+currency group in stock's words too (w31-routine/217). Stock puts `Assets:Bank  USD`
 in the USD group, where the one auto posting joins every group, and
 `interpolate_group` fills one number per group: with two left out it reports
 `Too many missing numbers for currency group 'USD'` on the group's first
@@ -2785,8 +2785,8 @@ its raw-engine check once the engine no longer books the lunch, the cue to
 delete the rule.
 
 A price with no number on a posting at cost is a number its group leaves out
-too (w31/220). Alone, stock says it cannot infer that price and keeps the
-posting booked (`PRICE_AT_COST`, w31/219); beside a blank leg, a leg with a
+too (w31-routine/220). Alone, stock says it cannot infer that price and keeps the
+posting booked (`PRICE_AT_COST`, w31-routine/219); beside a blank leg, a leg with a
 currency and no number, units left out (`QAX {10 USD} @ USD`) or a second
 such price, it says `Too many missing numbers for currency group 'USD'` on
 the group's first posting that leaves a number out and books none of the
@@ -2833,7 +2833,7 @@ currency matched lots in every cost currency. With a `{10 EUR}` lot bought
 before a `{30 USD}` one, a FIFO sale for USD took the EUR lot and booked
 30 EUR and -75 USD to `Income:Gains` where stock books 15 USD; a sale larger
 than the USD lots took both where stock refuses `Not enough lots to reduce`;
-and STRICT found two lots where stock finds one (w31/198).
+and STRICT found two lots where stock finds one (w31-routine/198).
 
 `withCostCurrencies` (`cost-currency.ts`, in the `parseableFiles` chain)
 writes the currency of the first two rules into the braces before the engine
@@ -2845,7 +2845,7 @@ engine can match is in it. A buy is another matter. Of two buys `{20}` and
 makes two EUR lots and refuses the transaction `Transaction does not
 balance: (-42 USD, 42 EUR)`; the engine took the USD leg's currency, booked
 two USD lots and reported nothing, and failed `{20}` outright where an auto
-posting was the only other one (w31/202). `withHeldCostCurrencies` reads the
+posting was the only other one (w31-routine/202). `withHeldCostCurrencies` reads the
 account's lots off the first booking, each such transaction in the currencies
 stock gives it, and where the engine took another currency (or none) for one
 of the transaction's costs, writes the lots' currency into all of them and
@@ -2860,7 +2860,7 @@ the posting's line (table above), drops the engine's own errors on that
 transaction and marks it not booked, so the balances, BQL and the pads leave
 it out. A transaction its date, narration and accounts cannot tell from a
 twin is left as the engine booked it. A later sale no longer books against
-the lots of a refused buy (below, w31/200), and a sale the engine could not
+the lots of a refused buy (below, w31-routine/200), and a sale the engine could not
 book shows the currency written in.
 
 Checked against stock 3.2.3 on 800 random ledgers of lots in two cost
@@ -2891,7 +2891,7 @@ leaves its currency out too (`{} @ 130.00`), both take the one the
 transaction or the account's lots give. The pinned engine read such a ledger
 clean and dropped the price, so BQL's `price` was NULL, the journal showed no
 price, `implicit_prices` drew none and the capital gains listed the sale only
-as an unpriced reduction (w31/300). `withCostCurrencies` writes the cost's
+as an unpriced reduction (w31-routine/300). `withCostCurrencies` writes the cost's
 currency after the price's number where the text settles it
 (`@ 120.00 USD`), and `withHeldCostCurrencies` writes it, with the cost's,
 where the account's lots do, booking the source again. A `@@` such a sale
@@ -2921,7 +2921,7 @@ books `100 EUR @ 1.10 USD`; one holding 5 QAVTI books `5 QAVTI {110.00 USD}`.
 The engine gave the posting its price's currency (`110.00 USD @ 1.10 USD`, a
 residual of 11 USD) and refused the cost (`interpolation failed: … a cost spec
 names the cost currency`), and booked `100.00 USD @ 1.00 USD` clean into an
-account holding nothing, where stock refuses it (w31/245). The same walk now
+account holding nothing, where stock refuses it (w31-routine/245). The same walk now
 reads each account's positions too: `withHeldCostCurrencies` writes the one
 currency in front of the cost or price (`Assets:Euro  EUR  @ 1.10 USD`; after
 a number written without one, `100 EUR @`) and the source is booked again, and
@@ -2946,8 +2946,8 @@ currency itself, the cue to drop the units rewrite.
 ## Booking: a sale after a refused transaction
 
 The ledger refuses two kinds of transaction the engine books: a sale from an
-`AVERAGE` position (w31/183) and a cost whose currency stock cannot categorize
-(above, w31/198). Stock refuses them before they reach an inventory. The engine
+`AVERAGE` position (w31-routine/183) and a cost whose currency stock cannot categorize
+(above, w31-routine/198). Stock refuses them before they reach an inventory. The engine
 has booked them, so a later sale from the same account booked against their
 lots: after a swap out of an `AVERAGE` position into `2.5 QAL {20 USD}`, the
 next LIFO sale took that lot and booked a 20 USD gain where stock takes the
@@ -2959,7 +2959,7 @@ ambiguous; and a FIFO sale took a refused `{20}` buy's lot instead of the
 When a refused transaction the engine booked posts at cost to an account that
 a later transaction also posts to at cost, the service books the source a
 second time with the refused transactions blanked out, line for line, as BQL
-reads them (`refused-lots.ts`, w31/200). Every other transaction takes its
+reads them (`refused-lots.ts`, w31-routine/200). Every other transaction takes its
 postings from that run, and so do the padding and every check except a parse
 error, all on the same files and lines. The refused transactions keep the
 engine's booking and the errors on their own lines, so they are still listed
@@ -2971,7 +2971,7 @@ account's own lots do not count, as every sale from it is refused anyway. Only
 a ledger with a transaction that posts at cost both to an `AVERAGE` account and
 to another one, with a cost that leaves its currency to the account's lots, or
 with a transaction refused for a second auto posting or a currency group it
-cannot fill (above, w31/216, w31/217), runs the check. If the two runs cannot
+cannot fill (above, w31-routine/216, w31-routine/217), runs the check. If the two runs cannot
 be matched transaction for transaction, the engine's booking stays.
 
 Checked against stock 3.2.3 on 800 random ledgers mixing `AVERAGE` swaps into
@@ -3005,7 +3005,7 @@ posting as a new lot. After `6 QAV {30 USD}` and `-2 QAV @ 25 USD`, a buy
 `bea check` refuse it `No position matches`, the new lot showed in holdings, BQL
 and the balances, and `implicit_prices` drew a 10 USD price from it; the cover
 `3 QAV {20 USD}` of a short sale written that way failed the statement's
-balance `-3 QAV`, which stock passes (w31/203).
+balance `-3 QAV`, which stock passes (w31-routine/203).
 
 `uncosted-reductions.ts` walks the booked stream in stock's order with each
 account's positions, its lots and the units it holds without a cost. For each
@@ -3067,12 +3067,12 @@ draws each (date, currency, number, quote) once. Under `NONE` stock dates every
 costed posting on its transaction's day, so after `2 QANONE {100.00 USD}` and a
 sale `-2 QANONE {100.00 USD} @ 120.00 USD`, a buy back `2 QANONE {100.00 USD}`
 reduces nothing and draws 100.00 USD. The engine leaves such postings undated
-(w31/260) and its own `implicit_prices` read the buy back as a reduction of the
+(w31-routine/260) and its own `implicit_prices` read the buy back as a reduction of the
 sale, so it drew nothing. The commodities, BQL's `prices` table (which the
 hosted holdings read) and the `at_value` statements valued the two units at
 the sale's 120: 240 USD, where stock and `bea` read 200. A sale written at a
 lot's very cost and date went the other way: stock reads it as a reduction and
-draws nothing, and the engine drew its cost again (w31/365).
+draws nothing, and the engine drew its cost again (w31-routine/365).
 
 When `none-lot-dates.ts` dates a posting, `stock-implicit-prices.ts` draws
 stock's prices from the booked stream, leaving out the transactions the ledger
@@ -3094,7 +3094,7 @@ day's two quotes in the other order. Now the prices and BQL's `#prices` match
 stock on every ledger stock reads clean, and nothing that matched differs. Each
 pair's same-day order matches too, except on 36 earlier ledgers that write a
 price after a transaction that draws one the same day: the engine lists the
-written price first, as before, where stock lists them by line (w31/368,
+written price first, as before, where stock lists them by line (w31-routine/368,
 below). On a 20,000-transaction ledger in 50 `NONE` accounts, a parse takes 0.79 s instead
 of 0.68 s, and an uncached query 0.80 s instead of 0.31 s (in process,
 Node 22). `yarn verify:rustledger` (`scripts/none-implicit-prices.ts`) pins the
@@ -3116,7 +3116,7 @@ under every booking method. The holdings, the `at_value` statements, the
 commodities, BQL's `#prices`, `getprice` and `value()` read that 100 for the day
 and every later day until the next quote. Of two same-day buys in two files,
 stock's last quote is the one on the higher line, and the engine's was the one
-in the file it loads last (w31/368).
+in the file it loads last (w31-routine/368).
 
 `stock-implicit-prices.ts` lists such a day's prices in stock's order, for every
 booking method. It reads the days where a drawn quote sits beside a written
@@ -3144,7 +3144,7 @@ clean in stock. Before, a pair's same-day order differed on 385 of them and
 one; the last eight, which differed in the set of prices (a sale at an `@`
 price in `main.bean`, on a higher line than the same-day buy in an included
 file that it sells from, which the engine booked first, drew no price), match
-since the stock-ordered booking supplies its prices too (w31/369). The 36
+since the stock-ordered booking supplies its prices too (w31-routine/369). The 36
 clean earlier QA ledgers left over above match too; across all 728, clean or
 not, 134 now match stock's pair order that did not, and none that matched
 differs. On a 20,000-transaction ledger that reorders every day, a parse takes
@@ -3170,7 +3170,7 @@ the whole transaction, and so did the ledger's `AVERAGE` refusal (above), so a
 FIFO sale larger than the lots with a 3 EUR fee on the same transaction left
 the fee out of every balance, BQL and the trial balance, and a later assertion
 on the EUR account failed beside the sale's own error: `Balance failed for
-Assets:…:Eur: expected -3 EUR, got 0 EUR` (w31/201).
+Assets:…:Eur: expected -3 EUR, got 0 EUR` (w31-routine/201).
 
 `failedCurrencyGroups` (`currency-groups.ts`) reads the first booking's failed
 sales: the engine's `No matching lot`, `Not enough units` and `Ambiguous lot
@@ -3191,7 +3191,7 @@ account's lots do not tell), where its failed sales are in two groups, or where
 it shares its date and narration with a transaction refused whole, whose error
 could then no longer be placed. A group that fails to interpolate for a
 posting with a currency and no number or a price left out at a cost (`Too
-many missing numbers for currency group`, above, w31/217, w31/220) is
+many missing numbers for currency group`, above, w31-routine/217, w31-routine/220) is
 commented out the same way; one that fails for a cost that leaves its number
 out still refuses the whole transaction, where stock keeps the other groups.
 
@@ -3217,7 +3217,7 @@ sale's group; it fails its raw-engine check once the engine books the other
 groups itself, the cue to drop the rule.
 
 The failed sale is a reduction, not every posting at cost in its account
-(w31/355). The account alone put a buy into the same account in the failed
+(w31-routine/355). The account alone put a buy into the same account in the failed
 set too, so a transaction that sold a USD share one unit too many and bought a
 EUR fund into the same brokerage account had two failed groups and was refused
 whole, and a later `balance … 4 QARB` failed beside the sale's error, where
@@ -3260,7 +3260,7 @@ its size is checked, so `-15 QAX {}` from a position of 10 has that error
 alone. The engine refuses the same sale `Not enough units in Assets:Avg:
 requested 15, available 10`, and the ledger listed both: one more error on
 `checkLedger`, in every write preview's count of new errors, and against `bea
-check` (w31/202). `averageBookingErrors` (`average-booking.ts`) now returns the
+check` (w31-routine/202). `averageBookingErrors` (`average-booking.ts`) now returns the
 engine's errors for a reduction that name the refused sale's account on the
 same transaction, found by its date and narration, and the parse drops them;
 so does a sale refused in one currency group of several (above). A
@@ -3301,7 +3301,7 @@ transaction writes the currency with decimals; it ignores
 three hotel nights at `80.00 EUR @ 1.0937 USD` with the bank leg elided booked
 `-87.496 USD` each where stock books `-87.50 USD`, so the statement's
 `balance … -262.50 USD` failed by 0.012 USD; and `Equity:E` against
-`20.057 USD` booked `-20.06 USD` where stock keeps `-20.057 USD` (w31/199).
+`20.057 USD` booked `-20.06 USD` where stock keeps `-20.057 USD` (w31-routine/199).
 
 `withStockInterpolation` (`interpolation-rounding.ts`, in the
 `parseableFiles` chain after `withCostCurrencies`) writes stock's number after
@@ -3343,7 +3343,7 @@ own default and `*`. So under `*:0.01` a one-cent typo, `25.30 USD` against
 ledger is created with, so did a dinner split `3 × 33.333 USD` against
 `-100 USD`, where the typo implies ±0.005 and the split ±0.0005, and stock
 and `bea check` refuse both. `addLedgerEntries`' precheck already refused the split `UNBALANCED`, while
-`appendLedgerText`, the file writes and `checkLedger` accepted it (w31/229).
+`appendLedgerText`, the file writes and `checkLedger` accepted it (w31-routine/229).
 
 `total-rounding.ts` weighs such a transaction again as stock does: when the
 entry point sets a `*` default above zero, a transaction the engine's numbers
@@ -3364,7 +3364,7 @@ On 1,200 random ledgers of `*`, own-currency and zero defaults, multipliers and
 (`{…}` and `{{…}}`), multi-currency, elided and sale transactions, stock
 refuses 2,849 transactions. 460 of them read clean here before and 4 do now,
 none because of a `*` default: each is a cost under `infer_tolerance_from_cost`
-whose tolerance share stock caps at 0.5 and the engine does not (w31/230,
+whose tolerance share stock caps at 0.5 and the engine does not (w31-routine/230,
 below). None that stock accepts is refused. `yarn verify:rustledger`
 (`scripts/wildcard-tolerance.ts`) pins stock's answers on the parse and a
 write preview, and fails its raw-engine check once the engine refuses the
@@ -3378,8 +3378,8 @@ posting (`MAXIMUM_TOLERANCE`), and sums the legs. The pinned engine does not
 cap a cost, so a buy `10.7 QAX {101 USD}` paid `-1081.3 USD` widened USD by
 `0.05 × 101 = 5.05` and read clean, as did the same buy at `{{1080.7 USD}}`
 and a sale at cost off by as much, where stock and `bea check` refuse each
-`Transaction does not balance: (-0.6 USD)` (w31/230). A price was already
-rechecked here (w31/174).
+`Transaction does not balance: (-0.6 USD)` (w31-routine/230). A price was already
+rechecked here (w31-routine/174).
 
 `total-rounding.ts` now weighs again, under the option, a transaction with a
 cost of fractional units that the engine's numbers leave off by more than
@@ -3405,7 +3405,7 @@ units: after `6.0 QAY {465 USD}`, `-6 QAY {}` books `-6.0`, and after
 exponent. The pinned engine keeps the written units, so under
 `infer_tolerance_from_cost` the first sale against `2789.6 USD` was refused
 `residual -0.4 USD` where stock widens USD by 0.5, and the second read clean
-where stock refuses it (w31/231). A partial sale keeps its written units in
+where stock refuses it (w31-routine/231). A partial sale keeps its written units in
 both. A FIFO, LIFO or HIFO sale across lots, or a STRICT one that takes every
 matching lot, is split per lot, and each lot it takes whole is booked at that
 lot's units; the engine splits it too but books the last lot at what is left
@@ -3424,7 +3424,7 @@ line, so a write is refused `UNBALANCED`. Where stock balances it and the
 written units alone leave it off, the engine's own imbalance on that line is
 withdrawn, so `checkLedger`, the post-write report and the write gates, which
 read the same list, accept it as stock does. A sale the engine splits across
-lots is now matched to its one written line, so the cap of w31/230 reaches it
+lots is now matched to its one written line, so the cap of w31-routine/230 reaches it
 too (`-4.0 QAY {101 USD}` from lots `3` and `4.0` against `404.900 USD` is
 refused `0.9`). `sellgains` (`sell-gains.ts`) reads the same units for its
 tolerance and its priced value: `-6 QAY {465 USD} @ 240.31 USD` from a `6.0`
@@ -3433,7 +3433,7 @@ from a `6` lot written `-6.0` it is refused `(1441.86 USD) vs. (1441.0 USD)`,
 where it read clean before.
 
 `addLedgerEntries`' structured precheck reads an entry before it reads the
-ledger, so it cannot see the lots a sale takes (w31/233). It leaves a residual
+ledger, so it cannot see the lots a sale takes (w31-routine/233). It leaves a residual
 that the booked units could cover to the post-write gate, whose parse books
 the sale against the lots as above (`lotsUnseen` in `transaction-balance.ts`).
 Under the option, that is any residual in a posting's cost and price
@@ -3452,7 +3452,7 @@ defaults, and the commodity moved beside the sale. On 3,100 of them, the
 precheck had refused 195 entries that stock accepts. `yarn verify:rustledger`
 pins the precheck and the gate on each form.
 
-A sale beside an elided leg is weighed as stock weighs it (w31/232). Stock
+A sale beside an elided leg is weighed as stock weighs it (w31-routine/232). Stock
 fills the leg before it books, rounding it to the tolerance of the lines as
 written (`booking_full._book` infers it from `entry.postings`), then checks the
 balance on the units it books, the filled leg left out. After
@@ -3472,7 +3472,7 @@ and withdraws the engine's imbalance where stock balances it. `sellgains`
 reads stock's number for an elided proceeds leg: `-6.0 QAY {} @ 500.07 USD`
 from a `6` lot with the cash leg elided is refused
 `(3000.42 USD) vs. (3000 USD)`. Where stock balances a `{}` sale beside an
-elided leg, the stream holds stock's number for the leg too (w31/234, "an
+elided leg, the stream holds stock's number for the leg too (w31-routine/234, "an
 elided leg beside a sale whose lot booking picks", below). On 13,500 random ledgers of
 whole, partial and split sales at cost (STRICT, FIFO, LIFO, HIFO; `{}` and
 `{…}`; `@` and `@@`; an elided gains, cash or fees leg; with and without
@@ -3507,7 +3507,7 @@ interpolated number, and books the lot at `per-unit + total / units`:
 `5.00 QAR {11 USD}`. The pinned engine refuses the posting ("a compound cost
 `{a # b}` can balance at two different units numbers, one positive and one
 negative") and leaves its units number empty. Read with `new BigNumber`, that
-empty number threw, so one such line failed every read of its ledger (w31/218).
+empty number threw, so one such line failed every read of its ledger (w31-routine/218).
 
 `withStockCompoundUnits` (`interpolation-rounding.ts`, in the `parseableFiles`
 chain after `withStockInterpolation`) writes stock's number after the account
@@ -3541,7 +3541,7 @@ BQL's `price` read 30, backend-v2's capital gains took 2 × 30 per lot and
 reported a 76 USD gain for a sale the ledger books at 16, `sellgains` refused
 the correct sale (`(120 USD) vs. (60 USD)`), and `implicit_prices` drew a
 30 USD price, so `value()` and `getprice()` valued the units still held at
-twice what stock does (w31/206).
+twice what stock does (w31-routine/206).
 
 `withSplitTotalPrices` (`split-total-prices.ts`) reads the booked stream for
 two or more consecutive legs of a written `@@` posting: its account,
@@ -3564,7 +3564,7 @@ error lines of 59 more match. Ten whose error lines matched only by chance
 clean where stock's `sellgains` refuses a 28-digit remainder, such as
 `(999.9999999999999999999999996 USD) vs. (1000 USD)`, as a `@@` sale of one
 lot already did: `sell-gains.ts` took a tolerance from the interpolated gains
-leg, which stock skips. Both read stock's error since w31/207 (above). On a
+leg, which stock skips. Both read stock's error since w31-routine/207 (above). On a
 20,000-transaction ledger with 400 such sales, a parse takes 0.63 s instead
 of 0.42 s and an uncached query 0.37 s instead of 0.17 s; with 400 `@@` sales
 of one lot, 0.43 s and 0.24 s (in process, Node 22). `yarn verify:rustledger`
@@ -3585,7 +3585,7 @@ USD` priced `0.0333333333333333333333333333` where stock reads
 `0.03333333333333333333333333333`, and `6 AAA {{10.00 USD}}` cost
 `1.6666666666666666666666666667` where stock reads
 `1.666666666666666666666666667`, as did every later sale from that lot
-(w31/265). Rounding the text cannot restore a digit the engine never kept.
+(w31-routine/265). Rounding the text cannot restore a digit the engine never kept.
 
 `markStockPerUnitFigures` (`stock-per-unit.ts`) runs at the end of the parse.
 A cost is divided again from the `total` the stream carries, and a sale from
@@ -3593,13 +3593,13 @@ such a lot takes the lot's figure. A price that used all of the engine's
 precision, but for the trailing zeros it drops, is divided again from the
 `@@` line of its transaction's block,
 since the stream carries only the per-unit price; a sale split across lots
-divides by the line's units, as w31/206 already writes it. Each figure that
+divides by the line's units, as w31-routine/206 already writes it. Each figure that
 differs is marked on its posting, and the marks cross the worker beside the
 directives. The journal, account journal, Entry Context, the V1 legacy
 journal and the payee and narration templates show the mark. The stream keeps
 the engine's numbers: entry IDs hash them, the lots match on them, and
 `directiveToText` writes them back for the engine to read, so the plaintext
-export keeps them too. Since w31/334 the parse books a lot bought with a
+export keeps them too. Since w31-routine/334 the parse books a lot bought with a
 total at stock's figure (next section), so the marks matter for a `@@` price
 and a quotient below 0.1. A `@` price, a per-unit cost and a total that divides
 exactly read as before, at the engine's spelling (`130.9850` where stock
@@ -3611,7 +3611,7 @@ Checked against stock 3.2.3's postings on 300 random ledgers of `{{…}}`,
 prices differed, none do now. backend-v2's capital gains read the journal's
 cost, so a lot bought with a total now gives the basis `bea report
 capital-gains` gives (`413.9999999999999999999999999` for `0.333 AAA {{414
-USD}}`, where it read `414`): on those 300 and w31/264's five, every row
+USD}}`, where it read `414`): on those 300 and w31-routine/264's five, every row
 equals `bea`'s, where 21 differed. On a
 20,000-transaction ledger with 400 `{{…}}` buys, 400 `@@` sales and 400 `@@`
 conversions, a parse takes 0.53 s instead of 0.51 s (in process, Node 22).
@@ -3625,7 +3625,7 @@ its own quotient, so after `257.43 QAFXR @@ 356.91 USD` the commodities (MCP,
 REST and GraphQL), the journal's `Price` rows and the price map behind
 `at_value` and every currency conversion read
 `1.3864351474187157673930777299`, where stock, Fava and hosted BQL read
-`1.386435147418715767393077730` (w31/377). The same pass gives each drawn
+`1.386435147418715767393077730` (w31-routine/377). The same pass gives each drawn
 price stock's number in the stream itself (`withStockDrawnFigures` in
 `stock-implicit-prices.ts`), matched to its posting by date, currency, quote
 and the engine's number; a `{{…}}` cost below 0.1 that a buy draws is matched
@@ -3644,7 +3644,7 @@ lots, `@` and `@@` conversions both ways, written prices, pads), 306 prices in
 clean ones; none do now. What is left differs in trailing zeros alone: the
 reverse of a pair of operating currencies, and a total that divides exactly,
 at the engine's spelling (`938.020` where stock spells `938.02`). BQL rounds
-its cells to 28 digits (w31/117) and, below 0.1, still reads the engine's
+its cells to 28 digits (w31-routine/117) and, below 0.1, still reads the engine's
 figure. `yarn verify:rustledger` (`scripts/stock-per-unit.ts`) pins the
 repro on the commodities, the journal and BQL.
 
@@ -3656,10 +3656,10 @@ divides, `33.33333333333333333333333333` for 3 units, and matches a sale on
 that figure, whether the sale writes it per unit or as a total. The pinned
 engine booked the lot at its own 29-digit quotient,
 `33.333333333333333333333333333`. The journal, BQL and `bea` all show
-stock's figure (above, and w31/117), so a sale written at the figure they
+stock's figure (above, and w31-routine/117), so a sale written at the figure they
 show was refused `No matching lot`, previewed `valid: false` on MCP and REST
 and was left out of every balance. A sale at the engine's 29 digits, which
-stock refuses and every hosted write refuses as too long, booked (w31/334).
+stock refuses and every hosted write refuses as too long, booked (w31-routine/334).
 
 `withStockLotCosts` (`stock-lot-costs.ts`) writes each total or compound cost
 whose quotient does not end within 28 significant digits as stock's per-unit
@@ -3715,7 +3715,7 @@ after a `2.00` lot, `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` booked
 balance, BQL query, report and journal line showed a gains figure stock does
 not, and nothing said so. `withStockInterpolation` (above) cannot write the
 number before booking, because the text does not fix the sale's weight
-(w31/234).
+(w31-routine/234).
 
 `withStockBookedFills` (`booked-fills.ts`) reads the booked stream for each
 transaction that elides one leg, the account alone, beside a cost spec with
@@ -3746,12 +3746,12 @@ rounds it by the cost currency's own default. Under `USD:0.01`, after
 `Expenses:Donations` booked `268.90 USD` where stock books `268.9008`, so
 `balance … 268.9008 USD` failed on every surface and passed in `bean-check`
 and `bea check`; a fee paid in shares booked `7.11` for stock's `7.106664`
-(w31/236). The tolerance now skips the own default of a currency no line
+(w31-routine/236). The tolerance now skips the own default of a currency no line
 names, which also corrects the rule under the options above (`USD:0.01`
 beside `use_precise_interpolation` booked `268.90` too). A `{USD}` or a price
 names USD, and both sides round by its default. The rule reads the lines as
 the author wrote them: the parse books a sale the engine splits across lots
-with the cost currency written into its `{}` (w31/202, above), which would
+with the cost currency written into its `{}` (w31-routine/202, above), which would
 name it, so LIFO's `-10.2 QAY {}` over two lots booked `1216.17` under
 `USD:0.01` and `1216` under `infer_tolerance_from_cost`, where stock keeps
 `1216.17198`. On 1,000 random ledgers weighted to own defaults, beside `*`,
@@ -3772,7 +3772,7 @@ The exponent stock keeps is not always written: an unrounded leg reads
 did before. On a 1 MB ledger of 4,000 such sales the rule costs about 70 ms
 on a parse and 120 ms on the first query, which reads the booked stream out
 of the engine once; a ledger without one pays a text scan, cached per file.
-Since w31/236 a ledger whose entry point sets only a currency's own default
+Since w31-routine/236 a ledger whose entry point sets only a currency's own default
 pays the same. `yarn verify:rustledger` pins the leg on the parse and BQL,
 and fails its raw-engine checks once the engine fills `-1795` itself, or the
 donation `268.9008` under `USD:0.01`, the cue to drop the rule.
@@ -3791,11 +3791,11 @@ another lot than `bean-check` and `bea` take. With `lots.bean` (included from
 `5 QAVTI {100 USD}` on line 4, both on 2026-03-02, stock's FIFO sale of
 5 QAVTI takes the 200 USD lot, leaves `5 QAVTI {100 USD}` and books 500 USD to
 `Income:Gains`. The engine alone takes the 100 USD lot and books no gain
-(w31/176).
+(w31-routine/176).
 
 In one file load order is line order, so the service books such a ledger a
 second time from one file written in stock's order (`cross-file-lots.ts`,
-w31/178). That file holds the entry point's options and plugins, then every
+w31-routine/178). That file holds the entry point's options and plugins, then every
 dated entry of every loaded file, byte for byte, sorted by date, type and line
 number, each inside the `pushtag` and `pushmeta` stacks open at its place.
 Each transaction's booked postings, the padding, and the checks of every dated
@@ -3807,7 +3807,7 @@ BQL then runs over the snapshot's materialized stream (w21/323), so the check,
 the journal, holdings, capital gains and BQL all read stock's lot: the sale
 above takes `{200 USD}`, and a later `-5 QAVTI {100 USD}` checks clean.
 
-The prices `implicit_prices` draws come from that run too (w31/369): the
+The prices `implicit_prices` draws come from that run too (w31-routine/369): the
 plugin draws from the postings as booked, so the engine's run of the files as
 written drew the prices of its own order. A sale `-1 QAXDP {} @ 120.00 USD` in
 `main.bean`, on a higher line than the same-day buy in an included file that it
@@ -3842,20 +3842,20 @@ differs from stock's. Checking that costs about 1 ms on a 2.7 MB ledger. On a
 parse takes 1.2 s instead of 0.7 s, and a query took 420 ms instead of 105 ms
 once the parse was cached (in process, Node 22). The query cost is that of a
 ledger with a `pad`, and the stream such a query reads is now built once per
-cached parse (w31/179), so only the first query pays for it.
+cached parse (w31-routine/179), so only the first query pays for it.
 
 The engine's booking stays when the two runs cannot be matched entry for entry
 (a plugin adds a transaction, or the stock-ordered file does not parse). Of
 two entries on the same line number of two files, the stock-ordered file
 writes first the one in the file stock's loader reads first, breadth first, as
-the duplicate checks place a tie (w31/374, w31/375): under nested includes the
+the duplicate checks place a tie (w31-routine/374, w31-routine/375): under nested includes the
 engine's depth-first load order differs, so lots, pads and balances tied on a
 line were read the other way. `yarn verify:rustledger` pins stock's
 answers for both two-file layouts and three-deep includes, and fails its "raw
 engine still books … in load order" check once an engine bump books as stock
 does, the cue to delete `cross-file-lots.ts` and this section.
 
-Same-day pads in two files are padded the same way (w31/331). Stock's pad
+Same-day pads in two files are padded the same way (w31-routine/331). Stock's pad
 plugin keeps the last pad it meets on an account active, by date and then
 line number whatever the file, and pads from it. The engine pads from the pad
 it loads last. With `b.bean` (included from `main.bean`) padding `Assets:Cash`
@@ -3870,14 +3870,14 @@ regular expression pass over each file that holds a `pad`: a 2.1 MB ledger
 with 5,000 pads parsed in 0.88 s with it and 0.86 s without (in process,
 Node 22). A ledger that has such a day pays one more engine run, as one with
 same-day lots does. Twin pads of one source already pad from the right
-account, and w31/330 names the twin they come from; of twins on the same line
+account, and w31-routine/330 names the twin they come from; of twins on the same line
 of two files, the one loaded later is reported used, whatever order the file
 map lists the files in. `verifyCrossFilePadSource` pins stock's padding,
 unused pad, Entry Context and BQL for both file orders, and fails its "raw
 engine still pads from the pad it loads last" check once a bump pads as stock
 does.
 
-Same-day balances in two files fill a pad the same way (w31/375). Of two
+Same-day balances in two files fill a pad the same way (w31-routine/375). Of two
 balances of a padded account in one currency on one day, stock's pad plugin
 fills the pad for the first it meets, by line whatever the file (the next,
 when that one passes within its tolerance), and the engine for the first it
@@ -3887,7 +3887,7 @@ lunch, stock pads 200.00 USD, reads 180.00 USD up to the next pad and fails
 `main.bean:14`; the engine padded 100.00 USD, so the journal, the statements,
 the trial balance and BQL read 80.00 USD and `stmt.bean:1` failed instead,
 with the include above or below the entries. Both already report "Duplicate
-balance assertion with different amounts" on `main.bean:14` (w31/193). A
+balance assertion with different amounts" on `main.bean:14` (w31-routine/193). A
 ledger is now booked from the stock-ordered file whenever two files assert
 one account on one day in two spellings, some file pads that account on an
 earlier day, and its balances in a currency come in another order of amounts
@@ -3912,7 +3912,7 @@ one commodity on one day out of stock's line order runs its queries over its
 directives re-rendered as one file in stock's order, the stream a ledger with a
 `pad` is already queried over (w21/323), as any day in two files out of order
 now does ("BQL: a day's entries in two files"). Every surface then reads
-150 USD, as the statements and the `commodities` history always did (w31/177).
+150 USD, as the statements and the `commodities` history always did (w31-routine/177).
 `verifyHoldingsPriceOrder` pins both layouts.
 
 ## Parsing: a `custom` directive's string values
@@ -3925,7 +3925,7 @@ engine reads the escapes of a narration, a payee, a note, an event, a query,
 metadata and the custom type, but hands a custom directive's string values
 over as written between the quotes. The journal (MCP, REST and GraphQL) read
 `say \"hi\"` and `C:\\tmp`, a `fava-option` pattern `^Assets:\\d+$` matched a
-backslash, and every render of the entry escaped it again (w31/262).
+backslash, and every render of the entry escaped it again (w31-routine/262).
 
 So `readAsWritten` (`parseable-files.ts`) reads each custom `string` value's
 escapes as stock does (`custom-strings.ts`), once, straight off the engine's
@@ -3945,7 +3945,7 @@ engine keeps a transaction header's repeat (it merges a tags line under the
 header and pushed tags as a set), so the journal and the Entry Context (MCP,
 REST and GraphQL) listed `["trip","trip"]`, `length(tags)` read 2, `SELECT
 DISTINCT tags` split one set into two rows, and the entry hashed apart from
-its `#trip` twin (w31/417).
+its `#trip` twin (w31-routine/417).
 
 So the last rewrite of the text `parseableFiles` hands the engine writes each
 repeat on a transaction's header as blanks, one character for one
@@ -3969,7 +3969,7 @@ first-line `option`, `pushtag` or dated entry is lost. The service reads a
 committed file with `TextDecoder`, which drops a leading mark, so the hosted
 ledger reads such a file clean: `checkLedger`, REST `errors`, GraphQL
 `getLedgerErrors` and every report. That difference is kept on purpose. The
-entry-source writes (w21/368) and backend-v2's line scanners (w31/100) build
+entry-source writes (w21/368) and backend-v2's line scanners (w31-routine/100) build
 on it, and a write keeps the mark in the bytes it commits.
 
 A write's projection reads the bytes it would commit the same way
@@ -3979,7 +3979,7 @@ entry IDs and source files a write projects), the guided-setup check
 (`checkLedgerFiles`) and the directive limit. It used to keep the mark, so
 every append, entry add, rename or file edit that kept it previewed `Invalid
 token` on a line the write did not touch and was refused, though the ledger
-read the file clean (w31/400). `yarn verify:rustledger`
+read the file clean (w31-routine/400). `yarn verify:rustledger`
 (`scripts/byte-order-mark.ts`) pins a clean preview for a first-line comment,
 option, pushtag and dated entry, in `main.bean` and in an included file.
 
@@ -3994,7 +3994,7 @@ engine expands an include itself, and its `*` and `?` match `/`:
 `txns/`, so an archived or draft file counted in every balance, and a
 subfolder with an include of its own read `Duplicate filename parsed`. It
 refused a `**` inside a path part (`recursive wildcards must form a single path
-component`) and loaded none of the files (w21/657, w31/247).
+component`) and loaded none of the files (w21/657, w31-routine/247).
 
 The service reads a glob as Python does (`globToRegExp`, which also decides
 `source-files` and which non-`.bean` files are fetched), and `parseableFiles`
@@ -4035,7 +4035,7 @@ where that opened the extra level), a 400 that every surface answers as
 recursed once per level and overflowed the stack at a few thousand
 (`(`×3,000, `(-`×3,000, `-`×8,000), and the `RangeError` reached backend-v2
 as a 500, which MCP, REST and GraphQL answered as `SERVICE_UNAVAILABLE`, "a
-dependency is down, retry" (w31/380). A run of terms joined by `,` or side by
+dependency is down, retry" (w31-routine/380). A run of terms joined by `,` or side by
 side is one level and is checked in a loop: it used to nest one closure per
 term and overflowed at 10,000 terms.
 

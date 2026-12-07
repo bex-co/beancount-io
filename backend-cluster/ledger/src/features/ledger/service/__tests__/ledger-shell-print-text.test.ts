@@ -4,7 +4,7 @@ import { stockPrintResult } from "@/foundation/rustledger/stock-print";
 import { LedgerShellService } from "../ledger-shell-service";
 
 /**
- * w31/418: plain `PRINT` as text is Beancount, as stock beanquery 0.2.0's
+ * w31-routine/418: plain `PRINT` as text is Beancount, as stock beanquery 0.2.0's
  * shell writes it (`printer.print_entries`), not a one-column table padded to
  * its longest directive. REST text, GraphQL `queryShellText` and MCP
  * `runBqlQuery` all read this text through backend-v2. The engine is mocked
@@ -143,7 +143,7 @@ const params = { ledgerId: "synthetic/print-text", userId: undefined };
 
 /**
  * Each line with the spaces that align a column collapsed: a posting's amount
- * column is the hosted printer's, as w31/322 left it. Blank lines stay.
+ * column is the hosted printer's, as w31-routine/322 left it. Blank lines stay.
  */
 const collapsed = (text: string): string[] =>
   text
@@ -151,7 +151,7 @@ const collapsed = (text: string): string[] =>
     .split("\n")
     .map((line) => line.replace(/(\S) {2,}/g, "$1 ").trimEnd());
 
-describe("plain PRINT as text (w31/418)", () => {
+describe("plain PRINT as text (w31-routine/418)", () => {
   beforeEach(() => {
     loadFiles.mockReset();
     loadFiles.mockResolvedValue({

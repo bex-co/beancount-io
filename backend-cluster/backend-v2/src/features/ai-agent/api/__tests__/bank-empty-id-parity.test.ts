@@ -18,7 +18,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w1/189 & w31/058. An empty bank id was dropped from the authorization
+ * w1/189 & w31-routine/058. An empty bank id was dropped from the authorization
  * locator (or fell through `if (accountId)` on staged-transaction / category
  * suggestion reads and silently widened to every enabled bank account on the
  * ledger). Every surface — MCP tools/resources, REST, and GraphQL — now

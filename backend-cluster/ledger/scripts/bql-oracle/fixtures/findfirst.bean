@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/253): findfirst() over account names
+; Offline fixture for the BQL oracle (w31-routine/253): findfirst() over account names
 ; and tags. The lunch postings are written out of name order.
 option "operating_currency" "USD"
 

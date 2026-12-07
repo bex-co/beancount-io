@@ -5,7 +5,7 @@ import {
 } from "../split-total-prices";
 
 /**
- * w31/206: stock divides a `@@` total price by the posting's `|units|` before
+ * w31-routine/206: stock divides a `@@` total price by the posting's `|units|` before
  * booking, so every lot a sale books against keeps that one per-unit price.
  * rustledger 0.24.0 splits first and divides the total by each lot's units.
  * The booked streams below are what the engine returns (WASM-free); the live
@@ -152,7 +152,7 @@ describe("withSplitTotalPrices", () => {
     expect(written.replace(/\r\n/gu, "")).not.toContain("\n");
   });
 
-  it("writes the cost's currency into a total that leaves it out (w31/300)", () => {
+  it("writes the cost's currency into a total that leaves it out (w31-routine/300)", () => {
     const source = ledger("-4 QARXT {} @@ (30 + 30)  ; broker");
     const written = withSplitTotalPrices(
       twoLegs("30"),

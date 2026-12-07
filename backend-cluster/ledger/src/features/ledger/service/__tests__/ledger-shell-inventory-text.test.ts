@@ -55,7 +55,7 @@ describe("inventory cells in the text table", () => {
 });
 
 /**
- * w31/160: a sale that empties a lot leaves it in the engine's inventory as a
+ * w31-routine/160: a sale that empties a lot leaves it in the engine's inventory as a
  * zero-unit position beside the lots still held. Stock removes the lot, so
  * `sum(position)` of 3 VTI held after selling a 5 VTI lot reads `3 VTI`, not
  * `0 VTI, 3 VTI`. The cells are the engine's own, from the note's ledger.

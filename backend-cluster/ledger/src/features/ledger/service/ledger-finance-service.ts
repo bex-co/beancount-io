@@ -393,7 +393,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     // The ledger's Fava `fiscal-year-end` (default `12-31`) drives `fyXXXX`/
     // fiscal-quarter `time` parsing; thread it as `MM-DD` so a custom fiscal year
     // maps to the right accounting period instead of the calendar year, or the
-    // declaration a fiscal period is refused for (w31/326).
+    // declaration a fiscal period is refused for (w31-routine/326).
     const favaOptions = parseFavaOptions(snapshot.directives);
     const fiscalYearEnd = ledgerFiscalYearEnd(
       snapshot.directives,
@@ -471,7 +471,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       // the time filter for the clamp so we can also capture its date window.
       // A transaction the engine could not book is in no balance (w21/678).
       // Stock keeps a failed sale with no postings, so its month is still in
-      // the span, and leaves out one it refuses before booking (w31/312).
+      // the span, and leaves out one it refuses before booking (w31-routine/312).
       // Prices and commodities above keep the full stream.
       const filtered = await filterDirectivesAsync(
         stockKeptEntries(directives),

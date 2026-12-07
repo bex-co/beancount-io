@@ -67,7 +67,7 @@ export function locatedParseErrors(
 /**
  * The engine's parse errors on the lines of each dated directive
  * `parseableFiles` hands it blank for the column-0 line straight below it
- * that stock's lexer refuses (`remember to ask for a receipt`, w31/270), as
+ * that stock's lexer refuses (`remember to ask for a receipt`, w31-routine/270), as
  * it raises them reading the directive alone: each file `entryPoint` loads
  * that holds one is handed to it with only those directives' lines written,
  * every other line blank, so the lines stay where they are.
@@ -75,7 +75,7 @@ export function locatedParseErrors(
  * Stock's parser reaches the directive's own first syntax error before the
  * line below drops it, and reports it: a posting's `4.50 USD 2.00` or an
  * unclosed `{`, which only the engine reports, was lost with the directive
- * (w31/344). These errors stand as they do for the same directive with no
+ * (w31-routine/344). These errors stand as they do for the same directive with no
  * line below it, and `stockSyntaxErrors` reads them as the engine's refusals
  * there. Only its syntax errors on the directive's first line the engine
  * refuses are kept, as stock reports nothing from its later lines; a check
@@ -144,17 +144,17 @@ export function directivesAboveRefusedLineErrors(
  * the first line after the previous directive, so after a blank or comment
  * line it started there, on a line with nothing to fix, and survived the
  * dedupe. It moves to the first line of its span Beancount reads, the bad
- * directive's line, where stock reports it (w31/239). The tag and metadata
+ * directive's line, where stock reports it (w31-routine/239). The tag and metadata
  * stack errors span the same way, so a `poptag` or `popmeta` of nothing pushed
- * and an unclosed `pushtag` or `pushmeta` move to their own line too (w31/241),
+ * and an unclosed `pushtag` or `pushmeta` move to their own line too (w31-routine/241),
  * as does an `open`'s booking method the engine refuses (`P0025`), where the
- * parse still hands it one (w31/246).
+ * parse still hands it one (w31-routine/246).
  *
  * Errors stay as they were when there is no summary, when the module cannot
  * locate, or when it finds nothing to replace them with.
  *
  * `known` is the located list a load already found for the same text, before
- * it handed the engine each directive with a parse error blank (w31/255):
+ * it handed the engine each directive with a parse error blank (w31-routine/255):
  * those errors stand, with or without a summary left to replace.
  */
 export function locateParseErrors(
@@ -195,7 +195,7 @@ function isUnreadLine(line: string): boolean {
 /**
  * Each file of `files` split into its lines, split once on first use. A
  * ledger can raise an error on every line, so a split per error made a load
- * take errors × file size: 20,000 refused lines took 30 s (w31/336).
+ * take errors × file size: 20,000 refused lines took 30 s (w31-routine/336).
  */
 function fileLines(files: FileMap): (file: string) => string[] | undefined {
   const split = new Map<string, string[] | undefined>();
@@ -259,14 +259,14 @@ export function dropUnparsedTransactions(
       continue;
     }
     const text = linesOf(error.file)?.[error.line - 1];
-    // The engine's date, however the header spells it (w31/107).
+    // The engine's date, however the header spells it (w31-routine/107).
     const date =
       text === undefined || !TRANSACTION_HEADER.test(text)
         ? null
         : sourceDateOf(text);
     if (text === undefined || !date) continue;
     // The transactions with no postings by date, in directive order, so each
-    // error reads its own day's few rather than every directive (w31/336).
+    // error reads its own day's few rather than every directive (w31-routine/336).
     postingless ??= postinglessByDate(directives);
     const half = postingless
       .get(date)

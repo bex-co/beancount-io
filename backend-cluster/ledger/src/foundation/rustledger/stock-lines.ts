@@ -1,9 +1,9 @@
 /**
- * Lines as Beancount's lexer ends them (w31/401, w31/402).
+ * Lines as Beancount's lexer ends them (w31-routine/401, w31-routine/402).
  *
  * Beancount 3.2.3's lexer (`lexer.l`) ends a line at `\n` alone. A `;`
  * comment and a line it skips run to that `\n` over any other character, and
- * a `\r` elsewhere is a blank (`[ \t\r]+`, w31/347). The engine reads them so
+ * a `\r` elsewhere is a blank (`[ \t\r]+`, w31-routine/347). The engine reads them so
  * too. A pattern with the `m` flag also starts and ends a line at `\r`,
  * U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR, and its `.` stops at
  * each, so a scanner read a comment pasted with one as two lines, the second
@@ -18,13 +18,13 @@
  * one matched no `(?:;.*)?$`: `option "name_assets" "Activos" ; note<U+2028>`
  * left the options read as `Assets`, and a `closing: "yes"` so commented was
  * no closing posting to `check_closing`, whose balance failure went unheard
- * (w31/402).
+ * (w31-routine/402).
  *
  * Its `.` stopped at a lone `\r` as well, one with more of its line after
  * it, which stock reads as a blank, or as one more character of a comment:
  * `option "name_assets" "Activos" ; a<CR>b` left the options read as
  * `Assets` too, and a commented `inferred_tolerance_default` so written was
- * no tolerance (w31/403). A `\r` that ends its line, before a `\n` or at the
+ * no tolerance (w31-routine/403). A `\r` that ends its line, before a `\n` or at the
  * text's end, as a CRLF line split at `\n` keeps it, is still no `.`.
  *
  * Every pattern that reads ledger text, or an engine message quoting it,

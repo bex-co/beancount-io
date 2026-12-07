@@ -35,7 +35,7 @@ import type {
  * 15 significant digits is exact; a longer one reads as the nearest double,
  * unmarked. So `0.123456789012345678` of an 18-decimal token reads
  * `0.12345678901234568`, and `90071992547409.93` reads `90071992547409.94`,
- * far below 2^53 (w31/147). Any caller that needs the exact decimal has
+ * far below 2^53 (w31-routine/147). Any caller that needs the exact decimal has
  * `shape=fava`, which never converts, and holdings and BQL, which send decimal
  * strings. `SUMMARY_PRECISION_DESCRIPTION` tells callers so on every surface
  * that serves a summary.
@@ -43,7 +43,7 @@ import type {
 
 /**
  * How precise a summary's amounts are, as every statement, overview and
- * interval-totals description states it on REST and MCP (w31/147).
+ * interval-totals description states it on REST and MCP (w31-routine/147).
  */
 export const SUMMARY_PRECISION_DESCRIPTION =
   "Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.";
@@ -84,7 +84,7 @@ export interface BalanceSheetSummary {
    * past period is priced as of its own last day (w3-routine/500, w1/193). A
    * conversion to a currency the ledger has no prices for converts nothing,
    * so it reads `units` (w23-routine/050). An omitted conversion is the conversion
-   * to the currency it defaults to, and is labelled the same way (w31/413).
+   * to the currency it defaults to, and is labelled the same way (w31-routine/413).
    */
   readonly valuation: "units" | "cost" | "latest-price";
   /** What `netWorth` leaves out, per other currency. */
@@ -254,7 +254,7 @@ function otherCurrencies(
  * unconverted EUR on both accounts, though no total holds any EUR to put in
  * `otherCurrencies`. `byAccount` reads the stated currency only, so it leaves
  * those accounts out, as it does when the EUR does not net to zero, and this
- * is what says why (w31/363).
+ * is what says why (w31-routine/363).
  */
 function missingPrices(
   requested: string | undefined,
@@ -299,7 +299,7 @@ function rootBalances(
  * accounts still move, and a currency read off nothing falls back to whatever
  * was requested or to the operating currency — a strategy name, or a currency
  * the period never touched — so every account then reads as zero and
- * disappears (w6/004, w6/006, w31/362). The aggregates keep their policy
+ * disappears (w6/004, w6/006, w31-routine/362). The aggregates keep their policy
  * whenever they name a currency; only when none does are the accounts' own
  * balances consulted. Every summary with a `byAccount` goes through here.
  */
@@ -333,7 +333,7 @@ function requestedCurrency(conversion?: string): string | undefined {
  * else USD (`resolveConversion` in the ledger service). Nothing for a
  * strategy. An omitted conversion on a EUR ledger that declares no operating
  * currency still converts to USD, so with no USD prices it values nothing
- * (w31/413).
+ * (w31-routine/413).
  */
 function conversionTarget(
   conversion: string | undefined,
@@ -384,7 +384,7 @@ export function flattenHierarchy(
  * those strings adds no float noise: `3609.87 + -2703.29` is `906.58`, where
  * float addition printed `906.5799999999999` (w23-routine/013). A longer amount was
  * already rounded when it was read, and the sum carries that rounding
- * (w31/147).
+ * (w31-routine/147).
  */
 function sum(...values: number[]): number {
   return values

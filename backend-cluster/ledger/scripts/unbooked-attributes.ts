@@ -1,6 +1,6 @@
 /**
  * Fava's autocomplete reads over transactions the ledger did not book, on the
- * live engine through the worker pool (w31/215). Stock leaves out of its
+ * live engine through the worker pool (w31-routine/215). Stock leaves out of its
  * entries a transaction it cannot categorize (two postings with no amount, a
  * cost whose currency nothing gives) and keeps one whose booking fails with
  * no postings. Fava's payee, narration, currency, tag, link and year lists and
@@ -190,11 +190,11 @@ export async function verifyUnbookedAttributes(): Promise<void> {
       deepStrictEqual(
         await call(data, IDS),
         fava,
-        `${what}: ${read} read as Fava 1.31 reads them (w31/215)`,
+        `${what}: ${read} read as Fava 1.31 reads them (w31-routine/215)`,
       );
     }
   }
   console.log(
-    "✓ a transaction the ledger did not book is no template, and Fava's lists read only what stock keeps of it (w31/215)",
+    "✓ a transaction the ledger did not book is no template, and Fava's lists read only what stock keeps of it (w31-routine/215)",
   );
 }

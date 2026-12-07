@@ -154,7 +154,7 @@ function serializeAmount(amount: AmountValue): JournalAmountPublic {
  * A total the engine booked keeps the engine's per-unit figure here, which
  * the lots in the stream match on: `directiveToText` writes the stream back
  * for the engine to read. The journal shapes show stock's figure through
- * {@link shownPerUnitCost} instead (w31/265).
+ * {@link shownPerUnitCost} instead (w31-routine/265).
  */
 function costNumberToPerUnit(
   number: CostNumberJson,
@@ -178,7 +178,7 @@ function costNumberToPerUnit(
 
 /**
  * A posting's per-unit cost as the journal shows it: stock's figure where
- * the parse marked one for a lot bought with a total (w31/265), else the
+ * the parse marked one for a lot bought with a total (w31-routine/265), else the
  * engine's.
  */
 export function shownPerUnitCost(
@@ -193,7 +193,7 @@ export function shownPerUnitCost(
 
 /**
  * A posting's per-unit price as the journal shows it: a `@@` total divided
- * as stock divides it, where the parse marked one (w31/265).
+ * as stock divides it, where the parse marked one (w31-routine/265).
  */
 export function shownPrice(posting: PostingJson): AmountValue | undefined {
   const { price } = posting;
@@ -383,13 +383,13 @@ export function failedBalanceDiffs(
 /**
  * Serialize a rustledger `DirectiveJson` into a journal item — parity for
  * `serialize_directive`. A `query` directive is a `Query` item carrying its
- * `name` and `query_string`, as Fava's journal lists it (w31/145): fava-slim
+ * `name` and `query_string`, as Fava's journal lists it (w31-routine/145): fava-slim
  * had no schema for one, and labeling it `Custom` made the journal disagree
  * with the entries count and refuse `directiveTypes: ["Query"]`.
  *
  * An entry whose `document*` metadata names a `document` entry carries the
  * file it names as `document_files`, `{key: filename}`, on the entry and on
- * each posting the key is on ({@link entryDocumentFiles}, w31/389). Only
+ * each posting the key is on ({@link entryDocumentFiles}, w31-routine/389). Only
  * then, so every other row is byte for byte as before.
  */
 export function serializeDirective(
@@ -504,7 +504,7 @@ function serializeItem(
     case "note":
       // The engine's note has no tags or links; the parse restores them from
       // source and `link_documents` adds its `dok-` link. Fava 1.31
-      // serialises both, as on a document (w31/341).
+      // serialises both, as on a document (w31-routine/341).
       return {
         entry_hash,
         directive_type,
@@ -693,7 +693,7 @@ const NUMBER_LITERAL_RE = /^-?\d+(\.\d+)?$/;
  * Whether `directiveToText` guesses a string meta value is a number or date.
  * A date-shaped value that is no calendar day (`0000-00-00`, `2026-02-30`)
  * is not: stock refuses it written bare, so it can only have been a string,
- * and written bare it failed the export's bean-check (w31/257).
+ * and written bare it failed the export's bean-check (w31-routine/257).
  */
 export function looksLikeMetaLiteral(value: string): boolean {
   return NUMBER_LITERAL_RE.test(value) || isIsoDate(value);
@@ -709,19 +709,19 @@ export interface DirectiveTextOptions {
   readonly literalStringMeta?: boolean;
   /**
    * Whether the source wrote a number- or date-shaped value in quotes, for a
-   * stream the engine reads back (w31/179) and the plaintext export
-   * (w31/257). `undefined` leaves it to the guess.
+   * stream the engine reads back (w31-routine/179) and the plaintext export
+   * (w31-routine/257). `undefined` leaves it to the guess.
    */
   readonly quotedInSource?: (key: string, value: string) => boolean | undefined;
   /**
    * Write an empty payee as `""`. Stock's printer leaves it out, and the
-   * engine then reads the payee as NULL instead of `""` (w31/179).
+   * engine then reads the payee as NULL instead of `""` (w31-routine/179).
    */
   readonly keepEmptyPayee?: boolean;
   /**
    * Write the per-unit cost and price stock holds for a posting written with
-   * a total, as the journal shows them (w31/265), for text no engine reads
-   * back: BQL `PRINT` (w31/322). The stream the engine reads keeps its own.
+   * a total, as the journal shows them (w31-routine/265), for text no engine reads
+   * back: BQL `PRINT` (w31-routine/322). The stream the engine reads keeps its own.
    */
   readonly stockFigures?: boolean;
 }
@@ -762,7 +762,7 @@ function renderMetadata(
  * Render a posting's position string (`units [{cost}] [@ price]`), at the
  * engine's figures unless `stockFigures` says otherwise: the parse reads this
  * text back, and a lot it writes at stock's per-unit cost would not match the
- * sales booked from it at the engine's (w31/265).
+ * sales booked from it at the engine's (w31-routine/265).
  */
 function renderPositionString(
   posting: PostingJson,
@@ -835,7 +835,7 @@ function padEnd(value: string, width: number): string {
   return value.length >= width ? value : value.padEnd(width);
 }
 
-/** Each of `values` once, sorted: a frozenset as `sorted()` lists it (w31/417). */
+/** Each of `values` once, sorted: a frozenset as `sorted()` lists it (w31-routine/417). */
 const sortedOnce = (values: readonly string[]) => [...new Set(values)].sort();
 
 /**
@@ -844,7 +844,7 @@ const sortedOnce = (values: readonly string[]) => [...new Set(values)].sort();
  * unspaced `#t1#t2^l1^l2` reads back the same but is not the module's
  * byte-identical contract, w23-routine/238). Beancount's tags and links are sets, so
  * one written twice (`tags: ["a", "a"]`) is written once, as Fava 1.31 writes
- * it (w31/417).
+ * it (w31-routine/417).
  */
 function tagsLinksSuffix(tags: string[], links: string[]): string {
   const parts = [
@@ -1017,7 +1017,7 @@ export function directiveToText(
 /**
  * Render one custom value for plaintext — parity for `EntryPrinter.Custom`.
  * The engine types a whole number `int`, which its typings leave out: it was
- * written as nothing, and `custom "c" 12` lost its value (w31/322).
+ * written as nothing, and `custom "c" 12` lost its value (w31-routine/322).
  */
 function renderCustomValueText(value: TypedValueJson): string {
   if ((value.type as string) === "int") return String(value.value);

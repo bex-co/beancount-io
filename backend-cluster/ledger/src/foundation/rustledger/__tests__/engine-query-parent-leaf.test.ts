@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/210): the engine runs `parent()` and `leaf()` as stock
+ * Wiring test (w31-routine/210): the engine runs `parent()` and `leaf()` as stock
  * reads them. A rewritten query that fails runs again as written, so the error
  * reads the user's spelling. One that succeeds keeps the column names the
  * engine gives the query as written, which come from an empty ledger. The live

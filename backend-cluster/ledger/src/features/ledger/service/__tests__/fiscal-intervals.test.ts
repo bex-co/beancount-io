@@ -6,7 +6,7 @@ import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
 
 /**
- * w31/222. On a ledger with `custom "fava-option" "fiscal-year-end" "03-31"`,
+ * w31-routine/222. On a ledger with `custom "fava-option" "fiscal-year-end" "03-31"`,
  * `interval=fiscal_year` and `interval=fiscal_quarter` were refused as unknown
  * names on every report, though Fava 1.31 groups by both. The expected rows
  * are Fava 1.31's `charts.interval_totals` and `charts.net_worth` over the MCP
@@ -144,7 +144,7 @@ const rows = (series: Array<{ date: string; balance: object }>) =>
 
 beforeEach(() => jest.clearAllMocks());
 
-describe("fiscal intervals (w31/222)", () => {
+describe("fiscal intervals (w31-routine/222)", () => {
   it("totals expenses per fiscal year as Fava does", async () => {
     configure([...FIXTURE, fiscalYearEnd("03-31")]);
     const totals = await data().getIntervalTotals({
@@ -255,11 +255,11 @@ describe("fiscal intervals (w31/222)", () => {
 });
 
 /**
- * w31/307. The refusal above came only once a transaction matched: with a
+ * w31-routine/307. The refusal above came only once a transaction matched: with a
  * filter matching nothing or an account that does not exist, every report
  * answered an unknown or fiscal interval with an empty 200.
  */
-describe("an interval over an empty selection (w31/307)", () => {
+describe("an interval over an empty selection (w31-routine/307)", () => {
   const READS = [
     [
       "income statement",

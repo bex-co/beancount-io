@@ -26,7 +26,7 @@ export function reconcileNounusedErrors(
   // Each run reads the stream at its place among the plugins: close_tree's
   // closes are uses only when it runs first; declared after, an idle child
   // it closed read as used (w21/757), and declared on both sides, both runs
-  // read it as one (w31/205).
+  // read it as one (w31-routine/205).
   const runs = checkRuns("nounused", directives, files, entryPoint);
   if (runs.length === 0) return [...errors];
   const unused = runs.map(({ entries }) => {
@@ -34,7 +34,7 @@ export function reconcileNounusedErrors(
     const used = new Set<string>();
     for (const directive of entries) {
       if (directive.type === "open") opened.add(directive.account);
-      // Stock refuses it while booking, before any plugin sees it (w31/204).
+      // Stock refuses it while booking, before any plugin sees it (w31-routine/204).
       else if (isUnbookedDirective(directive)) continue;
       else {
         for (const account of directiveAccounts(directive)) used.add(account);

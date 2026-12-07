@@ -39,4 +39,4 @@
 
 ## Scope and dedupe
 
-[w5/1432](../../w5/1432.md) (how Holdings presents a zero-cost lot's empty Book Value) and [w31/blocked/185](../../w31/blocked/185.md) (engine `value()` with no price path) stay separate. [w4/1031](../blocked/1031.md) owns Overview's Net Worth disclosure. t004 needs the owner's deploy of ledger, backend-v2 and the dashboard at or after t001–t003.
+[w5/1432](../../w5/1432.md) (how Holdings presents a zero-cost lot's empty Book Value) and [w31-routine/blocked/185](../../w31-routine/blocked/185.md) (engine `value()` with no price path) stay separate. [w4/1031](../blocked/1031.md) owns Overview's Net Worth disclosure. t004 needs the owner's deploy of ledger, backend-v2 and the dashboard at or after t001–t003.

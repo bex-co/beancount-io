@@ -19,7 +19,7 @@ import {
 import { withStockLines } from "./stock-lines";
 
 /**
- * Same-day lots, pads and balances in two files (w31/178, w31/331, w31/375).
+ * Same-day lots, pads and balances in two files (w31-routine/178, w31-routine/331, w31-routine/375).
  *
  * Stock sorts a day's entries by type and then by line number alone, with no
  * file name in the key (`entry_sortkey`), and books them in that order. The
@@ -27,20 +27,20 @@ import { withStockLines } from "./stock-lines";
  * point's entries first, then each include's, depth first. Two purchases into
  * one account on one day, written in two files, are therefore booked in the
  * other order whenever the file loaded later has its purchase on a lower
- * line, and a later FIFO or LIFO sale takes another lot than stock (w31/176).
+ * line, and a later FIFO or LIFO sale takes another lot than stock (w31-routine/176).
  * Of two pads of one account on one day, stock's pad plugin pads from the one
  * on the later line and the engine from the one it loads last, so with two
- * source accounts the padding posted to the other one (w31/331). Of two
+ * source accounts the padding posted to the other one (w31-routine/331). Of two
  * balances of a padded account on one day, stock's pad plugin fills the pad
  * for the one it meets first and the engine for the one it loads first, so
  * with two amounts the padding, the account's balance up to the next pad and
- * the balance reported as failing were the other one's (w31/375).
+ * the balance reported as failing were the other one's (w31-routine/375).
  *
  * In one file load order is line order, so the engine books a file written in
  * stock's order as stock does. A ledger that needs it is booked a second
  * time from such a file: every dated entry of every loaded file, byte for byte,
  * in stock's order. Each transaction's booked postings, the padding and the
- * prices `implicit_prices` draws from them (w31/369) then replace the ones the
+ * prices `implicit_prices` draws from them (w31-routine/369) then replace the ones the
  * engine booked from the files as written, and the checks of every dated
  * entry come from that second run too, placed back on the line they came
  * from. Everything else (the directives' order, tags and metadata,
@@ -211,7 +211,7 @@ interface DatedBlock {
 
 /**
  * Stock's order: date, type rank, line number, then for a tie the order its
- * loader read the files in (w31/374, w31/375), which differs from the engine's
+ * loader read the files in (w31-routine/374, w31-routine/375), which differs from the engine's
  * depth-first load order under nested includes.
  */
 function stockOrder(left: DatedBlock, right: DatedBlock): number {
@@ -230,7 +230,7 @@ function stockOrder(left: DatedBlock, right: DatedBlock): number {
  * balances in one currency than stock. `balances` are those balances in load
  * order, each with its amount. Stock's pad plugin pads for the first it meets
  * (the next, when that one passes), the engine for the first it loads
- * (w31/375); twins pad alike in any order.
+ * (w31-routine/375); twins pad alike in any order.
  */
 function balancesInAnotherOrder(
   balances: ReadonlyArray<[DatedBlock, string]>,
@@ -258,7 +258,7 @@ interface LoadedEntries {
  * Whether the engine pads one account on one day from another source account
  * than stock. `pads` are that account's pads that day, in load order, each with
  * its source. Stock's pad plugin pads from the last in stock's order, the
- * engine from the last it loads (w31/331).
+ * engine from the last it loads (w31-routine/331).
  */
 function padsFromAnotherSource(
   pads: ReadonlyArray<[DatedBlock, string]>,
@@ -490,7 +490,7 @@ function priceCounts(directives: readonly DirectiveJson[]) {
 /**
  * `directives` with the prices `stock` lists. The engine's `implicit_prices`
  * draws from the postings as it booked them, so the files as written drew the
- * prices of the engine's order (w31/369): a sale `{} @ 120 USD` in
+ * prices of the engine's order (w31-routine/369): a sale `{} @ 120 USD` in
  * `main.bean` that it booked before the same-day buy in an included file that
  * it sells from failed and drew no price, and a sale at the lot's cost booked
  * first opened a short lot, which the buy then reduced and drew no cost. Both

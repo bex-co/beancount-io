@@ -10,7 +10,7 @@ import {
 } from "@/shared/errors";
 
 /**
- * w31/131 — a source-slice write that a concurrent write overtakes.
+ * w31-routine/131 — a source-slice write that a concurrent write overtakes.
  *
  * Each of the four writes checks its projection on the files it loaded, then
  * commits. The commit used to read each file again and re-apply the edit to

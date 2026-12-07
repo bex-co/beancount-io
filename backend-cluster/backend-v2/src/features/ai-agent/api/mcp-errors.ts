@@ -49,7 +49,7 @@ export interface McpErrorEnvelope {
   /**
    * `true` on the CONFLICT for a repeat of a `requestId` whose first attempt
    * is still running: the same call again, with the same id, returns that
-   * attempt's result once it finishes (w31/391).
+   * attempt's result once it finishes (w31-routine/391).
    */
   readonly requestInProgress?: boolean;
 }
@@ -306,7 +306,7 @@ export function envelopeFromThrown(
   // (w1/225), and a Zod refusal only once it is read. Its message is the
   // issue array as JSON, where a control character is already `\u001b` and a
   // backslash `\\`: a cut inside one left JSON that did not parse, and parsing
-  // turned the escapes the bound had let through back into ESC (w31/135).
+  // turned the escapes the bound had let through back into ESC (w31-routine/135).
   const text = error instanceof Error ? error.message : String(error);
   const compacted =
     error instanceof ZodError

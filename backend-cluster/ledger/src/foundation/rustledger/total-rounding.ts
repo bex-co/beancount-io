@@ -126,9 +126,9 @@ type Booking = ReadonlyMap<number, Units> | undefined;
  * tolerances pass what stock's refuses. A `*` default: stock takes `*` only
  * for a currency the transaction implies no tolerance for and that has no
  * default of its own (`infer_tolerances` pops it as the fallback), where
- * rustledger 0.24.0 widens every currency to it (w31/229), so `ceiling` is
+ * rustledger 0.24.0 widens every currency to it (w31-routine/229), so `ceiling` is
  * the `*` default. And a cost under `infer_tolerance_from_cost`, whose share
- * stock caps at 0.5 per posting and the engine does not (w31/230), with no
+ * stock caps at 0.5 per posting and the engine does not (w31-routine/230), with no
  * ceiling. Such a transaction is weighed again as stock weighs it. One that
  * balances on the engine's numbers, an elided one among them, is not. `DUST`
  * covers the 28th digit, where the two may differ.
@@ -253,7 +253,7 @@ function writtenLines(
     let sum: BigNumber | undefined;
     do {
       const posting = postings[written.length];
-      // A posting the engine could not fill writes nothing (w31/218).
+      // A posting the engine could not fill writes nothing (w31-routine/218).
       const units = posting?.units && bookedNumber(posting.units.number);
       if (
         units === undefined ||
@@ -272,7 +272,7 @@ function writtenLines(
       } else {
         const price = stockPrice(line.price, line.units ?? units);
         // A price that leaves its currency out at a cost takes the cost's
-        // (w31/300).
+        // (w31-routine/300).
         const currency =
           line.price.currency ??
           (line.cost ? posting!.cost?.currency : undefined);
@@ -348,7 +348,7 @@ export function blockFinder(
  * `3 EUR @@ 100 USD` weighs 99.99999999999999999999999999 USD, a whole-number
  * cash leg of `-100 USD` leaves `-1E-26`, and with no tolerance implied stock
  * refuses the transaction. rustledger 0.24.0 weighs the total at face value,
- * so the same text read clean on every surface (w31/174). A sale at cost from
+ * so the same text read clean on every surface (w31-routine/174). A sale at cost from
  * a lot bought with a total cost weighs stock's 28-digit per-unit figure too.
  *
  * Stock's tolerance follows the same figures: with `infer_tolerance_from_cost`
@@ -357,7 +357,7 @@ export function blockFinder(
  * `-20.7 USD` read clean here and stock refuses it. Stock also caps each
  * cost's share at 0.5 (`MAXIMUM_TOLERANCE`), which the engine does not, so
  * `10.7 QAX {101 USD}` against `-1081.3 USD` widened USD by 5.05 here, where
- * stock's 0.5 refuses the -0.6 left over (w31/230).
+ * stock's 0.5 refuses the -0.6 left over (w31-routine/230).
  *
  * The rule recomputes stock's residual and tolerance for each transaction
  * where the figures can differ: a total cost that does not divide into 28
@@ -381,7 +381,7 @@ export function blockFinder(
  * does; the engine widens every currency to it. So under `*:0.01` a one-cent
  * typo (`25.30 USD` against `-25.31 USD`) and under the hosted `*:0.001` a
  * split `3 × 33.333 USD` against `-100 USD` read clean here, where stock
- * refuses both (w31/229). A transaction the engine's numbers leave off by
+ * refuses both (w31-routine/229). A transaction the engine's numbers leave off by
  * more than stock's tolerance, where that tolerance is below the `*`
  * default, is rechecked.
  *
@@ -390,7 +390,7 @@ export function blockFinder(
  * read from them: under `infer_tolerance_from_cost`, after `6.0 QAY {465 USD}`,
  * `-6 QAY {}` against `2789.6 USD` widens USD by 0.5 in stock and none in
  * the engine, and after `6 QAY {465 USD}`, `-6.0 QAY {}` against the same
- * leg the other way round (w31/231). Such a transaction is rechecked when
+ * leg the other way round (w31-routine/231). Such a transaction is rechecked when
  * it is off on either set of units, under the option or beside a posting of
  * the same commodity without a cost (the units' own tolerance is all they
  * move otherwise). Where stock balances it, an imbalance the engine reports
@@ -403,7 +403,7 @@ export function blockFinder(
  * books, the filled leg left out. Under the option, after `2 QAY {101 USD}`,
  * `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` fills `Income:Gains`
  * `-279 USD` (the price widens USD to 0.5), books the sale `-2`, and refuses
- * the `-0.38` left over at 0.005, where the engine filled `-278.62` (w31/232).
+ * the `-0.38` left over at 0.005, where the engine filled `-278.62` (w31-routine/232).
  * A sale the engine splits across lots does the same: each leg's units imply
  * their own tolerance, not the written line's. So a transaction that elides
  * one leg, the account alone, beside such a sale is weighed with stock's
@@ -414,7 +414,7 @@ export function blockFinder(
  * total, stock weighs each product rounded to 28 digits where the engine keeps
  * it whole, and the residual beside a rounded leg can sit either side of the
  * tolerance by the 28th digit, so such a transaction is weighed the same way
- * (w31/234). `booked-fills.ts` writes stock's number into the stream where the
+ * (w31-routine/234). `booked-fills.ts` writes stock's number into the stream where the
  * engine fills another beside a cost booking picks.
  *
  * `directives` is the stream after plugins, as stock validates it; `errors`
@@ -479,11 +479,11 @@ export function totalRoundingErrors(
       (fromCost || besideUncosted(directive, rebooked));
     // Booked units that may imply another tolerance than the written line,
     // beside a leg the transaction elides: stock fills the leg from the
-    // written lines before it books (w31/232). A cost of 28 digits, which
+    // written lines before it books (w31-routine/232). A cost of 28 digits, which
     // stock weighs rounded to 28 digits where the engine keeps the product,
     // leaves the residual off the engine's by the 28th digit, which can tip
-    // it past the tolerance, beside a filled leg (w31/234) or not: a lot
-    // bought with a total is booked at stock's figure (w31/334).
+    // it past the tolerance, beside a filled leg (w31-routine/234) or not: a lot
+    // bought with a total is booked at stock's figure (w31-routine/334).
     const rounded = costs.some(
       (cost) => cost && (cost.differs || filled(cost.perUnit.toFixed())),
     );

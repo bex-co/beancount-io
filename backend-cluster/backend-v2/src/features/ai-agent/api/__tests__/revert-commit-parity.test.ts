@@ -58,7 +58,7 @@ const WORSE: Snapshot = { ...FINE, "ok.bean": "BAD\nBAD\n" };
 /**
  * Each surface's own spelling of reading a file and of the writes that
  * change one, which the refusal of a revert that would lose newer changes
- * names (w31/407).
+ * names (w31-routine/407).
  */
 const FILE_READ_AND_WRITES: Record<string, string[]> = {
   mcp: [
@@ -76,7 +76,7 @@ const FILE_READ_AND_WRITES: Record<string, string[]> = {
   rest: ["REST `GET` on the file", "`PUT`", "`DELETE`"],
 };
 
-/** Where each surface lists a ledger's commits (w31/407). */
+/** Where each surface lists a ledger's commits (w31-routine/407). */
 const COMMIT_LIST: Record<string, string> = {
   mcp: "MCP `beancount://{owner}/{name}/commits`",
   gql: "GraphQL `listCommits`",
@@ -158,7 +158,7 @@ async function fixture(
   };
   /**
    * Another caller's write, armed by `overtake`. It lands as the next commit
-   * starts, after that commit's reads (w31/406). Gitea then refuses the
+   * starts, after that commit's reads (w31-routine/406). Gitea then refuses the
    * commit, for a blob sha the rival made stale or for the branch that moved
    * under it, and the ledger answers `answer`; a create over a path the rival
    * took is answered in the ledger's wording for that.
@@ -451,7 +451,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     }
   });
 
-  // w31/407: the hint names this surface's own read and file writes. It said
+  // w31-routine/407: the hint names this surface's own read and file writes. It said
   // `readLedgerFiles` and "the file tools" on REST and GraphQL too, which
   // have neither.
   it("refuses a commit a later commit built on, writing nothing", async () => {
@@ -481,7 +481,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     try {
       const unknown = await f.call(surface, { sha: "nope" });
       expect(common(unknown).code).toBe("NOT_FOUND");
-      // w31/408: an unknown commit is pointed at this surface's own commit
+      // w31-routine/408: an unknown commit is pointed at this surface's own commit
       // list too. It named only the MCP resource.
       expect(unknown.hint).toBe(COMMIT_NOT_FOUND_HINT);
       expect(unknown.hint).toContain(COMMIT_LIST[surface]!);
@@ -493,14 +493,14 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         ),
         hint: REVERT_ORDINARY_COMMIT_HINT,
       });
-      // w31/407: where this surface lists the commits to choose from.
+      // w31-routine/407: where this surface lists the commits to choose from.
       expect(root.hint).toContain(COMMIT_LIST[surface]!);
     } finally {
       await f.close();
     }
   });
 
-  // w31/399: the file writes take the commit message as `description` or
+  // w31-routine/399: the file writes take the commit message as `description` or
   // `message` (w23-routine/m3), so the revert that undoes one of them does too.
   it("accepts description as the commit message, preview and commit", async () => {
     const f = await fixture([FINE, BROKEN]);
@@ -580,7 +580,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     },
   );
 
-  // w31/024, w31/056, w31/061: the host answers a ref with a space it cannot
+  // w31-routine/024, w31-routine/056, w31-routine/061: the host answers a ref with a space it cannot
   // find with a 500, and leading/trailing spaces, bare `{…}` groups, and
   // non-leading-`:/` colon refs must never bypass validation or be silently
   // trimmed; refuse upfront with BAD_USER_INPUT before acquiring a Gitea
@@ -624,7 +624,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     },
   );
 
-  // w31/062: Gitea's line-oriented git ref lookup splits on `\n` and resolves
+  // w31-routine/062: Gitea's line-oriented git ref lookup splits on `\n` and resolves
   // the first line (e.g. "main\nfoo" -> "main"). Refuse any line break upfront
   // with BAD_USER_INPUT before acquiring a Gitea client.
   it.each([
@@ -702,11 +702,11 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     }
   });
 
-  // w31/088: reverting a commit that deleted a file must run
+  // w31-routine/088: reverting a commit that deleted a file must run
   // assertNoPortableTwin before returning a dry-run preview or committing,
   // refusing case/Unicode/invisible-character twins and file-vs-folder
   // collisions with CONFLICT (HTTP 409 on REST) across all three surfaces.
-  describe("portable-twin and file-vs-folder conflict guards (w31/088)", () => {
+  describe("portable-twin and file-vs-folder conflict guards (w31-routine/088)", () => {
     it.each([
       [
         "case twin",
@@ -861,12 +861,12 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     });
   });
 
-  // w31/171: bean-check never reads a `custom "budget"` account, and neither
+  // w31-routine/171: bean-check never reads a `custom "budget"` account, and neither
   // does the ledger's errors read, so undoing the commit that added the `open`
   // a later budget relies on committed as clean and left a budget no report
   // matches. A revert reports new errors rather than refusing them, so it
   // commits and names the budget at its line, as its preview does.
-  describe("reverting a commit that strands a budget (w31/171)", () => {
+  describe("reverting a commit that strands a budget (w31-routine/171)", () => {
     const OTHERS =
       "2026-01-01 open Expenses:Food:Coffee USD\n2026-01-01 open Expenses:Food:Restaurants USD\n";
     const GROCERIES = "2026-01-01 open Expenses:Food:Groceries USD\n";
@@ -1015,10 +1015,10 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     });
   });
 
-  // w31/150: a rename moves the ledger's bank mappings with the account, so
+  // w31-routine/150: a rename moves the ledger's bank mappings with the account, so
   // undoing it puts them back, or the next sync posts to an account that no
   // ledger file opens any more.
-  describe("reverting a renameAccount commit (w31/150)", () => {
+  describe("reverting a renameAccount commit (w31-routine/150)", () => {
     const BANK: Snapshot = {
       "main.bean":
         'include "bank.bean"\n2026-01-01 open Assets:Bank:Checking USD\n2026-01-01 open Assets:Bank:Checking:Joint USD\n2026-01-01 open Expenses:Coffee USD\n',
@@ -1205,13 +1205,13 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     });
   });
 
-  // w31/406: another write lands between the revert's reads and its commit,
+  // w31-routine/406: another write lands between the revert's reads and its commit,
   // so the ledger refuses the commit as a lost race, or as a create over a
   // path that exists when the revert restores a removed file. The revert
   // takes a commit, never a file `sha`, and chooses no path, yet it read the
   // file write's hint (retry with the file's current `sha`) or the create's
   // (update the file, or choose another path).
-  describe("a revert another write overtakes at commit time (w31/406)", () => {
+  describe("a revert another write overtakes at commit time (w31-routine/406)", () => {
     /** The ledger's two wordings for a commit that lost its race. */
     const LOST_RACE = [
       // Its error middleware, for a commit Gitea refused.

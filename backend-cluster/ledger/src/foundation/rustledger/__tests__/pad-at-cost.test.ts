@@ -3,7 +3,7 @@ import { padAtCostErrors } from "../pad-at-cost";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
- * w31/194: Beancount's pad plugin reports "Attempt to pad an entry with cost
+ * w31-routine/194: Beancount's pad plugin reports "Attempt to pad an entry with cost
  * for balance: <inventory>" on the balance it fills, once per position in
  * that currency held at cost; rustledger 0.24.0 pads silently. Each expected
  * message below is stock `bean-check` 3.2.3's on the same text.

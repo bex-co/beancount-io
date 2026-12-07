@@ -35,7 +35,7 @@ const inactiveAccount = (error: BeancountError): string | undefined =>
  * (`getters.get_entry_accounts`), so a transaction that posts to an unopened
  * or closed account twice is one error. The engine checks each posting, so
  * hosted read the same error once per posting, and a write's preview listed
- * it twice (w31/338). The first error of a code that names an account on an
+ * it twice (w31-routine/338). The first error of a code that names an account on an
  * entry's line stays; the engine's "used on … but not opened until …" and its
  * "never opened" for an interpolated posting are one error, as
  * `reportPreOpenUses` words both alike.
@@ -80,7 +80,7 @@ function blockKey(block: SourceBlock): string | undefined {
  * legs that already balance names no account in the booked entry, so
  * `validate_active_accounts` and Fava read it clean. The engine checks the
  * transaction as written, so its account read never opened, closed or not
- * yet opened, and a write that added such a leg was refused (w31/356).
+ * yet opened, and a write that added such a leg was refused (w31-routine/356).
  *
  * An error goes where every line of its entry that names the account is a
  * blank posting, and the entry booked without a posting to it. The entry is

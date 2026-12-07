@@ -43,7 +43,7 @@ const ALPHABET = [
 
 describe("newLedgerNameRule", () => {
   it.each([
-    // w31/397's names: over the limit, the whole slug was offered and then
+    // w31-routine/397's names: over the limit, the whole slug was offered and then
     // refused for its length.
     ["Qa 20261206 " + "x".repeat(95), "qa-20261206-" + "x".repeat(88)],
     ["Qa-20261206--" + "y".repeat(90) + "--", "qa-20261206-" + "y".repeat(88)],

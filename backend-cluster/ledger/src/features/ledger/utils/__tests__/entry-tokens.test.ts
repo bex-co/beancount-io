@@ -22,7 +22,7 @@ describe("assertEntryTokens", () => {
     "Assets:Bank:日本",
     "Assets:Bank:ǅ",
     "Épargne:Bank",
-    // w31/252: a non-Latin name loads one part below the first, or after a
+    // w31-routine/252: a non-Latin name loads one part below the first, or after a
     // capital or a digit in the first, as stock Beancount reads it.
     "Expenses:Food:食物",
     "Expenses:Ölkosten",
@@ -56,7 +56,7 @@ describe("assertEntryTokens", () => {
     "Assets:Bank:خانه\u200bها",
     "Assets:Bank:خانه\u200eها",
     "Assets:Bank:خانه\u2060ها",
-    // w31/082: non-ASCII component starts rustledger cannot lex intact
+    // w31-routine/082: non-ASCII component starts rustledger cannot lex intact
     // (Ll, Sc, So, Pd, Ps, Cf ZWNJ/ZWJ at start, Lm, Nl, No, Mn, non-ASCII Nd).
     "Assets:Bank:épargne",
     "Assets:épargne",
@@ -88,8 +88,8 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // w31/252: the engine reads these, and stock Beancount, and so the hosted
-  // check since w31/251, reports each line that writes one. The structured
+  // w31-routine/252: the engine reads these, and stock Beancount, and so the hosted
+  // check since w31-routine/251, reports each line that writes one. The structured
   // write refuses them up front, on every field an account stands in, saying
   // why, instead of previewing an invalid line.
   it.each([
@@ -182,7 +182,7 @@ describe("assertEntryTokens", () => {
     // Valid Beancount, but rustledger reads `1 /6E` as 1/6 of `E`.
     ["/6E", false],
     ["/", false],
-    // w31/378: Beancount 3's lexer has no length cap, and neither does the
+    // w31-routine/378: Beancount 3's lexer has no length cap, and neither does the
     // engine; 24 characters was Beancount 2's.
     ["A".repeat(24), true],
     ["A".repeat(25), true],
@@ -201,7 +201,7 @@ describe("assertEntryTokens", () => {
     else expect(call).toThrow(/is not a valid currency/);
   });
 
-  // w31/378: a price, a commodity and a sale in a currency longer than 24
+  // w31-routine/378: a price, a commodity and a sale in a currency longer than 24
   // characters or a futures contract were refused, though `appendLedgerText`
   // wrote the same directives clean.
   it.each(["QA20261205RLONGCURRENCYTOKEN", "/QAESZ26"])(
@@ -251,7 +251,7 @@ describe("assertEntryTokens", () => {
     },
   );
 
-  // w31/290: a structured write renders each of these fields unquoted into
+  // w31-routine/290: a structured write renders each of these fields unquoted into
   // the directive's header, so none may carry a second keyword or date there
   // (`2026-01-01 open open Assets:Bank`, `2026-01-01 2026-01-01 open …`):
   // each is checked as one token before anything is written.
@@ -311,7 +311,7 @@ describe("assertEntryTokens", () => {
   });
 
   // w21/650 refused `%`, which rustledger read as a comment; the parse now
-  // hands the engine a stand-in and reads `%` back (w31/192).
+  // hands the engine a stand-in and reads `%` back (w31-routine/192).
   it("accepts a % posting or transaction flag, as Beancount does", () => {
     expect(() =>
       assertEntryTokens([
@@ -566,7 +566,7 @@ describe("assertSingleEntryText", () => {
     ],
     ["; only a comment\n", "newContent holds no entry"],
     ["Assets:Cash 1 USD", "newContent must be one dated directive"],
-    // w31/110: an indented date the lexer reads is named too, not called an
+    // w31-routine/110: an indented date the lexer reads is named too, not called an
     // empty entry with advice to delete it.
     ['  2026/08/25 * "a"', "newContent's date line is indented"],
     ['\t2026-8-25 * "a"', "newContent's date line is indented"],
@@ -574,8 +574,8 @@ describe("assertSingleEntryText", () => {
     expect(() => assertSingleEntryText(text, "newContent")).toThrow(message);
   });
 
-  // w31/110: the engine serves a slash-dated entry's slice as written
-  // (w31/106), so it is one dated directive, not the indentation problem the
+  // w31-routine/110: the engine serves a slash-dated entry's slice as written
+  // (w31-routine/106), so it is one dated directive, not the indentation problem the
   // clients reported it as.
   it.each(["2026/08/25", "2026-8-25", "2026/8/25", "2026-08/25"])(
     "reads %p as a dated directive",
@@ -590,7 +590,7 @@ describe("assertSingleEntryText", () => {
   );
 });
 
-// w31/110: a date spelled another way the lexer reads was refused as "must be
+// w31-routine/110: a date spelled another way the lexer reads was refused as "must be
 // one dated directive", with nothing saying the date spelling was the problem.
 describe("assertDashedEntryDate", () => {
   it.each([

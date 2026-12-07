@@ -12,7 +12,7 @@ const BALANCE = "beancount.ops.balance";
  * before them, `beancount.ops.pad` and `beancount.ops.balance` after, each
  * by the functions its `__plugins__` lists. A ledger can name them as plugins
  * too, and under `option "plugin_processing_mode" "raw"`, which runs only the
- * plugins a ledger declares, that is how it turns one back on (w31/371).
+ * plugins a ledger declares, that is how it turns one back on (w31-routine/371).
  */
 export const OPS_PLUGIN_FUNCTIONS: ReadonlyMap<string, readonly string[]> =
   new Map([

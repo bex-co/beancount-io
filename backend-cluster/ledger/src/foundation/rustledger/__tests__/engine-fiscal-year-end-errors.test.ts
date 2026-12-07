@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/326: a `fiscal-year-end` Fava option hosted cannot read is one of the
+ * w31-routine/326: a `fiscal-year-end` Fava option hosted cannot read is one of the
  * ledger's errors, as Fava 1.31 lists it (`FavaLedger.errors`), so the
  * `errors` resource, `checkLedger`, REST and GraphQL report it, and a write
  * that adds one previews `valid: false`. Stock `bean-check` reads no custom

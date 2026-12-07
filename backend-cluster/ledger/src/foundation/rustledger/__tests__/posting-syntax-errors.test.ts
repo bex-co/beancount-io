@@ -6,7 +6,7 @@ import {
 import { stockSyntaxErrors } from "../stock-syntax-errors";
 
 /**
- * w31/120: a negative price, a merge cost and a repeated cost component are
+ * w31-routine/120: a negative price, a merge cost and a repeated cost component are
  * refused by stock beancount 3.2.3's parser and loaded clean by rustledger
  * 0.24.0. Every expected message and line below is what stock's `bean-check`
  * prints for the same text: the error sits on the posting's own line.
@@ -291,7 +291,7 @@ describe("a negative price with no currency", () => {
 });
 
 /**
- * w31/148: three more posting spellings stock 3.2.3's parser refuses and
+ * w31-routine/148: three more posting spellings stock 3.2.3's parser refuses and
  * rustledger 0.24.0 loads clean. The engine booked `{{100 # 5 USD}}` at 100.50
  * per unit, a weight of 1005 USD, where stock keeps only the 5 USD total.
  */
@@ -498,7 +498,7 @@ describe("a total price on a posting with no units", () => {
   );
 });
 
-/** w31/174: the amounts the total-rounding rule reads off a posting line. */
+/** w31-routine/174: the amounts the total-rounding rule reads off a posting line. */
 describe("postingAmounts", () => {
   const read = (line: string) => {
     const found = postingAmounts(line);
@@ -555,7 +555,7 @@ describe("postingAmounts", () => {
   });
 });
 
-// w31/228: each value and exponent below is what stock beancount 3.2.3's
+// w31-routine/228: each value and exponent below is what stock beancount 3.2.3's
 // parser holds for the same text.
 describe("numberExpressions", () => {
   const read = (text: string) =>

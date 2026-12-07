@@ -82,29 +82,29 @@ import { withStockLines } from "./stock-lines";
  *    on the transaction's line). Stock checks transactions only: a duplicate
  *    key on an `open` or `commodity` is accepted there, so it is here;
  *  - a posting's negative price, merge cost `{*}`, or second amount, date or
- *    label in one cost spec (w31/120), and its cost and price in two
+ *    label in one cost spec (w31-routine/120), and its cost and price in two
  *    currencies, per-unit cost inside a total cost, or total price with no
- *    units (w31/148), on the posting's line: see `posting-syntax-errors.ts`;
+ *    units (w31-routine/148), on the posting's line: see `posting-syntax-errors.ts`;
  *  - a line of tags or links after a transaction's first posting
  *    (`Tags or links not allowed after first Posting`, on the transaction's
- *    line, w31/148). Stock does not apply them; the engine files the
+ *    line, w31-routine/148). Stock does not apply them; the engine files the
  *    transaction under them;
  *  - a `|` between a transaction header's strings (`Pipe symbol is
- *    deprecated.`, on the header's line, w31/148), unless the file has set
+ *    deprecated.`, on the header's line, w31-routine/148), unless the file has set
  *    `option "allow_pipe_separator"` true above it. Stock reads that option
  *    per file, in order, so an included file gets no such pass. A `|` after
  *    the header's tags is stock's syntax error instead (`syntax error,
  *    unexpected PIPE`), which the engine loads clean;
- *  - three spellings stock's lexer and grammar refuse (w31/121): an account
+ *  - three spellings stock's lexer and grammar refuse (w31-routine/121): an account
  *    with a colon after it (`Assets:Cash:`, `syntax error, unexpected COLON`,
  *    with the tokens stock expected there), which the engine books to
  *    `Assets:Cash`; a string where a dated line's flag goes (`2026-09-02 "x"`,
  *    `syntax error, unexpected STRING`), which the engine reads as a `*`
  *    transaction; and a number with no leading digit (`.50`,
  *    `Invalid token: '.50'`), which `withLeadingZeros` reads as 0.50, where
- *    stock drops the directive (w31/274, below);
+ *    stock drops the directive (w31-routine/274, below);
  *  - a currency that ends in `.`, `_`, `'` or `-` (`1 QAB.`, `commodity
- *    QAB-`, w31/154). Stock's currency ends in a capital or a digit, so its
+ *    QAB-`, w31-routine/154). Stock's currency ends in a capital or a digit, so its
  *    lexer reads `QAB` and then `Invalid token: '.'` (the token runs to the
  *    next whitespace, as with `.50`), or a `-` its grammar cannot take
  *    (`syntax error, unexpected MINUS`, with the tokens stock expected there,
@@ -115,7 +115,7 @@ import { withStockLines } from "./stock-lines";
  *    -1.00 USD`, clean. A lone capital is a currency only before whitespace:
  *    `X.` and `X-` are one invalid token each. The engine reads one currency
  *    named `QAB.` and books it;
- *  - three more spellings stock refuses (w31/157). A keyword where a currency
+ *  - three more spellings stock refuses (w31-routine/157). A keyword where a currency
  *    goes (`1 TRUE-`, `ref: 1 TRUE`, `open Assets:Cash NULL`) is `syntax
  *    error, unexpected BOOL` (`NONE` for `NULL`), since stock's lexer reads
  *    the keyword before a currency; the engine books a currency named
@@ -131,21 +131,21 @@ import { withStockLines } from "./stock-lines";
  *    the engine refuses itself there (a tag on a `close`, a link after a
  *    metadata value, a number after a posting's amount) is left alone. A tag
  *    after a metadata value the engine reads clean, so it is reported
- *    (w31/305);
+ *    (w31-routine/305);
  *  - text after an `option` line's value (`option "operating_currency" "EUR"
- *    "USD"`, `… "EUR" extra`, w31/184): `syntax error, unexpected STRING,
+ *    "USD"`, `… "EUR" extra`, w31-routine/184): `syntax error, unexpected STRING,
  *    expecting end of file or EOL` at its first token, or `Invalid token:
  *    'extra'`, in any file the entry point loads. Stock does not apply the
  *    option; the engine did, so `parseableFiles` blanks the line and these
  *    errors are the only ones it gets;
  *  - an indented `;` comment or `*` org-mode line that no dated directive's
- *    block holds (w31/240): after a blank or whitespace-only line, a column-0
+ *    block holds (w31-routine/240): after a blank or whitespace-only line, a column-0
  *    comment or org-mode line, a non-dated line (`option`, `plugin`,
  *    `include`, `pushtag`, …) or on a file's first line. Stock's grammar takes
  *    an indented line only inside a dated directive's block, so it is `syntax
  *    error, unexpected INDENT` there; the engine skips it. Every other
  *    indented line out there the engine refuses itself;
- *  - a cost the engine reads short (w31/242): a second number in one of its
+ *  - a cost the engine reads short (w31-routine/242): a second number in one of its
  *    amounts (`2 QAR {1 500.00 USD}`, a thousands group written with a
  *    space: `syntax error, unexpected NUMBER, expecting RCURL or COMMA`, or
  *    `CAPITAL or CURRENCY` after a `#` number), which the engine skips, and a
@@ -154,14 +154,14 @@ import { withStockLines } from "./stock-lines";
  *    transaction, so the engine is handed none of it (`cost-read-short.ts`),
  *    and where the first error in it is one only the engine reports, stock's
  *    at the short cost stands in for it;
- *  - a token stock's `cost_spec` refuses before the cost's close (w31/291,
+ *  - a token stock's `cost_spec` refuses before the cost's close (w31-routine/291,
  *    `posting-syntax-errors.ts`): `2 QAR {10.00 | USD}`, `{10.0)0 USD}`,
  *    `{~10.00 USD}`, `{10.00 USD, #lot}`, `{10.00 * USD}`. Stock drops the
  *    transaction; the engine skipped the token and booked the lot. Where it
  *    refuses the token itself (one after the cost's currency), its error
  *    stands (`unlessEngineRefuses`);
  *  - a posting's units or price that end in an operator, a sign or a `(`
- *    (w31/292, `posting-syntax-errors.ts`): `-5.00 +`, `@ 1.10 *`,
+ *    (w31-routine/292, `posting-syntax-errors.ts`): `-5.00 +`, `@ 1.10 *`,
  *    `3 @@ 7 -`, `syntax error, unexpected EOL, expecting PLUS or MINUS or
  *    LPAREN or NUMBER` on the next line (`end of file` on a file's last
  *    line), and an operator stock's grammar finds no operand after
@@ -170,19 +170,19 @@ import { withStockLines } from "./stock-lines";
  *    blank without a word. Where it refuses the line itself (`- (`,
  *    `-5.00 + USD`), its error stands (`unlessEngineRefuses`);
  *  - a token after a posting's number that has no currency, in its units or
- *    its price (w31/297, `posting-syntax-errors.ts`): `-3.00 #food`,
+ *    its price (w31-routine/297, `posting-syntax-errors.ts`): `-3.00 #food`,
  *    `-3.00 ,`, `@ 1 ~`, `syntax error, unexpected TAG, expecting end of file
  *    or EOL or ATAT or AT`, as after a currency. Stock drops the transaction;
  *    the engine skipped the token and booked the leg with its currency
  *    inferred. Where it refuses the line itself (`-3.00 7`, `4.50 , USD`),
  *    its error stands (`unlessEngineRefuses`);
- *  - a token where stock's grammar needs another (w31/243): after an `open`
+ *  - a token where stock's grammar needs another (w31-routine/243): after an `open`
  *    currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`), between a
  *    `balance` or `price` amount's number and its currency (`49.75 ~ 0.01,
  *    USD`), and after a number expression's operator or in place of its `)`
  *    (`ref: 1 +`). The engine reads past most; where it raises its own parse
  *    error on the line, that error stands alone (`unlessEngineRefuses`);
- *  - a token in place of a dated directive's field (w31/290): a doubled
+ *  - a token in place of a dated directive's field (w31-routine/290): a doubled
  *    keyword (`open open Assets:Bank`, or `openopen`, which stock's lexer
  *    reads as two tokens), a date typed twice, a number, a bool or
  *    punctuation between the keyword and its first field, or before a later
@@ -193,23 +193,23 @@ import { withStockLines } from "./stock-lines";
  *    engine refuses the token itself (a tag after `open`), its error stands
  *    (`unlessEngineRefuses`);
  *  - an `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or
- *    `popmeta` line short of its fields or with one too many (w31/243,
+ *    `popmeta` line short of its fields or with one too many (w31-routine/243,
  *    `stock-statements.ts`): `option "title"`, a bare `plugin`, `pushmeta k:
  *    "a" "b"`. Stock drops the statement, so a stack statement it refused is
  *    handed to the engine blank and pushes or pops nothing;
- *  - a column-0 line stock's lexer does not skip (w31/244). It skips a line
+ *  - a column-0 line stock's lexer does not skip (w31-routine/244). It skips a line
  *    that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%` only when another
  *    character follows, and a `#` followed by a tag character is a tag:
  *    `#TODO` is `syntax error, unexpected TAG`, a line holding only `#` is
  *    `unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), and each invalid token
  *    after the tag is reported too. The engine reads a lone character as a
  *    comment (`commentSkippedLines`). A tag line is read as stock reads it
- *    (w31/269, `tag-lines.ts`): a dated directive or a statement after the
+ *    (w31-routine/269, `tag-lines.ts`): a dated directive or a statement after the
  *    tag is handed to the engine (`withDeclarationsRecovered`), and a string
  *    the line opens before one runs on into the lines below, where stock's
  *    lexer reports each token it cannot read after the string closes
  *    (`stray-quotes.ts`);
- *  - a declaration stock's parser reads past an error on its line (w31/285,
+ *  - a declaration stock's parser reads past an error on its line (w31-routine/285,
  *    `tag-lines.ts`), which the engine is handed (`withDeclarationsRecovered`):
  *    after a column-0 token it refuses (`// 2026-08-30 * "Coffee"`, `old
  *    include "x"`), what stock says of the line is said before the
@@ -221,14 +221,14 @@ import { withStockLines } from "./stock-lines";
  *    TAG or LINK` (`… or KEY` outside a transaction), where stock drops the
  *    directive, which the engine is handed blank. One run onto a posting's,
  *    a metadata line's or a tags line's fields (`  Assets:Cash -5.00 USD
- *    2026-08-30 * …`, w31/289) is stock's error at the first token it
+ *    2026-08-30 * …`, w31-routine/289) is stock's error at the first token it
  *    refuses on the line, the same way;
- *  - a bool spelled `true`, `True`, `false` or `False` (w31/248, see
+ *  - a bool spelled `true`, `True`, `false` or `False` (w31-routine/248, see
  *    `lowercase-bools.ts`): stock's bools are `TRUE` and `FALSE`, so its
  *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
  *    `trueX`) and drops the directive or statement. The engine read a bool,
  *    so it is handed no dated directive or stack statement that holds one;
- *  - a date that is no calendar day (w31/259, see `refused-dates.ts`):
+ *  - a date that is no calendar day (w31-routine/259, see `refused-dates.ts`):
  *    stock's lexer builds each date with `datetime.date`, so `due:
  *    2026-02-30`, a `custom` value `2026-13-01`, a cost's `{6 USD,
  *    2026-13-05}` and a directive's own `2026-02-30` are its `ValueError:
@@ -238,14 +238,14 @@ import { withStockLines } from "./stock-lines";
  *    and a cost's date as the transaction's, so it is handed no dated
  *    directive or stack statement that holds one;
  *  - a line of a dated directive the engine refuses with its own parse error
- *    (w31/255, see {@link refusedLineErrors}): stock's lexer's `Invalid
+ *    (w31-routine/255, see {@link refusedLineErrors}): stock's lexer's `Invalid
  *    token` at each token it cannot read there (`source: bank`, `10.00 usd`,
  *    `$10.00`, `10,00 USD`), and its parser's error on a transaction's body
  *    line no posting, key or tags line starts with (`- note`). These stand in
  *    for the engine's `parse error: unexpected input` on the line
  *    ({@link restatesEngineParseError}); the engine is handed the directive
  *    blank (`parse-refused-directives.ts`), as stock drops it;
- *  - a column-0 line of text that starts no entry (w31/270, see
+ *  - a column-0 line of text that starts no entry (w31-routine/270, see
  *    {@link outerLines}): its lexer's `Invalid token` at each token it cannot
  *    read (`remember to ask`, `$4.50 paid`) and its parser's `syntax error,
  *    unexpected <TOKEN>` at a first token it reads (`TODO`, `12`, `- x`)
@@ -256,9 +256,9 @@ import { withStockLines } from "./stock-lines";
  *    (`withoutDirectivesAboveRefusedLines`), its keys, tags and commodity go
  *    unchecked here, and each token stock's lexer refuses in it is reported.
  *    The engine's errors in it are those it raises reading it alone
- *    (`directivesAboveRefusedLineErrors`, w31/344), which stand where the
+ *    (`directivesAboveRefusedLineErrors`, w31-routine/344), which stand where the
  *    scan has no words of stock's for them;
- *  - a token after a transaction's flag that the engine reads past (w31/274):
+ *  - a token after a transaction's flag that the engine reads past (w31-routine/274):
  *    a second flag, `txn`, a lone `#`, a capital or a date, spaced or
  *    written against the flag (`2026-02-01 ** "Cafe"`, `* !`, `txn *`,
  *    `*txn`, `* #`, `* X`), at the token, as stock's lexer reads the flag
@@ -274,14 +274,14 @@ import { withStockLines } from "./stock-lines";
  * error below the bad line, and no duplicate of a commodity it would have
  * been, so the engine's parse errors on its later lines give way. Every such
  * directive is handed to the engine blank, whoever reports its error
- * (`directivesStockDrops`, w31/274), so none of its postings count, as in
+ * (`directivesStockDrops`, w31-routine/274), so none of its postings count, as in
  * stock. An invalid token is the lexer's and is reported wherever it is. After
  * an error stock's parser stays quiet until it has shifted three tokens (see
  * {@link outerLines}), so a flagless header on the line straight after a
  * failed directive or a stray indented line is dropped without a word; one
  * blank or comment line between them and it is reported. So is any dated line
  * stock refuses at the token after its date, written against it or not, or at
- * its end (w31/337): of a bank export pasted below a ledger
+ * its end (w31-routine/337): of a bank export pasted below a ledger
  * (`2026-08-30,COFFEE SHOP 0,-1.50` row after row) stock reports the first
  * row alone, and the engine's error on each later row gives way.
  *
@@ -290,7 +290,7 @@ import { withStockLines } from "./stock-lines";
  * narration is never a key), and a line that does not match a rule's exact
  * shape is left alone. A header's date is any spelling stock's lexer reads
  * (`2026-09-01`, `2026/09/01`, `2026-9-1`), so a ledger converted from
- * ledger-cli is checked too (w31/107). The engine's rc.18 reports the first
+ * ledger-cli is checked too (w31-routine/107). The engine's rc.18 reports the first
  * (its parse error); it still loads the other two. Remove a rule when the
  * engine rejects its construct; the live checks in
  * `scripts/verify-rustledger.ts` show when.
@@ -313,7 +313,7 @@ const COMMODITY = new RegExp(
 const DATE_THEN_SPACE = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+`, "u");
 /**
  * The same, or the date alone where its next token is written against it,
- * as in a pasted CSV row (`2026-08-30,COFFEE SHOP,-1.50`, w31/337): stock's
+ * as in a pasted CSV row (`2026-08-30,COFFEE SHOP,-1.50`, w31-routine/337): stock's
  * lexer reads that token straight after the date.
  */
 const DATE_THEN_TOKEN = new RegExp(
@@ -340,7 +340,7 @@ const FLAG_TOKENS: ReadonlySet<string> = new Set([
  * What else a dated line goes on with: a directive's keyword, or a flagless
  * header's string (its own error, see {@link FLAGLESS_HEADER}). A statement's
  * keyword is stock's error, and its parser reads the statement on from there
- * (w31/287, `datedLineStop`).
+ * (w31-routine/287, `datedLineStop`).
  */
 const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
   "OPEN",
@@ -363,10 +363,10 @@ const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
  */
 const refusedAfterDate = (name: string) =>
   !FLAG_TOKENS.has(name) && !DATED_LINE_GOES_ON.has(name);
-/** What a transaction's header goes on with after its flag (w31/274). */
+/** What a transaction's header goes on with after its flag (w31-routine/274). */
 const HEADER_HINT =
   "a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
-/** What a dated line goes on with after its date (w31/274). */
+/** What a dated line goes on with after its date (w31-routine/274). */
 const DATED_LINE_HINT =
   "a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
 
@@ -567,7 +567,7 @@ const LONE_CAPITAL = String.raw`[A-Z](?![ \t\nA-Za-z0-9'._"-]|[^\x00-\x7f]|:(?:[
 /**
  * A currency as the engine reads it (`/?[A-Z][A-Z0-9'._-]*`, a futures one
  * with a digit or `'._-` before its first capital too) that ends in one of
- * `-'._`, or a lone capital that is no token (w31/157), after strings and `;`
+ * `-'._`, or a lone capital that is no token (w31-routine/157), after strings and `;`
  * comments, which are matched first and skipped.
  */
 const CURRENCY_RUN_OR_TOKEN_RE = withStockLines(
@@ -858,7 +858,7 @@ interface StockSyntaxError extends Place {
   message: string;
   /**
    * A flagless header, or another token after the date stock's grammar cannot
-   * take there (w31/274), which stock leaves unreported right after an error.
+   * take there (w31-routine/274), which stock leaves unreported right after an error.
    */
   flagless: boolean;
   /**
@@ -870,12 +870,12 @@ interface StockSyntaxError extends Place {
   nextLine?: boolean;
   /**
    * One the engine may refuse itself or read past: reported only when it
-   * raised no parse error on the line it is read from (w31/243).
+   * raised no parse error on the line it is read from (w31-routine/243).
    */
   unlessEngineRefuses?: boolean;
   /**
    * Stock's words for what the engine refuses on the line in its own
-   * (w31/274): its parse error there gives way to this one.
+   * (w31-routine/274): its parse error there gives way to this one.
    */
   restates?: boolean;
 }
@@ -1002,7 +1002,7 @@ function customCurrencyMinus(
  * last (`null`: too many to list), what the message says ends there, and the
  * tokens after it that the engine refuses itself, so they are left alone.
  * Each reading names its own: the engine refuses a tag after a `close`, but
- * reads one after a metadata value clean (w31/305).
+ * reads one after a metadata value clean (w31-routine/305).
  */
 interface LineReading {
   read: (walk: TokenWalk) => boolean;
@@ -1023,7 +1023,7 @@ const tagsAndLinks = (walk: TokenWalk) => {
 };
 /**
  * The currency that ends a `price` or `balance` amount, or stock's error where
- * none does (w31/243): after its number expression any token but an operator
+ * none does (w31-routine/243): after its number expression any token but an operator
  * or a currency, with too many expected to list (`balance … 49.75 ~ 0.01,
  * USD`, `syntax error, unexpected COMMA`).
  */
@@ -1032,7 +1032,7 @@ const amountCurrency = (walk: TokenWalk, hint: string) =>
   (walk.keyword === undefined && walk.expect(null, hint));
 /**
  * One of a dated directive's fixed fields, which stock's grammar takes where
- * the reading stands (w31/290): an account, a string, or (`CAPITAL or
+ * the reading stands (w31-routine/290): an account, a string, or (`CAPITAL or
  * CURRENCY`) a currency. Any other token there is stock's syntax error, and
  * it drops the directive: a doubled keyword (`open open`, or `openopen`, which
  * its lexer reads as two), a date typed twice, a number, a flag or other
@@ -1155,7 +1155,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     refused: [...HEADER_REFUSED, "TILDE"],
   },
   // Stock's currency list may start empty (`open Assets:X ,USD`), and each
-  // comma takes a currency after it (w31/243): `USD,`, `USD,,EUR` and `USD,
+  // comma takes a currency after it (w31-routine/243): `USD,`, `USD,,EUR` and `USD,
   // "FIFO"` are refused at the token after the comma.
   OPEN: {
     read: (walk) => {
@@ -1184,7 +1184,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   // expression with an optional currency; after the number, `NULL` is the
   // error where its currency goes. The engine refuses a bare currency or
   // capital itself. It reads a `NULL` anywhere else among the values as no
-  // value at all, so that one is stock's error here (w31/288).
+  // value at all, so that one is stock's error here (w31-routine/288).
   CUSTOM: {
     read: (walk) => {
       if (!field(walk, "STRING", FIELDS.custom)) return false;
@@ -1207,7 +1207,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
  * The engine refuses a link after the value itself ("a link (^l) is not a
  * valid metadata value"), but reads a tag there clean and keeps the directive
  * (`invoice: "INV-1" #reimbursable`), so that one is stock's error here
- * (w31/305).
+ * (w31-routine/305).
  */
 const KEY_VALUE_READING: LineReading = {
   read: (walk) => walk.take("KEY") && walk.take("COLON") && walk.value(),
@@ -1247,8 +1247,8 @@ const accountColon = (
 /**
  * The syntax error stock's grammar meets in `line` read as `reading`: a
  * keyword where a currency goes, a token after the last field, or a token
- * where the reading needed another (w31/243): one in place of a directive's
- * field (w31/290), the token after an `open` comma, a `balance` or
+ * where the reading needed another (w31-routine/243): one in place of a directive's
+ * field (w31-routine/290), the token after an `open` comma, a `balance` or
  * `price` amount's in place of its currency, a number expression's after an
  * operator (`ref: 1 +`, on the next line) or in place of its `)`. One the
  * engine refuses itself is `silent`: a token after the fields it refuses (a
@@ -1302,7 +1302,7 @@ function readingSyntaxError(
     const written = KEYWORD_WRITTEN.exec(line.slice(keyword.token.start))![0];
     const bare = written.length === keyword.token.end - keyword.token.start;
     // The engine refuses a bare keyword where it reads no currency, but
-    // reads past one with a currency after it (`commodity TRUE EUR`, w31/290).
+    // reads past one with a currency after it (`commodity TRUE EUR`, w31-routine/290).
     return {
       column: keyword.token.start,
       code: "P0012",
@@ -1331,7 +1331,7 @@ function readingSyntaxError(
 /**
  * The keyword of a dated directive read by {@link DIRECTIVE_READINGS}, and
  * whatever is written against it: stock's lexer reads `openopen`, `open-` and
- * `open1` as the keyword and a token after it (w31/290).
+ * `open1` as the keyword and a token after it (w31-routine/290).
  */
 const DIRECTIVE_KEYWORD = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+(close|commodity|pad|event|query|note|document|price|balance|open|custom)`,
@@ -1372,7 +1372,7 @@ const PLAIN_NUMBER = String.raw`-?\d+(?:,\d{3})*(?:\.\d*)?`;
 /**
  * A cost's component as most are written: an amount (a number and its
  * currency, either alone, or a `#` and a total between them), a date, a
- * label or a `*`. Any other cost is read (w31/291).
+ * label or a `*`. Any other cost is read (w31-routine/291).
  */
 const PLAIN_COST_COMPONENT = String.raw`\d{4}[-/]\d{1,2}[-/]\d{1,2}|"(?:[^"\\]|\\.)*"|\*|(?:${PLAIN_NUMBER}[ \t]*)?(?:#[ \t]+(?:${PLAIN_NUMBER}[ \t]*)?)?${PLAIN_CURRENCY}|${PLAIN_NUMBER}`;
 const PLAIN_COST_COMPONENTS = String.raw`[ \t]*(?:(?:${PLAIN_COST_COMPONENT})(?:[ \t]*,[ \t]*(?:${PLAIN_COST_COMPONENT}))*)?[ \t]*`;
@@ -1381,7 +1381,7 @@ const PLAIN_ACCOUNT = String.raw`[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+(?
 /**
  * A posting of an account, an optional plain amount, a plain cost and a plain
  * price: the cheap test before the line is read. A number that runs into a
- * comma (`-3.00,`) is read: stock's ends before it (w31/297).
+ * comma (`-3.00,`) is read: stock's ends before it (w31-routine/297).
  */
 const SIMPLE_POSTING = withStockLines(
   new RegExp(
@@ -1454,7 +1454,7 @@ function postingStray(
   const keywordUnits =
     stray.noAmount === true &&
     (stray.unexpected === "BOOL" || stray.unexpected === "NONE");
-  // The line's end, which stock places on the next line (w31/292).
+  // The line's end, which stock places on the next line (w31-routine/292).
   const nextLine = stray.atLineEnd === true && !endsFile;
   return {
     column: nextLine ? 0 : stray.column,
@@ -1515,13 +1515,13 @@ function firstSyntaxError(
     });
   }
   // A token where the flag goes that starts no transaction, directive or
-  // statement (`2026-02-01 @ "x"`, `2026-02-01 Ptxn "x"`, w31/274): stock's
+  // statement (`2026-02-01 @ "x"`, `2026-02-01 Ptxn "x"`, w31-routine/274): stock's
   // grammar error, or its lexer's, which the scan above may not read, at the
   // token. The engine refuses the line and those below it in its own words,
   // or books `Ptxn` as a `P` transaction. A string that does not close on
   // the line is the flagless header's, read where it closes. A token written
   // against the date is read the same way (`2026-08-30,COFFEE SHOP,-1.50`, a
-  // pasted CSV row, w31/337), so a run of such rows is one error, as in
+  // pasted CSV row, w31-routine/337), so a run of such rows is one error, as in
   // stock, whose parser is still quiet at the next row's token.
   const after = tokenAfterDate(header, endsFile(0), DATE_THEN_TOKEN);
   if (DATE_ALONE.test(header)) {
@@ -1671,24 +1671,24 @@ interface InvalidToken {
   hint: string | null;
 }
 
-/** What to write instead of a bool stock's lexer refuses (w31/248). */
+/** What to write instead of a bool stock's lexer refuses (w31-routine/248). */
 const LOWERCASE_BOOL_HINT =
   'a bool is TRUE or FALSE, in capitals; write one of those, or quote the word ("true") for a string. Beancount drops the entry or statement that holds this one';
 
-/** What to do about the entry a string a tag line opens runs into (w31/269). */
+/** What to do about the entry a string a tag line opens runs into (w31-routine/269). */
 const RUNAWAY_STRING_HINT =
   'a " on the tag line above opened a string that Beancount reads up to the next ", so the entry that quote opened is dropped; begin that line with ; (or with # and a space) to make it a comment';
-/** The same, for a string a line of text opens, or an indented line no entry holds (w31/299). */
+/** The same, for a string a line of text opens, or an indented line no entry holds (w31-routine/299). */
 const RUNAWAY_TEXT_HINT =
   'a " on a line of text above, which no entry holds, opened a string that Beancount reads up to the next ", so the entry that quote opened is dropped; begin that line with ; to make it a comment';
-/** What follows stock's syntax error for a string that starts a line and runs on past it (w31/299). */
+/** What follows stock's syntax error for a string that starts a line and runs on past it (w31-routine/299). */
 const RUNAWAY_TEXT_LINE =
   'the " that starts a line above opened a string that Beancount reads up to this one, and no entry starts with a string, so the entry this quote opened is dropped; begin that line with ; to make it a comment';
-/** What to write instead of a quote stock's lexer reads inside a token (w31/266). */
+/** What to write instead of a quote stock's lexer reads inside a token (w31-routine/266). */
 const STRAY_QUOTE_HINT =
   'Beancount opens a string only where a token starts and the string closes, so it reads this " as part of the token and drops the whole entry; inside a string write a quote as \\" ("Dell 27\\" Monitor"), and end no line inside one with \\';
 
-/** What to write instead of a date that is no calendar day (w31/259). */
+/** What to write instead of a date that is no calendar day (w31-routine/259). */
 const refusedDateHint = ({ date, nearest }: RefusedDate) =>
   `${date} is no calendar day, so Beancount drops the entry or statement that holds it; write a real day as YYYY-MM-DD (such as ${nearest}), or quote the value ("${date}") to keep it as text`;
 
@@ -1698,13 +1698,13 @@ const refusedDateHint = ({ date, nearest }: RefusedDate) =>
  * read clean, a currency that ends in `.`, `_` or `'` (`QAB.`), a lone
  * capital before anything but whitespace (`X.`, `X}`), and a bool spelled
  * `true`, `True`, `false` or `False`, each an `Invalid token`, and a date
- * that is no calendar day (`2026-02-30`), a `ValueError` (w31/259). An
+ * that is no calendar day (`2026-02-30`), a `ValueError` (w31-routine/259). An
  * invalid token runs to the next whitespace (`(.5+1)` is `.5+1)`, `{1 QAB.}`
  * is `.}`, `true,` is `true,`), and the lexer skips all of it, so a dot, a
  * currency or a date inside one starts no other. On the lines a stray quote
- * keeps from the engine (w31/266), every token the lexer refuses
+ * keeps from the engine (w31-routine/266), every token the lexer refuses
  * ({@link strayQuoteLexerErrors}). A number whose commas stock refuses
- * (`1,2`, a `ValueError`, w31/321) on a dated directive's line or an indented
+ * (`1,2`, a `ValueError`, w31-routine/321) on a dated directive's line or an indented
  * one: the scans of statements and of column-0 lines read the rest. `read` is `source` with its stray quotes masked, which the scans
  * read; the tokens are quoted as written. Lines are counted from 0, and
  * `dated` holds the dated directives' `[start, end)` line ranges, in order.
@@ -1838,7 +1838,7 @@ function invalidTokens(
 
 /**
  * A string stock's parser drops with the line it opens on, which goes on past
- * that line ({@link strayQuoteTokens}' `runaway`, w31/269, w31/299): the line
+ * that line ({@link strayQuoteTokens}' `runaway`, w31-routine/269, w31-routine/299): the line
  * it opens on, its quote's offset (`start`), and the line and column, from 0,
  * of its closing quote. `text` marks a column-0 line of text with words before
  * the quote, which the text scan reads as it reads any such line, its hints
@@ -1884,9 +1884,9 @@ function runawayStrings(source: string): RunawayString[] {
 /**
  * The first line of each of `ranges` (from `strayQuoteLineRanges`) that is a
  * column-0 line of text with a declaration stock's parser reads past its
- * words (`old 2026-08-30 * "Cafe" "Latte`, w31/285), by line, with the column
- * that declaration starts at (w31/301). A tag line's are a tag line's
- * (w31/269). `lines` are read with each stray quote masked.
+ * words (`old 2026-08-30 * "Cafe" "Latte`, w31-routine/285), by line, with the column
+ * that declaration starts at (w31-routine/301). A tag line's are a tag line's
+ * (w31-routine/269). `lines` are read with each stray quote masked.
  */
 function recoveredRangeStarts(
   lines: readonly string[],
@@ -1904,17 +1904,17 @@ function recoveredRangeStarts(
 
 /**
  * Stock's lexer errors on the lines a stray quote keeps from the engine
- * (`ranges`, from `strayQuoteLineRanges`, w31/266), by offset: the engine raises none there,
+ * (`ranges`, from `strayQuoteLineRanges`, w31-routine/266), by offset: the engine raises none there,
  * so these are what stock says of them (`Invalid token: 'Monitor"'`, and each
  * other token it cannot read on those lines: `"first`, `line`, `\`). On a
  * range's tag line, the words of a comment, they carry no hint (`null`) but
- * the tag's error's; below one whose string runs on (w31/269), they carry
+ * the tag's error's; below one whose string runs on (w31-routine/269), they carry
  * {@link RUNAWAY_STRING_HINT}. Below any other line a string stock's parser
- * drops runs on from (`runaways`, w31/299), they carry
+ * drops runs on from (`runaways`, w31-routine/299), they carry
  * {@link RUNAWAY_TEXT_HINT}; on such a line of text, the text scan reports
  * them, with its hints (`TEXT_LINE`), as it does on any line of text. So it
  * does the words before the declaration a range's first line starts past them
- * (`recovered`, its column by line, w31/301).
+ * (`recovered`, its column by line, w31-routine/301).
  */
 function strayQuoteLexerErrors(
   source: string,
@@ -2042,7 +2042,7 @@ function invalidTokenAt(
 
 /**
  * Each `option` line in `read` with text after its value, outside a
- * string, with stock's errors for it (w31/184): its grammar wants the line to
+ * string, with stock's errors for it (w31-routine/184): its grammar wants the line to
  * end after the value, so the first token is `syntax error, unexpected
  * <TOKEN>, expecting end of file or EOL` (see {@link strayTokenErrors}). The
  * engine never reads these lines (`withoutOptionsWithTrailers`). `read` is
@@ -2089,7 +2089,7 @@ const UNEXPECTED_INDENT =
 
 /**
  * A line `isSkippedLine` names that stock's lexer reads tokens from
- * (w31/244). Its skip rule matches the line's first character and the one
+ * (w31-routine/244). Its skip rule matches the line's first character and the one
  * after it (a CRLF's `\r` counts), so a line holding the character alone is a
  * token of its own; and flex takes a tag, which is as long and listed first,
  * over the skip, so `#` and a tag character starts with a tag.
@@ -2103,7 +2103,7 @@ const loneMark = (mark: string) =>
 /**
  * The tokens a declaration starts with: a date, or a statement's keyword. A
  * column-0 line of text that starts with one is shifted, and the error stock's
- * parser meets on it comes later (w31/270).
+ * parser meets on it comes later (w31-routine/270).
  */
 const DECLARATION_STARTS: ReadonlySet<string> = new Set([
   "DATE",
@@ -2126,21 +2126,21 @@ const refusesTokenAfter = (line: string, at: number, endsFile: boolean) => {
     stockTokenAt(line, next, endsFile) === undefined
   );
 };
-/** What to do about a column-0 line of text that starts no entry (w31/270). */
+/** What to do about a column-0 line of text that starts no entry (w31-routine/270). */
 const TEXT_LINE =
   "a line at column 1 starts an entry with its date, or a statement with its keyword; begin a note with ; to make it a comment, and indent a posting or a metadata line under its entry";
-/** The same, where stock drops the entry straight above the line for it (w31/270). */
+/** The same, where stock drops the entry straight above the line for it (w31-routine/270). */
 const DROPS_DIRECTIVE_ABOVE =
   "Beancount cannot read the token this line starts with, so it drops the entry straight above the line too, and none of that entry counts; begin a note with ; to make it a comment, and indent a posting or a metadata line under its entry";
 
 /**
- * Stock's errors for a column-0 line its lexer does not skip (w31/244, see
+ * Stock's errors for a column-0 line its lexer does not skip (w31-routine/244, see
  * {@link UNSKIPPED_LINE}): its first token, a TAG or a lone HASH, ASTERISK,
  * COLON or FLAG, starts no entry, so it is `syntax error, unexpected <TOKEN>`
  * where stock's parser is `heard`, and each invalid token after it is
  * reported all the same. A string that goes on past the line ends the
  * reading: the lines it runs on into are read with the stray quotes
- * (w31/269). Columns are from 0.
+ * (w31-routine/269). Columns are from 0.
  */
 const unskippedLineErrors = (line: string, endsFile: boolean, heard: boolean) =>
   strayTokenErrors(
@@ -2160,7 +2160,7 @@ const unskippedLineErrors = (line: string, endsFile: boolean, heard: boolean) =>
 
 /**
  * The errors this scan gives in place of the engine's own parse error on the
- * same line (w31/255): see {@link refusedLineErrors}.
+ * same line (w31-routine/255): see {@link refusedLineErrors}.
  */
 const restating = new WeakSet<BeancountError>();
 
@@ -2173,10 +2173,10 @@ export const restatesEngineParseError = (error: BeancountError): boolean =>
  * engine's parse error gives way whether or not this scan reports anything
  * on the line, by the errors {@link stockSyntaxErrors} returned:
  *
- *  - a dated directive after a tag that the engine refused (w31/269). Stock's
+ *  - a dated directive after a tag that the engine refused (w31-routine/269). Stock's
  *    parser, quiet after the tag's error, drops it without a word of its own;
  *    what this scan reports there is its lexer's;
- *  - a column-0 line of text that starts no entry (w31/270), whose errors
+ *  - a column-0 line of text that starts no entry (w31-routine/270), whose errors
  *    this scan gives as stock's lexer and parser give them, its parser's
  *    only where it is not quiet (`TODO` a line below another such line is
  *    none).
@@ -2192,7 +2192,7 @@ export const linesRestated = (
   scanned: readonly BeancountError[],
 ): ReadonlySet<string> => restatedLinesOf.get(scanned) ?? NO_LINES;
 
-/** What to write instead of a number whose commas stock refuses (w31/321). */
+/** What to write instead of a number whose commas stock refuses (w31-routine/321). */
 const NUMBER_FORMAT_HINT =
   'Beancount reads a comma in a number only between groups of three digits (1,234.56), so it drops the whole entry and none of its postings count; write a decimal with a dot (10.50), or quote a text value ("1,2")';
 /** A string's rest on a line that starts inside it, then blanks: what comes before the first token after it. */
@@ -2206,7 +2206,7 @@ function firstTokenAfterString(line: string): number | undefined {
     : rest;
 }
 
-/** What to do about a token stock's lexer cannot read (w31/255). */
+/** What to do about a token stock's lexer cannot read (w31-routine/255). */
 const UNREADABLE_TOKEN_HINT =
   'Beancount cannot read this token, so it drops the whole entry and none of its postings count; quote a text value ("bank"), write a currency in capitals (USD) and a decimal with a dot (10.00)';
 /** The tokens a transaction's body line may start with: a flag, an account, a key, a tag or a link. */
@@ -2223,7 +2223,7 @@ const BODY_LINE_STARTS: ReadonlySet<string> = new Set([
 
 /**
  * Stock's words for a line of a dated directive that the engine refused with
- * its own parse error (w31/255), where the engine says only `parse error:
+ * its own parse error (w31-routine/255), where the engine says only `parse error:
  * unexpected input`: its lexer's error at each token it cannot read
  * (`source: bank` is `Invalid token: 'bank'`; `10.00 usd`, `$10.00`, `k:
  * "x"`, `Source: "x"`, `10,00 USD`, which is `Invalid number format`), and,
@@ -2261,7 +2261,7 @@ function refusedLineErrors(
 
 /**
  * An indented line with a statement's keyword, or a date and what may be a
- * flag or a keyword, on it, first or later (w31/285, w31/289): the cheap test
+ * flag or a keyword, on it, first or later (w31-routine/285, w31-routine/289): the cheap test
  * before one is read for a declaration.
  */
 const MAY_INDENT_DECLARATION = withStockLines(
@@ -2277,10 +2277,10 @@ const STATEMENT_TOKENS: ReadonlySet<string> = new Set([
   "PUSHMETA",
   "POPMETA",
 ]);
-/** What to do about an indented line that starts a declaration (w31/285). */
+/** What to do about an indented line that starts a declaration (w31-routine/285). */
 const INDENTED_DECLARATION =
   "an indented line continues the entry above it, and none starts with a date or a statement's keyword, so Beancount drops that entry here and reads this line as an entry or statement of its own; start it at column 1, after a blank line";
-/** What to do about an indented line with a declaration run onto it (w31/289). */
+/** What to do about an indented line with a declaration run onto it (w31-routine/289). */
 const RUN_ON_DECLARATION =
   "a line holds one entry or statement, so Beancount drops the entry this line is in here and reads the one after it on its own; start that one at column 1, on a line of its own";
 
@@ -2329,16 +2329,16 @@ function indentedDeclarationAt(
   return undefined;
 }
 
-/** A block of a file, or a dated directive stock's parser reads from an indented line of one, its declaration `recovered` (w31/289). */
+/** A block of a file, or a dated directive stock's parser reads from an indented line of one, its declaration `recovered` (w31-routine/289). */
 type RecoveredBlock = SourceBlock & { recovered?: DeclarationRead };
 
-/** What to do about a dated line stock reads a declaration later on (w31/287). */
+/** What to do about a dated line stock reads a declaration later on (w31-routine/287). */
 const RECOVERED_LINE_HINT =
   "a line holds one entry or statement, so Beancount drops this one here and reads the one after it on its own; start that one on a line of its own";
 
 /**
  * Stock's syntax error on `header`, a dated line whose directive it refuses
- * for a declaration later on the line (w31/287, `datedLineStop`), in the words
+ * for a declaration later on the line (w31-routine/287, `datedLineStop`), in the words
  * the scan has for that token, and the tokens its parser shifted before it;
  * `undefined` where its lexer refuses the token, which is the lexer's error.
  */
@@ -2371,7 +2371,7 @@ function recoveredLineError(
 /**
  * Whether stock's grammar refuses `read`, a dated directive read past an error
  * on its line, in turn, with no declaration after it to read on to
- * (`// 2026-08-30 custom "ev" 2026-08-31 * "b"`, w31/287): stock drops it.
+ * (`// 2026-08-30 custom "ev" 2026-08-31 * "b"`, w31-routine/287): stock drops it.
  */
 const refusesDirective = (read: DeclarationRead) =>
   read.dated && datedLineError(read.line) !== undefined;
@@ -2380,7 +2380,7 @@ const refusesDirective = (read: DeclarationRead) =>
  * Stock's syntax errors in the declarations its parser reads in turn on a
  * line before `read`'s, each refused for the next (`// 2026-08-30 balance
  * Assets:Cash 0 USD 2026-08-31 * "b"`: the balance's `unexpected DATE`,
- * w31/287), and `read`'s own `withLast` where stock refuses it in turn. Each
+ * w31-routine/287), and `read`'s own `withLast` where stock refuses it in turn. Each
  * starts right after an error, so stock reports its own only once it has
  * shifted three of its tokens. Columns are from 0.
  */
@@ -2402,30 +2402,30 @@ function passedDeclarationErrors(
 }
 
 /**
- * Stock's parser over the lines no dated directive's block holds (w31/240):
+ * Stock's parser over the lines no dated directive's block holds (w31-routine/240):
  * the gaps between blocks, and a non-dated directive's indented lines. Its
  * grammar takes an indented line only inside a dated directive's block,
  * straight under its header, a posting or a metadata line, so out here every
  * indented line is `syntax error, unexpected INDENT`. The engine refuses each
  * of them itself but an indented `;` comment or `*` org-mode line, which it
  * skips, and a line in `strayRanges`, which it is handed blank for a stray
- * quote (w31/266): `on.indent` hears of those, by their 0-based line. It skips a
+ * quote (w31-routine/266): `on.indent` hears of those, by their 0-based line. It skips a
  * column-0 line stock's lexer reads tokens from too ({@link UNSKIPPED_LINE},
- * w31/244): `on.unskipped` hears of each, whether stock's parser reports its
+ * w31-routine/244): `on.unskipped` hears of each, whether stock's parser reports its
  * syntax error, and, on a tag line, the column a dated directive or a
- * statement after the tag starts at (w31/269, w31/285). Stock's parser reads
+ * statement after the tag starts at (w31-routine/269, w31-routine/285). Stock's parser reads
  * that directive with its indented lines, and is not quiet after it or the
  * statement unless the engine refused one of their lines (`on.refused`, by
  * 0-based line) or stock's grammar refuses the directive in turn, which
- * `on.dropped` hears of (w31/287). A tag line the engine is handed blank
+ * `on.dropped` hears of (w31-routine/287). A tag line the engine is handed blank
  * with the lines below it, for a stray quote or a string it opens that runs
  * on (`strayRanges`), is read with them, and `on.unskipped` hears it is
  * `blanked`. `on.text` hears of each other column-0 line, text that starts no
- * entry (w31/270): how many tokens stock's parser has yet to shift before it
+ * entry (w31-routine/270): how many tokens stock's parser has yet to shift before it
  * reports a syntax error (`quiet`, below), whether a dated directive (one
  * after a tag too) ends straight above it, whether the engine is handed it
  * blank, and the column a declaration stock reads past its first token starts
- * at (`// 2026-08-30 * …`, `old include "x"`, w31/285), which is read as a tag
+ * at (`// 2026-08-30 * …`, `old include "x"`, w31-routine/285), which is read as a tag
  * line's is.
  *
  * After a syntax error stock's parser reports nothing more until it has
@@ -2445,7 +2445,7 @@ function outerLines(
     indent: (line: number) => void;
     /** An indented line stock's parser, quiet, reports no INDENT on. */
     quietIndent: (line: number) => void;
-    /** A line a string stock's parser drops starts, which runs on past it (w31/299), if its parser is not quiet. */
+    /** A line a string stock's parser drops starts, which runs on past it (w31-routine/299), if its parser is not quiet. */
     string: (line: number) => void;
     unskipped: (
       line: number,
@@ -2470,7 +2470,7 @@ function outerLines(
   let stray = 0;
   /** The line straight below the last dated directive read, its indented lines with it. */
   let directiveEnd = -1;
-  /** Whether the engine is handed `line` blank for a stray quote (w31/266). */
+  /** Whether the engine is handed `line` blank for a stray quote (w31-routine/266). */
   const blanked = (line: number) => {
     while (stray < strayRanges.length && strayRanges[stray]![1] <= line) {
       stray += 1;
@@ -2498,7 +2498,7 @@ function outerLines(
       }
       directiveEnd = next + 1;
       // One stock refuses in turn with no declaration after it, which the
-      // engine may read past (`custom "ev" 2026-08-31 * "b"`, w31/287).
+      // engine may read past (`custom "ev" 2026-08-31 * "b"`, w31-routine/287).
       if (!refused && refusesDirective(read)) {
         on.dropped(start, next + 1);
         refused = true;
@@ -2525,7 +2525,7 @@ function outerLines(
           (isSkippedLine(line) && !unskipped)
         ) {
           // Blank as read: a string stock's parser drops starts the line and
-          // runs on past it (`"Returned the monitor`, w31/299), and its
+          // runs on past it (`"Returned the monitor`, w31-routine/299), and its
           // lines are one token.
           if (BLANK.test(line) && blanked(next)) {
             const range = strayRanges[stray]!;
@@ -2543,13 +2543,13 @@ function outerLines(
           const heard = quiet === 0;
           quiet = 2;
           // A stray quote on it, or a string it opens that runs on into the
-          // lines below (w31/269): stock reads no entry there.
+          // lines below (w31-routine/269): stock reads no entry there.
           if (blanked(next)) {
             on.unskipped(next, heard, undefined, true);
             next = strayRanges[stray]![1] - 1;
             continue;
           }
-          // A dated directive or a statement after a tag (w31/269, w31/285),
+          // A dated directive or a statement after a tag (w31-routine/269, w31-routine/285),
           // read with its indented lines and the strings it runs on in;
           // anything else on the line the engine reads as a comment.
           const read = declarationRead(line, refusedLineStop(line));
@@ -2568,7 +2568,7 @@ function outerLines(
           }
         } else {
           // A declaration after the token stock refuses (`// 2026-08-30 *
-          // …`, `old include "x"`, w31/285), which the engine is handed.
+          // …`, `old include "x"`, w31-routine/285), which the engine is handed.
           const read = blanked(next)
             ? undefined
             : declarationRead(line, refusedLineStop(line));
@@ -2581,7 +2581,7 @@ function outerLines(
         }
         quiet = 2;
         // A stray quote on it, or a string it opens that runs on into the
-        // lines below (w31/299): stock's parser reads that string's lines as
+        // lines below (w31-routine/299): stock's parser reads that string's lines as
         // one token it drops, and no line ends in between.
         if (blanked(next)) {
           next = strayRanges[stray]![1] - 1;
@@ -2611,7 +2611,7 @@ const ENGINE_ERROR_STOCK_PARSES = /^parse error: too many strings\b/u;
  * Whether `error` is a syntax error of the engine's (`P0012`) where stock's
  * parser errs too, which drops the directive: not one stock raises only once
  * its parser has read the directive ({@link ENGINE_ERROR_STOCK_PARSES}), so
- * none of a directive it drops for the line below it (w31/344).
+ * none of a directive it drops for the line below it (w31-routine/344).
  */
 export const isEngineSyntaxError = (error: BeancountError): boolean =>
   error.code === "P0012" && !ENGINE_ERROR_STOCK_PARSES.test(error.message);
@@ -2703,13 +2703,13 @@ function scan(
     if (source === UNDECODABLE_SOURCE) continue;
     const sourceLines = source.split("\n");
     // Each stray quote masked, so the scans read the strings stock reads
-    // (w31/266); no line or column moves.
+    // (w31-routine/266); no line or column moves.
     const masked = withStrayQuotesMasked(source);
     const readLines = masked === source ? sourceLines : masked.split("\n");
     const strayRanges = strayQuoteLineRanges(source);
     const runaways = strayRanges.length === 0 ? [] : runawayStrings(source);
     const recovered = recoveredRangeStarts(readLines, strayRanges);
-    // Whether any indented line may hold a declaration (w31/285, w31/289).
+    // Whether any indented line may hold a declaration (w31-routine/285, w31-routine/289).
     const mayIndentDeclaration = MAY_INDENT_DECLARATION.test(masked);
     const invalid = invalidTokens(
       source,
@@ -2725,7 +2725,7 @@ function scan(
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
     // A number expression nested past the engine's stack, whose directive or
-    // line it is handed blank (w31/293, `deep-expressions.ts`).
+    // line it is handed blank (w31-routine/293, `deep-expressions.ts`).
     for (const { line, column } of deepExpressions(masked)) {
       fileErrors.push(
         error(
@@ -2743,7 +2743,7 @@ function scan(
     for (const { line, column } of invalid) {
       if (!invalidColumn.has(line)) invalidColumn.set(line, column);
     }
-    // An option with text after its value (w31/184); an invalid token in that
+    // An option with text after its value (w31-routine/184); an invalid token in that
     // text that the scan above found is reported once.
     const lexedAt = new Set(
       invalid.map(({ line, column }) => `${line}:${column}`),
@@ -2776,14 +2776,14 @@ function scan(
       while (refusedLines[refusedAt]! < start) refusedAt += 1;
       return refusedLines[refusedAt]! < end;
     };
-    /** Whether the engine raised a parse error on 0-based `line` (w31/243). */
+    /** Whether the engine raised a parse error on 0-based `line` (w31-routine/243). */
     const engineRefusedLine = (line: number) => refusedSet.has(line);
-    /** The lines of text a string stock's parser drops opens on, whose words the text scan reads (w31/299). */
+    /** The lines of text a string stock's parser drops opens on, whose words the text scan reads (w31-routine/299). */
     const runawayText = new Set(
       runaways.filter(({ text }) => text).map(({ line }) => line),
     );
-    // A stray indented line (w31/240), a column-0 line stock's lexer does not
-    // skip (w31/244), and how long stock's parser stays quiet after an error.
+    // A stray indented line (w31-routine/240), a column-0 line stock's lexer does not
+    // skip (w31-routine/244), and how long stock's parser stays quiet after an error.
     const outer = outerLines(readLines, strayRanges, {
       indent: (line) =>
         fileErrors.push(
@@ -2791,7 +2791,7 @@ function scan(
         ),
       // The engine's error there stands in for stock's INDENT, which its
       // quiet parser does not report: its lexer's errors on the line, which
-      // the scan above reports, are all stock says (w31/321).
+      // the scan above reports, are all stock says (w31-routine/321).
       quietIndent: (line) => {
         if (engineRefusedLine(line) && invalidColumn.has(line)) {
           restatedLines.add(`${file}\u0000${line + 1}`);
@@ -2800,7 +2800,7 @@ function scan(
       string: (line) => {
         // Indented, the INDENT before the quote is what stock's parser
         // refuses; at column 0, the string, which stock reports on the line
-        // it closes on (w31/299).
+        // it closes on (w31-routine/299).
         if (INDENTED.test(sourceLines[line]!)) {
           fileErrors.push(
             error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
@@ -2822,7 +2822,7 @@ function scan(
       },
       unskipped: (line, heard, declaration, blanked) => {
         const written = sourceLines[line]!;
-        // A declaration after a tag the engine refused (w31/269, w31/285):
+        // A declaration after a tag the engine refused (w31-routine/269, w31-routine/285):
         // stock's parser, quiet after the tag, drops it without a word, so
         // what stock says of the line is its lexer's, and the engine's error
         // gives way.
@@ -2872,7 +2872,7 @@ function scan(
           // A date with a token written against it that starts no entry
           // (`2026-08-30TRUE`): stock's parser errs there with the date
           // shifted, so it says nothing while it has two tokens left to
-          // shift, and the engine's error on the line gives way (w31/337).
+          // shift, and the engine's error on the line gives way (w31-routine/337).
           const after =
             first?.name === "DATE" && quiet >= 2
               ? stockTokenAt(read, first.end, endsFile)
@@ -2885,9 +2885,9 @@ function scan(
         restatedLines.add(`${file}\u0000${line + 1}`);
         const drops = belowDirective && refusesLineStart(read, endsFile);
         // The words before a declaration the engine is handed blank with the
-        // string it runs on in (w31/301), which the scans above leave to this.
+        // string it runs on in (w31-routine/301), which the scans above leave to this.
         const textEnd = blanked ? recovered.get(line) : undefined;
-        // A declaration after the first token (w31/285), which the engine is
+        // A declaration after the first token (w31-routine/285), which the engine is
         // handed: what stock says of the line is said before it, unless the
         // engine refused it, which stock's parser, quiet then, drops without
         // a word of its own.
@@ -2950,7 +2950,7 @@ function scan(
     let strayAt = 0;
     /**
      * The dated directive stock's parser reads from an indented line of the
-     * block read last (w31/289), read as a block of its own next.
+     * block read last (w31-routine/289), read as a block of its own next.
      */
     let pending: RecoveredBlock | undefined;
     function* blocksOf(): Generator<RecoveredBlock> {
@@ -2979,7 +2979,7 @@ function scan(
       }
       outer.readTo(block.startLine);
       if (!block.isDated) {
-        // A statement stock's grammar refuses (w31/243). Stock's parser
+        // A statement stock's grammar refuses (w31-routine/243). Stock's parser
         // reports it once it has shifted as many tokens as its quiet window
         // has left: a bare `plugin` straight below a failed line is dropped
         // without a word.
@@ -3007,7 +3007,7 @@ function scan(
           );
         }
         // A token stock's lexer cannot read on the line (`archived` after an
-        // include's path, `plugin "…" extra`, `1,00`, w31/286): each is its
+        // include's path, `plugin "…" extra`, `1,00`, w31-routine/286): each is its
         // error, whether the parser is quiet or not, and stock drops the
         // statement, which the engine is handed blank
         // (`withoutRefusedStatements`). An option's text after its value is
@@ -3046,7 +3046,7 @@ function scan(
           }
         }
         // A declaration after its fields (`option "title" "x" include "y"`,
-        // w31/285): stock's parser drops the statement there and reads the
+        // w31-routine/285): stock's parser drops the statement there and reads the
         // declaration, which the engine is handed, a dated directive with
         // its indented lines.
         const trailer = declarationRead(
@@ -3057,7 +3057,7 @@ function scan(
           const refuses = refusesDirective(trailer);
           report(block.startLine, passedDeclarationErrors(trailer, true));
           const end = trailer.dated ? block.endLine : block.headerEndLine + 1;
-          // A directive stock refuses in turn is dropped (w31/287).
+          // A directive stock refuses in turn is dropped (w31-routine/287).
           if (refuses) drops.push([block.startLine, end]);
           outer.read(
             end,
@@ -3080,7 +3080,7 @@ function scan(
           );
         }
         // Matched without a CRLF's `\r`, which stopped a trailing comment
-        // short of the line's end, so the option was read as absent (w31/403).
+        // short of the line's end, so the option was read as absent (w31-routine/403).
         const allow = ALLOW_PIPE.exec(lines[0]!.replace(/\r$/u, ""))?.[1];
         if (allow !== undefined) {
           allowPipe = ["1", "true", "yes"].includes(allow.toLowerCase());
@@ -3091,13 +3091,13 @@ function scan(
         block.startLine + at === sourceLines.length - 1;
       // A dated directive stock refuses for a declaration later on its first
       // line (`2026-08-30 2026-08-31 * "Coffee"`, `… balance Assets:Cash
-      // 49.75 USD 2026-08-31 * …`, `2026-08-30 * "a" include "x"`, w31/287):
+      // 49.75 USD 2026-08-31 * …`, `2026-08-30 * "a" include "x"`, w31-routine/287):
       // stock's parser reports its error, drops it there and reads the
       // declaration, which the engine is handed (`withDeclarationsRecovered`).
       // A statement leaves the indented lines below it stray; a dated
       // directive is read in the dropped one's place, as the engine reads it,
       // with stock's parser quiet as it starts. One read from an indented
-      // line (w31/289) is read the same way: the directive it is indented in
+      // line (w31-routine/289) is read the same way: the directive it is indented in
       // reported the line's error and each token stock's lexer refuses
       // before it.
       const trailer =
@@ -3150,7 +3150,7 @@ function scan(
       const line = block.startLine + 1;
       const firstBodyLine = block.headerEndLine - block.startLine + 1;
       // A transaction's flag as stock's lexer reads it, written against the
-      // token after it or not (`**`, `*txn`, w31/274).
+      // token after it or not (`**`, `*txn`, w31-routine/274).
       const flag = tokenAfterDate(header, endsFile(0));
       const transaction =
         flag?.name !== undefined && FLAG_TOKENS.has(flag.name);
@@ -3159,8 +3159,8 @@ function scan(
         ? null
         : readHeader(lines.slice(0, firstBodyLine).join("\n"), flag!.end);
       // An indented line that starts a declaration (`  include "x"`, `  2026-08-30 *
-      // …`, w31/285), or has one run onto its fields (`  Assets:Cash -5.00 USD
-      // 2026-08-30 * …`, w31/289): stock's parser errs there, drops the
+      // …`, w31-routine/285), or has one run onto its fields (`  Assets:Cash -5.00 USD
+      // 2026-08-30 * …`, w31-routine/289): stock's parser errs there, drops the
       // directive, and reads the declaration, which the engine is handed with
       // every line after it; the directive is what comes before.
       const recovered = mayIndentDeclaration
@@ -3169,7 +3169,7 @@ function scan(
       /**
        * Whether the engine raises nothing at `place`: it is handed the lines
        * of a directive an indented declaration drops blank, and the line the
-       * declaration is on rewritten (w31/289), so an error the scan leaves to
+       * declaration is on rewritten (w31-routine/289), so an error the scan leaves to
        * the engine there is stock's to report here.
        */
       const engineBlind = (place: Place) =>
@@ -3209,7 +3209,7 @@ function scan(
           : found;
       // Syntax errors that end what stock reads of the directive. The engine
       // raises most itself; a `|` after the header's tags, and a token after
-      // the flag it reads past (w31/274), are reported below.
+      // the flag it reads past (w31-routine/274), are reported below.
       const tagsLine =
         transaction && read?.unread === undefined
           ? unreadTagsLine(lines, firstBodyLine)
@@ -3220,9 +3220,9 @@ function scan(
           ? undefined
           : tagsLine);
       // A directive stock's parser drops at a column-0 line straight below
-      // it whose first token its lexer refuses (w31/270), which the engine
+      // it whose first token its lexer refuses (w31-routine/270), which the engine
       // is handed blank. One a stray quote blanks is read with the stray
-      // quotes (w31/266).
+      // quotes (w31-routine/266).
       while (
         strayAt < strayRanges.length &&
         strayRanges[strayAt]![1] <= block.startLine
@@ -3238,7 +3238,7 @@ function scan(
           block.endLine === sourceLines.length - 1,
         );
       // The engine's errors in such a directive are those it raises reading
-      // it alone (`directivesAboveRefusedLineErrors`, w31/344), as it loads
+      // it alone (`directivesAboveRefusedLineErrors`, w31-routine/344), as it loads
       // none of it. Where the scan has stock's words for an error, they stand
       // in for the engine's there, as before it read the directive at all;
       // where it has none (`4.50 USD 2.00`, an unclosed `{`), the engine's
@@ -3252,7 +3252,7 @@ function scan(
           restatedLines.add(`${file}\u0000${block.startLine + index + 1}`);
         }
       };
-      // A line the engine refused itself, which it is handed blank (w31/255),
+      // A line the engine refused itself, which it is handed blank (w31-routine/255),
       // or any line of a directive dropped for the line below it, or for an
       // indented declaration in it, which the engine is handed blank too:
       // stock's lexer reports each token it cannot read there, and its parser
@@ -3276,7 +3276,7 @@ function scan(
           invalidColumn.get(fileLine) === firstTokenAfterString(text)
         ) {
           // A token the scan above reports first after the string's end
-          // (`"a⏎b" 1,2`, w31/321): stock's parser is quiet from there, and
+          // (`"a⏎b" 1,2`, w31-routine/321): stock's parser is quiet from there, and
           // the engine's error on the line gives way to the lexer's.
           restatedLines.add(`${file}\u0000${fileLine + 1}`);
         }
@@ -3321,7 +3321,7 @@ function scan(
       }
       if (recovered !== undefined) {
         // Each token stock's lexer refuses on the line before the declaration,
-        // which the engine is handed rewritten (w31/289).
+        // which the engine is handed rewritten (w31-routine/289).
         const at = block.startLine + recovered.index;
         report(
           at,
@@ -3335,7 +3335,7 @@ function scan(
         );
       }
       // A tags line above it with more on it, which the engine is handed
-      // blank (w31/289).
+      // blank (w31-routine/289).
       if (tagsLine !== undefined && unread === undefined) {
         opening = earlier(
           opening,
@@ -3352,13 +3352,13 @@ function scan(
         restatedLines.has(`${file}\u0000${block.startLine + index + 1}`);
       // Where the lexer refuses the token, its parser is handed an error, not
       // the token, so it raises no syntax error of its own there (a date that
-      // is no calendar day where the grammar wants an amount, w31/259).
+      // is no calendar day where the grammar wants an amount, w31-routine/259).
       const failed = earlier(earlier(earlier(lexed, syntax), unread), opening);
       // The date shifts one token; the string is the next.
       const quiet = syntax?.flagless === true && outer.quiet >= 2;
       // Where stock's parser drops it without a word, the engine's error on
       // the line gives way all the same (`2026-02-20 @ "x"` straight below a
-      // refused directive, w31/274).
+      // refused directive, w31-routine/274).
       if (quiet && syntax.restates === true && failed === syntax) {
         restatedLines.add(`${file}\u0000${block.startLine + syntax.index + 1}`);
       }
@@ -3390,7 +3390,7 @@ function scan(
       ) {
         // Any other token there that the engine reads past: a second flag,
         // `txn`, a bare `#`, a capital or a date after the flag (`* *`, `*!`,
-        // `* txn`, `* #`, `* X`, w31/274). The engine refuses a number or an
+        // `* txn`, `* #`, `* X`, w31-routine/274). The engine refuses a number or an
         // account there itself, in its words, unless stock's lexer errors on
         // the line stand in for them (`*txnx`).
         const { index, column } = read.unread;
@@ -3412,13 +3412,13 @@ function scan(
       }
       // The engine's error on the line gives way to stock's lexer errors
       // further on it, so one the engine raises itself before them is
-      // stock's to report here (`-5, USD {1,2 USD}`, w31/321).
+      // stock's to report here (`-5, USD {1,2 USD}`, w31-routine/321).
       const restatedOn =
         syntax !== undefined &&
         syntax.nextLine !== true &&
         restatesLine(syntax.index);
       // A token the reading needed another in place of, which the engine
-      // refused itself on the line it was read from (w31/243).
+      // refused itself on the line it was read from (w31-routine/243).
       const engineOwns =
         syntax?.unlessEngineRefuses === true &&
         !restatedOn &&
@@ -3474,7 +3474,7 @@ function scan(
         fileErrors.push(openingError);
       }
       // A directive with a cost the engine reads short is blanked from what
-      // the engine reads (w31/242), and its own errors with it: where the
+      // the engine reads (w31-routine/242), and its own errors with it: where the
       // first error here is one only the engine reports, stock's at the short
       // cost stands in for it.
       const short =
@@ -3507,7 +3507,7 @@ function scan(
         recovered === undefined || recovered.read.dated,
       );
       if (failed !== undefined || short !== undefined) {
-        // Stock's parser drops the directive here (w31/274): the engine is
+        // Stock's parser drops the directive here (w31-routine/274): the engine is
         // handed it blank (`directivesStockDrops`), whoever reads the error.
         drops.push([block.startLine, block.startLine + ownEnd]);
         // And says nothing more of it but its lexer's errors, so the engine's
@@ -3540,7 +3540,7 @@ function scan(
 
       // Whether stock's parser read the whole directive: one it drops for
       // the line below it is gone before it checks the directive's keys,
-      // tags and commodity (w31/270).
+      // tags and commodity (w31-routine/270).
       const whole = failed === undefined && !droppedBelow;
       const commodity = COMMODITY.exec(header);
       if (commodity !== null) {
@@ -3614,7 +3614,7 @@ function scan(
 
   // Stock walks the sorted entries (date, then line, then the order it
   // loaded their files, breadth first) and flags each later directive for a
-  // currency it has already seen, whichever file it is in (w31/374). The load
+  // currency it has already seen, whichever file it is in (w31-routine/374). The load
   // order is read only for a currency declared twice.
   const declaredTwice =
     new Set(commodities.map((entry) => entry.currency)).size <
@@ -3663,14 +3663,14 @@ const NO_DROPS: DroppedDirectives = new Map();
 
 /**
  * Each dated directive in the files `entryPoint` loads that stock's parser
- * drops at an error this scan finds (w31/274), by file, as 0-based
+ * drops at an error this scan finds (w31-routine/274), by file, as 0-based
  * `[start, end)` line ranges: an invalid token in it, a syntax error the
  * engine reads past (a second flag or `txn` after a header's flag, a `|`
  * after its tags, `Expenses:Food:`, `5.00 USD,`, `{1 USD}}`, `ref: (1`, a
  * flagless header) or one the engine raises itself. Stock drops it whole, so
  * none of its postings count; `ledgerFromFiles` (`engine.ts`) hands the
  * engine each blank, as it hands it each directive it raised a parse error in
- * (w31/255). `engineErrors` are the load's own located parse errors, as
+ * (w31-routine/255). `engineErrors` are the load's own located parse errors, as
  * {@link stockSyntaxErrors} takes them, so the scan for the snapshot's errors
  * reuses this one.
  */

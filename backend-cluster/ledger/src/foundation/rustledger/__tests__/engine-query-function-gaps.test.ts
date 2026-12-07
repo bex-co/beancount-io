@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/328): the engine's query path answers the stock
+ * Wiring test (w31-routine/328): the engine's query path answers the stock
  * `date_part` fields and `date_trunc` units, `getitem(open_meta(account),
  * key)` and `has_account()` on `#entries` under the names the query wrote,
  * runs the query again as written when the rewritten one fails, and refuses

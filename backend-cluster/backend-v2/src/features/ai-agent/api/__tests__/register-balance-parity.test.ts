@@ -253,7 +253,7 @@ describe("the register's balance assertions", () => {
     }
   });
 
-  // w31/041: whitespace-only account must be refused identically across REST,
+  // w31-routine/041: whitespace-only account must be refused identically across REST,
   // MCP, and GraphQL without calling the ledger service.
   it.each(["  ", "\t"])(
     "refuses whitespace-only account %p with BAD_USER_INPUT on REST, MCP, and GraphQL",

@@ -52,13 +52,13 @@ const EXCERPT_LENGTH = 40;
 /**
  * What an append is told when a quote the file already holds would take the
  * new text into a string. Each surface fixes that line with its own file
- * update; it named MCP's tool without saying whose it was (w31/410).
+ * update; it named MCP's tool without saying whose it was (w31-routine/410).
  */
 export const UNCLOSED_QUOTE_HINT =
   'Add the closing quote on that line, or write the quote as \\", with MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file, then send this call again. allowInvalid does not help: the ledger still would not read what is added.';
 
 /**
- * Refuse text that a `"` above it would take into a string (w31/282). A quote
+ * Refuse text that a `"` above it would take into a string (w31-routine/282). A quote
  * no later one in the file closes, as a half-typed `note` leaves, is an
  * invalid token to Beancount, which reads the lines below as usual. The first
  * quote of the text written below it closes it instead, so every line between
@@ -269,7 +269,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       const includes = withIncludes(target, before);
       const result = insertDirectives(includes.content, targetDirectives);
       // Written below a quote nothing closes, an include or directive would be
-      // that string's text (w31/282): refused, previewed or not.
+      // that string's text (w31-routine/282): refused, previewed or not.
       refuseTakenIntoString(
         target,
         includes.content,
@@ -350,7 +350,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     const beanCheckNewErrors = diffBeanCheckErrors(baseline, projected);
     // A refusal and a preview commit nothing, so each names an error at its
     // line in the file as it stands, above the lines the write would insert;
-    // a commit reports the line the error has once written (w31/116).
+    // a commit reports the line the error has once written (w31-routine/116).
     const currentNewErrors = atLinesBeforeEdits(
       beanCheckNewErrors,
       new Map(targets.map((target) => [target.path, target.insertions])),

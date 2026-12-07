@@ -1,7 +1,7 @@
 import { withDocumentPathFor } from "../moved-document-path";
 
 /**
- * w31/133: a relative `document` filename resolves against the folder of the
+ * w31-routine/133: a relative `document` filename resolves against the folder of the
  * file that declares it, so an entry moved to another folder has it written
  * for that folder, naming the same repository file.
  */

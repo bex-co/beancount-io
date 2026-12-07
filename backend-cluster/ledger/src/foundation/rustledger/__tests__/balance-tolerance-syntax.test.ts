@@ -68,9 +68,9 @@ describe("midCurrencyToleranceErrors (w23-routine/197)", () => {
   });
 });
 
-// w31/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
+// w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
 // `"` on it opens no string, so the lines after it are still read.
-describe("midCurrencyToleranceErrors over lines Beancount skips (w31/099)", () => {
+describe("midCurrencyToleranceErrors over lines Beancount skips (w31-routine/099)", () => {
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
       [start, "without a quote", ""],
@@ -88,10 +88,10 @@ describe("midCurrencyToleranceErrors over lines Beancount skips (w31/099)", () =
   });
 });
 
-// w31/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
+// w31-routine/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
 // it opens a string that runs to the next `"`: the balance it holds is none,
 // and stock reads on after the quote that closes it.
-describe("midCurrencyToleranceErrors after a tag line's quote (w31/269)", () => {
+describe("midCurrencyToleranceErrors after a tag line's quote (w31-routine/269)", () => {
   it("reads no balance inside the string, and flags the one after it", () => {
     const errors = run(
       [
@@ -109,9 +109,9 @@ describe("midCurrencyToleranceErrors after a tag line's quote (w31/269)", () => 
   });
 });
 
-// w31/107: stock's lexer reads `2026/08/30` and `2026-8-30` as dates too, and
+// w31-routine/107: stock's lexer reads `2026/08/30` and `2026-8-30` as dates too, and
 // bean-check 3.2.3 rejects the mid-currency tolerance on either.
-describe("midCurrencyToleranceErrors over every date spelling (w31/107)", () => {
+describe("midCurrencyToleranceErrors over every date spelling (w31-routine/107)", () => {
   it.each(["2026-08-30", "2026/08/30", "2026-8-30", "2026/8/3"])(
     "flags the line dated %s",
     (date) => {

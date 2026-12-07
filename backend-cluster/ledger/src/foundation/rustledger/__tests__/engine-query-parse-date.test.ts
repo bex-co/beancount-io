@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/327): the engine runs a one-argument `parse_date()` of a
+ * Wiring test (w31-routine/327): the engine runs a one-argument `parse_date()` of a
  * short year as stock reads it, keeps that reading when another rewrite's
  * query fails and the query runs again as written, and refuses a literal
  * stock reads as no date before it runs. The live answers are pinned against

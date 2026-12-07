@@ -14,7 +14,7 @@ describe("idColumnError", () => {
     "SELECT id FROM postings ORDER BY id LIMIT 1",
     "SELECT length(id) AS e FROM postings LIMIT 1",
     "select ID from postings",
-    // w31/283: what is still refused beside the grouping and counting forms.
+    // w31-routine/283: what is still refused beside the grouping and counting forms.
     "SELECT date FROM postings ORDER BY id",
     "SELECT date, count(*) FROM postings GROUP BY date PIVOT BY date, id",
     "SELECT date, count(*) FROM postings GROUP BY date HAVING max(id) > 3",
@@ -73,7 +73,7 @@ describe("idColumnError", () => {
     expect(idColumnError(query)).toBeUndefined();
   });
 
-  // w31/283: grouping and counting read which rows share an id, never its
+  // w31-routine/283: grouping and counting read which rows share an id, never its
   // value, and stock's per-entry hash partitions rows exactly as the ordinal.
   it.each([
     "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration",

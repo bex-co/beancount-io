@@ -2,7 +2,7 @@ import type { BeancountError } from "@rustledger/wasm";
 import { withIncludedOptionErrors } from "../included-option-errors";
 
 /**
- * w31/335: stock Beancount 3.2.3 checks each included file's `option` lines
+ * w31-routine/335: stock Beancount 3.2.3 checks each included file's `option` lines
  * with that file's own `Builder`, though it applies none of them beyond the
  * file. Every expected error below is the one stock's `bean-check` (or, for
  * the value tables, the option's own converter) gives for the same line;
@@ -122,8 +122,8 @@ describe("an option line in an included file", () => {
     ["display_precision", "USD:0.01"],
     ["plugin_processing_mode", "raw"],
     ["plugin_processing_mode", "default"],
-    // Reported where the file's own options are read for it: w31/251 and
-    // w31/246.
+    // Reported where the file's own options are read for it: w31-routine/251 and
+    // w31-routine/246.
     ["name_assets", "支出"],
     ["account_current_earnings", "收益"],
     ["booking_method", "fifo"],

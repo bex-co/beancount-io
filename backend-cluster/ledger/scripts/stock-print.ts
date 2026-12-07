@@ -1,6 +1,6 @@
 /**
  * Plain BQL `PRINT` through the shell the REST, GraphQL and MCP query tools
- * share, on the live engine and the worker (w31/322). rustledger 0.24.0's own
+ * share, on the live engine and the worker (w31-routine/322). rustledger 0.24.0's own
  * `PRINT` writes a posting's account and units and a few header fields of
  * each other directive: lot costs, prices, metadata, posting flags, booking
  * methods, balance tolerances, custom values and `pad` lines were lost, and a
@@ -11,7 +11,7 @@
  * verbatim, which reloads clean; rows and the text compare with the spaces
  * that align a column collapsed. The text is stock's layout, a blank line
  * before each transaction and commodity and between runs of one directive
- * type (w31/418). The engine also ignored `FROM OPEN ON` and `FROM CLOSE ON` and
+ * type (w31-routine/418). The engine also ignored `FROM OPEN ON` and `FROM CLOSE ON` and
  * printed the whole ledger, so the shell refuses them.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
@@ -131,7 +131,7 @@ export async function verifyStockPrint(): Promise<void> {
   const text = await shell.queryShellText({ ...params, query: "print;" });
   deepStrictEqual(text.rowCount, 14);
   // As text it is Beancount in stock's layout, blank lines included, with no
-  // header, rule or padding (w31/418).
+  // header, rule or padding (w31-routine/418).
   deepStrictEqual(collapsed(text.text), collapsed(STOCK));
   deepStrictEqual(
     text.text.split("\n").filter((line) => line.endsWith(" ")),
@@ -160,6 +160,6 @@ export async function verifyStockPrint(): Promise<void> {
   });
   deepStrictEqual(dated.table?.rows.length, 7);
   console.log(
-    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped, and refuses OPEN ON/CLOSE ON windows (w31/322); as text it is Beancount in stock's layout, not a padded table (w31/418)",
+    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped, and refuses OPEN ON/CLOSE ON windows (w31-routine/322); as text it is Beancount in stock's layout, not a padded table (w31-routine/418)",
   );
 }

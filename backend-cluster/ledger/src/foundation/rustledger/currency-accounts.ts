@@ -70,7 +70,7 @@ function pluginOpens(
  * as on any other account. The engine's own plugin opens them and books the
  * legs, but its checks read those directives against the opens the source
  * writes: each was "never opened", a close closed nothing, and a pad into or
- * out of one counted for no balance (w31/313).
+ * out of one counted for no balance (w31-routine/313).
  *
  * With the plugin declared, the engine's never-opened errors on a directive
  * dated on or after such an open are dropped. The closes of those accounts
@@ -98,7 +98,7 @@ export function checkCurrencyAccounts(
     if (opened === undefined || error.file === null || error.line === null) {
       return true;
     }
-    // The engine's `YYYY-MM-DD`, however the line spells it (w31/107).
+    // The engine's `YYYY-MM-DD`, however the line spells it (w31-routine/107).
     const used = sourceDateOf(index.at(error.file, error.line)?.text ?? "");
     if (used === undefined || used < opened) return true;
     unchecked.add(account!);

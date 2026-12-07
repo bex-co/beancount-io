@@ -83,7 +83,7 @@ let resolvers: Map<unknown, object>;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 type Surface = "rest" | "mcp" | "gql";
 const surfaces: Surface[] = ["rest", "mcp", "gql"];
-/** Each surface's own way to delete a ledger, which an owner's leave names (w31/408). */
+/** Each surface's own way to delete a ledger, which an owner's leave names (w31-routine/408). */
 const DELETE_LEDGER: Record<Surface, string> = {
   mcp: "MCP and GraphQL `deleteLedger`",
   gql: "MCP and GraphQL `deleteLedger`",
@@ -147,7 +147,7 @@ async function fixture(
           .map(user),
       ),
   );
-  // As the ledger service answers (w31/010): the owner and members get their
+  // As the ledger service answers (w31-routine/010): the owner and members get their
   // grant; another account gets its membership check's 404, and a name no
   // account has gets the host's "user does not exist".
   const permission = jest.fn(
@@ -686,7 +686,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
       }
     },
   );
-  // w31/010: docs/mcp.md promises the owner or a collaborator, and for any
+  // w31-routine/010: docs/mcp.md promises the owner or a collaborator, and for any
   // other name, whether or not the account exists, the same NOT_FOUND. An
   // existing non-member read as a masked INTERNAL_SERVER_ERROR, and a name no
   // account has as BAD_USER_INPUT, which told the caller which accounts exist.
@@ -1090,7 +1090,7 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
           ),
           hint: OWNER_LEAVE_HINT,
         });
-        // w31/408: the delete it points to is this surface's own. It named
+        // w31-routine/408: the delete it points to is this surface's own. It named
         // only `deleteLedger`, which REST has no operation called.
         expect(refusal.hint).toContain(DELETE_LEDGER[surface]);
       } finally {

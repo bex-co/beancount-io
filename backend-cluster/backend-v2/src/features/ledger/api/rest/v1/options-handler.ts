@@ -95,7 +95,7 @@ interface LedgerOptionsRead {
 }
 
 /**
- * The ledger's options, as REST routes and MCP resources (w6/m3, w31/m1).
+ * The ledger's options, as REST routes and MCP resources (w6/m3, w31-routine/m1).
  *
  * GraphQL serves each as a nested field of `Ledger` (`options`, `favaOptions`,
  * `bcioOptions`) and as a root twin; every entry point calls the same

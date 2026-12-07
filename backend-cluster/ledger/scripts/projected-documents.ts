@@ -1,6 +1,6 @@
 /**
  * A write that deletes, moves or adds a document file, on the live engine
- * through the real projection (w31/027). The repository holds the only file
+ * through the real projection (w31-routine/027). The repository holds the only file
  * under the `option "documents"` root and the file a `document` names. The
  * projection checked both against the committed tree, so deleting or renaming
  * either previewed clean, and the commit then reported `Document root … does
@@ -74,7 +74,7 @@ export async function verifyProjectedDocuments(): Promise<void> {
     }
   }
   console.log(
-    "✓ a write that deletes or renames a document file previews the root and file it loses (w31/027)",
+    "✓ a write that deletes or renames a document file previews the root and file it loses (w31-routine/027)",
   );
 
   const bare = { "main.bean": OPENS };
@@ -91,6 +91,6 @@ export async function verifyProjectedDocuments(): Promise<void> {
     fail(`the option without its files previews ${JSON.stringify(missing)}`);
   }
   console.log(
-    "✓ a write that adds the document files with the option and the document previews clean (w31/027)",
+    "✓ a write that adds the document files with the option and the document previews clean (w31-routine/027)",
   );
 }

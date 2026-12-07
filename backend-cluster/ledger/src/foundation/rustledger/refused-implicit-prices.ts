@@ -8,11 +8,11 @@ import { withStockLines } from "./stock-lines";
 
 /**
  * The prices `implicit_prices` drew from a transaction the ledger refuses
- * after the engine booked it (w31/203).
+ * after the engine booked it (w31-routine/203).
  *
- * The ledger refuses an AVERAGE sale (w31/183), a cost whose currency stock
- * cannot categorize (w31/198), and a posting at cost that reduces a position
- * held without a cost (w31/203) after the engine has booked them, and the
+ * The ledger refuses an AVERAGE sale (w31-routine/183), a cost whose currency stock
+ * cannot categorize (w31-routine/198), and a posting at cost that reduces a position
+ * held without a cost (w31-routine/203) after the engine has booked them, and the
  * engine's `implicit_prices` has already drawn a price from each of their
  * postings. Stock refuses them while it books, before any plugin runs, so
  * they imply no price: a refused buy `1 QAV {10 USD}` left a 10 USD QAV

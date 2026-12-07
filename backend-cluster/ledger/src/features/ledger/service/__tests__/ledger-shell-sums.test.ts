@@ -38,7 +38,7 @@ describe("summed inventories in shell results", () => {
     expect(sumOf("1.5", "-1.5")).toEqual({});
   });
 
-  it("does not count an emptied lot, scale included (w31/160)", () => {
+  it("does not count an emptied lot, scale included (w31-routine/160)", () => {
     // The engine merges positions of one lot, so a zero beside another is a
     // lot a sale emptied. Stock removes it, and the held lot reads as written.
     expect(sumOf("1250.50", "0.000")).toEqual({ BTC: "1250.50" });

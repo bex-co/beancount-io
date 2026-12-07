@@ -30,7 +30,7 @@ describe("resolveEntryHash", () => {
   });
 });
 
-// w31/054: entry-source optimistic-lock checksums are 64 lowercase hex digits.
+// w31-routine/054: entry-source optimistic-lock checksums are 64 lowercase hex digits.
 describe("assertSha256Format", () => {
   const VALID = "0123456789abcdef".repeat(4);
 

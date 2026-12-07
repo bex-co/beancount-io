@@ -14,7 +14,7 @@ import {
 } from "./bql-select-scopes";
 
 /**
- * The inventory a `cost(…)` or `value(…)` call reads (w31/358, w31/360), and
+ * The inventory a `cost(…)` or `value(…)` call reads (w31-routine/358, w31-routine/360), and
  * the probes the engine answers per position that check it. Shared by
  * `inventory-cost-guard.ts` and `inventory-value-guard.ts`, which each judge
  * the probe's rows for their own engine gap, so either can go on its own once

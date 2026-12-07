@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/138: stock bean-check drops a transaction's only posting when it has no
+ * w31-routine/138: stock bean-check drops a transaction's only posting when it has no
  * amount and reports nothing, while the engine reports `BOOK` "cannot infer
  * currency", so every surface called the ledger red. The engine is stubbed
  * with its own errors for the note's fixtures (WASM-free); the live check is
@@ -177,7 +177,7 @@ describe("a transaction whose only posting has no amount", () => {
       "main.bean",
     );
     expect(snapshot.valid).toBe(false);
-    // Stock's one error, on the second, not the engine's two (w31/216).
+    // Stock's one error, on the second, not the engine's two (w31-routine/216).
     expect(snapshot.errors.map((e) => [e.line, e.code, e.message])).toEqual([
       [4, "BOOK", "You may not have more than one auto-posting per currency"],
     ]);

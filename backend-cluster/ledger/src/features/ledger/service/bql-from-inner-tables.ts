@@ -22,7 +22,7 @@ import { matchFromKeyword } from "./bql-scan";
  * - Fold columns pass through: the engine's `)`-fold is the native fold
  *   the whole w23-routine/116 wrap relies on.
  * - Stock's `#` table spelling (`FROM #postings)`) is rescued like the
- *   bare name (w31/329): raw, the engine refuses it with a syntax error at
+ *   bare name (w31-routine/329): raw, the engine refuses it with a syntax error at
  *   the subquery's `(`. A `#` name is never a fold column.
  * - The dual `accounts` is rescued like any table: the owner chose
  *   table-first everywhere (w23-routine/124, 2026-10-30), so inner `FROM accounts)`
@@ -85,7 +85,7 @@ export function rescueInnerTableFrom(query: string): string {
  * closed directly by `)` and not a fold column (the native `)`-fold is
  * correct). A `#` name is always a table, so it is rescued even when the
  * rest spells a fold column: the engine then reports the unknown table
- * instead of a syntax error at the subquery's `(` (w31/329).
+ * instead of a syntax error at the subquery's `(` (w31-routine/329).
  */
 function matchInnerBareTable(
   chars: string[],

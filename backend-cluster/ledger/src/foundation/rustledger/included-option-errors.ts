@@ -3,7 +3,7 @@ import { scanDirectives } from "./plugins/collect-plugins";
 import { loadedFiles } from "./source-slice";
 
 /**
- * Stock's errors for the `option` lines of an included file (w31/335).
+ * Stock's errors for the `option` lines of an included file (w31-routine/335).
  *
  * Stock parses each file with its own `Builder`, whose `option()`
  * (`beancount/parser/grammar.py`, 3.2.3) checks every option line it reads,
@@ -17,9 +17,9 @@ import { loadedFiles } from "./source-slice";
  *
  * The rest of `option()`'s errors in an included file are reported where the
  * option is read for that file: a `name_*` or leaf account value
- * (`stock-account-names.ts`, w31/251), a `booking_method`
- * (`stock-booking-methods.ts`, w31/246), and text after the value, which is
- * a syntax error (`stockSyntaxErrors`, w31/184). The entry point's options
+ * (`stock-account-names.ts`, w31-routine/251), a `booking_method`
+ * (`stock-booking-methods.ts`, w31-routine/246), and text after the value, which is
+ * a syntax error (`stockSyntaxErrors`, w31-routine/184). The entry point's options
  * are the engine's to check.
  */
 

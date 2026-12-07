@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/179): the stream a ledger with a `pad` is queried over
+ * Wiring test (w31-routine/179): the stream a ledger with a `pad` is queried over
  * keeps a quoted number- or date-shaped metadata value quoted and an empty
  * payee `""`. The engine's wire flattens Number and Date metadata to text, so
  * the re-rendered `ref: "00123"` was written `ref: 00123` and BQL read the

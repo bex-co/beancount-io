@@ -1,5 +1,5 @@
 ; A position that nets to zero passes no decimal places on in stock: its
-; Inventory removes it, so the next amount starts at its own (w31/357).
+; Inventory removes it, so the next amount starts at its own (w31-routine/357).
 option "operating_currency" "USD"
 
 2026-01-01 open Assets:Cash

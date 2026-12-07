@@ -219,7 +219,7 @@ describe("balance-sheet summary of a cancelling transfer (w6/006)", () => {
     }
   });
 
-  // w31/413: with no conversion the ledger service converted to USD, the
+  // w31-routine/413: with no conversion the ledger service converted to USD, the
   // operating currency, and left a EUR account and its fund as they were.
   it("labels an omitted conversion that reached nothing as units", async () => {
     const held = { EUR: "4000.00", QAVWCE: "10" };

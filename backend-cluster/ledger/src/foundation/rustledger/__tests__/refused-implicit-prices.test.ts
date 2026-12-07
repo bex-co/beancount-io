@@ -2,7 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import { withoutRefusedImplicitPrices } from "../refused-implicit-prices";
 
 /**
- * w31/203: stock refuses an AVERAGE sale, a cost it cannot categorize and a
+ * w31-routine/203: stock refuses an AVERAGE sale, a cost it cannot categorize and a
  * posting at cost that reduces a position held without a cost while it books,
  * before `implicit_prices` runs. The engine booked them and drew a price from
  * each; those prices go, and every other stays.

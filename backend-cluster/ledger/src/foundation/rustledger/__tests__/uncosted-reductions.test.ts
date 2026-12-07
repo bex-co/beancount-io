@@ -6,7 +6,7 @@ import {
 } from "../uncosted-reductions";
 
 /**
- * w31/203: a sale written without its cost (`-2 QAV @ 25 USD`) leaves the
+ * w31-routine/203: a sale written without its cost (`-2 QAV @ 25 USD`) leaves the
  * account QAV without a cost beside its lots. Stock reads a later posting at
  * cost into it as a reduction and refuses it when no lot matches; the engine
  * books a new lot. The booked streams below are what the engine returns

@@ -142,7 +142,7 @@ describe("GET /api-gateway/mcp/archive/{owner}/{name}/{archive}", () => {
     expect(origin.requests).toHaveLength(0);
   });
 
-  it("refuses unknown query parameters before touching the repository (w31/073)", async () => {
+  it("refuses unknown query parameters before touching the repository (w31-routine/073)", async () => {
     const cases: Array<{ qs: string; keys: string[] }> = [
       { qs: "?bogus=1", keys: ["bogus"] },
       { qs: "?bogus", keys: ["bogus"] },
@@ -169,7 +169,7 @@ describe("GET /api-gateway/mcp/archive/{owner}/{name}/{archive}", () => {
     expect(origin.requests).toHaveLength(0);
   });
 
-  it("refuses NUL bytes and invalid UTF-8 / lone surrogates in query or path params before touching the repository (w31/073)", async () => {
+  it("refuses NUL bytes and invalid UTF-8 / lone surrogates in query or path params before touching the repository (w31-routine/073)", async () => {
     const cases: Array<{ url: string; field?: string }> = [
       { url: `${base}${PATH}?a=%00`, field: "a" },
       { url: `${base}${PATH}?a=%ED%A0%80` },
@@ -197,7 +197,7 @@ describe("GET /api-gateway/mcp/archive/{owner}/{name}/{archive}", () => {
     expect(origin.requests).toHaveLength(0);
   });
 
-  it("checks authentication and read scope before inspecting query parameters (w31/073)", async () => {
+  it("checks authentication and read scope before inspecting query parameters (w31-routine/073)", async () => {
     for (const identity of [undefined, sessionIdentity]) {
       as(identity);
       const response = await fetch(`${base}${PATH}?bogus=1`);

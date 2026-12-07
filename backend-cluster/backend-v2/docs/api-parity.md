@@ -126,7 +126,7 @@ none can dissolve into stale exemption prose:
    the same ten verbs as the only rows whose frozen MCP eligibility may narrow.
    One verb stays on MCP without some of its fields: the `userProfile` resource
    (`Query.userProfile`) leaves out the plan fields `tier`, `limits`, and
-   `hasEverSubscribed` under the same plan rule (w31/388). Its `mcpExempt`
+   `hasEverSubscribed` under the same plan rule (w31-routine/388). Its `mcpExempt`
    says so, and `profile-parity.test.ts` compares the MCP read with the REST
    profile minus those three fields.
 
@@ -298,11 +298,11 @@ than a wrong sha. `revertCommit` (REST `POST …/revert-commit`, GraphQL
 contents as one new commit, previews with `dry_run`/`dryRun`, and refuses with
 `CONFLICT` when a later commit changed any of those files. That refusal's hint,
 and a root or merge commit's, name each surface's own read, file writes and
-commit list rather than one surface's tools (w31/407), and so does an unknown
-commit's (w31/408). The three surfaces
+commit list rather than one surface's tools (w31-routine/407), and so does an unknown
+commit's (w31-routine/408). The three surfaces
 agree on the preview, the commit, the conflict, an unknown commit, a root
 commit, a credential that may not write, and a budget the undo strands, which
-each names at its `file:line` without refusing (w31/171): `revert-commit-parity.test.ts`
+each names at its `file:line` without refusing (w31-routine/171): `revert-commit-parity.test.ts`
 runs the real workflow over a repository with a commit history
 (`fake-ledger.ts`) through each surface. The `commit` field is asserted on the
 ledger service's `change-files` and entries and slice endpoints, and on each
@@ -406,12 +406,12 @@ adapters:
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
 - The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23-routine/m38, w1/234).
-- The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31/391). Ledger creation's in-progress conflict carries the same two fields.
+- The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31-routine/391). Ledger creation's in-progress conflict carries the same two fields.
 - A failed write, or one reporting `success: false`, releases the id.
 - An unreachable store lets the write proceed unprotected.
 - Without an id, Redis is never touched.
 
-Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
+Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31-routine/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
 
 ## Contract evidence required per operation
 
@@ -443,7 +443,7 @@ than one surface carries one hint, and a hint that sends the caller to another
 operation names it on each surface that can raise it, in that surface's own
 spelling (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, REST `GET` on the
 file), or names no operation when the recovery is the same everywhere
-(w31/405-w31/410). `one-surface-hints.test.ts` reads every hint in `src/` and
+(w31-routine/405-w31-routine/410). `one-surface-hints.test.ts` reads every hint in `src/` and
 fails on one that names an MCP tool or `beancount://` resource without the
 GraphQL twin `VERB_TABLE` binds and a REST route; its allow-list holds only
 files whose hints MCP alone raises, such as the category fallbacks in
@@ -858,7 +858,7 @@ workflow and PDP. It compares all ten fields with non-default values and an
 empty operating-currency list, and checks revoked access, a widened pin, and
 a ledger-service outage. The legacy `ledgerMeta` projection is unchanged.
 
-## Nested GraphQL reads (w31/m1)
+## Nested GraphQL reads (w31-routine/m1)
 
 w6/m3 left three nested reads GraphQL-only: `Ledger.favaOptions` (the
 ledger's `custom "fava-option"` values with Fava's defaults: fiscal year end,
@@ -898,7 +898,7 @@ after a success, after a failure, and for a connection that never synced, and
 checks that a list reads its sync logs once. An unknown or foreign bank
 connection or account is refused with one hint on all three surfaces, naming
 that surface's own bank listings, and those listings carry the `id`, `itemId`
-and `accountId` fields the hint names (w31/409).
+and `accountId` fields the hint names (w31-routine/409).
 `bank-submit-validation-parity.test.ts` does the same for an import that
 already landed, whose hint names each surface's journal read.
 
@@ -925,7 +925,7 @@ over a fake repository through each surface. MCP nests the verdict under
 sha256sum}`, at most 1000), `toPath` and optional `includeFrom`, and moves the
 entries' source text into `toPath` in one commit, adding its include line to
 `includeFrom` when the ledger would not load `toPath` (a new file a glob
-include covers needs none, w31/332). The surfaces agree on
+include covers needs none, w31-routine/332). The surfaces agree on
 the inputs (`dryRun`/`dry_run`, `allowInvalid`/`allow_invalid`), the result
 (`movedHashes`, `toPath`, `includeAdded`, `preview` with each moved entry's text
 as `toPath` receives it and the file it leaves, the verdict, and `commit` on a real write), the
@@ -956,7 +956,7 @@ resolves the page in one batch over one file map. `journal-parity.test.ts`
 covers the forwarding, the absent flag and the conflict on all three
 surfaces.
 
-## Directory listing fields (w21/200, w31/395)
+## Directory listing fields (w21/200, w31-routine/395)
 
 REST `GET …/files`, MCP `listLedgerFiles` and GraphQL `getLedgerDirContent`
 list one directory level from the same ledger-service response, and each entry

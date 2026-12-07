@@ -1,6 +1,6 @@
 /**
  * Two pads of one account on one day, in two files, on the live engine
- * (w31/331). Stock's pad plugin keeps the last pad it meets on an account
+ * (w31-routine/331). Stock's pad plugin keeps the last pad it meets on an account
  * active, by date and then line number whatever the file, and pads from it.
  * The engine pads from the pad it loads last: the entry point's first, then
  * each include's. With `b.bean` padding `Assets:Cash` from `Equity:Other` on
@@ -109,7 +109,7 @@ export async function verifyCrossFilePadSource(): Promise<void> {
           ),
     ),
     ["Equity:Other"],
-    "the raw engine still pads from the pad it loads last (w31/331)",
+    "the raw engine still pads from the pad it loads last (w31-routine/331)",
   );
 
   const layouts: Array<[string, Record<string, string>]> = [
@@ -138,7 +138,7 @@ export async function verifyCrossFilePadSource(): Promise<void> {
         meta: ["main.bean", 8],
         bql: [["Equity:Open", "3.80"]],
       },
-      `the pad on the later line pads, from Equity:Open, as in stock (w31/331, ${name})`,
+      `the pad on the later line pads, from Equity:Open, as in stock (w31-routine/331, ${name})`,
     );
   }
 
@@ -160,9 +160,9 @@ export async function verifyCrossFilePadSource(): Promise<void> {
       generatedFrom: true,
       bql: [["Equity:Other", "3.80"]],
     },
-    "an included pad on a later line pads, from Equity:Other, as in stock (w31/331)",
+    "an included pad on a later line pads, from Equity:Other, as in stock (w31-routine/331)",
   );
   console.log(
-    "✓ of two files' same-day pads of one account the later line pads, its source takes the padding (w31/331)",
+    "✓ of two files' same-day pads of one account the later line pads, its source takes the padding (w31-routine/331)",
   );
 }

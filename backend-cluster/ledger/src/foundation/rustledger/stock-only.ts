@@ -1,7 +1,7 @@
 import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
 
 /**
- * BQL `only(currency, inventory)` read as stock reads it (w31/254).
+ * BQL `only(currency, inventory)` read as stock reads it (w31-routine/254).
  *
  * Stock beanquery 0.2.0 runs `only()` as `inventory.get_currency_units(c)`:
  * the sum of the inventory's units in `c`, as an amount, which is `0 c` when
@@ -42,7 +42,7 @@ import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
  * fails (`only()` of one posting's amount or position, which stock refuses and
  * `filter_currency()` does not take), the query runs again as written, and a
  * result keeps the column names of the query as written. The BQL oracle pins
- * the answers against stock (`scripts/bql-oracle/`, `source: w31/254`).
+ * the answers against stock (`scripts/bql-oracle/`, `source: w31-routine/254`).
  * Remove this once the engine reads a zero sum as stock does:
  * `verify:rustledger` checks the raw engine and fails when it does.
  */

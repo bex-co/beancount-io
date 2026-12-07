@@ -47,7 +47,7 @@ it("lists only BQL columns the engine has", () => {
   const bql = served.tools.get("runBqlQuery")!;
   expect(bql).toContain("cost(position), weight, balance");
   expect(bql).not.toMatch(/\bchange\b/);
-  // w31/163: the engine's bare `cost` column drops a sale's sign and is refused.
+  // w31-routine/163: the engine's bare `cost` column drops a sale's sign and is refused.
   expect(bql).not.toMatch(/\bcost\b(?!\()/);
 });
 
@@ -113,7 +113,7 @@ it("says making a ledger public exposes its commit history", () => {
   }
 });
 
-// w31/147. Summary amounts are doubles, so an 18-decimal token reads
+// w31-routine/147. Summary amounts are doubles, so an 18-decimal token reads
 // `0.12345678901234568`. The resources an agent reads totals from say so, and
 // say where the exact decimal is, instead of leaving it to find the rounding.
 it("says summary amounts are exact only to 15 significant digits", () => {
@@ -129,11 +129,11 @@ it("says summary amounts are exact only to 15 significant digits", () => {
   }
 });
 
-// w31/222. A ledger with a `fiscal-year-end` groups reports by fiscal year
+// w31-routine/222. A ledger with a `fiscal-year-end` groups reports by fiscal year
 // and quarter. A template carries no parameter descriptions, so each read
 // that takes `interval` names the fiscal values and when they apply; the
 // trial balance takes no interval and says nothing of one. It does take
-// `time`, whose relative words include a bare fiscal_year (w31/339), so the
+// `time`, whose relative words include a bare fiscal_year (w31-routine/339), so the
 // check is on the interval hint's own spellings.
 it("names the fiscal intervals wherever a read takes interval", () => {
   const takesInterval = [...served.templates.entries()].filter(([, template]) =>

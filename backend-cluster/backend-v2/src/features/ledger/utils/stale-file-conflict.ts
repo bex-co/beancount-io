@@ -7,7 +7,7 @@ import { ConflictError } from "@/shared/errors";
  * because the CONFLICT category's names an entry-hash lookup that cannot
  * satisfy a file version check (w23-routine/147). The same hint as a write Gitea's own
  * check refuses at commit time, when the other write lands during the gate
- * (w31/405).
+ * (w31-routine/405).
  */
 export function staleFileConflict(path: string): ConflictError {
   return new ConflictError(

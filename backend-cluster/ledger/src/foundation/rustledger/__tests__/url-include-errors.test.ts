@@ -256,7 +256,7 @@ describe("locateIncludeAndPluginErrors", () => {
     expect(place(error!)).toEqual(["main.bean", 2]);
   });
 
-  // w31/237: a config written over several lines, after strings that span
+  // w31-routine/237: a config written over several lines, after strings that span
   // lines and hold plugin text.
   it("puts a plugin written over several lines on its first line", () => {
     const [error] = locateIncludeAndPluginErrors(

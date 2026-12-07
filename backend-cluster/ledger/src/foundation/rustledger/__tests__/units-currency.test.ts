@@ -6,7 +6,7 @@ import {
 } from "../cost-currency";
 
 /**
- * w31/245: a posting written with a cost or a price and no units
+ * w31-routine/245: a posting written with a cost or a price and no units
  * (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`) takes its units
  * currency from the account's holdings before the transaction when they are
  * in exactly one currency, and stock refuses the transaction `Could not

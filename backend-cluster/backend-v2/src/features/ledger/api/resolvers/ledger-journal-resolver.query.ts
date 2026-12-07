@@ -27,7 +27,7 @@ import {
 } from "@/features/ledger/utils/query-param-alias";
 
 // The kinds come from the one list every surface validates against, so a
-// kind the service accepts is never missing here (w31/145).
+// kind the service accepts is never missing here (w31-routine/145).
 const DIRECTIVE_TYPES_DESCRIPTION =
   `Directive kinds to include, e.g. ["Transaction"]: any of ` +
   `${JOURNAL_KINDS.directiveTypes.join(", ")}, in any case. Omitted, every kind is returned.`;

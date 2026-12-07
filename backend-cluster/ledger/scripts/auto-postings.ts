@@ -1,6 +1,6 @@
 /**
  * A transaction with two postings that have no amount, on the live engine
- * through the real services (w31/216). Stock allows one auto posting per
+ * through the real services (w31-routine/216). Stock allows one auto posting per
  * transaction, whatever its currencies, and refuses the whole transaction
  * for a second one with a single error on it. The engine booked a hotel in
  * EUR and a taxi in USD with both card legs left blank, each leg against one
@@ -89,7 +89,7 @@ const LOTS = [
 ].join("\n");
 
 /**
- * w31/217: a posting with a currency and no number beside a blank one. Stock
+ * w31-routine/217: a posting with a currency and no number beside a blank one. Stock
  * fills one number per currency group, the blank posting joining every
  * group: it books none of the lunch, and the later assertion counts only the
  * opening.
@@ -212,7 +212,7 @@ export async function verifyAutoPostings(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     ["E3002"],
-    `the raw engine no longer books a transaction with two auto postings in two currencies; check it matches stock, then drop autoPostingRefusals (w31/216; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine no longer books a transaction with two auto postings in two currencies; check it matches stock, then drop autoPostingRefusals (w31-routine/216; got ${JSON.stringify(rawErrors)})`,
   );
 
   deepStrictEqual(
@@ -235,12 +235,12 @@ export async function verifyAutoPostings(): Promise<void> {
         ["Liabilities:CardUsd", units("-5.00", "USD")],
       ],
     },
-    "a hotel in EUR and a taxi in USD with both card legs blank are refused whole, with stock's one error, and the EUR assertion fails (w31/216)",
+    "a hotel in EUR and a taxi in USD with both card legs blank are refused whole, with stock's one error, and the EUR assertion fails (w31-routine/216)",
   );
   deepStrictEqual(
     await surfaces("lunch", LUNCH),
     { errors: [[8, STOCK]], notBooked: ["lunch"], trial: {}, balances: [] },
-    "a lunch in one currency with two blank legs lists stock's one error (w31/216)",
+    "a lunch in one currency with two blank legs lists stock's one error (w31-routine/216)",
   );
   deepStrictEqual(
     await surfaces("lots", LOTS),
@@ -256,10 +256,10 @@ export async function verifyAutoPostings(): Promise<void> {
       trial: {},
       balances: [],
     },
-    "a later sale finds no lot of a refused buy with two blank legs, as stock (w31/216)",
+    "a later sale finds no lot of a refused buy with two blank legs, as stock (w31-routine/216)",
   );
   console.log(
-    "✓ a transaction with two postings that have no amount is refused whole, with stock's one error (w31/216)",
+    "✓ a transaction with two postings that have no amount is refused whole, with stock's one error (w31-routine/216)",
   );
 }
 
@@ -267,7 +267,7 @@ const TOO_MANY = "Too many missing numbers for currency group 'USD'";
 
 /**
  * A posting with a currency and no number beside a blank one, on the live
- * engine through the real services (w31/217). The answers are stock
+ * engine through the real services (w31-routine/217). The answers are stock
  * `bean-check` and `bean-query` 3.2.3's on the same text, but for the sale's
  * failed interpolation, which keeps the engine's words on its first line
  * (stock: `Too many missing numbers for currency group 'USD'` on line 12).
@@ -286,7 +286,7 @@ export async function verifyUnfilledGroups(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     ["E3002", "E2001"],
-    `the raw engine no longer books a posting with a currency and no number beside a blank one; check it matches stock, then drop the unfilled groups of auto-postings.ts (w31/217; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine no longer books a posting with a currency and no number beside a blank one; check it matches stock, then drop the unfilled groups of auto-postings.ts (w31-routine/217; got ${JSON.stringify(rawErrors)})`,
   );
 
   deepStrictEqual(
@@ -303,7 +303,7 @@ export async function verifyUnfilledGroups(): Promise<void> {
         ["Equity:Opening", units("-100", "USD")],
       ],
     },
-    "a lunch with a bank leg of a currency and no number beside a blank cash leg is booked none of, with stock's one error, and the assertion passes (w31/217)",
+    "a lunch with a bank leg of a currency and no number beside a blank cash leg is booked none of, with stock's one error, and the assertion passes (w31-routine/217)",
   );
   deepStrictEqual(
     await surfaces("unfilled-trip", UNFILLED_TRIP),
@@ -319,7 +319,7 @@ export async function verifyUnfilledGroups(): Promise<void> {
         ["Liabilities:Card", units("-100.00", "EUR")],
       ],
     },
-    "a trip keeps its EUR group where a bank leg of a currency and no number fails its USD group (w31/217)",
+    "a trip keeps its EUR group where a bank leg of a currency and no number fails its USD group (w31-routine/217)",
   );
   deepStrictEqual(
     await surfaces("unfilled-lots", UNFILLED_LOTS),
@@ -335,19 +335,19 @@ export async function verifyUnfilledGroups(): Promise<void> {
       trial: {},
       balances: [],
     },
-    "a later sale finds no lot of a buy booked none of for a bank leg of a currency and no number, as stock (w31/217)",
+    "a later sale finds no lot of a buy booked none of for a bank leg of a currency and no number, as stock (w31-routine/217)",
   );
   console.log(
-    "✓ a posting with a currency and no number beside a blank one fails its currency group, as stock (w31/217)",
+    "✓ a posting with a currency and no number beside a blank one fails its currency group, as stock (w31-routine/217)",
   );
 }
 
 /**
- * w31/220: a price with no number on a posting at cost is a number its group
+ * w31-routine/220: a price with no number on a posting at cost is a number its group
  * leaves out. Beside a blank leg, units left out or a second such price,
  * stock 3.2.3 says `Too many missing numbers for currency group 'USD'` on the
  * group's first such posting and books none of the group, where alone it
- * says it cannot infer the price (w31/219). The engine books the buy with no
+ * says it cannot infer the price (w31-routine/219). The engine books the buy with no
  * price and reports nothing; the answers are stock's on the same text.
  */
 const PRICED_OPENING = [
@@ -432,7 +432,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [[13, "E2001"]],
-    `the raw engine no longer books a price left out at cost beside a blank leg; check it matches stock, then drop the price scan of auto-postings.ts (w31/220; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine no longer books a price left out at cost beside a blank leg; check it matches stock, then drop the price scan of auto-postings.ts (w31-routine/220; got ${JSON.stringify(rawErrors)})`,
   );
 
   deepStrictEqual(
@@ -449,7 +449,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
         ["Equity:Opening", units("-100", "USD")],
       ],
     },
-    "a buy whose price leaves its number out beside a blank leg is booked none of, with stock's one error in place of the ledger's, and the assertion passes (w31/220)",
+    "a buy whose price leaves its number out beside a blank leg is booked none of, with stock's one error in place of the ledger's, and the assertion passes (w31-routine/220)",
   );
   deepStrictEqual(
     await surfaces("priced-fee", PRICED_FEE),
@@ -465,7 +465,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
         ["Expenses:Fee", units("3.00", "EUR")],
       ],
     },
-    "the buy keeps its EUR fee where its USD group fails (w31/220)",
+    "the buy keeps its EUR fee where its USD group fails (w31-routine/220)",
   );
   deepStrictEqual(
     await surfaces("priced-lots", PRICED_LOTS),
@@ -483,7 +483,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
         ["Income:Gains", units("-10", "USD")],
       ],
     },
-    "a later sale finds no lot of the buy booked none of, and is booked short as stock books it (w31/220)",
+    "a later sale finds no lot of the buy booked none of, and is booked short as stock books it (w31-routine/220)",
   );
   deepStrictEqual(
     await surfaces("priced-units", PRICED_UNITS),
@@ -496,7 +496,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
       trial: {},
       balances: [],
     },
-    "units left out beside the price, and two prices left out, fail the group once each (w31/220)",
+    "units left out beside the price, and two prices left out, fail the group once each (w31-routine/220)",
   );
 
   // Every write preview and gate diffs this error list.
@@ -520,7 +520,7 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
   deepStrictEqual(
     projected.newErrors.map((error) => [error.message, error.source?.lineno]),
     [[TOO_MANY, 10]],
-    "appending the buy previews stock's one error, not the ledger's own (w31/220)",
+    "appending the buy previews stock's one error, not the ledger's own (w31-routine/220)",
   );
   let refusal: unknown;
   try {
@@ -534,6 +534,6 @@ export async function verifyPricedUnfilledGroups(): Promise<void> {
     `the write is refused without allowInvalid (got ${String(refusal)})`,
   );
   console.log(
-    "✓ a price left out at cost beside a second number left out fails its currency group, as stock (w31/220)",
+    "✓ a price left out at cost beside a second number left out fails its currency group, as stock (w31-routine/220)",
   );
 }

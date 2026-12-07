@@ -129,7 +129,7 @@ describe("routeIntegerLiterals", () => {
     );
   });
 
-  // w31/381: a key list runs to its end, so a later `GROUP BY` inside an
+  // w31-routine/381: a key list runs to its end, so a later `GROUP BY` inside an
   // earlier list starts a list of its own, read for its first key alone.
   it.each([
     "SELECT x GROUP BY y GROUP BY 9007199254740993",

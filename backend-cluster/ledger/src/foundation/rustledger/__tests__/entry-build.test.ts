@@ -470,7 +470,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain("#alpha #zeta ^mno");
   });
 
-  // w31/417: Beancount's tags and links are sets, so Fava 1.31 decodes
+  // w31-routine/417: Beancount's tags and links are sets, so Fava 1.31 decodes
   // `tags: ["a", "a"]` to `frozenset({"a"})` and writes `#a` once; stock
   // reads a header that writes it twice as one tag too.
   it("writes a tag or link given twice once, as Fava 1.31 does", () => {
@@ -793,7 +793,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain('"FIFO"');
   });
 
-  // w31/146: the two methods the first enum left out render quoted too.
+  // w31-routine/146: the two methods the first enum left out render quoted too.
   it.each(["HIFO", "STRICT_WITH_SIZE"] as const)(
     "renders booking %s on an open directive",
     (booking) => {
@@ -866,7 +866,7 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
 });
 
 /**
- * w31/274: stock refuses a token after a transaction's flag (`**`, `* txn`,
+ * w31-routine/274: stock refuses a token after a transaction's flag (`**`, `* txn`,
  * `* X`), and the ledger now drops such a transaction. Every flag the entry
  * tokens accept (`entry-tokens.ts`: one of `*!&#?%`, a capital, or `txn`)
  * renders a header stock reads, with or without a payee, a narration, tags

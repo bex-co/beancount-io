@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/343: rustledger sizes a pad from the postings after the padded
+ * w31-routine/343: rustledger sizes a pad from the postings after the padded
  * account's last `open` and from none of an account never opened, and skips
  * a never-opened account in its balance checks, where Beancount reads every
  * posting. A wallet asserted at 30.00 USD read 130.00 USD and the balance

@@ -341,7 +341,7 @@ export function setReportsHandler(router: Router): void {
     // ONLY the entry-point file: beancount ignores `option` directives in
     // included files (donor parity checklist risk #10), except
     // `operating_currency`, which the snapshot aggregates as stock's loader
-    // does (w31/182).
+    // does (w31-routine/182).
     ctx.body = successResponse(
       deriveBeancountOptions({
         title: snapshot.options.title,

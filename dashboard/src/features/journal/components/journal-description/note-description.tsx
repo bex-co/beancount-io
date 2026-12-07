@@ -7,7 +7,7 @@ interface NoteDescriptionProps {
 }
 
 export function NoteDescription({ directive, compact }: NoteDescriptionProps) {
-  // A note's tags and links, as a document's row shows them (w31/341).
+  // A note's tags and links, as a document's row shows them (w31-routine/341).
   const tags = directive.tags ?? [];
   const links = directive.links ?? [];
   const marks =

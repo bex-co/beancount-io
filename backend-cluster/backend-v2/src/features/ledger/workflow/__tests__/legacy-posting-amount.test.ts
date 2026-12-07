@@ -17,7 +17,7 @@ describe("parsePostingAmount", () => {
     ["2 X", "2", "X"],
     ["0.5 BRK.B", "0.5", "BRK.B"],
     ["10 HOOL_2026", "10", "HOOL_2026"],
-    // w31/378: any length, as Beancount 3 reads a currency, and a futures
+    // w31-routine/378: any length, as Beancount 3 reads a currency, and a futures
     // contract, as the structured write takes one.
     [
       "2.60 QA20261205RLONGCURRENCYTOKEN",

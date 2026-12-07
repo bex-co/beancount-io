@@ -1,6 +1,6 @@
 /**
  * Beancount's own steps under `option "plugin_processing_mode" "raw"`, on the
- * live engine through the real services (w31/371). Raw mode runs only the
+ * live engine through the real services (w31-routine/371). Raw mode runs only the
  * plugins a ledger declares, and `beancount.ops.pad`, `beancount.ops.balance`
  * and `beancount.ops.documents` are plugins stock imports: naming them is how
  * a raw-mode ledger turns padding, balance checks and document discovery back
@@ -84,22 +84,22 @@ async function verifyPadAndBalanceSteps(): Promise<void> {
   deepStrictEqual(
     await read([RAW, ...named("pad", "balance")]),
     { errors: [padded], bank: bank("88.00") },
-    "a raw-mode ledger that names the pad and balance steps pads and fails the 2026-11-05 balance alone, as stock (w31/371)",
+    "a raw-mode ledger that names the pad and balance steps pads and fails the 2026-11-05 balance alone, as stock (w31-routine/371)",
   );
   deepStrictEqual(
     await read([RAW, ...named("pad")]),
     { errors: [], bank: bank("88.00") },
-    "a raw-mode ledger that names the pad step alone pads and checks no balance, as stock (w31/371)",
+    "a raw-mode ledger that names the pad step alone pads and checks no balance, as stock (w31-routine/371)",
   );
   deepStrictEqual(
     await read([RAW, ...named("balance")]),
     { errors: unpadded, bank: bank("-12.00") },
-    "a raw-mode ledger that names the balance step alone checks both balances with no padding, as stock (w31/371)",
+    "a raw-mode ledger that names the balance step alone checks both balances with no padding, as stock (w31-routine/371)",
   );
   deepStrictEqual(
     await read([RAW, ...named("balance", "pad")]),
     { errors: unpadded, bank: bank("88.00") },
-    "a raw-mode ledger that names the balance step above the pad step checks both balances before padding, as stock (w31/371)",
+    "a raw-mode ledger that names the balance step above the pad step checks both balances before padding, as stock (w31-routine/371)",
   );
   // Stock runs a named step a second time in the default mode: an `Unused
   // Pad entry` and the failure again. The parse runs it once.
@@ -107,7 +107,7 @@ async function verifyPadAndBalanceSteps(): Promise<void> {
     deepStrictEqual(
       await read(steps),
       { errors: [padded], bank: bank("88.00") },
-      "a default-mode ledger reads a named step clean and runs it once (w31/371)",
+      "a default-mode ledger reads a named step clean and runs it once (w31-routine/371)",
     );
   }
 
@@ -135,7 +135,7 @@ async function verifyPadAndBalanceSteps(): Promise<void> {
     [
       "12 Balance failed for Assets:Bank: expected 90.00 USD, got 88.00 USD",
     ],
-    "a write to a raw-mode ledger that names the pad and balance steps previews stock's one balance failure (w31/371)",
+    "a write to a raw-mode ledger that names the pad and balance steps previews stock's one balance failure (w31-routine/371)",
   );
 }
 
@@ -168,17 +168,17 @@ async function verifyDocumentsStep(): Promise<void> {
   deepStrictEqual(
     await documentsOf([RAW, nofolder], ["main.bean"]),
     { errors: [], documents: ["2026-11-06"] },
-    "a raw-mode ledger that does not name the documents step checks no document root or file, as stock (w31/371)",
+    "a raw-mode ledger that does not name the documents step checks no document root or file, as stock (w31-routine/371)",
   );
   deepStrictEqual(
     await documentsOf([RAW, nofolder, ...named("documents")], ["main.bean"]),
     { errors: missing, documents: ["2026-11-06"] },
-    "a raw-mode ledger that names the documents step reports the missing root and file, as stock (w31/371)",
+    "a raw-mode ledger that names the documents step reports the missing root and file, as stock (w31-routine/371)",
   );
   deepStrictEqual(
     await documentsOf(["", nofolder], ["main.bean"]),
     { errors: missing, documents: ["2026-11-06"] },
-    "a default-mode ledger reports the missing root and file, as stock (w31/021)",
+    "a default-mode ledger reports the missing root and file, as stock (w31-routine/021)",
   );
 
   const docs = 'option "documents" "docs"';
@@ -186,13 +186,13 @@ async function verifyDocumentsStep(): Promise<void> {
   deepStrictEqual(
     (await documentsOf([RAW, docs], withStatement)).documents,
     ["2026-11-06"],
-    "a raw-mode ledger that does not name the documents step finds no statement, as stock (w31/371)",
+    "a raw-mode ledger that does not name the documents step finds no statement, as stock (w31-routine/371)",
   );
   for (const header of [[RAW, docs, ...named("documents")], ["", docs]]) {
     deepStrictEqual(
       await documentsOf(header, withStatement),
       { errors: [], documents: ["2026-11-06", "2026-11-10"] },
-      "the documents step finds the statement under its root, as stock (w21/738, w31/371)",
+      "the documents step finds the statement under its root, as stock (w21/738, w31-routine/371)",
     );
   }
 }
@@ -201,6 +201,6 @@ export async function verifyRawPluginSteps(): Promise<void> {
   await verifyPadAndBalanceSteps();
   await verifyDocumentsStep();
   console.log(
-    "✓ raw plugin processing runs Beancount's pad, balance and documents steps only where the ledger names them, in its order, as stock (w31/371)",
+    "✓ raw plugin processing runs Beancount's pad, balance and documents steps only where the ledger names them, in its order, as stock (w31-routine/371)",
   );
 }

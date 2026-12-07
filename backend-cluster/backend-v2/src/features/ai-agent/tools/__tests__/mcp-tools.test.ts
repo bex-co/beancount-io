@@ -612,7 +612,7 @@ describe("executeEditLedgerFiles", () => {
       expect(repo.remote()).toBe("; 0\n; 1\n");
     });
 
-    // w31/132: the re-applied edit skipped the gate, so a change bean-check
+    // w31-routine/132: the re-applied edit skipped the gate, so a change bean-check
     // would refuse on the winner's text committed without allow_invalid.
     it("checks a re-applied edit again against the winner's text", async () => {
       const repo = racingRepo(winner, brokenTogether);
@@ -1241,7 +1241,7 @@ describe("executeEditLedgerFiles", () => {
     });
   });
 
-  // w31/361: past 10,000 lines the preview was `@@ too large to preview @@`
+  // w31-routine/361: past 10,000 lines the preview was `@@ too large to preview @@`
   // whatever the edit's size.
   it("dry_run: previews a one-line append to a 10,001-line file as one hunk", async () => {
     const content = Array.from(

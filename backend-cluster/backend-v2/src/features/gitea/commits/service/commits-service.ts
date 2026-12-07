@@ -62,7 +62,7 @@ export async function findCommit(
 ) {
   assertCommitRef(sha, "sha");
   // Gitea treats an empty `sha` query parameter as default-branch HEAD rather
-  // than refusing it (w31/034).
+  // than refusing it (w31-routine/034).
   if (sha.trim() === "") {
     throw new BadUserInputError(
       "sha is required",
@@ -288,7 +288,7 @@ export class CommitsService implements ICommitsService {
     assertHostPage(page, limit);
     assertCommitRef(branch, "branch");
     // Gitea treats an empty `sha` query parameter as the default branch rather
-    // than refusing it, and tab-only strings bypass assertCommitRef (w31/047).
+    // than refusing it, and tab-only strings bypass assertCommitRef (w31-routine/047).
     if (branch.trim() === "") {
       throw new BadUserInputError(
         "branch must not be empty",

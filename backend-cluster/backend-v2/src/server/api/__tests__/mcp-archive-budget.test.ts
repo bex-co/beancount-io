@@ -1,5 +1,5 @@
 /**
- * w31/112: the MCP streaming archive route spent two archive-budget tokens per
+ * w31-routine/112: the MCP streaming archive route spent two archive-budget tokens per
  * download for a personal API key. The shared REST limiter charged the matched
  * op, then the handler charged the same op again, so the documented 30
  * downloads a minute stopped at 15, and the shared bucket starved the v1
@@ -195,7 +195,7 @@ function postMcp(method: string, params?: Record<string, unknown>) {
   );
 }
 
-describe("the MCP streaming archive route spends one archive token per download (w31/112)", () => {
+describe("the MCP streaming archive route spends one archive token per download (w31-routine/112)", () => {
   it("lets a personal API key stream the documented 30 archives a minute", async () => {
     for (let fetchNo = 1; fetchNo <= 30; fetchNo += 1) {
       const { status } = await fetchStatus(STREAM, asKey);

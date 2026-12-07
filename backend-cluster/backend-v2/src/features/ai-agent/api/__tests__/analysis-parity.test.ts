@@ -443,13 +443,13 @@ describe("report query validation", () => {
 });
 
 /**
- * w31/142. The SDK matches a simple `{var}` as `([^/,]+)`, because RFC 6570
+ * w31-routine/142. The SDK matches a simple `{var}` as `([^/,]+)`, because RFC 6570
  * separates list values with commas, so a raw comma in a payee ended the
  * variable early, matched no template, and the catch-all answered NOT_FOUND
  * — while REST took the same comma in its query. No template here takes a
  * list, so a raw comma and `%2C` read the same value REST reads.
  */
-describe("a raw comma in a resource path value (w31/142)", () => {
+describe("a raw comma in a resource path value (w31-routine/142)", () => {
   it.each([
     ["payee-transactions", "getPayeeTransactions", "payee", "Acme, Inc."],
     ["payee-accounts", "getPayeeAccounts", "payee", "Smith, John"],
@@ -499,7 +499,7 @@ describe("a raw comma in a resource path value (w31/142)", () => {
   );
 });
 
-describe("account-report and interval-totals blank accountName parity (w31/040, w31/045)", () => {
+describe("account-report and interval-totals blank accountName parity (w31-routine/040, w31-routine/045)", () => {
   let resolvers: Map<unknown, object>;
   let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 

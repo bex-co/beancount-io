@@ -2,7 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import { withStockPaddingNumbers } from "../stock-padding-numbers";
 
 /**
- * w31/357: stock's pad plugin sums the padded account in an `Inventory` that
+ * w31-routine/357: stock's pad plugin sums the padded account in an `Inventory` that
  * removes a position netting to zero, so after `-28.050 USD` and its
  * `28.050 USD` padding, a `-21.75 USD` lunch and `balance … 50.00 USD` pad
  * `71.75 USD`. rustledger 0.24.0 keeps the `0.000` position and padded

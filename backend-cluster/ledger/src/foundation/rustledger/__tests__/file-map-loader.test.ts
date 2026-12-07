@@ -23,7 +23,7 @@ describe("globToRegExp safety bounds", () => {
     expect(globToRegExp("*".repeat(65))).toBeNull();
   });
 
-  // w31/247: Python's glob spans folders only for a `**` that is a whole path
+  // w31-routine/247: Python's glob spans folders only for a `**` that is a whole path
   // part; any other run of stars, `***` included, is one `*`.
   it("spans folders only for a `**` that is a whole path part", () => {
     const recursive = globToRegExp("books/**/2024.bean");
@@ -45,7 +45,7 @@ describe("globToRegExp safety bounds", () => {
     expect(globToRegExp("txns/a**")?.test("txns/a/b.bean")).toBe(false);
   });
 
-  // w31/247: a `**/` passes over whole folders only, and a name's leading dot
+  // w31-routine/247: a `**/` passes over whole folders only, and a name's leading dot
   // is read only by a pattern part that starts with a literal `.`.
   it("reads `**/` as whole folders and a hidden name only by a dotted part", () => {
     const folders = globToRegExp("t/**/b.bean");
@@ -725,7 +725,7 @@ describe("include targets", () => {
     ]);
   });
 
-  // w31/285: stock's parser, recovering from a syntax error on a line, reads
+  // w31-routine/285: stock's parser, recovering from a syntax error on a line, reads
   // an `include` after the token it refused, so the file is loaded; and it
   // refuses an `include` with another declaration after its path. Stock
   // 3.2.3's loader on the same text.
@@ -760,7 +760,7 @@ describe("include targets", () => {
     ]);
   });
 
-  // w31/286: stock's grammar takes one quoted path after `include`, then the
+  // w31-routine/286: stock's grammar takes one quoted path after `include`, then the
   // line's end or a `;` comment, and its loader loads nothing for any other
   // line. Stock 3.2.3's loader on the same text.
   it.each<[string, string[]]>([
@@ -779,7 +779,7 @@ describe("include targets", () => {
     ['include "sub.bean" 2026-02-30', []],
     ['include "sub.bean" #archived ; note', []],
     ['include "sub.bean" archived\r', []],
-    // w31/294: a token written against the keyword, which stock's lexer
+    // w31-routine/294: a token written against the keyword, which stock's lexer
     // reads as one of its own; a doubled keyword is read from the second.
     ['include1 "sub.bean"', []],
     ['includes "sub.bean"', []],
@@ -816,7 +816,7 @@ describe("include targets", () => {
     // Stock drops the transaction at the include, then refuses the include.
     expect(text('  include "sub.bean" archived')).toEqual([]);
     expect(text("  ; note", '  include "sub.bean" #x')).toEqual([]);
-    // It loads one read clean (w31/285).
+    // It loads one read clean (w31-routine/285).
     expect(text('  include "sub.bean"')).toEqual(["sub.bean"]);
     // Below a blank line, or a column-0 line, which end the transaction.
     expect(text("", '  include "sub.bean" archived')).toEqual(["sub.bean"]);
@@ -851,7 +851,7 @@ describe("include targets", () => {
     ]);
   });
 
-  // w31/287: stock's parser reads an `include` after a dated line's token it
+  // w31-routine/287: stock's parser reads an `include` after a dated line's token it
   // refuses: a date in front of the include, or an include run onto a
   // directive's line. Stock 3.2.3's loader on the same text.
   it.each<[string, string[]]>([
@@ -886,7 +886,7 @@ describe("include targets", () => {
     ]);
   });
 
-  // w31/289: and an `include` run onto an indented line of a dated directive
+  // w31-routine/289: and an `include` run onto an indented line of a dated directive
   // (a lost line break after a posting), which stock reads past the token
   // its grammar refuses there. Stock 3.2.3's loader on the same text.
   it.each<[string, string, string[]]>([

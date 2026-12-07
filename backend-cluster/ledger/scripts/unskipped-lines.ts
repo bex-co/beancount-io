@@ -1,6 +1,6 @@
 /**
  * Column-0 lines stock's lexer does not skip, on the live engine through the
- * real parse (w31/244): `#` and a tag character (`#TODO reconcile`, `#2026`)
+ * real parse (w31-routine/244): `#` and a tag character (`#TODO reconcile`, `#2026`)
  * is a tag, and a line holding only `#`, `*`, `:`, `!`, `&`, `?` or `%` is a
  * token of its own. Stock 3.2.3's `bean-check`, `bea check` and Fava refuse
  * each; `parseableFiles` hands the engine every such line as a `;` comment,
@@ -54,7 +54,7 @@ export async function verifyUnskippedLines(): Promise<void> {
   deepStrictEqual(
     located,
     [],
-    "the raw engine places an error on a column-0 line stock's lexer does not skip; check it gives stock's error, then drop the w31/244 rule",
+    "the raw engine places an error on a column-0 line stock's lexer does not skip; check it gives stock's error, then drop the w31-routine/244 rule",
   );
 
   const snapshot = await parseLedgerFiles(
@@ -76,21 +76,21 @@ export async function verifyUnskippedLines(): Promise<void> {
       `27:1 ${lone("FLAG", "!")}`,
       `30:1 ${lone("FLAG", "%")}`,
     ],
-    "each column-0 line stock's lexer does not skip is its syntax error, at its line, and each line it skips stays clean (w31/244)",
+    "each column-0 line stock's lexer does not skip is its syntax error, at its line, and each line it skips stays clean (w31-routine/244)",
   );
   deepStrictEqual(
     snapshot.directives
       .filter((directive) => directive.type === "transaction")
       .map((directive) => directive.narration),
     ["below the rows"],
-    "the engine still reads the lines as comments, so the entry below them books (w31/244)",
+    "the engine still reads the lines as comments, so the entry below them books (w31-routine/244)",
   );
   console.log(
-    "✓ a column-0 `#TODO`, `#2026` or lone `#`, `*`, `:`, `!` or `%` line stock's lexer does not skip is its syntax error (w31/244)",
+    "✓ a column-0 `#TODO`, `#2026` or lone `#`, `*`, `:`, `!` or `%` line stock's lexer does not skip is its syntax error (w31-routine/244)",
   );
 }
 
-/** The note's ledger before the dry run, `Assets:Cash` at 49.75 USD (w31/269). */
+/** The note's ledger before the dry run, `Assets:Cash` at 49.75 USD (w31-routine/269). */
 const FUNDED = [
   "2026-01-01 open Assets:Cash USD",
   "2026-01-01 open Expenses:Food:Coffee",
@@ -109,7 +109,7 @@ const BALANCE = ["", "2026-09-01 balance Assets:Cash  45.25 USD", ""];
 
 /**
  * A tag line read as stock reads it, on the live engine through the real
- * services (w31/269): a quote on it opens a string that runs to the next `"`
+ * services (w31-routine/269): a quote on it opens a string that runs to the next `"`
  * and drops the entry it runs into, and a dated directive after the tag books.
  * The errors and balances are stock 3.2.3's `bean-check` on the same text.
  */
@@ -143,7 +143,7 @@ export async function verifyTagLines(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund"],
-    "the raw engine books a dated directive after a tag now; check it gives stock's errors, then drop the w31/269 shift",
+    "the raw engine books a dated directive after a tag now; check it gives stock's errors, then drop the w31-routine/269 shift",
   );
 
   const tagError = `syntax error, unexpected TAG: ${TAG_LINE}`;
@@ -171,7 +171,7 @@ export async function verifyTagLines(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("49.75", "USD")]],
     },
-    "a quote on a tag line opens a string that drops the open and the coffee it runs into (w31/269)",
+    "a quote on a tag line opens a string that drops the open and the coffee it runs into (w31-routine/269)",
   );
   const { directives } = await parseLedgerFiles(
     { "main.bean": quoted },
@@ -183,7 +183,7 @@ export async function verifyTagLines(): Promise<void> {
       directive.type === "open" ? [directive.account] : [],
     ),
     ["Assets:Cash", "Expenses:Food:Coffee", "Equity:Opening"],
-    "the engine is handed no open a tag line's string holds (w31/269)",
+    "the engine is handed no open a tag line's string holds (w31-routine/269)",
   );
 
   const datedRead = await surfaces("tag-line-directive", dated);
@@ -193,9 +193,9 @@ export async function verifyTagLines(): Promise<void> {
       errors: [[9, tagError]],
       balances: [["Assets:Cash", units("45.25", "USD")]],
     },
-    "a dated directive after a tag books, and the balance after it passes (w31/269)",
+    "a dated directive after a tag books, and the balance after it passes (w31-routine/269)",
   );
   console.log(
-    "✓ a tag line's quote opens a string to the next quote, and a dated directive after its tag books (w31/269)",
+    "✓ a tag line's quote opens a string to the next quote, and a dated directive after its tag books (w31-routine/269)",
   );
 }

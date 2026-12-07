@@ -261,10 +261,10 @@ describe("documented lenient values", () => {
   });
 });
 
-// w31/071: numeric URL query and path parameters must accept only strict
+// w31-routine/071: numeric URL query and path parameters must accept only strict
 // base-10 strings — never silently coerce `""` / whitespace to `0` or accept
 // hex / binary / octal / scientific / float literals via JS `Number()`.
-describe("strict numeric query and path parameters (w31/071)", () => {
+describe("strict numeric query and path parameters (w31-routine/071)", () => {
   const invalidInts = [
     ["empty string", ""],
     ["whitespace", "%20%20"],

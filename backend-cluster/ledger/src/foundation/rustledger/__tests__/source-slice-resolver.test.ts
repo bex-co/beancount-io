@@ -51,7 +51,7 @@ describe("findEntrySliceWithFullLedger", () => {
   });
 });
 
-// w31/285: a directive stock's parser reads past an error on its line
+// w31-routine/285: a directive stock's parser reads past an error on its line
 // (`// 2026-02-01 * …`) is booked, but has no block of its own to write. The
 // hash scan would find the byte-identical entry below it and write that one.
 describe("an entry read past an error on its line", () => {
@@ -97,7 +97,7 @@ describe("an entry read past an error on its line", () => {
   });
 });
 
-// w31/287: a dated line stock refuses partway books the entry later on it (a
+// w31-routine/287: a dated line stock refuses partway books the entry later on it (a
 // second date in front of the real one, two directives on one line). The
 // line's block holds the text stock dropped too, so an edit of the entry
 // would write over it: the entry resolves to no block.
@@ -136,7 +136,7 @@ describe("an entry read past a dated line's error", () => {
     ).resolves.toMatchObject({ file: "main.bean", startLine: 0 });
   });
 
-  // w31/289: and one read from an indented line, a header run onto a
+  // w31-routine/289: and one read from an indented line, a header run onto a
   // posting's line: its line's block is the transaction stock dropped.
   it("resolves an entry read from an indented line to no block", async () => {
     const files: FileMap = {

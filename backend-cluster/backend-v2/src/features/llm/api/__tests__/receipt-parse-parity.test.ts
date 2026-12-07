@@ -33,7 +33,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-/** Each surface's own upload-URL request, which the key hints name (w31/410). */
+/** Each surface's own upload-URL request, which the key hints name (w31-routine/410). */
 const UPLOAD_URL: Record<string, string> = {
   mcp: "MCP and GraphQL `generateTempAssetUploadUrl`",
   gql: "MCP and GraphQL `generateTempAssetUploadUrl`",
@@ -444,7 +444,7 @@ it.each([undefined, "beancount-mobile"])(
     const f = await fixture(identity, appId);
     f.metadata.mockResolvedValue({ contentType: "text/csv" });
     try {
-      // w31/410: the hint names each surface's upload-URL request; it named
+      // w31-routine/410: the hint names each surface's upload-URL request; it named
       // `generateTempAssetUploadUrl` alone, which REST has no operation called.
       const r = await f.rest();
       expect(r.status).toBe(400);
@@ -773,7 +773,7 @@ it("answers an issued but never-uploaded receipt as NOT_FOUND on REST, GraphQL a
     storage.getObjectMetadata(key),
   );
   try {
-    // w31/410: one hint on every surface, naming each surface's upload-URL
+    // w31-routine/410: one hint on every surface, naming each surface's upload-URL
     // request. It named `generateTempAssetUploadUrl` alone, which REST has
     // no operation called.
     const r = await f.rest();

@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/216: stock allows one posting with no amount per transaction, whatever
+ * w31-routine/216: stock allows one posting with no amount per transaction, whatever
  * its currencies, and refuses the whole transaction for a second one with a
  * single error ("You may not have more than one auto-posting per currency").
  * The engine reports `E3002` instead; it books a hotel in EUR and a taxi in
@@ -214,7 +214,7 @@ describe("a transaction with two postings that have no amount", () => {
       [10, "BOOK", "You may not have more than one auto-posting per currency"],
     ]);
     expect(snapshot.valid).toBe(false);
-    // No balance counts it, and Fava's lists leave it out (w31/215).
+    // No balance counts it, and Fava's lists leave it out (w31-routine/215).
     expect(narrations(snapshot.directives.filter(isUnbookedDirective))).toEqual(
       ["hotel and taxi"],
     );

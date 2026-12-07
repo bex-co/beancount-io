@@ -349,7 +349,7 @@ function valueLot(
  * A lot that nets to zero is removed, as beancount's `add_amount` and Fava's
  * `CounterInventory.add` remove it, so the next amount starts a lot at its own
  * decimal places: `28.050`, `-28.050`, then `-21.75` hold `-21.75`, not the
- * `-21.750` a kept `0.000` lot passed on (w31/357). A zero amount opens no lot.
+ * `-21.750` a kept `0.000` lot passed on (w31-routine/357). A zero amount opens no lot.
  */
 export class LotInventory {
   private readonly lots = new Map<string, Lot>();
@@ -383,7 +383,7 @@ export class LotInventory {
 
   /** Net a posting's units into its `(currency, cost)` lot. */
   addPosting(posting: PostingJson): void {
-    // A posting the engine could not fill has an empty number (w31/218).
+    // A posting the engine could not fill has an empty number (w31-routine/218).
     if (!posting.units?.number) return;
     const perUnit = bookedCostPerUnit(posting);
     const costNumber = perUnit?.number ?? null;
@@ -515,7 +515,7 @@ export class LotInventory {
 /**
  * Net `value` into `map[currency]`, keeping the widest scale. A total that
  * nets to zero leaves, as in Fava's `SimpleCounterInventory.add`, so it passes
- * no places to the next lot (w31/357).
+ * no places to the next lot (w31-routine/357).
  */
 function addScaledInto(
   map: Map<string, { value: BigNumber; scale: number }>,

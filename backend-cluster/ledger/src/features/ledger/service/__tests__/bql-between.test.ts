@@ -1,6 +1,6 @@
 import { rewriteBqlBetween as rewrite } from "../bql-between";
 
-describe("rewriteBqlBetween (w23-routine/191, w31/298)", () => {
+describe("rewriteBqlBetween (w23-routine/191, w31-routine/298)", () => {
   it.each([
     // String bounds (w23-routine/191).
     [
@@ -31,7 +31,7 @@ describe("rewriteBqlBetween (w23-routine/191, w31/298)", () => {
       "SELECT count(*) FROM payee BETWEEN 'A' AND 'M'",
       "SELECT count(*) FROM (payee >= 'A' AND payee <= 'M')",
     ],
-    // Number and date bounds (w31/298).
+    // Number and date bounds (w31-routine/298).
     [
       "SELECT account, cost_number WHERE cost_number BETWEEN 100 AND 105",
       "SELECT account, cost_number WHERE (cost_number >= 100 AND cost_number <= 105)",

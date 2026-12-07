@@ -218,19 +218,19 @@ const STALE_TARGET = "it has changed since it was loaded; refresh and retry";
 
 /**
  * How many times a source-slice write runs before a lost race is the
- * caller's: the bound backend-v2 gives the entry writes (w31/007).
+ * caller's: the bound backend-v2 gives the entry writes (w31-routine/007).
  */
 const SOURCE_WRITE_ATTEMPTS = 3;
 
 /**
  * Why a source-slice write that lost every attempt was refused. backend-v2
- * keys its hint to send the same call again on this wording (w31/131).
+ * keys its hint to send the same call again on this wording (w31-routine/131).
  */
 const SOURCE_WRITE_RACE_LOST = `concurrent writes changed the files this write touches before each of ${SOURCE_WRITE_ATTEMPTS} attempts could commit; nothing was written`;
 
 /**
  * Where a write's first attempt found each entry it addresses, so an attempt
- * run again after a lost race addresses the same blocks (w31/131). A re-run
+ * run again after a lost race addresses the same blocks (w31-routine/131). A re-run
  * resolves the caller's entry hashes on a fresh load, where a twin that a
  * concurrent write added or removed makes the same hash name another block.
  * The commit's re-location refuses that (w23-routine/m1), and so does the re-run:
@@ -271,7 +271,7 @@ class LocationFence {
  * Re-locate an entry's exact source block in ONE file's CURRENT content: the
  * loaded content for the check's projection, then the content the commit
  * read, which it lands on only when that is still what the check judged
- * (w31/131). If the old line now contains another dated block, treat the
+ * (w31-routine/131). If the old line now contains another dated block, treat the
  * target as changed; if it disappeared entirely, report it missing.
  *
  * A changed twin count is a changed target too: with two identical entries the
@@ -301,7 +301,7 @@ function relocateSlices(
   });
 }
 
-/** Where each transform edited its file, recorded when it runs (w31/116). */
+/** Where each transform edited its file, recorded when it runs (w31-routine/116). */
 type LineEdits = Map<string, LineEdit[]>;
 
 /** The files a write's transforms would leave, run over `files`; nothing is committed. */
@@ -417,7 +417,7 @@ type PadDirective = Extract<DirectiveJson, { type: "pad" }>;
  * decides; the loader pads only against those. A pad whose assertion the
  * export leaves out (a `time` window ending between them, an `account` filter
  * that selects the pad by its source account) would load as an "Unused Pad
- * entry", and its account would lose the padded amount (w31/213).
+ * entry", and its account would lose the padded amount (w31-routine/213).
  *
  * `ledger` is the snapshot's stream, where each pad's padding follows it.
  */
@@ -467,7 +467,7 @@ function padsAndTheirPadding(
  * so the synthetic one stays out). A pad is written only with every assertion
  * it draws on; otherwise the padding it generated is written in its place, as
  * an ordinary transaction, so the text holds what the ledger holds and has no
- * unused pad (w31/213). With a `time` window the clamp's `S` opening
+ * unused pad (w31-routine/213). With a `time` window the clamp's `S` opening
  * summaries are kept too: they carry every pre-window balance and cost lot,
  * without which in-window assertions and lot reductions cannot hold on load;
  * its other entries (conversions) are left out.
@@ -530,7 +530,7 @@ export type EntryContextResult = {
 
 /**
  * The file each `document*` value of the stream's entries names, for the
- * journal rows (w31/389). The source a number- or date-shaped value is
+ * journal rows (w31-routine/389). The source a number- or date-shaped value is
  * written in is read only for such a value, as the engine read it.
  */
 function documentFilesOf(
@@ -757,7 +757,7 @@ interface ILedgerJournalService {
  * keeps a sale whose booking fails, so it is in no opening balance, transfer
  * or conversion. The original then takes the copy's place, so a journal still
  * lists one dated inside the window where it falls, with the postings to fix
- * (w21/678, w31/376).
+ * (w21/678, w31-routine/376).
  */
 function clampListingUnbooked(
   directives: readonly DirectiveJson[],
@@ -801,7 +801,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     });
     // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
     // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31/326).
+    // or the declaration they are refused for (w31-routine/326).
     const fiscalYearEnd = ledgerFiscalYearEnd(
       snapshot.directives,
       files,
@@ -868,7 +868,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    *
    * An entry a re-run no longer finds was there for the first attempt: a
    * concurrent write changed it, the same `CONFLICT` the commit's
-   * re-location gives (w31/131).
+   * re-location gives (w31-routine/131).
    */
   private async locateSlices(
     files: FileMap,
@@ -913,22 +913,22 @@ export class LedgerJournalService implements ILedgerJournalService {
    * not have, as structured adds are refused (w0/m2, w21/m1). The transforms
    * run over the loaded files, so nothing is committed; the commit lands them
    * only on that same content, and a write that another write overtakes runs
-   * again from its load (w31/131). Errors the ledger already had never block.
+   * again from its load (w31-routine/131). Errors the ledger already had never block.
    * The check always runs: `allowInvalid` suppresses only the refusal, and
    * the projection is reported on the response (w23-routine/161).
    *
    * Given where the transforms edited each file (the lines a delete cuts,
    * an edit replaces, an include goes in), a refusal or a `dryRun` names each
    * new error at its line in the file as it stands, since neither commits
-   * (w5/1202, w31/101, w31/116). A committed write reports the line after
+   * (w5/1202, w31-routine/101, w31-routine/116). A committed write reports the line after
    * the edit, where the error now lives.
    *
    * Given the lines a move carries to another file (`moved`), an error the
-   * ledger had inside them is the same error in that file (w31/126).
+   * ledger had inside them is the same error in that file (w31-routine/126).
    *
    * A budget the write orphans is a new error too, at its line: bean-check
    * never reads a `custom "budget"` account, so dropping the only `open` it
-   * relies on read as clean (w31/170, {@link orphanedBudgets}).
+   * relies on read as clean (w31-routine/170, {@link orphanedBudgets}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -974,7 +974,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    * content {@link projectWriteErrors} checked. A file another write changed
    * since is a {@link LostWriteRaceError}, which {@link rerunLostRace} answers
    * by running the whole write again. Re-applying the edit to the fresh
-   * content committed a change bean-check never saw (w31/131).
+   * content committed a change bean-check never saw (w31-routine/131).
    */
   private async commitTransforms(
     ledgerId: string,
@@ -1008,7 +1008,7 @@ export class LedgerJournalService implements ILedgerJournalService {
 
   /**
    * Run a source-slice write, and run it again from its load when another
-   * write changes a file it touches before it commits (w31/131). Each attempt
+   * write changes a file it touches before it commits (w31-routine/131). Each attempt
    * loads the ledger, locates the entries, checks the projection, and
    * commits onto exactly the content it checked, so a refusal and the
    * reported projection apply to the ledger the write lands on. The fence
@@ -1042,7 +1042,7 @@ export class LedgerJournalService implements ILedgerJournalService {
    * retained-earnings / conversion entries) rather than plain-truncating, so
    * the account journal's running balance starts from the pre-window opening
    * balance. Both journals read through here, so a transaction that failed
-   * booking is in neither one's opening balance (w31/376). Maps a bad
+   * booking is in neither one's opening balance (w31-routine/376). Maps a bad
    * `time`/`filter` to a 400.
    */
   private async clampForJournal(
@@ -1316,7 +1316,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     // The tolerance and booking options too, and the `open` of each account
     // that names its own booking method, since `auto_accounts` opens the rest
     // with the default: without them a ledger that checks clean exported text
-    // that does not balance or book (w31/175). They lead every page.
+    // that does not balance or book (w31-routine/175). They lead every page.
     for (const line of validityOptionLines(
       snapshot.files[snapshot.entryPoint],
     )) {
@@ -1326,7 +1326,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     // The engine's parse turns a number or a date in metadata into text, so
     // the source says which of those values it quoted: `invoice: "00123"`
     // was written `invoice: 00123`, the number 123, and `"0000-00-00"`
-    // failed the export's bean-check (w31/257).
+    // failed the export's bean-check (w31-routine/257).
     const quotedMeta = quotedMetaInSource(snapshot.files, snapshot.entryPoint);
     const textOf = (directive: DirectiveJson) =>
       directiveToText(directive, {
@@ -1680,10 +1680,10 @@ export class LedgerJournalService implements ILedgerJournalService {
    * delete's re-locating transform and is appended, byte for byte and in
    * ledger order, to `toPath` (created when absent). A slice inside its file's
    * `pushtag`/`pushmeta` scope first gets that scope's tags and metadata
-   * written onto it, since the scope stays behind (w31/016); the preview shows
+   * written onto it, since the scope stays behind (w31-routine/016); the preview shows
    * the text the target receives. `includeFrom`, a loaded
    * file, gains `include "<toPath>"` when the target is not already reached
-   * (a new target a glob include covers is reached, w31/332);
+   * (a new target a glob include covers is reached, w31-routine/332);
    * without it an unreached target is refused, as appending to an unloaded
    * file is (w23-routine/035), since the entries would count nowhere.
    */
@@ -1732,7 +1732,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     const { entryPoint, repoPaths, sourceFiles } = loaded;
     // Reach is read on the files the move leaves, where a new toPath exists:
     // a glob include that covers it loads it with no include of its own, and
-    // a literal one beside the glob is a duplicate (w31/332).
+    // a literal one beside the glob is a duplicate (w31-routine/332).
     const reached =
       sourceFiles.includes(toPath) ||
       (!Object.hasOwn(loaded.files, toPath) &&
@@ -1759,7 +1759,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       assertLiteralIncludePath(toPath, "toPath");
     }
     // A file the load could not decode as text holds nothing for the check to
-    // judge, so the commit would write onto bytes no check saw (w31/131).
+    // judge, so the commit would write onto bytes no check saw (w31-routine/131).
     for (const [path, field] of [
       [toPath, "toPath"],
       [includeFrom, "includeFrom"],
@@ -1799,7 +1799,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       moved.map(({ slice }) => slice),
     );
     // A relative document filename names a file beside its own file, so it
-    // is rewritten to name that file from toPath's folder (w31/133).
+    // is rewritten to name that file from toPath's folder (w31-routine/133).
     const repoFiles = new Set(repoPaths);
     const texts = scoped.map((text, index) =>
       withDocumentPathFor(text, moved[index].slice.file, toPath, (path) =>
@@ -1826,7 +1826,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       const target = posix.relative(posix.dirname(includeFrom), toPath);
       const prior = transforms.get(includeFrom);
       // Escaped, in the file's line ending, after its last include (w23-routine/062).
-      // It goes in after the file's cuts, in the text they left (w31/116).
+      // It goes in after the file's cuts, in the text they left (w31-routine/116).
       transforms.set(includeFrom, async (current) => {
         const cut = prior ? await prior(current) : (current ?? "");
         const cuts = prior ? (edits.get(includeFrom) ?? []) : [];
@@ -1836,7 +1836,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       });
     }
 
-    // An error the ledger had inside a moved entry moves with it (w31/126).
+    // An error the ledger had inside a moved entry moves with it (w31-routine/126).
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
@@ -1853,7 +1853,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     // A document's filename is part of its hash, so an entry whose filename
     // was rewritten is known by a new one, read from the files the move
     // leaves: the commit lands on exactly the content projected here
-    // (w31/131). Every other entry keeps its hash (w31/016).
+    // (w31-routine/131). Every other entry keeps its hash (w31-routine/016).
     const movedHashes = moved.map(({ hash }) => hash);
     if (texts.some((text, index) => text !== scoped[index])) {
       const ranges: ReplacedSourceRange[] = [];
@@ -1950,7 +1950,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     );
     assertNoNewControlCharacters(newContent, "newContent", found.slice);
     // A date spelled `2026/08/25` is refused in new text, but the entry's own
-    // slice, sent back as served, writes nothing and says so (w31/110).
+    // slice, sent back as served, writes nothing and says so (w31-routine/110).
     const current = files[found.file] ?? "";
     if (
       replaceSliceInFile(

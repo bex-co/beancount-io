@@ -53,7 +53,7 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
     opts?: { page?: number; limit?: number },
   ): Promise<PublicKeyData[]> {
     // The default size is sent, not left to the host, so the page signal
-    // knows what a full page is (w31/012).
+    // knows what a full page is (w31-routine/012).
     const page = opts?.page ?? 1;
     const limit = opts?.limit ?? HOST_DEFAULT_LIMIT;
     assertHostPage(page, limit);

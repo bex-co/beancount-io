@@ -1,6 +1,6 @@
 /**
  * A sale written without its lot's cost currency, on the live engine through
- * the real services (w31/198). Beancount 3.2.3 gives the cost spec the
+ * the real services (w31-routine/198). Beancount 3.2.3 gives the cost spec the
  * currency of the posting's price (`-3 QACC {} @ 25 USD`), else the
  * transaction's one other currency, else the one cost currency the account
  * holds, and matches lots in that currency only: with a 10 EUR lot bought
@@ -16,7 +16,7 @@
  * balance, the pad after it included (`costCurrencyRefusals`). Where the
  * holdings tell it, two buys `{20}` and `{22}` against a USD leg into an
  * account of EUR lots are EUR lots; the engine took USD, and the sale for EUR
- * after them failed (`withHeldCostCurrencies`, w31/202).
+ * after them failed (`withHeldCostCurrencies`, w31-routine/202).
  *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text. Stock words the larger sale `Not enough lots to reduce "-7 QACC {}":
@@ -93,7 +93,7 @@ const UNCATEGORIZED = [
 /**
  * Two buys that leave their cost currency to the account's lots, all EUR:
  * stock books both as EUR lots and refuses the buy as unbalanced, so the
- * later sale for EUR takes all three lots (w31/202). The engine took the USD
+ * later sale for EUR takes all three lots (w31-routine/202). The engine took the USD
  * leg's currency and refused the sale `Not enough units`.
  */
 const HELD = [
@@ -138,7 +138,7 @@ export async function verifyCostCurrencyInference(): Promise<void> {
   deepStrictEqual(
     sale?.type === "transaction" ? sale.postings[0]?.cost?.currency : null,
     "EUR",
-    "the raw engine gives a sale's {} its price's currency now; check it matches stock, then drop the rewrite (w31/198)",
+    "the raw engine gives a sale's {} its price's currency now; check it matches stock, then drop the rewrite (w31-routine/198)",
   );
   // And takes the USD leg's currency for two buys the account's lots give
   // EUR. Once it takes theirs, drop withHeldCostCurrencies.
@@ -153,7 +153,7 @@ export async function verifyCostCurrencyInference(): Promise<void> {
       ? buy.postings.map((posting) => posting.cost?.currency)
       : null,
     ["USD", "USD", undefined],
-    "the raw engine gives a buy's cost the currency of the account's lots now; check it matches stock, then drop withHeldCostCurrencies (w31/202)",
+    "the raw engine gives a buy's cost the currency of the account's lots now; check it matches stock, then drop withHeldCostCurrencies (w31-routine/202)",
   );
 
   const lot = (cost: string, held: string, value: string, currency: string) => [
@@ -181,7 +181,7 @@ export async function verifyCostCurrencyInference(): Promise<void> {
         ["Income:Gains", units("15", "USD")],
       ],
     },
-    "a sale priced in USD takes the USD lot, as stock does (w31/198)",
+    "a sale priced in USD takes the USD lot, as stock does (w31-routine/198)",
   );
   deepStrictEqual(
     await surfaces("cost-currency-too-large", TOO_LARGE),
@@ -204,7 +204,7 @@ export async function verifyCostCurrencyInference(): Promise<void> {
         ["Assets:CashEur", units("950", "EUR")],
       ],
     },
-    "a sale priced in USD larger than the USD lots is refused, as stock refuses it (w31/198)",
+    "a sale priced in USD larger than the USD lots is refused, as stock refuses it (w31-routine/198)",
   );
   deepStrictEqual(
     await surfaces("cost-currency-uncategorized", UNCATEGORIZED),
@@ -222,7 +222,7 @@ export async function verifyCostCurrencyInference(): Promise<void> {
         ["Assets:CashEur", units("1000", "EUR")],
       ],
     },
-    "a sale whose cost currency neither its legs nor the lots tell is refused on the posting and moves no balance or pad, as stock (w31/198)",
+    "a sale whose cost currency neither its legs nor the lots tell is refused on the posting and moves no balance or pad, as stock (w31-routine/198)",
   );
   // Stock lists one error for the buy, `Transaction does not balance:
   // (-42 USD, 42 EUR)`; the engine one for each currency, in its words.
@@ -258,9 +258,9 @@ export async function verifyCostCurrencyInference(): Promise<void> {
         ["Income:Gains", units("-8", "EUR")],
       ],
     },
-    "two buys that leave their cost currency to the account's EUR lots are EUR lots, and the sale for EUR takes all three, as stock books them (w31/202)",
+    "two buys that leave their cost currency to the account's EUR lots are EUR lots, and the sale for EUR takes all three, as stock books them (w31-routine/202)",
   );
   console.log(
-    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, one stock cannot tell is refused (w31/198), and a buy takes the currency of the account's lots (w31/202)",
+    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, one stock cannot tell is refused (w31-routine/198), and a buy takes the currency of the account's lots (w31-routine/202)",
   );
 }

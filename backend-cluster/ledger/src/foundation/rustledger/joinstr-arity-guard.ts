@@ -15,7 +15,7 @@ import { callArgSpans } from "./bql-call-args";
  * engine joins with the separator; the live check in
  * `scripts/verify-rustledger.ts` shows when. The refusal names stock's `","`:
  * the shell rewrites the engine's `", "` in a selected one-argument `joinstr`
- * (w31/197, `ledger-shell-mappers.ts`).
+ * (w31-routine/197, `ledger-shell-mappers.ts`).
  */
 export function joinstrArityError(query: string): QueryResult | undefined {
   const bad = callArgSpans(query, "joinstr").find((args) => args.length > 1);

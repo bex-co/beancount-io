@@ -1,6 +1,6 @@
 /**
  * A sale written with a bare total cost, on the live engine through the real
- * services (w31/187). Beancount 3.2.3 reads `-5 QAVTI {{500 USD}}` as the
+ * services (w31-routine/187). Beancount 3.2.3 reads `-5 QAVTI {{500 USD}}` as the
  * 5 units whose cost totals 500 USD and books it against the 100 USD lot.
  * rustledger 0.24.0 booked it against the sale's date, found no lot and
  * refused it `No matching lot`, so the sale was marked not booked and every
@@ -14,7 +14,7 @@
  * refused sale keeps its total cost in the journal (101 USD a unit). The
  * other spellings of a total (a label, no space, an expression) book the same
  * way, and a cover written with a labelled total no longer panics the engine
- * and fails the load (w31/188).
+ * and fails the load (w31-routine/188).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -131,7 +131,7 @@ type JournalRow = {
 /**
  * What a ledger's errors, journal (the `sell` and `cover` entries), trial
  * balance and BQL lots and balances read through the real services. Shared
- * with `compound-cost-interpolation.ts` (w31/189).
+ * with `compound-cost-interpolation.ts` (w31-routine/189).
  */
 export async function surfaces(name: string, source: string) {
   const files = { "main.bean": source };
@@ -210,7 +210,7 @@ export async function verifyBareTotalCostSale(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     ['No matching lot for QAVTI in Assets:Broker (2026-08-22, "sell")'],
-    "the raw engine books a bare total cost sale now; check it refuses {{505 USD}} as stock does, then drop the rewrite (w31/187)",
+    "the raw engine books a bare total cost sale now; check it refuses {{505 USD}} as stock does, then drop the rewrite (w31-routine/187)",
   );
 
   const lots = (qavti: [string, string]) => [
@@ -244,7 +244,7 @@ export async function verifyBareTotalCostSale(): Promise<void> {
         ["Income:Gains", units("-40", "USD")],
       ],
     },
-    "a sale and a cover written with a bare total cost book against the matching lot, as stock does (w31/187)",
+    "a sale and a cover written with a bare total cost book against the matching lot, as stock does (w31-routine/187)",
   );
   deepStrictEqual(
     await surfaces("refused", WRONG),
@@ -268,7 +268,7 @@ export async function verifyBareTotalCostSale(): Promise<void> {
         ["Income:Gains", units("10", "USD")],
       ],
     },
-    "a bare total cost that matches no lot is still refused and counted nowhere, as stock refuses it (w31/187)",
+    "a bare total cost that matches no lot is still refused and counted nowhere, as stock refuses it (w31-routine/187)",
   );
 
   const spelledLots = (qavti: string, qavtb: string) => [
@@ -315,7 +315,7 @@ export async function verifyBareTotalCostSale(): Promise<void> {
         ["Income:Gains", units("-90", "USD")],
       ],
     },
-    "a sale and a cover written with a labelled, unspaced or computed total book against the matching lot, as stock does (w31/188)",
+    "a sale and a cover written with a labelled, unspaced or computed total book against the matching lot, as stock does (w31-routine/188)",
   );
   deepStrictEqual(
     await surfaces("spellings-refused", WRONG_SPELLING),
@@ -342,9 +342,9 @@ export async function verifyBareTotalCostSale(): Promise<void> {
         ["Income:Gains", units("10", "USD")],
       ],
     },
-    "a labelled total that matches no lot is still refused and counted nowhere, as stock refuses it (w31/188)",
+    "a labelled total that matches no lot is still refused and counted nowhere, as stock refuses it (w31-routine/188)",
   );
   console.log(
-    "✓ a sale written with a total cost, in any spelling, books against its lot, and one matching no lot is refused, as stock (w31/187, w31/188)",
+    "✓ a sale written with a total cost, in any spelling, books against its lot, and one matching no lot is refused, as stock (w31-routine/187, w31-routine/188)",
   );
 }

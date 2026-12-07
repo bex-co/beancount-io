@@ -33,7 +33,7 @@ export function reportIntervalLoaderDeps(search: {
  * The interval a report loader reads, as `useReportInterval` resolves it on
  * the page: a fiscal grouping the ledger does not offer (its fiscal year is
  * the calendar year, or has no quarters) reads Monthly, never a refused
- * request (w31/223). Only a fiscal choice needs the ledger's options, which
+ * request (w31-routine/223). Only a fiscal choice needs the ledger's options, which
  * the layout's loader is already reading.
  */
 export async function loaderReportInterval(

@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/183: a sale from an AVERAGE position was reported "AVERAGE method is not
+ * w31-routine/183: a sale from an AVERAGE position was reported "AVERAGE method is not
  * supported", as Beancount 3.2 reports it, yet every number counted it: the
  * engine books it at the average cost, and neither the snapshot nor BQL left
  * it out, because both matched only the engine's own `BOOK` errors. Beancount
@@ -72,7 +72,7 @@ const transaction = (
 /** Whether `text` sells more of the AVERAGE position than it holds. */
 const tooLarge = (text: string) => text.includes("-3 QAVTI");
 
-/** The engine's own refusal of a sale larger than the position (w31/202). */
+/** The engine's own refusal of a sale larger than the position (w31-routine/202). */
 const NOT_ENOUGH: BeancountError = {
   message:
     'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "average sell")',
@@ -201,7 +201,7 @@ describe("a sale from an AVERAGE position", () => {
   });
 
   it("lists stock's one error when it is also larger than the position", async () => {
-    // w31/202: stock stops at AVERAGE; the engine's refusal goes.
+    // w31-routine/202: stock stops at AVERAGE; the engine's refusal goes.
     const large = SOURCE.replace(
       "  Assets:Broker  -1 QAVTI {}\n  Assets:Cash  120 USD",
       "  Assets:Broker  -3 QAVTI {}\n  Assets:Cash  360 USD",
@@ -242,7 +242,7 @@ describe("a sale from an AVERAGE position", () => {
       "main.bean",
       "SELECT account",
     );
-    // The cash leg gives each `{}` its currency (w31/198).
+    // The cash leg gives each `{}` its currency (w31-routine/198).
     expect(queried).toEqual([fifo.replace(/\{\}/gu, "{USD}")]);
     expect(directivesRead).toBe(0);
   });

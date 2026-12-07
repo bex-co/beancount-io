@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/268): BALANCES orders renamed roots
+; Offline fixture for the BQL oracle (w31-routine/268): BALANCES orders renamed roots
 ; by the type the name_* options give them. Stock lists Assets, Liabilities,
 ; Capital (equity), Revenue (income), Expenses; by name, Capital and Expenses
 ; would come before Liabilities.

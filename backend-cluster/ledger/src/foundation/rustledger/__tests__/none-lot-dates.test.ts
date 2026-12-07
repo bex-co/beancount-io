@@ -2,7 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import { dateNoneBookedLots } from "../none-lot-dates";
 
 /**
- * w31/260: stock dates every lot a `"NONE"` account takes on its
+ * w31-routine/260: stock dates every lot a `"NONE"` account takes on its
  * transaction's day; rustledger 0.24 leaves a posting that runs against the
  * account's holdings undated, so after the first sale every later posting
  * of the commodity came back without a date. The booked stream is scripted
@@ -100,7 +100,7 @@ describe("dateNoneBookedLots", () => {
     expect(dated(directives)).toEqual(["2024-07-01", undefined]);
   });
 
-  it("says whether it dated a lot, for implicit_prices to draw again (w31/365)", () => {
+  it("says whether it dated a lot, for implicit_prices to draw again (w31-routine/365)", () => {
     const files = { "main.bean": "" };
     expect(
       dateNoneBookedLots(

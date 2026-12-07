@@ -1,4 +1,4 @@
-"""A `@@` sale's proceeds are its written total, not the divided price multiplied back (w31/263).
+"""A `@@` sale's proceeds are its written total, not the divided price multiplied back (w31-routine/263).
 
 Beancount's parser keeps a `@@` total only as a per-unit price, the total
 over the posting's units. A total the units do not divide runs to the

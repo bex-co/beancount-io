@@ -3,7 +3,7 @@ import { defaultBookingMethod } from "./average-booking";
 
 /**
  * Dates each lot a `"NONE"`-booked account takes, as stock books it
- * (w31/260). Stock matches no lot under `NONE`: `book_reductions` reads
+ * (w31-routine/260). Stock matches no lot under `NONE`: `book_reductions` reads
  * every costed posting as an augmentation and gives a cost written without
  * a date its transaction's date. The engine reads a posting that runs
  * against the account's holdings as a reduction and leaves its date out, so
@@ -19,7 +19,7 @@ import { defaultBookingMethod } from "./average-booking";
  * this when the engine dates them; `scripts/none-lot-dates.ts` shows when.
  *
  * Whether it dated one: the engine's `implicit_prices` read those postings
- * undated, and stock's prices are drawn again (w31/365).
+ * undated, and stock's prices are drawn again (w31-routine/365).
  */
 export function dateNoneBookedLots(
   directives: readonly DirectiveJson[],

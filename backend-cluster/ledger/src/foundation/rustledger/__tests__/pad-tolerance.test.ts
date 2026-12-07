@@ -65,7 +65,7 @@ describe("dropPaddingWithinTolerance", () => {
     ]);
   });
 
-  // w31/107: the engine dates `2026/01/31` and `2026-1-31` as `2026-01-31`.
+  // w31-routine/107: the engine dates `2026/01/31` and `2026-1-31` as `2026-01-31`.
   it.each(["2026/01/31", "2026-1-31"])(
     "puts the unused pad on its line when it is dated %s",
     (date) => {

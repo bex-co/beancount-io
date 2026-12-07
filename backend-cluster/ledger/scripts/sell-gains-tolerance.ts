@@ -1,7 +1,7 @@
 /**
  * `sellgains` on a `@@` sale whose proceeds differ from its priced value by
  * 28-digit dust, on the live engine through the parse and a write preview
- * (w31/207). Stock's plugin infers its tolerance only from the postings the
+ * (w31-routine/207). Stock's plugin infers its tolerance only from the postings the
  * ledger wrote: an interpolated one carries `__automatic__` and
  * `infer_tolerances` skips it. The engine's stream does not mark one, so an
  * elided gains leg of `-69.625 USD` widened USD to 0.001 and a sale of 3
@@ -92,7 +92,7 @@ export async function verifySellGainsTolerance(): Promise<void> {
     deepStrictEqual(
       snapshot.errors.map((error) => [error.line, error.message]),
       stock,
-      `${what} reads stock's sellgains errors (w31/207)`,
+      `${what} reads stock's sellgains errors (w31-routine/207)`,
     );
   }
 
@@ -114,7 +114,7 @@ export async function verifySellGainsTolerance(): Promise<void> {
   deepStrictEqual(
     preview.map((error) => [error.source?.lineno, error.message]),
     [[8, OFF_BY_DUST]],
-    "a dry run of the one-lot sale reads stock's sellgains error (w31/207)",
+    "a dry run of the one-lot sale reads stock's sellgains error (w31-routine/207)",
   );
-  console.log("✓ sellgains infers no tolerance from an interpolated leg (w31/207)");
+  console.log("✓ sellgains infers no tolerance from an interpolated leg (w31-routine/207)");
 }

@@ -12,7 +12,7 @@ import type { McpRequestContext } from "../mcp-context";
 import { createFakeLedger, type Snapshot } from "./fake-ledger";
 
 /**
- * w31/102. A file delete with `removeIncludes` rewrites each includer without
+ * w31-routine/102. A file delete with `removeIncludes` rewrites each includer without
  * its include line, so every later line of that file sits one higher in the
  * text bean-check reads. A preview and a refusal commit nothing, so both must
  * name each new error at its line in the file the caller has: MCP
@@ -149,7 +149,7 @@ const CASES = [
 ];
 
 describe.each(["rest", "mcp"])(
-  "a removeIncludes delete names new errors at the current line via %s (w31/102)",
+  "a removeIncludes delete names new errors at the current line via %s (w31-routine/102)",
   (surface) => {
     describe.each(CASES)("$name", ({ snapshot, expected }) => {
       it("previews them there, committing nothing", async () => {
@@ -203,7 +203,7 @@ describe.each(["rest", "mcp"])(
 );
 
 // MCP batches deletes: one call can drop an include line per deleted file.
-it("maps the lines of two deleted files' includes in one MCP call (w31/102)", async () => {
+it("maps the lines of two deleted files' includes in one MCP call (w31-routine/102)", async () => {
   const snapshot = {
     "main.bean": [
       'include "a.bean"',

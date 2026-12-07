@@ -47,7 +47,7 @@ export function findCoverageDrift(
 }
 
 /**
- * w31/m1 — the op table binds root operations only, so a GraphQL field
+ * w31-routine/m1 — the op table binds root operations only, so a GraphQL field
  * resolver nested under a root query's result has no op id, and the zero-gap
  * parity gate cannot see it. `Ledger.favaOptions`, `Ledger.bcioOptions` and
  * `PlaidItemType.lastSync` were GraphQL-only for that reason. Every field
@@ -196,7 +196,7 @@ describe("op-class coverage", () => {
     // 87 since `deploymentInfo`, the sign-in and sign-up pages' anonymous probe
     // of a self-hosted deployment (a sign-up ceremony: no REST or MCP twin);
     // 88 since `oidcLinked`, the Settings check for a linked OIDC sign-in;
-    // 90 since w31/m1 added `getLedgerFavaOptions` and `getLedgerBcioOptions`,
+    // 90 since w31-routine/m1 added `getLedgerFavaOptions` and `getLedgerBcioOptions`,
     // the root twins of the nested `Ledger.favaOptions` and
     // `Ledger.bcioOptions` that REST and the resources bind to.
     expect(graphqlOps.filter((op) => op.startsWith("GQL Query.")).length).toBe(
@@ -413,7 +413,7 @@ describe("op-class coverage", () => {
     // directory policy. w6/m3 adds `ledgerOptions`, the effective core
     // options GraphQL already served. w22/m6:t001 adds `ledgerHoldings`,
     // w22/m6:t002 adds `ledgerRegister`, w22/m6:t003 adds `ledgerCapitalGains`.
-    // w31/m1 adds `ledgerFavaOptions` and `ledgerBcioOptions`, the Fava and
+    // w31-routine/m1 adds `ledgerFavaOptions` and `ledgerBcioOptions`, the Fava and
     // beancount.io options GraphQL already served.
     const resources = mcpOps.filter((op) => op.startsWith("MCP resource:"));
     expect(resources).toHaveLength(68);

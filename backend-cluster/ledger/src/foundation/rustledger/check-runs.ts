@@ -206,7 +206,7 @@ function viewsOf(
         if (directive.type === "close" && treeAt !== -1) {
           // A close the source does not write is close_tree's; one it
           // writes of an account close_tree does not see opened, it drops,
-          // and it makes none of a child it does not see opened (w31/311).
+          // and it makes none of a child it does not see opened (w31-routine/311).
           return closes.has(directive.account)
             ? !treeRan || keeps(directive.account)
             : treeRan && keeps(directive.account);
@@ -248,7 +248,7 @@ function viewsOf(
  * check_drained runs over the entries the plugins before it left, so
  * declared after close_tree it never sees such a close and drains nothing
  * there; the engine's drains it whatever the order, and once per run
- * (w31/311). Each account, day and currency keeps as many of the engine's as
+ * (w31-routine/311). Each account, day and currency keeps as many of the engine's as
  * stock's runs make.
  */
 export function drainsOfDroppedCloses(
@@ -322,7 +322,7 @@ export function drainsOfDroppedCloses(
  * `close_tree` reads the parent closes it drops and none of the closes it
  * adds, and one before `check_drained` none of its zero balances. The engine
  * runs them all before any check is reconciled, so a check declared on both
- * sides of one read the same stream twice (w31/205).
+ * sides of one read the same stream twice (w31-routine/205).
  */
 export function checkRuns(
   name: string,

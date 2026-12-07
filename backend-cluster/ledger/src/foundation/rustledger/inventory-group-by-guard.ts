@@ -15,8 +15,8 @@ import {
 import { tokenize } from "./bql-tokens";
 
 /**
- * `GROUP BY` over a value stock beanquery cannot hash (w23-routine/129, w31/351,
- * w31/359).
+ * `GROUP BY` over a value stock beanquery cannot hash (w23-routine/129, w31-routine/351,
+ * w31-routine/359).
  *
  * Stock beanquery 0.2.0 refuses to group by an inventory or a set (`GROUP-BY
  * a non-hashable type is not supported`). rustledger 0.24.0 answers both,
@@ -41,7 +41,7 @@ import { tokenize } from "./bql-tokens";
  * Both are refused before the query runs, naming the forms that answer. The
  * engine keys `GROUP BY position` by its units alone and a number by its
  * written places, so the query path groups those by keys that compare as
- * stock does (`stock-group-keys.ts`, w31/235) instead of refusing them.
+ * stock does (`stock-group-keys.ts`, w31-routine/235) instead of refusing them.
  *
  * Each SELECT, a subquery's included, is read on its own. One of its
  * `GROUP BY` keys refuses when it names such a column or inventory call:
@@ -150,7 +150,7 @@ const itemColumns = new WeakMap<Own[], { column: string | undefined }>();
  * offsets found once for the whole expression. Copying each level's
  * arguments and reading them again, recursing once per level, cost time that
  * grew with the square of the nesting and overflowed the stack, failing the
- * query, before the engine's own refusal of so deep a nest (w31/381).
+ * query, before the engine's own refusal of so deep a nest (w31-routine/381).
  */
 function itemColumn(
   query: Parsed,

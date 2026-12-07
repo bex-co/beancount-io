@@ -203,9 +203,9 @@ describe("setup surfaces (w3-routine/m53/t008)", () => {
   });
 });
 
-// w31/078: oversized setup opening amounts must be refused upfront across
+// w31-routine/078: oversized setup opening amounts must be refused upfront across
 // MCP, REST, and GraphQL before checking setup files or creating a repo.
-describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP (w31/078)", () => {
+describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP (w31-routine/078)", () => {
   const config = {
     api: { scopeEnforcement: "enforce" },
     gitea: { hostName: "gitea", httpPort: 3000 },
@@ -468,7 +468,7 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     },
   );
 
-  // w31/081: non-ASCII component starts rustledger refuses (Ll, Sc, So, Pd) and
+  // w31-routine/081: non-ASCII component starts rustledger refuses (Ll, Sc, So, Pd) and
   // invisible format characters (ZWSP) must be refused upfront across MCP, REST,
   // and GraphQL, while valid Unicode (Épargne, 日本, خانه‌ها with ZWNJ) passes.
   it.each([
@@ -478,15 +478,15 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     ["emoji start", "Assets:Bank:😀"],
     ["em-dash start", "Assets:Bank:—"],
     ["zero-width space inside component", "Assets:Bank:Foo\u200bBar"],
-    // Stock loads these; the hosted engine reads the parent (w31/212).
+    // Stock loads these; the hosted engine reads the parent (w31-routine/212).
     ["Persian digit start", "Assets:Bank:۱۲۳۴"],
     ["Arabic-Indic digit first component", "Assets:١٢"],
     ["full-width digit start", "Assets:Bank:１２"],
     ["Devanagari digit start", "Assets:Bank:२०२६"],
-    // The engine reads it; stock and the hosted check report it (w31/252).
+    // The engine reads it; stock and the hosted check report it (w31-routine/252).
     ["caseless first component", "Assets:现金"],
   ])(
-    "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31/081, w31/212)",
+    "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31-routine/081, w31-routine/212)",
     async (_label, accountName) => {
       const h = await createHarness();
       try {
@@ -593,7 +593,7 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
   );
 
   it.each(["Assets:Bank:Épargne", "Assets:Bank:日本", "Assets:Bank:خانه‌ها"])(
-    "accepts valid Unicode blank@1 account %s across MCP, REST, and GraphQL (w31/081)",
+    "accepts valid Unicode blank@1 account %s across MCP, REST, and GraphQL (w31-routine/081)",
     async (accountName) => {
       const h = await createHarness();
       try {
@@ -635,7 +635,7 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     },
   );
 
-  // w31/089: Equity:OpeningBalances must never be stamped with
+  // w31-routine/089: Equity:OpeningBalances must never be stamped with
   // bcio_opening_balance_status when a known opening posts to it, regardless of
   // whether the known account sorts before (Assets:*) or after (Liabilities:*)
   // Equity:OpeningBalances, across REST, GraphQL, and MCP preview & create.
@@ -643,7 +643,7 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     ["zero", "ZERO"],
     ["unknown", "UNKNOWN"],
   ] as const)(
-    "omits bcio_opening_balance_status on Equity:OpeningBalances (%s) with a known liability across MCP, REST, and GraphQL (w31/089)",
+    "omits bcio_opening_balance_status on Equity:OpeningBalances (%s) with a known liability across MCP, REST, and GraphQL (w31-routine/089)",
     async (openingState, gqlOpeningState) => {
       const h = await createHarness();
       try {
@@ -752,11 +752,11 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     },
   );
 
-  // w31/306: a known opening on an account and on an account under it
+  // w31-routine/306: a known opening on an account and on an account under it
   // asserted the parent's own posting, which Beancount checks against the
   // whole subtree, so every surface previewed `ok: false` and refused to
   // create. The one builder now asserts the subtree's sum on all three.
-  it("asserts a parent's subtree when it and an account under it are known, across MCP, REST, and GraphQL (w31/306)", async () => {
+  it("asserts a parent's subtree when it and an account under it are known, across MCP, REST, and GraphQL (w31-routine/306)", async () => {
     const h = await createHarness();
     try {
       const setup = {

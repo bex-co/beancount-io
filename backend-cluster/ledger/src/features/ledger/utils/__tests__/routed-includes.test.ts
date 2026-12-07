@@ -34,7 +34,7 @@ describe("addIncludes", () => {
     expect(addIncludes("", ["a.bean"])).toBe('include "a.bean"\n');
   });
 
-  // w31/116: where the lines went maps an error below them back to its line.
+  // w31-routine/116: where the lines went maps an error below them back to its line.
   it("says where it put the lines, in a CRLF file too", () => {
     const seen: [number, number][] = [];
     const record = (start: number, lines: number) => seen.push([start, lines]);
@@ -62,7 +62,7 @@ describe("addIncludes", () => {
     expect(addIncludes("x\n", [])).toBe("x\n");
   });
 
-  // w31/093: glob metacharacters in an include target cannot be loaded literally.
+  // w31-routine/093: glob metacharacters in an include target cannot be loaded literally.
   it.each([
     "books/q[1].bean",
     "books/q[1.bean",
@@ -79,9 +79,9 @@ describe("addIncludes", () => {
 });
 
 // w21/695: a CRLF entry point gained a bare-LF include line.
-// w31/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
+// w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`, and a
 // `"` on it opens no string, so the include after it is still the anchor.
-describe("addIncludes over lines Beancount skips (w31/099)", () => {
+describe("addIncludes over lines Beancount skips (w31-routine/099)", () => {
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
       [start, "without a quote", ""],
@@ -95,10 +95,10 @@ describe("addIncludes over lines Beancount skips (w31/099)", () => {
   });
 });
 
-// w31/269: a quote on a column-0 tag line opens a string that runs to the
+// w31-routine/269: a quote on a column-0 tag line opens a string that runs to the
 // next `"`, so stock reads no include where that string closes, and reads the
 // lines after it.
-describe("addIncludes after a tag line's quote (w31/269)", () => {
+describe("addIncludes after a tag line's quote (w31-routine/269)", () => {
   const TAG = '#NOTE bought a 27" monitor';
   const COFFEE = '2026-08-30 * "Coffee qa"\n  Assets:Cash  -4.50 USD\n';
 
@@ -163,7 +163,7 @@ describe("addIncludes in a CRLF file", () => {
     expect(crlfOut.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
   });
 
-  // w31/097: multiline strings and prose lines must never act as include anchors.
+  // w31-routine/097: multiline strings and prose lines must never act as include anchors.
   it("never splices inside a multiline string in LF or CRLF files", () => {
     const lines = [
       '2026-08-30 * "Landlord" "Monthly rent',

@@ -79,7 +79,7 @@ import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
 
 /**
- * w31/379: the query guards read a query in time that grows with its length
+ * w31-routine/379: the query guards read a query in time that grows with its length
  * alone. Before, an unclosed `'a\'a\'…` string of 32 KB held a worker for
  * 5.3 s on production, and each shape below took from seconds to minutes at
  * the 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`).
@@ -91,7 +91,7 @@ const CAP = 262_144;
  * take at most `MAX_GROWTH` times as long, plus `SLACK_MS`. Time that grows
  * with the length alone grows about 16 times (9 to 23 measured); time that
  * grows with its square, 256 times (116 to 570 measured on the readings
- * w31/379 and w31/381 replaced). A ratio to the same shape's own smaller run
+ * w31-routine/379 and w31-routine/381 replaced). A ratio to the same shape's own smaller run
  * reads the same on any machine, where a wall-clock budget did not: the cases
  * took 40 to 350 ms at the cap on a laptop and three times that on a shared
  * CI runner, where the slowest missed the 1 s budget it met on the laptop.
@@ -206,7 +206,7 @@ describe("a query at the size cap", () => {
 });
 
 /**
- * w31/381: the GROUP BY keys and SELECT lists the guards and the stock
+ * w31-routine/381: the GROUP BY keys and SELECT lists the guards and the stock
  * rewrites read. A key of nested inventory calls read each level's
  * arguments again and recursed once per level: 1.4 s at 64 KB, then a
  * `RangeError` that failed the query in place of the engine's own refusal of
@@ -242,14 +242,14 @@ describe("a query at the size cap, through the guards and rewrites", () => {
       ENGINE,
     ],
     [
-      // The rewrites read it all; then the engine is spared it (w31/382).
+      // The rewrites read it all; then the engine is spared it (w31-routine/382).
       "many ORDER BY keys over many items",
       (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,
       "Query refused: ORDER BY looks up each of its 43,691 keys",
     ],
     [
       // Each * stands for the subquery's 43,691 columns: the engine is spared
-      // building them all (w31/383).
+      // building them all (w31-routine/383).
       "many * items over a subquery's many items",
       (size) =>
         `SELECT ${half(size, "*, ")}* FROM (SELECT ${half(size, "x, ")}x)`,
@@ -284,9 +284,9 @@ describe("a query at the size cap, through the guards and rewrites", () => {
 
   // The engine is spared the work of a query on each of a ledger's 1,000
   // postings: 43,000 columns trapped rustledger 0.24.0 after 45 s, and
-  // 52,000 GROUP BY keys took 4.8 s and 2.1 GB (w31/384); it compares each
+  // 52,000 GROUP BY keys took 4.8 s and 2.1 GB (w31-routine/384); it compares each
   // row with every element of an IN (…) list, 18.8 s for 52,000 elements
-  // over 5,000 postings (w31/385).
+  // over 5,000 postings (w31-routine/385).
   it.each<[string, Sized]>([
     ["many columns over a ledger's rows", filled("SELECT ", "date, ", "date")],
     [
@@ -334,7 +334,7 @@ describe("a query at the size cap, through the guards and rewrites", () => {
 });
 
 /**
- * w31/386: a call whose string can pass what a worker holds is refused
+ * w31-routine/386: a call whose string can pass what a worker holds is refused
  * before the engine builds it: `subst('', '<40,000 × x>', '<40,000 × y>')`,
  * 80 KB, built 1.6 GB and trapped rustledger 0.24.0, and thirty nested
  * `subst('.+', '$0$0', …)` around a column trapped it after 12 s. Calls

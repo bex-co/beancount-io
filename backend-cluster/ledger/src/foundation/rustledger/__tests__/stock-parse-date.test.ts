@@ -6,10 +6,10 @@ import {
 } from "../stock-parse-date";
 
 /**
- * w31/327: a one-argument `parse_date()` reads a short year as stock
+ * w31-routine/327: a one-argument `parse_date()` reads a short year as stock
  * beanquery 0.2.0 (`dateutil.parser.parse`) does. Every expected date below is
  * dateutil's answer on 2026-12-04, the day these were taken; the BQL oracle
- * (`scripts/bql-oracle/`, `source: w31/327`) pins the live answers, and the
+ * (`scripts/bql-oracle/`, `source: w31-routine/327`) pins the live answers, and the
  * raw engine's own reading is checked by `verify:rustledger`.
  */
 const TODAY = "2026-12-04";

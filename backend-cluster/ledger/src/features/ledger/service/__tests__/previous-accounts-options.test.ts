@@ -6,7 +6,7 @@ import { LedgerFinanceService } from "../ledger-finance-service";
 import { LedgerJournalService } from "../ledger-journal-service";
 
 /**
- * w31/186: a `time` filter runs Beancount's period clamp, which books earlier
+ * w31-routine/186: a `time` filter runs Beancount's period clamp, which books earlier
  * income and expenses on `<name_equity>:<account_previous_earnings>`, each
  * balance account's earlier activity on `<name_equity>:<account_previous_balances>`,
  * and prices the conversion legs in `conversion_currency`. The service used

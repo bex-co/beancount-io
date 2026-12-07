@@ -12,7 +12,7 @@ import { withStockLines } from "./stock-lines";
 const DUPLICATE = /^Duplicate price for (\S+?)\/(\S+) on (\d{4}-\d{2}-\d{2})$/u;
 const MESSAGE = "Disagreeing price entries";
 const NUMBER = String.raw`-?\d[\d,]*(?:\.\d+)?`;
-/** A `price` line; its date any spelling the lexer reads (w31/107). */
+/** A `price` line; its date any spelling the lexer reads (w31-routine/107). */
 const PRICE_LINE = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+price\s+(\S+)\s+(${NUMBER})\s+(\S+)`,
   "u",
@@ -35,7 +35,7 @@ const TOTAL_COST = new RegExp(String.raw`\{\{\s*(${NUMBER})\s+([^\s,}]+)`, "u");
 const UNIT_COST = new RegExp(String.raw`\{\s*(${NUMBER})\s+([^\s,}#]+)`, "u");
 const IMPLICIT_PRICES = new Set([
   "beancount.plugins.implicit_prices",
-  // `auto` runs it, after auto_accounts (w31/155).
+  // `auto` runs it, after auto_accounts (w31-routine/155).
   "beancount.plugins.auto",
 ]);
 const UNIQUE_PRICES = new Set([

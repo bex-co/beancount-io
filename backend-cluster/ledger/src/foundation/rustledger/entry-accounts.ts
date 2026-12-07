@@ -19,7 +19,7 @@ import {
 } from "./bql-select-scopes";
 
 /**
- * `accounts` on `#entries` read as stock reads it (w31/249).
+ * `accounts` on `#entries` read as stock reads it (w31-routine/249).
  *
  * Stock beanquery 0.2.0 fills the column with `getters.get_entry_accounts`:
  * an `open`, `close`, `balance`, `note` or `document` gives its account, a
@@ -57,7 +57,7 @@ import {
  * the refusal names the column, not the rewrite. The `id IN` list costs time
  * in proportion to the ids times the entries: over 41,000 entries, 1,000 ids
  * took a membership query from 0.1 s to 0.8 s. Pinned against stock by the
- * BQL oracle (`scripts/bql-oracle/`, `source: w31/249`). Remove once the
+ * BQL oracle (`scripts/bql-oracle/`, `source: w31-routine/249`). Remove once the
  * engine fills the column; `verify:rustledger` checks the raw engine and
  * fails when it does.
  */

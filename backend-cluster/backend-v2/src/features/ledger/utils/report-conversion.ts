@@ -10,7 +10,7 @@ export const BALANCE_CONVERSION_DESCRIPTION =
 /**
  * How the reports' `interval` input is described on REST, GraphQL and MCP
  * alike. The fiscal groupings follow Fava 1.31's `get_interval`, which offers
- * them only for a fiscal year that does not end on 12-31 (w31/222).
+ * them only for a fiscal year that does not end on 12-31 (w31-routine/222).
  */
 export const REPORT_INTERVAL_DESCRIPTION =
   "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.";
@@ -31,7 +31,7 @@ export const REPORT_INTERVAL_DESCRIPTION =
  * A commodity code as forwarded to the ledger: Beancount 3's lexer reads a
  * currency of any length, and a futures contract after a slash (`/ESZ26`), so
  * neither the 24-character cap of Beancount 2 nor a leading `/` is refused
- * here (w31/378). The futures branch is the lexer's
+ * here (w31-routine/378). The futures branch is the lexer's
  * `/[A-Z0-9'._-]*[A-Z]([A-Z0-9'._-]*[A-Z0-9])?` written so it cannot
  * backtrack quadratically on a long value. Lowercase passes too, so a `usd`
  * reaches the ledger check, which names the currencies the ledger holds

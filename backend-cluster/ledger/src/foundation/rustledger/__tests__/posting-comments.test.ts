@@ -4,7 +4,7 @@ import {
 } from "../posting-comments";
 
 /**
- * w31/348: Beancount 3.2.3 gives each key written after a posting to that
+ * w31-routine/348: Beancount 3.2.3 gives each key written after a posting to that
  * posting, whatever its indent, and skips an indented comment there.
  * rustledger 0.24.0 reads a comment no deeper than the posting, or a key less
  * deep, as the end of the posting's metadata and gives the keys after it to

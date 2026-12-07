@@ -1,6 +1,6 @@
 /**
  * An entry edit or delete that drops the only `open` a budget relies on
- * (w31/170), on the live engine, through the real journal service over an
+ * (w31-routine/170), on the live engine, through the real journal service over an
  * in-memory repository that commits. bean-check never reads a `custom
  * "budget"` account, so the engine reports nothing when its account loses its
  * `open`: the write committed as clean and left a budget no report matches.
@@ -159,6 +159,6 @@ export async function verifyOrphanedBudget(): Promise<void> {
     fail("the open or its budget is still there");
 
   console.log(
-    "✓ an entry edit or delete that drops the only open a budget relies on names the budget at its line and is refused (w31/170)",
+    "✓ an entry edit or delete that drops the only open a budget relies on names the budget at its line and is refused (w31-routine/170)",
   );
 }

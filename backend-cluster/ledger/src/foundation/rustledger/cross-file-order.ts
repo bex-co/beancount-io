@@ -78,7 +78,7 @@ function daySpans(source: string): Map<string, Span> {
 
 /**
  * Whether the engine lists a day's entries of one kind from two files in
- * another order than stock (w31/177, w31/178, w31/318).
+ * another order than stock (w31-routine/177, w31-routine/178, w31-routine/318).
  *
  * Stock sorts a day's entries by type and then by line number alone, with no
  * file name in the key (`entry_sortkey`). The engine lists them in load order:

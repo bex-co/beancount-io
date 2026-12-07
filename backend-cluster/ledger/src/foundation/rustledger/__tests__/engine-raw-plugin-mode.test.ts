@@ -1,5 +1,5 @@
 /**
- * Wiring test (w21/656, w31/371): `option "plugin_processing_mode" "raw"` runs
+ * Wiring test (w21/656, w31-routine/371): `option "plugin_processing_mode" "raw"` runs
  * only the plugins a ledger declares, Beancount's own documents, pad and
  * balance steps (`beancount.ops.*`) among them, but the engine accepts the
  * option and runs all three. The live WASM parse needs
@@ -186,7 +186,7 @@ describe("parseLedgerFilesInProcess with raw plugin processing", () => {
     expect(await parse([])).toEqual(DEFAULT);
   });
 
-  // w31/371: stock 3.2.3 imports and runs `beancount.ops.*`, so naming them
+  // w31-routine/371: stock 3.2.3 imports and runs `beancount.ops.*`, so naming them
   // is how a raw-mode ledger turns its padding and balance checks back on.
   it("pads and checks balances again when the ledger names both steps", async () => {
     expect(await parse([RAW, ...plugins("pad", "balance")])).toEqual({

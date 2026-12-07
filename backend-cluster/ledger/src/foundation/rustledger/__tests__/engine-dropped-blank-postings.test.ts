@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/356: stock fills a posting left blank from its currency group's
+ * w31-routine/356: stock fills a posting left blank from its currency group's
  * residual and drops it where the residual is zero, so a tip leg left blank
  * beside two legs that already balance uses no account: bean-check 3.2.3 and
  * Fava 1.31 read it clean, and `auto_accounts` opens nothing for it. The

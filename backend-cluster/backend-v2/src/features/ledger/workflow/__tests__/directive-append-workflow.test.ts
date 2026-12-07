@@ -50,7 +50,7 @@ function fixture(
     closureFails?: boolean;
     /** What a preview asks about the directive limit; none unless set. */
     limitPreview?: { assertRoom: jest.Mock };
-    /** Opened accounts in the ledger, for custom "budget" validation (w31/094). */
+    /** Opened accounts in the ledger, for custom "budget" validation (w31-routine/094). */
     accounts?: string[];
     /** The currencies each account's `open` names; any unless listed (w1/444). */
     openCurrencies?: Record<string, string[]>;
@@ -758,7 +758,7 @@ describe("DirectiveAppendWorkflow", () => {
       expect(ledgerRepo.projectedSourceFiles).not.toHaveBeenCalled();
     });
 
-    // w31/093: an auto-routed unloaded target with `[` cannot be written into
+    // w31-routine/093: an auto-routed unloaded target with `[` cannot be written into
     // an `include` line without being expanded as a glob pattern.
     it.each([false, true])(
       "refuses an unloaded auto-routed target containing [ (dryRun %p)",
@@ -797,7 +797,7 @@ describe("DirectiveAppendWorkflow", () => {
       expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
     });
 
-    // w31/097: never splice a new include inside a multiline narration string.
+    // w31-routine/097: never splice a new include inside a multiline narration string.
     it("inserts a new routed include outside a multiline string containing an include line", async () => {
       const mainWithMultiline = [
         '2026-08-30 * "Landlord" "Monthly rent',
@@ -825,10 +825,10 @@ describe("DirectiveAppendWorkflow", () => {
     });
   });
 
-  // w31/094: bean-check never reads the account inside `custom "budget"`, so
+  // w31-routine/094: bean-check never reads the account inside `custom "budget"`, so
   // appending one for an unopened account passed preview (`valid: true`) and
   // committed silently without `allowInvalid`.
-  describe('custom "budget" account validation (w31/094)', () => {
+  describe('custom "budget" account validation (w31-routine/094)', () => {
     const budget = (account: string) =>
       `2026-08-30 custom "budget" ${account} "monthly" 100.00 USD\n`;
 

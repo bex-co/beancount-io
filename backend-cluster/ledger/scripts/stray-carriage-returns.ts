@@ -1,6 +1,6 @@
 /**
  * A carriage return that ends no CRLF pair, on the live engine through the
- * real services (w31/347). Beancount 3.2.3's lexer reads such a `\r` as
+ * real services (w31-routine/347). Beancount 3.2.3's lexer reads such a `\r` as
  * whitespace, and counts lines only at `\n`: a file whose lines end `\r\r\n`
  * (a CRLF file converted to CRLF again) reads clean in `bean-check`, `bea
  * check` and Fava. rustledger 0.24.0 refused every such `\r` as `parse
@@ -161,7 +161,7 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
   deepStrictEqual(
     rawErrors > 0,
     true,
-    "the raw engine reads a stray \\r as stock does now; check the shapes below with the rewrite gone, then drop the w31/347 workaround",
+    "the raw engine reads a stray \\r as stock does now; check the shapes below with the rewrite gone, then drop the w31-routine/347 workaround",
   );
 
   deepStrictEqual(
@@ -173,7 +173,7 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
     deepStrictEqual(
       await read(name, source),
       COFFEE,
-      `${name}: a stray \\r reads as the whitespace stock 3.2.3 reads it as (w31/347)`,
+      `${name}: a stray \\r reads as the whitespace stock 3.2.3 reads it as (w31-routine/347)`,
     );
   }
 
@@ -181,7 +181,7 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
   deepStrictEqual(
     (await read("narration", edited('"Coffee"', '"Cof\rfee"'))).transactions,
     [["Cof\rfee", 2]],
-    "a \\r inside a string stays the string's text (w31/347)",
+    "a \\r inside a string stays the string's text (w31-routine/347)",
   );
   deepStrictEqual(
     await read("indent", edited("  Assets:Cash\n", "\r  Assets:Cash\n")),
@@ -191,7 +191,7 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
       prices: ["EUR 1.10"],
       cash: [],
     },
-    "a \\r before an indent takes it away, as stock's indent rule does: the posting is refused and ends the transaction (w31/347)",
+    "a \\r before an indent takes it away, as stock's indent rule does: the posting is refused and ends the transaction (w31-routine/347)",
   );
   deepStrictEqual(
     await read(
@@ -202,12 +202,12 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
       ),
     ),
     { ...COFFEE, errors: [11] },
-    "a capital alone before a \\r is stock's invalid token, and its price is dropped (w31/347)",
+    "a capital alone before a \\r is stock's invalid token, and its price is dropped (w31-routine/347)",
   );
   deepStrictEqual(
     (await read("star", edited("; coffee", "\r* coffee"))).errors,
     [1, 1],
-    "a \\r before a star is no line Beancount skips (w31/347)",
+    "a \\r before a star is no line Beancount skips (w31-routine/347)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -230,7 +230,7 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "the note's \\r\\r\\n append previews no new error (w31/347)",
+    "the note's \\r\\r\\n append previews no new error (w31-routine/347)",
   );
 
   // Each entry of a `\r\r\n` ledger is served its source as written.
@@ -260,6 +260,6 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
       "2026-01-01 open Expenses:Food:Coffee USD\r\r",
       "2026-01-01 open Assets:Cash USD\r\r",
     ],
-    "every entry of a \\r\\r\\n ledger is served its own text (w31/347)",
+    "every entry of a \\r\\r\\n ledger is served its own text (w31-routine/347)",
   );
 }

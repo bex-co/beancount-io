@@ -135,7 +135,7 @@ describe("reportPreOpenUses", () => {
     ]);
   });
 
-  // w31/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates, and
+  // w31-routine/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates, and
   // the engine dates them `2026-09-01`.
   it.each(["2026-09-01", "2026/09/01", "2026-9-1"])(
     "names the open date for a use dated %s",

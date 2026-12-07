@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * BQL `BALANCES` rows in stock's order (w31/268).
+ * BQL `BALANCES` rows in stock's order (w31-routine/268).
  *
  * Stock beanquery 0.2.0 expands `BALANCES [AT f] [FROM …] [WHERE …]`
  * (`transform_balances`) to `SELECT account, sum(f(position)) … GROUP BY
@@ -18,7 +18,7 @@ import type { QueryResult } from "@rustledger/wasm";
  * same key. Values, rows and columns stay the engine's. A root that is none
  * of the five sorts after them, as the engine's own `account_sortkey` puts it
  * (stock refuses such an account before a query runs). The BQL oracle pins the
- * order against stock (`scripts/bql-oracle/`, `source: w31/268`). Remove this
+ * order against stock (`scripts/bql-oracle/`, `source: w31-routine/268`). Remove this
  * once the engine orders `BALANCES` itself: `verify:rustledger` checks the raw
  * engine and fails when it does.
  */

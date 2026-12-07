@@ -144,7 +144,7 @@ const CLAIMS: Claim[] = [
         : ["MAX_STRUCTURED_BQL_ROWS / MAX_BQL_TEXT_BYTES"],
   },
   {
-    // w31/009: the guide said there was no query-length ceiling after
+    // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",
     doc: "up to 262144 bytes (256 KiB of UTF-8) of query text",
@@ -157,13 +157,13 @@ const CLAIMS: Claim[] = [
     ],
   },
   {
-    // w31/012: search sends HOST_DEFAULT_LIMIT when `limit` is omitted.
+    // w31-routine/012: search sends HOST_DEFAULT_LIMIT when `limit` is omitted.
     id: "ledger search without a limit reads pages of 30",
     doc: "without a `limit` it reads pages of 30",
     violations: () => (HOST_DEFAULT_LIMIT === 30 ? [] : ["HOST_DEFAULT_LIMIT"]),
   },
   {
-    // w31/072: listStagedBankTransactions called with `page` but no `limit`
+    // w31-routine/072: listStagedBankTransactions called with `page` but no `limit`
     // reads pages of HOST_DEFAULT_LIMIT alongside listLedgers and owned ledgers.
     id: "staged bank transactions with page but no limit read pages of 30",
     doc: "`listLedgers`, the owned ledgers, and `listStagedBankTransactions` called with a `page` but no `limit` read pages of 30",
@@ -176,7 +176,7 @@ const CLAIMS: Claim[] = [
       MAX_SUGGEST_TRANSACTIONS === 500 ? [] : ["MAX_SUGGEST_TRANSACTIONS"],
   },
   {
-    // w31/361: the preview cap counts the change's rendered lines, not the
+    // w31-routine/361: the preview cap counts the change's rendered lines, not the
     // file's length.
     id: "a write preview renders up to 10,000 diff lines",
     doc: "only a change that would render more than 10,000 diff lines",
@@ -184,7 +184,7 @@ const CLAIMS: Claim[] = [
       MAX_PREVIEW_LINES === 10_000 ? [] : ["MAX_PREVIEW_LINES"],
   },
   {
-    // w31/392: the ledger service refuses a report series of more intervals
+    // w31-routine/392: the ledger service refuses a report series of more intervals
     // (`MAX_REPORT_INTERVALS`); each read that takes `interval` says so.
     id: "a report holds at most 3,660 intervals",
     doc: "A report holds at most 3,660 intervals",
@@ -220,7 +220,7 @@ const CLAIMS: Claim[] = [
       ),
   },
   {
-    // w31/111: the archive-download-url URL streams any size to the MCP
+    // w31-routine/111: the archive-download-url URL streams any size to the MCP
     // credential itself (w23-routine/026); the guide said MCP OAuth alone could not.
     id: "the archive URL streams any size with the same MCP credential",
     doc: "streams at any size with the same MCP credential, an OAuth token or a personal API key",
@@ -255,25 +255,25 @@ const STALE = [
   "instead of forty-three",
   "`AI edit: {description}`",
   "File, bank, rename, and lifecycle writes take no errors flag",
-  // w31/005: renameAccount takes allowInvalid.
+  // w31-routine/005: renameAccount takes allowInvalid.
   "Bank, rename, and lifecycle writes take no errors flag",
   "MCP key creation advertises",
   "`deleteLedger` accepts only `ledger`",
   // w1/232: a later page carries no balances from before it.
   "so each one loads on its own",
-  // w31/009: a BQL query is capped at MAX_BQL_QUERY_BYTES.
+  // w31-routine/009: a BQL query is capped at MAX_BQL_QUERY_BYTES.
   "There is no query-length ceiling to write around",
-  // w31/012: a page sent without a size reads a page of HOST_DEFAULT_LIMIT.
+  // w31-routine/012: a page sent without a size reads a page of HOST_DEFAULT_LIMIT.
   "but no `limit` carry no signal",
-  // w31/051: suggest-categories refuses an empty batch upfront.
+  // w31-routine/051: suggest-categories refuses an empty batch upfront.
   "with no batch minimum",
   // w23-routine/244: resources/read answers every unmatched URI, whatever its scheme,
   // as a coded NOT_FOUND (mcp-resources.test.ts).
   "still returns the SDK's own refusal",
-  // w31/111: the MCP archive route takes an MCP OAuth token at any size.
+  // w31-routine/111: the MCP archive route takes an MCP OAuth token at any size.
   "cannot fetch an archive larger than the cap",
-  // w31/364: a summary whose aggregates name no currency reads its accounts
-  // (w31/362), and an empty one falls back to the operating currency first.
+  // w31-routine/364: a summary whose aggregates name no currency reads its accounts
+  // (w31-routine/362), and an empty one falls back to the operating currency first.
   "use the USD fallback",
 ];
 

@@ -1,8 +1,8 @@
 /**
  * A token after a posting's number that has no currency, on the live engine
- * through the real services (w31/297). `Assets:Cash  -3.00 #food` is
+ * through the real services (w31-routine/297). `Assets:Cash  -3.00 #food` is
  * Beancount 3.2.3's `syntax error, unexpected TAG, expecting end of file or
- * EOL or ATAT or AT` at the tag, as after a currency (w31/157), and
+ * EOL or ATAT or AT` at the tag, as after a currency (w31-routine/157), and
  * `bean-check`, `bea check` and Fava drop the transaction, so the balance
  * after it fails. rustledger 0.24.0 skips the token and books the leg with its
  * currency inferred, and the scan stopped at a number with no currency, so
@@ -111,7 +111,7 @@ export async function verifyBareNumberTokens(): Promise<void> {
     deepStrictEqual(
       rawRead,
       [false, 2],
-      `the raw engine refuses \`${leg}\` now; check its error stands alone (w31/297)`,
+      `the raw engine refuses \`${leg}\` now; check its error stands alone (w31-routine/297)`,
     );
   }
 
@@ -127,7 +127,7 @@ export async function verifyBareNumberTokens(): Promise<void> {
         ],
         transactions: ["Opening"],
       },
-      `\`${leg}\`: stock's syntax error at its line, and the transaction is dropped (w31/297)`,
+      `\`${leg}\`: stock's syntax error at its line, and the transaction is dropped (w31-routine/297)`,
     );
   }
   // Where the engine refuses the line itself, its own error stands alone,
@@ -142,7 +142,7 @@ export async function verifyBareNumberTokens(): Promise<void> {
         ],
         transactions: ["Opening"],
       },
-      `\`${leg}\`: the engine's own refusal stands alone (w31/297)`,
+      `\`${leg}\`: the engine's own refusal stands alone (w31-routine/297)`,
     );
   }
   // The note's controls book as before, and the balance passes.
@@ -150,7 +150,7 @@ export async function verifyBareNumberTokens(): Promise<void> {
     deepStrictEqual(
       await load(repro(leg)),
       { errors: [], transactions: ["Opening", "probe"] },
-      `\`${leg}\` books as before (w31/297)`,
+      `\`${leg}\` books as before (w31-routine/297)`,
     );
   }
 
@@ -190,7 +190,7 @@ export async function verifyBareNumberTokens(): Promise<void> {
         [14, BALANCE_FAILED],
       ],
     ],
-    "the dry run previews stock's two errors (w31/297)",
+    "the dry run previews stock's two errors (w31-routine/297)",
   );
   let refusal = "";
   try {
@@ -204,6 +204,6 @@ export async function verifyBareNumberTokens(): Promise<void> {
     `the write is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a token after a posting's number with no currency is stock's syntax error at its line, drops the transaction and fails a write's preview (w31/297)",
+    "✓ a token after a posting's number with no currency is stock's syntax error at its line, drops the transaction and fails a write's preview (w31-routine/297)",
   );
 }

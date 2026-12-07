@@ -1,12 +1,12 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/255): a load whose engine reports a syntax error is
+ * Wiring test (w31-routine/255): a load whose engine reports a syntax error is
  * located, and the engine is handed each dated directive it refused a line of
  * blank, so the snapshot and BQL read the ledger without it, as stock's parser
  * drops it. The snapshot keeps the engine's located error, with stock's words
  * standing in for it. So is a directive only stock's scan refuses, which the
- * engine reads clean (w31/274). The live check against stock is
+ * engine reads clean (w31-routine/274). The live check against stock is
  * `verify:rustledger`; here the engine is stubbed: it refuses a `source: bank`
  * line and keeps the transaction, as rustledger 0.24.0 does, and books the
  * probe under any header.
@@ -37,7 +37,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
     parseMultiFile: (files: Record<string, string>) => {
       located.push(files["main.bean"]!);
       // A number after a posting's amount, which only the engine reports
-      // (w31/344).
+      // (w31-routine/344).
       const trailing = files["main.bean"]!.split("\n").indexOf(
         "  Expenses:Food  10.00 USD 2.00",
       );
@@ -81,7 +81,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         built.push(text);
         const refused = text.includes("source: bank");
         // The probe books wherever it is handed over, as the engine reads
-        // `**` (w31/274).
+        // `**` (w31-routine/274).
         const directives = text.includes('"probe"')
           ? [transaction("fund", "1.00"), transaction("probe", "10.00")]
           : [transaction("fund", "1.00")];
@@ -154,7 +154,7 @@ beforeEach(() => {
   clearQueryLedgerCache();
 });
 
-describe("a directive the engine refuses a line of (w31/255)", () => {
+describe("a directive the engine refuses a line of (w31-routine/255)", () => {
   it("is handed to the engine blank, and the snapshot keeps the error in stock's words", async () => {
     const source = ledger("source: bank");
     const snapshot = await parseLedgerFilesInProcess(
@@ -188,7 +188,7 @@ describe("a directive the engine refuses a line of (w31/255)", () => {
     expect(result.rows).toEqual([["fund"]]);
   });
 
-  it("is handed to the engine blank when only stock's scan refuses it, the engine reading it clean (w31/274)", async () => {
+  it("is handed to the engine blank when only stock's scan refuses it, the engine reading it clean (w31-routine/274)", async () => {
     const source = ledger('source: "bank"').replace(
       '2026-02-01 * "probe"',
       '2026-02-01 ** "probe"',
@@ -228,7 +228,7 @@ describe("a directive the engine refuses a line of (w31/255)", () => {
     expect(result.rows).toEqual([["fund"]]);
   });
 
-  it("keeps the error the engine raises reading a directive dropped for the line of text below it alone (w31/344)", async () => {
+  it("keeps the error the engine raises reading a directive dropped for the line of text below it alone (w31-routine/344)", async () => {
     const lines = ledger("source: bank")
       .replace("10.00 USD", "10.00 USD 2.00")
       .replace("  source: bank\n", "")

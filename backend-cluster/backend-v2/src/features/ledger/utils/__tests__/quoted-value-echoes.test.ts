@@ -13,7 +13,7 @@ import { resolveConversionTarget } from "../report-conversion";
 import { resolveRegisterConversion } from "../register";
 
 /**
- * w31/308. The `DomainError` backstop bounds a quoted span, but it ends the
+ * w31-routine/308. The `DomainError` backstop bounds a quoted span, but it ends the
  * span at the first quote of the same kind, so a value that holds that quote
  * (a CSV row, a line of ledger text) ended it early and the rest read as the
  * server's prose: 400 short words after `x" ` came back whole. Each message
@@ -24,7 +24,7 @@ const DOUBLE = `x" ${WORDS}`;
 const SINGLE = `x' ${WORDS}`;
 const CSV = `"2026-01-01","Coffee Shop","4.50" ${WORDS}`;
 // An account filter past 256 characters is refused by its length, unquoted
-// (w31/387), so the longest one a refusal can quote is 256 characters.
+// (w31-routine/387), so the longest one a refusal can quote is 256 characters.
 const ACCOUNT = `x' (${WORDS}`.slice(0, 256);
 
 const refusal = (thunk: () => unknown): DomainError => {

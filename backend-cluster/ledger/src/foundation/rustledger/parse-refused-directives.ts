@@ -10,7 +10,7 @@ import { SKIPPED_LINE } from "./tag-lines";
 import { withStockLines } from "./stock-lines";
 
 /**
- * A dated directive the engine cannot parse a line of (w31/255).
+ * A dated directive the engine cannot parse a line of (w31-routine/255).
  *
  * Beancount's parser drops a directive at its first syntax error, so none of
  * it counts: `bean-check`, `bea check` and Fava leave a transaction holding
@@ -28,15 +28,15 @@ import { withStockLines } from "./stock-lines";
  * stock's words where its lexer or the line's first token says them.
  *
  * A posting flag written against its account (`!Assets:Cash`), which stock
- * reads, reaches the engine spaced (`withFlagsSpacedFromAccounts`, w31/256),
+ * reads, reaches the engine spaced (`withFlagsSpacedFromAccounts`, w31-routine/256),
  * so it is no refused line. `verify:rustledger` fails once the raw engine
  * drops such a directive itself, which is the cue to delete this step.
  *
  * Stock's parser drops a dated directive at the line below it too, when that
  * line stands at column 0 and stock's lexer refuses the token it starts with
- * (w31/270, {@link withoutDirectivesAboveRefusedLines}), and at any error of
+ * (w31-routine/270, {@link withoutDirectivesAboveRefusedLines}), and at any error of
  * its own that the engine reads past, which `stockSyntaxErrors` finds
- * (`** "Cafe"`, `Expenses:Food:`, w31/274, {@link withoutDirectivesStockDrops}).
+ * (`** "Cafe"`, `Expenses:Food:`, w31-routine/274, {@link withoutDirectivesStockDrops}).
  */
 
 /** Each file's 0-based lines the engine raised a parse error on. */
@@ -86,7 +86,7 @@ export function withoutParseRefusedDirectives(
 /**
  * `files` with each line range of `dropped` (by file, 0-based `[start, end)`)
  * blank, line breaks kept: the dated directives stock's parser drops at an
- * error only `stockSyntaxErrors` finds (`directivesStockDrops`, w31/274).
+ * error only `stockSyntaxErrors` finds (`directivesStockDrops`, w31-routine/274).
  * Stock drops a directive at its first syntax or lexer error, whoever
  * locates it; rustledger 0.24.0 books `2026-02-01 ** "Cafe" "Latte"`, a
  * posting to `Expenses:Food:` or `5.00 USD,` without a word, so a balance
@@ -120,7 +120,7 @@ export function withoutDirectivesStockDrops(
 const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 
 /**
- * Whether stock's lexer refuses the token `line` starts with (w31/270), read
+ * Whether stock's lexer refuses the token `line` starts with (w31-routine/270), read
  * as a column-0 line outside a string with its stray quotes masked: an
  * invalid token (`remember`, `Amex`, `café`, `$4.50`, `=`, `X` ending the
  * file), a number whose commas stock refuses (`1,00`, `12,,345`, see
@@ -130,7 +130,7 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
  * backend-v2 restates the rule, so that `appendLedgerText` places no new
  * directive straight above such a line (`refusesLineStart` in
  * `backend-cluster/backend-v2/src/features/ledger/utils/refused-line-start.ts`,
- * w31/271); packages share no code. Each package's tests keep an identical
+ * w31-routine/271); packages share no code. Each package's tests keep an identical
  * table of lines and stock's verdicts (`__tests__/refused-line-starts.ts`)
  * and run it through their own copy, so a rule added to one copy belongs in
  * the other.
@@ -178,10 +178,10 @@ export function mayRefuseALineStart(written: string): boolean {
  * Each dated directive of `source` (a file as the engine is handed it so far,
  * its lines where `written`'s are), as its 0-based `[start, end)` lines, whose
  * block ends straight above a column-0 line of `written` that starts with a
- * token stock's lexer refuses ({@link refusesLineStart}, w31/270): those
+ * token stock's lexer refuses ({@link refusesLineStart}, w31-routine/270): those
  * {@link withoutDirectivesAboveRefusedLines} blanks. `parse-errors.ts` hands
  * the engine each alone, so the errors it raises on their lines are reported
- * (w31/344).
+ * (w31-routine/344).
  */
 export function directivesAboveRefusedLines(
   source: string,
@@ -207,7 +207,7 @@ export function directivesAboveRefusedLines(
  * `source` (a file as the engine is handed it so far, its lines where
  * `written`'s are) with each dated directive blanked, line breaks kept, whose
  * block ends straight above a column-0 line of `written` that starts with a
- * token stock's lexer refuses ({@link refusesLineStart}, w31/270).
+ * token stock's lexer refuses ({@link refusesLineStart}, w31-routine/270).
  *
  * Stock's lexer hands its parser an error for such a token, and the parser,
  * which still needs the token to tell whether the directive above goes on,
@@ -224,7 +224,7 @@ export function directivesAboveRefusedLines(
  * for the engine's parse error there, and each in the directive. Stock's
  * parser reports the directive's own first syntax error before the line
  * drops it (`4.50 USD 2.00`), so the engine's parse errors on its lines are
- * read from it handed alone (`directivesAboveRefusedLineErrors`, w31/344).
+ * read from it handed alone (`directivesAboveRefusedLineErrors`, w31-routine/344).
  * Run in `parseableFiles` right after the stray quotes and tag lines are read.
  * `verify:rustledger` fails once the raw engine drops the directive itself,
  * which is the cue to delete this step.

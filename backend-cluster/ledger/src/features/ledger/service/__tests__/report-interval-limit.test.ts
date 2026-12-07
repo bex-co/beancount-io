@@ -9,7 +9,7 @@ import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
 
 /**
- * w31/392. Every report that takes `interval` builds one row per interval in
+ * w31-routine/392. Every report that takes `interval` builds one row per interval in
  * each of its series, and nothing bounded how many: an anonymous
  * `getLedgerOverview(interval: "day", time: "1980-01-01 - 2020-01-01")` held
  * the API for 12 s in production, and over `1000-01-01 - 9000-01-01` the last
@@ -152,7 +152,7 @@ beforeEach(() => {
   configure(LEDGER);
 });
 
-describe("the report interval limit (w31/392)", () => {
+describe("the report interval limit (w31-routine/392)", () => {
   it.each(READS)(
     "the %s answers every row at the limit and refuses one past it",
     async (_, read, names) => {

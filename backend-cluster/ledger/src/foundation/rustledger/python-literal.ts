@@ -246,7 +246,7 @@ class Unreadable extends Error {}
  * `eval`: strings in either quote, raw or triple-quoted, with Python's escapes
  * and adjacent ones joined; `None`, `True`, `False`; numbers, signed or not;
  * lists, tuples, sets and dicts, trailing commas and comments included, which
- * a dict written one key per line usually has (w31/237). `undefined` when it
+ * a dict written one key per line usually has (w31-routine/237). `undefined` when it
  * does not read, or Python's `eval` would raise: a dict key or set item it
  * cannot hash. Arithmetic, names, bytes, f-strings and complex numbers are
  * not read.

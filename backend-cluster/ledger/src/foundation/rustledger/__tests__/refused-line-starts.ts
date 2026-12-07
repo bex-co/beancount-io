@@ -1,6 +1,6 @@
 /**
  * Column-0 lines, each with whether stock Beancount 3.2.3's lexer refuses the
- * token it starts with (w31/270, w31/271), so that its parser drops the dated
+ * token it starts with (w31-routine/270, w31-routine/271), so that its parser drops the dated
  * directive straight above the line. Read off `bean-check` 3.2.3 with each
  * line typed straight under a transaction and a blank line after it: `true`
  * where the transaction is dropped. `X\r` is a capital alone on a CRLF line;
@@ -30,7 +30,7 @@ export const REFUSED_LINE_STARTS: ReadonlyArray<
   ["= x", true],
   ["1,00 coffee", true],
   ["1,000,0 x", true],
-  // Stock checks no comma among a number's first three characters (w31/321).
+  // Stock checks no comma among a number's first three characters (w31-routine/321).
   ["12,,345 x", true],
   ['2026-13-45 * "x"', true],
   ['2026-02-30 * "x"', true],

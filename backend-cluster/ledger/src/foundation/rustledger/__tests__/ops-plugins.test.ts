@@ -9,7 +9,7 @@ const RAW = 'option "plugin_processing_mode" "raw"';
 const steps = (...lines: string[]) =>
   opsSteps({ "main.bean": lines.join("\n"), "x.bean": "" }, "main.bean");
 
-// w31/371: raw mode runs only the plugins a ledger declares, Beancount's own
+// w31-routine/371: raw mode runs only the plugins a ledger declares, Beancount's own
 // `beancount.ops` steps among them.
 describe("opsSteps", () => {
   it("runs every step in the default mode, whatever the ledger names", () => {

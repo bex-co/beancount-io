@@ -40,7 +40,7 @@ function repeated(error: BeancountError): string | undefined {
  * ("Duplicate open directive for …"). The engine keeps the first it loads, so
  * with one day's copies in two files it flagged the copy in `main.bean` where
  * an included file's sat on a lower line, and lines written above the earlier
- * copy moved the error between files (w31/374).
+ * copy moved the error between files (w31-routine/374).
  *
  * The error on stock's first copy moves to the copy the engine kept, when the
  * engine flagged every copy but one and the two are of one day: their

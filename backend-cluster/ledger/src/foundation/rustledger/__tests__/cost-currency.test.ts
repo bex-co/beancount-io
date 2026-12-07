@@ -8,7 +8,7 @@ import {
 import { parseableFiles } from "../parseable-files";
 
 /**
- * w31/198: a sale written without its lot's currency (`{} @ 25 USD`) matched
+ * w31-routine/198: a sale written without its lot's currency (`{} @ 25 USD`) matched
  * lots in every cost currency on rustledger 0.24, so with one lot bought in
  * EUR and one in USD a FIFO sale for USD took the EUR lot, where stock's
  * `categorize_by_currency` gives the cost the price's currency first. The
@@ -91,7 +91,7 @@ describe("withCostCurrencies", () => {
     );
     expect(rewritten(source, 15)).toBe("  Assets:Broker  -3 QAS {USD}");
     // A price with no currency is no other currency, and takes the cost's
-    // (w31/300).
+    // (w31-routine/300).
     expect(
       rewritten(
         ledger(
@@ -171,7 +171,7 @@ describe("withCostCurrencies", () => {
 });
 
 /**
- * w31/300: stock gives a price written without its currency on a posting at
+ * w31-routine/300: stock gives a price written without its currency on a posting at
  * cost the cost's currency (`booking_full.py:361-362`), so
  * `-3 QAR {100.00 USD} @ 120.00` sells at 120.00 USD. rustledger 0.24.0
  * dropped the price, and BQL, the journal and the capital gains read the sale
@@ -250,7 +250,7 @@ describe("withCostCurrencies on a price that leaves its currency out at a cost",
       // No cost: the engine's interpolation matches stock.
       ledger("  Assets:Eur  100.00 EUR @ 1.10", "  Assets:Cash  -110.00 USD"),
       ledger("  Assets:Eur  100.00 EUR @ 1.10", "  Assets:Cash"),
-      // A price with no number is stock's error (w31/219).
+      // A price with no number is stock's error (w31-routine/219).
       ledger("  Assets:Broker  -3 QAS {10 USD} @", "  Assets:Cash  30 USD"),
       ledger("  Assets:Broker  -3 QAS {10 USD} @ USD", "  Assets:Cash  30 USD"),
       // Written.
@@ -452,7 +452,7 @@ describe("costCurrencyRefusals", () => {
 });
 
 /**
- * w31/202: stock gives a cost spec its account's one cost currency when
+ * w31-routine/202: stock gives a cost spec its account's one cost currency when
  * neither its price nor the transaction's one other currency settles it. Of
  * two buys `{20}` and `{22}` against a USD leg into an account holding a EUR
  * lot, both are EUR lots, and the transaction does not balance. The engine
@@ -525,7 +525,7 @@ describe("withHeldCostCurrencies", () => {
     expect(held(SOURCE, [twoBuys("USD")])).toBeUndefined();
   });
 
-  it("writes the lots' currency into a price that leaves it out with the cost, though the engine took that currency (w31/300)", () => {
+  it("writes the lots' currency into a price that leaves it out with the cost, though the engine took that currency (w31-routine/300)", () => {
     const source = [
       SOURCE.split("\n").slice(0, 8).join("\n"),
       '2026-02-02 * "sell"',

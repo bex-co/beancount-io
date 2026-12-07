@@ -127,7 +127,7 @@ export function routeIntegerLiterals(query: string): string {
  * first list of a run whole, each later one only for its first key, and the
  * end and whether a `BY` sits in a literal carried forward from the last.
  * Reading each list and the text before each `BY` again cost time that grew
- * with the square of the query's length on the request thread (w31/381).
+ * with the square of the query's length on the request thread (w31-routine/381).
  */
 function exemptOrdinals(query: string): Uint8Array {
   const exempt = new Uint8Array(query.length);

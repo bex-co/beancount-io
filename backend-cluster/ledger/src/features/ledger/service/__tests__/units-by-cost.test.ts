@@ -313,7 +313,7 @@ describe("units_by_cost on the balance reads (w4/m58)", () => {
     });
   });
 
-  it("keys account-journal change and balance by cost currency, ignoring prices (w31/083)", async () => {
+  it("keys account-journal change and balance by cost currency, ignoring prices (w31-routine/083)", async () => {
     const mixed = await journal().getAccountJournal({
       ...params,
       query: { account: "Assets:Mixed", conversion: "units_by_cost" },
@@ -346,7 +346,7 @@ describe("units_by_cost on the balance reads (w4/m58)", () => {
     expect(fundTxn?.balance).toEqual({ "EUR {}": "500.00", "VTI {EUR}": "10" });
   });
 
-  it("drops a fully sold lot key in the account journal under units_by_cost (w31/083)", async () => {
+  it("drops a fully sold lot key in the account journal under units_by_cost (w31-routine/083)", async () => {
     const sold = await journal().getAccountJournal({
       ...params,
       query: { account: "Assets:Sold", conversion: "units_by_cost" },
@@ -363,7 +363,7 @@ describe("units_by_cost on the balance reads (w4/m58)", () => {
     ]);
   });
 
-  it("preserves cost-currency keys across a time-clamped opening summary (w31/083)", async () => {
+  it("preserves cost-currency keys across a time-clamped opening summary (w31-routine/083)", async () => {
     const clamped = await journal().getAccountJournal({
       ...params,
       query: {
@@ -390,7 +390,7 @@ describe("units_by_cost on the balance reads (w4/m58)", () => {
     ]);
   });
 
-  it("keeps flow-account journals in raw units_by_cost even with prices (w31/083)", async () => {
+  it("keeps flow-account journals in raw units_by_cost even with prices (w31-routine/083)", async () => {
     const flowDirectives: DirectiveJson[] = [
       open("Assets:Cash"),
       open("Expenses:Travel"),

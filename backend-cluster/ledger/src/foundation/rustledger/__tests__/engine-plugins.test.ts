@@ -310,7 +310,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
 
     const snapshot = await parseLedgerFiles(
       // An indented line, which the engine refuses itself (a column-0 line
-      // of text is stock's syntax error, w31/270).
+      // of text is stock's syntax error, w31-routine/270).
       { "main.bean": "2026-01-01 open Assets:Cash\n  broken" },
       "main.bean",
     );
@@ -634,7 +634,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
           code: "TS_FORECAST_TEMPLATE_FAILED",
           severity: "error",
           message: expect.stringContaining("Invalid forecast UNTIL date"),
-          // At the template, not unplaced (w31/319).
+          // At the template, not unplaced (w31-routine/319).
           file: "main.bean",
           line: 2,
         }),
@@ -642,7 +642,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     );
   });
 
-  it("places a refused amortize_months at its own transaction (w31/319)", async () => {
+  it("places a refused amortize_months at its own transaction (w31-routine/319)", async () => {
     parsedDirectives = [
       { ...amortizeTxn, meta: { amortize_months: "0" } } as DirectiveJson,
     ];

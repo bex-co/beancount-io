@@ -485,7 +485,7 @@ copy move it. So do a second `commodity` directive for a currency
 `Account <account> already closed`) and `noduplicates`' `Duplicate
 transaction: …`, while `Unused Pad entry` sits on the earlier of one day's
 two pads of an account, which lines written above it move the same way. Each
-of those matches on its message in any file too (w31/374). A second currency
+of those matches on its message in any file too (w31-routine/374). A second currency
 held both ways, a second disagreeing pair or day, or a third copy still
 counts. `moveEntrySources` matches an
 error inside a moved entry in `toPath`, where the entry goes, so moving an
@@ -493,10 +493,10 @@ entry that already has an error reports none as new; a second copy of its
 message, or an error the move causes elsewhere such as a balance assertion
 it breaks, still counts. Only the ledger knows which lines moved, so MCP
 reports the ledger's verdict for a committed move as well as its preview, as
-REST and GraphQL do (w31/126). The entry edits and deletes report it too:
+REST and GraphQL do (w31-routine/126). The entry edits and deletes report it too:
 `updateEntrySource`, `deleteEntrySource` and `deleteEntrySources` commit
-exactly what their projection checked (w31/131), and a budget they orphan is
-an error only the ledger reports, not the errors resource (w31/170).
+exactly what their projection checked (w31-routine/131), and a budget they orphan is
+an error only the ledger reports, not the errors resource (w31-routine/170).
 
 `renameLedgerFile` and `revertCommit` project bean-check the same way but
 never refuse the commit for new errors: each reports the verdict, in the
@@ -506,7 +506,7 @@ go with it to its new path, so renaming a file that carries errors reports
 none as new. A revert projects over the files the undo would leave; it is
 refused for a conflict with a later commit, never for new errors. Its commit
 checks the budgets over those files before it writes them, since the errors
-read after it never sees a budget it strands (w31/171). It carries
+read after it never sees a budget it strands (w31-routine/171). It carries
 no entry map, so undoing a move reports an error a moved entry already had as
 new, in the file it returns to; `errorsBefore` and `errorsAfter` stay equal. The bank
 tools and the lifecycle and collaborator tools preview a summary (a sync
@@ -583,11 +583,11 @@ Entries in a file the ledger does not load would count nowhere, so an unloaded
 `toPath` that a loaded file's glob include already covers, as Beancount's glob
 reads it (`txns/2026.bean` under `include "txns/*.bean"`): it is loaded once
 the move creates it, so it needs no `includeFrom`, and one given adds nothing
-(w31/332). A literal include beside the glob would load the file twice.
+(w31-routine/332). A literal include beside the glob would load the file twice.
 
 `pushtag` and `pushmeta` apply by position, and only within the file that
 holds them, so their statements stay behind when an entry inside their scope
-moves. The move writes that scope onto the entry instead (w31/016):
+moves. The move writes that scope onto the entry instead (w31-routine/016):
 
 - The pushed tags go on the header of a transaction, note or document, after
   its last token and before its comment. Tags the entry already writes are
@@ -595,7 +595,7 @@ moves. The move writes that scope onto the entry instead (w31/016):
 - Each pushed metadata key goes on an indented line right under a
   transaction's header, with its latest pushed value, unless the entry sets
   that key itself. Beancount gives pushed metadata to transactions alone, and
-  so does every read here (w31/370): a `note`, `event`, `price`, `balance`,
+  so does every read here (w31-routine/370): a `note`, `event`, `price`, `balance`,
   `open` or other directive inside a `pushmeta` scope carries only the
   metadata it writes, in `meta`, a journal `filter`, BQL `meta()` and the
   rest, so it moves without the scope's keys.
@@ -609,7 +609,7 @@ it.
 A relative `document` filename resolves against the folder of the file that
 declares it, as an include does, so a document entry moving to another folder
 would name a file that is not there. The move rewrites it to name the same
-repository file from `toPath`'s folder (w31/133): `"receipt.txt"` in
+repository file from `toPath`'s folder (w31-routine/133): `"receipt.txt"` in
 `books/docs.bean` moved to `main.bean` reads `"books/receipt.txt"`, and a
 leading `./` is kept. A root-anchored or URL filename, a move within one
 folder, and a filename that names no file in the repository are left as
@@ -671,7 +671,7 @@ is not touched. A comment is a `;` comment or a line Beancount skips whole: one
 that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%`, where a `"` opens no
 string.
 
-The options that name an equity account by its leaf follow it (w31/214).
+The options that name an equity account by its leaf follow it (w31-routine/214).
 Beancount books every balance sheet's net income to `<name_equity>:<leaf>`,
 where `option "account_current_earnings"` gives the leaf, and the conversions,
 a time filter's earlier earnings and its opening balances to the leaves of
@@ -687,7 +687,7 @@ new name. The equity root is the one `main.bean` declares (`name_equity`,
 `Equity` by default). An option left at its default names no line, so there is
 nothing to rewrite, and every other option keeps its text.
 
-The account's statements move with it (w31/149). Beancount's
+The account's statements move with it (w31-routine/149). Beancount's
 `option "documents"` names a folder whose subfolders are named for accounts: a
 file in `<root>/Assets/Bank/Checking/` named `YYYY-MM-DD.<anything>` is a
 document of `Assets:Bank:Checking`, but only while some entry names that
@@ -698,7 +698,7 @@ to the same place under the folder of `to`, bytes unchanged, in the same
 commit. A file the ledger loads stays where its `include` names it, and a root
 with no folder for the account changes nothing. Each `document` line in a
 loaded file that names a moved file, whatever account it is for, is rewritten
-in the same commit to name the file where it went (w31/181). Its filename
+in the same commit to name the file where it went (w31-routine/181). Its filename
 resolves from its own file's folder, as Beancount reads it, and keeps its form:
 `./`, relative, or root-anchored. The preview lists those lines among the
 changed ones. The preview and the commit check the tree the moves leave, so a
@@ -717,7 +717,7 @@ name only one of the two loads: one whose root or first component starts with a
 non-ASCII letter, such as `Expenses:日本`, which only the hosted engine reads,
 or one with a component that starts with another script's digit, such as
 `Assets:Bank:۱۲۳۴`, which only stock Beancount loads. The hosted check reports
-each line that writes either, as stock reports `Expenses:日本` (w31/251).
+each line that writes either, as stock reports `Expenses:日本` (w31-routine/251).
 Renaming it to a name both load is how a ledger gets rid of it.
 
 It refuses, writing nothing:
@@ -749,7 +749,7 @@ It refuses, writing nothing:
   rename touches, between its read and its commit, refuses the whole rename,
   even a `note` on another account. The tool takes no `sha`; send the same
   call again, and it re-reads the files and renames on their current content
-  (w31/130).
+  (w31-routine/130).
 
 `dry_run` returns what the commit would do: `accounts` (each `from`/`to` pair,
 descendants included), `files` (each changed line, `before` and `after`),
@@ -766,7 +766,7 @@ If updating the mappings fails, the commit stands, each mapping says
 `updated: false`, and the message names how many still point at the old
 account, to fix with `mapBankAccount`.
 
-Reverting the rename moves the mappings back the same way (w31/150).
+Reverting the rename moves the mappings back the same way (w31-routine/150).
 `revertCommit` (REST `POST …/revert-commit`, GraphQL `revertLedgerCommit`)
 returns `bankMappings` beside `files`, in the shape a rename returns: each
 mapping, every member's, that names an account the commit renamed, with
@@ -852,7 +852,7 @@ written onto each enclosed transaction, note and document (the directives
 Beancount tags from the stack), each key's latest pushed value under each
 enclosed transaction's header (the one directive Beancount gives pushed
 metadata, so a note or event inside the scope is written without it,
-w31/370), so a key pushed again holds until its own
+w31-routine/370), so a key pushed again holds until its own
 `popmeta` and the earlier value comes back after it — and the statements
 themselves are not written, because each entry moves to its date position; a
 push that is never popped, or a pop with no push left to close, is refused
@@ -866,7 +866,7 @@ follow it, the new one goes under them, so the starter ledger's first
 transaction lands under `* Transactions`, not among the opens (w23-routine/076). The
 target file's own `pushtag` and `pushmeta` apply by position, so an entry is
 never left inside a scope the file opened, where it would take that scope's
-tag or metadata (w31/015). Dated before a scope's first entry, it goes above
+tag or metadata (w31-routine/015). Dated before a scope's first entry, it goes above
 the push. Dated strictly inside a scope, it is written between a `poptag #t`
 or `popmeta key:` that closes the scope and the same pushes, with the same
 values and in the same order, after it. The stored entry carries exactly the
@@ -882,7 +882,7 @@ path from the ledger root, read the way Beancount reads an `include` in
 `main.bean`, so `./txns/{year}.bean` routes to `txns/2026.bean`. One that
 leads outside the ledger (`../x.bean`, `/x.bean`) is refused as
 `BAD_USER_INPUT` naming the option, whose `custom "beancountio-option"` line
-is what to fix (w31/152). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
+is what to fix (w31-routine/152). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
 them appended, and says so in `appendedUnsorted`.
 
 A `"` that no later quote in the file closes, as a half-typed `note` leaves,
@@ -894,7 +894,7 @@ string (`main.bean:88 opens a string no later quote closes (…)`), in a
 `dry_run` and with `allowInvalid` too, because no flag makes the ledger read
 it: close or escape that quote first. The same holds for an `include` line the
 write would add, and for `addLedgerEntries`, on REST and GraphQL as on MCP
-(w31/282). An entry that holds no quote, such as a `balance` or a `price`, is
+(w31-routine/282). An entry that holds no quote, such as a `balance` or a `price`, is
 read below such a line and goes in as usual.
 
 Before committing, it bean-checks the projected ledger. The ledger's check is
@@ -920,10 +920,10 @@ writes it, and a `name_*` or leaf option stock refuses
 (`option "name_expenses" "支出"`, `option "account_current_earnings" "收益"`)
 is `Error for option …` at its line. The root stays the one stock keeps.
 `Expenses:Food:食物` and `Expenses:Еда` stay clean
-([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31/251).
+([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31-routine/251).
 The structured writes refuse such a name before writing it: `addLedgerEntries`,
 `createLedger`'s setup accounts, `insertReceiptTransaction`'s
-`documentAccount` and the bank tools' accounts (w31/252).
+`documentAccount` and the bank tools' accounts (w31-routine/252).
 The other way round, two kinds of text stock loads are reported where the
 pinned engine would misread them: an account part that starts with another
 script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and
@@ -1005,13 +1005,13 @@ overtakes while it is being checked is refused at commit time instead, as
 `CONFLICT` saying the ledger changed under a concurrent write. Either way the
 hint, in MCP `error.hint`, REST `error.metadata.hint` and GraphQL
 `extensions.hint`, says to re-read the file and retry with its current `sha`,
-building a new `content` from what the file holds now (w31/405). Without `sha`, a whole-file `content` write or a delete
+building a new `content` from what the file holds now (w31-routine/405). Without `sha`, a whole-file `content` write or a delete
 replaces whatever is there now, including changes you never saw. An
 `old_string` edit is guarded by its own text, which must still match. When
 another write commits first, an `old_string` edit or a create is applied again
 to what landed and checked again against it: one that would add bean-check
 errors there is refused with `VALIDATION_FAILED` unless `allow_invalid` is set,
-nothing is committed, and the other write stays (w31/132).
+nothing is committed, and the other write stays (w31-routine/132).
 
 A `.bean` or `.beancount` file that the write creates or rewrites but no loaded
 file includes is named in `notLoaded`, and the summary says its entries don't
@@ -1040,9 +1040,9 @@ to the directory of the file that declares it — and glob includes never
 count. The files whose includes count are every `.bean`/`.beancount` file,
 loaded or not, and every other file the ledger loads, such as a `.txt` that
 `main.bean` includes; a file the ledger never loads, such as a README that
-quotes an include line, never counts (w31/023). `remove_includes: true`
+quotes an include line, never counts (w31-routine/023). `remove_includes: true`
 (`removeIncludes` on REST and GraphQL) drops those exact include lines in the
-same commit, and the refusal names it in its surface's spelling (w31/398);
+same commit, and the refusal names it in its surface's spelling (w31-routine/398);
 otherwise drop the include with `updateLedgerFiles` first, then delete.
 
 A file that is not valid UTF-8 (a Windows-1252 export, say) reads back from
@@ -1114,7 +1114,7 @@ After linking:
    Plaid's, and the tools answer them `NOT_FOUND` (w1/224). Each connection
    row carries `lastSync`: its newest sync's `status`, `timestamp`,
    `transactionsAdded` and `errorMessage`, or `null` when it never synced, so
-   whether the feed is current needs no browser (w31/m1).
+   whether the feed is current needs no browser (w31-routine/m1).
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
    bank transactions into staging.
 3. Read `bank-transactions/unsynced` or call `listStagedBankTransactions`
@@ -1149,7 +1149,7 @@ refused with `BAD_USER_INPUT` ("already synced to ledger", or "already in the
 ledger" when the staged row was re-created) rather than written twice. The
 refusal's hint says to find it in the ledger's journal with
 `listLedgerEntries`; on REST and GraphQL the same sentence names their own
-journal read (w31/409). Unlike the entry-write tools, the import takes no
+journal read (w31-routine/409). Unlike the entry-write tools, the import takes no
 `requestId`: the staged transaction is its own idempotency key.
 
 Every bank id argument above also accepts the snake_case spelling the tools
@@ -1303,17 +1303,17 @@ return a preview of the change instead of applying it.
   evening across the Americas is already the user's tomorrow, and an entry
   dated before it is refused as using an inactive account — pass the user's
   local date. The `historyStart` field says the same on REST, GraphQL, and
-  MCP (w31/225). A `known` account's `amount` is its own opening posting,
+  MCP (w31-routine/225). A `known` account's `amount` is its own opening posting,
   but the `balance` assertion written for it on `historyStart` counts the
   accounts under it, as Beancount's does: a parent known alongside its
   sub-accounts asserts the sum of their openings in its currency (`Assets:Bank`
   at 100 with `Assets:Bank:Checking` at 50 asserts 150), and the `amount` field
-  says so on all three surfaces (w31/306). Names use lowercase
+  says so on all three surfaces (w31-routine/306). Names use lowercase
   letters, numbers, and underscores joined by single hyphens, up to 100
   characters — the name the ledger is stored under. A name the service would
   store differently (`x-`, `-x`, `a--b`) is refused, naming the form to use
   (w23-routine/064), cut to 100 characters when it is longer, so the name offered
-  passes the same checks (w31/397); the same rule applies to
+  passes the same checks (w31-routine/397); the same rule applies to
   `updateLedger`'s `name`. Creation
   uses the authenticated account and accepts no `ledger` selector; a
   ledger-pinned credential is refused with `FORBIDDEN` — use a credential
@@ -1409,10 +1409,10 @@ work; its hint says to read the current files and change them yourself, naming
 each surface's read and file writes (MCP `readLedgerFiles` and the
 `…LedgerFiles` tools, GraphQL `getLedgerFile` and the `…LedgerFile` mutations,
 REST `GET`, `PUT` and `DELETE` on the file). A merge or root commit cannot be
-reverted; that hint names each surface's commit list (w31/407). A write that
+reverted; that hint names each surface's commit list (w31-routine/407). A write that
 lands between the revert's reads and its commit refuses it as `CONFLICT` too, with
 nothing reverted; its hint says to send the same call again, which re-reads the
-files and either reverts or names the file the newer commit changed (w31/406).
+files and either reverts or names the file the newer commit changed (w31-routine/406).
 Undoing a `renameAccount` commit also moves back the bank mappings it moved,
 and lists them in `bankMappings`
 ([Renaming an account](#renaming-an-account-w1m43)).
@@ -1515,7 +1515,7 @@ account names as Python's `re` reads it: `Expenses:Food`,
 `Expenses:(Food|Rent)`, `.*Food.*`. A value Python's `re` cannot compile, such
 as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with `BAD_USER_INPUT`
 giving Python's reason and those forms, as `bea report --account` refuses it,
-rather than answered with zero totals and no rows (w31/281). Inside `filter`,
+rather than answered with zero totals and no rows (w31-routine/281). Inside `filter`,
 such a value (`account:"*Food*"`) is still compared as plain text, as Fava
 does.
 Plaintext journal's text holds the ledger's transactions, balance assertions and
@@ -1525,10 +1525,10 @@ no `open` but one kind. Its header re-states the options that decide how the
 entries balance and book (`booking_method`, `inferred_tolerance_default`,
 `tolerance_multiplier`, `infer_tolerance_from_cost`, where the ledger sets them)
 and keeps the `open` of each account that names a booking method, so a ledger
-that checks clean exports text that checks clean (w31/175); `auto_accounts`
+that checks clean exports text that checks clean (w31-routine/175); `auto_accounts`
 opens every other account. Metadata keeps the ledger's quotes: a quoted
 `invoice: "00123"` or `due: "2026-03-01"` stays a string, and a bare `3` or
-`2025-03-01` stays a number or a date (w31/257). It is not a copy of the
+`2025-03-01` stays a number or a date (w31-routine/257). It is not a copy of the
 ledger, and its `total` is not `listLedgerEntries`'s: a ledger's prices, and
 with them every market valuation, its commodity declarations, events, custom
 directives, closes and real open dates are absent. Read `source-files` (or
@@ -1542,7 +1542,7 @@ read in one page does carry them, as opening `S` summaries, and checks on its
 own. A pad whose balance assertion the filters leave out (a window that ends
 between them, an `account` filter on the pad's source account) is written as
 the padding transaction it generated, flagged `P`, so the text keeps the padded
-amount and has no unused pad (w31/213). `total` counts the
+amount and has no unused pad (w31-routine/213). `total` counts the
 entries the filters select and `truncated` says whether more remain. Without
 `limit`, the MCP resource returns the first 200 entries — a whole ledger's text
 can run to hundreds of kilobytes — while REST and GraphQL return every entry,
@@ -1601,7 +1601,7 @@ period comes back empty or wrong with a `200`. A caller that knows the user's
 date names the period by explicit dates instead. REST, GraphQL, the
 `listLedgerEntries` tool and every resource template that takes `time` say the
 same in their descriptions, and the server instructions carry it in one line
-(w31/339).
+(w31-routine/339).
 
 `entries-count` leaves out managed price feed directives, the `price` entries a
 `https://beancount.io/prices/<ALIAS>` include supplies: the plan limit reads this
@@ -1629,7 +1629,7 @@ reads `units` and reports in the currency the data does carry. An omitted
 conversion is labelled by the currency it defaults to, the first operating
 currency or else `USD`: a EUR account holding a fund, read with no
 `conversion` on a USD ledger with no EUR price, reads `units` in EUR with the
-fund in `otherCurrencies`, and `conversion=EUR` values it (w31/413).
+fund in `otherCurrencies`, and `conversion=EUR` values it (w31-routine/413).
 `conversion=units_by_cost` reads `units` too: its balances are raw units keyed
 by cost currency — `VTI {EUR}` for units held at a EUR cost, `EUR {}` for units
 held without one — so a client can tell cash from a cost-basis holding in the
@@ -1652,11 +1652,11 @@ nearest double, and nothing marks it. `0.123456789012345678` of an 18-decimal
 token reads `0.12345678901234568`, and `90071992547409.93 USD` reads
 `90071992547409.94`. For the exact decimal, read the statement or overview
 with `shape=fava`, read holdings, or query with `runBqlQueryStructured`: each
-returns decimal strings (w31/147). Holdings computes as `bea report holdings`
+returns decimal strings (w31-routine/147). Holdings computes as `bea report holdings`
 does, in Python's `Decimal` context: a figure that goes through a division, such
 as a reverse quote (`price EUR 1.0845 USD` read in EUR) or an average cost,
 carries 28 significant digits rounded half-even, the digits `bea` prints
-(w31/314).
+(w31-routine/314).
 
 Prices come from the ledger's `price` directives alone, on the statements, the
 overview and holdings alike, as in stock beancount without the `implicit_prices`
@@ -1682,9 +1682,9 @@ group merged from lots costed in different currencies shows the latest of
 their quotes, and of two quotes from one day, the quote of the lot whose cost
 currency sorts first. Under a conversion, a position bought with a price but no
 cost that values into the same currencies as a costed group shares its row, and
-the row's cost basis is then null (w31/314). A lot bought at a zero cost, such
+the row's cost basis is then null (w31-routine/314). A lot bought at a zero cost, such
 as an airdrop written `100 QAUNI {0 USD}`, is held at a cost basis of 0 USD and
-valued at its quote like any other lot (w31/354).
+valued at its quote like any other lot (w31-routine/354).
 
 When an explicit currency `conversion` did not reach everything, the summary
 also carries `missingPrices`: one `{from, to}` leg per currency that stayed
@@ -1698,7 +1698,7 @@ reclassification between two expense accounts adds no EUR to any total or to
 `otherCurrencies`, and `?conversion=USD` names `{"from": "EUR", "to": "USD"}`
 all the same. `byAccount` reads each account in the stated currency only, so an
 account that holds nothing but an unconverted currency is left out of it, as it
-is when that currency does not net to zero (w31/363). `missingPrices` is present
+is when that currency does not net to zero (w31-routine/363). `missingPrices` is present
 only when something stayed unconverted; it is absent for `units`, `at_cost`,
 `at_value`, `units_by_cost`, an omitted conversion, and a fully converted report. The raw
 `shape=fava` payloads and GraphQL return the chart data unchanged: their
@@ -1712,7 +1712,7 @@ on the overview. A transfer or a reclassification can cancel every aggregate
 while its accounts still move, so when no aggregate names a currency, the three
 summaries with a `byAccount` read their accounts' own balances instead: Assets,
 Liabilities and Equity on the balance sheet (w6/006), Income and Expenses on the
-income statement (w31/362), and each interval's accounts in interval totals
+income statement (w31-routine/362), and each interval's accounts in interval totals
 (w6/004). The overview reads its series alone. From that evidence a summary
 takes an explicit currency `conversion` that the evidence carries or the ledger
 declares as an operating currency; else the first operating currency the
@@ -1721,7 +1721,7 @@ evidence carries; else the currency the most balances name, ties broken by name
 period whose only entry moves 40 EUR from `Expenses:Travel` to `Expenses:Meals`
 nets to nothing in every total, yet reads `currency: "EUR"` with both accounts
 in `byAccount` under `units`, `at_cost`, `at_value` or an omitted conversion,
-rather than as an empty USD summary (w31/362). Only when nothing, the accounts
+rather than as an empty USD summary (w31-routine/362). Only when nothing, the accounts
 included, names a currency, as in a period with no postings, does a summary
 fall back: to the explicit currency requested, else the ledger's first
 operating currency, else `USD`, and never to a strategy name such as `units`.
@@ -1729,7 +1729,7 @@ An explicit `?conversion=USD` keeps USD ahead of the accounts' EUR, so on a
 ledger with no EUR price the same period reads in `USD` with an empty
 `byAccount`, and `missingPrices` names `{"from": "EUR", "to": "USD"}` although
 the EUR nets to zero; the overview's `missingPrices` reads its Assets and
-Liabilities accounts the same way (w31/363).
+Liabilities accounts the same way (w31-routine/363).
 
 With `shape=fava`, statement and overview payloads retain the ledger service's
 snake-case field names on REST/MCP. GraphQL exposes camel-case equivalents, including
@@ -1753,7 +1753,7 @@ both are `null` under `units` and `units_by_cost`.
 currency conversion, the operating-currency default included, as it spells
 its other headline totals, and `{}` under `at_cost` and `at_value`. The two
 spellings are deliberate and mean the same zero: read a missing currency as
-zero instead of comparing keys (w31/032). With a time filter the hosted
+zero instead of comparing keys (w31-routine/032). With a time filter the hosted
 rounding line starts at the period's first day, because the hosted opening
 balances net the earlier transactions.
 
@@ -1799,7 +1799,7 @@ beancount.io options at `beancount://{owner}/{name}/bcio-options` (REST
 `…/bcio-options`; GraphQL `getLedgerBcioOptions(ledgerId)` or the nested
 `Ledger.bcioOptions`). Each returns the same camel-case fields on every
 surface, with the defaults a ledger that sets none gets, so no `custom` line
-needs parsing (w31/m1). The Fava options are `fiscalYearEnd` (`{month, day}`,
+needs parsing (w31-routine/m1). The Fava options are `fiscalYearEnd` (`{month, day}`,
 `12-31` by default, which decides the fiscal intervals above),
 `conversionCurrencies`, `upcomingEvents` (days ahead an event counts as
 upcoming, 7 by default) and Fava's display settings. The beancount.io options
@@ -2086,7 +2086,7 @@ REST and GraphQL `queryShellText` return the full text.
 BQL `today()` is the server's date in UTC too, so in an evening west of UTC it
 is the user's tomorrow. To ask about the user's day, write the date as a
 literal (`WHERE date = 2026-12-04`); both BQL tools, the REST query route and
-GraphQL `queryShell` / `queryShellText` say so in their descriptions (w31/339).
+GraphQL `queryShell` / `queryShellText` say so in their descriptions (w31-routine/339).
 
 A zero-row result renders as the empty string on every surface — no
 headers, no marker — which is what stock beanquery prints (nothing), so
@@ -2404,7 +2404,7 @@ of a `requestId` whose first attempt is still running also carries
 and once that attempt finishes it returns its result. Any other `CONFLICT`,
 such as an entry that changed since you read it, has neither field, so the
 replay is not coming. REST returns both in `error.metadata` and GraphQL in its
-extensions, with the same values (w31/391). The published error
+extensions, with the same values (w31-routine/391). The published error
 schema lists only the fields every refusal has, and admits these others.
 Arguments that do not match a tool's
 published input schema are refused the same way, before any work runs:
@@ -2518,12 +2518,12 @@ a `#` after the `?`, that a tag is written `%23`), and so does a string that
 does not parse as a URI at all, with a hint giving the `beancount://` shape.
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
-value, words and all, ends in `…` (w31/284), and so does one that holds the
-quote the message wraps it in, such as a pasted CSV row (w31/308). Control characters other than tab
+value, words and all, ends in `…` (w31-routine/284), and so does one that holds the
+quote the message wraps it in, such as a pasted CSV row (w31-routine/308). Control characters other than tab
 and line feed come back escaped as `\uXXXX`. REST and GraphQL apply the same
 rule (w1/225).
 
-A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or user carries its own hint naming where that id comes from (for example `listBankConnections`), instead of the fallback that points at `listLedgers`, `listLedgerFiles` and `listLedgerEntries`. The sentence travels in `error.hint` on MCP and in the same metadata on REST and GraphQL. A hint that sends the caller to another operation names it on each surface that can raise the refusal, in that surface's own spelling, or names none: an unknown commit names each surface's commit list, and an unknown branch or pull request number says what to pass, since no surface lists branches or pull requests (w31/408). An unknown bank connection or account names each surface's bank listings, the same whether the id is missing or belongs to someone else (w31/409). The refusals below the operations follow the same rule: a directory read as a file or a file listed as a directory, the entry point's delete or rename, a malformed file `sha` or `sha256sum`, appended text that is not a directive or configures the ledger, a stale entry hash, a taken ledger name, and an unknown or wrongly typed upload each name that surface's own read or write, so the MCP spelling you see is the one to call (w31/410).
+A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or user carries its own hint naming where that id comes from (for example `listBankConnections`), instead of the fallback that points at `listLedgers`, `listLedgerFiles` and `listLedgerEntries`. The sentence travels in `error.hint` on MCP and in the same metadata on REST and GraphQL. A hint that sends the caller to another operation names it on each surface that can raise the refusal, in that surface's own spelling, or names none: an unknown commit names each surface's commit list, and an unknown branch or pull request number says what to pass, since no surface lists branches or pull requests (w31-routine/408). An unknown bank connection or account names each surface's bank listings, the same whether the id is missing or belongs to someone else (w31-routine/409). The refusals below the operations follow the same rule: a directory read as a file or a file listed as a directory, the entry point's delete or rename, a malformed file `sha` or `sha256sum`, appended text that is not a directive or configures the ledger, a stale entry hash, a taken ledger name, and an unknown or wrongly typed upload each name that surface's own read or write, so the MCP spelling you see is the one to call (w31-routine/410).
 
 | `error.code`             | JSON-RPC | What it means and what to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2943,7 +2943,7 @@ The folder is a path from the ledger root, read like a routing option's file,
 so `./receipts` and `receipts/` both store in `receipts/`. One that leads
 outside the ledger (`../x`, `/x`) or that a new file can't be stored under is
 refused as `BAD_USER_INPUT` naming the option, before anything is stored
-(w31/153). The document directive is routed like any other (`document_file`, else
+(w31-routine/153). The document directive is routed like any other (`document_file`, else
 `default_file`) and names the receipt relative to that file's directory, the
 way Beancount resolves it, so a document routed to `books/docs.bean` reads
 `../documents/…`. Requires write capability
@@ -2963,7 +2963,7 @@ rewrites those lines in the same commit. An include counts when its target
 resolves to `oldPath` the way the ledger loads it, relative to the directory of
 the file that declares it, so `include "x.bean"` in `d/inc.bean` names
 `d/x.bean`. Includes count in the same files as for delete: every
-`.bean`/`.beancount` file and every other file the ledger loads (w31/023). A
+`.bean`/`.beancount` file and every other file the ledger loads (w31-routine/023). A
 rewritten include names `newPath` relative to that same directory, keeps a
 leading `./` or `/`, and is escaped so it reads back as the same path. A glob include cannot be rewritten for one file: when `oldPath`
 matches a glob that `newPath` would not, the rename is refused even with
@@ -2971,7 +2971,7 @@ matches a glob that `newPath` would not, the rename is refused even with
 rule: a move to another folder that would point them elsewhere is refused
 without `updateIncludes` and rewritten with it, and a glob in the moved file
 is refused. So are its relative `document` filenames, which resolve against
-its folder too (w31/133): each one that names a file in the repository is
+its folder too (w31-routine/133): each one that names a file in the repository is
 refused without `updateIncludes`, naming it, and with it is rewritten to name
 that same file from the new folder, listed in `preview`. A root-anchored or
 URL filename, and one that names no file, are left as written. The result contains `message`, `oldPath`, `newPath`,
@@ -2989,7 +2989,7 @@ still-included path refuse on a preview exactly as on a commit.
 A commit that another write overtook is refused with `CONFLICT` and moves
 nothing: a write that changed the file, or a file whose `include` the rename
 rewrites, between the rename's read and its commit. The tool takes no `sha`;
-send the same call again, and it re-reads the files (w31/130).
+send the same call again, and it re-reads the files (w31-routine/130).
 
 This operation exposes GraphQL's existing contract: it has no caller-supplied
 SHA. Repository conflicts remain errors.
@@ -3055,7 +3055,7 @@ reports, describe the ledger the write lands on. An entry that the other write
 changed is still a `CONFLICT` to re-read. Only when every attempt loses is the
 call refused with `CONFLICT` and nothing written; its hint says to send the
 same call again. As with the entry writes, a write to a file this one does not
-touch is not checked against. REST and GraphQL behave the same (w31/131).
+touch is not checked against. REST and GraphQL behave the same (w31-routine/131).
 
 ### Insert structured directives
 
@@ -3084,7 +3084,7 @@ raw text. Posting `tags` and `links` are refused (w23-routine/171). An `open` ta
 `booking`, one of the six methods beancount books with (`STRICT`,
 `STRICT_WITH_SIZE`, `NONE`, `FIFO`, `LIFO`, `HIFO`); anything else is refused,
 `AVERAGE` included, because stock beancount cannot reduce a position booked
-that way (w31/146). A `balance` takes `tolerance`, a plain-decimal slack
+that way (w31-routine/146). A `balance` takes `tolerance`, a plain-decimal slack
 rendered `~`. A `pad` takes `sourceAccount`.
 Every account an entry names must be one stock Beancount loads: the root a
 capital letter followed by letters, digits or hyphens, the first part after it
@@ -3092,14 +3092,14 @@ starting with a capital letter or a digit 0–9. A later part may start with a
 caseless letter, so `Expenses:Food:食物` is written and `Expenses:食物` is
 refused with `BAD_USER_INPUT` before anything is read, a `dry_run` included,
 naming the field and the rule, since the check reports such a name on every
-line that writes it (w31/251, w31/252). REST and GraphQL refuse it the same way.
+line that writes it (w31-routine/251, w31-routine/252). REST and GraphQL refuse it the same way.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check
 never reads a `custom "budget"` account, so otherwise the budget would match no
 report. `addLedgerEntries`, `appendLedgerText`, and `updateEntrySource` refuse
 any other account on commit with `VALIDATION_FAILED` naming it and the nearest
 opened accounts, and report it as `valid: false` on a `dry_run` preview, unless
-`allowInvalid` records it anyway (w23-routine/071, w23-routine/221, w31/094, w31/096). They
+`allowInvalid` records it anyway (w23-routine/071, w23-routine/221, w31-routine/094, w31-routine/096). They
 treat a budget's currency the same way, by the rule `bea add custom` applies
 (w1/443): when every account opened at or under the budget's account names its
 currencies and none is the budget's (`300.00 USDD` on an account opened for USD
@@ -3111,7 +3111,7 @@ widen that open. An `open` in the same call counts, and a subtree with any
 account opened without a currency list takes a budget in any currency
 (w1/444). The currency is the one Beancount reads after the amount's number
 expression, so `40 + 10 USD` and `(300) USD` are USD budgets and `50.00EUR`
-is a EUR one (w31/276). A budget dated on or after the `close` of its account,
+is a EUR one (w31-routine/276). A budget dated on or after the `close` of its account,
 and of every account under it, is refused the same way, by the rule `bea add
 custom` applies (w1/467): Beancount refuses every posting to an account after
 its `close`, so the budget would read 0 actual against its whole amount every
@@ -3127,18 +3127,18 @@ in the written files counts as opened, with the currencies it names in place of
 the `open` it rewrites, as a `close` in them does in place of the one it
 rewrites. A
 budget the written files already held never blocks, kept or moved to another
-file, as an error the ledger already had never does (w31/168). The reverse
+file, as an error the ledger already had never does (w31-routine/168). The reverse
 counts too: a file write, `deleteLedgerFiles`, or REST `DELETE …/files/{path}`
 that drops the only `open` of a budget's account (or of every account under
 it) names that budget, in whichever file it stays, at its `file:line` among
-`newErrors`, unless another loaded file still opens the account (w31/169).
+`newErrors`, unless another loaded file still opens the account (w31-routine/169).
 So do the entry writes: an `updateEntrySource` that edits that `open` into
 another account or another directive, and a `deleteEntrySource` or
 `deleteEntrySources` that removes it while the budget stays, are refused with
 `VALIDATION_FAILED` naming the budget at its `file:line`, and preview as
 `valid: false` with it in `newErrors`, unless `allowInvalid` records them;
 REST and GraphQL do the same. An edit that keeps the `open` (another date,
-more currencies) passes, as does deleting the budget with it (w31/170).
+more currencies) passes, as does deleting the budget with it (w31-routine/170).
 `renameLedgerFile` cannot drop one: it moves a file's text unchanged, and a
 rename that would take that file, or a file it includes, out of what the
 ledger loads is refused unless `updateIncludes` rewrites the include lines in
@@ -3149,7 +3149,7 @@ dropped, leaves a budget no report matches. A revert never refuses for new
 errors, so it commits and names that budget at its `file:line` among
 `newErrors`, with `valid: false`, in the preview and the commit alike; REST
 `POST …/revert-commit` and GraphQL `revertLedgerCommit` report the same
-(w31/171).
+(w31-routine/171).
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in
@@ -3197,7 +3197,7 @@ landed, and commit on top of it, up to 3 attempts. An `UNBALANCED` or
 `VALIDATION_FAILED` refusal therefore applies to the fresh content. Only when
 every attempt loses is the call refused with `CONFLICT`: none of its directives
 were committed, and the hint says to send the same call again, with the same
-`requestId` if it carries one. REST and GraphQL behave the same (w31/007).
+`requestId` if it carries one. REST and GraphQL behave the same (w31-routine/007).
 
 ### Retry-safe entry writes (`requestId`)
 
@@ -3225,7 +3225,7 @@ preview never carries an id its commit would reject. It refuses an id outside
 including the other kind of entry write, with the same `VALIDATION_FAILED`. A
 preview of the write its id already made does not project a second copy: it
 says the commit returns the first result and writes nothing, with an empty
-diff or preview (w31/136). If the server's idempotency store is unreachable,
+diff or preview (w31-routine/136). If the server's idempotency store is unreachable,
 the write still goes ahead, unprotected, rather than failing, and a preview
 runs as if the id were new. The dashboard and the mobile app send an id with
 every entry save.

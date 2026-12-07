@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/304, w31/352): the engine reads `other_accounts` and
+ * Wiring test (w31-routine/304, w31-routine/352): the engine reads `other_accounts` and
  * `accounts` of a transaction that names an account twice as stock does,
  * from the parsed ledger's own booked postings, refuses the reads it cannot
  * answer before they run, and keeps the column names of the query as written. The live answers are pinned
@@ -166,7 +166,7 @@ describe("query other_accounts of a transaction that names an account twice", ()
     ]);
     // Read once for the parsed ledger, not once per query: for the accounts
     // a transaction repeats, and for the longest values a joinstr() can
-    // write (`string-output.ts`, w31/386).
+    // write (`string-output.ts`, w31-routine/386).
     expect(mockEngine.directiveReads).toBe(2);
   });
 

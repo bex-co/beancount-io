@@ -1,5 +1,5 @@
 {
-  "source": "Fava 1.31 fava.util.date_parser.parse_date(expression, parse_fye_string(fiscalYearEnd)), with local_today() patched to today; begin and end are null where it raises (w31/221)",
+  "source": "Fava 1.31 fava.util.date_parser.parse_date(expression, parse_fye_string(fiscalYearEnd)), with local_today() patched to today; begin and end are null where it raises (w31-routine/221)",
   "columns": ["expression", "fiscalYearEnd", "today", "begin", "end"],
   "cases": [
     ["month-2027-03", "12-31", "2026-12-01", "2026-12-01", "2027-04-01"],

@@ -17,7 +17,7 @@ describe("joinstrArityError (w23-routine/186)", () => {
     });
   });
 
-  it('names stock\'s "," separator, not the engine\'s ", " (w31/197)', () => {
+  it('names stock\'s "," separator, not the engine\'s ", " (w31-routine/197)', () => {
     const error = joinstrArityError("SELECT joinstr(tags, ',')")?.errors[0];
     expect(error?.message).toContain('which joins with ",".');
     expect(error?.hint).toBe(

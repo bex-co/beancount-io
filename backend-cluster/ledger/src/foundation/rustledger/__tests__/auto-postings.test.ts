@@ -6,11 +6,11 @@ import {
 } from "../auto-postings";
 
 /**
- * w31/216: which transactions stock refuses for a second auto posting, read
+ * w31-routine/216: which transactions stock refuses for a second auto posting, read
  * off the text where the engine reports `E3002`, and which of the engine's
- * errors give way to stock's one. w31/217: which currency groups stock cannot
+ * errors give way to stock's one. w31-routine/217: which currency groups stock cannot
  * fill where a posting gives a currency and no number beside an auto posting,
- * and whether the transaction keeps another group. w31/220: a price with no
+ * and whether the transaction keeps another group. w31-routine/220: a price with no
  * number on a posting at cost is a number its group leaves out, found by the
  * text where the engine reports nothing.
  */
@@ -412,7 +412,7 @@ describe("autoPostingRefusals", () => {
 });
 
 /**
- * w31/220: stock 3.2.3's answers for each text below (`bean-check`); the
+ * w31-routine/220: stock 3.2.3's answers for each text below (`bean-check`); the
  * engine books each one without an error, the price left out with no price.
  */
 describe("a price with no number at a cost beside a second number left out", () => {

@@ -3,7 +3,7 @@ import type { StockBookedLots, TakenLot } from "./booked-units";
 import { blockFinder } from "./total-rounding";
 
 /**
- * A sale's lots as stock books them, in the snapshot (w31/333).
+ * A sale's lots as stock books them, in the snapshot (w31-routine/333).
  *
  * Stock's `booking_method.py` books a sale that takes a whole lot at the
  * lot's units, `-match.units` or `min(abs(lot), remaining)` with the lot
@@ -120,7 +120,7 @@ function stockLotOrder(
 
 /**
  * Writes the units and order stock books each sale's lots at into the
- * transactions `lots` names, in place (w31/333), and says whether a posting
+ * transactions `lots` names, in place (w31-routine/333), and says whether a posting
  * changed. `lots` is `stockBookedLots` on the stream they are in. Each
  * posting keeps its object, so the marks on it follow. Run before
  * `withStockPostingOrder`, which finds a sale's lots by its written line.
@@ -249,7 +249,7 @@ function lotLinesOf(source: string): LotLines {
 
 /**
  * Whether the source may hold a sale stock books otherwise than the engine
- * (w31/333), read off the text: units at cost written to two scales in one
+ * (w31-routine/333), read off the text: units at cost written to two scales in one
  * commodity, as a lot of `2` sold `-3.0` is, or a lot bought or moved in
  * dated in its cost spec other than its day, which an account can take
  * after a later lot. Lots dated by their day are taken in date order, and

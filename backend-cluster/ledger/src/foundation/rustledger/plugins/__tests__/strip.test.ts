@@ -32,7 +32,7 @@ describe("stripFavaPlugins", () => {
     expect(out[5]).toBe("2020-01-01 open Assets:Cash");
   });
 
-  // w31/099: Beancount skips a whole line starting with any of `*#:!&?%`,
+  // w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`,
   // and a `"` on it opens no string, so the plugin after it is still read.
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
@@ -48,7 +48,7 @@ describe("stripFavaPlugins", () => {
     expect(strippedFiles["main.bean"]).toBe(`${start} a note${quote}\n\n`);
   });
 
-  // w31/269: a quote on a column-0 tag line opens a string that runs to the
+  // w31-routine/269: a quote on a column-0 tag line opens a string that runs to the
   // next `"`: a plugin line it closes in is no plugin to stock, and one below
   // the line it closes on is read.
   it("reads plugins after a tag line's quote as stock does", () => {
@@ -133,7 +133,7 @@ describe("stripUnavailablePlugins", () => {
     ]);
   });
 
-  // w31/172: the engine runs its own plugin for each of these names, where
+  // w31-routine/172: the engine runs its own plugin for each of these names, where
   // stock Beancount 3.2.3 cannot import the module at all.
   it("blanks every name stock Beancount cannot import, keeping what it can", () => {
     const files = {
@@ -209,7 +209,7 @@ describe("stripUnavailablePlugins", () => {
           'Unknown plugin "effective_date": Beancount.io can\'t run this plugin',
         hint: null,
       },
-      // w31/173: a dotted path no longer runs the engine's plugin of its last
+      // w31-routine/173: a dotted path no longer runs the engine's plugin of its last
       // segment.
       {
         code: "E8005",
@@ -222,7 +222,7 @@ describe("stripUnavailablePlugins", () => {
     ]);
   });
 
-  // w31/371: the engine pads, checks and finds documents itself, and refused
+  // w31-routine/371: the engine pads, checks and finds documents itself, and refused
   // these names; the parse runs each step only where stock does.
   it("blanks Beancount's own steps with no error, and reports one with a config", () => {
     const files = {
@@ -269,7 +269,7 @@ describe("stripUnavailablePlugins", () => {
     ]);
   });
 
-  // w31/237: a config written one key per line is one directive, which the
+  // w31-routine/237: a config written one key per line is one directive, which the
   // engine ran when only its first line was read.
   it("blanks every line of a refused plugin written over several, reporting its first", () => {
     const files = {
@@ -330,7 +330,7 @@ describe("stripUnavailablePlugins", () => {
     expect(result.errors).toEqual([]);
   });
 
-  // w31/190: stock's currency_accounts books its legs under
+  // w31-routine/190: stock's currency_accounts books its legs under
   // `Equity:CurrencyAccounts` when its config is not a valid account name,
   // where the engine used the text as written.
   describe("currency_accounts", () => {
@@ -457,7 +457,7 @@ describe("stripUnavailablePlugins", () => {
   });
 });
 
-// w31/155: the engine has no `auto`, and its `pedantic` runs no check_drained.
+// w31-routine/155: the engine has no `auto`, and its `pedantic` runs no check_drained.
 describe("runPluginBundlesAsMembers", () => {
   const rewrite = (...lines: string[]) =>
     runPluginBundlesAsMembers({ "main.bean": lines.join("\n") }, "main.bean")[
@@ -504,7 +504,7 @@ describe("runPluginBundlesAsMembers", () => {
     ]);
   });
 
-  // w31/237: a plugin written over several lines moves whole.
+  // w31-routine/237: a plugin written over several lines moves whole.
   it("moves a plugin written over several lines whole, and hands members such a config", () => {
     expect(
       rewrite(
@@ -559,7 +559,7 @@ describe("runPluginBundlesAsMembers", () => {
 });
 
 describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
-  // w31/285: stock reads an option or plugin after a token it refuses, and
+  // w31-routine/285: stock reads an option or plugin after a token it refuses, and
   // ignores it in an included file all the same; it reads an include after
   // an option's fields, which then is no option.
   it("blanks an included option read past an error, and keeps an include after one", () => {
@@ -598,7 +598,7 @@ describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
     expect(out["main.bean"]).toBe(files["main.bean"]);
   });
 
-  // w31/237: the engine ran an included directive whose string spans lines.
+  // w31-routine/237: the engine ran an included directive whose string spans lines.
   it("blanks every line of an included directive written over several", () => {
     const files: FileMap = {
       "main.bean": 'include "sub.bean"\n2024-01-01 open Assets:Cash',
@@ -626,7 +626,7 @@ describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
     ]);
   });
 
-  // w31/246: stock opens an included file's account written with a method that
+  // w31-routine/246: stock opens an included file's account written with a method that
   // is no `Booking` name with that file's own `booking_method`.
   it("opens an included account with an unread method by its file's own option", () => {
     const files: FileMap = {

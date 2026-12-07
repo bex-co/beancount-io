@@ -75,7 +75,7 @@ describe("queryLedgerFilesResultInProcess and pads", () => {
     expect(queriedEntryPoints).toEqual(["main.bean"]);
   });
 
-  // w31/107: stock's lexer reads `2020/01/04` and `2020-1-4` as dates.
+  // w31-routine/107: stock's lexer reads `2020/01/04` and `2020-1-4` as dates.
   it.each(["2020/01/04", "2020-1-4"])("sees a pad dated %s", async (date) => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": WITH_PAD.replace("2020-01-04", date) },

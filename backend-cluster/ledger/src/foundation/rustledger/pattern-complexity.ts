@@ -39,7 +39,7 @@
  * and the `filter` and `account` of the journal and the statements, and
  * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
  * `account` argument of the register, the holdings and the capital gains,
- * which it matches itself (w31/387). Change both copies together: each
+ * which it matches itself (w31-routine/387). Change both copies together: each
  * package's `python-pattern.test.ts` fails when they differ, and each runs
  * its `__tests__/pattern-complexity.test.ts`, also kept identical, against
  * its own copy.

@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/245: a posting with a price and no units (`Assets:Euro  @ 1.10 USD`)
+ * w31-routine/245: a posting with a price and no units (`Assets:Euro  @ 1.10 USD`)
  * takes the currency of the account's holdings when they are in one currency,
  * as stock books it, and is refused `Could not resolve units currency` and
  * left out of every balance when they are in none. rustledger 0.24.0 gives the
@@ -191,7 +191,7 @@ describe("a posting with a price and no units", () => {
     expect(snapshot.valid).toBe(false);
     const refused = buy(snapshot.directives);
     expect(isUnbookedDirective(refused)).toBe(true);
-    // Stock never enters it: Fava's lists leave it out (w31/215).
+    // Stock never enters it: Fava's lists leave it out (w31-routine/215).
     expect(isUncategorizedDirective(refused)).toBe(true);
     // Nothing written in for a currency stock does not give.
     expect(handed.some((text) => text.includes("EUR  @"))).toBe(false);

@@ -238,7 +238,7 @@ const vocabularyResources: readonly McpResourceDescriptor[] =
 /**
  * A template has no per-parameter descriptions, so a read that takes
  * `interval` says what it accepts in its own: REST states it on the query
- * parameter and GraphQL on the argument (w31/222).
+ * parameter and GraphQL on the argument (w31-routine/222).
  */
 const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
 
@@ -442,7 +442,7 @@ const SUBTYPE_QUERY_KEYS = [
 /**
  * A template has no per-parameter descriptions, so every read that takes
  * `time` says in its own which date the relative words resolve against, as
- * REST says on the query parameter and GraphQL on the argument (w31/339).
+ * REST says on the query parameter and GraphQL on the argument (w31-routine/339).
  */
 const TIME_HINT = `\`time\`: ${RELATIVE_TIME_DESCRIPTION}`;
 
@@ -458,7 +458,7 @@ const withTimeHint = (
  * plan limit stay off MCP (ADR 019, 2026-10-09 amendment): OpenAI's app
  * guidelines forbid an app to display subscription plans, and when the text is
  * ambiguous, refusal is assumed. REST and GraphQL keep them for the dashboard
- * (w31/388).
+ * (w31-routine/388).
  */
 function withoutPlan({
   tier: _tier,
@@ -984,7 +984,7 @@ export async function listLedgerResources(
       for (const path of files.slice(0, MAX_LISTED_SOURCE_FILES)) {
         // Percent-encode each segment so filenames with `#`, `?`, `%`, spaces,
         // or non-ASCII round-trip through `QueryResourceTemplate.match` while
-        // preserving `/` directory separators (w31/069).
+        // preserving `/` directory separators (w31-routine/069).
         const encodedPath = path.split("/").map(encodeURIComponent).join("/");
         listed.push({
           template: fileTemplate.name,

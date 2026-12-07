@@ -86,7 +86,7 @@ describe("restoreEntrySortOrder", () => {
     ]);
   });
 
-  // w31/106: the engine dates `2026/08/05` and `2026-8-5` as `2026-08-05`, so
+  // w31-routine/106: the engine dates `2026/08/05` and `2026-8-5` as `2026-08-05`, so
   // their lines are that day's too.
   it.each([
     ["2026/08/05", "2026/08/06"],

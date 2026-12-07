@@ -28,7 +28,7 @@ function balanceAccounts(directive: DirectiveJson): string[] {
  * leave one out of its parent's subtree, and skip a pad whose source is one.
  * Beancount's pad plugin and balance check read every posting, open or not,
  * and only `validate_active_accounts` reports the inactive reference
- * (w31/343). So an account a posting, pad or balance names before its last
+ * (w31-routine/343). So an account a posting, pad or balance names before its last
  * `open` in `directives`, or that no `open` opens, counts, when a pad or
  * balance reads it: as its own account, a parent's, or a pad's source.
  * `undefined` when none does.

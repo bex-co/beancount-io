@@ -1,6 +1,6 @@
 /**
  * A token stock's grammar refuses inside a cost, before its currency, on the
- * live engine through the real services (w31/291). `2 QAR {10.00 | USD}`,
+ * live engine through the real services (w31-routine/291). `2 QAR {10.00 | USD}`,
  * `{10.0)0 USD}`, `{~10.00 USD}` and `{10.00 USD, #lot}` are each Beancount
  * 3.2.3's `syntax error, unexpected PIPE, expecting RCURL or COMMA`
  * (`RPAREN`; `TILDE` or `TAG`, `expecting HASH or CAPITAL or CURRENCY`), and
@@ -93,7 +93,7 @@ export async function verifyCostSpecTokens(): Promise<void> {
     deepStrictEqual(
       rawRead,
       [[], 2],
-      `the raw engine refuses \`${cost}\` now; check its error stands alone, then drop costRefusal (w31/291)`,
+      `the raw engine refuses \`${cost}\` now; check its error stands alone, then drop costRefusal (w31-routine/291)`,
     );
   }
 
@@ -127,13 +127,13 @@ export async function verifyCostSpecTokens(): Promise<void> {
         ],
         1,
       ],
-      `\`${cost}\`: stock's syntax error at the token, and the buy is dropped, so the balance fails (w31/291)`,
+      `\`${cost}\`: stock's syntax error at the token, and the buy is dropped, so the balance fails (w31-routine/291)`,
     );
   }
   deepStrictEqual(
     await load(repro("{10.00 USD}")),
     { errors: [], transactions: ["fund", "Buy"] },
-    "the control books the buy, and the balance passes (w31/291)",
+    "the control books the buy, and the balance passes (w31-routine/291)",
   );
 
   // The note's table, on its own ledger: each refused cost is stock's one
@@ -185,7 +185,7 @@ export async function verifyCostSpecTokens(): Promise<void> {
         ],
         transactions: [],
       },
-      `${cost}: stock's one syntax error, the buy is dropped and the balance fails (w31/291)`,
+      `${cost}: stock's one syntax error, the buy is dropped and the balance fails (w31-routine/291)`,
     );
   }
   for (const cost of ["{200.00 USD |}", '{200.00 USD "lot"}']) {
@@ -199,7 +199,7 @@ export async function verifyCostSpecTokens(): Promise<void> {
         ],
         [],
       ],
-      `${cost}: the engine's own refusal stands alone, as before (w31/291)`,
+      `${cost}: the engine's own refusal stands alone, as before (w31-routine/291)`,
     );
   }
 
@@ -240,7 +240,7 @@ export async function verifyCostSpecTokens(): Promise<void> {
           [12, BALANCE_FAILED.split(": ")[0]],
         ],
       ],
-      `\`${cost}\`: the dry run previews stock's two errors (w31/291)`,
+      `\`${cost}\`: the dry run previews stock's two errors (w31-routine/291)`,
     );
     let refusal = "";
     try {
@@ -255,6 +255,6 @@ export async function verifyCostSpecTokens(): Promise<void> {
     );
   }
   console.log(
-    "✓ a token stock refuses inside a cost is its syntax error, drops the transaction and fails a write's preview (w31/291)",
+    "✓ a token stock refuses inside a cost is its syntax error, drops the transaction and fails a write's preview (w31-routine/291)",
   );
 }

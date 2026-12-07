@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/177, w31/178, w31/318): BQL runs over the materialized
+ * Wiring test (w31-routine/177, w31-routine/178, w31-routine/318): BQL runs over the materialized
  * stream, not the files as written, when a day's entries of one kind sit in
  * two files out of stock's line order. Stock sorts a day by line number alone
  * across files; the engine lists it in load order, so BQL's rows, running
@@ -70,12 +70,12 @@ describe("queryLedgerFilesResultInProcess and one day's entries in two files", (
   });
 
   it.each([
-    // w31/318: the refund on line 1 reads first in stock, last as loaded.
+    // w31-routine/318: the refund on line 1 reads first in stock, last as loaded.
     ["transactions", GROCERIES, REFUND],
     ["notes", '2026-08-20 note Assets:X "a"', '2026-08-20 note Assets:X "b"'],
-    // w31/177: stock keeps the later line's quote, the engine the later load's.
+    // w31-routine/177: stock keeps the later line's quote, the engine the later load's.
     ["one commodity's quotes", QUOTE, "2026-06-01 price QAPX 300 USD\n"],
-    // w31/178: and books a day's lots in load order.
+    // w31-routine/178: and books a day's lots in load order.
     ["lots", buy(100), `${buy(200)}\n`],
     ["lots in two accounts", buy(100), buy(200).replace("Broker", "Ira")],
   ])(
@@ -87,7 +87,7 @@ describe("queryLedgerFilesResultInProcess and one day's entries in two files", (
     },
   );
 
-  // The lexer reads `2026/06/01` and `2026-6-1` as the same day (w31/107).
+  // The lexer reads `2026/06/01` and `2026-6-1` as the same day (w31-routine/107).
   it.each(["2026/06/01", "2026-6-1", "﻿2026-06-01"])(
     "sees the included quote dated %j as the same day",
     async (date) => {

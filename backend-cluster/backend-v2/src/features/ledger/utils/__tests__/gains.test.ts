@@ -68,7 +68,7 @@ describe("resolveGainsBounds", () => {
     ["0004-02-29", "0050-12-31"],
     ["0050-01-01", "0050-12-31"],
   ])(
-    "accepts valid Beancount calendar dates in years 0001-0099 (%s..%s) (w31/060)",
+    "accepts valid Beancount calendar dates in years 0001-0099 (%s..%s) (w31-routine/060)",
     (fromDate, toDate) => {
       expect(resolveGainsBounds(fromDate, toDate)).toEqual({
         start: fromDate,
@@ -296,7 +296,7 @@ describe("composeGains", () => {
     ]);
   });
 
-  it("computes held_days and long_held for early-year lots (0050->0051) (w31/060)", () => {
+  it("computes held_days and long_held for early-year lots (0050->0051) (w31-routine/060)", () => {
     const earlyCost = { number: "100.00", currency: "USD", date: "0050-01-10" };
     const earlySale = txn("0051-03-15", [
       { account: "Assets:Broker", number: "-5", cost: earlyCost, price },
@@ -682,7 +682,7 @@ describe("composeGains", () => {
     // The note's repro as the ledger's journal answers it: two lots bought
     // into a NONE-booked account, then `-5 ABC {100 USD} @ 200 USD`, whose
     // cost names no lot date (dated on the sale's day, as Beancount's loader
-    // and the ledger service since w31/260 book it; `""` before). Neither
+    // and the ledger service since w31-routine/260 book it; `""` before). Neither
     // shape is a held lot's key.
     const lot = (number: string, date: string, label?: string) => ({
       number,
@@ -728,7 +728,10 @@ describe("composeGains", () => {
     });
 
     it.each([
-      ["no lot date, as the hosted engine answered it before w31/260", ""],
+      [
+        "no lot date, as the hosted engine answered it before w31-routine/260",
+        "",
+      ],
       [
         "the sale's own date, as Beancount's loader and the hosted engine book it",
         "2026-02-01",
@@ -1024,11 +1027,11 @@ describe("composeGains", () => {
     });
   });
 
-  describe("a sale priced with a `@@` total (w31/264)", () => {
+  describe("a sale priced with a `@@` total (w31-routine/264)", () => {
     // The journal carries a `@@` total only as the total over the posting's
     // units: the engine's 29-digit quotient for a sale of one lot, stock's
-    // 28-digit one on each lot of a split sale (w31/206), and stock's on
-    // one lot too once the journal divides as stock does (w31/265).
+    // 28-digit one on each lot of a split sale (w31-routine/206), and stock's on
+    // one lot too once the journal divides as stock does (w31-routine/265).
     const ENGINE_5_OVER_0_333 = "15.015015015015015015015015015";
     const STOCK_5_OVER_0_333 = "15.01501501501501501501501502";
     const STOCK_10_OVER_0_666 = STOCK_5_OVER_0_333;

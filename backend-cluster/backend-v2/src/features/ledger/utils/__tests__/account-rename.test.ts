@@ -84,7 +84,7 @@ describe("renameAccountInText (w1/m43)", () => {
     );
   });
 
-  // w31/099: Beancount skips a whole line starting with any of `*#:!&?%`,
+  // w31-routine/099: Beancount skips a whole line starting with any of `*#:!&?%`,
   // and a `"` on it opens no string, so the scanner must read it as a comment.
   it.each(
     ["*", "#", ":", "!", "&", "?", "%"].flatMap((start) => [
@@ -92,7 +92,7 @@ describe("renameAccountInText (w1/m43)", () => {
       [start, "with an unmatched quote", ' 5"'],
     ]),
   )(
-    "leaves a %s line %s and the narration after it alone, and renames every posting (w31/099)",
+    "leaves a %s line %s and the narration after it alone, and renames every posting (w31-routine/099)",
     (start, _case, quote) => {
       const source = [
         "2026-08-30 open Assets:Bank:Checking USD",
@@ -119,7 +119,7 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
-  // w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+  // w31-routine/266: a `"` Beancount's lexer reads inside an invalid token opens no
   // string, so every posting after it is still an account token.
   it.each([
     ["after a word", '2026-08-30 * "BESTBUY" "Dell 27" Monitor"'],
@@ -133,7 +133,7 @@ describe("renameAccountInText (w1/m43)", () => {
       '2026-08-30 * "Shop" "first line \\\nsecond line"',
     ],
   ])(
-    "renames every posting after a stray quote %s (w31/266)",
+    "renames every posting after a stray quote %s (w31-routine/266)",
     (_where, stray) => {
       const source = [
         "2026-08-01 open Assets:Bank:Checking USD",
@@ -155,7 +155,7 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
-  // w31/269: stock's lexer reads a column-0 tag line as tokens, so the
+  // w31-routine/269: stock's lexer reads a column-0 tag line as tokens, so the
   // account in a directive after the tag is one, and a quote before one opens
   // a string that runs to the next `"`: the narration's opening quote closes
   // it, and its closing quote lands inside an invalid token.
@@ -180,7 +180,7 @@ describe("renameAccountInText (w1/m43)", () => {
     );
   });
 
-  // w31/299: so does a line of text. Its quote opens a string that the next
+  // w31-routine/299: so does a line of text. Its quote opens a string that the next
   // header's first quote closes: an account after the quote is the string's
   // text, and every posting after the header is an account token.
   it.each([
@@ -210,7 +210,7 @@ describe("renameAccountInText (w1/m43)", () => {
     expect(text.split("\n")[2]).toBe(line);
   });
 
-  // w31/301: so does a string in a declaration stock's parser reads past a
+  // w31-routine/301: so does a string in a declaration stock's parser reads past a
   // refused word or an indent: its narration runs to the next header's first
   // quote, so the declaration's own posting is the string's text.
   it.each([
@@ -240,7 +240,7 @@ describe("renameAccountInText (w1/m43)", () => {
   });
 
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
-    "reads a %s line inside a multiline string as the string's content (w31/099)",
+    "reads a %s line inside a multiline string as the string's content (w31-routine/099)",
     (start) => {
       const source = [
         '2026-01-03 note Assets:Cash "first line',
@@ -260,13 +260,13 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
-  // w31/100: the engine reads a file past a leading byte-order mark, so a `#`
+  // w31-routine/100: the engine reads a file past a leading byte-order mark, so a `#`
   // line 1 behind one is still a comment, and the mark is kept.
   it.each([
     ["without a quote", ""],
     ["with an unmatched quote", ' 5"'],
   ])(
-    "leaves a first-line # comment %s behind a byte-order mark alone (w31/100)",
+    "leaves a first-line # comment %s behind a byte-order mark alone (w31-routine/100)",
     (_case, quote) => {
       const body = [
         `# Assets:Bank:Checking is the petty cash box${quote}`,
@@ -287,7 +287,7 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
-  it("renames on line 1 behind a byte-order mark and reports the line without it (w31/100)", () => {
+  it("renames on line 1 behind a byte-order mark and reports the line without it (w31-routine/100)", () => {
     const { text, changes } = renameAccountInText(
       "\uFEFF2026-01-01 open Assets:Bank:Checking\n",
       FROM,
@@ -344,7 +344,7 @@ describe("renameAccountInText (w1/m43)", () => {
     );
   });
 
-  it("reads a zero-width non-joiner as part of the name (w31/013)", () => {
+  it("reads a zero-width non-joiner as part of the name (w31-routine/013)", () => {
     // Persian writes خریدها with a ZWNJ; the loader reads one token.
     const longer = "Expenses:Food:خرید\u200cها";
     const source = `2026-01-01 open ${longer}\n2026-01-01 open Expenses:Food:خرید\n`;
@@ -387,7 +387,7 @@ describe("renamedAccounts (w1/m43)", () => {
   });
 });
 
-// w31/114: an error the ledger already had names the account in engine prose;
+// w31-routine/114: an error the ledger already had names the account in engine prose;
 // after the rename the same error names the new account.
 describe("renameAccountInMessage", () => {
   it.each([
@@ -425,7 +425,7 @@ describe("renameAccountInMessage", () => {
   });
 });
 
-describe("accountsRenamedByCommit (w31/150)", () => {
+describe("accountsRenamedByCommit (w31-routine/150)", () => {
   const BEFORE = [
     "2026-01-01 open Assets:Bank:Checking USD",
     "2026-01-01 open Assets:Bank:Checking:Joint USD",
@@ -503,7 +503,7 @@ describe("accountsRenamedByCommit (w31/150)", () => {
     expect(accountsRenamedByCommit(subject, files).size).toBe(0);
   });
 
-  // w31/181: the rename rewrites each `document` filename that names a file
+  // w31-routine/181: the rename rewrites each `document` filename that names a file
   // it moves out of the account's documents folder.
   describe("with document lines it refiled", () => {
     const STATEMENT = "docs/Assets/Bank/Checking/2026-08-15.statement.pdf";
@@ -588,7 +588,7 @@ describe("accountsRenamedByCommit (w31/150)", () => {
   });
 });
 
-// w31/214: an option names an equity account by its leaf under name_equity.
+// w31-routine/214: an option names an equity account by its leaf under name_equity.
 describe("renameAccountOptions", () => {
   const OPTIONS = [
     'option "operating_currency" "USD"',
@@ -692,7 +692,7 @@ describe("equityRoot", () => {
   });
 });
 
-describe("accountsRenamedByCommit with an option it rewrote (w31/214)", () => {
+describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", () => {
   const SUBJECT = "Rename Equity:NetIncome to Equity:Results";
   const OPTION = (leaf: string) =>
     `option "account_current_earnings" "${leaf}"\n`;
@@ -740,7 +740,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31/214)", () => {
     ).toEqual(new Map([["Equity:NetIncome", "Equity:Results"]]));
   });
 
-  it("still maps a rename from before w31/214 that left the option", () => {
+  it("still maps a rename from before w31-routine/214 that left the option", () => {
     expect(
       accountsRenamedByCommit(SUBJECT, [
         {

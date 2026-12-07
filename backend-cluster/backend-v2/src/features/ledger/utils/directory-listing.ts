@@ -49,7 +49,7 @@ export async function listDirectory<T>(
  * What a rename of a directory is told. The rename moves one file, so the
  * files in the directory move one at a time; each surface lists them with its
  * own directory read. It named only MCP's `listLedgerFiles`, which REST and
- * GraphQL sent too (w31/408).
+ * GraphQL sent too (w31-routine/408).
  */
 export const RENAME_DIRECTORY_HINT =
   "Rename the files in it one at a time. List them with MCP `listLedgerFiles` and `dir_path`, GraphQL `getLedgerDirContent`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`.";
@@ -58,7 +58,7 @@ export const RENAME_DIRECTORY_HINT =
  * What a listing of a path that names a file is told. REST, GraphQL and MCP
  * list through {@link listDirectory}, so it names each surface's file read.
  * It said "read it with readLedgerFiles" on all three, and echoed the path the
- * message already names (w31/410).
+ * message already names (w31-routine/410).
  */
 export const FILE_NOT_DIRECTORY_HINT =
   "The path names a file, not a directory. Read it with MCP `readLedgerFiles`, GraphQL `getLedgerFile`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files/{path}`, or list its parent directory.";
@@ -68,7 +68,7 @@ export const FILE_NOT_DIRECTORY_HINT =
  * and MCP reads and file-write previews, and GraphQL's `getLedgerFile` with
  * `missingAsError`. Each surface lists a directory with its own read; the
  * repo service named MCP's and REST's only, and GraphQL named its own only
- * (w31/410).
+ * (w31-routine/410).
  */
 export const DIRECTORY_NOT_FILE_HINT =
   "Pass a file path. List a directory with MCP `listLedgerFiles` and `dir_path`, GraphQL `getLedgerDirContent`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`.";

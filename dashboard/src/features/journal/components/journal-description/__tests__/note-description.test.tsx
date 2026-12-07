@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DirectiveType, type JournalNote } from "@/common/types/journal";
 import { JournalDescription } from "..";
 
-// w31/341: the ledger's Note row carries its tags and links, as a Document's
+// w31-routine/341: the ledger's Note row carries its tags and links, as a Document's
 // does, and the Journal shows them beside the comment.
 const tagged: JournalNote = {
   directive_type: DirectiveType.NOTE,

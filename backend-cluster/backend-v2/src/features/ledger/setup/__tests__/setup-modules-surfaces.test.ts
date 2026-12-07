@@ -394,9 +394,9 @@ describe("setup.modules on REST, GraphQL, and MCP (w3-routine/m59/t002)", () => 
     }
   });
 
-  // w31/059: historyStart 0001-01-01 + known opening must fail validation
+  // w31-routine/059: historyStart 0001-01-01 + known opening must fail validation
   // identically on REST, GraphQL, and MCP without creating anything.
-  describe("minimum historyStart with known opening on REST, GraphQL, and MCP (w31/059)", () => {
+  describe("minimum historyStart with known opening on REST, GraphQL, and MCP (w31-routine/059)", () => {
     it.each(["100", "0"])(
       "refuses 0001-01-01 with known opening (amount %s) on every surface and creates nothing",
       async (amount) => {

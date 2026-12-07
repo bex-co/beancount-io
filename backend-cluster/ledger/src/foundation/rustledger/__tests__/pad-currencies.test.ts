@@ -2,7 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import { paddingCurrencyErrors } from "../pad-currencies";
 
 /**
- * w31/014: rustledger never checks the padding it generates against the
+ * w31-routine/014: rustledger never checks the padding it generates against the
  * accounts' `open` currencies, so a pad from an account opened for another
  * currency loaded clean. bean-check 3.2.3 reports "Invalid currency EUR for
  * account 'Equity:Opening-Balances'" on the pad's line.
@@ -124,7 +124,7 @@ describe("paddingCurrencyErrors", () => {
     ).toEqual([]);
   });
 
-  // w31/330: of twin pads stock's pad plugin pads from the last, and the
+  // w31-routine/330: of twin pads stock's pad plugin pads from the last, and the
   // padding carries its meta, so bean-check 3.2.3 reports the refused legs on
   // the later twin's line, beside "Unused Pad entry" on the earlier one.
   describe("twin pads", () => {
@@ -174,7 +174,7 @@ ${twin}
       ]);
     });
 
-    // w31/331: on one line of two files, the twin stock's loader reads later
+    // w31-routine/331: on one line of two files, the twin stock's loader reads later
     // pads, whatever order the file map lists the files in.
     it("places them on the file loaded later when both sit on one line", () => {
       const errors = paddingCurrencyErrors(

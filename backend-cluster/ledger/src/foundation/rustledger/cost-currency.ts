@@ -31,7 +31,7 @@ import { withStockLines } from "./stock-lines";
  * an empty currency matched every lot: with one lot bought in EUR and one in
  * USD, a FIFO sale for USD took the EUR lot and booked a gain in two
  * currencies, a sale larger than the USD lots took both, and STRICT found two
- * lots where stock finds one (w31/198). {@link withCostCurrencies} writes the
+ * lots where stock finds one (w31-routine/198). {@link withCostCurrencies} writes the
  * currency of the first two rules into the braces before the engine books;
  * the third is the engine's own answer, since every lot it can match is then
  * in that currency. {@link costCurrencyRefusals} reports the transactions
@@ -41,7 +41,7 @@ import { withStockLines } from "./stock-lines";
  * (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`) takes it from the
  * account's holdings in the same step, when they are in exactly one currency,
  * and stock refuses the transaction `Could not resolve units currency`
- * otherwise (`booking_full.py:435-447`, w31/245). The engine gives such a
+ * otherwise (`booking_full.py:435-447`, w31-routine/245). The engine gives such a
  * posting its price's currency, or refuses the cost. The walk over the booked
  * stream that settles a cost currency from the account's lots settles these
  * too: {@link withHeldCostCurrencies} writes the currency in front of the cost
@@ -52,7 +52,7 @@ import { withStockLines } from "./stock-lines";
  * (`booking_full.py:361-362`), or the one the transaction or the account's
  * lots give a cost that leaves it out too. The engine drops such a price,
  * so the sale read no price in BQL or the journal and no proceeds in the
- * capital gains (w31/300). The currency is written after the price's number
+ * capital gains (w31-routine/300). The currency is written after the price's number
  * where the cost's is settled: by the text in {@link withCostCurrencies}, by
  * the account's lots in {@link withHeldCostCurrencies}.
  */
@@ -607,7 +607,7 @@ function bookedAsWritten(
  * holdings before the transaction are in no cost currency or in more than one.
  * Then those it refuses `Could not resolve units currency`: a posting with no
  * units currency at a cost or a price, in an account whose holdings before the
- * transaction are in no currency or in more than one (w31/245).
+ * transaction are in no currency or in more than one (w31-routine/245).
  * Stock leaves the transaction out of its entries before it books it, so the
  * engine's own errors on it (`replaced`: those on its first line, and a `BOOK`
  * error that names its date and narration alone) give way, and the
@@ -687,7 +687,7 @@ export function costCurrencyRefusals(
         entryKey(entry[1]!, unescape(entry[2]!)) ===
           entryKey(directive.date, directive.narration ?? "");
       // Of twins, the one the engine left unbooked as the error says
-      // (w31/315).
+      // (w31-routine/315).
       const twin = () => {
         pairedErrors ??= pairBookErrors(
           errors.filter((each) => !each.file),
@@ -715,18 +715,18 @@ export function costCurrencyRefusals(
  * `{20}` and `{22}` against `-42 USD` into an account holding a `{10 EUR}`
  * lot, both are EUR lots and the transaction does not balance. The engine
  * takes the other leg's currency for a buy and books two USD lots, and fails
- * a buy whose only other posting is an auto one (w31/202). A sale matches
+ * a buy whose only other posting is an auto one (w31-routine/202). A sale matches
  * only lots in that currency either way. Every such posting of the
  * transaction is written, so none is left for the rule of one unknown
  * posting, and no line moves.
  *
  * A price that leaves its currency out beside such a cost takes the same
  * currency, written after its number, and the transaction's costs are written
- * with it, as the engine drops the price whichever lots it took (w31/300).
+ * with it, as the engine drops the price whichever lots it took (w31-routine/300).
  *
  * A units currency stock takes from the account's holdings is written in
  * front of the cost or price (`Assets:Euro  EUR  @ 1.10 USD`), when the engine
- * booked the posting's units in another currency or none (w31/245). One stock
+ * booked the posting's units in another currency or none (w31-routine/245). One stock
  * refuses stays as written, to be read again once those before it are booked
  * as stock books them; {@link costCurrencyRefusals} refuses what is left.
  *

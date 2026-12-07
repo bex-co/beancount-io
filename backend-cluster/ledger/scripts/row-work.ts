@@ -1,6 +1,6 @@
 /**
  * Much work done on each of a ledger's rows, on the live engine in process
- * (w31/384, w31/385). rustledger 0.24.0 evaluates a query's expressions on
+ * (w31-routine/384, w31-routine/385). rustledger 0.24.0 evaluates a query's expressions on
  * every row it reads, so its work is their size times the rows:
  * `SELECT date, …(43,000)`, within the 262,144 bytes backend-v2 lets a query
  * hold, trapped the instance after 45 s over 1,000 postings, 52,000
@@ -158,6 +158,6 @@ export async function verifyRowWork(): Promise<void> {
     );
   }
   console.log(
-    "✓ a query that does more work than the limit over a ledger's rows is refused (many values, long IN (…) lists, call arguments, literals), and SELECT *, queries at the limit and an IN (…) list of 200 accounts over 100,000 postings answer (w31/384, w31/385)",
+    "✓ a query that does more work than the limit over a ledger's rows is refused (many values, long IN (…) lists, call arguments, literals), and SELECT *, queries at the limit and an IN (…) list of 200 accounts over 100,000 postings answer (w31-routine/384, w31-routine/385)",
   );
 }

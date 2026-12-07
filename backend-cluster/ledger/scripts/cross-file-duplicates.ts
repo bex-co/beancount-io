@@ -1,6 +1,6 @@
 /**
  * A same-day duplicate whose two copies sit in two files, on the live engine
- * through the real services (w31/374). Beancount 3.2.3 flags the copy with the
+ * through the real services (w31-routine/374). Beancount 3.2.3 flags the copy with the
  * higher line, whatever its file (`entry_sortkey`); the engine flagged the
  * copy it loads later, so a second `open`, `close` or transaction pointed at a
  * different copy than bean-check. And lines written above the earlier copy
@@ -20,7 +20,7 @@ import { committingRepo } from "./entry-move";
 
 /** The note's layout: the probe file included above main.bean's copies. */
 const MAIN = [
-  "; w31/374 synthetic ledger",
+  "; w31-routine/374 synthetic ledger",
   'option "title" "Cross-file duplicates"',
   "",
   "2020-01-01 open Assets:Cash USD",
@@ -108,7 +108,7 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
   deepStrictEqual(
     rawOpen,
     ["dup.bean:4"],
-    "the raw engine flags stock's copy of a second open now; check repeated-opens-closes.ts against it (w31/374)",
+    "the raw engine flags stock's copy of a second open now; check repeated-opens-closes.ts against it (w31-routine/374)",
   );
 
   const OPEN =
@@ -120,7 +120,7 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
       ["main.bean", 9, COMMODITY],
       ["main.bean", 10, OPEN],
     ],
-    "a second commodity and open, in two files, sit where bean-check 3.2.3 puts them (w31/374)",
+    "a second commodity and open, in two files, sit where bean-check 3.2.3 puts them (w31-routine/374)",
   );
   deepStrictEqual(
     await placed(MAIN, commented(DUP)),
@@ -128,7 +128,7 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
       ["dup.bean", 13, COMMODITY],
       ["dup.bean", 14, OPEN],
     ],
-    "ten lines above the earlier copies move both errors to it, as in bean-check 3.2.3 (w31/374)",
+    "ten lines above the earlier copies move both errors to it, as in bean-check 3.2.3 (w31-routine/374)",
   );
   const CLOSED = "Account Assets:Old already closed";
   const REPEATED = 'Duplicate transaction: 2026-01-02 "Groceries"';
@@ -138,7 +138,7 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
       ["main.bean", 9, CLOSED],
       ["main.bean", 11, REPEATED],
     ],
-    "a second close and a repeated transaction, in two files, sit where bean-check 3.2.3 puts them (w31/374)",
+    "a second close and a repeated transaction, in two files, sit where bean-check 3.2.3 puts them (w31-routine/374)",
   );
   deepStrictEqual(
     await placed(CLOSES, commented(CLOSES_DUP)),
@@ -146,7 +146,7 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
       ["dup.bean", 12, CLOSED],
       ["dup.bean", 13, REPEATED],
     ],
-    "ten lines above the earlier copies move both errors to them, as in bean-check 3.2.3 (w31/374)",
+    "ten lines above the earlier copies move both errors to them, as in bean-check 3.2.3 (w31-routine/374)",
   );
 
   // Every write preview and gate diffs these error lists: a write that adds
@@ -192,10 +192,10 @@ export async function verifyCrossFileDuplicates(): Promise<void> {
     deepStrictEqual(
       [projected.errorsBefore, projected.errorsAfter, projected.newErrors],
       [2, 2, []],
-      `${write} add no error, though the duplicates' errors move to the other file (w31/374)`,
+      `${write} add no error, though the duplicates' errors move to the other file (w31-routine/374)`,
     );
   }
   console.log(
-    "✓ a same-day duplicate in two files sits on bean-check's copy, and a write that moves it adds no error (w31/374)",
+    "✓ a same-day duplicate in two files sits on bean-check's copy, and a write that moves it adds no error (w31-routine/374)",
   );
 }

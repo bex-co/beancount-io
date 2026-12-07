@@ -95,7 +95,7 @@ function parseBound(value: string, name: "from-date" | "to-date"): string {
     const month = Number(match[2]);
     const day = Number(match[3]);
     // The round-trip core lives in directive-date: the same `Date.UTC`
-    // years 0–99 fix already had to land here separately (w31/060).
+    // years 0–99 fix already had to land here separately (w31-routine/060).
     if (toCalendarDate(year, month, day)) {
       return value;
     }
@@ -231,7 +231,7 @@ export function composeGains(params: {
   // Each account's net units of a commodity per cost currency. `"NONE"`
   // booking matches no lot: a sale written `{100 USD}` names no lot date
   // (the journal dates it on its own day, as Beancount does, or answers `""`
-  // from a ledger service before w31/260), so it runs against no held lot of
+  // from a ledger service before w31-routine/260), so it runs against no held lot of
   // its own key, only against this net, at the cost the engine balanced it
   // and booked its gain at (w1/323).
   const nets = new Map<string, BigNumber>();
@@ -379,7 +379,7 @@ type TotalPrice = { total: BigNumber; units: BigNumber };
 
 /**
  * The written `@@` total behind each posting whose per-unit price,
- * multiplied back, misses it (w31/264, the CLI's w31/263).
+ * multiplied back, misses it (w31-routine/264, the CLI's w31-routine/263).
  *
  * Beancount keeps a `@@` total only as the total over the posting's units,
  * and the engine's journal carries no more. A total the units do not divide
@@ -387,7 +387,7 @@ type TotalPrice = { total: BigNumber; units: BigNumber };
  * with a residue: `-0.333 QAAAA {100 USD} @@ 5.00 USD` read proceeds of
  * `4.999999999999999999999999999995`. A sale booked against several lots
  * reaches the journal as consecutive legs of one account and commodity,
- * all at one price (w31/206), so such a run is taken as one written posting
+ * all at one price (w31-routine/206), so such a run is taken as one written posting
  * and its legs' units add up to that posting's.
  */
 function totalPriceShares(

@@ -141,7 +141,7 @@ it.each(
     route,
   ]),
 )(
-  "%s refuses unknown keys on its JSON body and every nested object (w31/076)",
+  "%s refuses unknown keys on its JSON body and every nested object (w31-routine/076)",
   (_name, route) => {
     const objects = collectObjectSchemas(route.body);
     expect(objects.length).toBeGreaterThan(0);
@@ -297,7 +297,7 @@ describe("over HTTP", () => {
       { name: "ci", scopes: ["ledger.read"], ledger_scope: "alice/main" },
       "ledger_scope",
     ],
-    // w31/076: misspelled flags and nested keys on the four previously non-strict bodies.
+    // w31-routine/076: misspelled flags and nested keys on the four previously non-strict bodies.
     [
       "PUT",
       `${LEDGER}/files/main.bean`,
@@ -364,7 +364,7 @@ describe("over HTTP", () => {
     expect(calls()).toEqual([]);
   });
 
-  it("still accepts valid documented fields and aliases on the four strict bodies (w31/076)", async () => {
+  it("still accepts valid documented fields and aliases on the four strict bodies (w31-routine/076)", async () => {
     const putRes = await send("PUT", `${LEDGER}/files/new.bean`, {
       content: "; ok\n",
       description: "preview create",

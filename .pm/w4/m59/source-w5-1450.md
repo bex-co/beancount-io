@@ -1,6 +1,6 @@
-# Holdings fails with "The service is temporarily unavailable" on any ledger that holds a lot at a zero cost (a stock grant or airdrop at `{0 USD}`) or an asset or liability account whose only posting is a zero amount (a `0.00 EUR` statement line, as on the public `open_ledger/adyen` today), and every hosted holdings read fails with it, for every account: BQL `cost(sum(position))` over a group whose costs add up to nothing crashes the w31/358 guard, which reads `positions[0].units` of an empty inventory
+# Holdings fails with "The service is temporarily unavailable" on any ledger that holds a lot at a zero cost (a stock grant or airdrop at `{0 USD}`) or an asset or liability account whose only posting is a zero amount (a `0.00 EUR` statement line, as on the public `open_ledger/adyen` today), and every hosted holdings read fails with it, for every account: BQL `cost(sum(position))` over a group whose costs add up to nothing crashes the w31-routine/358 guard, which reads `positions[0].units` of an empty inventory
 
-**Severity:** major (regression). The three main Holdings views stop loading, and the error says the service is down, so the reader keeps pressing Try Again. Hosted holdings on GraphQL and REST answer `SERVICE_UNAVAILABLE` for the whole ledger, even for an account that holds no such lot. Before the 2026-12-05 backend deploy, the same lots loaded as rows with an empty Book Value (w5/1432). The hosted read also answered then, though it left the lots out. w31/354's fix, which counts them, shipped in the same deploy and now never gets to answer. **Owner:** `ledger` (`backend-cluster/ledger/src/foundation/rustledger/inventory-cost-guard.ts`). No API shape change. **Estimate:** 20–30 minutes including tests. **A1/A2:** employee stock grants, RSUs and crypto airdrops are booked at `{0 USD}`. Holdings is the page a newcomer opens to see their portfolio, and the hosted holdings read is what an agent calls for it.
+**Severity:** major (regression). The three main Holdings views stop loading, and the error says the service is down, so the reader keeps pressing Try Again. Hosted holdings on GraphQL and REST answer `SERVICE_UNAVAILABLE` for the whole ledger, even for an account that holds no such lot. Before the 2026-12-05 backend deploy, the same lots loaded as rows with an empty Book Value (w5/1432). The hosted read also answered then, though it left the lots out. w31-routine/354's fix, which counts them, shipped in the same deploy and now never gets to answer. **Owner:** `ledger` (`backend-cluster/ledger/src/foundation/rustledger/inventory-cost-guard.ts`). No API shape change. **Estimate:** 20–30 minutes including tests. **A1/A2:** employee stock grants, RSUs and crypto airdrops are booked at `{0 USD}`. Holdings is the page a newcomer opens to see their portfolio, and the hosted holdings read is what an agent calls for it.
 
 **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-05 against `https://beancount.io`. The served entry chunk was `main-Dw0TwE7V.js` and the backend was the one redeployed that day. Local HEAD was `c8c3e7002`. Isolated headless Chromium at 1440×1000, en-US, UTC, signed in as the QA owner of the disposable synthetic ledger `<qa-owner>/mcp-agent-eval`. The probe was committed in `9104c046` and removed in `9ad22ef2`. `main.bean` is back to blob `f1a0b83c` (2,817 bytes) with 0 errors.
 
@@ -54,17 +54,17 @@ Reproduced in process at HEAD `c8c3e7002` through `queryLedgerFilesResultInProce
 - `oneLabel` reads `currencyOf(positions[0])` before `every()`, so an empty array throws.
 - The TypeError escapes as a 500, and backend-v2 reports it as a dependency outage.
 
-The guard came in with `f13541538` (w31/358) and went live in the 2026-12-05 deploy. The guard it replaced (`cost-of-sum-guard.ts`, `currencyCount`) counted the currencies of an empty inventory as zero. `__tests__/inventory-cost-guard.test.ts` has no case for an empty probe cell. A group whose units net to zero is not affected: the engine keeps a zero position there, so `oneLabel` gets one.
+The guard came in with `f13541538` (w31-routine/358) and went live in the 2026-12-05 deploy. The guard it replaced (`cost-of-sum-guard.ts`, `currencyCount`) counted the currencies of an empty inventory as zero. `__tests__/inventory-cost-guard.test.ts` has no case for an empty probe cell. A group whose units net to zero is not affected: the engine keeps a zero position there, so `oneLabel` gets one.
 
 ## Fix
 
-- `oneLabel([])` is `true`. An inventory with no positions holds no units, so the engine's one Amount cannot add other currencies under its name. The query then answers as it did before the deploy: the Wallet's `book_value` is `{}`, which stock beanquery 0.2.0 also returns as an empty inventory (w31/354). `inventory-calls.ts` and `inventory-value-guard.ts` have no other `positions[0]` read.
+- `oneLabel([])` is `true`. An inventory with no positions holds no units, so the engine's one Amount cannot add other currencies under its name. The query then answers as it did before the deploy: the Wallet's `book_value` is `{}`, which stock beanquery 0.2.0 also returns as an empty inventory (w31-routine/354). `inventory-calls.ts` and `inventory-value-guard.ts` have no other `positions[0]` read.
 - Tests: add a jest case in `inventory-cost-guard.test.ts` whose probe row holds `{ positions: [] }`. It must answer rather than refuse or throw, and it fails with the change reverted. Add a live case to `verify:rustledger` or the `scripts/bql-oracle` corpus: a zero-cost lot alone, an account with only `0 USD` postings, and a zero-cost lot beside a costed one, each with `cost(sum(position)) … GROUP BY account` against stock.
 
 ## Definition of done
 
 - On production, with the repro on a disposable ledger, Holdings, Holdings by Account and Holdings by Currency load at 1440×1000. The Wallet row reads 100 QAAD and 200.00 USD of market value; its Book Value presentation is w5/1432's. The queries in step 2 answer. Restore the ledger afterwards.
-- `getLedgerHoldings` and REST `…/holdings` answer for `Assets:Bank` as without the probe. With the airdrop alone, they read 100 QAAD at a 0 USD basis and 200.00 USD of market value, which is w31/354's done criterion.
+- `getLedgerHoldings` and REST `…/holdings` answer for `Assets:Bank` as without the probe. With the airdrop alone, they read 100 QAAD at a 0 USD basis and 200.00 USD of market value, which is w31-routine/354's done criterion.
 - Read-only on production: `/ledger/open_ledger/adyen/holdings?view=holdings` and `?view=by-account` load for a signed-out visitor at 1440×1000, with an `Assets:Current:OtherFinancialAssets` row that holds nothing rather than an error; `getLedgerHoldings(ledgerId: "open_ledger/adyen", groupBy: "account")` and REST `GET /api-gateway/v1/ledgers/open_ledger/adyen/holdings` answer instead of `SERVICE_UNAVAILABLE`/503.
 - The new tests fail with the fix reverted. In `backend-cluster/ledger`: `yarn typecheck`, `yarn lint`, `yarn test` and `yarn verify:rustledger` pass.
 
@@ -77,16 +77,16 @@ Callers of `cost(sum(position))` were searched:
 - Any user query on the Query page, MCP, REST or GraphQL.
 - None in `mobile/`, `cli/` or `skills/`.
 
-`balancesCorrect` (the `cost(balance)` path) skips a cell that is not an Amount and was not seen to fail. `value(sum(position))` over the same group answered, so the w31/360 guard was not seen to fail.
+`balancesCorrect` (the `cost(balance)` path) skips a cell that is not an Amount and was not seen to fail. `value(sum(position))` over the same group answered, so the w31-routine/360 guard was not seen to fail.
 
 ## Dedupe
 
 Searched `.pm/**`, including `done/` and `blocked/`, for `reading 'units'`, `oneLabel`, `inventory-cost-guard`, `cost-of-sum-guard`, `collapsedInventoryCostError`, and `temporarily unavailable`/`SERVICE_UNAVAILABLE` with holdings or zero cost. Nothing covers this.
 
-- w31/358 (done) introduced the guard.
-- w31/354 (done) made hosted holdings count zero-cost lots, and that now fails as described here.
+- w31-routine/358 (done) introduced the guard.
+- w31-routine/354 (done) made hosted holdings count zero-cost lots, and that now fails as described here.
 - w5/1432 (open) is the presentation of the `{}` Book Value. It becomes observable again once this is fixed.
-- w31/188 (done) is a different engine panic with the same message.
+- w31-routine/188 (done) is a different engine panic with the same message.
 
 Not deployment lag: HEAD fails the same way in process. Rechecked `origin/main` at `c8c3e7002` before filing.
 
@@ -114,7 +114,7 @@ Sweep of all 263 `open_ledger/*` ledgers, read-only: the four Holdings statement
 
 ## MCP confirmation: the hosted holdings read fails on 24 public ledgers (2026-12-05)
 
-Extended by `/qa-find-bugs-mcp` (`mcp-qa` routine, w31) on 2026-12-05 against `https://beancount.io/api-gateway/mcp` (`beancount-mcp` 1.0.0, protocol `2025-11-25`, unpinned read/write API key, read-only calls on public ledgers), local HEAD `edb05cae6`.
+Extended by `/qa-find-bugs-mcp` (`mcp-qa` routine, w31-routine) on 2026-12-05 against `https://beancount.io/api-gateway/mcp` (`beancount-mcp` 1.0.0, protocol `2025-11-25`, unpinned read/write API key, read-only calls on public ledgers), local HEAD `edb05cae6`.
 
 The hosted holdings read fails on more ledgers than the dashboard's Holdings statements. backend-v2's `holdingsDetailQuery` (`holdings.ts:79`) runs `cost(sum(position)) … GROUP BY account, currency, …` over the whole ledger with no `WHERE`, so any account whose postings are all zero amounts trips the guard, Income and Expenses included. A company ledger that writes an empty income-statement line, such as `Expenses:ResearchAndDevelopment  0 MUSD` in `open_ledger/autozone` (`FY2024/FY2024.bean:77`), loses its holdings read although it holds no lot at all.
 

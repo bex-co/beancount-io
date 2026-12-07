@@ -1,7 +1,7 @@
 import { withStockMetaComparisons } from "../stock-meta-comparisons";
 
 /**
- * w31/372: a metadata value compared with a typed one runs with stock
+ * w31-routine/372: a metadata value compared with a typed one runs with stock
  * beanquery 0.2.0's conversion written out. The live answers are pinned
  * against stock by the BQL oracle (`meta-compare-*`, fixture
  * `meta-compare.bean`); these cases pin the rewrite.

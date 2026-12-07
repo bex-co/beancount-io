@@ -122,7 +122,7 @@ async function fixture(caller = identity) {
     baselineErrors: [] as Reported[],
     /**
      * When set, both checks derive the errors from the files instead, with
-     * the overlays applied: where an error is reported is under test (w31/116).
+     * the overlays applied: where an error is reported is under test (w31-routine/116).
      */
     errorsOf: undefined as
       | undefined
@@ -131,11 +131,11 @@ async function fixture(caller = identity) {
           source: { filename: string; lineno: number };
         }[]),
     routeTransactionsTo: null as string | null,
-    /** The ledger's `budget_file` option (w31/151). */
+    /** The ledger's `budget_file` option (w31-routine/151). */
     routeBudgetsTo: null as string | null,
     /** The ledger's include closure; every fixture file unless narrowed. */
     sourceFiles: undefined as string[] | undefined,
-    /** Opened accounts in the ledger, for custom "budget" checks (w31/094). */
+    /** Opened accounts in the ledger, for custom "budget" checks (w31-routine/094). */
     accounts: [
       "Assets:Cash",
       "Expenses:Food:Coffee",
@@ -216,7 +216,7 @@ async function fixture(caller = identity) {
   );
 
   // The typed path's write, previewed as the ledger service would answer one
-  // that adds no errors; what it was asked to write is under test (w31/151).
+  // that adds no errors; what it was asked to write is under test (w31-routine/151).
   const addBulkEntries = jest.fn(async (_o, _n, _body: BulkBody) =>
     envelope({
       entry_hashes: [],
@@ -488,19 +488,19 @@ function refusal(surface: "rest" | "gql" | "mcp", result: unknown) {
   };
 }
 
-/** Each surface's own file update, which the append's refusals name (w31/410). */
+/** Each surface's own file update, which the append's refusals name (w31-routine/410). */
 const FILE_UPDATE: Record<string, string> = {
   mcp: "MCP `updateLedgerFiles`",
   gql: "GraphQL `updateLedgerFile`",
   rest: "REST `PUT` on the file",
 };
-/** Each surface's own structured entry write (w31/410). */
+/** Each surface's own structured entry write (w31-routine/410). */
 const STRUCTURED_ENTRIES: Record<string, string> = {
   mcp: "MCP `addLedgerEntries`",
   gql: "GraphQL `bulkEntries`",
   rest: "REST `POST /api-gateway/v1/ledgers/{owner}/{name}/entries`",
 };
-/** Each surface's own text append, which takes `path` (w31/410). */
+/** Each surface's own text append, which takes `path` (w31-routine/410). */
 const TEXT_APPEND: Record<string, string> = {
   mcp: "MCP and GraphQL `appendLedgerText`",
   gql: "MCP and GraphQL `appendLedgerText`",
@@ -544,7 +544,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/015: threaded by date into main.bean's own `pushtag`/`pushmeta`
+  // w31-routine/015: threaded by date into main.bean's own `pushtag`/`pushmeta`
   // scopes, the entries took a tag and metadata their text never had.
   it.each(["rest", "gql", "mcp"] as const)(
     "keeps appended entries out of the file's pushtag and pushmeta scopes via %s",
@@ -604,7 +604,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/018: a note or document inside the text's own `pushtag` was stored
+  // w31-routine/018: a note or document inside the text's own `pushtag` was stored
   // without the tag, though Beancount and the engine both give it one.
   it.each(["rest", "gql", "mcp"] as const)(
     "writes the text's pushed tag onto a note and a document via %s",
@@ -643,7 +643,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/029: a key pushed twice keeps a stack of values, as in Beancount.
+  // w31-routine/029: a key pushed twice keeps a stack of values, as in Beancount.
   // The text was refused at its second `popmeta` on every surface.
   it.each(["rest", "gql", "mcp"] as const)(
     "writes a nested pushmeta's values onto the entries of each scope via %s",
@@ -692,7 +692,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/370: Beancount gives a `pushmeta` to transactions alone, so a note or
+  // w31-routine/370: Beancount gives a `pushmeta` to transactions alone, so a note or
   // an event inside the scope is stored without the key, as stock reads the
   // text as sent.
   it.each(["rest", "gql", "mcp"] as const)(
@@ -973,7 +973,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/361: a ledger file past 10,000 lines previewed only
+  // w31-routine/361: a ledger file past 10,000 lines previewed only
   // `@@ too large to preview @@`, hiding where the entry would land.
   it.each(["rest", "gql", "mcp"] as const)(
     "previews where an entry lands in a file past 10,000 lines via %s",
@@ -1199,7 +1199,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/284: this refusal leads with the path unquoted, so a path of short
+  // w31-routine/284: this refusal leads with the path unquoted, so a path of short
   // words came back whole in a 2,005-character message.
   it.each(["rest", "gql", "mcp"] as const)(
     "refuses a path of short words the ledger does not load, quoting it bounded, on %s",
@@ -1274,7 +1274,7 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
-  // w31/151: a budget is a `custom "budget"` directive, and `budget_file`
+  // w31-routine/151: a budget is a `custom "budget"` directive, and `budget_file`
   // routes one. The text path read every `custom` as "Custom" and wrote the
   // budget to `default_file`, while addLedgerEntries sent the same budget to
   // the budget file.
@@ -1385,7 +1385,7 @@ describe("appending Beancount text through the real adapters", () => {
     );
   });
 
-  // w31/152: Beancount reads a routing option's `./txns/{year}.bean` as
+  // w31-routine/152: Beancount reads a routing option's `./txns/{year}.bean` as
   // `txns/{year}.bean`. Used as written, the `./` failed the repository path
   // check, which named the call's `paths[0]` though no caller sent a path.
   describe("a routing option written with a leading ./", () => {
@@ -1485,7 +1485,7 @@ describe("appending Beancount text through the real adapters", () => {
               'custom "beancountio-option" "transaction_file"',
             );
             expect(refused.hint).not.toContain("named argument");
-            // w31/410: the append it offers is this surface's own. It named
+            // w31-routine/410: the append it offers is this surface's own. It named
             // `appendLedgerText` alone, which REST has no operation called.
             expect(refused.hint).toContain(TEXT_APPEND[surface]);
           }
@@ -1557,7 +1557,7 @@ describe("appending Beancount text through the real adapters", () => {
     }
   });
 
-  // w31/109: the lexer reads `2026/08/25` and `2026-8-26` as dates. Read as
+  // w31-routine/109: the lexer reads `2026/08/25` and `2026-8-26` as dates. Read as
   // `YYYY-MM-DD` only, they were no entries to the append, so a 2026-08-27
   // entry landed above both, and the refusal of one in new text said nothing
   // of the dashed form that would work.
@@ -1666,7 +1666,7 @@ describe("appending Beancount text through the real adapters", () => {
   });
 });
 
-// w31/113: while an assertion is off, any entry above it changes the figure
+// w31-routine/113: while an assertion is off, any entry above it changes the figure
 // the account reached, so the projection quotes a new "got". That is the
 // error the ledger already had, and the structured add already says so.
 describe.each(["rest", "gql", "mcp"] as const)(
@@ -1738,7 +1738,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/115: a sale whose buys are missing fails to book, and the error quotes
+// w31-routine/115: a sale whose buys are missing fails to book, and the error quotes
 // the lots the account holds. Importing one of the missing buys changes that
 // figure, so the projection quotes "available 7" and "3 lots match" where the
 // ledger had "available 5" and "2 lots match". Those are the errors the
@@ -1810,7 +1810,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/127: with check_commodity declared, the ledger reports each undeclared
+// w31-routine/127: with check_commodity declared, the ledger reports each undeclared
 // currency once, naming the first account that uses it. Opening an account
 // that sorts before it names the new account instead, so the projection
 // quotes 'Assets:US:Ally:Savings' where the ledger had
@@ -1883,7 +1883,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/128: `coherent_cost` puts its error on the first transaction by date
+// w31-routine/128: `coherent_cost` puts its error on the first transaction by date
 // that holds the currency without a cost, and `unique_prices` on the day's
 // first price by line, whatever its file. An uncosted holding dated earlier
 // in the other file, or an entry threaded in above that file's price, moves
@@ -2072,12 +2072,12 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/208: the ledger engine's errors for the note's four ledgers, before and
+// w31-routine/208: the ledger engine's errors for the note's four ledgers, before and
 // after a valid append above the entry each sits on. A pad into a lot held at
-// cost quotes the account's inventory (w31/194), a reduction at cost beside an
-// uncosted position quotes the balance or the lots (w31/203), and lines above
+// cost quotes the account's inventory (w31-routine/194), a reduction at cost beside an
+// uncosted position quotes the balance or the lots (w31-routine/203), and lines above
 // main.bean's balance move a day's later balance figure there from the file it
-// includes (w31/193). The ledger service's own preview already passed these;
+// includes (w31-routine/193). The ledger service's own preview already passed these;
 // appendLedgerText refused them as new.
 describe.each(["rest", "gql", "mcp"] as const)(
   "appendLedgerText over a pad, a reduction at cost or a duplicate balance already refused via %s",
@@ -2176,7 +2176,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/116: an append threads its text in by date, so everything below the
+// w31-routine/116: an append threads its text in by date, so everything below the
 // insertion sits that many lines lower in the text bean-check reads. A preview
 // and a refusal commit nothing, so both name a new error at its line in the
 // file as it stands, the one addLedgerEntries names; the note's refusal
@@ -2373,9 +2373,9 @@ describe("requestId on appended text", () => {
     return formatError(gqlError.toJSON(), gqlError as never).extensions?.code;
   }
 
-  // w31/136: a preview answers as the commit it previews would.
+  // w31-routine/136: a preview answers as the commit it previews would.
   it.each(["rest", "gql", "mcp"] as const)(
-    "refuses a preview of different text under a committed id via %s, as its commit is refused (w31/136)",
+    "refuses a preview of different text under a committed id via %s, as its commit is refused (w31-routine/136)",
     async (surface) => {
       const f = await fixture({
         ...identity,
@@ -2406,7 +2406,7 @@ describe("requestId on appended text", () => {
   );
 
   it.each(["rest", "gql", "mcp"] as const)(
-    "says a preview of the committed text via %s would replay it, not add it again (w31/136)",
+    "says a preview of the committed text via %s would replay it, not add it again (w31-routine/136)",
     async (surface) => {
       const f = await fixture({
         ...identity,
@@ -2446,7 +2446,7 @@ describe("requestId on appended text", () => {
   );
 
   it.each(["rest", "gql", "mcp"] as const)(
-    "refuses a whitespace-only requestId on preview and commit via %s without touching Redis (w31/044)",
+    "refuses a whitespace-only requestId on preview and commit via %s without touching Redis (w31-routine/044)",
     async (surface) => {
       const f = await fixture({
         ...identity,
@@ -2495,9 +2495,9 @@ describe("requestId on appended text", () => {
   );
 });
 
-// w31/067: models spell shell-style `./main.bean` on MCP; normalize only at the
+// w31-routine/067: models spell shell-style `./main.bean` on MCP; normalize only at the
 // MCP adapter so REST and GraphQL stay strict behind assertSafeRepoPath.
-describe("dot-prefix path normalization on appendLedgerText (w31/067)", () => {
+describe("dot-prefix path normalization on appendLedgerText (w31-routine/067)", () => {
   it.each([
     ["./main.bean", "main.bean"],
     ["././imports/2026.bean", "imports/2026.bean"],
@@ -2596,11 +2596,11 @@ describe("dot-prefix path normalization on appendLedgerText (w31/067)", () => {
   );
 });
 
-// w31/094: `custom "budget"` for an unopened account must match addLedgerEntries
+// w31-routine/094: `custom "budget"` for an unopened account must match addLedgerEntries
 // across MCP, REST, and GraphQL: invalid on preview, refused on commit unless
 // allowInvalid, and accepted for opened accounts, parents, or same-call opens.
 describe.each(["rest", "gql", "mcp"] as const)(
-  'custom "budget" account check via %s (w31/094)',
+  'custom "budget" account check via %s (w31-routine/094)',
   (surface) => {
     const budget = (account: string) =>
       `2026-08-30 custom "budget" ${account} "monthly" 100.00 USD`;
@@ -3013,11 +3013,11 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/276: a budget's amount is a number expression to Beancount, so `40 + 10
+// w31-routine/276: a budget's amount is a number expression to Beancount, so `40 + 10
 // USD` is a USD budget and `50.00EUR` a EUR one. The check read the `+` as the
 // currency and refused the first, and never saw the second's.
 describe.each(["rest", "gql", "mcp"] as const)(
-  'custom "budget" written as arithmetic via %s (w31/276)',
+  'custom "budget" written as arithmetic via %s (w31-routine/276)',
   (surface) => {
     const budget = (amount: string) =>
       `2026-01-01 custom "budget" Expenses:Food:Coffee "monthly" ${amount}`;
@@ -3080,11 +3080,11 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/095: 28-digit engine decimal checks must catch expressions, balance
+// w31-routine/095: 28-digit engine decimal checks must catch expressions, balance
 // tolerances, and compound lot costs while accepting escaped-quote strings
 // across MCP, REST, and GraphQL.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "engine decimal scanner parity via %s (w31/095)",
+  "engine decimal scanner parity via %s (w31-routine/095)",
   (surface) => {
     it.each([
       [
@@ -3159,11 +3159,11 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/098: inserting into an existing file containing multiline quoted strings
+// w31-routine/098: inserting into an existing file containing multiline quoted strings
 // must never split the string, misread inner date/keyword lines as directives,
 // or inject spurious pushtag/pushmeta wrappers on any surface.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "multiline strings in existing files via %s (w31/098)",
+  "multiline strings in existing files via %s (w31-routine/098)",
   (surface) => {
     const plainMultilineExisting = [
       'option "title" "T"',
@@ -3192,7 +3192,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
       "2020-01-01 open Assets:Fake USD",
       "pushtag #fake",
       // Escaped: an unescaped quote would close the narration, and Beancount
-      // would read the lines after it as directives (w31/266).
+      // would read the lines after it as directives (w31-routine/266).
       'pushmeta fake: \\"x\\"',
       'end of memo"',
       "  Expenses:Food:Groceries  1.00 USD",
@@ -3251,7 +3251,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
     );
 
     it.each(["#", ":", "!", "&", "?", "%"])(
-      "keeps date order past a skipped %s line with an unmatched quote (w31/099)",
+      "keeps date order past a skipped %s line with an unmatched quote (w31-routine/099)",
       async (start) => {
         const existingFile = [
           'option "title" "T"',
@@ -3315,11 +3315,11 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/100: the engine reads a file past a leading byte-order mark. In front of
+// w31-routine/100: the engine reads a file past a leading byte-order mark. In front of
 // line 1 it hid that line's `pushtag` and date, so an append was stored with
 // a tag nobody wrote, or out of date order. The committed file keeps the mark.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "appending to a file that starts with a byte-order mark via %s (w31/100)",
+  "appending to a file that starts with a byte-order mark via %s (w31-routine/100)",
   (surface) => {
     const BOM = String.fromCharCode(0xfeff);
     const txn = (date: string, narration: string) =>
@@ -3423,12 +3423,12 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/108: posting units with no currency, a number flush against its
+// w31-routine/108: posting units with no currency, a number flush against its
 // currency, and a `custom` value under an unpadded date are all amounts the
 // engine reads back rounded. Each is refused on every surface, preview and
 // commit alike, and each still commits with 28 digits.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "amounts written without a spaced currency via %s (w31/108)",
+  "amounts written without a spaced currency via %s (w31-routine/108)",
   (surface) => {
     const BIG = "1.0000000000000000000000000000001";
     const FITS = "1.000000000000000000000000001";
@@ -3501,13 +3501,13 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/271: stock's parser drops the dated directive straight above a column-0
-// line whose first token its lexer refuses, and since w31/270 the ledger
+// w31-routine/271: stock's parser drops the dated directive straight above a column-0
+// line whose first token its lexer refuses, and since w31-routine/270 the ledger
 // service does too. An entry placed by date straight above such a line was
 // previewed and committed as added, and in no balance. It goes below the
 // line, on every surface, and the preview checks the file the commit writes.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "appending above a line Beancount's lexer refuses the start of via %s (w31/271)",
+  "appending above a line Beancount's lexer refuses the start of via %s (w31-routine/271)",
   (surface) => {
     const coffee = [
       '2026-08-30 * "Cafe" "Coffee"',
@@ -3583,14 +3583,14 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
-// w31/282: a `"` no later one closes, as a half-typed note leaves it, is an
+// w31-routine/282: a `"` no later one closes, as a half-typed note leaves it, is an
 // invalid token to Beancount. Threaded in below it by date, an entry's first
 // quote closed it, so the entry was the string's text and in no balance. The
 // commit was refused for the invalid tokens the entry's own words became, a
 // preview reported them at the entry's line, and allowInvalid committed it
 // unread. Every surface refuses it in every mode, naming the note's line.
 describe.each(["rest", "gql", "mcp"] as const)(
-  "appending below a quote no later one closes via %s (w31/282)",
+  "appending below a quote no later one closes via %s (w31-routine/282)",
   (surface) => {
     const note =
       '2026-08-30 note Assets:Cash "qa-20261203-r4 called the bank about the fee';
@@ -3655,7 +3655,7 @@ describe.each(["rest", "gql", "mcp"] as const)(
           expect(refused.code).toBe("BAD_USER_INPUT");
           expect(refused.message).toBe(named(4));
           expect(refused.hint).toContain("allowInvalid does not help");
-          // w31/410: the file update it names is this surface's own; it
+          // w31-routine/410: the file update it names is this surface's own; it
           // named MCP's tool without saying whose it was.
           expect(refused.hint).toBe(UNCLOSED_QUOTE_HINT);
           expect(refused.hint).toContain(FILE_UPDATE[surface]);
@@ -3750,13 +3750,13 @@ describe.each(["rest", "gql", "mcp"] as const)(
 );
 
 /**
- * w31/410. The append's own refusals named MCP's file and entry tools on REST
+ * w31-routine/410. The append's own refusals named MCP's file and entry tools on REST
  * and GraphQL too, which have neither. Each now names every surface's file
  * update (and, for a multi-line string, its structured entry write), so the
  * way out a REST or GraphQL client is given exists on its surface.
  */
 describe.each(["rest", "gql", "mcp"] as const)(
-  "the append's refusals name this surface's own writes via %s (w31/410)",
+  "the append's refusals name this surface's own writes via %s (w31-routine/410)",
   (surface) => {
     it.each([
       [

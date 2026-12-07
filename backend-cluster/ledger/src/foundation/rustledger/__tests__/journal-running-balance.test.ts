@@ -856,7 +856,7 @@ describe("accountJournalItems — Fava parity for getAccountJournal", () => {
     expect(forSource[0].balance).toEqual({});
   });
 
-  describe("units_by_cost (w31/083)", () => {
+  describe("units_by_cost (w31-routine/083)", () => {
     const multiCostDirectives: DirectiveJson[] = [
       {
         type: "price",

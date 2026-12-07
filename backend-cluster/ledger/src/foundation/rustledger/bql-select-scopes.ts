@@ -83,7 +83,7 @@ export function selectScopes(significant: Token[]): SelectScope[] {
       depth -= 1;
       // A `)` past every open SELECT closes none: comparing an empty stack's
       // -1 with a depth below it pushed `undefined` until the array outgrew
-      // memory, gigabytes and seconds later (w31/379).
+      // memory, gigabytes and seconds later (w31-routine/379).
       while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) > depth) {
         closed.push(open.pop() as (typeof open)[number]);
       }
@@ -130,7 +130,7 @@ type Item = { expr: Own[]; alias: string | undefined };
 /**
  * Each SELECT's items and FROM subquery, read once: a guard reads them for
  * each of its keys, and reading them again for each costs time that grows
- * with the square of the query's length (w31/379).
+ * with the square of the query's length (w31-routine/379).
  */
 const itemsOf = new WeakMap<Own[], Item[]>();
 const subqueries = new WeakMap<Own[], Own[] | undefined>();
@@ -182,7 +182,7 @@ export function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
  * Each token's offset in a query's tokens, and each SELECT's tokens by its
  * first token (the first SELECT to start there), read once per query: a
  * subquery found by reading them again for each SELECT costs time that
- * grows with the square of the query's length (w31/381).
+ * grows with the square of the query's length (w31-routine/381).
  */
 const offsets = new WeakMap<Token[], Map<Token, number>>();
 const firstOwns = new WeakMap<SelectScope[], Map<Token, Own[]>>();
@@ -216,7 +216,7 @@ function firstOwnOf(scopes: SelectScope[]): Map<Token, Own[]> {
  * The names a SELECT's items answer to: the first item each `AS` name is
  * given, the columns its unaliased items name, and whether one is `*`. Read
  * once per SELECT: finding an item among them for each key that names one
- * costs time that grows with the square of the query's length (w31/381).
+ * costs time that grows with the square of the query's length (w31-routine/381).
  */
 type ItemNames = {
   aliased: Map<string, Own[]>;
@@ -310,7 +310,7 @@ export function unwrapped(expr: Own[]): Own[] {
   // ends, and everything between sits deeper than its `(`. Pairs come off
   // from the outside while that holds. What sits between the pairs that may
   // wrap is read once, from the inside out: reading it again for each pair
-  // costs time that grows with the square of the nesting (w31/379).
+  // costs time that grows with the square of the nesting (w31-routine/379).
   const n = expr.length;
   let pairs = 0;
   while (
@@ -454,7 +454,7 @@ export function plainItemAt(
 /**
  * For each offset of a SELECT, how many commas of its list come before it,
  * read once per SELECT: counting them again for each item costs time that
- * grows with the square of the query's length (w31/381).
+ * grows with the square of the query's length (w31-routine/381).
  */
 const listCommas = new WeakMap<Own[], Int32Array>();
 
@@ -540,7 +540,7 @@ export function readsAlias(significant: Token[], alias: string): boolean {
 /**
  * How often each word, lowercased, is written in a query's tokens, not after
  * a `.`, read once per query: counting one alias's reads at a time costs time
- * that grows with the square of the query's length (w31/381).
+ * that grows with the square of the query's length (w31-routine/381).
  */
 const wordCounts = new WeakMap<Token[], Map<string, number>>();
 

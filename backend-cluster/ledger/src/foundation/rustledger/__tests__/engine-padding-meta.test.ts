@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * w31/350: stock's pad plugin builds each padding transaction with
+ * w31-routine/350: stock's pad plugin builds each padding transaction with
  * `active_pad.meta.copy()` and gives each of its postings the meta of the
  * balance that drew it. The engine's padding carries none, so the journal
  * row had `meta: null`, a `memo:` filter found the pad but not its padding,
@@ -182,7 +182,7 @@ describe("a padding transaction's metadata", () => {
         "flagged",
       ]);
     }
-    // A quoted number stays the string the pad holds (w31/179).
+    // A quoted number stays the string the pad holds (w31-routine/179).
     expect(paddingOf(stream, "USD").meta!.ref).toBe("00123");
   });
 

@@ -269,7 +269,7 @@ async function verifyFilteredPrint(): Promise<void> {
       predicateError,
     );
   }
-  // The engine prints the whole ledger for a window (w31/322).
+  // The engine prints the whole ledger for a window (w31-routine/322).
   const windowError = {
     name: BadUserInputError.name,
     message: /does not apply PRINT FROM (OPEN ON|CLOSE ON).*plain PRINT/,
@@ -305,7 +305,7 @@ async function verifyFilteredPrint(): Promise<void> {
 /**
  * BQL arithmetic prints Python `Decimal`'s 28 significant digits in the text
  * table as well, the digits the oracle replay checks in the structured
- * result: the engine's own quotient carries 29 (w31/117).
+ * result: the engine's own quotient carries 29 (w31-routine/117).
  */
 async function verifyDecimalContextText(): Promise<void> {
   const source = readFileSync(
@@ -337,7 +337,7 @@ async function verifyDecimalContextText(): Promise<void> {
 }
 
 /**
- * w31/143: the engine answers `getprice`, and `convert` of an amount or of
+ * w31-routine/143: the engine answers `getprice`, and `convert` of an amount or of
  * units without cost, through one hop via a third currency, where stock
  * beanquery 0.2.0 reads only the pair or its inverse (NULL, and `11 VTI`
  * unconverted). The README's "BQL
@@ -402,7 +402,7 @@ async function verifyChainedPriceLookup(): Promise<void> {
     "convert of an amount still chains (stock: 10 VTI, 1 VTI)",
   );
   console.log(
-    "✓ hosted getprice and convert still chain through a third currency (w31/143)",
+    "✓ hosted getprice and convert still chain through a third currency (w31-routine/143)",
   );
 
   deepStrictEqual(
@@ -434,7 +434,7 @@ async function verifyChainedPriceLookup(): Promise<void> {
 }
 
 /**
- * w31/166: backend-v2's holdings read the price directives with this exact
+ * w31-routine/166: backend-v2's holdings read the price directives with this exact
  * query (`HOLDINGS_PRICES_QUERY` in its `holdings.ts`) and settle each day
  * quoted both ways itself, by the shared reciprocal rule. It leans on one
  * engine order: a day's rows come by base currency, and within one base in
@@ -476,7 +476,7 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
     "the prices table lists a day by base currency, one base in line order",
   );
   console.log(
-    "✓ the holdings price query keeps one direction's same-day quotes in line order (w31/166)",
+    "✓ the holdings price query keeps one direction's same-day quotes in line order (w31-routine/166)",
   );
 
   // w5/1231: the dashboard's Holdings reads the same table through its own
@@ -509,7 +509,7 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
     "✓ the dashboard's Holdings price read lists the directives up to today, in the same order (w5/1231)",
   );
 
-  // w31/177: across an include, stock orders a day by line number alone
+  // w31-routine/177: across an include, stock orders a day by line number alone
   // (`entry_sortkey` holds no file name), so the later line wins whichever
   // file it is in. The engine lists a day's prices in load order: the entry
   // point's, then each include's. A ledger that quotes one commodity on one day
@@ -566,7 +566,7 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
       prices: [qapx("300"), qapx("150")],
       value: [["150", { USD: "750" }]],
     },
-    "an included file's quote on line 1 comes before the entry point's on line 9, as in stock (w31/177)",
+    "an included file's quote on line 1 comes before the entry point's on line 9, as in stock (w31-routine/177)",
   );
   deepStrictEqual(
     await twoFiles("include-later", {
@@ -577,7 +577,7 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
       prices: [qapx("150"), qapx("300")],
       value: [["300", { USD: "1500" }]],
     },
-    "an included file's quote on line 10 comes after the entry point's on line 3, as in stock (w31/177)",
+    "an included file's quote on line 10 comes after the entry point's on line 3, as in stock (w31-routine/177)",
   );
   deepStrictEqual(
     (
@@ -597,15 +597,15 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
       ["2026-09-01", "EUR", { USD: "1.20" }, "USD"],
       ["2026-09-01", "USD", { EUR: "0.80" }, "EUR"],
     ],
-    "a day quoted both ways in two files lists each base in stock's line order (w31/177)",
+    "a day quoted both ways in two files lists each base in stock's line order (w31-routine/177)",
   );
   console.log(
-    "✓ the holdings price query and getprice keep a day's quotes from two files in stock's line order (w31/177)",
+    "✓ the holdings price query and getprice keep a day's quotes from two files in stock's line order (w31-routine/177)",
   );
 }
 
 /**
- * w31/176, w31/178: stock books a day's transactions by line number alone,
+ * w31-routine/176, w31-routine/178: stock books a day's transactions by line number alone,
  * across files (`entry_sortkey` holds no file name). The engine sorts and books
  * inside `Ledger.fromFiles` in load order: the entry point's entries, then each
  * include's, depth first. In one file load order is line order, so a ledger
@@ -700,7 +700,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
           ),
     ),
     ["100"],
-    "the raw engine still books same-day lots from two files in load order (w31/176)",
+    "the raw engine still books same-day lots from two files in load order (w31-routine/176)",
   );
   // The included file's buy on line 1, the entry point's on line 4.
   deepStrictEqual(
@@ -711,7 +711,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
       sold: ["200"],
       bql: stock("500", "500"),
     },
-    "an included file's same-day lot on line 1 is sold before the entry point's on line 4, as in stock (w31/178)",
+    "an included file's same-day lot on line 1 is sold before the entry point's on line 4, as in stock (w31-routine/178)",
   );
   // `z.bean` is included first with its buy on line 4, `y.bean` on line 1.
   deepStrictEqual(
@@ -734,7 +734,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
       sold: ["200"],
       bql: stock("500", "500"),
     },
-    "two included files' same-day lots are sold by line number, not include order, as in stock (w31/178)",
+    "two included files' same-day lots are sold by line number, not include order, as in stock (w31-routine/178)",
   );
   // Depth first, `x` and `v` load before `w`; stock sells by line all the same.
   deepStrictEqual(
@@ -761,7 +761,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
       sold: ["100", "200"],
       bql: stock("1500", "500"),
     },
-    "same-day lots three includes deep are sold by line number, as in stock (w31/178)",
+    "same-day lots three includes deep are sold by line number, as in stock (w31-routine/178)",
   );
   // The lot left is the 100 USD one: a sale that names it checks clean, and
   // one that names the 200 USD lot finds none, on its own line (11).
@@ -778,7 +778,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
       })
     ).errors,
     [],
-    "a sale naming the 100 USD lot left checks clean, as in stock (w31/178)",
+    "a sale naming the 100 USD lot left checks clean, as in stock (w31-routine/178)",
   );
   deepStrictEqual(
     (
@@ -794,7 +794,7 @@ async function verifyCrossFileLotOrder(): Promise<void> {
         'No matching lot for QAVTI in Assets:Broker (2026-04-02, "sell named")',
       ],
     ],
-    "a sale naming the 200 USD lot already sold finds no lot, on its line, as in stock (w31/178)",
+    "a sale naming the 200 USD lot already sold finds no lot, on its line, as in stock (w31-routine/178)",
   );
   // In one file, load order is line order, and the engine agrees with stock.
   deepStrictEqual(
@@ -835,15 +835,15 @@ async function verifyCrossFileLotOrder(): Promise<void> {
       )?.postings?.[0]?.cost?.number,
     },
     { slice: '2026-04-01 * "sell FIFO"', cost: "200" },
-    "the sale's Entry Context opens its own text with the 200 USD lot (w31/178)",
+    "the sale's Entry Context opens its own text with the 200 USD lot (w31-routine/178)",
   );
   console.log(
-    "✓ same-day lots in two files are booked by line number, as stock books them (w31/176, w31/178)",
+    "✓ same-day lots in two files are booked by line number, as stock books them (w31-routine/176, w31-routine/178)",
   );
 }
 
 /**
- * w31/330: of twin pads stock pads from the last, inserts the padding after it
+ * w31-routine/330: of twin pads stock pads from the last, inserts the padding after it
  * and gives it that pad's meta, so a padding leg its account refuses is
  * reported on that line. The padding followed the first twin, the one
  * reported unused, and Entry Context named it as the source. The expected
@@ -918,7 +918,7 @@ async function verifyTwinPadPadding(): Promise<void> {
     "the padding's Entry Context names the twin on line 8",
   );
   console.log(
-    "✓ of twin pads the last pads: the padding follows it, names it and its refused legs are reported on its line (w31/330)",
+    "✓ of twin pads the last pads: the padding follows it, names it and its refused legs are reported on its line (w31-routine/330)",
   );
 }
 
@@ -964,7 +964,7 @@ async function verifyPostingCostFilters(): Promise<void> {
   );
 
   // A text search reads the lot: the sale the engine books from a labelled
-  // lot carries its label, as Fava 1.31 finds it (w31/277).
+  // lot carries its label, as Fava 1.31 finds it (w31-routine/277).
   const labelled = `2026-01-01 open Assets:Broker:Stocks AAPL "FIFO"
 2026-01-01 open Assets:Broker:Cash USD
 2026-01-01 open Assets:Bank:Checking USD
@@ -1002,13 +1002,13 @@ async function verifyPostingCostFilters(): Promise<void> {
     deepStrictEqual(result.total, total, filter);
   }
   console.log(
-    "✓ A cost: search reads the booked lot's number, date and label (w31/277)",
+    "✓ A cost: search reads the booked lot's number, date and label (w31-routine/277)",
   );
 }
 
 /**
  * A filter pattern reads as Python's `re` reads it, as Fava compiles it
- * (w31/278): through the journal read behind MCP, REST and GraphQL, on the
+ * (w31-routine/278): through the journal read behind MCP, REST and GraphQL, on the
  * engine's own directives. The totals are Fava 1.31's on the same ledger.
  */
 async function verifyPythonFilterPatterns(): Promise<void> {
@@ -1072,12 +1072,12 @@ async function verifyPythonFilterPatterns(): Promise<void> {
     "the journal refuses (?a) by name",
   );
   console.log(
-    "✓ A filter pattern reads \\b, \\w, \\A and \\Z as Python's re does (w31/278)",
+    "✓ A filter pattern reads \\b, \\w, \\A and \\Z as Python's re does (w31-routine/278)",
   );
 }
 
 /**
- * Fava's re.IGNORECASE reads i, I, ı and İ as one letter (w31/279), in a
+ * Fava's re.IGNORECASE reads i, I, ı and İ as one letter (w31-routine/279), in a
  * filter and in a plain account name alike: through the journal read behind
  * MCP, REST and GraphQL, on the engine's own directives. The totals are Fava
  * 1.31's on the same ledger.
@@ -1123,11 +1123,11 @@ async function verifyTurkishDotlessI(): Promise<void> {
   ] as const) {
     deepStrictEqual(await total({ account }), expected, `account ${account}`);
   }
-  console.log("✓ A filter and an account read ı and İ as i (w31/279)");
+  console.log("✓ A filter and an account read ı and İ as i (w31-routine/279)");
 }
 
 /**
- * The engine's `cost` column (w31/163). On a reduction it reads the lot's
+ * The engine's `cost` column (w31-routine/163). On a reduction it reads the lot's
  * cost without its sign, so the query path refuses the bare column and names
  * `cost(position)`, which keeps the sign. The raw check turns red once the
  * engine signs the column: then `cost-column-guard.ts` can go.
@@ -1232,7 +1232,7 @@ async function verifyCostColumnSign(): Promise<void> {
 }
 
 /**
- * The engine's `cost_label` (w31/209) reads NULL on a posting held without a
+ * The engine's `cost_label` (w31-routine/209) reads NULL on a posting held without a
  * cost, where stock reads `''`, so the query path runs `STOCK_COST_LABEL` in
  * its place (`cost-label-column.ts`). The BQL oracle pins the answers against
  * stock; this raw check turns red once the engine reads `''` itself: then the
@@ -1274,13 +1274,13 @@ async function verifyCostLabelWithoutCost(): Promise<void> {
     "the query path reads cost_label '' without a cost and NULL on a lot without a label",
   );
   console.log(
-    "✓ cost_label reads '' on a posting held without a cost and NULL on an unlabelled lot, as stock (w31/209)",
+    "✓ cost_label reads '' on a posting held without a cost and NULL on an unlabelled lot, as stock (w31-routine/209)",
   );
 }
 
 /**
  * The engine keys a group by a number's written places and a position by its
- * units alone (w31/235), where stock compares values: `4.5` and `4.50` group
+ * units alone (w31-routine/235), where stock compares values: `4.5` and `4.50` group
  * together, and lots of one size at different costs stay apart. The query
  * path groups by keys that read as stock compares them
  * (`stock-group-keys.ts`), and the BQL oracle pins the answers against stock.
@@ -1347,12 +1347,12 @@ async function verifyStockGroupKeys(): Promise<void> {
     "the query path groups numerically equal numbers and amounts together and lots apart by cost, as stock",
   );
   console.log(
-    "✓ GROUP BY and DISTINCT key numbers by value and positions by units and cost, as stock (w31/235)",
+    "✓ GROUP BY and DISTINCT key numbers by value and positions by units and cost, as stock (w31-routine/235)",
   );
 }
 
 /**
- * The engine orders an amount and a position by the number alone (w31/353),
+ * The engine orders an amount and a position by the number alone (w31-routine/353),
  * where stock orders an amount by currency, then number, and a position by
  * its ranked currency, its cost and its units. The query path orders those
  * keys by their parts (`withStockOrderKeys` in `stock-group-keys.ts`), and the
@@ -1411,12 +1411,12 @@ async function verifyStockOrderKeys(): Promise<void> {
     "the query path orders amounts by currency, then number, and lots of one-length commodities by cost, as stock",
   );
   console.log(
-    "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key (w31/353)",
+    "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key (w31-routine/353)",
   );
 }
 
 /**
- * The engine fills `accounts` on `#entries` for a transaction only (w31/249),
+ * The engine fills `accounts` on `#entries` for a transaction only (w31-routine/249),
  * where stock also lists the account of an open, close, balance, note and
  * document. The query path widens `'X' IN accounts` by those entries' ids and
  * fills a plain column from them (`entry-accounts.ts`), and the BQL oracle
@@ -1504,14 +1504,14 @@ async function verifyStockEntryAccounts(): Promise<void> {
     "the query path reads the account of an open, note, balance and close on #entries, as stock",
   );
   console.log(
-    "✓ accounts on #entries lists the account of an open, close, balance and note, as stock (w31/249)",
+    "✓ accounts on #entries lists the account of an open, close, balance and note, as stock (w31-routine/249)",
   );
 }
 
 /**
  * The engine builds a posting's `other_accounts` from the postings whose
  * account differs from its own, and on the default table keeps one member
- * per posting (w31/304), where stock leaves out this posting only and lists
+ * per posting (w31-routine/304), where stock leaves out this posting only and lists
  * each account once. The query path counts each transaction's booked accounts
  * in `getDirectives()` and reads the postings `id` as its index
  * (`stock-other-accounts.ts`), and the BQL oracle pins the answers against
@@ -1633,13 +1633,13 @@ async function verifyStockOtherAccounts(): Promise<void> {
     "the text table prints stock's other_accounts of a transaction that names an account twice",
   );
   console.log(
-    "✓ other_accounts keeps a repeated account and lists each other account once, as stock (w31/304)",
+    "✓ other_accounts keeps a repeated account and lists each other account once, as stock (w31-routine/304)",
   );
 }
 
 /**
  * The engine's default table lists a posting's `accounts` once per posting of
- * its transaction (w31/352), where stock and the engine's own `#postings`
+ * its transaction (w31-routine/352), where stock and the engine's own `#postings`
  * list each account once. The query path drops the repeats from a plain
  * column, keeps alike `DISTINCT` rows once, and reads `length()` by the
  * transaction's postings `id` (`stock-posting-accounts.ts`), and the BQL
@@ -1742,14 +1742,14 @@ async function verifyStockPostingAccounts(): Promise<void> {
     "the text table prints stock's accounts of a transaction that names an account twice",
   );
   console.log(
-    "✓ accounts on the default table lists each account of the transaction once, as stock (w31/352)",
+    "✓ accounts on the default table lists each account of the transaction once, as stock (w31-routine/352)",
   );
 }
 
 /**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
- * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
- * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
+ * as `''` (w31-routine/164), where stock reads `''` and NULL, so the query path runs
+ * both through `parent-leaf-functions.ts` (w31-routine/210). The BQL oracle pins the
  * answers against stock. This raw check turns red once the engine reads
  * either edge as stock does, and the rewrite can go then. The query path also
  * keeps the column name of an unaliased call.
@@ -1787,14 +1787,14 @@ async function verifyStockParentLeaf(): Promise<void> {
     "the query path reads parent('Assets') '' and leaf('') NULL, as stock, under the names the query wrote",
   );
   console.log(
-    "✓ parent() of a one-component name reads '' and leaf('') NULL, as stock (w31/210)",
+    "✓ parent() of a one-component name reads '' and leaf('') NULL, as stock (w31-routine/210)",
   );
 }
 
 /**
  * The engine's `findfirst()` matches anywhere in a value and ignores case
  * (w6/034), where stock's `re.match` starts at the beginning and keeps case,
- * so the query path anchors a literal pattern (`stock-findfirst.ts`, w31/253).
+ * so the query path anchors a literal pattern (`stock-findfirst.ts`, w31-routine/253).
  * The BQL oracle pins the answers against stock. This raw check turns red
  * once the engine matches as stock does, and the rewrite can go then.
  */
@@ -1852,7 +1852,7 @@ async function verifyStockFindfirst(): Promise<void> {
     "the query path matches findfirst() at the start and in case, as stock",
   );
   console.log(
-    "✓ findfirst() matches at the start of a value and keeps case, as stock (w31/253)",
+    "✓ findfirst() matches at the start of a value and keeps case, as stock (w31-routine/253)",
   );
 }
 
@@ -1861,7 +1861,7 @@ async function verifyStockFindfirst(): Promise<void> {
  * before 100 (`12/31/25` is `0025-12-31`, `4/7/26` `0004-07-26`), where
  * stock's dateutil puts it in the century within 50 years of today, so the
  * query path reads a short-year literal as stock and refuses a column value
- * the engine reads before the year 100 (`stock-parse-date.ts`, w31/327). The
+ * the engine reads before the year 100 (`stock-parse-date.ts`, w31-routine/327). The
  * BQL oracle pins the answers against stock. This raw check turns red once
  * the engine reads a short year itself, and the rewrite can go then.
  */
@@ -1909,7 +1909,7 @@ async function verifyStockParseDate(): Promise<void> {
     "the query path refuses a column value the engine reads before the year 100",
   );
   console.log(
-    "✓ parse_date() reads a short-year literal as stock and refuses one from a column (w31/327)",
+    "✓ parse_date() reads a short-year literal as stock and refuses one from a column (w31-routine/327)",
   );
 }
 
@@ -1918,7 +1918,7 @@ async function verifyStockParseDate(): Promise<void> {
  * without converting it (`check: 1234` against `'1234'` reads false, `num:
  * "12"` against `10` is refused), where stock converts the value to the
  * literal's type, so the query path writes the conversion out
- * (`stock-meta-comparisons.ts`, w31/372). The BQL oracle pins the answers
+ * (`stock-meta-comparisons.ts`, w31-routine/372). The BQL oracle pins the answers
  * against stock. This raw check turns red once the engine converts itself,
  * and the rewrite can go then.
  */
@@ -1968,13 +1968,13 @@ async function verifyStockMetaComparisons(): Promise<void> {
     "the query path converts a metadata value to the type it is compared with, as stock",
   );
   console.log(
-    "✓ a metadata value compared with a typed literal is converted to its type, as stock (w31/372)",
+    "✓ a metadata value compared with a typed literal is converted to its type, as stock (w31-routine/372)",
   );
 }
 
 /**
  * The stock beanquery forms the engine has no function or field for
- * (w31/328): the `date_part` fields and `date_trunc` units built from the
+ * (w31-routine/328): the `date_part` fields and `date_trunc` units built from the
  * engine's parts (`stock-date-fields.ts`), `has_account()` on `#entries`
  * (`stock-has-account.ts`), and `getitem(open_meta(account), key)`, `repr()`,
  * a three-argument `getitem()` and a one-argument `open_meta()`
@@ -2021,7 +2021,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
     deepStrictEqual(
       result.errors.some((error) => error.severity === "error"),
       true,
-      `the raw engine now answers ${query}, so its w31/328 rewrite or refusal may be removable`,
+      `the raw engine now answers ${query}, so its w31-routine/328 rewrite or refusal may be removable`,
     );
   }
   const piped = await queryLedgerFilesResult(
@@ -2062,7 +2062,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
     );
   }
   console.log(
-    "✓ date_part/date_trunc fields, has_account() on #entries and getitem(open_meta()) answer as stock; repr(), getitem() with a default and open_meta() with no key name their spelling (w31/328)",
+    "✓ date_part/date_trunc fields, has_account() on #entries and getitem(open_meta()) answer as stock; repr(), getitem() with a default and open_meta() with no key name their spelling (w31-routine/328)",
   );
 }
 
@@ -2070,7 +2070,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
  * The engine reads `only(c, x)` NULL when the inventory holds none of `c`
  * (w6/033), where stock reads `0 c`: a paid-off card and an account that
  * never held the currency alike. The query path fills the zero
- * (`stock-only.ts`, w31/254), and the BQL oracle pins the answers against
+ * (`stock-only.ts`, w31-routine/254), and the BQL oracle pins the answers against
  * stock. This raw check turns red once the engine reads the zero itself, and
  * the rewrite can go then.
  */
@@ -2128,7 +2128,7 @@ async function verifyStockOnly(): Promise<void> {
     "the query path reads only() of a zero sum as a zero amount, as stock",
   );
   console.log(
-    "✓ only() of a currency the inventory holds none of reads a zero amount, as stock (w31/254)",
+    "✓ only() of a currency the inventory holds none of reads a zero amount, as stock (w31-routine/254)",
   );
 }
 
@@ -2137,7 +2137,7 @@ async function verifyStockOnly(): Promise<void> {
  * before Liabilities), where stock's `ORDER BY account_sortkey(account)` lists
  * them by the type the ledger's `name_*` options give their roots, then by
  * name. The query path sorts the engine's rows by that key
- * (`stock-balances-order.ts`, w31/268), and the BQL oracle pins the order
+ * (`stock-balances-order.ts`, w31-routine/268), and the BQL oracle pins the order
  * against stock. This raw check turns red once the engine orders the rows
  * itself, and the sort can go then.
  */
@@ -2194,7 +2194,7 @@ async function verifyStockBalancesOrder(): Promise<void> {
     );
   }
   console.log(
-    "✓ BALANCES lists the accounts by type, then by name, as stock (w31/268)",
+    "✓ BALANCES lists the accounts by type, then by name, as stock (w31-routine/268)",
   );
 }
 
@@ -2210,7 +2210,7 @@ async function rawValidate(
   entryPoint: string,
 ): Promise<{ valid: boolean; errors: BeancountError[] }> {
   // Nor is a directive stock's parser drops handed over blank, as `withLedger`
-  // hands it (w31/255, w31/274): these checks read what the engine makes of it.
+  // hands it (w31-routine/255, w31-routine/274): these checks read what the engine makes of it.
   const mod = await loadRustledger();
   const ledger = mod.Ledger.fromFiles(
     parseableFiles(files, entryPoint),
@@ -2771,7 +2771,7 @@ async function verifyTrialBalanceRounding(): Promise<void> {
  * summaries carry a pre-window cost lot that an in-window sale reduces, and
  * the pad directives back the assertions that follow them. A pad whose
  * assertion falls after the window is written as the padding it generated,
- * not as an unused pad, so its account keeps the amount (w31/213).
+ * not as an unused pad, so its account keeps the amount (w31-routine/213).
  */
 async function verifyWindowedPlaintextExport(): Promise<void> {
   const source = `option "operating_currency" "USD"
@@ -2837,7 +2837,7 @@ async function verifyWindowedPlaintextExport(): Promise<void> {
 }
 
 /**
- * w31/175: the export re-states the options that decide whether its
+ * w31-routine/175: the export re-states the options that decide whether its
  * transactions balance and book, and the `open` of an account that names a
  * booking method. Each fixture checks clean as written, and its export
  * (whole, and a `time` window that summarizes the lots before it) re-checks
@@ -2932,18 +2932,18 @@ async function verifyPlaintextExportValidityOptions(): Promise<void> {
     }
   }
   console.log(
-    "✓ the plaintext export keeps the tolerance and booking options (w31/175)",
+    "✓ the plaintext export keeps the tolerance and booking options (w31-routine/175)",
   );
 }
 
 /**
- * w31/257: the engine's parse turns a number or a date in metadata into
+ * w31-routine/257: the engine's parse turns a number or a date in metadata into
  * text, and the export wrote every number- or date-shaped value bare. A
  * quoted `invoice: "00123"` came back as the number 123, and a quoted
  * `posted: "0000-00-00"` as a date stock refuses. The export reads the
  * source for which values it quoted, through the real file load and parse.
  * A value written as a tag (`ref: #20261206`) is text too, and the engine
- * gives it without its `#` (w31/414).
+ * gives it without its `#` (w31-routine/414).
  */
 async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
   const source = [
@@ -2991,7 +2991,7 @@ async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
     `the export reloads without errors (got ${JSON.stringify(reloaded.errors.map((error) => error.message))})`,
   );
   console.log(
-    "✓ the plaintext export keeps quoted metadata quoted (w31/257), and quotes a value written as a tag (w31/414)",
+    "✓ the plaintext export keeps quoted metadata quoted (w31-routine/257), and quotes a value written as a tag (w31-routine/414)",
   );
 }
 
@@ -3047,7 +3047,7 @@ async function verifyUnavailableUnrealizedPlugin(): Promise<void> {
 }
 
 /**
- * w31/172: a `plugin` name stock Beancount 3.2.3 cannot import ran the
+ * w31-routine/172: a `plugin` name stock Beancount 3.2.3 cannot import ran the
  * engine's native plugin of that name and read clean, so `rename_accounts`
  * renamed accounts in every hosted report while bean-check refused the line.
  */
@@ -3148,7 +3148,7 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
 
   // What stock imports still loads: its 18 modules, and the fava plugins the
   // service runs itself. `currency_accounts` takes its base account as its
-  // config; without one stock's plugin fails (w31/190).
+  // config; without one stock's plugin fails (w31-routine/190).
   for (const name of [
     ...[
       "auto",
@@ -3190,7 +3190,7 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
 }
 
 /**
- * w31/173: the engine also runs a native plugin chosen by the last segment of
+ * w31-routine/173: the engine also runs a native plugin chosen by the last segment of
  * any other dotted path. `foo.rename_accounts` renamed accounts, and the
  * third-party `beancount_reds_plugins.effective_date.effective_date` ran the
  * engine's own `effective_date` and read clean, where stock bean-check cannot
@@ -3281,7 +3281,7 @@ async function verifyDottedPluginPathsRefused(): Promise<void> {
 }
 
 /**
- * w31/190, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * w31-routine/190, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
  * same text. Stock's `currency_accounts` falls back to
  * `Equity:CurrencyAccounts` when its config is not a valid account name, and
  * fails when it has no config. The engine booked the legs under the text as
@@ -3443,7 +3443,7 @@ async function verifyCurrencyAccountsBase(): Promise<void> {
 }
 
 /**
- * w31/191, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * w31-routine/191, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
  * same text. Stock's `check_closing` adds a zero balance the day after a
  * posting whose `closing` value Python reads as true, and takes the key off
  * the posting. The engine honoured only `TRUE`, and kept the key.
@@ -3737,7 +3737,7 @@ async function verifyDocumentDiscovery(): Promise<void> {
       `a statement before its account's open is refused once, located (got ${JSON.stringify(shown)})`,
     );
   }
-  // w31/342: a statement of an account never opened raised nothing, and with
+  // w31-routine/342: a statement of an account never opened raised nothing, and with
   // a fava plugin an unlocated "unknown account". bean-check reports the
   // note and the statement; auto_accounts opens the account on its first
   // use, the statement included, and reads both clean.
@@ -3788,9 +3788,9 @@ async function verifyDocumentDiscovery(): Promise<void> {
     );
   }
   console.log(
-    "✓ a discovered statement of an account never opened is reported, located (w31/342)",
+    "✓ a discovered statement of an account never opened is reported, located (w31-routine/342)",
   );
-  // w31/021: a mistyped root is reported, through the fava plugins' second
+  // w31-routine/021: a mistyped root is reported, through the fava plugins' second
   // validation too, and a ledger in a subfolder resolves its root from there.
   for (const plugin of ["", 'plugin "fava.plugins.tag_discovered_documents"\n']) {
     const mistyped = await parseLedgerFiles(
@@ -3819,7 +3819,7 @@ async function verifyDocumentDiscovery(): Promise<void> {
       `a documents root missing from the repository is refused once, located (got ${JSON.stringify(shown)})`,
     );
   }
-  console.log("✓ a documents root that does not exist is reported (w31/021)");
+  console.log("✓ a documents root that does not exist is reported (w31-routine/021)");
 }
 
 /**
@@ -3884,7 +3884,7 @@ async function verifyWrittenReservedFlags(): Promise<void> {
 }
 
 /**
- * w31/145: the journal lists a stored query as a `Query` with its name and
+ * w31-routine/145: the journal lists a stored query as a `Query` with its name and
  * BQL, as Fava 1.31's journal does and as the entries count counts it. It was
  * a `Custom` named after the query, and `directiveTypes: ["Query"]` matched
  * nothing.
@@ -3953,7 +3953,7 @@ async function verifyQueryDirectiveJournal(): Promise<void> {
 }
 
 /**
- * w31/341: a journal Note row carries the tags and links the parse restores,
+ * w31-routine/341: a journal Note row carries the tags and links the parse restores,
  * and `[]` for none, on the journal, the account journal and Entry Context,
  * as Fava 1.31 serialises them. With `link_documents`, a note that names a
  * document takes its `dok-` link as the transaction does, so the `^dok-`
@@ -4056,12 +4056,12 @@ async function verifyNoteTagsAndLinks(): Promise<void> {
     "BQL #notes reads the note's dok- link",
   );
   console.log(
-    "✓ a note's tags and links reach its journal row, and link_documents links it (w31/341)",
+    "✓ a note's tags and links reach its journal row, and link_documents links it (w31-routine/341)",
   );
 }
 
 /**
- * w31/389: a journal row names the file each `document*` value links to, as
+ * w31-routine/389: a journal row names the file each `document*` value links to, as
  * Fava 1.31's `statement_path` finds it, with and without
  * `fava.plugins.link_documents`, on the journal, the account journal and
  * Entry Context. The answers are Fava's for the same files on 2026-12-05;
@@ -4200,12 +4200,12 @@ async function verifyDocumentFiles(): Promise<void> {
     );
   }
   console.log(
-    "✓ journal rows name the file each document* value links to, as Fava's statement_path (w31/389)",
+    "✓ journal rows name the file each document* value links to, as Fava's statement_path (w31-routine/389)",
   );
 }
 
 /**
- * w31/146: a typed `open` booked HIFO or STRICT_WITH_SIZE renders text the
+ * w31-routine/146: a typed `open` booked HIFO or STRICT_WITH_SIZE renders text the
  * engine parses and books as stock does: HIFO sells the 300 and 200 USD lots,
  * and STRICT_WITH_SIZE takes the one lot whose size matches the sale.
  */
@@ -4265,7 +4265,7 @@ async function verifyTypedOpenBooking(): Promise<void> {
 }
 
 /**
- * w31/138: stock bean-check 3.2.3 drops a transaction's only posting when it
+ * w31-routine/138: stock bean-check 3.2.3 drops a transaction's only posting when it
  * has no amount and reports nothing; the engine reports `BOOK` "cannot infer
  * currency". Each control here is refused or accepted as stock does it.
  */
@@ -4365,7 +4365,7 @@ async function verifyLoneElidedPosting(): Promise<void> {
 }
 
 /**
- * w31/182: stock Beancount 3.2.3's loader adds each included file's
+ * w31-routine/182: stock Beancount 3.2.3's loader adds each included file's
  * `operating_currency` to the entry file's, files in its breadth-first load
  * order, without duplicates (`aggregate_options_map`). Each `stock` list is
  * `loader.load_file("main.bean")[2]["operating_currency"]` on the same files.
@@ -4460,7 +4460,7 @@ async function verifyIncludedOperatingCurrencies(): Promise<void> {
 }
 
 /**
- * w31/184, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * w31-routine/184, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
  * same files:
  *
  * - Text after an option's value is a syntax error, and stock applies no
@@ -4563,7 +4563,7 @@ async function verifyOptionTrailersAndIncludedValueTargets(): Promise<void> {
 }
 
 /**
- * w31/335, with stock Beancount 3.2.3's `bean-check` answers for the same
+ * w31-routine/335, with stock Beancount 3.2.3's `bean-check` answers for the same
  * files: stock checks each file's `option` lines, and each `open` there,
  * against the options that file has set by that line, though it applies an
  * included file's options nowhere else. The raw engine checks every `open`
@@ -4683,7 +4683,7 @@ async function verifyIncludedFileOptions(): Promise<void> {
 }
 
 /**
- * w31/139: stock bean-check 3.2.3 keeps the last value of a scalar option set
+ * w31-routine/139: stock bean-check 3.2.3 keeps the last value of a scalar option set
  * twice, and reads any value of `render_commas` and
  * `infer_tolerance_from_cost` (`on` turns the second one on), all without a
  * word. The engine refuses each; the rows here check clean or refuse as stock
@@ -4801,12 +4801,12 @@ async function verifyStockOptionSpellings(): Promise<void> {
     `a repeated option stays listed as a warning on its later line (got ${JSON.stringify(repeated.errors)})`,
   );
   console.log(
-    "✓ a scalar option set twice and Beancount's boolean spellings check as bean-check does (w31/139)",
+    "✓ a scalar option set twice and Beancount's boolean spellings check as bean-check does (w31-routine/139)",
   );
 }
 
 /**
- * w31/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
+ * w31-routine/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
  * are zero, `Amount is zero: "0 VTI"` on the posting's line; the engine books
  * it as an empty lot and reports nothing. An empty cost, and a price without
  * one, stay clean as in stock, and a negative cost is the engine's own E4005.
@@ -4930,7 +4930,7 @@ async function verifyZeroUnitsAtCost(): Promise<void> {
 }
 
 /**
- * w31/174: stock bean-check 3.2.3 divides a `@@` total price and a `{{…}}`
+ * w31-routine/174: stock bean-check 3.2.3 divides a `@@` total price and a `{{…}}`
  * total cost into a per-unit figure at 28 significant digits, so
  * `3 EUR @@ 100 USD` against `-100 USD` leaves `-1E-26` and is refused at the
  * transaction's line; the engine weighs the total at face value and reads it
@@ -5022,7 +5022,7 @@ async function verifyTotalRounding(): Promise<void> {
     ["5 Transaction does not balance: residual 0.3 USD"],
     "under infer_tolerance_from_cost a total price widens by its per-unit price, as stock's does",
   );
-  // w31/230: stock caps each cost's share at 0.5, which the engine does not,
+  // w31-routine/230: stock caps each cost's share at 0.5, which the engine does not,
   // so `0.05 × 101 = 5.05` covered the -0.6 here. Stock's verdict per row.
   const capped = (posting: string) =>
     `option "infer_tolerance_from_cost" "TRUE"\n${MAIN}${entry(posting, "  -1081.3 USD")}`;
@@ -5049,13 +5049,13 @@ async function verifyTotalRounding(): Promise<void> {
         .filter((e) => e.severity === "error")
         .map((e) => `${e.line} ${e.code} ${e.message}`),
       expected,
-      `under infer_tolerance_from_cost, ${label} widens by stock's capped share (w31/230)`,
+      `under infer_tolerance_from_cost, ${label} widens by stock's capped share (w31-routine/230)`,
     );
   }
   console.log(
-    "✓ under infer_tolerance_from_cost a cost's share is capped at 0.5, as stock caps it (w31/230)",
+    "✓ under infer_tolerance_from_cost a cost's share is capped at 0.5, as stock caps it (w31-routine/230)",
   );
-  // w31/231: stock books a sale that takes a whole lot at the lot's units and
+  // w31-routine/231: stock books a sale that takes a whole lot at the lot's units and
   // reads its tolerance from them; the engine keeps the written units. The
   // sale is on line 8. Stock's verdict per row.
   const wholeLot = (lot: string, sale: string, cashLeg: string, head = "") =>
@@ -5064,7 +5064,7 @@ async function verifyTotalRounding(): Promise<void> {
   const rawWhole = await rawValidate({ "main.bean": WHOLE }, "main.bean");
   assert(
     !rawWhole.valid,
-    `the raw engine still weighs a whole-lot sale at its written units, so stockBookedUnits in booked-units.ts is load-bearing (w31/231; got ${JSON.stringify(rawWhole.errors.map((e) => e.message))})`,
+    `the raw engine still weighs a whole-lot sale at its written units, so stockBookedUnits in booked-units.ts is load-bearing (w31-routine/231; got ${JSON.stringify(rawWhole.errors.map((e) => e.message))})`,
   );
   const fifo = 'option "booking_method" "FIFO"\n';
   // sellgains reads the same booked units for its tolerance and figures.
@@ -5129,7 +5129,7 @@ async function verifyTotalRounding(): Promise<void> {
         .filter((e) => e.severity === "error")
         .map((e) => `${e.line} ${e.code} ${e.message}`),
       expected,
-      `under infer_tolerance_from_cost, ${label} reads stock's verdict (w31/231)`,
+      `under infer_tolerance_from_cost, ${label} reads stock's verdict (w31-routine/231)`,
     );
   }
   // The write gates read the same errors: appending the sale to the ledger
@@ -5173,9 +5173,9 @@ async function verifyTotalRounding(): Promise<void> {
     );
   }
   console.log(
-    "✓ a sale that takes a whole lot is weighed at the lot's units, as stock books it (w31/231)",
+    "✓ a sale that takes a whole lot is weighed at the lot's units, as stock books it (w31-routine/231)",
   );
-  // w31/232: stock fills an elided leg beside such a sale from the lines as
+  // w31-routine/232: stock fills an elided leg beside such a sale from the lines as
   // written, then weighs the units it books, the filled leg left out.
   const beside = (lots: Array<[string, string]>, sold: string[], head = "") =>
     `option "infer_tolerance_from_cost" "TRUE"\n${head}${MAIN}2026-01-01 open Income:Gains\n${lots
@@ -5198,7 +5198,7 @@ async function verifyTotalRounding(): Promise<void> {
   const rawElided = await rawValidate({ "main.bean": ELIDED }, "main.bean");
   assert(
     rawElided.valid,
-    `the raw engine still fills an elided leg beside a whole-lot sale exactly, so the elided path of total-rounding.ts is load-bearing (w31/232; got ${JSON.stringify(rawElided.errors.map((e) => e.message))})`,
+    `the raw engine still fills an elided leg beside a whole-lot sale exactly, so the elided path of total-rounding.ts is load-bearing (w31-routine/232; got ${JSON.stringify(rawElided.errors.map((e) => e.message))})`,
   );
   const elidedRows: Array<[string, string, string[]]> = [
     [
@@ -5222,7 +5222,7 @@ async function verifyTotalRounding(): Promise<void> {
       [],
     ],
     // FIFO books -6.000 and -5.500, which imply less than the written -11.5
-    // the leg was rounded to (-2526). The stream holds -2526 since w31/234,
+    // the leg was rounded to (-2526). The stream holds -2526 since w31-routine/234,
     // so the engine finds the residual itself, in stock's digits.
     [
       "a FIFO sale split across lots",
@@ -5296,7 +5296,7 @@ async function verifyTotalRounding(): Promise<void> {
         .filter((e) => e.severity === "error")
         .map((e) => `${e.line} ${e.code} ${e.message}`),
       expected,
-      `under infer_tolerance_from_cost, ${label} beside an elided leg reads stock's verdict (w31/232)`,
+      `under infer_tolerance_from_cost, ${label} beside an elided leg reads stock's verdict (w31-routine/232)`,
     );
   }
   // The write gates read the same errors.
@@ -5339,10 +5339,10 @@ async function verifyTotalRounding(): Promise<void> {
     );
   }
   console.log(
-    "✓ an elided leg beside such a sale is filled from the written lines and weighed on the booked units, as stock does (w31/232)",
+    "✓ an elided leg beside such a sale is filled from the written lines and weighed on the booked units, as stock does (w31-routine/232)",
   );
 
-  // w31/233: addLedgerEntries checks a structured sale before it reads the
+  // w31-routine/233: addLedgerEntries checks a structured sale before it reads the
   // ledger, so it leaves a residual that booking against the lots could
   // balance to the gate, whose parse books it. Each row runs the precheck
   // as the route does, then the gate on the text the route appends; stock's
@@ -5380,7 +5380,7 @@ async function verifyTotalRounding(): Promise<void> {
     );
     assert(
       precheck.ok === (refusedBy !== "precheck"),
-      `addLedgerEntries' precheck ${refusedBy === "precheck" ? "refuses" : "leaves to the gate"} ${label} (w31/233; got ${JSON.stringify(precheck)})`,
+      `addLedgerEntries' precheck ${refusedBy === "precheck" ? "refuses" : "leaves to the gate"} ${label} (w31-routine/233; got ${JSON.stringify(precheck)})`,
     );
     if (!precheck.ok) continue;
     const written = `${held}\n${entryInputToText({
@@ -5412,14 +5412,14 @@ async function verifyTotalRounding(): Promise<void> {
       refusedBy === "gate"
         ? gateRefusal instanceof UnbalancedTransactionError
         : gateRefusal === undefined && preview.newErrors.length === 0,
-      `addLedgerEntries ${refusedBy === "gate" ? "refuses" : "writes"} ${label}, as stock reads it (w31/233; got ${String(gateRefusal)}, ${JSON.stringify(preview.newErrors)})`,
+      `addLedgerEntries ${refusedBy === "gate" ? "refuses" : "writes"} ${label}, as stock reads it (w31-routine/233; got ${String(gateRefusal)}, ${JSON.stringify(preview.newErrors)})`,
     );
   }
   console.log(
-    "✓ addLedgerEntries leaves a sale at cost to the gate, which books it against the lots as stock does (w31/233)",
+    "✓ addLedgerEntries leaves a sale at cost to the gate, which books it against the lots as stock does (w31-routine/233)",
   );
 
-  // w31/234: beside a sale written `{}`, whose lot booking picks, the elided
+  // w31-routine/234: beside a sale written `{}`, whose lot booking picks, the elided
   // leg books the number stock fills it with (bean-check 3.2.3: -1795 and
   // -279), on the parse and in BQL; the engine alone rounds it with an
   // uncapped price share (0.05 × 500 = 25, a quantum of 50).
@@ -5456,7 +5456,7 @@ async function verifyTotalRounding(): Promise<void> {
   );
   assert(
     rawGains[0] === "-1800",
-    `the raw engine still fills the leg beside a {} sale at its own rounding, so booked-fills.ts is load-bearing (w31/234; got ${JSON.stringify(rawGains)})`,
+    `the raw engine still fills the leg beside a {} sale at its own rounding, so booked-fills.ts is load-bearing (w31-routine/234; got ${JSON.stringify(rawGains)})`,
   );
   for (const [label, text, gains] of [
     ["-4.5 QAY {} @ 500 USD from a 4.5 lot", AT_500, "-1795"],
@@ -5479,7 +5479,7 @@ async function verifyTotalRounding(): Promise<void> {
         errors: snapshot.errors.filter((e) => e.severity === "error"),
       },
       { gains: [gains], errors: [] },
-      `under infer_tolerance_from_cost, ${label} books the elided gains leg at stock's number, clean (w31/234)`,
+      `under infer_tolerance_from_cost, ${label} books the elided gains leg at stock's number, clean (w31-routine/234)`,
     );
     const summed = await queryLedgerFiles(
       files,
@@ -5489,18 +5489,18 @@ async function verifyTotalRounding(): Promise<void> {
     deepStrictEqual(
       summed.rows.map((row) => Object.values(row)),
       [[gains]],
-      `BQL reads ${label}'s gains leg at stock's number (w31/234)`,
+      `BQL reads ${label}'s gains leg at stock's number (w31-routine/234)`,
     );
   }
   console.log(
-    "✓ an elided leg beside a {} sale books stock's number in the stream and BQL (w31/234)",
+    "✓ an elided leg beside a {} sale books stock's number in the stream and BQL (w31-routine/234)",
   );
 
-  // w31/236: stock keeps USD's own default only where a line names USD, which
+  // w31-routine/236: stock keeps USD's own default only where a line names USD, which
   // `-14 QAPY {}` does not, so it fills the donation 268.9008 and the
   // statement balance passes (bean-check 3.2.3); the engine alone rounds it
   // by USD:0.01 to 268.90. LIFO splits `-10.2 QAY {}` across two lots, and
-  // the parse writes `{USD}` into it to book it (w31/202); stock reads `{}`
+  // the parse writes `{USD}` into it to book it (w31-routine/202); stock reads `{}`
   // and keeps 1216.17198.
   const donated = (sale: string, lots: string[], leg: string) =>
     [
@@ -5543,7 +5543,7 @@ async function verifyTotalRounding(): Promise<void> {
   );
   assert(
     rawDonation[0] === "268.90",
-    `the raw engine still rounds the leg beside a {} sale by a currency no line names, so booked-fills.ts reads own defaults (w31/236; got ${JSON.stringify(rawDonation)})`,
+    `the raw engine still rounds the leg beside a {} sale by a currency no line names, so booked-fills.ts reads own defaults (w31-routine/236; got ${JSON.stringify(rawDonation)})`,
   );
   for (const [label, text, leg, number] of [
     ["-14 QAPY {}", DONATION, "Expenses:Donations", "268.9008"],
@@ -5566,7 +5566,7 @@ async function verifyTotalRounding(): Promise<void> {
         errors: snapshot.errors.filter((e) => e.severity === "error"),
       },
       { leg: [number], errors: [] },
-      `under USD:0.01, ${label} books the elided leg at stock's number and its balance passes (w31/236)`,
+      `under USD:0.01, ${label} books the elided leg at stock's number and its balance passes (w31-routine/236)`,
     );
     const summed = await queryLedgerFiles(
       files,
@@ -5576,11 +5576,11 @@ async function verifyTotalRounding(): Promise<void> {
     deepStrictEqual(
       summed.rows.map((row) => Object.values(row)),
       [[number]],
-      `BQL reads ${label}'s elided leg at stock's number (w31/236)`,
+      `BQL reads ${label}'s elided leg at stock's number (w31-routine/236)`,
     );
   }
   console.log(
-    "✓ an elided leg beside a {} sale is rounded by a currency's own default only where a line names it (w31/236)",
+    "✓ an elided leg beside a {} sale is rounded by a currency's own default only where a line names it (w31-routine/236)",
   );
 
   // Every write preview and gate diffs this error list, and refuses a lone
@@ -5634,7 +5634,7 @@ async function verifyTotalRounding(): Promise<void> {
     `the structured addLedgerEntries gate refuses it too (got ${JSON.stringify(structured)})`,
   );
   console.log(
-    "✓ a total price or total cost weighs stock's 28-digit per-unit figure (w31/174)",
+    "✓ a total price or total cost weighs stock's 28-digit per-unit figure (w31-routine/174)",
   );
 }
 
@@ -5712,7 +5712,7 @@ async function verifyMultilineSources(): Promise<void> {
 }
 
 /**
- * w31/212: Beancount starts an account part with any decimal digit, and
+ * w31-routine/212: Beancount starts an account part with any decimal digit, and
  * rustledger 0.24.0 only with a letter it reads (`Lu`, `Lt`, `Lo`) or 0-9.
  * It reads `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank` — and a later part
  * starting with any other unreadable character the same way
@@ -5804,7 +5804,7 @@ async function verifyUnreadableAccountParts(): Promise<void> {
     "BQL lists no parent the account was cut to",
   );
   console.log(
-    "✓ an account part that starts where the engine cannot start one is reported, not read as its parent (w31/212)",
+    "✓ an account part that starts where the engine cannot start one is reported, not read as its parent (w31-routine/212)",
   );
 }
 
@@ -6508,7 +6508,7 @@ async function main(): Promise<void> {
       pipelinedBetween.rows.length === 1,
     "pipelined string BETWEEN returns the ordering pair's rows",
   );
-  // w31/298: number and date bounds too, over a column that reads NULL on a
+  // w31-routine/298: number and date bounds too, over a column that reads NULL on a
   // posting held without a cost. Stock answers no row; the raw engine
   // refuses the whole query. Once it answers, the rewrite can go.
   for (const nullBetween of [
@@ -6645,7 +6645,7 @@ async function main(): Promise<void> {
     ),
     "what stock accepts stays clean: a quoted or lone STRICT, distinct commodities, a repeated TRUE or one-character value, a repeated key on an open",
   );
-  // w31/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates, and so
+  // w31-routine/107: stock's lexer reads `2026/09/01` and `2026-9-1` as dates, and so
   // does the engine, which loads all four constructs clean in either spelling.
   // Each is reported at its line, and a slash-dated use before the open keeps
   // the engine's dated wording, as its dash twin does (w23-routine/067).
@@ -6705,7 +6705,7 @@ async function main(): Promise<void> {
       `a ${first} balance before the open names the open date (got ${JSON.stringify(reported.errors.map((e) => `${e.line} ${e.message}`))})`,
     );
   }
-  // w31/120: stock's parser refuses a negative price, a merge cost and a
+  // w31-routine/120: stock's parser refuses a negative price, a merge cost and a
   // repeated cost component, on the posting's line; the engine (0.24.0) loads
   // each clean, and weighs `10 EUR @ -1.10 USD` as -11.00 USD. The raw-engine
   // assertion says when it catches up: delete `posting-syntax-errors.ts`.
@@ -6801,7 +6801,7 @@ async function main(): Promise<void> {
     postingAccepted.valid,
     `what stock accepts stays clean: a positive, zero or -0 price, a full cost spec, a compound cost (got ${JSON.stringify(postingAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
-  // w31/148: stock refuses a cost and a price in two currencies, a per-unit
+  // w31-routine/148: stock refuses a cost and a price in two currencies, a per-unit
   // cost inside a total cost, a total price on a posting with no units, a
   // tags or links line after the first posting, and a `|` between a header's
   // strings. The engine (0.24.0) loads each clean, and books
@@ -6967,7 +6967,7 @@ async function main(): Promise<void> {
     ["5 P0024 Pipe symbol is deprecated."],
     "a load that fails to parse reports each pipe stock does, once",
   );
-  // w31/239: the engine's recovery error for a bad dated line starts on the
+  // w31-routine/239: the engine's recovery error for a bad dated line starts on the
   // first line after the previous directive, here the ledger's blank line 4
   // and the lines after it, and its token error on the bad line. One row at
   // the bad line, as stock.
@@ -6985,7 +6985,7 @@ async function main(): Promise<void> {
       `a bad balance after ${JSON.stringify(between)} is one error at line ${bad}`,
     );
   }
-  // w31/241: the engine's tag and metadata stack errors start there too. Each
+  // w31-routine/241: the engine's tag and metadata stack errors start there too. Each
   // names its own `poptag`, `pushtag`, `popmeta` or `pushmeta` line.
   for (const [directive, code] of [
     ["poptag #nope", "P0020"],
@@ -7008,7 +7008,7 @@ async function main(): Promise<void> {
       );
     }
   }
-  // w31/240: stock's grammar takes an indented line only inside a dated
+  // w31-routine/240: stock's grammar takes an indented line only inside a dated
   // directive's block, so an indented `;` comment or `*` org-mode line after a
   // blank line or a column-0 comment is `syntax error, unexpected INDENT`. The
   // engine (0.24.0) skips it. The raw-engine assertion says when it catches
@@ -7037,7 +7037,7 @@ async function main(): Promise<void> {
     ],
     "an indented comment or org-mode line no directive holds is reported at its line, as stock does; one under its own directive stays clean",
   );
-  // w31/121: stock refuses an account with a colon after it, a string where a
+  // w31-routine/121: stock refuses an account with a colon after it, a string where a
   // dated line's flag goes, and a number with no leading digit. The engine
   // (0.24.0) books `Assets:Cash:` to `Assets:Cash`, reads the flagless header
   // as a `*` transaction, and reads `.50`, once `withLeadingZeros` gives it
@@ -7131,7 +7131,7 @@ async function main(): Promise<void> {
     spellingAccepted.valid,
     `what stock accepts stays clean: Assets:Cash- and Assets:9Cash, 0.50, 1. and 1,000.00, txn and a P flag, a key line, a colon in a string, a comment or an org-mode line (got ${JSON.stringify(spellingAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
-  // w31/154: stock's currency ends in a capital or a digit, so it refuses
+  // w31-routine/154: stock's currency ends in a capital or a digit, so it refuses
   // `QAB.`, `QAB_` and `QAB'` as an invalid token after `QAB`, and `QAB-` as
   // a `-` its grammar cannot take. The engine (0.24.0) books a currency named
   // `QAB.` and loads each clean. The raw-engine assertion says when it
@@ -7228,7 +7228,7 @@ async function main(): Promise<void> {
     );
   }
   // Stock drops the transaction at the `.`, and so does the service: the
-  // engine is handed it blank (w31/274). The raw engine books `QAB.`.
+  // engine is handed it blank (w31-routine/274). The raw engine books `QAB.`.
   const trailingDot = currencyLedger(...twoPostings("QAB."));
   const rawTrailingDot = (await loadRustledger()).Ledger.fromFiles(
     parseableFiles(trailingDot, "main.beancount"),
@@ -7274,7 +7274,7 @@ async function main(): Promise<void> {
     currencyAccepted.valid,
     `what stock accepts stays clean: QA.B, QA..B, /QAB, a 24- or 25-character currency, X, and price QAB- 1.00 USD, which stock reads as price QAB -1.00 USD (got ${JSON.stringify(currencyAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
-  // w31/157: stock refuses a keyword where a currency goes (`1 TRUE-`), a
+  // w31-routine/157: stock refuses a keyword where a currency goes (`1 TRUE-`), a
   // lone capital before anything but whitespace (`{1 X}`, `X` ending a file or
   // before a CRLF's `\r`), and a token after a line's last field (`close
   // Assets:Broker USD`, `1 QAB -`). The engine (0.24.0) books `TRUE-` as a
@@ -7364,7 +7364,7 @@ async function main(): Promise<void> {
           "nothing may follow a posting's amount, cost and price",
         ),
       ],
-      // w31/305: the engine refuses a tag after a `close` itself, but reads
+      // w31-routine/305: the engine refuses a tag after a `close` itself, but reads
       // one after a metadata value clean and keeps the transaction.
       [
         "a tag after a metadata value",
@@ -7401,7 +7401,7 @@ async function main(): Promise<void> {
       `${label} is reported at line ${line}, as stock refuses it (got ${JSON.stringify(reported.errors.map((e) => `${e.line} ${e.message}`))})`,
     );
   }
-  // w31/305: stock drops a failing balance with a tag after its metadata
+  // w31-routine/305: stock drops a failing balance with a tag after its metadata
   // value, at the tag's syntax error. The engine keeps the balance, so its
   // failure stands raw; the service reports the tag alone, as stock does.
   const taggedBalance = currencyLedger(
@@ -7426,7 +7426,7 @@ async function main(): Promise<void> {
     [
       `8 P0012 ${strayMessage("TAG", "end of file or EOL", "nothing may follow a metadata value")}`,
     ],
-    "a failing balance with a tag after its metadata value is the tag's syntax error alone, as stock drops the balance (w31/305)",
+    "a failing balance with a tag after its metadata value is the tag's syntax error alone, as stock drops the balance (w31-routine/305)",
   );
   const strayAccepted = await parseLedgerFiles(
     currencyLedger(
@@ -7825,7 +7825,7 @@ async function main(): Promise<void> {
     ),
     "pipelined inner unknown table names the table problem, not a column",
   );
-  // Stock's `#` table spelling joins the rescue (w31/329): raw, the engine
+  // Stock's `#` table spelling joins the rescue (w31-routine/329): raw, the engine
   // refuses `#postings)` with a syntax error at the subquery's `(`. The
   // answers themselves are pinned against stock by the oracle's
   // `inner-hash-*` rows.
@@ -8055,10 +8055,10 @@ async function main(): Promise<void> {
     JSON.stringify(idFreeWhere.rows) === `[{"count(*)":2}]`,
     "id-free filtered queries still answer through the guard",
   );
-  // Grouping and counting read no id value (w31/283). The guard lets them
+  // Grouping and counting read no id value (w31-routine/283). The guard lets them
   // through because the ordinal is one per entry, shared by its postings,
   // so it partitions rows as stock's per-entry hash does; the oracle
-  // (`source: w31/283`) pins the rows against stock.
+  // (`source: w31-routine/283`) pins the rows against stock.
   const rawIdGroups = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT count(*) AS n FROM postings GROUP BY id"),
   );
@@ -8202,7 +8202,7 @@ async function main(): Promise<void> {
     "the date_diff workaround answers through the guard",
   );
 
-  // Impossible date literals (w31/196): stock refuses `2026-06-31` while the
+  // Impossible date literals (w31-routine/196): stock refuses `2026-06-31` while the
   // raw engine reads it as `2026 - 06 - 31`, so the query path refuses it by
   // name in every statement form. When the raw check fails, the engine has
   // started refusing the literal itself and the guard can go.
@@ -8448,7 +8448,7 @@ async function main(): Promise<void> {
       ),
     "the query path refuses GROUP BY account_balance",
   );
-  // An inventory a call computes (w31/359): the raw engine collapses
+  // An inventory a call computes (w31-routine/359): the raw engine collapses
   // GROUP BY units(balance) into one group too, while DISTINCT finds each
   // value. The query path refuses it as stock does, and the BQL oracle pins
   // the refusal (`inventory-group-by-*`). Red once the engine keys an
@@ -8492,7 +8492,7 @@ async function main(): Promise<void> {
       !positionUnitsGroups.errors.some((e) => e.severity === "error"),
     "the query path still answers GROUP BY units(position), an amount",
   );
-  // Set GROUP BY (w31/351): the raw engine keys a set by the order its
+  // Set GROUP BY (w31-routine/351): the raw engine keys a set by the order its
   // members were written in, so one tag set written in two orders reads as
   // two groups, while DISTINCT finds it once. The query path refuses the
   // grouping, as stock does, and the BQL oracle pins the refusal
@@ -9169,7 +9169,7 @@ async function main(): Promise<void> {
     ],
     // w23-routine/169: `weight` was Decimal-ruled against Amount values;
     // MCP-only `account_balance` had no rule. (The MCP-only `cost` column
-    // had none either; it is refused now, w31/163.)
+    // had none either; it is refused now, w31-routine/163.)
     [
       "SELECT weight, account_balance FROM postings WHERE FALSE",
       ["Amount", "Inventory"],
@@ -9711,7 +9711,7 @@ async function main(): Promise<void> {
       JSON.stringify([["E2003", 6]]),
     `the pad after an unused one raises no Multiple pad directives (got ${padAfterUnused.errors.map((e) => `${e.code}@${e.line}`)})`,
   );
-  // w31/272: twin pads (one day, account and source) share their key and the
+  // w31-routine/272: twin pads (one day, account and source) share their key and the
   // one padding the engine books, so neither read as unused: rustledger's
   // "Multiple pad directives" stayed and the 09-05 failure was never checked.
   // The expected errors are bean-check 3.2.3's, on the same lines.
@@ -9770,7 +9770,7 @@ async function main(): Promise<void> {
       JSON.stringify(["E2003@other.beancount:1 Unused Pad entry"]),
     `twin pads across files report the one on the earlier line (got ${JSON.stringify(twinPadsAcrossFiles)})`,
   );
-  // w31/014: rustledger fills a pad's balance in the pass that checks it and
+  // w31-routine/014: rustledger fills a pad's balance in the pass that checks it and
   // never checks the padding against an `open`, so each of these loaded
   // clean. The expected errors are bean-check 3.2.3's, on the same lines.
   const padErrors = async (...lines: string[]) =>
@@ -10014,7 +10014,7 @@ async function main(): Promise<void> {
       ]),
     `onecommodity honours its opt-outs and reports an account once (got ${JSON.stringify(oneCommodity)})`,
   );
-  // w31/317: onecommodity's and check_commodity's patterns compiled as
+  // w31-routine/317: onecommodity's and check_commodity's patterns compiled as
   // JavaScript (`\Z` the letter Z, `(?i)` refused), and the opt-out read only
   // FALSE and "" as false. Each row's errors are bean-check 3.2.3's.
   const pythonPatterns = async (header: string, optOut?: string) =>
@@ -10472,7 +10472,7 @@ async function main(): Promise<void> {
       `${first} then ${second} matches bean-check (got ${JSON.stringify(ordered)})`,
     );
   }
-  // w31/155: Beancount's two bundles did not run their plugins. The engine
+  // w31-routine/155: Beancount's two bundles did not run their plugins. The engine
   // refused `auto` with E8005 and opened no account, and its `pedantic` ran
   // no check_drained, so closing an account that held money read clean.
   const bundle = async (plugins: string[], body: string[]) => {
@@ -10538,11 +10538,11 @@ async function main(): Promise<void> {
       : []),
     `2024-08-30 close ${closed}`,
   ];
-  // w31/156: on the close line, in bean-check's words; a close close_tree
+  // w31-routine/156: on the close line, in bean-check's words; a close close_tree
   // made has no line in stock either (`<beancount.plugins.close_tree>:0`).
   const failed = (account: string, line: number | null = 8) =>
     `error ${line} Balance failed for '${account}': expected 0 USD != accumulated 49.75 USD (49.75 too much)`;
-  // An engine whose own pedantic runs check_drained (w31/020) reports the
+  // An engine whose own pedantic runs check_drained (w31-routine/020) reports the
   // first case twice: then drop the check_drained that pedantic adds.
   for (const [plugins, drained, closed, expected] of [
     [["pedantic"], false, "Assets:Broker:VTI", [failed("Assets:Broker:VTI")]],
@@ -10822,7 +10822,7 @@ async function main(): Promise<void> {
   // A refused forecast template or amortize_months value is placed at its own
   // entry, as `bea check` reads this ledger: f1.bean:20, :24 and :29. It had
   // no file or line, so the two amortize errors could not be told apart
-  // (w31/319). Two refusals in two files read at their own two lines.
+  // (w31-routine/319). Two refusals in two files read at their own two lines.
   const refusedPluginEntries = await parseLedgerFiles(
     {
       "f1.bean": [
@@ -10970,7 +10970,7 @@ async function main(): Promise<void> {
   );
 
   // amortize_months and forecast markers read the values `bea` reads
-  // (w31/320): an Amount (`3 USD`) and non-ASCII digits are refused, and
+  // (w31-routine/320): an Amount (`3 USD`) and non-ASCII digits are refused, and
   // Python's whitespace (U+0085 here) counts, as it does under stock Beancount.
   const amortizeValues = await parseLedgerFiles(
     {
@@ -11091,7 +11091,7 @@ async function main(): Promise<void> {
   // A `document:` that matches nothing is fava's DocumentError at the entry:
   // stock bean-check exits 1 with `main.bean:7: Document not found: …`. It
   // was an unlocated warning, so every check surface read the ledger as clean
-  // (w31/134).
+  // (w31-routine/134).
   const placed = (errors: readonly BeancountError[]) =>
     JSON.stringify(
       errors.map((error) => `${error.file}:${error.line} ${error.severity}`),
@@ -11168,7 +11168,7 @@ async function main(): Promise<void> {
   // account, a custom's account values), and Fava 1.31 also reads each
   // posting's `document*` under that posting's account. Stock bean-check with
   // Fava 1.31 accepts the pad and the custom, and refuses the two posting
-  // references with no document under their posting's account (w31/226).
+  // references with no document under their posting's account (w31-routine/226).
   const linkHeader = [
     'option "operating_currency" "USD"',
     'option "documents" "documents"',
@@ -11269,7 +11269,7 @@ async function main(): Promise<void> {
   // date or sum is a Decimal or a date and names no document. The wire gives
   // them as text, so they read from the source. Fava 1.31, `bea check` and
   // stock bean-check read lines 8 to 17 clean, and refuse the quoted string,
-  // account, currency and tag on line 18 (w31/345).
+  // account, currency and tag on line 18 (w31-routine/345).
   const typedReferences = await parseLedgerFiles(
     {
       "main.bean": [
@@ -11337,7 +11337,7 @@ async function main(): Promise<void> {
         ["transaction", ["dok-2026-01-09"]],
       ],
     },
-    "a bare number, date or sum names no document; a quoted string, account, currency or tag does (w31/345)",
+    "a bare number, date or sum names no document; a quoted string, account, currency or tag does (w31-routine/345)",
   );
 
   // Invalid BQL does NOT throw — rustledger reports it in QueryResult.errors
@@ -11430,7 +11430,7 @@ async function main(): Promise<void> {
     "main.beancount",
   );
   // Stock cannot import an unknown fava module and bean-check exits 1, as it
-  // does for an unknown `beancount.plugins.*` name (w31/134).
+  // does for an unknown `beancount.plugins.*` name (w31-routine/134).
   const unsupported = unsupportedSnap.errors.filter(
     (e) => e.code === "TS_PLUGIN_SKIPPED",
   );
@@ -11511,7 +11511,7 @@ async function main(): Promise<void> {
     !docMissing.valid,
     "a ledger referencing a missing document is invalid",
   );
-  // w31/393: bean-check 3.2.3 reads each path with `os.path.exists`. A name
+  // w31-routine/393: bean-check 3.2.3 reads each path with `os.path.exists`. A name
   // holding a line break was dropped unread, and a folder was missing.
   for (const [path, valid] of [
     ["qa-x.pdf", false],
@@ -11543,7 +11543,7 @@ async function main(): Promise<void> {
   // `option "documents"` root (E7006): @rustledger/wasm ≥0.24 no longer emits
   // the check, and could not tell without a filesystem. Discovery reports a
   // root with nothing under it in the repo inventory, once, on its option line
-  // (w31/021). When a root *is* present in the inventory the ledger stays valid.
+  // (w31-routine/021). When a root *is* present in the inventory the ledger stays valid.
   const optDocsSource = [
     'option "documents" "docs"',
     "2020-01-01 open Assets:Cash",
@@ -11695,7 +11695,7 @@ async function main(): Promise<void> {
     "a single-currency cost(sum(position)) is still answered",
   );
 
-  // w31/358: the engine costs any inventory the same way, `balance` and the
+  // w31-routine/358: the engine costs any inventory the same way, `balance` and the
   // other spellings too, and a currency that has netted to zero still names
   // the sum when it comes first. The query path checks each against a probe
   // the engine answers per currency.
@@ -11724,7 +11724,7 @@ async function main(): Promise<void> {
         [{ number: "1070.00", currency: "EUR" }],
         [{ number: "1370.00", currency: "EUR" }],
       ]),
-    "raw engine still adds a balance's currencies under one in cost(balance) (w31/358)",
+    "raw engine still adds a balance's currencies under one in cost(balance) (w31-routine/358)",
   );
   for (const query of [
     "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:'",
@@ -11739,7 +11739,7 @@ async function main(): Promise<void> {
     assert(
       refused.rows.length === 0 &&
         refused.errors[0]?.message.includes("sum(cost(position))") === true,
-      `the query path refuses ${query} and names sum(cost(position)) (w31/358)`,
+      `the query path refuses ${query} and names sum(cost(position)) (w31-routine/358)`,
     );
   }
   const oneBalanceCost = await queryLedgerFilesResult(
@@ -11755,7 +11755,7 @@ async function main(): Promise<void> {
           { number: "300.00", currency: "USD" },
         ],
       ]),
-    "a one-currency cost(balance) is still answered (w31/358)",
+    "a one-currency cost(balance) is still answered (w31-routine/358)",
   );
   const emptiedCurrency = (first: string, second: string) => ({
     "main.bean": [
@@ -11787,7 +11787,7 @@ async function main(): Promise<void> {
       JSON.stringify([
         ["Assets:Cash", { number: "970.00", currency: "EUR" }],
       ]),
-    "raw engine still names a USD sum after an emptied first EUR (w31/358)",
+    "raw engine still names a USD sum after an emptied first EUR (w31-routine/358)",
   );
   const emptiedAfter = await queryLedgerFilesResult(usdFirst, "main.bean", sumCost);
   assert(
@@ -11796,13 +11796,13 @@ async function main(): Promise<void> {
         JSON.stringify([
           ["Assets:Cash", { number: "970.00", currency: "USD" }],
         ]),
-    "cost(sum(position)) beside a currency emptied after it answers (w31/358)",
+    "cost(sum(position)) beside a currency emptied after it answers (w31-routine/358)",
   );
   const emptiedBefore = await queryLedgerFilesResult(eurFirst, "main.bean", sumCost);
   assert(
     emptiedBefore.rows.length === 0 &&
       emptiedBefore.errors[0]?.message.includes("netted to zero") === true,
-    "cost(sum(position)) named by an emptied first currency is refused (w31/358)",
+    "cost(sum(position)) named by an emptied first currency is refused (w31-routine/358)",
   );
   // w5/1450: a group whose costs add up to nothing (a {0 USD} lot alone, an
   // account of 0 USD postings) gives the probe an inventory with no position.
@@ -11870,7 +11870,7 @@ async function main(): Promise<void> {
       zeroCostMixed.errors[0]?.message.includes("sum(cost(position))") === true,
     "a zero-cost group does not hide another group's two cost currencies (w5/1450)",
   );
-  // w31/360: a subquery's inventory column is checked on the subquery's rows.
+  // w31-routine/360: a subquery's inventory column is checked on the subquery's rows.
   const subqueryCost = await queryLedgerFilesResult(
     mixedFiles,
     "main.bean",
@@ -11880,7 +11880,7 @@ async function main(): Promise<void> {
     subqueryCost.errors.length === 0 &&
       JSON.stringify(subqueryCost.rows) ===
         JSON.stringify([[{ number: "300.00", currency: "USD" }]]),
-    "a one-currency cost() of a subquery's balance answers (w31/360)",
+    "a one-currency cost() of a subquery's balance answers (w31-routine/360)",
   );
   const subqueryCosts = await queryLedgerFilesResult(
     mixedFiles,
@@ -11891,10 +11891,10 @@ async function main(): Promise<void> {
     subqueryCosts.rows.length === 0 &&
       subqueryCosts.errors[0]?.message.includes("sum(cost(position))") ===
         true,
-    "cost() of a subquery's sum over two currencies is refused (w31/360)",
+    "cost() of a subquery's sum over two currencies is refused (w31-routine/360)",
   );
 
-  // w31/360: the engine values an inventory that holds a lot by converting
+  // w31-routine/360: the engine values an inventory that holds a lot by converting
   // every currency it can price into that lot's cost currency; stock values
   // the lot and keeps the euros. The query path checks each value() of an
   // inventory against value(position).
@@ -11914,7 +11914,7 @@ async function main(): Promise<void> {
       JSON.stringify([
         [{ positions: [{ units: { number: "1510.0000", currency: "USD" } }] }],
       ]),
-    "raw engine still converts an inventory's euros into its lot's currency in value(sum(position)) (w31/360)",
+    "raw engine still converts an inventory's euros into its lot's currency in value(sum(position)) (w31-routine/360)",
   );
   for (const query of [
     "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:'",
@@ -11931,7 +11931,7 @@ async function main(): Promise<void> {
     assert(
       refused.rows.length === 0 &&
         refused.errors[0]?.hint?.includes("sum(value(position") === true,
-      `the query path refuses ${query} and names sum(value(position)) (w31/360)`,
+      `the query path refuses ${query} and names sum(value(position)) (w31-routine/360)`,
     );
   }
   const valuedByPosition = await queryLedgerFilesResult(
@@ -11952,7 +11952,7 @@ async function main(): Promise<void> {
             },
           ],
         ]),
-    "sum(value(position)) answers stock's two amounts (w31/360)",
+    "sum(value(position)) answers stock's two amounts (w31-routine/360)",
   );
   const oneValue = await queryLedgerFilesResult(
     valueFiles,
@@ -11977,7 +11977,7 @@ async function main(): Promise<void> {
             },
           ],
         ]),
-    "value(sum(position)) of an account whose lot stands alone answers (w31/360)",
+    "value(sum(position)) of an account whose lot stands alone answers (w31-routine/360)",
   );
   const oneBalanceValue = await queryLedgerFilesResult(
     valueFiles,
@@ -11994,7 +11994,7 @@ async function main(): Promise<void> {
             { positions: [{ units: { number: "400.00", currency: "USD" } }] },
           ],
         ]),
-    "a one-currency value(balance) is still answered, with and without a date (w31/360)",
+    "a one-currency value(balance) is still answered, with and without a date (w31-routine/360)",
   );
 
   // w23-routine/015: a position cell names its lot the way Beancount writes it.
@@ -12224,7 +12224,7 @@ async function main(): Promise<void> {
     );
   }
   // Stock imports only the qualified name: bare `noduplicates` is refused
-  // (w31/172), so the name that loads clean is Beancount's own.
+  // (w31-routine/172), so the name that loads clean is Beancount's own.
   const knownPlugin = await parseLedgerFiles(
     {
       "main.bean":
@@ -12402,7 +12402,7 @@ async function main(): Promise<void> {
       `the precheck ${precheck ? "accepts" : "refuses"} ${numbers.join(" / ")} USD${option ? ` under ${option.slice(36)}` : ""}, as the engine does`,
     );
   }
-  // w31/103: the engine honors the option only in the entry point, also for a
+  // w31-routine/103: the engine honors the option only in the entry point, also for a
   // transaction routed to an included file; the precheck scans main.bean alone.
   const routedOption = 'option "inferred_tolerance_default" "USD:0.01"\n';
   const routedFare =
@@ -12466,7 +12466,7 @@ async function main(): Promise<void> {
   }
   // Every flag the validator takes reads back on a transaction and a posting
   // (w21/650: a `%` posting was read as a comment and silently dropped; the
-  // parse now hands the engine a stand-in for it, w31/192).
+  // parse now hands the engine a stand-in for it, w31-routine/192).
   const unreadFlags: string[] = [];
   for (let code = 0x21; code <= 0x7e; code += 1) {
     const flag = String.fromCharCode(code);
@@ -12518,13 +12518,13 @@ async function main(): Promise<void> {
   }
 
   // w21/649: an account with a ZWNJ or ZWJ is accepted, and the engine reads it.
-  // w31/082: every accepted Unicode account-start category parses intact, and
+  // w31-routine/082: every accepted Unicode account-start category parses intact, and
   // every rejected category (Ll, Sc, So, Pd, Ps, Cf at start, Lm, Nl, No, Mn,
   // non-ASCII Nd) fails to parse intact in rustledger.
-  // w31/251: stock refuses a root that starts with a caseless or titlecase
+  // w31-routine/251: stock refuses a root that starts with a caseless or titlecase
   // letter (`option "name_assets" "资产"` keeps `Assets`), and a first part
   // after the root that starts with one, so the parse reports those though
-  // the engine reads them. The validator refuses them too (w31/252).
+  // the engine reads them. The validator refuses them too (w31-routine/252).
   const stockRefuses = new Set([
     "资产:现金",
     "ǅ:Bank",
@@ -12593,7 +12593,7 @@ async function main(): Promise<void> {
 
   // w21/651: a futures currency is accepted exactly when the engine reads it
   // as written (the engine reads `/6E` as one sixth of `E`, so the parse
-  // reports it instead, w31/250). w31/378: so is one longer than Beancount
+  // reports it instead, w31-routine/250). w31-routine/378: so is one longer than Beancount
   // 2's 24 characters, which Beancount 3 and the engine read whole.
   for (const currency of [
     "/ESZ24",
@@ -12698,7 +12698,7 @@ poptag #trip
   deepStrictEqual(tagged("#trip"), ["2024-02-01", "2024-02-02"]);
   console.log("✓ a note's tags and links, and pushed tags, reach the filters");
 
-  // w31/144: and the tag and link vocabularies list them, as Fava 1.31 does,
+  // w31-routine/144: and the tag and link vocabularies list them, as Fava 1.31 does,
   // including a tag only a pushtag puts on a note.
   const vocabularySnapshot = await parseLedgerFiles(
     {
@@ -12752,57 +12752,57 @@ poptag #qa-pushed
   );
 
   await verifyPostingCostFilters();
-  // w31/278: a filter pattern reads as Python's re reads it.
+  // w31-routine/278: a filter pattern reads as Python's re reads it.
   await verifyPythonFilterPatterns();
-  // w31/279: a filter and an account read ı and İ as i.
+  // w31-routine/279: a filter and an account read ı and İ as i.
   await verifyTurkishDotlessI();
-  // w31/163: the engine's cost column drops a reduction's sign.
+  // w31-routine/163: the engine's cost column drops a reduction's sign.
   await verifyCostColumnSign();
-  // w31/209: the engine reads cost_label NULL without a cost.
+  // w31-routine/209: the engine reads cost_label NULL without a cost.
   await verifyCostLabelWithoutCost();
-  // w31/210: the engine reverses parent() and leaf() at a root.
+  // w31-routine/210: the engine reverses parent() and leaf() at a root.
   await verifyStockParentLeaf();
-  // w31/235: the engine keys a group by a number's places, a lot by its units.
+  // w31-routine/235: the engine keys a group by a number's places, a lot by its units.
   await verifyStockGroupKeys();
-  // w31/353: the engine orders an amount and a position by the number alone.
+  // w31-routine/353: the engine orders an amount and a position by the number alone.
   await verifyStockOrderKeys();
-  // w31/249: the engine reads accounts on #entries for a transaction only.
+  // w31-routine/249: the engine reads accounts on #entries for a transaction only.
   await verifyStockEntryAccounts();
-  // w31/304: the engine leaves a repeated account out of other_accounts.
+  // w31-routine/304: the engine leaves a repeated account out of other_accounts.
   await verifyStockOtherAccounts();
-  // w31/352: the engine's default table lists accounts once per posting.
+  // w31-routine/352: the engine's default table lists accounts once per posting.
   await verifyStockPostingAccounts();
-  // w31/253: the engine's findfirst() matches anywhere and ignores case.
+  // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
-  // w31/254: the engine reads only() of a zero sum as NULL.
+  // w31-routine/254: the engine reads only() of a zero sum as NULL.
   await verifyStockOnly();
-  // w31/327: the engine reads a short year in parse_date() before the year 100.
+  // w31-routine/327: the engine reads a short year in parse_date() before the year 100.
   await verifyStockParseDate();
-  // w31/372: the engine compares a metadata value without converting it.
+  // w31-routine/372: the engine compares a metadata value without converting it.
   await verifyStockMetaComparisons();
-  // w31/328: the engine refuses stock date_part fields, has_account() on
+  // w31-routine/328: the engine refuses stock date_part fields, has_account() on
   // #entries, getitem(open_meta()), repr() and getitem() with a default.
   await verifyStockFunctionGaps();
-  // w31/268: the engine lists BALANCES by name, stock by account type.
+  // w31-routine/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
   // w23-routine/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
-  // w31/322: the engine's PRINT drops costs, prices and metadata, and windows.
+  // w31-routine/322: the engine's PRINT drops costs, prices and metadata, and windows.
   await verifyStockPrint();
   await verifyBqlOracle();
-  // w31/117: and the text table rounds BQL arithmetic like stock.
+  // w31-routine/117: and the text table rounds BQL arithmetic like stock.
   await verifyDecimalContextText();
-  // w31/143: and the price lookups that chain where stock does not.
+  // w31-routine/143: and the price lookups that chain where stock does not.
   await verifyChainedPriceLookup();
-  // w31/166: and the price row order backend-v2's holdings settle from.
+  // w31-routine/166: and the price row order backend-v2's holdings settle from.
   await verifyHoldingsPriceOrder();
-  // w31/176, w31/178: and same-day lots across files, booked as stock does.
+  // w31-routine/176, w31-routine/178: and same-day lots across files, booked as stock does.
   await verifyCrossFileLotOrder();
-  // w31/318: and a day's rows from two files, in stock's line order.
+  // w31-routine/318: and a day's rows from two files, in stock's line order.
   await verifyCrossFileDayOrder();
-  // w31/324: and a transaction's postings one currency group at a time.
+  // w31-routine/324: and a transaction's postings one currency group at a time.
   await verifyStockPostingOrder();
-  // w31/333: and a sale's lots at their units and in stock's order.
+  // w31-routine/333: and a sale's lots at their units and in stock's order.
   await verifyStockLotOrder();
 
   // w23-routine/m41: replay the reports against the same stock answers.
@@ -12813,7 +12813,7 @@ poptag #qa-pushed
 
   // w1/237: a 1,000-entry batch delete fits the write deadline.
   await verifyBatchDeleteScale();
-  // w31/336: and a ledger with a parse error on every added line loads in
+  // w31-routine/336: and a ledger with a parse error on every added line loads in
   // time linear in its size.
   await verifyRefusedLineScale();
   await verifyEntryMove();
@@ -12883,16 +12883,16 @@ poptag #qa-pushed
   await verifyCostSpecTokens();
   await verifyPostingOperatorEnds();
   await verifyDeepExpressions();
-  // w31/381: and a GROUP BY key of inventory calls nested to the size cap.
+  // w31-routine/381: and a GROUP BY key of inventory calls nested to the size cap.
   await verifyNestedGroupKeys();
-  // w31/382: and an ORDER BY of many keys over a long SELECT list.
+  // w31-routine/382: and an ORDER BY of many keys over a long SELECT list.
   await verifyOrderByLookups();
-  // w31/383: and * items that multiply a subquery's columns.
+  // w31-routine/383: and * items that multiply a subquery's columns.
   await verifyStarColumns();
-  // w31/384, w31/385: and much work done on each of a ledger's rows: many
+  // w31-routine/384, w31-routine/385: and much work done on each of a ledger's rows: many
   // values, or a long IN (…) list.
   await verifyRowWork();
-  // w31/386: and a call whose string can pass what a worker holds.
+  // w31-routine/386: and a call whose string can pass what a worker holds.
   await verifyStringOutput();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();

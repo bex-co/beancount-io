@@ -1,6 +1,6 @@
 /**
  * The prices `implicit_prices` draws on a `"NONE"`-booked account, on the live
- * engine through the real services (w31/365). Stock dates each costed posting
+ * engine through the real services (w31-routine/365). Stock dates each costed posting
  * on its transaction's day and matches no lot, so after `2 QANONE {100.00
  * USD}` and a sale `-2 QANONE {100.00 USD} @ 120.00 USD`, a buy back at
  * `{100.00 USD}` augments and draws a 100.00 USD price. rustledger 0.24.0
@@ -157,7 +157,7 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
   deepStrictEqual(
     rawPrices,
     ["2026-08-03", "2026-08-06"],
-    `the raw engine draws the NONE buy back's price now; drop stock-implicit-prices.ts (w31/365; got ${JSON.stringify(rawPrices)})`,
+    `the raw engine draws the NONE buy back's price now; drop stock-implicit-prices.ts (w31-routine/365; got ${JSON.stringify(rawPrices)})`,
   );
 
   const quote = (date: string, number: string) => [
@@ -190,7 +190,7 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
       prices: drawn,
       broker: { USD: "200.00" },
     },
-    "a NONE buy back at an earlier sale's cost draws its price, and the holding reads 200 USD, as stock (w31/365)",
+    "a NONE buy back at an earlier sale's cost draws its price, and the holding reads 200 USD, as stock (w31-routine/365)",
   );
   deepStrictEqual(
     await surfaces("exact-lot", FIXTURES.exactLot),
@@ -200,7 +200,7 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
       prices: [quote("2026-08-03", "100.00")],
       broker: { USD: "200.00" },
     },
-    "a NONE sale at a lot's very cost and date reduces it and draws no price, as stock (w31/365)",
+    "a NONE sale at a lot's very cost and date reduces it and draws no price, as stock (w31-routine/365)",
   );
   for (const name of ["fifo", "strict"] as const) {
     deepStrictEqual(
@@ -215,10 +215,10 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
         prices: drawn,
         broker: { USD: "200.00" },
       },
-      `a ${name.toUpperCase()} sale takes the lot and the buy back draws its price, as stock (w31/365)`,
+      `a ${name.toUpperCase()} sale takes the lot and the buy back draws its price, as stock (w31-routine/365)`,
     );
   }
   console.log(
-    "✓ implicit_prices draws stock's prices on a NONE account (w31/365)",
+    "✓ implicit_prices draws stock's prices on a NONE account (w31-routine/365)",
   );
 }

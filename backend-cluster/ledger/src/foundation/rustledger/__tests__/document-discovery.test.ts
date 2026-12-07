@@ -89,7 +89,7 @@ describe("discoverDocuments", () => {
     ]);
   });
 
-  // w31/184: text after the value is a syntax error stock drops.
+  // w31-routine/184: text after the value is a syntax error stock drops.
   it("takes no folder from an option with text after its value", () => {
     const path = ["documents/Assets/Bank/Checking/2024-02-01.pdf"];
     expect(
@@ -120,7 +120,7 @@ describe("discoverDocuments", () => {
   });
 });
 
-// w31/021: rustledger 0.24 stopped reporting a documents root that does not
+// w31-routine/021: rustledger 0.24 stopped reporting a documents root that does not
 // exist, so a mistyped one found nothing and the check stayed clean.
 describe("a documents root that does not exist", () => {
   const located = (paths: string[], source: string, entryPoint?: string) =>
@@ -305,7 +305,7 @@ describe("a discovered document dated before its account opens", () => {
   });
 });
 
-// w31/342: a statement of an account no entry opens raised nothing, where
+// w31-routine/342: a statement of an account no entry opens raised nothing, where
 // bean-check reports it beside the account's other uses, on line 0.
 describe("a discovered document of an account never opened", () => {
   const note = (date: string): DirectiveJson => ({

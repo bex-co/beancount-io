@@ -32,7 +32,7 @@ interface IntervalSelectProps {
 /**
  * Reusable interval select component for chart time periods. Offers yearly,
  * quarterly, monthly, weekly and daily, plus the fiscal year and fiscal
- * quarter on a ledger whose `fiscal-year-end` makes them exist (w31/223).
+ * quarter on a ledger whose `fiscal-year-end` makes them exist (w31-routine/223).
  */
 export function IntervalSelect({
   value,

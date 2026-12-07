@@ -1,5 +1,5 @@
 {
-  "source": "Fava 1.31 len(fava.util.date.dateranges(begin, end, get_interval(interval, parse_fye_string(fiscalYearEnd)), complete=complete)) (w31/392)",
+  "source": "Fava 1.31 len(fava.util.date.dateranges(begin, end, get_interval(interval, parse_fye_string(fiscalYearEnd)), complete=complete)) (w31-routine/392)",
   "columns": ["interval", "fiscalYearEnd", "begin", "end", "complete", "count"],
   "cases": [
     ["day", "12-31", "2000-01-01", "2010-01-08", true, 3660],

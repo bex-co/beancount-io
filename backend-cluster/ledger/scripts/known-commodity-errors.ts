@@ -1,6 +1,6 @@
 /**
  * A commodity-plugin error the ledger already has, on the live engine through
- * the real projection and the write gate's diff (w31/127). `check_commodity`
+ * the real projection and the write gate's diff (w31-routine/127). `check_commodity`
  * reports an undeclared currency once, naming the first account that uses
  * it, and `onecommodity` lists an account's currencies in the order they were
  * first used, on the account's last entry. Opening an account that sorts
@@ -110,7 +110,7 @@ export async function verifyKnownCommodityErrors(): Promise<void> {
     usd("Assets:US:ETrade:Cash"),
   );
   console.log(
-    "✓ a missing-commodity error the ledger already has stays known when another account becomes the first to use it (w31/127)",
+    "✓ a missing-commodity error the ledger already has stays known when another account becomes the first to use it (w31-routine/127)",
   );
   await known(
     "an earlier entry in the other currency",
@@ -133,7 +133,7 @@ export async function verifyKnownCommodityErrors(): Promise<void> {
     LATER,
   );
   console.log(
-    "✓ a mixed-currency account's error stays known when its currencies reorder or it moves to another file (w31/127)",
+    "✓ a mixed-currency account's error stays known when its currencies reorder or it moves to another file (w31-routine/127)",
   );
 
   const gbp = await project({
@@ -153,6 +153,6 @@ export async function verifyKnownCommodityErrors(): Promise<void> {
     fail(`a third currency: ${JSON.stringify(messages(third.newErrors))}`);
   }
   console.log(
-    "✓ a new undeclared currency and a third currency in a mixed account still count as new (w31/127)",
+    "✓ a new undeclared currency and a third currency in a mixed account still count as new (w31-routine/127)",
   );
 }

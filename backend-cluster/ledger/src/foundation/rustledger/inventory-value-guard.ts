@@ -18,7 +18,7 @@ import {
 } from "./inventory-calls";
 
 /**
- * `value()` of an inventory (w31/360).
+ * `value()` of an inventory (w31-routine/360).
  *
  * Stock beanquery values an inventory position by position
  * (`beancount.core.convert.get_value`): a position held at cost becomes its

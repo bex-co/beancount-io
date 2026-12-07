@@ -332,7 +332,7 @@ function withoutFlatVerdict<
 
 /**
  * What a revert's summary adds when bank mappings it should have moved still
- * name the old accounts (w31/150): which, and where each belongs.
+ * name the old accounts (w31-routine/150): which, and where each belongs.
  */
 function mappingsLeftBehind(
   mappings: readonly { from: string; to: string; updated: boolean }[],
@@ -523,7 +523,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       // A preview commits nothing, so no post-write read can see what the
       // write would break: its verdict is the ledger's projection (w23-routine/161).
       // An empty batch is refused by the service after auth, so skip the
-      // pre-write error read too (w31/048). A commit is re-checked after it
+      // pre-write error read too (w31-routine/048). A commit is re-checked after it
       // lands, as before.
       let committed: Awaited<ReturnType<typeof write>>;
       let validation: WriteValidation;
@@ -556,13 +556,13 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           ? `; ${LEDGER_ENTRY_POINT} ${dryRun ? "would include" : "now includes"} ${includedFiles.join(", ")}`
           : "";
       // A preview lands in nothing: `files` is already empty on a dry run, and
-      // the entry point gains its include only when the call commits (w31/104).
+      // the entry point gains its include only when the call commits (w31-routine/104).
       const touched = dryRun
         ? []
         : [...new Set([...files, ...(included ? [LEDGER_ENTRY_POINT] : [])])];
       const verb = dryRun ? "Would add" : "Added";
       // A preview whose requestId already committed this batch says the
-      // commit replays it, not that it would add the entries again (w31/136).
+      // commit replays it, not that it would add the entries again (w31-routine/136).
       const headline =
         replayed && written.message
           ? written.message

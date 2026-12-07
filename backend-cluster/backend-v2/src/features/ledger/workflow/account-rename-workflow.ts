@@ -73,11 +73,11 @@ type DocumentMove = { from: string; to: string; sha: string };
  * loaded files in one commit (w1/m43; contract in `.pm/w1/m43/done/t001.md`).
  * Read, rename, gate the projection on new bean-check errors, then commit with
  * each file's sha, so a file changed since the read refuses the whole rename.
- * An option that names the account by its equity leaf follows it (w31/214).
- * The account's documents folders move in the same commit (w31/149), with
+ * An option that names the account by its equity leaf follows it (w31-routine/214).
+ * The account's documents folders move in the same commit (w31-routine/149), with
  * every `document` line that names a moved file, and the gate checks the tree
- * the moves leave (w31/181); bank mappings move after it, and back after a
- * revert of it (w31/150).
+ * the moves leave (w31-routine/181); bank mappings move after it, and back after a
+ * revert of it (w31-routine/150).
  */
 export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   private readonly logger = logger.child({ module: "account-rename" });
@@ -156,11 +156,11 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       from,
       to,
     });
-    // A `document` line naming a moved file follows it (w31/181), whatever
+    // A `document` line naming a moved file follows it (w31-routine/181), whatever
     // account the line is for.
     const refiled = new Map(documents.map((move) => [move.from, move.to]));
     // The equity root the entry point declares, under which an option names
-    // an account by its leaf (w31/214).
+    // an account by its leaf (w31-routine/214).
     const equity = equityRoot(entryPoint);
     const changed = files.flatMap((file) => {
       const renamed = renameAccountAt(
@@ -193,7 +193,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     // Independent reads: the mappings need only the ledger, not the verdict.
     // A preview reports new errors; only a commit is refused for them (w23-routine/219).
     // An error the ledger had that names the account is the same error under
-    // its new name, not a new one (w31/114).
+    // its new name, not a new one (w31-routine/114).
     const [validation, mappings] = await Promise.all([
       gateFileWrite(
         { ledgerRepo: this.ledgerRepo, ledgerData: this.ledgerData },
@@ -204,7 +204,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
             path: file.path,
             content: file.renamed.text,
           })),
-          // The tree the commit leaves (w31/181): each moved file gone from
+          // The tree the commit leaves (w31-routine/181): each moved file gone from
           // its folder and present in the new one. Only its path is checked,
           // so its bytes are not read.
           ...documents.flatMap((move) => [
@@ -351,7 +351,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   }
 
   /**
-   * The moves that keep `from`'s documents with it (w31/149): every file
+   * The moves that keep `from`'s documents with it (w31-routine/149): every file
    * under its folder in each `option "documents"` root the entry point
    * declares, its descendants' folders included, to the same place under
    * `to`'s folder. Without them the folder names an account no entry uses,
@@ -447,7 +447,7 @@ export function reportMappingMoves(
 
 /**
  * Refuse a rename whose new name an option that names the account cannot
- * hold (w31/214): Beancount takes an option's leaf only when every part
+ * hold (w31-routine/214): Beancount takes an option's leaf only when every part
  * starts with an uppercase letter or a digit, and keeps the option's default
  * for any other, so the reports would stop booking to the account. `change` is
  * the option's line, renamed.
@@ -467,8 +467,8 @@ function assertOptionLeaf(
 /**
  * The refusals that need no read: names, the root, and a rename onto itself.
  * `to` must be a name stock Beancount loads and the hosted engine reads, a
- * non-Latin leaf included (w31/013), so no component starts with another
- * script's digit (w31/212). `from` need only be one account token as a ledger
+ * non-Latin leaf included (w31-routine/013), so no component starts with another
+ * script's digit (w31-routine/212). `from` need only be one account token as a ledger
  * may hold it written: its root or first component may start with a caseless
  * or titlecase letter (`Expenses:日本`, which the hosted engine loads and
  * stock refuses), and a component with any decimal digit

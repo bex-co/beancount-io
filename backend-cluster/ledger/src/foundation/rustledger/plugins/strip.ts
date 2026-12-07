@@ -9,7 +9,7 @@ import { pluginError } from "./types";
  * `source`'s lines as Beancount counts them (a `\n`, a CRLF's `\r` with it),
  * to blank or replace by 0-based index and join again with the line breaks
  * `source` used: a CRLF, or a `\r` inside a string that spans lines, stays
- * as written (w31/347).
+ * as written (w31-routine/347).
  */
 function linesWithBreaks(source: string) {
   // `split` keeps the separators at odd indexes: lines are the even ones.
@@ -97,18 +97,18 @@ export function currencyAccountsBase(config: string): string {
  *
  * - A name stock Beancount cannot import (see {@link refusedPlugin}) is
  *   blanked, so the engine's native plugin of that name never runs, and
- *   reported as an error on its line (w31/172).
+ *   reported as an error on its line (w31-routine/172).
  * - One of Beancount's own steps (`beancount.ops.pad`, `.balance`,
  *   `.documents`) is blanked: the engine pads, checks and finds documents
  *   itself, and the parse leaves out what raw mode does not run
  *   (`opsSteps`). With a config, stock calls each of the step's functions
- *   with an argument it does not take, and reports each failure (w31/371).
+ *   with an argument it does not take, and reports each failure (w31-routine/371).
  * - `currency_accounts` with no config is blanked and reported: stock's
  *   plugin requires its config and fails, where the engine ran it with the
  *   default base. A config that is not a valid account name
  *   (`"CurrencyAccounts"`, `"Equity:trading"`) is handed to the engine as
  *   `Equity:CurrencyAccounts`, stock's fallback, where the engine opened
- *   accounts under the text as written (w31/190).
+ *   accounts under the text as written (w31-routine/190).
  *
  * Every line keeps its number.
  */
@@ -180,7 +180,7 @@ const BUNDLE_MEMBERS = new Map([
  * Run Beancount's `auto` and `pedantic` bundles as their plugins. The engine
  * has no `auto`, so it refused the plugin with E8005 and opened no account,
  * and its `pedantic` runs no `check_drained`, so closing an account that
- * still held money read clean (w31/155). Each member gets the bundle's
+ * still held money read clean (w31-routine/155). Each member gets the bundle's
  * config, as Beancount passes it to every member.
  *
  * Plugins run in the order declared, and every other line must keep its
@@ -255,15 +255,15 @@ function rewritePluginLines(
  * {@link "./collect-plugins".collectLedgerPlugins}), with one exception: its
  * loader adds each included file's `operating_currency` to the entry file's.
  * It still checks each included `option` line as it reads it; the parse
- * reports those errors itself (`included-option-errors.ts`, w31/335). The parse adds those itself, in stock's order (see
- * `aggregateOperatingCurrencies`, w31/182). The rustledger WASM instead applies
+ * reports those errors itself (`included-option-errors.ts`, w31-routine/335). The parse adds those itself, in stock's order (see
+ * `aggregateOperatingCurrencies`, w31-routine/182). The rustledger WASM instead applies
  * every option from every file, which can invalidate an otherwise-valid
  * ledger: e.g. an included `option "name_assets" "Actif"` renames the Assets
  * root, so the entry-point's `Assets:Cash` postings fail with `E1005` even
  * though real Beancount would have ignored the included option entirely.
  *
  * Each directive is blanked **in place** (not removed), every line of one
- * whose string runs over several (w31/237), so every other directive's line
+ * whose string runs over several (w31-routine/237), so every other directive's line
  * number — and therefore the source location of any remaining error — is
  * preserved. The entry-point file is never touched (its
  * options/plugins are authoritative). A ledger with no includes, or whose
@@ -271,7 +271,7 @@ function rewritePluginLines(
  *
  * Stock does read an included file's `booking_method` for one thing: an
  * `open` in that file whose method is no `Booking` name opens with it. Such a
- * method is written as that one first (w31/246).
+ * method is written as that one first (w31-routine/246).
  */
 export function neutralizeIncludedOptionsAndPlugins(
   files: FileMap,

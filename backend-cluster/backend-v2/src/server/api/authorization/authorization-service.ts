@@ -74,7 +74,7 @@ export const API_KEY_NOT_FOUND_HINT =
  * (w23-routine/066) — the hint re-points without distinguishing (w23-routine/143). REST,
  * GraphQL and MCP all take an uploaded key, so it names each surface's
  * upload-URL request; REST has no operation called
- * `generateTempAssetUploadUrl` (w31/410).
+ * `generateTempAssetUploadUrl` (w31-routine/410).
  */
 export const TEMP_ASSET_NOT_FOUND_HINT =
   "Re-check the objectKey that requesting an upload URL returned (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`): keys belong to the uploading user and expire.";
@@ -228,7 +228,7 @@ const BANK_WEBHOOK_CREDENTIAL: CredentialRequirement = {
 };
 
 // The service's own miss says the same, so a concealed connection and a
-// missing one read alike on every surface (w31/409).
+// missing one read alike on every surface (w31-routine/409).
 const BANK_CONNECTION_CONCEALMENT: DenialConcealment = {
   reasons: ["relationship_denied", "unknown_resource"],
   category: ErrorCategory.NOT_FOUND,
@@ -851,7 +851,7 @@ export const authorizationActionAcceptsDelegatedCredential = (
  * The capability a credential must hold for an action, or undefined when the
  * action checks none. MCP's per-tool `securitySchemes` read it (ADR 019 D2),
  * so a tool asks a host for the scope this table requires rather than one its
- * rate class implies (w31/004).
+ * rate class implies (w31-routine/004).
  */
 export const authorizationActionCredentialCapability = (
   action: AuthorizationAction,
@@ -1392,7 +1392,7 @@ export class AuthorizationService implements IAuthorizationService {
       if (isTrustedAnonymousPrincipal(input.principal)) {
         // A public-capable read on a private ledger. A request that sent a
         // credential and had it refused is told so, not asked for one: told
-        // "Authentication required", an agent resends the same token (w31/025).
+        // "Authentication required", an agent resends the same token (w31-routine/025).
         // The text depends on the request alone, never on the ledger.
         throw new UnauthenticatedError(
           getCredentialRejection() ?? "Authentication required",

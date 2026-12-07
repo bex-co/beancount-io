@@ -341,27 +341,27 @@ describe("MCP tool list", () => {
     // write outcome. Its prose was cut to one paragraph shared with REST and
     // GraphQL; m44's include_source option had taken the list to ~130.8 KB.
     //
-    // 135 KB since w31/143 told runBqlQuery that getprice() and convert()
+    // 135 KB since w31-routine/143 told runBqlQuery that getprice() and convert()
     // chain through a third currency where bean-query answers NULL: measured
     // at 137,446 bytes (+237). The list sat 7 bytes under 134 KB, and the
     // sentence is the one place an agent that only reads tools learns why a
     // hosted rate disagrees with its local bean-query.
     //
-    // 136 KB since w31/150 had revertCommit move a rename's bank mappings
+    // 136 KB since w31-routine/150 had revertCommit move a rename's bank mappings
     // back: measured at 138,621 bytes (+571). The list sat 190 bytes under
     // 135 KB. Nearly all of it is the bankMappings item schema, shared with
     // renameAccount, without which an agent that only calls tools cannot tell
     // that a mapping still names the new account after the undo. Its prose is
     // one line, and the tool description adds none.
     //
-    // 137 KB since w31/225 described `setup.historyStart` on createLedger and
+    // 137 KB since w31-routine/225 described `setup.historyStart` on createLedger and
     // previewLedgerSetup: measured at 139,646 bytes (+490). The list sat 108
     // bytes under 136 KB. The sentence is the shared HISTORY_START_DESCRIPTION
     // REST and GraphQL publish too, and the only place an agent that only reads
     // tools learns that an omitted day is the server's UTC date, already the
     // user's tomorrow in the Americas' evening, so it must send the local date.
     //
-    // 138 KB since w31/339 said whose date the relative `time` words and BQL
+    // 138 KB since w31-routine/339 said whose date the relative `time` words and BQL
     // `today()` read: measured at 140,859 bytes (+749). The list sat 178 bytes
     // under 137 KB. The sentences are the shared RELATIVE_TIME_DESCRIPTION
     // (on listLedgerEntries' `time`) and BQL_TODAY_DESCRIPTION (on both BQL
@@ -654,7 +654,7 @@ describe("MCP tool security schemes", () => {
     ).toEqual([{ type: "oauth2", scopes: ["ledger.admin"] }]);
   });
 
-  // w31/004: three tools budgeted as writes declared `ledger.write`, so a host
+  // w31-routine/004: three tools budgeted as writes declared `ledger.write`, so a host
   // holding `ledger.read` was told to ask for more than the server requires.
   it("declares, for every tool, the scope its verbs' credential requirements need", async () => {
     const { tools } = await listToolsRaw();

@@ -25,10 +25,10 @@ import type { McpRequestContext } from "../mcp-context";
  * masquerading as an empty file. Each adapter that reads file content through
  * `LedgerRepoService` must refuse it instead, and still read real files.
  * GraphQL's `getLedgerFile` refuses it through the workflow when asked to
- * (`missingAsError`), with the same hint (w31/410).
+ * (`missingAsError`), with the same hint (w31-routine/410).
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-/** Where each surface lists a directory, which the refusal names (w31/410). */
+/** Where each surface lists a directory, which the refusal names (w31-routine/410). */
 const DIRECTORY_LISTING: Record<string, string> = {
   mcp: "MCP `listLedgerFiles` and `dir_path`",
   gql: "GraphQL `getLedgerDirContent`",
@@ -164,7 +164,7 @@ async function fixture() {
 }
 
 describe("reading a directory path as a file", () => {
-  // w31/410: one hint on every surface, naming each surface's directory
+  // w31-routine/410: one hint on every surface, naming each surface's directory
   // listing. REST and MCP named only MCP's and REST's, and GraphQL only its
   // own.
   it("is refused as bad input on REST, GraphQL, the MCP resource, and the MCP tool", async () => {

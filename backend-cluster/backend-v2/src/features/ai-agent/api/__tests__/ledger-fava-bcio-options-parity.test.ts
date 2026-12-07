@@ -24,7 +24,7 @@ import type { IContext } from "@/server/graphql/context";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
- * w31/m1. GraphQL answered a ledger's Fava options and beancount.io options
+ * w31-routine/m1. GraphQL answered a ledger's Fava options and beancount.io options
  * only as the nested `Ledger.favaOptions` and `Ledger.bcioOptions`; REST
  * answered 404 and MCP `NOT_FOUND`, so an agent choosing a fiscal interval or
  * a file for a new entry had to find and parse `custom` lines itself. These
@@ -283,7 +283,7 @@ async function gqlCode(result: ReturnType<typeof graphql>) {
 }
 
 describe.each(Object.keys(READS) as ReadKey[])(
-  "ledger %s options parity (w31/m1)",
+  "ledger %s options parity (w31-routine/m1)",
   (key) => {
     const read = READS[key];
 

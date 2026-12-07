@@ -179,7 +179,7 @@ describe("journal template descriptions (w23-routine/142)", () => {
     );
     // The plaintext journal takes no subtype filters, so none rides on it, but
     // it states what its text holds (w23-routine/239) after the bare summary, and,
-    // since it takes `time`, whose date the relative words read (w31/339).
+    // since it takes `time`, whose date the relative words read (w31-routine/339).
     expect(byName.get("ledgerPlaintextJournal")).toBe(
       `Read Beancount journal text with account, time, and expression filters. ${PLAINTEXT_JOURNAL_SCOPE} \`time\`: ${RELATIVE_TIME_DESCRIPTION}`,
     );

@@ -32,7 +32,7 @@ const isEscapedString = (value: TypedValueJson): value is StringValue =>
  * string (a narration, a note, an event, metadata, the custom type), but hands
  * a custom value over as written: `"say \"hi\""` came back `say \"hi\"` and
  * `"C:\\tmp"` came back `C:\\tmp`, and every render escaped them again
- * (w31/262). Each value is read once, straight off the engine's parse.
+ * (w31-routine/262). Each value is read once, straight off the engine's parse.
  */
 export function withCustomStringsRead(
   directives: DirectiveJson[],

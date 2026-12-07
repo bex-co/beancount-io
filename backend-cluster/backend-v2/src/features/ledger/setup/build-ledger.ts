@@ -48,7 +48,7 @@ export const SETUP_TITLE_MAX = 200;
 export const CREATE_REQUEST_ID_MAX = 200;
 /**
  * The setup `historyStart` field's own words, on REST, GraphQL and MCP
- * (w31/225). An omitted value falls back to the server's UTC date, which in
+ * (w31-routine/225). An omitted value falls back to the server's UTC date, which in
  * the Americas' evening is already the caller's tomorrow; the server cannot
  * know the caller's time zone, so the field asks for the caller's own date.
  */
@@ -56,7 +56,7 @@ export const HISTORY_START_DESCRIPTION =
   "First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date.";
 /**
  * The setup account `amount` field's own words, on REST, GraphQL and MCP
- * (w31/306). The amount is the account's own opening posting, but a Beancount
+ * (w31-routine/306). The amount is the account's own opening posting, but a Beancount
  * `balance` counts every account under the one it names, so a parent with
  * known sub-accounts asserts more than the amount it was given.
  */
@@ -69,7 +69,7 @@ const OPENING_EQUITY = "Equity:OpeningBalances";
 /**
  * An account a new ledger can open must start with one of Beancount's five
  * default roots; the rest of the name follows `loadsAsAccount`, so the new
- * ledger's check reports none of its accounts (w23-routine/049, w31/081, w31/252).
+ * ledger's check reports none of its accounts (w23-routine/049, w31-routine/081, w31-routine/252).
  */
 const DEFAULT_ROOT_PREFIX = /^(?:Assets|Liabilities|Equity|Income|Expenses):/;
 
@@ -155,7 +155,7 @@ interface KnownOpening {
  * counts every account under the one a `balance` names, and every opening
  * posts the day before, so it is the sum of the openings at or under the
  * account in its currency: asserting the account's own posting failed as soon
- * as an account under it had a known opening too (w31/306). Alone in its
+ * as an account under it had a known opening too (w31-routine/306). Alone in its
  * subtree, the account keeps its amount as written. The sum keeps the widest
  * scale among its terms and is refused past the engine's 28 digits, which
  * would read the accumulated balance back rounded.
@@ -373,7 +373,7 @@ export function previewLedgerSetup(
       } else if (!fitsEngineDecimal(amount)) {
         // The ledger engine's Decimal holds at most 28 significant digits and 28
         // fractional digits; wider amounts silently round or cascade parse errors
-        // during bean-check (w21/997, w23-routine/081, w31/078).
+        // during bean-check (w21/997, w23-routine/081, w31-routine/078).
         fail(
           `Account "${selection.name}" amount "${formatEngineDecimalPreview(amount)}" has more than ${MAX_DECIMAL_DIGITS} significant digits; shorten it to ${MAX_DECIMAL_DIGITS} significant digits or fewer`,
         );
@@ -400,7 +400,7 @@ export function previewLedgerSetup(
   // on the boundary, so the accounts must already be open then: when any
   // known opening exists, every account opens the day before the boundary.
   // Year 0000 is not a valid Beancount date, so 0001-01-01 cannot carry a
-  // known opening balance (w31/059, matching CLI w5/889).
+  // known opening balance (w31-routine/059, matching CLI w5/889).
   const hasKnownOpening = [...selected.values()].some(
     (account) => account.openingState === "known",
   );
@@ -425,7 +425,7 @@ export function previewLedgerSetup(
   const known: KnownOpening[] = [];
   // Ensure the counter account is in the sorted account list once when any
   // known opening posts to it, so it opens in its alphabetical position with
-  // no duplicate `open` (w23-routine/048) and no order-dependent metadata (w31/089).
+  // no duplicate `open` (w23-routine/048) and no order-dependent metadata (w31-routine/089).
   if (hasKnownOpening && !selected.has(OPENING_EQUITY)) {
     selected.set(OPENING_EQUITY, { name: OPENING_EQUITY });
   }
@@ -460,7 +460,7 @@ export function previewLedgerSetup(
     opened.add(account.name);
     // When any known opening posts to Equity:OpeningBalances, it is the
     // counter account of those postings and must not be stamped "zero" or
-    // "unknown" regardless of alphabetical order (w31/089).
+    // "unknown" regardless of alphabetical order (w31-routine/089).
     if (!(account.name === OPENING_EQUITY && hasKnownOpening)) {
       if (account.openingState === "unknown") {
         lines.push(`  ${openingStatusKey}: "unknown"`);

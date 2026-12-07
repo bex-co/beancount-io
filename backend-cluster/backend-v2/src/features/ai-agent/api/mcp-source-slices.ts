@@ -129,9 +129,9 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
  * The verdict is the ledger's projection, preview or commit, as REST and
  * GraphQL relay it. A preview commits nothing, so no post-write read can see
  * what it would break (w23-routine/161). A commit lands exactly the files its
- * projection checked, or runs again from its load (w31/131), and only the
- * ledger knows which lines moved (w31/126) and which budget a dropped `open`
- * orphans (w31/170): a read after the commit saw neither, and reported a
+ * projection checked, or runs again from its load (w31-routine/131), and only the
+ * ledger knows which lines moved (w31-routine/126) and which budget a dropped `open`
+ * orphans (w31-routine/170): a read after the commit saw neither, and reported a
  * forced commit that orphaned a budget as clean.
  */
 function validated<

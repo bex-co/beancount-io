@@ -1,4 +1,4 @@
-; w31/300: prices written without their currency on postings held at cost,
+; w31-routine/300: prices written without their currency on postings held at cost,
 ; which stock gives the cost's currency, and a price without a cost.
 option "operating_currency" "USD"
 

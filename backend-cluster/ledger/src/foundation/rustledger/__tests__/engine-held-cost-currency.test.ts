@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/202: two buys written `{20}` and `{22}` against a USD leg, into an
+ * w31-routine/202: two buys written `{20}` and `{22}` against a USD leg, into an
  * account holding one `{10 EUR}` lot. Stock's `categorize_by_currency` gives a
  * cost its account's one cost currency when neither its price nor the
  * transaction's one other currency settles it, so both are EUR lots and the

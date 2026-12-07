@@ -1,6 +1,6 @@
 /**
  * A query string as RFC 3986 percent-encoding writes it, for a test that sends
- * the same query to REST and to an MCP resource URI (w31/349).
+ * the same query to REST and to an MCP resource URI (w31-routine/349).
  *
  * `URLSearchParams` writes form encoding, where a space is `+`. A resource URI
  * reads a `+` as a plus, as RFC 6570 template expansion and the MCP SDK's own

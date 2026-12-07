@@ -14,11 +14,11 @@ import { BadUserInputError } from "@/shared/errors";
  * of those or an ASCII digit (`0-9` — non-ASCII `\p{Nd}` digits like `١` are
  * not accepted by rustledger as component starts and silently truncate `open`/
  * `close` to the parent account), and continuation characters allow any
- * non-ASCII code point other than whitespace or controls (w31/082). An account
+ * non-ASCII code point other than whitespace or controls (w31-routine/082). An account
  * must also be one stock Beancount loads, as the check reports the rest
- * (w31/251): a root `is_valid_root` takes, and a first part after it that
+ * (w31-routine/251): a root `is_valid_root` takes, and a first part after it that
  * starts with an uppercase letter or a digit, so `Expenses:食物` is refused and
- * `Expenses:Food:食物` taken (w31/252).
+ * `Expenses:Food:食物` taken (w31-routine/252).
  * Tags and links are ASCII in both engines' lexers (`#café` read as `#caf`,
  * `#旅行` not at all), and a quoted flag (`'X`) is not Beancount syntax, so
  * neither is accepted (w21/653).
@@ -41,16 +41,16 @@ const TOKEN_RULES = {
   date: /^\d{4}-\d{2}-\d{2}$/,
   // Any capital letter, as both engines' grammars and `bea` take (w21/652).
   // `%` too: the engine reads it as a comment, so the parse hands it a stand-in
-  // flag and reads `%` back (w31/192; refused before, w21/650).
+  // flag and reads `%` back (w31-routine/192; refused before, w21/650).
   flag: /^[*!&#?%A-Z]$/,
   "transaction flag": /^(?:[*!&#?%A-Z]|txn)$/,
   tag: /^[A-Za-z0-9_/.-]+$/,
   link: /^[A-Za-z0-9_/.-]+$/,
   // Any length, as Beancount 3's lexer and the engine read one; the
-  // 24-character cap was Beancount 2's (w31/378). A futures contract starts
+  // 24-character cap was Beancount 2's (w31-routine/378). A futures contract starts
   // with a slash (`/ESZ24`, w21/651). A digit right after it is valid
   // Beancount (`/6E`), but the hosted check reports it, as rustledger reads
-  // `1 /6E` as one sixth of `E` (w31/250), so the slash must be followed by a
+  // `1 /6E` as one sixth of `E` (w31-routine/250), so the slash must be followed by a
   // letter.
   currency: /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
   // Not `filename` or `lineno`: the parser sets them to where an entry is
@@ -75,7 +75,7 @@ function isToken(kind: TokenKind, value: unknown): boolean {
 
 /**
  * Why stock Beancount refuses an account the lexer reads, which the hosted
- * check would then report on every line that writes it (w31/251).
+ * check would then report on every line that writes it (w31-routine/251).
  */
 const STOCK_ACCOUNT_WHY = {
   root: ": stock Beancount reports it as an invalid account name, since a root is an uppercase letter followed by letters, digits or hyphens",
@@ -311,10 +311,10 @@ const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
 /**
  * A line that starts with a date as the lexer reads one: `2026-08-25`, and
  * also `2026/08/25` or `2026-8-25`, which a ledger converted from ledger-cli is
- * full of. The engine serves such an entry's slice since w31/106, so an edit
+ * full of. The engine serves such an entry's slice since w31-routine/106, so an edit
  * starts from that text; reading only the dashed form refused it as no dated
  * directive at all and the clients told the user to indent postings that
- * already were (w31/110).
+ * already were (w31-routine/110).
  */
 const DATED_LINE = new RegExp(String.raw`^(${SOURCE_DATE})\s`, "u");
 const INDENTED_DATED_LINE = new RegExp(
@@ -408,8 +408,8 @@ export function assertSingleEntryText(
  * `YYYY-MM-DD`, naming the rewrite. The spelling loads, but checks that read
  * new entry text upstream of the engine read dashes only, so a slash-dated
  * budget or long amount would skip them; the dashed date loads the same (the
- * w31/106 decision). The caller applies it only to text that changes the file,
- * so the entry's own slice sent back as served writes nothing (w31/110).
+ * w31-routine/106 decision). The caller applies it only to text that changes the file,
+ * so the entry's own slice sent back as served writes nothing (w31-routine/110).
  * backend-v2 matches this wording to attach its hint.
  */
 export function assertDashedEntryDate(text: string, field: string): void {

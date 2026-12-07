@@ -7,7 +7,7 @@ import { blockFinder, stockCost } from "./total-rounding";
 
 /**
  * The per-unit figure stock Beancount holds for a posting written with a
- * total, where the engine's differs (w31/265).
+ * total, where the engine's differs (w31-routine/265).
  *
  * Stock divides a `@@` total price by the posting's `|units|` when it parses
  * it, and a `{{…}}` total cost (or the total a `{per # total}` cost adds up
@@ -34,10 +34,10 @@ import { blockFinder, stockCost } from "./total-rounding";
  * `directiveToText` writes them back for the engine to read. The price
  * `implicit_prices` draws from such a figure is no posting, and no lot
  * matches it, so it takes stock's number in the stream, for the
- * commodities, the journal and the price map to read (w31/377). A `@` price, a
+ * commodities, the journal and the price map to read (w31-routine/377). A `@` price, a
  * per-unit cost and a total that divides exactly read as before. The parse
  * books a lot bought with a total at stock's figure (`stock-lot-costs.ts`,
- * w31/334), so a cost is marked only where that figure runs past the 28
+ * w31-routine/334), so a cost is marked only where that figure runs past the 28
  * places the engine holds.
  */
 
@@ -84,7 +84,7 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
  * The digits or places from which a price may be a quotient the engine held
  * to all of its precision and then dropped its trailing zeros: `714.132 GBP
  * @@ 4.36 USD` reads `0.006105313863543434547114539` where stock's 28 digits
- * read `0.006105313863543434547114539049` (w31/377). Nine zeros in a row are
+ * read `0.006105313863543434547114539049` (w31-routine/377). Nine zeros in a row are
  * past what a quotient that does not end leaves by chance.
  */
 const QUOTIENT_DIGITS = 20;
@@ -109,7 +109,7 @@ function enginePerUnitCost(posting: PostingJson): string | undefined {
 
 /**
  * Note that `posting` of `directive` draws `engine` in `quote` where stock
- * draws `text`: the price `implicit_prices` makes of it (w31/377).
+ * draws `text`: the price `implicit_prices` makes of it (w31-routine/377).
  */
 function drawsAt(
   figures: Map<string, string>,
@@ -128,7 +128,7 @@ function drawsAt(
 /**
  * Mark each posting of `directives`, the parse's stream, whose per-unit cost
  * or price stock reads otherwise (see the module comment), and give each
- * price `implicit_prices` drew from such a figure stock's number (w31/377).
+ * price `implicit_prices` drew from such a figure stock's number (w31-routine/377).
  * `files` is the source as written. `directives` itself when no drawn price
  * goes.
  */

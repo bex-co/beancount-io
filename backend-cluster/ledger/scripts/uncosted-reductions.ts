@@ -1,6 +1,6 @@
 /**
  * A posting at cost into an account that holds the commodity without a cost,
- * on the live engine through the real services (w31/203). After `6 QAV {30
+ * on the live engine through the real services (w31-routine/203). After `6 QAV {30
  * USD}` and a sale written without its cost (`-2 QAV @ 25 USD`), stock reads
  * a later `1 QAV {10 USD}` as a reduction of the uncosted position and
  * refuses it `No position matches`; a short sale written that way makes the
@@ -156,7 +156,7 @@ export async function verifyUncostedReductions(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    `the raw engine refuses a buy at cost into an account holding the commodity without a cost now; check it matches stock, then drop uncosted-reductions.ts (w31/203; got ${JSON.stringify(rawErrors)})`,
+    `the raw engine refuses a buy at cost into an account holding the commodity without a cost now; check it matches stock, then drop uncosted-reductions.ts (w31-routine/203; got ${JSON.stringify(rawErrors)})`,
   );
 
   // The trial balance values QAV at its last price: 25 USD, which the
@@ -186,7 +186,7 @@ export async function verifyUncostedReductions(): Promise<void> {
       ],
       prices: before,
     },
-    "a buy no lot matches, into an account holding QAV without a cost, is refused and draws no price, as stock (w31/203)",
+    "a buy no lot matches, into an account holding QAV without a cost, is refused and draws no price, as stock (w31-routine/203)",
   );
   deepStrictEqual(
     await surfaces("cover", FIXTURES.cover),
@@ -205,12 +205,12 @@ export async function verifyUncostedReductions(): Promise<void> {
       ],
       prices: [["2026-11-03", units("25", "USD")]],
     },
-    "the cover of a short sale written without its cost is refused, and the statement's balance passes, as stock (w31/203)",
+    "the cover of a short sale written without its cost is refused, and the statement's balance passes, as stock (w31-routine/203)",
   );
   deepStrictEqual(
     (await surfaces("strict", FIXTURES.strict)).errors,
     [[15, "Transaction does not balance: residual 20 USD"]],
-    "a STRICT {} matching one lot books at its 30 USD and does not balance, as stock (w31/203)",
+    "a STRICT {} matching one lot books at its 30 USD and does not balance, as stock (w31-routine/203)",
   );
   deepStrictEqual(
     await surfaces("fifo", FIXTURES.fifo),
@@ -229,7 +229,7 @@ export async function verifyUncostedReductions(): Promise<void> {
       ],
       prices: before,
     },
-    "under FIFO a buy matching a lot is refused, as stock (w31/203)",
+    "under FIFO a buy matching a lot is refused, as stock (w31-routine/203)",
   );
   deepStrictEqual(
     await surfaces("fee", FIXTURES.fee),
@@ -252,9 +252,9 @@ export async function verifyUncostedReductions(): Promise<void> {
       ],
       prices: [["2026-11-03", units("25", "USD")]],
     },
-    "a refused cover keeps its EUR fee, as stock (w31/203)",
+    "a refused cover keeps its EUR fee, as stock (w31-routine/203)",
   );
   console.log(
-    "✓ a posting at cost into an account holding the commodity without a cost books as stock books it (w31/203)",
+    "✓ a posting at cost into an account holding the commodity without a cost books as stock books it (w31-routine/203)",
   );
 }

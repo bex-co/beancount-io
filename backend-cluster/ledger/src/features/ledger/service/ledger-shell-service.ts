@@ -87,7 +87,7 @@ export function normalizeBqlQueryForEngine(query: string): string {
  * Names each unaliased expression column with its source text, as stock
  * beanquery does (w23-routine/216), instead of the engine's re-rendering of it. Only
  * when the SELECT list lines up with the engine's columns one for one: a
- * wildcard, a PIVOT (`sourceSelectHeaders` gives up on both, w31/159), or
+ * wildcard, a PIVOT (`sourceSelectHeaders` gives up on both, w31-routine/159), or
  * anything the scan cannot place keeps the engine's names.
  */
 function withSourceHeaders(result: QueryResult, folded: string): QueryResult {
@@ -232,7 +232,7 @@ export class LedgerShellService implements ILedgerShellService {
     const { ledgerId, userId, query } = params;
     const result = await this.runQuery(ledgerId, userId, query);
     // The engine answers the same normalized text from the snapshot's
-    // entries; as text it is Beancount, not a one-column table (w31/418).
+    // entries; as text it is Beancount, not a one-column table (w31-routine/418).
     if (isPlainPrint(normalizeBqlQueryForEngine(query))) {
       return { text: stockPrintText(result), rowCount: result.rows.length };
     }

@@ -335,7 +335,7 @@ export default function LedgerOverviewPage() {
               {t("component.errorState.title")}
             </CardTitle>
             {/* "Please try again later" cannot help a refusal the same read
-                meets every time; its message says what to change (w31/394). */}
+                meets every time; its message says what to change (w31-routine/394). */}
             {!isTooManyIntervalsError(error) && (
               <CardDescription>
                 {t("page.overview.failedToLoad")}

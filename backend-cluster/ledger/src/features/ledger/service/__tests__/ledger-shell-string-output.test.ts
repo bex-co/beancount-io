@@ -26,7 +26,7 @@ function makeService() {
 
 const params = { ledgerId: "open_ledger/example", userId: undefined };
 
-/** w31/386: an 80 KB query that built 1.6 GB and trapped rustledger 0.24.0. */
+/** w31-routine/386: an 80 KB query that built 1.6 GB and trapped rustledger 0.24.0. */
 const REPRO = `SELECT subst('', '${"x".repeat(40_000)}', '${"y".repeat(40_000)}') LIMIT 1`;
 
 // REST, GraphQL and MCP all reach these two through backend-v2's one shell

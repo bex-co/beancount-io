@@ -3,8 +3,8 @@
  * (`[0-9]{4,}[\-/][0-9]+[\-/][0-9]+`, `beancount/parser/lexer.l`): four digits
  * or more, `-` or `/`, the month, `-` or `/`, the day, each part converted
  * with `int()`. So `2026/08/30` and `2026-8-30` are dates as much as
- * `2026-08-30` (w31/106), and so are `2026-08-030` and `02026-08-30`
- * (w31/258). Matching only the zero-padded dash form left such an entry with
+ * `2026-08-30` (w31-routine/106), and so are `2026-08-030` and `02026-08-30`
+ * (w31-routine/258). Matching only the zero-padded dash form left such an entry with
  * no source slice, so it could not be read or edited by its hash.
  * `managed-price-overlay.ts` reads price dates this way too (w1/163).
  */
@@ -43,7 +43,7 @@ const SOURCE_DATE_PARTS = /^(\d{4,})([-/])(\d+)([-/])(\d+)$/u;
 /**
  * `written`, a {@link SOURCE_DATE}, spelled as the engine's lexer reads a
  * date: a four-digit year, a month and a day of one or two digits, its
- * separators kept (w31/258). Each part loses its leading zeros down to that
+ * separators kept (w31-routine/258). Each part loses its leading zeros down to that
  * width, so the spelling is never longer than `written`. `written` itself when
  * the engine reads it already, or when stock refuses its value (a year of 0 or
  * past 9999, a month or day past 99), which the engine is left to refuse.

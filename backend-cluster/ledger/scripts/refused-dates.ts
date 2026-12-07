@@ -1,6 +1,6 @@
 /**
  * A date that is no calendar day, on the live engine through the real
- * services (w31/259). Beancount 3.2.3's lexer builds each date with Python's
+ * services (w31-routine/259). Beancount 3.2.3's lexer builds each date with Python's
  * `datetime.date`, so `bean-check`, `bea check` and Fava refuse `due:
  * 2026-02-30`, `posted: 0000-00-00`, a `custom` value `2026-13-01`, a cost's
  * `{6 USD, 2026-13-05}` and a `pushmeta` of one with a `ValueError`, and drop
@@ -143,7 +143,7 @@ export async function verifyRefusedDates(): Promise<void> {
   deepStrictEqual(
     [rawErrors, rawRead],
     [[], [{ since: "9998" }, [{ due: null }, "2026-01-02"]]],
-    "the raw engine refuses a date that is no calendar day now; check it gives stock's errors, then drop the w31/259 workaround",
+    "the raw engine refuses a date that is no calendar day now; check it gives stock's errors, then drop the w31-routine/259 workaround",
   );
 
   const read = await surfaces("refused-dates", LEDGER);
@@ -169,7 +169,7 @@ export async function verifyRefusedDates(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("90.00", "USD")]],
     },
-    "a date that is no calendar day is stock's ValueError, and its directive leaves every balance, as stock drops it (w31/259)",
+    "a date that is no calendar day is stock's ValueError, and its directive leaves every balance, as stock drops it (w31-routine/259)",
   );
 
   const { directives } = await parseLedgerFiles(
@@ -193,7 +193,7 @@ export async function verifyRefusedDates(): Promise<void> {
         { leap: "2024-02-29", quoted: "2026-02-30", padded: "2026-02-28" },
       ],
     ],
-    "the engine keeps none of the dropped directives, pushes nothing, and reads a leap day, a quoted value and an extra zero as before (w31/259)",
+    "the engine keeps none of the dropped directives, pushes nothing, and reads a leap day, a quoted value and an extra zero as before (w31-routine/259)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -229,7 +229,7 @@ export async function verifyRefusedDates(): Promise<void> {
         [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD"],
       ],
     ],
-    "the append previews stock's ValueError and its failed balance (w31/259)",
+    "the append previews stock's ValueError and its failed balance (w31-routine/259)",
   );
   let refusal = "";
   try {
@@ -243,6 +243,6 @@ export async function verifyRefusedDates(): Promise<void> {
     `the append is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a date that is no calendar day is stock's ValueError, and its directive leaves every balance and fails a write's preview (w31/259)",
+    "✓ a date that is no calendar day is stock's ValueError, and its directive leaves every balance and fails a write's preview (w31-routine/259)",
   );
 }

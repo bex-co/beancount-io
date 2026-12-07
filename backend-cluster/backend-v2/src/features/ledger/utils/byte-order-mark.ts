@@ -4,7 +4,7 @@
  * leading one, while `decodeFileContent` keeps it as line 1's first
  * character, so the file's bytes survive a read and a write. A line scanner
  * handed that text read line 1 as something other than the engine does: its
- * `pushtag`, its date, or its `#` comment went unseen (w31/100). Each scanner
+ * `pushtag`, its date, or its `#` comment went unseen (w31-routine/100). Each scanner
  * over a file's text therefore reads it without the mark, and one that
  * rewrites the text writes the mark back, as the ledger service's own commit
  * path does (w21/368).

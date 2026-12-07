@@ -4,9 +4,9 @@
  *
  * The type and subtype are case-insensitive, and parameters never change the
  * format (RFC 9110 §8.3.1). The signer signs a declared type exactly as given
- * (w31/043), so the stored object keeps that spelling, `Application/PDF` or
+ * (w31-routine/043), so the stored object keeps that spelling, `Application/PDF` or
  * `image/jpeg; charset=binary` included; a parse compares only its essence
- * (w31/396).
+ * (w31-routine/396).
  */
 
 // RFC 6838 §4.2 restricted-name (1..127 chars, starting with alnum).
@@ -44,7 +44,7 @@ export function mediaTypeEssence(
  * The `charset` a whole media type declares, unquoted, so
  * `text/csv; Charset="windows-1252"` reads `windows-1252`. Parameter names
  * are case-insensitive (RFC 9110 §5.6.6). Undefined when it declares none or
- * is not a whole media type. A parse decodes a text upload with it (w31/412).
+ * is not a whole media type. A parse decodes a text upload with it (w31-routine/412).
  */
 export function mediaTypeCharset(
   value: string | undefined,

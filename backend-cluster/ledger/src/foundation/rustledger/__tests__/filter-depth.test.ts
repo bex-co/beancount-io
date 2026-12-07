@@ -8,7 +8,7 @@ import {
 import directivesFixture from "./directive-filter.directives.json";
 
 /**
- * w31/380: a `filter` nested a few thousand levels deep, `((((…a…))))` or
+ * w31-routine/380: a `filter` nested a few thousand levels deep, `((((…a…))))` or
  * `(-(-(-…a…)))`, overflowed the recursive-descent parser's stack, and a
  * long run of negations overflowed the predicate it built. The RangeError
  * reached the HTTP layer as a 500, which backend-v2 answers on MCP, REST and
@@ -40,7 +40,7 @@ function thrown(run: () => unknown): Error {
   throw new Error("expected a refusal");
 }
 
-describe("a filter nested past MAX_FILTER_DEPTH (w31/380)", () => {
+describe("a filter nested past MAX_FILTER_DEPTH (w31-routine/380)", () => {
   it.each([
     ["3,000 (", parens(3000, "#food"), "("],
     ["8,000 (", parens(8000, "#food"), "("],

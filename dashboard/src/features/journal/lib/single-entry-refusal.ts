@@ -31,7 +31,7 @@ const REFUSALS: [RegExp, (match: RegExpExecArray) => SingleEntryRefusal][] = [
   // An entry dated `2026/08/25` loads and Entry Context shows it as written,
   // but a save that keeps the spelling is refused for it. Matched to the
   // indent advice, it told the user to indent postings that already were
-  // (w31/110).
+  // (w31-routine/110).
   [
     /\bdates its entry \S+; an entry edit takes YYYY-MM-DD: write \S+ as (\d{4}-\d{2}-\d{2})\b/,
     (match) => ({

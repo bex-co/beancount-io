@@ -5,7 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * w31/325: stock books before any plugin runs, so its auto_accounts never
+ * w31-routine/325: stock books before any plugin runs, so its auto_accounts never
  * reads a transaction it refuses before booking. The engine's auto_accounts
  * opens every account such a transaction names, on its date: hosted listed
  * accounts stock does not have, `nounused` reported each, `leafonly` blamed

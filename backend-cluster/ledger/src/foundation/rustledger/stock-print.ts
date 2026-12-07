@@ -4,7 +4,7 @@ import { stockKeptEntries } from "./plugins/provenance";
 import { quotedMetaInSource } from "./source-meta-quoting";
 
 /**
- * Plain BQL `PRINT` as stock beanquery prints it (w31/322).
+ * Plain BQL `PRINT` as stock beanquery prints it (w31-routine/322).
  *
  * rustledger 0.24.0's `format_directive` writes a posting's account and units
  * and a few header fields of each other directive, and escapes no string. Its
@@ -15,8 +15,8 @@ import { quotedMetaInSource } from "./source-meta-quoting";
  * entries stock keeps from the booked directives the snapshot holds, the
  * stream BQL itself reads, one row per directive in stock's order, written by
  * the plaintext export's printer. A quoted number or date in metadata stays
- * quoted, as the source wrote it (w31/257), and a cost or price written as a
- * total reads stock's per-unit figure (w31/265).
+ * quoted, as the source wrote it (w31-routine/257), and a cost or price written as a
+ * total reads stock's per-unit figure (w31-routine/265).
  *
  * Retire this when the engine's own `PRINT` keeps them: `verify:rustledger`
  * shows the engine's rows still lose the lot cost (w6/016).
@@ -49,7 +49,7 @@ function printedKind(text: string): string {
 }
 
 /**
- * A plain `PRINT` result as text, the way stock's shell writes it (w31/418):
+ * A plain `PRINT` result as text, the way stock's shell writes it (w31-routine/418):
  * its `beancount` format, `printer.print_entries`, not the text table. Each
  * directive as it is, a blank line before every transaction and commodity
  * and wherever the directive type changes; no header, rule or padding. The

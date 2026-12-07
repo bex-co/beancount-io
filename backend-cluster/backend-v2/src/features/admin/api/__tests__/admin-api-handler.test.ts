@@ -47,7 +47,7 @@ describe("setAdminApiRoute", () => {
   });
 });
 
-describe("admin numeric query strictness (w31/071)", () => {
+describe("admin numeric query strictness (w31-routine/071)", () => {
   function extractHandler(
     register: (router: Router, service: IAdminService) => void,
     path: string,

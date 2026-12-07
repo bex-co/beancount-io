@@ -46,7 +46,7 @@ function declarations(text: string): Declarations {
  * accounts beside it under its deepest existing parent; `undefined` when the
  * account is opened or is a parent of an opened one. backend-v2's
  * `unopenedBudgetAccount` words the same refusal for the entry and file
- * writes it checks itself (w23-routine/071, w31/168), so every write names an
+ * writes it checks itself (w23-routine/071, w31-routine/168), so every write names an
  * orphaned budget alike.
  */
 export function unopenedBudgetAccount(
@@ -84,10 +84,10 @@ function openCounts(
 
 /**
  * The budgets a source-slice write orphans, as new errors at their line in
- * the files it leaves (w31/170). bean-check never reads a `custom "budget"`
+ * the files it leaves (w31-routine/170). bean-check never reads a `custom "budget"`
  * account, so an edit or delete that dropped its account's only `open`
  * committed as clean and left a budget no report matches, where the file
- * writes refuse the same drop (w31/169).
+ * writes refuse the same drop (w31-routine/169).
  *
  * A budget counts when the ledger the write leaves opens neither its account
  * nor any account under it, and the ledger it found did. A budget that matched

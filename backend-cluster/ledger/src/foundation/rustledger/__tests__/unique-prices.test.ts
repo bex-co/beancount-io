@@ -134,7 +134,7 @@ describe("reconcileUniquePriceErrors", () => {
     ).toEqual([["other.bean", 1]]);
   });
 
-  // w31/107: stock's lexer reads `2024/01/09` and `2024-1-9` as dates; the
+  // w31-routine/107: stock's lexer reads `2024/01/09` and `2024-1-9` as dates; the
   // engine names the day `2024-01-09`.
   it.each(["2024/01/09", "2024-1-9"])(
     "places a disagreement whose prices are dated %s",
@@ -210,7 +210,7 @@ describe("reconcileUniquePriceErrors and plugin order", () => {
     ]);
   });
 
-  // w31/155: `auto` runs implicit_prices at its place.
+  // w31-routine/155: `auto` runs implicit_prices at its place.
   it("reads auto as implicit_prices", () => {
     expect(run("auto", "unique_prices")).toEqual([
       ["main.bean", 3, "Disagreeing price entries"],

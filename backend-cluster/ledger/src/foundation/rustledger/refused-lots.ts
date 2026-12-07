@@ -22,11 +22,11 @@ import {
 } from "./uncosted-reductions";
 
 /**
- * A later sale against the lots of a refused transaction (w31/200).
+ * A later sale against the lots of a refused transaction (w31-routine/200).
  *
  * The ledger refuses two kinds of transaction that the engine books: a sale
- * from an AVERAGE position (w31/183), and a cost whose currency stock cannot
- * categorize (w31/198). Stock refuses them before they reach an inventory. The
+ * from an AVERAGE position (w31-routine/183), and a cost whose currency stock cannot
+ * categorize (w31-routine/198). Stock refuses them before they reach an inventory. The
  * engine has already booked them, so a later sale from the same account could
  * take a lot a refused buy added, or miss one a refused sale took. Under LIFO
  * the sale took the refused buy's 20 USD lot where stock takes a 10 USD one;
@@ -76,9 +76,9 @@ export function mayRefuseBookedLots(
 /**
  * Whether a refusal could move lots another transaction books against, read
  * cheaply off the booked stream: a file leaves a cost currency to the
- * account's lots (w31/198), an account holds a currency both at cost and
- * without one (w31/203), or one transaction posts at cost both to an AVERAGE
- * account and to another account (w31/183). An AVERAGE sale alone moves only
+ * account's lots (w31-routine/198), an account holds a currency both at cost and
+ * without one (w31-routine/203), or one transaction posts at cost both to an AVERAGE
+ * account and to another account (w31-routine/183). An AVERAGE sale alone moves only
  * lots the ledger refuses every sale from.
  */
 export function mayMoveRefusedLots(
@@ -107,10 +107,10 @@ export function mayMoveRefusedLots(
 
 /**
  * The transactions the ledger refuses although the engine may book them, with
- * the errors that say so: AVERAGE sales (w31/183), transactions with a second
- * auto posting (w31/216), costs of a currency stock cannot categorize
- * (w31/198), and postings at cost that stock reads as a reduction of a
- * position held without a cost (w31/203). `directives` is the booked stream
+ * the errors that say so: AVERAGE sales (w31-routine/183), transactions with a second
+ * auto posting (w31-routine/216), costs of a currency stock cannot categorize
+ * (w31-routine/198), and postings at cost that stock reads as a reduction of a
+ * position held without a cost (w31-routine/203). `directives` is the booked stream
  * in stock's order.
  */
 export function ledgerRefusals(
@@ -210,7 +210,7 @@ export function refusedLotsMove(
 /**
  * `directives` with the prices of `rerun`, the booking without the refused
  * transactions: `implicit_prices` drew none from a refused transaction, and
- * one from a transaction only that booking books, as stock (w31/203). Each
+ * one from a transaction only that booking books, as stock (w31-routine/203). Each
  * price `directives` holds stays where it is; one it lacks goes after the
  * last entry of its day.
  */

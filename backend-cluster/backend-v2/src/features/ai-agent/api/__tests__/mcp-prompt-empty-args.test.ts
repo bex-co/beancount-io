@@ -3,7 +3,7 @@ import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS, renderPrompt } from "../mcp-prompts";
 
 /**
- * w31/011 & w31/074. Every prompt argument is optional, and a client with a
+ * w31-routine/011 & w31-routine/074. Every prompt argument is optional, and a client with a
  * form submits an unfilled optional field as `""` (or whitespace). `""` now
  * means omitted for every argument; whitespace-only strings on free-text
  * arguments (`account`, `period`, `statement`, `item_id`, `question`) also
@@ -105,7 +105,7 @@ describe("empty prompt arguments keep the fallback text", () => {
   });
 });
 
-describe("whitespace-only free-text prompt arguments count as omitted (w31/074)", () => {
+describe("whitespace-only free-text prompt arguments count as omitted (w31-routine/074)", () => {
   const FIXED_SHAPE = new Set(["month", "ledger"]);
   const BLANKS = ["   ", "\t\n"] as const;
 

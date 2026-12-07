@@ -42,7 +42,7 @@ describe("reconcileOptionErrors", () => {
       "-Lead",
       "",
       // Caseless, titlecase and a combining mark: stock's `is_valid_leaf`
-      // refuses each too (w31/251).
+      // refuses each too (w31-routine/251).
       "收益",
       "ǅx",
       "Cafe\u0301",
@@ -61,7 +61,7 @@ describe("reconcileOptionErrors", () => {
     ]);
   });
 
-  // w31/139: bean-check overwrites a scalar option set twice and reports
+  // w31-routine/139: bean-check overwrites a scalar option set twice and reports
   // nothing; the engine applies the last value too.
   it("downgrades a repeated scalar option to a warning", () => {
     for (const name of ["title", "booking_method", "name_income"]) {
@@ -74,7 +74,7 @@ describe("reconcileOptionErrors", () => {
     }
   });
 
-  // w31/139: bean-check reads any value of these two booleans without error.
+  // w31-routine/139: bean-check reads any value of these two booleans without error.
   it("drops E7002 for a boolean spelling Beancount reads", () => {
     for (const [name, value] of [
       ["render_commas", "yes"],
@@ -237,7 +237,7 @@ describe("raw plugin processing", () => {
         "main.bean",
       ),
     ).toBe(false);
-    // Text after the value is a syntax error stock drops (w31/184).
+    // Text after the value is a syntax error stock drops (w31-routine/184).
     expect(
       isRawPluginProcessing(
         main('option "plugin_processing_mode" "raw" extra\n'),

@@ -1,6 +1,6 @@
 /**
  * An `include` or `plugin` with anything but a `;` comment after its strings,
- * on the live engine through the real parse (w31/286). Stock 3.2.3's grammar
+ * on the live engine through the real parse (w31-routine/286). Stock 3.2.3's grammar
  * takes one quoted path after `include`, and a module's name and an optional
  * configuration after `plugin`, then the line's end. Anything else is its
  * syntax error or its lexer's `Invalid token`, and stock drops the statement:
@@ -82,7 +82,7 @@ export async function verifyRefusedStatements(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund", "qa-20261203-r7 grocery"],
-    "the raw engine refuses an include with a second path now; check it loads nothing, then drop the w31/286 blanking",
+    "the raw engine refuses an include with a second path now; check it loads nothing, then drop the w31-routine/286 blanking",
   );
 
   const BALANCE = "probe.bean:5 Balance failed for Assets";
@@ -120,7 +120,7 @@ export async function verifyRefusedStatements(): Promise<void> {
     deepStrictEqual(
       await load(line),
       [...errors].sort(),
-      `\`${line}\` loads no file, beside stock's errors on its line (w31/286)`,
+      `\`${line}\` loads no file, beside stock's errors on its line (w31-routine/286)`,
     );
   }
   deepStrictEqual(
@@ -128,7 +128,7 @@ export async function verifyRefusedStatements(): Promise<void> {
       "other.bean": 'include "probe.bean" archived\n',
     }),
     ["other.bean:1 Invalid token"],
-    "an include stock refuses in an included file loads nothing either (w31/286)",
+    "an include stock refuses in an included file loads nothing either (w31-routine/286)",
   );
   deepStrictEqual(
     await load('include "probe.bean" ; archived'),
@@ -160,10 +160,10 @@ export async function verifyRefusedStatements(): Promise<void> {
     deepStrictEqual(
       await plugin(line),
       [...errors, "main.bean:10 Account Expenses"].sort(),
-      `\`${line}\` runs no plugin, so Expenses:Food:Tea is never opened (w31/286)`,
+      `\`${line}\` runs no plugin, so Expenses:Food:Tea is never opened (w31-routine/286)`,
     );
   }
   console.log(
-    "✓ an include or plugin with anything but a ; comment after its strings loads no file and runs nothing, beside stock's errors on its line (w31/286)",
+    "✓ an include or plugin with anything but a ; comment after its strings loads no file and runs nothing, beside stock's errors on its line (w31-routine/286)",
   );
 }

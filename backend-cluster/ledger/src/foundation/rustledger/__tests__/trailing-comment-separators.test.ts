@@ -11,7 +11,7 @@ import {
 } from "../tolerance-options";
 
 /**
- * w31/402: a line scanner without the `m` flag reads one line, but its `.`
+ * w31-routine/402: a line scanner without the `m` flag reads one line, but its `.`
  * stopped at U+2028 and U+2029, so a live line whose trailing comment held
  * one matched no `(?:;.*)?$` or `(.*)$` and was read as absent. Stock's
  * lexer runs the comment to the `\n`, and bean-check 3.2.3 applies each line
@@ -120,7 +120,7 @@ const SCANNERS: Array<
   ],
 ];
 
-describe("a trailing comment that holds a separator (w31/402)", () => {
+describe("a trailing comment that holds a separator (w31-routine/402)", () => {
   describe.each(SCANNERS)("%s", (_name, read, live) => {
     it("reads the line with a space in its comment", () => {
       expect(read(" ")).toEqual(live);

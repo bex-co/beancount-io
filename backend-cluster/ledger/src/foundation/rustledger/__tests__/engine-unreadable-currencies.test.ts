@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/250): the engine is never handed a directive that writes a
+ * Wiring test (w31-routine/250): the engine is never handed a directive that writes a
  * futures currency with a digit after its slash (`/6E`), and the parse
  * reports that currency at its line. The live engine's reading is pinned in
  * `scripts/futures-currencies.ts`; here the loader is stubbed, records what

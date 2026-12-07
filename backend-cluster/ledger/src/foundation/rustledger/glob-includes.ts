@@ -42,7 +42,7 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
 
 /**
  * `files` with each glob `include` of a file the entry point loads naming the
- * files Beancount loads for it (w31/247). Beancount expands an include with
+ * files Beancount loads for it (w31-routine/247). Beancount expands an include with
  * Python's `glob.glob(pattern, recursive=True)`: `*`, `?` and `[…]` match
  * within one path part, and only a `**` that is a whole part spans folders.
  * rustledger 0.24 expands it itself, and its `*` and `?` match `/` too:

@@ -65,7 +65,7 @@ export async function runToolSafely<T>({
  * it reaches the client. An allowlist, because the rest of a domain error's
  * metadata, such as a plan's tier, stays off MCP (ADR 019). `reasonCode` and
  * `requestInProgress` tell one CONFLICT from another, as REST and GraphQL
- * already could (w31/391).
+ * already could (w31-routine/391).
  */
 export function carrierFields(source: Record<string, unknown> | undefined) {
   const {

@@ -99,7 +99,7 @@ type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };
 
 /**
  * Whether `value`, after a `pushmeta` key, is one metadata value as
- * Beancount's grammar reads one (w31/243): a string, a date, an account, a
+ * Beancount's grammar reads one (w31-routine/243): a string, a date, an account, a
  * currency, a tag, a bool or `NULL`, or a number expression with an optional
  * currency. Any one word passes, for the ledger's own check to judge; two
  * values side by side (`"a" "b"`, `1 USD 2`), or an operator with nothing
@@ -198,7 +198,7 @@ function readStackStatement(line: string): StackStatement | string | null {
   const [, key, value] = pair;
   if (keyword === "pushmeta" && !value) return "`pushmeta` needs a value";
   // Beancount refuses either and drops it, so it pushes or pops nothing
-  // (w31/243).
+  // (w31-routine/243).
   if (keyword === "pushmeta" && !isOneMetadataValue(value)) {
     return "`pushmeta` takes one value: a string, a date, an account, a currency, a tag, or a number with an optional currency";
   }
@@ -207,13 +207,13 @@ function readStackStatement(line: string): StackStatement | string | null {
   }
   // Beancount's bools are TRUE and FALSE: its lexer refuses `true`, `True`,
   // `false` and `False`, and a word that starts with one, and drops the
-  // statement, so it pushes nothing (w31/248). Copied onto the entries, or
+  // statement, so it pushes nothing (w31-routine/248). Copied onto the entries, or
   // around one inserted inside it, the word would be refused there too.
   if (keyword === "pushmeta" && LOWERCASE_BOOL.test(value)) {
     return "`pushmeta` writes a bool as TRUE or FALSE, in capitals; Beancount refuses `true`, `True`, `false` and `False`";
   }
   // A date that is no calendar day is Beancount's lexer error, and it drops
-  // the statement (w31/259). Copied onto the entries, the date would be
+  // the statement (w31-routine/259). Copied onto the entries, the date would be
   // refused on each of them.
   if (keyword === "pushmeta" && isRefusedDate(value)) {
     return "`pushmeta` writes a date that is no calendar day, which Beancount refuses; write a real day as YYYY-MM-DD, or quote the value to keep it as text";
@@ -244,12 +244,12 @@ const TAG_TOKEN = /#[^\s#^]+/g;
  * dangling `pushtag` breaking the file. Tags go on the directives Beancount
  * tags from the stack ({@link STACK_TAGGED_KINDS}); metadata goes on
  * transactions alone, the one directive Beancount's grammar gives the stack's
- * metadata (w31/370).
+ * metadata (w31-routine/370).
  */
 class TagStack {
   private readonly tags: { tag: string; line: number }[] = [];
   /**
-   * Each pushed key's values, latest last (w31/029). Beancount keeps a stack
+   * Each pushed key's values, latest last (w31-routine/029). Beancount keeps a stack
    * per key: a second `pushmeta` of a key shadows the first until its
    * `popmeta`, which brings the first back.
    */
@@ -302,7 +302,7 @@ class TagStack {
 
   /**
    * The directive's lines with the active tags and metadata written onto it,
-   * as Beancount reads the same entry inside the scope (w31/018, w31/370).
+   * as Beancount reads the same entry inside the scope (w31-routine/018, w31-routine/370).
    * Tags go after the header's last token and before its comment: on the
    * line its strings close on, since a narration or a note's comment can run
    * onto an indented line. Each key goes on its own line under a
@@ -387,7 +387,7 @@ const DATED_KEYWORDS: Record<string, DirectiveKind> = {
  * What follows `custom` on a budget's header. A `custom "budget"` is the
  * "Budget" kind, so `budget_file` routes it as it routes the same budget sent
  * to `addLedgerEntries`; reading every `custom` as "Custom" sent it to
- * `default_file` instead (w31/151). Any other custom type stays "Custom".
+ * `default_file` instead (w31-routine/151). Any other custom type stays "Custom".
  */
 const BUDGET_TYPE = /^[ \t]+"budget"/;
 
@@ -418,8 +418,8 @@ export interface ParsedDirective {
  * `-` or `/`, the month, `-` or `/`, the day. `2026/08/25` and `2026-8-26` are
  * dates to the engine, and a ledger converted from ledger-cli is full of them.
  * Reading only `YYYY-MM-DD` left such an entry out of the file's date order, so
- * a new one landed above it (w31/109). The ledger service reads source dates
- * the same way (`SOURCE_DATE`, w31/106); the packages share no code, so it is
+ * a new one landed above it (w31-routine/109). The ledger service reads source dates
+ * the same way (`SOURCE_DATE`, w31-routine/106); the packages share no code, so it is
  * restated here.
  */
 const DATE_LINE = /^((\d{4})[-/](\d{1,2})[-/](\d{1,2}))[ \t]+(\S+)/;
@@ -461,7 +461,7 @@ const endsInsideString = (lines: readonly string[]): boolean =>
  * What appended text with a quoted string that spans lines is told. REST,
  * GraphQL and MCP all append through {@link parseDirectiveText}, so it names
  * each surface's structured entry write and file update; it named MCP's only
- * (w31/410).
+ * (w31-routine/410).
  */
 export const MULTI_LINE_STRING_HINT =
   "A quoted string cannot span lines in appended text. Put it on one line, add the entry as structured data (MCP `addLedgerEntries`, GraphQL `bulkEntries`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/entries`), or edit the file (MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file); both take a multi-line string.";
@@ -469,7 +469,7 @@ export const MULTI_LINE_STRING_HINT =
 /**
  * What appended ledger configuration (`option`, `plugin`, `include`) is told:
  * each surface's file update, as {@link MULTI_LINE_STRING_HINT} names it
- * (w31/410).
+ * (w31-routine/410).
  */
 export const CONFIGURATION_LINE_HINT =
   "Append dated directives only. To change the ledger's options, plugins or includes deliberately, edit the main file with MCP `updateLedgerFiles`, GraphQL `updateLedgerFile`, or REST `PUT` on the file.";
@@ -477,9 +477,9 @@ export const CONFIGURATION_LINE_HINT =
 /**
  * Two things stock Beancount reads that the append's line classifier does
  * not (w23-routine/240): a date not spelled `YYYY-MM-DD` (`2026/09/01`, `2026-9-1`,
- * w31/109), and a quoted string that spans lines, whose second line starts at
+ * w31-routine/109), and a quoted string that spans lines, whose second line starts at
  * column 0. A file update takes both; naming the way out on each surface is
- * the difference between a dead end and a retry (w31/410).
+ * the difference between a dead end and a retry (w31-routine/410).
  */
 function notADirectiveHint(
   head: DirectiveHead | null,
@@ -602,7 +602,7 @@ export interface InsertionResult {
   /**
    * Every block this call wrote, separators and push lines included, in the
    * order it wrote them: what maps an error below them back to its line in
-   * the file as it stands (w31/116).
+   * the file as it stands (w31-routine/116).
    */
   readonly insertions: readonly LineEdit[];
   /**
@@ -629,7 +629,7 @@ export function insertDirectives(
 ): InsertionResult {
   // Read past a leading byte-order mark, as the engine does: in front of
   // line 1 it hid that line's `pushtag` or date, so an entry was threaded
-  // into the file's scope or out of date order (w31/100). It is written back.
+  // into the file's scope or out of date order (w31-routine/100). It is written back.
   const { bom, text } = splitByteOrderMark(existing);
   // A Windows-authored file keeps CRLF: rejoining with LF rewrote every line,
   // so each append was a whole-file diff (w1/197). Detected as the ledger
@@ -675,7 +675,7 @@ export function insertDirectives(
       : working.length;
     const past = pastRefusedLines(read, placed, startsInString, eol);
     // Past a `"` no later one closes, which Beancount's lexer reads as an
-    // invalid token (w31/266), the directive's own quotes would close it, and
+    // invalid token (w31-routine/266), the directive's own quotes would close it, and
     // the string would take the directive in. It stays above the refused
     // lines then, a blank line between, which keeps it, though it gives back
     // the entry above them.
@@ -720,10 +720,10 @@ export function insertDirectives(
 /**
  * `lines` as Beancount's lexer reads them, each `"` it reads inside an
  * invalid token written as `'` (`"Dell 27" Monitor"`, a `"` that never
- * closes, `withStrayQuotesMasked`, w31/266), and whether each begins inside a
- * quoted string opened on an earlier line (w31/098). Outside strings, a line
+ * closes, `withStrayQuotesMasked`, w31-routine/266), and whether each begins inside a
+ * quoted string opened on an earlier line (w31-routine/098). Outside strings, a line
  * Beancount skips whole (`isSkippedLine`: a `*` org-mode heading, a `#` line,
- * and the rest, w31/099) opens no string, and `;` starts a comment via
+ * and the rest, w31-routine/099) opens no string, and `;` starts a comment via
  * `scanLine`.
  */
 function readLines(lines: readonly string[]): {
@@ -754,7 +754,7 @@ const lineStartsInString = (lines: readonly string[]): boolean[] =>
  * A quote no later one closes, as a half-typed `note` leaves, is an invalid
  * token to Beancount, which reads the lines below as usual. Text written
  * below it that holds a `"` closes it, and Beancount reads every line in
- * between as the string's text (w31/282).
+ * between as the string's text (w31-routine/282).
  */
 export function quoteOpeningLine(
   content: string,
@@ -787,10 +787,10 @@ export function quoteOpeningLine(
 /**
  * The line each directive in a whole ledger file starts on, 1-based, with
  * that line and the directive's kind: what a check of a file write reads
- * (w31/168), where {@link parseDirectiveText} reads only text to append. A
+ * (w31-routine/168), where {@link parseDirectiveText} reads only text to append. A
  * blank, a comment, an indented line, a line Beancount skips and a line inside
  * a multi-line string start none, and the file is read past a leading
- * byte-order mark, as the engine reads it (w31/100).
+ * byte-order mark, as the engine reads it (w31-routine/100).
  */
 export function directiveHeaders(
   text: string,
@@ -841,10 +841,10 @@ function insertionPoint(
     if (!head) continue;
     if (head.date !== null && head.date > date) {
       // A header whose date is no calendar day is no entry to Beancount: its
-      // lexer refuses the date (w31/259), so the header ends no run of
+      // lexer refuses the date (w31-routine/259), so the header ends no run of
       // entries and the scan reads on past it. A directive placed straight
       // above it goes below it instead ({@link pastRefusedLines}), where a
-      // later one of this call finds it and follows it (w31/271).
+      // later one of this call finds it and follows it (w31-routine/271).
       if (isRefusedDate(head.date)) continue;
       return last
         ? { at: last.end, after: last.kind }
@@ -888,11 +888,11 @@ function placeUnderHeading(
  * Where a directive placed at `at` goes so that no column-0 line Beancount's
  * lexer refuses the start of ({@link refusesLineStart}: `remember to ask for
  * a receipt`, `1,00 coffee`, a `2026-13-45` header) stands straight below it
- * (w31/271): past each such line, with the indented lines and string that go
+ * (w31-routine/271): past each such line, with the indented lines and string that go
  * on from it.
  *
  * Stock's parser drops the dated directive straight above such a line, and
- * since w31/270 the ledger service does too. A directive placed by date right
+ * since w31-routine/270 the ledger service does too. A directive placed by date right
  * after the entry above the line was committed, reported as added, and in no
  * balance. A blank line between the two would keep the new directive but
  * bring back the entry above, which the file has left out all along; below
@@ -1015,7 +1015,7 @@ const precedesScope = (line: string) =>
   fileStatement(line)?.keyword.startsWith("push") === true;
 
 /**
- * Where a directive goes so that it is stored as written (w31/015). The
+ * Where a directive goes so that it is stored as written (w31-routine/015). The
  * target file's `pushtag` and `pushmeta` apply by position, so a directive
  * placed by date inside a scope the file opened took its tag or metadata,
  * and the write still read "No new bean-check errors".

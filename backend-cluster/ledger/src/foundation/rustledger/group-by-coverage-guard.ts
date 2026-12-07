@@ -126,7 +126,7 @@ const isDigit = (ch: string | undefined): boolean =>
  * list is split at its top-level commas (`bql-key-lists.ts`), and a key is
  * read only as far as a numeral, or a name no longer than `longest`, the
  * longest a bare item has, could reach: a key that holds a nested list is
- * not read through (w31/379).
+ * not read through (w31-routine/379).
  */
 function groupKeys(
   text: string,
@@ -196,7 +196,7 @@ const isWord = (ch: string | undefined): boolean =>
  * more spaces, and the expression is all before those, on one line. The
  * expression tries every space of the item and reads the spaces after each
  * one, so a long run of them costs time that grows with its square
- * (w31/379).
+ * (w31-routine/379).
  */
 function asAlias(item: string): { expr: string; alias: string } | undefined {
   let alias = item.length;

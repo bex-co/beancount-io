@@ -1,6 +1,6 @@
 /**
  * A posting written with a cost or a price and no units, on the live engine
- * through the real services (w31/245). Beancount 3.2.3 takes the units
+ * through the real services (w31-routine/245). Beancount 3.2.3 takes the units
  * currency from the account's holdings before the transaction when they are
  * in exactly one currency (`categorize_by_currency`), and interpolates the
  * number in it: `Assets:CashEur  @ 1.10 USD` against `-110.00 USD` into an
@@ -114,7 +114,7 @@ export async function verifyUnitsCurrencyInference(): Promise<void> {
   deepStrictEqual(
     buy?.type === "transaction" ? buy.postings[0]?.units?.currency : null,
     "USD",
-    "the raw engine gives a posting with no units the account's currency now; check it matches stock, then drop the units rewrite (w31/245)",
+    "the raw engine gives a posting with no units the account's currency now; check it matches stock, then drop the units rewrite (w31-routine/245)",
   );
 
   const lot = (cost: string, held: string, value: string) => [
@@ -145,7 +145,7 @@ export async function verifyUnitsCurrencyInference(): Promise<void> {
         ["Income:Gains", units("-40.00", "USD")],
       ],
     },
-    "a posting with a cost or a price and no units books in the one currency its account holds, as stock does (w31/245)",
+    "a posting with a cost or a price and no units books in the one currency its account holds, as stock does (w31-routine/245)",
   );
   deepStrictEqual(
     await surfaces("units-currency-refused", REFUSED),
@@ -172,9 +172,9 @@ export async function verifyUnitsCurrencyInference(): Promise<void> {
         ["Assets:CashGbp", units("5", "GBP")],
       ],
     },
-    "a posting with no units whose account holds no currency or two is refused on its line and moves no balance or pad, as stock (w31/245)",
+    "a posting with no units whose account holds no currency or two is refused on its line and moves no balance or pad, as stock (w31-routine/245)",
   );
   console.log(
-    "✓ a posting with a cost or a price and no units takes its account's one currency, and one whose holdings do not settle it is refused (w31/245)",
+    "✓ a posting with a cost or a price and no units takes its account's one currency, and one whose holdings do not settle it is refused (w31-routine/245)",
   );
 }

@@ -61,7 +61,7 @@ describe("inactiveAfterGeneratedCloses", () => {
       ),
     );
 
-  // w31/338: stock names an account once per transaction, however many of
+  // w31-routine/338: stock names an account once per transaction, however many of
   // its postings go there, so "Late" is one error, as bean-check 3.2.3 says.
   it("refuses each transaction after a close the source does not write, once per account", () => {
     expect(
@@ -84,7 +84,7 @@ describe("inactiveAfterGeneratedCloses", () => {
     ]);
   });
 
-  // w31/325: stock validates what booking kept; a transaction it refuses or
+  // w31-routine/325: stock validates what booking kept; a transaction it refuses or
   // fails to book is gone, or keeps no posting.
   it("refuses no posting of a transaction booking refused", () => {
     const refused = transaction("2024-05-01", [
@@ -139,7 +139,7 @@ describe("inactiveAfterGeneratedCloses", () => {
     ).toEqual([]);
   });
 
-  // w31/106: a `2024/04/01` or `2024-4-1` close is a written one too, and a
+  // w31-routine/106: a `2024/04/01` or `2024-4-1` close is a written one too, and a
   // slash-dated transaction is still where the error goes.
   it("reads opens, closes and transactions in every date spelling", () => {
     const spelled = source
@@ -264,7 +264,7 @@ describe("openAutoAccounts", () => {
     ).toEqual([neverOpened("Assets:Broker")]);
   });
 
-  // w31/155: `auto` runs auto_accounts.
+  // w31-routine/155: `auto` runs auto_accounts.
   it("opens it under auto too", () => {
     expect(
       openAutoAccounts(
@@ -319,7 +319,7 @@ describe("inactivePads", () => {
     expect(check([close("Assets:Broker:VTI"), pad("2024-03-01")])).toEqual([]);
   });
 
-  // w31/107: the engine dates `2024/05/01` and `2024-5-1` as `2024-05-01`.
+  // w31-routine/107: the engine dates `2024/05/01` and `2024-5-1` as `2024-05-01`.
   it.each(["2024/05/01", "2024-5-1"])(
     "puts the error on a pad dated %s",
     (date) => {
@@ -467,7 +467,7 @@ describe("close_tree before auto_accounts", () => {
   });
 });
 
-// w31/310: Beancount's close_tree keeps a written close only of an account it
+// w31-routine/310: Beancount's close_tree keeps a written close only of an account it
 // sees opened. Its docstring closes `Assets:Brokerage`, which nothing opens,
 // over two opened children: the stream holds the children's closes alone, so
 // Fava's accounts, the attributes and the entry counts never name the parent.
@@ -610,7 +610,7 @@ describe("withoutDroppedCloses", () => {
   });
 });
 
-// w31/310: BQL reads the snapshot's stream where the engine's run keeps a
+// w31-routine/310: BQL reads the snapshot's stream where the engine's run keeps a
 // close close_tree drops, as stock's `#accounts` and `#entries` leave it out.
 describe("closeTreeDropsCloses", () => {
   const CLOSE_TREE = 'plugin "beancount.plugins.close_tree"';
@@ -642,7 +642,7 @@ describe("closeTreeDropsCloses", () => {
   });
 });
 
-// w31/311: declared after auto_accounts, close_tree closes every account it
+// w31-routine/311: declared after auto_accounts, close_tree closes every account it
 // opened under a closed parent, one only a note names too; BQL then reads
 // the snapshot's stream, which holds those closes.
 describe("closeTreeSeesAutoOpens", () => {

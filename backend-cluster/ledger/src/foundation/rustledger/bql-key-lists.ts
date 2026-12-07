@@ -1,7 +1,7 @@
 /**
  * The `GROUP BY` / `ORDER BY` / `PIVOT BY` key lists of a query, found in one
  * pass for the guards that read their items (`ordinal-range-guard.ts`,
- * `group-by-coverage-guard.ts`, w31/379).
+ * `group-by-coverage-guard.ts`, w31-routine/379).
  *
  * A list starts where its clause ends and runs to the first `)` or `;` at
  * its own paren level, or to the first word at that level that `listEnd`

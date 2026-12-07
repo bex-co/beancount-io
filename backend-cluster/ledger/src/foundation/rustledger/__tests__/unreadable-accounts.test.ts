@@ -5,7 +5,7 @@ import {
 } from "../unreadable-accounts";
 
 /**
- * An account part that starts where the engine cannot start one (w31/212
+ * An account part that starts where the engine cannot start one (w31-routine/212
  * covered another script's digit; every other unreadable start reads the
  * same way). Stock Beancount 3.2.3 loads every ledger below clean;
  * rustledger 0.24.0 reads the account as its parent
@@ -49,7 +49,7 @@ describe("an account part that starts where the engine cannot start one", () => 
     },
   );
 
-  // Every other start the engine cannot read (w31/212 stopped at other
+  // Every other start the engine cannot read (w31-routine/212 stopped at other
   // scripts' digits): stock loads each of these clean, and the raw engine
   // files the parent, so each is reported the same way.
   const STARTS = [

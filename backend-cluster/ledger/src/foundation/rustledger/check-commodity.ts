@@ -44,7 +44,7 @@ function checkCommodities(
       const key = pythonStr(context);
       const value = pythonStr(currency);
       const compiled: RegExp[] = [];
-      // Each as `re.compile(pattern).match` (w31/317).
+      // Each as `re.compile(pattern).match` (w31-routine/317).
       for (const pattern of [key, value]) {
         const read = compilePluginPattern(pattern);
         if ("regex" in read) {
@@ -80,7 +80,7 @@ function checkCommodities(
         }
         break;
       case "transaction":
-        // Stock refuses it while booking, before any plugin sees it (w31/204).
+        // Stock refuses it while booking, before any plugin sees it (w31-routine/204).
         if (isUnbookedDirective(directive)) break;
         for (const posting of directive.postings) {
           occur(posting.account, posting.units?.currency);

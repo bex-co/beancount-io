@@ -1,6 +1,6 @@
 /**
  * A comment or a key under a posting, indented no deeper than it, on the live
- * engine through the real services (w31/348). Beancount 3.2.3 gives each key
+ * engine through the real services (w31-routine/348). Beancount 3.2.3 gives each key
  * written after a posting to that posting, whatever its indent, and skips an
  * indented comment there. rustledger 0.24.0 ends the posting's metadata at a
  * comment no deeper than the posting, or a key less deep, and gave the keys
@@ -205,7 +205,7 @@ export async function verifyPostingComments(): Promise<void> {
   deepStrictEqual(
     rawOwners,
     ["transaction r-1"],
-    "the raw engine keeps a key under a comment at the posting's indent on the posting now; check the shapes below with the rewrite gone, then drop the w31/348 workaround",
+    "the raw engine keeps a key under a comment at the posting's indent on the posting now; check the shapes below with the rewrite gone, then drop the w31-routine/348 workaround",
   );
 
   for (const [name, { body, owner }] of Object.entries(SHAPES)) {
@@ -218,7 +218,7 @@ export async function verifyPostingComments(): Promise<void> {
       deepStrictEqual(
         receiptOwners(directives),
         owner,
-        `${name} (${ending}): receipt is where stock 3.2.3 reads it (w31/348)`,
+        `${name} (${ending}): receipt is where stock 3.2.3 reads it (w31-routine/348)`,
       );
     }
   }
@@ -242,7 +242,7 @@ export async function verifyPostingComments(): Promise<void> {
       ["Expenses:Food", "r-1"],
       ["Assets:Cash", null],
     ],
-    "BQL reads the key on its posting (w31/348)",
+    "BQL reads the key on its posting (w31-routine/348)",
   );
   deepStrictEqual(
     await ask("SELECT date, entry_meta('receipt') AS r"),
@@ -250,7 +250,7 @@ export async function verifyPostingComments(): Promise<void> {
       ["2026-01-02", null],
       ["2026-01-02", null],
     ],
-    "BQL reads no such key on the transaction (w31/348)",
+    "BQL reads no such key on the transaction (w31-routine/348)",
   );
 
   // The journal and the entry's context: the key on its posting, the text
@@ -293,7 +293,7 @@ export async function verifyPostingComments(): Promise<void> {
       ],
       source: [HEAD[4], ...written].join("\n"),
     },
-    "the journal serves the key on its posting and the entry as written (w31/348)",
+    "the journal serves the key on its posting and the entry as written (w31-routine/348)",
   );
   const context = await journal.getContext({
     ...params,
@@ -320,7 +320,7 @@ export async function verifyPostingComments(): Promise<void> {
       ],
       slice: [HEAD[4], ...written].join("\n"),
     },
-    "the entry's context opens it with the key on its posting (w31/348)",
+    "the entry's context opens it with the key on its posting (w31-routine/348)",
   );
 
   // link_documents matches a posting's document under that posting's
@@ -348,6 +348,6 @@ export async function verifyPostingComments(): Promise<void> {
         ["transaction", ["dok-2026-01-06"]],
       ],
     },
-    "link_documents reads a posting's document under its posting's account, as Fava 1.31 does (w31/348)",
+    "link_documents reads a posting's document under its posting's account, as Fava 1.31 does (w31-routine/348)",
   );
 }

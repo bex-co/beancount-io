@@ -1,6 +1,6 @@
 /**
  * A pattern read as Python's `re` reads a `str` pattern, written out as a
- * JavaScript pattern that matches the same text (w31/278).
+ * JavaScript pattern that matches the same text (w31-routine/278).
  *
  * Fava compiles every filter value with `re.compile(value, re.IGNORECASE)`
  * (`fava/core/filter_parser.py` `Match`) and compares the value as plain text
@@ -19,7 +19,7 @@
  *    Python reads them with and without `(?m)` and `(?s)` (`$` also before a
  *    final newline, `.` across `\r`);
  *  - `i`, `I`, `ı` and `İ` as one letter, as Python's case folding pairs
- *    them, also escaped and inside a class or a range (w31/279);
+ *    them, also escaped and inside a class or a range (w31-routine/279);
  *  - `{,n}` as `{0,n}`; `(?#…)`, and the spaces and `#` comments of `(?x)`,
  *    dropped; `(?P<n>…)`, `(?P=n)` and `\1` as numbered groups and
  *    references; an escape Python reads as its character (`\&`, `\-`, `\é`)
@@ -33,12 +33,12 @@
  * one it holds — those with the same lowercase, and the ones
  * `re/_casefix.py` pairs with that lowercase — so `(?i:k)` also reads `K`
  * and the Kelvin sign U+212A, and `(?-i:…)` inside it counts case again
- * (w31/317).
+ * (w31-routine/317).
  *
  * A pattern Python refuses throws {@link PythonPatternError}: Fava then matches
  * a filter value as plain text, and so does the ledger's `filter` expression,
  * while both packages refuse an `account` value, as `bea report` does
- * (w31/280, w31/281). A construct JavaScript cannot match as Python does
+ * (w31-routine/280, w31-routine/281). A construct JavaScript cannot match as Python does
  * throws {@link UnsupportedPatternError}, which the caller answers as bad input
  * instead of matching other text:
  * ASCII mode `(?a)`, a case-sensitive group `(?-i:…)` (Node 22 has no pattern
@@ -61,7 +61,7 @@
  * the `onecommodity` and `check_commodity` configs, and
  * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
  * `account` argument of the register, the holdings and the capital gains,
- * which it computes itself (w31/280). Change both copies in one commit: each
+ * which it computes itself (w31-routine/280). Change both copies in one commit: each
  * package's `python-pattern.test.ts` fails when they differ, and runs the
  * table in its `__tests__/python-pattern-cases.ts`, also kept identical,
  * through its own copy.

@@ -45,7 +45,7 @@ describe("LedgerRepoService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // No include closure unless a case lists one (w31/023).
+    // No include closure unless a case lists one (w31-routine/023).
     mockGetLedgerSourceFiles.mockReset();
     (authorizeLedger as jest.Mock).mockResolvedValue({
       ledgerRepoId: 1,
@@ -248,7 +248,7 @@ describe("LedgerRepoService", () => {
       );
     });
 
-    // w31/047: Gitea treats an empty sha query parameter as the default branch,
+    // w31-routine/047: Gitea treats an empty sha query parameter as the default branch,
     // and tab-only branchName strings bypass assertCommitRef, so explicit
     // empty or whitespace-only branchName values must be refused before any
     // Gitea call.
@@ -280,7 +280,7 @@ describe("LedgerRepoService", () => {
       },
     );
 
-    // w31/062: line-break branchName refs must be refused upfront before any
+    // w31-routine/062: line-break branchName refs must be refused upfront before any
     // Gitea call.
     it.each(["\n", "\r\n", "main\nfoo", ":/restore\nfoo"])(
       "refuses line-break branchName=%j as BadUserInputError before calling Gitea",
@@ -373,7 +373,7 @@ describe("LedgerRepoService", () => {
       });
 
       // w21/200: size, sha and the last commit travel with the listing;
-      // w31/395: so do that commit's dates, null when the listing has none.
+      // w31-routine/395: so do that commit's dates, null when the listing has none.
       expect(result).toEqual([
         {
           path: "sub",
@@ -692,7 +692,7 @@ describe("LedgerRepoService", () => {
       expect(mockGetLedgerFilesContent).not.toHaveBeenCalled();
     });
 
-    // w31/075: SHA-less updates and deletes still target an existing file, so a
+    // w31-routine/075: SHA-less updates and deletes still target an existing file, so a
     // dry run must verify existence and file type instead of skipping the read.
     it.each(["update", "delete"] as const)(
       "refuses a dry-run %s without sha when the file does not exist",
@@ -949,7 +949,7 @@ describe("LedgerRepoService", () => {
       ).rejects.toMatchObject({ category: "NOT_FOUND" });
     });
 
-    // w31/066: malformed blob SHAs must fail upfront with BAD_USER_INPUT
+    // w31-routine/066: malformed blob SHAs must fail upfront with BAD_USER_INPUT
     // without calling Gitea, on both dry-run and commit.
     it.each(["", "   ", "not-a-sha", "A".repeat(40), "a".repeat(39)])(
       "refuses malformed sha=%j on update and delete without calling Gitea",
@@ -1005,7 +1005,7 @@ describe("LedgerRepoService", () => {
       expect(mockGetLedgerDirContent.mock.calls.length).toBeLessThanOrEqual(2);
     });
 
-    // w31/085: case-, Unicode-, and invisible-character-colliding parent
+    // w31-routine/085: case-, Unicode-, and invisible-character-colliding parent
     // folders in one batch must be refused upfront on dry-run and commit alike.
     it.each([
       [
@@ -1025,7 +1025,7 @@ describe("LedgerRepoService", () => {
         "dir/b.bean already exists as dir\u200b",
       ],
     ])(
-      "refuses colliding parent folders %j and %j on dry-run and commit without calling Gitea (w31/085)",
+      "refuses colliding parent folders %j and %j on dry-run and commit without calling Gitea (w31-routine/085)",
       async (first, second, expectedMessage) => {
         for (const dryRun of [true, false]) {
           await expect(
@@ -1052,7 +1052,7 @@ describe("LedgerRepoService", () => {
       },
     );
 
-    it("still refuses file-vs-folder case-variant collision with file/folder conflict message (w31/085)", async () => {
+    it("still refuses file-vs-folder case-variant collision with file/folder conflict message (w31-routine/085)", async () => {
       await expect(
         service.changeFiles({
           ledgerId: LEDGER_ID,
@@ -1072,7 +1072,7 @@ describe("LedgerRepoService", () => {
       expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
     });
 
-    it("allows creating multiple files in the same new folder spelling (w31/085)", async () => {
+    it("allows creating multiple files in the same new folder spelling (w31-routine/085)", async () => {
       mockGetLedgerDirContent.mockResolvedValue({
         data: { success: true, data: [] },
       });
@@ -1232,7 +1232,7 @@ describe("LedgerRepoService", () => {
         ).rejects.toThrow(/still included by main\.bean/);
       });
 
-      // w31/398: the caller's spelling of the one-call fix reaches the refusal.
+      // w31-routine/398: the caller's spelling of the one-call fix reaches the refusal.
       it("names the caller's removeIncludes flag as the fix", async () => {
         dirWith([
           { path: "main.bean", type: "file" },
@@ -1300,7 +1300,7 @@ describe("LedgerRepoService", () => {
         expect(mockChangeLedgerFiles).toHaveBeenCalledTimes(1);
       });
 
-      // w31/097: an include-looking line inside a multiline string is narration text, not an include directive.
+      // w31-routine/097: an include-looking line inside a multiline string is narration text, not an include directive.
       it("ignores include-like lines inside multiline strings and still guards real includes after them", async () => {
         dirWith([
           { path: "main.bean", type: "file" },
@@ -1430,7 +1430,7 @@ describe("LedgerRepoService", () => {
         expect(mockChangeLedgerFiles).toHaveBeenCalledTimes(2);
       });
 
-      // w31/023: a non-`.bean` file the ledger loads includes as much as a
+      // w31-routine/023: a non-`.bean` file the ledger loads includes as much as a
       // `.bean` file does; a text file it never loads does not.
       describe("includers the ledger loads that are not .bean files", () => {
         const tree = {
@@ -1576,7 +1576,7 @@ describe("LedgerRepoService", () => {
     });
   });
 
-  // w31/149: an account rename moves the statements in its documents folder,
+  // w31-routine/149: an account rename moves the statements in its documents folder,
   // PDFs included, in the commit that rewrites the ledger files.
   describe("changeGeneratedFiles with a move", () => {
     const PDF = Buffer.from([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0xfe, 0x0a]);

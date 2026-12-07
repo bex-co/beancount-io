@@ -1,6 +1,6 @@
 /**
  * A statement's keyword with a token written against it, on the live engine
- * through the real services (w31/294). Stock 3.2.3's lexer reads `pushtag1`,
+ * through the real services (w31-routine/294). Stock 3.2.3's lexer reads `pushtag1`,
  * `pushtags`, `includes`, `options` or `pushmeta-` as the keyword and a token
  * after it, which its grammar (`syntax error, unexpected NUMBER, expecting
  * TAG`) or its lexer (`Invalid token: 's'`) refuses, and Beancount drops the
@@ -100,7 +100,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
   deepStrictEqual(
     rawTags,
     [["trip"]],
-    "the raw engine refuses `pushtag1 #trip` now; check its error stands where stock's does (w31/294)",
+    "the raw engine refuses `pushtag1 #trip` now; check its error stands where stock's does (w31-routine/294)",
   );
 
   // The note's repro: line 5 is the pushtag, line 9 the poptag.
@@ -126,7 +126,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
         entries: [["Latte", "", ""]],
         title: null,
       },
-      `\`${line}\` pushes nothing, beside stock's error on its line (w31/294)`,
+      `\`${line}\` pushes nothing, beside stock's error on its line (w31-routine/294)`,
     );
   }
   deepStrictEqual(
@@ -136,7 +136,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       entries: [["Latte", "trip", ""]],
       title: null,
     },
-    "a doubled keyword: stock reads the second pushtag, and reports the first (w31/294)",
+    "a doubled keyword: stock reads the second pushtag, and reports the first (w31-routine/294)",
   );
   for (const line of ["pushtag #trip", "pushtag#trip"]) {
     deepStrictEqual(
@@ -162,7 +162,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       ],
       title: null,
     },
-    "`poptag1 #trip` pops nothing, so the bagel keeps the tag (w31/294)",
+    "`poptag1 #trip` pops nothing, so the bagel keeps the tag (w31-routine/294)",
   );
   deepStrictEqual(
     await load([
@@ -179,7 +179,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       entries: [["Latte", "", ""]],
       title: null,
     },
-    "`pushmeta1 trip:` pushes nothing (w31/294)",
+    "`pushmeta1 trip:` pushes nothing (w31-routine/294)",
   );
   deepStrictEqual(
     await load([
@@ -198,7 +198,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       ],
       title: null,
     },
-    "`popmeta- trip:` pops nothing, so the bagel keeps the key (w31/294)",
+    "`popmeta- trip:` pops nothing, so the bagel keeps the key (w31-routine/294)",
   );
 
   // `include`: the other file's entry counts only for the spaced statement.
@@ -217,7 +217,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
     deepStrictEqual(
       await load([...OPENS, line], other),
       { errors: [[5, unexpected]], entries: [], title: null },
-      `\`${line}\` loads no file (w31/294)`,
+      `\`${line}\` loads no file (w31-routine/294)`,
     );
   }
 
@@ -236,7 +236,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       [5, "Invalid token"],
       [6, "Account Expenses:Snack was never opened"],
     ],
-    "`plugins` runs no plugin (w31/294)",
+    "`plugins` runs no plugin (w31-routine/294)",
   );
 
   // `option`: the title, and a booking method.
@@ -252,7 +252,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       entries: [],
       title: null,
     },
-    "`option1` sets no title (w31/294)",
+    "`option1` sets no title (w31-routine/294)",
   );
   const LOTS = [
     "2026-01-01 open Assets:Brokerage",
@@ -280,7 +280,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
       [1, "Invalid token"],
       [14, "Ambiguous lot match"],
     ],
-    "`options` keeps STRICT booking, which refuses the {} sale (w31/294)",
+    "`options` keeps STRICT booking, which refuses the {} sale (w31-routine/294)",
   );
 
   // Every write preview and gate diffs this error list: the note's live
@@ -334,7 +334,7 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
         [13, "poptag attempted on tag 'qa-20261203-r11' which was never pushed"],
       ],
     ],
-    "the dry run previews stock's syntax error and its pop error (w31/294)",
+    "the dry run previews stock's syntax error and its pop error (w31-routine/294)",
   );
   let refusal = "";
   try {
@@ -348,6 +348,6 @@ export async function verifyGluedStatementKeywords(): Promise<void> {
     `the write is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a statement with a token written against its keyword loads, runs, sets, pushes and pops nothing, beside stock's error on its line (w31/294)",
+    "✓ a statement with a token written against its keyword loads, runs, sets, pushes and pops nothing, beside stock's error on its line (w31-routine/294)",
   );
 }

@@ -33,13 +33,13 @@ const identity: Identity = {
   scopes: new Set(["ledger.read", "ledger.write"]),
   ledgerScope: "alice/main",
 };
-/** Each surface's own directory listing, which a directory rename names (w31/408). */
+/** Each surface's own directory listing, which a directory rename names (w31-routine/408). */
 const DIRECTORY_LISTING: Record<string, string> = {
   mcp: "MCP `listLedgerFiles`",
   gql: "GraphQL `getLedgerDirContent`",
   rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`",
 };
-/** Each surface's own file update, which the entry point's refusal names (w31/410). */
+/** Each surface's own file update, which the entry point's refusal names (w31-routine/410). */
 const FILE_UPDATE: Record<string, string> = {
   mcp: "MCP `updateLedgerFiles` with `content`",
   gql: "GraphQL `updateLedgerFile`",
@@ -95,7 +95,7 @@ async function fixture(
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   // The include closure from main.bean, as the ledger service lists it
   // (exact includes are enough here): a non-`.bean` file in it is an
-  // includer (w31/023).
+  // includer (w31-routine/023).
   const sourceFiles = () => {
     const reached = new Set<string>();
     const pending = ["main.bean"];
@@ -126,7 +126,7 @@ async function fixture(
     };
   };
   // Matches ledger/src/api/files.ts: GET /files collapses directories to null,
-  // while POST /files-content preserves `{ type: "dir" }` entries (w31/087).
+  // while POST /files-content preserves `{ type: "dir" }` entries (w31-routine/087).
   const toContentEntry = (path: string) => {
     const file = toPublic(path);
     if (file) return file;
@@ -612,7 +612,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
       await f.close();
     }
   });
-  // w31/087: GET /files collapses directories to null; rename must still
+  // w31-routine/087: GET /files collapses directories to null; rename must still
   // distinguish an existing directory from a missing file on every surface.
   it.each([false, true])(
     "refuses renaming an existing directory as BAD_USER_INPUT (dryRun=%s)",
@@ -639,7 +639,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
           message: "reports is a directory, not a file",
           hint: RENAME_DIRECTORY_HINT,
         });
-        // w31/408: the listing it points to is this surface's own. It named
+        // w31-routine/408: the listing it points to is this surface's own. It named
         // only MCP's `listLedgerFiles` on all three.
         expect(outcome.hint).toContain(DIRECTORY_LISTING[surface]);
         if (surface === "rest") {
@@ -824,7 +824,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
       await f.close();
     }
   });
-  // w31/093: rewriting an exact include line to a path containing `[` emits a
+  // w31-routine/093: rewriting an exact include line to a path containing `[` emits a
   // glob pattern that Beancount / rustledger cannot load literally.
   it.each([true, false])(
     "refuses renaming an included file to a bracketed newPath as BAD_USER_INPUT (dryRun=%s)",
@@ -1551,7 +1551,7 @@ describe.each(["rest", "gql", "mcp"])("the entry point via %s", (surface) => {
         ),
         hint: ENTRY_POINT_HINT,
       });
-      // w31/410: the file update it points to is this surface's own. It named
+      // w31-routine/410: the file update it points to is this surface's own. It named
       // MCP's and REST's only.
       expect(outcome.hint).toContain(FILE_UPDATE[surface]);
       if (surface === "rest")
@@ -1665,7 +1665,7 @@ describe.each(["rest", "gql", "mcp"])(
 );
 
 /**
- * w31/133. Beancount resolves a relative `document` filename against the
+ * w31-routine/133. Beancount resolves a relative `document` filename against the
  * directory of the file that declares it, as it does an include, so moving
  * `qa-books/docs.bean` to the root left `document … "receipt.txt"` naming a
  * root `receipt.txt` that is not there, and the commit was red.
@@ -1818,7 +1818,7 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/023: a non-`.bean` file the ledger loads (`include "qa/list.txt"`) is
+// w31-routine/023: a non-`.bean` file the ledger loads (`include "qa/list.txt"`) is
 // an includer like any `.bean` file, for rename, its own moved includes and
 // delete, on every surface. A text file the ledger never loads is not, even
 // when it quotes an include line.
@@ -1970,7 +1970,7 @@ describe("dot-prefix normalization", () => {
 });
 
 /**
- * w31/137. Both paths were refused with the bare "Invalid file path", and MCP
+ * w31-routine/137. Both paths were refused with the bare "Invalid file path", and MCP
  * drops the `field` REST and GraphQL carry, so an agent could not tell whether
  * `oldPath` or `newPath` was wrong. The message now quotes the wrong one and
  * names the rule, on every surface, and REST and GraphQL keep the field.
@@ -2040,7 +2040,7 @@ describe.each(["rest", "mcp", "gql"])("delete guard via %s", (surface) => {
     }
   });
 
-  // w31/398: the refusal names the one-call fix in the surface's own
+  // w31-routine/398: the refusal names the one-call fix in the surface's own
   // spelling, as the rename refusal names `updateIncludes`.
   it("names this surface's removeIncludes flag as the fix", async () => {
     const flag = surface === "mcp" ? "remove_includes" : "removeIncludes";
@@ -2122,10 +2122,10 @@ describe.each(["rest", "mcp", "gql"])("delete guard via %s", (surface) => {
   });
 });
 
-// w31/097: lines inside multiline Beancount strings must never be treated as
+// w31-routine/097: lines inside multiline Beancount strings must never be treated as
 // `include` directives by delete, rename, or cross-folder file moves.
 describe.each(["rest", "gql", "mcp"])(
-  "multiline strings containing include lines via %s (w31/097)",
+  "multiline strings containing include lines via %s (w31-routine/097)",
   (surface) => {
     const MAIN_WITH_MULTILINE = [
       '2026-08-30 * "Landlord" "Monthly rent',
@@ -2258,13 +2258,13 @@ describe("rename annotation follows its real effects", () => {
   });
 });
 
-// w31/170: a rename moves a file's text unchanged and refuses every rename
+// w31-routine/170: a rename moves a file's text unchanged and refuses every rename
 // that would take it, or a file it includes, out of what the ledger loads, so
 // it cannot drop the only `open` a budget relies on. Every way it could is
 // refused with nothing written; the renames that commit leave the `open` in a
 // loaded file, byte for byte.
 describe.each(["rest", "gql", "mcp"])(
-  "a rename never unloads the only open of a budgeted account via %s (w31/170)",
+  "a rename never unloads the only open of a budgeted account via %s (w31-routine/170)",
   (surface) => {
     const OPEN = "2026-01-01 open Expenses:Food:Groceries USD\n";
     const ledger = {

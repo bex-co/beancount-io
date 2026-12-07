@@ -9,7 +9,7 @@ const CLOSE = /\bclose(\s+on)?\b/i;
 /**
  * rustledger 0.24.0 applies a PRINT filter only to transactions (w5/1201),
  * and no PRINT window at all: `PRINT FROM CLOSE ON …` and `FROM OPEN ON …`
- * printed every directive in the ledger (w31/322). Both are refused. A bare
+ * printed every directive in the ledger (w31-routine/322). Both are refused. A bare
  * `PRINT FROM` and `FROM CLEAR` are left to the engine and its CLEAR guard.
  */
 export function printFromError(query: string): QueryResult | undefined {

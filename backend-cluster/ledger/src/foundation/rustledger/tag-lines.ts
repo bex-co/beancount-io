@@ -2,8 +2,8 @@ import { stockTokenAt } from "./posting-syntax-errors";
 import { END_OF_LINE, stockTokens, type TokenWalk } from "./stock-token-walk";
 
 /**
- * Where stock's parser reads on past a syntax error on a line (w31/244,
- * w31/269, w31/285).
+ * Where stock's parser reads on past a syntax error on a line (w31-routine/244,
+ * w31-routine/269, w31-routine/285).
  *
  * Beancount 3.2.3's lexer skips a column-0 line that starts with `#` only when
  * no tag character follows: `#[A-Za-z0-9\-_/.]+` is the longest match, so a
@@ -20,10 +20,10 @@ import { END_OF_LINE, stockTokens, type TokenWalk } from "./stock-token-walk";
  * for what follows its fields (`option "title" "x" include "2024.bean"`) is
  * read on from the same way, and so is a dated line whose directive stock
  * refuses for a token on it (`2026-08-30 2026-08-31 * "Coffee"`, `… balance
- * Assets:Cash 49.75 USD 2026-08-30 * "Coffee"`, w31/287), and a dated
+ * Assets:Cash 49.75 USD 2026-08-30 * "Coffee"`, w31-routine/287), and a dated
  * directive's indented line that starts a declaration (`  include
  * "2024.bean"` under a posting) or has one run onto it (`  Assets:Cash -5.00
- * USD 2026-08-30 * "Coffee"`, w31/289).
+ * USD 2026-08-30 * "Coffee"`, w31-routine/289).
  */
 
 /** A column-0 line that starts with a tag, which stock's lexer reads as tokens. */
@@ -32,7 +32,7 @@ const TAG_LINE_START = /^#[A-Za-z0-9_/.-]/u;
 /**
  * A column-0 line Beancount skips whole, as a pattern to read at a line's
  * start outside a string: one that starts with `*`, `:`, `!`, `&`, `?` or `%`,
- * or with a `#` no tag character follows (w21/654, w31/099). A tag line is
+ * or with a `#` no tag character follows (w21/654, w31-routine/099). A tag line is
  * none ({@link TAG_LINE_START}).
  */
 export const SKIPPED_LINE = String.raw`(?:[*:!&?%]|#(?![A-Za-z0-9_/.-]))[^\n]*`;
@@ -136,8 +136,8 @@ export const declarationOf = (
 
 /**
  * How stock reads `line`, a column-0 line whose first token its parser
- * refuses, after that error; `undefined` for any other line (w31/269,
- * w31/285). That first token is a tag (`#TODO`), one its lexer refuses
+ * refuses, after that error; `undefined` for any other line (w31-routine/269,
+ * w31-routine/285). That first token is a tag (`#TODO`), one its lexer refuses
  * (`old`, `x`, `$4.50`), or one no declaration starts with (`//`, `--`, a
  * currency such as `TODO:` or `REM`, a number, an account, a closed string).
  * A blank, indented or `;` line, a line Beancount skips whole, a date, a
@@ -180,7 +180,7 @@ export function tagLineStop(line: string): TagLineStop | undefined {
 
 /**
  * A statement's keyword at the start of a line, as stock's lexer reads it
- * (w31/294): the keyword, whatever is written against it. Its lexer reads
+ * (w31-routine/294): the keyword, whatever is written against it. Its lexer reads
  * `pushtag1`, `pushtags`, `option-`, `include"q"` and `pushtagpushtag` as the
  * keyword and a token after it, which its grammar then refuses (`syntax error,
  * unexpected NUMBER, expecting TAG`, `Invalid token: 's'`) or, for a field
@@ -195,7 +195,7 @@ export const STATEMENT_KEYWORD_RE =
  * refuses for what follows its fields (`option "title" "x" include
  * "sub.bean"`, `plugin "…" 2026-08-30 * "Coffee"`) or for a token written
  * against its keyword (`pushtaginclude "sub.bean"`, `pushtagpushtag #trip`,
- * w31/294), or `undefined` (w31/285). A statement's fields are strings, a
+ * w31-routine/294), or `undefined` (w31-routine/285). A statement's fields are strings, a
  * tag, or a key and one value, and none starts a declaration, so the first
  * declaration after the keyword is where the parser, having dropped the
  * statement at the token it refused, reads on; a `pushmeta` value that is a
@@ -331,7 +331,7 @@ export interface IndentedLineError {
 
 /**
  * The first token stock's grammar refuses on `line`, an indented line of a
- * dated directive's body, before the line's end (w31/289). A transaction's
+ * dated directive's body, before the line's end (w31-routine/289). A transaction's
  * line is a posting, a key and its value, or tags and links; any other
  * directive's is a key and its value. `undefined` for a line that reads to
  * its end, one that ends wanting more (`{1 USD`), and one that stops at a
@@ -385,7 +385,7 @@ export const mayHoldDeclaration = (line: string): boolean =>
 /**
  * The declaration stock's parser recovers to on `line`, an indented line of
  * a dated directive's body (a `transaction`'s or another's), and the token it
- * refused there, or `undefined` (w31/285, w31/289). From the first token its
+ * refused there, or `undefined` (w31-routine/285, w31-routine/289). From the first token its
  * grammar refuses on the line ({@link indentedLineError}) it drops each up to
  * one a declaration starts with, as on any line it errs on, and drops the
  * directive. So an indented declaration (`  include "sub.bean"`,
@@ -474,7 +474,7 @@ export interface DatedLineError {
  * include "x"`), or the first one after the directive's fields
  * ({@link DATED_FIELDS}). `undefined` for any other line, a line whose
  * directive reads to its end, and one that stops at a string going on past
- * the line, which is read where it closes (w31/287).
+ * the line, which is read where it closes (w31-routine/287).
  */
 export function datedLineError(line: string): DatedLineError | undefined {
   if (!/^\d/u.test(line)) return undefined;
@@ -501,7 +501,7 @@ const LATER_DECLARATION =
 /**
  * The declaration stock's parser recovers to on `line`, a column-0 line that
  * starts with a date whose directive it refuses ({@link datedLineError}), or
- * `undefined` (w31/287). From the token it refuses, it drops each up to one a
+ * `undefined` (w31-routine/287). From the token it refuses, it drops each up to one a
  * declaration starts with, as on any line it errs on, so `2026-08-30
  * 2026-08-31 * "Coffee"`, `2026-08-30 // 2026-08-31 * …`, `… balance
  * Assets:Cash 49.75 USD 2026-08-31 * "Coffee"` and `2026-08-30 * "a" include

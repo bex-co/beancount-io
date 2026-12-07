@@ -22,7 +22,7 @@ const key = (...parts: string[]) => parts.join("\u0000");
  * account's and its children's, in stock's order, just before that balance,
  * earlier padding of the account included. rustledger 0.24.0 pads it
  * silently, so a brokerage account reconciled with a `pad` read clean where
- * `bean-check` refuses it (w31/194).
+ * `bean-check` refuses it (w31-routine/194).
  *
  * `balances` maps each kept padding to the balance it fills, objects of
  * `directives`, the sorted stream without padding. A transaction that failed

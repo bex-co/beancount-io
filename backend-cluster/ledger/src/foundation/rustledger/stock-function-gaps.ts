@@ -5,7 +5,7 @@ import { applyEdits, type Edit } from "./bql-select-scopes";
 /**
  * Three stock beanquery 0.2.0 function forms rustledger 0.24.0 has no
  * equivalent of, refused naming the spelling that works, and one it can
- * answer (w31/328).
+ * answer (w31-routine/328).
  *
  * - `getitem(open_meta(account), key)`, the beancount 2 spelling of an open
  *   directive's metadata value, runs as `open_meta(account, key)`. Stock reads
@@ -27,7 +27,7 @@ import { applyEdits, type Edit } from "./bql-select-scopes";
  * argument(s), got 3`) say what failed but not what to write. Each refusal
  * here names it, before the query runs, so REST, GraphQL and MCP read the same
  * words. The BQL oracle pins the rewrite and allowlists the refusals
- * (`scripts/bql-oracle/`, `source: w31/328`), and `verify:rustledger` fails
+ * (`scripts/bql-oracle/`, `source: w31-routine/328`), and `verify:rustledger` fails
  * when an engine bump answers one of them itself.
  */
 export function withStockOpenMeta(query: string): string {
@@ -42,7 +42,7 @@ export function withStockOpenMeta(query: string): string {
   // is rewritten inside it, so the three edits that turn one into the other
   // touch none of another's: written all at once, they read what rewriting
   // the innermost first and reading the query again after each read, at the
-  // cost of a pass over the query for each rewrite (w31/379).
+  // cost of a pass over the query for each rewrite (w31-routine/379).
   const edits: Edit[] = [];
   for (const { start, args } of callSpans(query, "getitem")) {
     if (args.length !== 2) continue;

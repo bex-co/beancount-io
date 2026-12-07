@@ -1,6 +1,6 @@
 /**
  * A dated line stock's parser refuses partway, on the live engine through the
- * real services (w31/287). Beancount 3.2.3's parser, recovering from a syntax
+ * real services (w31-routine/287). Beancount 3.2.3's parser, recovering from a syntax
  * error on a line, drops each token up to a date and the flag or keyword
  * after it, or a statement's keyword, and reads the directive or statement
  * that starts there, a dated line's included: a second date typed in front of
@@ -104,7 +104,7 @@ async function load(files: Record<string, string>) {
 
 export async function verifyRecoveredDatedLines(): Promise<void> {
   // The raw engine refuses the line and the postings below it, so the coffee
-  // is not booked. Once it books it as stock does, drop the w31/287 reading
+  // is not booked. Once it books it as stock does, drop the w31-routine/287 reading
   // from `datedLineStop` (`tag-lines.ts`).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
@@ -120,7 +120,7 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
   deepStrictEqual(
     rawNarrations,
     ["fund"],
-    "the raw engine books a directive later on a dated line stock refuses now; check it gives stock's errors, then drop the w31/287 reading",
+    "the raw engine books a directive later on a dated line stock refuses now; check it gives stock's errors, then drop the w31-routine/287 reading",
   );
 
   const { factory } = committingRepo({ "main.bean": ledger(COFFEE[0]!) });
@@ -134,7 +134,7 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
         errors: [error],
         balances: [["Assets:Cash", units("44.75", "USD")]],
       },
-      `${name}: the coffee books, beside stock's one error, and the balance after it passes (w31/287)`,
+      `${name}: the coffee books, beside stock's one error, and the balance after it passes (w31-routine/287)`,
     );
     // Every write preview (updateLedgerFiles' dry run on MCP and REST,
     // GraphQL's updateLedgerFile) diffs this error list.
@@ -153,7 +153,7 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
     deepStrictEqual(
       projected.newErrors.map((found) => [found.source?.lineno, found.message]),
       [error],
-      `${name}: the dry run previews stock's one error, and no failed balance (w31/287)`,
+      `${name}: the dry run previews stock's one error, and no failed balance (w31-routine/287)`,
     );
   }
 
@@ -181,7 +181,7 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
     deepStrictEqual(
       await load(withSub(line)),
       { errors: [[10, error]], cash: "44.75", tags: [[], []] },
-      `\`${line}\` loads its file, as stock does (w31/287)`,
+      `\`${line}\` loads its file, as stock does (w31-routine/287)`,
     );
   }
 
@@ -201,7 +201,7 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
       cash: "44.75",
       tags: [[], ["trip"]],
     },
-    "`2026-08-29 pushtag #trip` tags the entry below it (w31/287)",
+    "`2026-08-29 pushtag #trip` tags the entry below it (w31-routine/287)",
   );
 
   const opened = await load({
@@ -221,9 +221,9 @@ export async function verifyRecoveredDatedLines(): Promise<void> {
       [10, "syntax error, unexpected DATE"],
       [14, "syntax error, unexpected DATE, expecting end of file or EOL"],
     ],
-    "the second date's open opens its account, and the second balance is checked and passes (w31/287)",
+    "the second date's open opens its account, and the second balance is checked and passes (w31-routine/287)",
   );
   console.log(
-    "✓ a dated line stock refuses partway books, opens, checks, loads or tags the declaration later on it (w31/287)",
+    "✓ a dated line stock refuses partway books, opens, checks, loads or tags the declaration later on it (w31-routine/287)",
   );
 }

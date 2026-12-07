@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/251): the parse reports each account and option value
+ * Wiring test (w31-routine/251): the parse reports each account and option value
  * stock refuses, and never hands the engine a root option stock refuses. The
  * live engine's reading is pinned in `scripts/stock-account-names.ts`; here
  * the loader is stubbed, records what it is handed, opens each `open` line's

@@ -36,7 +36,7 @@ export interface ClosingBalances {
 
 /**
  * The engine's failures of `check_closing`'s zero balances on an account
- * that has a `close` (w31/367). Stock reports each at `<check_closing>:0`,
+ * that has a `close` (w31-routine/367). Stock reports each at `<check_closing>:0`,
  * in no file, and `check_drained`'s on the close line; the engine words both
  * alike and places neither, so each read as `check_drained`'s and went on
  * the close line, a copy of its error there. They are told apart by their
@@ -148,7 +148,7 @@ export function closingBalances(
  * `check_drained` made after a close `close_tree` drops where stock's makes
  * none (`drainsOfDroppedCloses`): the journal, entry counts and BQL listed a
  * balance check stock does not have, and one the account failed was an
- * error bean-check does not report (w31/311). The engine's failure of each
+ * error bean-check does not report (w31-routine/311). The engine's failure of each
  * such balance goes with it; `closing`, the failures of check_closing's
  * balances, stay.
  */
@@ -191,20 +191,20 @@ export function withoutDroppedCloseDrains(
  * metadata, so bean-check reports a closed account that still holds money on
  * its `close` line: "Balance failed for 'Assets:Cash': expected 0 USD !=
  * accumulated 49.75 USD (49.75 too much)". The engine reports its own zero
- * balance with no file or line, in its own words (w31/156). Declared, each of
+ * balance with no file or line, in its own words (w31-routine/156). Declared, each of
  * those errors for a closed account takes Beancount's words and the line of
  * the account's written close. A close that close_tree made has no line in
  * stock either (`<beancount.plugins.close_tree>:0`), so its error stays
  * unlocated.
  *
  * Beancount adds no zero balance for a currency that a balance written on
- * the close date already checks (w31/158). The engine still checks it, so
+ * the close date already checks (w31-routine/158). The engine still checks it, so
  * one of its errors for that account and currency is dropped per close date
  * that has such a balance, and per run: the engine drains again for a
  * second `check_drained`, which skips the currency too.
  *
  * The failures of `check_closing`'s balances stay as the engine reports
- * them, as stock places them nowhere (w31/367, {@link closingBalances}).
+ * them, as stock places them nowhere (w31-routine/367, {@link closingBalances}).
  * Its balance on a close date checks that currency only for a run of
  * `check_drained` declared after it, which sees it.
  */

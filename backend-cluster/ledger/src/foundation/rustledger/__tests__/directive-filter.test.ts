@@ -136,7 +136,7 @@ describe("posting cost comparisons", () => {
   });
 });
 
-describe("posting cost text searches (w31/277)", () => {
+describe("posting cost text searches (w31-routine/277)", () => {
   // The engine's directives for a labelled buy and a FIFO sale booked from it
   // (`-4 AAPL {} @ 170.00 USD` books the lot's cost, date and label), and a
   // lot bought with a total. Fava 1.31 counts are in the comments.
@@ -305,7 +305,7 @@ describe("filterDirectives — AccountFilter parity", () => {
 });
 
 /**
- * w31/281: an `account` value Python's `re` cannot compile is refused, as
+ * w31-routine/281: an `account` value Python's `re` cannot compile is refused, as
  * `bea report` refuses it. Fava compares it as plain text, which no account
  * name is, so `*Food*` answered every statement and journal with nothing.
  */
@@ -445,7 +445,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
-  // w31/162: punctuation in a bare word (`Amazon.com`, `AT&T`, the `!` flag)
+  // w31-routine/162: punctuation in a bare word (`Amazon.com`, `AT&T`, the `!` flag)
   // was refused with no fix, and the hints that did exist quoted only the
   // character or the digits — `payee:"7"eleven` then parses as `payee:"7"`
   // AND a bare `eleven`, a different filter accepted without a word.
@@ -526,7 +526,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
-  // w31/261: inside `any(...)`/`all(...)` the test runs against each
+  // w31-routine/261: inside `any(...)`/`all(...)` the test runs against each
   // posting, which has no tags, links, payee or narration. A `#tag`, `^link`
   // or word there matched nothing, so `any(#travel)` answered "no entries",
   // `all(#travel)` every open and balance, and `-any(#travel)` everything —
@@ -680,7 +680,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
-  // w31/180: a word or `key:value` value is Fava's `Match`, a case-insensitive
+  // w31-routine/180: a word or `key:value` value is Fava's `Match`, a case-insensitive
   // regular expression searched anywhere, so a card processor's payee as a
   // bank import spells it (`SQ *COFFEE`) needs its `*` escaped. The served
   // `filter` description (backend-v2 `journal-filter-description.ts`) shows
@@ -736,7 +736,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
-  // w31/278: Fava compiles a value with Python's `re`, where `\b` and `\w`
+  // w31-routine/278: Fava compiles a value with Python's `re`, where `\b` and `\w`
   // know every script and `\A`/`\Z` are the text's ends. Read as JavaScript,
   // `"\bcafé\b"` found nothing, `"\bcaf\b"` found Café, and `"\ASalary"`
   // looked for the text "ASalary". The expected payees are what Fava 1.31's
@@ -911,7 +911,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives([note], { filter: "#other" })).toEqual([]);
   });
 
-  // w31/416: Beancount 3's Note, like its Document and Transaction, has
+  // w31-routine/416: Beancount 3's Note, like its Document and Transaction, has
   // `tags` and `links` attributes, so Fava 1.31's `tags:`/`links:` read them
   // (pushed tags included) and never the metadata. Expected sets are Fava's
   // `FilteredLedger` on the same text.
@@ -1231,7 +1231,7 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives(all, { filter: "STAR" })).toEqual([other]);
   });
 
-  // w31/279: Python's re.IGNORECASE reads i, I, ı and İ as one letter, so a
+  // w31-routine/279: Python's re.IGNORECASE reads i, I, ı and İ as one letter, so a
   // Turkish name typed on another keyboard finds the bank's spelling. Each
   // answer is Fava 1.31's AdvancedFilter on the same ledger.
   it("finds a Turkish dotless ı by its plain i, and the other way round", () => {
@@ -1556,7 +1556,7 @@ describe("parseDateRange — relative variables + fiscal year end", () => {
     });
   });
 
-  it("keeps the calendar year for a month outside 1-24 (Fava 1.31, w31/211)", () => {
+  it("keeps the calendar year for a month outside 1-24 (Fava 1.31, w31-routine/211)", () => {
     // `FiscalYearEnd.__init__` refuses the month, so the option keeps its
     // default: `00-31` no longer moves FY2026 to 2025 nor `99-31` to
     // 2033-04-01, and the relative fiscal terms are calendar years too.
@@ -1721,7 +1721,7 @@ describe("parseDateRange — fiscal_quarter substitution (util/date parity)", ()
 
 describe("parseDateRange — early years (w5/936)", () => {
   // Fava 1.31 reads four digits after a variable as a year, never as an
-  // offset (w31/221), so years before 1000 are named directly. Mirror of
+  // offset (w31-routine/221), so years before 1000 are named directly. Mirror of
   // `cli/tests/test_report_early_year_periods.py`.
   it.each([
     ["0999", "0999-01-01", "1000-01-01"],
@@ -1784,11 +1784,11 @@ describe("parseDateRange — leap-day parity with fava/util/date (w5/966)", () =
   });
 });
 
-// w31/221: the hosted parser was a port of the regex grammar Fava replaced in
+// w31-routine/221: the hosted parser was a port of the regex grammar Fava replaced in
 // 1.31. It took any number of digits as an offset, so `month-2027-03` (this
 // month through March 2027) read as the single day 1858-01-03, and it
 // refused `2026-3`, `month - 1` and `(year)-3`, which Fava 1.31 reads.
-describe("parseDateRange — Fava 1.31 date expressions (w31/221)", () => {
+describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () => {
   const TODAY = "2026-12-01";
 
   it.each([

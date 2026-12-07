@@ -500,7 +500,7 @@ export default function AccountPage() {
         // safe generic message for unknown or transport failures.
         subtitle={formatError(reportRetry.failure)}
         // A report refused for spanning too many intervals is refused again;
-        // its way out is a longer interval, not Try Again (w31/394).
+        // its way out is a longer interval, not Try Again (w31-routine/394).
         onRetry={
           isTooManyIntervalsError(reportRetry.failure)
             ? undefined

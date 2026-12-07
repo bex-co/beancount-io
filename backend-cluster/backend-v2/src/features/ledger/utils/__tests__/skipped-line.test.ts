@@ -1,7 +1,7 @@
 import { isSkippedLine } from "../skipped-line";
 
 /**
- * w31/099, w31/269: Beancount's lexer skips a column-0 line that starts with
+ * w31-routine/099, w31-routine/269: Beancount's lexer skips a column-0 line that starts with
  * `*`, `:`, `!`, `&`, `?` or `%`, or with a `#` no tag character follows. It
  * reads `#` and a letter, a digit or one of `-_/.` as a tag and the rest of
  * the line as tokens, so a quote there opens a string and a directive after

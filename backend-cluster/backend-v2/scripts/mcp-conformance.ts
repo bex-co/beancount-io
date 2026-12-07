@@ -161,7 +161,7 @@ function verdict(id: string, title: string) {
  * request's own outcome: an error, or a status other than the 401 a pointer is
  * read from. A follower must report it. Blaming check 1, whose earlier request
  * may have succeeded, would turn a transient 503 into a skip and the run into a
- * pass (w31/030). Only a 401 without a pointer is check 1's own finding.
+ * pass (w31-routine/030). Only a 401 without a pointer is check 1's own finding.
  */
 async function discoverPointer(baseUrl: string): Promise<{
   pointer?: string;
@@ -416,7 +416,7 @@ async function checkScopeRefusal(o: Options): Promise<CheckResult> {
   ].join(" ");
   // An unpinned credential that names no ledger is refused before write
   // authority is consulted. That is the documented answer to the call, so it
-  // is neither a pass nor a failure: the check did not run (w31/003).
+  // is neither a pass nor a failure: the check did not run (w31-routine/003).
   if (
     !o.ledger &&
     error.code === "BAD_USER_INPUT" &&

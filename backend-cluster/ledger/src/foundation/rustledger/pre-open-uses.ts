@@ -43,7 +43,7 @@ export function reportPreOpenUses(
       (pattern) => pattern.exec(error.message)?.[1],
     ).find((match) => match !== undefined);
     const opened = account === undefined ? undefined : openedOn.get(account);
-    // The engine's `YYYY-MM-DD`, however the line spells it (w31/107).
+    // The engine's `YYYY-MM-DD`, however the line spells it (w31-routine/107).
     const used = sourceDateOf(index.at(error.file, error.line)?.text ?? "");
     if (opened === undefined || used === undefined || used >= opened) {
       return error;

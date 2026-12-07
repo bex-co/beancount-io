@@ -18,7 +18,7 @@ import CashFlowPage from "@/features/reports/cash-flow";
 import IncomeStatementPage from "@/features/reports/income-statement";
 
 /**
- * w31/394. Since w31/392 the ledger refuses a report whose interval splits
+ * w31-routine/394. Since w31-routine/392 the ledger refuses a report whose interval splits
  * its span into more than 3,660 intervals, as BAD_USER_INPUT. A ledger with
  * over ten years of history read at Daily with no Time filter meets it. The
  * pages said only "Some of the information provided is invalid" and offered
@@ -88,7 +88,7 @@ vi.mock("@/features/reports/income-statement/date-balance-chart", () => ({
   DateBalanceChart: () => null,
 }));
 
-/** The ledger's own words, as backend-v2 relays them (w31/392). */
+/** The ledger's own words, as backend-v2 relays them (w31-routine/392). */
 const REFUSAL =
   'Too many intervals: "day" splits 2010-01-01 through 2026-12-05 into 6,183 intervals, and a report holds at most 3,660 (ten years of days). Pass a coarser interval or a shorter time.';
 

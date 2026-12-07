@@ -5,7 +5,7 @@
  * whole tree rather than trusting the entry-point-reachable set: an orphan
  * file nobody includes today breaks the day someone includes it. The other
  * files the ledger loads join the tree's `.bean` files, since their includes
- * count as much (w31/023). The walk is shared with the rename guard so the
+ * count as much (w31-routine/023). The walk is shared with the rename guard so the
  * two cannot drift, and both delete paths share the scan, the Fava reads,
  * and the refusal below.
  */
@@ -68,7 +68,7 @@ export interface IncluderScan {
    * The files whose `include` lines the guards read: every
    * `.bean`/`.beancount` file in the tree, loaded or not, plus every other
    * file the ledger loads — an `include "accounts.txt"` makes that `.txt`
-   * one (w31/023). A text file the ledger never loads is not, so a README
+   * one (w31-routine/023). A text file the ledger never loads is not, so a README
    * quoting an include line never blocks a rename. Tree order.
    */
   includers: string[];
@@ -87,7 +87,7 @@ export type ListSourceFiles = () => Promise<
  * translates its own failures; a tree that cannot be listed fails the scan.
  * The closure is the ledger service's to compute, because only its loader
  * knows what an include reaches. A ledger it cannot load (no entry point,
- * past its caps) still has every `.bean` file scanned, as before w31/023.
+ * past its caps) still has every `.bean` file scanned, as before w31-routine/023.
  */
 export async function scanLedgerIncluders(
   listDir: (
@@ -186,7 +186,7 @@ export function deleteGuardFileAccess(
 /**
  * The files a delete would strand: for each deleted path, the surviving
  * includers ({@link scanLedgerIncluders}) whose `include` lines still
- * resolve to it (w23-routine/m4/t001–t002, w31/023). Includes match on resolved
+ * resolve to it (w23-routine/m4/t001–t002, w31-routine/023). Includes match on resolved
  * paths like rename's (w23-routine/029). `overlays` carry projected batch contents
  * (null for a path the batch deletes), so a batch that drops the include
  * lines alongside the delete finds nothing. Glob includes are ignored: a file leaving a glob's
@@ -242,7 +242,7 @@ export async function findDanglingDeleteIncluders(opts: {
 /**
  * `content` without the exact `include` lines that resolve into `deleted`,
  * and the 1-based lines it dropped. A leading byte-order mark stays even when
- * line 1 is one of them (w31/100).
+ * line 1 is one of them (w31-routine/100).
  */
 function stripIncludeLines(
   includerPath: string,
@@ -270,7 +270,7 @@ export interface IncludeRemoval {
   content: string;
   /**
    * The lines dropped, 1-based in the file as it stands, ascending: what maps
-   * a new error in the rewritten text back to the caller's line (w31/102).
+   * a new error in the rewritten text back to the caller's line (w31-routine/102).
    */
   droppedLines: number[];
   sha?: string;
@@ -352,7 +352,7 @@ export type RemoveIncludesFlag =
  * every stranded file and its includers. Silent when nothing dangles.
  *
  * The remedy names `flag`, the caller's own spelling of the one-call fix,
- * like the rename refusal names `updateIncludes` (w31/398). A caller with no
+ * like the rename refusal names `updateIncludes` (w31-routine/398). A caller with no
  * such flag (the in-product agent's mixed batch) can drop the include lines
  * in the same batch instead. Each report ends at `; `: the dashboard and
  * mobile read the includers from it to offer the flag themselves.

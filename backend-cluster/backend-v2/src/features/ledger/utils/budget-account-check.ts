@@ -54,10 +54,10 @@ interface BudgetAccountsFavaClient {
   journal: Pick<FavaApiClient["journal"], "getJournal">;
 }
 
-/** Account tokens start with an uppercase, titlecase, or caseless letter (w31/081). */
+/** Account tokens start with an uppercase, titlecase, or caseless letter (w31-routine/081). */
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 // A date as Beancount's lexer reads one, `2026/09/01` and `2026-9-1` too
-// (w31/109): a file written through `updateLedgerFiles` may spell it so.
+// (w31-routine/109): a file written through `updateLedgerFiles` may spell it so.
 /** A column-0 tag (`#TODO`), which starts no entry. */
 const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
 const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
@@ -69,7 +69,7 @@ const BUDGET_ACCOUNT =
  * A budget's `"interval"` after its account, then its amount as Beancount's
  * grammar reads one: a number expression (`50`, `40 + 10`, `(300)`,
  * `600 / 12`), then the token right after it, its currency, with or without a
- * space before it (`50.00EUR`) (w31/276). A `/` that starts a futures currency
+ * space before it (`50.00EUR`) (w31-routine/276). A `/` that starts a futures currency
  * (`50 /ESZ26`, `10/6USD`) is that currency's, as the lexer's longest match
  * reads it, not a division.
  */
@@ -78,7 +78,7 @@ const BUDGET_AMOUNT =
 
 /**
  * First non-blank, non-comment line of a directive's text that Beancount
- * reads, past a leading byte-order mark as the engine reads it (w31/100).
+ * reads, past a leading byte-order mark as the engine reads it (w31-routine/100).
  */
 function headerLineOf(text: string): string | undefined {
   for (const line of splitByteOrderMark(text).text.split("\n")) {
@@ -87,9 +87,9 @@ function headerLineOf(text: string): string | undefined {
     // Beancount skips a line starting with `*`, `#`, `:`, `!`, `&`, `?` or
     // `%` whole (`isSkippedLine`), so a budget under one is still the header
     // to validate — otherwise an `updateSourceSlice` edit hid the budget from
-    // this check while the ledger committed it (w31/096 follow-up, w31/099).
+    // this check while the ledger committed it (w31-routine/096 follow-up, w31-routine/099).
     // A tag line (`#TODO`) is no header either: stock's parser refuses the
-    // tag and reads the directive below it (w31/244, w31/269).
+    // tag and reads the directive below it (w31-routine/244, w31-routine/269).
     if (isSkippedLine(line) || TAG_LINE.test(line)) continue;
     return line;
   }
@@ -150,7 +150,7 @@ function openFromHeader(
 /**
  * Extract the `custom "budget"` account token, its date and its currency from
  * a single-directive text slice (e.g. `updateSourceSlice`'s `newContent`), or
- * `undefined` when its header is not a `custom "budget"` directive (w31/096).
+ * `undefined` when its header is not a `custom "budget"` directive (w31-routine/096).
  */
 export function extractSingleBudget(
   text: string,
@@ -162,7 +162,7 @@ export function extractSingleBudget(
 /**
  * Collect `custom "budget"` account tokens, dates and currencies (with their
  * 0-based directive index) and the `open` and `close` directives in the same
- * parsed text (w31/094, w1/444, w1/468). Non-budget `custom` directives and
+ * parsed text (w31-routine/094, w1/444, w1/468). Non-budget `custom` directives and
  * non-account tokens are ignored.
  */
 export function extractDirectiveBudgetAccounts(
@@ -466,8 +466,8 @@ export function closedBudgetAccount(
 /**
  * A budget is a `custom "budget"` directive, whose account bean-check never
  * reads: one for an account the ledger lacks was committed with "no new
- * bean-check errors", and no report ever matched it (w23-routine/071, w31/094,
- * w31/096). Its account must be opened, or be a parent of an opened one
+ * bean-check errors", and no report ever matched it (w23-routine/071, w31-routine/094,
+ * w31-routine/096). Its account must be opened, or be a parent of an opened one
  * (w21/396), in the ledger or by an `open` in the same call, and one of those
  * must still be open on the budget's date, counting a `close` in the same
  * call ({@link closedBudgetAccount}, w1/468). Its currency must be one an
@@ -604,7 +604,7 @@ function nearestUnder(account: string, names: readonly string[]): string[] {
  * the 1-based line its directive starts on, its account, date and currency;
  * its `open` directives with the currencies each names; and its `close`
  * directives with their dates: what a file write adds or orphans is read from
- * these (w31/168, w31/169, w1/444, w1/468).
+ * these (w31-routine/168, w31-routine/169, w1/444, w1/468).
  */
 export function fileBudgetAccounts(text: string): {
   budgets: { line: number; account: string; date: string; currency?: string }[];
@@ -634,7 +634,7 @@ export function fileBudgetAccounts(text: string): {
   return { budgets, opens, closes };
 }
 
-/** A preview's projection with the budget findings added as new errors (w23-routine/221, w31/094). */
+/** A preview's projection with the budget findings added as new errors (w23-routine/221, w31-routine/094). */
 export function withBudgetIssues(
   validation: ReportedProjection,
   issues: readonly ValidationError[],

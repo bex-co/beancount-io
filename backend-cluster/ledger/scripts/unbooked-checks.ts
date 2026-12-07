@@ -1,6 +1,6 @@
 /**
  * Pads and balances over a transaction that failed to book, on the live
- * engine through the real services (w31/195). Beancount books before its pad
+ * engine through the real services (w31-routine/195). Beancount books before its pad
  * plugin and its balance checks run, so a refused transaction (an ambiguous
  * or short sale, or a sale from an AVERAGE position) moves no pad and no
  * balance. rustledger 0.24.0 sizes a pad with it counted, and checks balances
@@ -138,7 +138,7 @@ export async function verifyUnbookedChecks(): Promise<void> {
   deepStrictEqual(
     rawPadding,
     ["550"],
-    "the raw engine no longer pads over a transaction it failed to book; drop the pad half of unbooked-checks.ts if it pads as stock does (w31/195)",
+    "the raw engine no longer pads over a transaction it failed to book; drop the pad half of unbooked-checks.ts if it pads as stock does (w31-routine/195)",
   );
 
   const CASH = "Cash|Opening";
@@ -270,7 +270,7 @@ export async function verifyUnbookedChecks(): Promise<void> {
       "Broker|Cash",
       {
         // Stock reports the AVERAGE error alone, and so does the ledger: the
-        // engine's own refusal of the sale is not listed beside it (w31/202).
+        // engine's own refusal of the sale is not listed beside it (w31-routine/202).
         errors: [[12, AVERAGE_ERROR]],
         padding: [],
         trial: {
@@ -288,10 +288,10 @@ export async function verifyUnbookedChecks(): Promise<void> {
     deepStrictEqual(
       await surfaces(name.replace(/\W+/gu, "-"), source, shown),
       expected,
-      `a transaction that failed to book moves no pad and no balance, as in stock (${name}, w31/195)`,
+      `a transaction that failed to book moves no pad and no balance, as in stock (${name}, w31-routine/195)`,
     );
   }
   console.log(
-    "✓ a transaction that failed to book moves no pad and no balance, as in stock (w31/195)",
+    "✓ a transaction that failed to book moves no pad and no balance, as in stock (w31-routine/195)",
   );
 }

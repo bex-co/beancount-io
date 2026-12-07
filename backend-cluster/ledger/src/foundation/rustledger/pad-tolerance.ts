@@ -68,7 +68,7 @@ export function unusedPadError(
 
 /**
  * A pad's header, its date, account and source account; its date any
- * spelling the lexer reads (w31/107).
+ * spelling the lexer reads (w31-routine/107).
  */
 export const PAD_HEADER = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+pad\s+(\S+)\s+(\S+)(\s|$)`,
@@ -85,7 +85,7 @@ const padKey = (date: string, account: string, source: string) =>
  *
  * Given the entry point, the files are read in the order the engine loads
  * them, the order its stream lists twins in and their source IDs count them:
- * asked in stream order, each twin is handed its own line (w31/330).
+ * asked in stream order, each twin is handed its own line (w31-routine/330).
  */
 export function padLocator(
   files: FileMap,
@@ -186,7 +186,7 @@ export function dropPaddingWithinTolerance(
         : undefined;
     if (
       balance &&
-      // A posting the engine could not fill has an empty number (w31/218).
+      // A posting the engine could not fill has an empty number (w31-routine/218).
       posting?.units?.number &&
       new BigNumber(posting.units.number)
         .abs()

@@ -163,7 +163,7 @@ describe("pageSignal", () => {
     },
   );
 
-  // w31/012, w31/072: these reads apply HOST_DEFAULT_LIMIT when the caller
+  // w31-routine/012, w31-routine/072: these reads apply HOST_DEFAULT_LIMIT when the caller
   // sends `page` without `limit`, so a full page of that size may be followed
   // by another.
   it.each([

@@ -58,7 +58,7 @@ describe("the journal's account filter", () => {
     expect(dates("Food|Checking")).toEqual(["2026-01-04", "2026-01-06"]);
   });
 
-  // w31/279: Fava matches an account with re.IGNORECASE, which reads i, I, ı
+  // w31-routine/279: Fava matches an account with re.IGNORECASE, which reads i, I, ı
   // and İ as one letter. The plain name is compared as the filter's
   // `account:` key compares it, with the same folds.
   it("reads a Turkish ı or İ in a plain name as its plain i", () => {

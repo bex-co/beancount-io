@@ -80,13 +80,13 @@ export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
  * value never matches. Only the double-quoted form exists in beancount syntax.
  * The file is read as committed, so its lines are stock's
  * ({@link withStockLines}): a comment holding U+2028 or a lone `\r` runs on
- * past it, and an `include` there is still comment (w31/401).
+ * past it, and an `include` there is still comment (w31-routine/401).
  */
 const INCLUDE_RE = withStockLines(/^[^\S\n]*include[^\S\n]+"([^"]*)"/gmu);
 /**
  * A column-0 line with an `include` and a quote later on it: one stock's
  * parser may read an include on past an error (`// include "x"`, `#TODO
- * include "x"`, `option "title" "t" include "x"`, w31/285).
+ * include "x"`, `option "title" "t" include "x"`, w31-routine/285).
  */
 const LATER_INCLUDE_RE = withStockLines(
   /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
@@ -94,7 +94,7 @@ const LATER_INCLUDE_RE = withStockLines(
 /**
  * An indented line with an `include` and a quote after its first character:
  * one stock's parser may read an include on past an error in a dated
- * directive (`  Assets:Cash -5.00 USD include "x"`, w31/289).
+ * directive (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289).
  */
 const INDENTED_LATER_INCLUDE_RE = withStockLines(
   /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
@@ -139,14 +139,14 @@ function datedDirectiveAbove(
  * Every `include "…"` target declared in one file's text, with the offset of
  * the line it is declared on, in source order: each line that starts with one,
  * and each include stock's parser reads past an error earlier on its line
- * (`// include "x"`, `option "title" "t" include "x"`, w31/285, see
+ * (`// include "x"`, `option "title" "t" include "x"`, w31-routine/285, see
  * `columnZeroStop`). An include stock refuses is none: one with anything but
  * a `;` comment after its path (`include "a" "b"`, `include "a" # archived`,
- * `include "a" archived`, w31/286), or with a declaration there (`include "a"
+ * `include "a" archived`, w31-routine/286), or with a declaration there (`include "a"
  * include "b"`), which is read in its place. An indented one is refused so
- * only where it goes on a dated directive (w31/285): the engine loads one
+ * only where it goes on a dated directive (w31-routine/285): the engine loads one
  * written alone indented whatever follows its path. One run onto an indented
- * line of a dated directive (`  Assets:Cash -5.00 USD include "x"`, w31/289,
+ * line of a dated directive (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289,
  * see `indentedLineRecovery`) is read too.
  */
 function includeMatches(
@@ -359,7 +359,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
       let end = i + 1;
       while (chars[end] === "*") end += 1;
       // Only a `**` that is a whole path part spans folders, as in Python's
-      // glob; `txns/**.bean`, `txns/2**/` and `***` match as `*` (w31/247).
+      // glob; `txns/**.bean`, `txns/2**/` and `***` match as `*` (w31-routine/247).
       const wholePart =
         end - i === 2 &&
         (i === 0 || chars[i - 1] === "/") &&
@@ -430,7 +430,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
   }
 
   // A `**/` stands for whole folders, so it is passed over only where a path
-  // part starts: `t/**/b.bean` never matches `t/q1/ab.bean` (w31/247).
+  // part starts: `t/**/b.bean` never matches `t/q1/ab.bean` (w31-routine/247).
   const addEpsilonClosure = (
     states: Set<number>,
     segmentStart: boolean,
@@ -450,7 +450,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
 
   // Python's glob reads a hidden name only for a pattern part that starts
   // with a literal `.`: `*.*` skips `.old.bean`, where `*` matching nothing
-  // let the `.` after it take the name's leading dot (w31/247).
+  // let the `.` after it take the name's leading dot (w31-routine/247).
   const startsPart = tokens.map((_, index) => {
     const before = tokens[index - 1];
     return (
@@ -785,7 +785,7 @@ async function fetchReachedIncludes(
 /**
  * Complete a projected FileMap (a load's files with a write's overlays
  * applied) with the repository files its includes reach, read at the load's
- * `ref`, as the load after the commit would (w31/022). The committed load
+ * `ref`, as the load after the commit would (w31-routine/022). The committed load
  * fetched only the non-`.bean` files the committed includes reach, so an
  * include a write adds of an existing `.txt`, `.ldg` or extensionless file
  * previewed "Included file not found". Only the `written` files can reach

@@ -1,6 +1,6 @@
 /**
  * A tag or a link a transaction's header writes twice, on the live engine
- * through the real services (w31/417). Beancount 3.2.3 holds tags and links
+ * through the real services (w31-routine/417). Beancount 3.2.3 holds tags and links
  * as frozensets, so `#trip #trip ^inv-1 ^inv-1` is one tag and one link to
  * its loader, to `bean-query` 0.2.0 and to Fava 1.31. rustledger 0.24.0 keeps
  * a header's repeat, so the journal, an entry's context and BQL listed it,
@@ -104,14 +104,14 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
   deepStrictEqual(
     rawTags,
     ["trip", "trip"],
-    "the raw engine reads a header's repeated tag once now; check the shapes below with the rewrite gone, then drop the w31/417 workaround",
+    "the raw engine reads a header's repeated tag once now; check the shapes below with the rewrite gone, then drop the w31-routine/417 workaround",
   );
 
   const lf = await parsed(text);
   deepStrictEqual(
     { errors: lf.errors.map((error) => error.message), read: read(lf.directives) },
     { errors: [], read: STOCK },
-    "each transaction reads its header's tags and links once, as stock 3.2.3 does (w31/417)",
+    "each transaction reads its header's tags and links once, as stock 3.2.3 does (w31-routine/417)",
   );
   // With CRLF endings the two-line narration keeps its `\r`, and hashes
   // with it; the sets are the same.
@@ -122,7 +122,7 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
       read: read(crlf.directives).map((row) => row.slice(1, 3)),
     },
     { errors: [], read: STOCK.map((row) => row.slice(1, 3)) },
-    "CRLF: each transaction reads its header's tags and links once (w31/417)",
+    "CRLF: each transaction reads its header's tags and links once (w31-routine/417)",
   );
 
   // `#trip #trip` and `#trip` are one entry: the same hash as stock's.
@@ -130,7 +130,7 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
     deepStrictEqual(
       read((await parsed(single(header))).directives),
       [["same", ["trip"], ["inv-1"], "93b990fa0edfdb44e2bcab504b0de150"]],
-      `${header}: the entry hashes as stock's (w31/417)`,
+      `${header}: the entry hashes as stock's (w31-routine/417)`,
     );
   }
   // An entry's block, read alone where its source is not located, hashes as
@@ -139,13 +139,13 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
   deepStrictEqual(
     read(parseBlock(single("#trip #trip ^inv-1 ^inv-1").split("\n\n")[1]!)),
     [["same", ["trip"], ["inv-1"], "93b990fa0edfdb44e2bcab504b0de150"]],
-    "an entry's block reads its header's repeat once (w31/417)",
+    "an entry's block reads its header's repeat once (w31-routine/417)",
   );
   // A tag and a link may share a name; each set keeps its own.
   deepStrictEqual(
     read((await parsed(single("#inv-1 #trip #trip ^trip ^trip"))).directives),
     [["same", ["inv-1", "trip"], ["trip"], "b0bc7b0eab11e19179254b4eaa90a921"]],
-    "a tag and a link of one name are each read once (w31/417)",
+    "a tag and a link of one name are each read once (w31-routine/417)",
   );
   // A transaction stock's parser reads past an error on its line.
   const recovered = await parsed(
@@ -160,7 +160,7 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
       errors: ["syntax error, unexpected TAG"],
       read: [["same", ["trip"], ["inv-1"]]],
     },
-    "a transaction read past a tag line reads its header's repeat once (w31/417)",
+    "a transaction read past a tag line reads its header's repeat once (w31-routine/417)",
   );
 
   // BQL, as bean-query 0.2.0 answers it; the same with a Fava plugin and a
@@ -198,12 +198,12 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
         ["once", "trip", "inv-1", 1, 1],
         ["two\nlines", "trip", "", 1, 0],
       ],
-      `${name}: BQL reads each header's tags and links once (w31/417)`,
+      `${name}: BQL reads each header's tags and links once (w31-routine/417)`,
     );
     deepStrictEqual(
       await ask("SELECT DISTINCT tags WHERE 'trip' IN tags"),
       [["trip"]],
-      `${name}: SELECT DISTINCT tags reads one set (w31/417)`,
+      `${name}: SELECT DISTINCT tags reads one set (w31-routine/417)`,
     );
   }
 
@@ -242,7 +242,7 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
       entryHash: STOCK[0]![3],
       source: REPRO[4],
     },
-    "the journal lists the set and serves the entry as written (w31/417)",
+    "the journal lists the set and serves the entry as written (w31-routine/417)",
   );
   const context = await journal.getContext({
     ...params,
@@ -256,7 +256,7 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
       slice: context.slice.split("\n")[0],
     },
     { tags: ["trip"], links: ["inv-1"], slice: REPRO[4] },
-    "the entry's context opens it with the set, as written (w31/417)",
+    "the entry's context opens it with the set, as written (w31-routine/417)",
   );
 
   // A typed write writes each tag and link once, as Fava 1.31 does, and
@@ -282,14 +282,14 @@ export async function verifyRepeatedHeaderTags(): Promise<void> {
   deepStrictEqual(
     typed.split("\n")[0],
     '2026-09-05 * "qa" "same" #trip ^inv-1',
-    "a typed write writes each tag and link once (w31/417)",
+    "a typed write writes each tag and link once (w31-routine/417)",
   );
   deepStrictEqual(
     read((await parsed([...OPENS, "", typed].join("\n"))).directives),
     [["same", ["trip"], ["inv-1"], "93b990fa0edfdb44e2bcab504b0de150"]],
-    "the typed write reads back as stock's entry (w31/417)",
+    "the typed write reads back as stock's entry (w31-routine/417)",
   );
   console.log(
-    "✓ a tag or link a transaction's header writes twice reads once, as stock's set: the parse, BQL, the journal, the Entry Context, the entry hash and a typed write (w31/417)",
+    "✓ a tag or link a transaction's header writes twice reads once, as stock's set: the parse, BQL, the journal, the Entry Context, the entry hash and a typed write (w31-routine/417)",
   );
 }

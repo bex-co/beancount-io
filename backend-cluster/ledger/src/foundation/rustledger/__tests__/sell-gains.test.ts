@@ -57,7 +57,7 @@ describe("sellGainsErrors", () => {
     });
   });
 
-  it("skips a sale the ledger refused, which stock's plugins never see (w31/203)", () => {
+  it("skips a sale the ledger refused, which stock's plugins never see (w31-routine/203)", () => {
     const refused = sale("50.00", "12.00");
     markUnbookedDirective(refused);
     expect(sellGainsErrors([refused], files, "main.bean")).toEqual([]);
@@ -75,7 +75,7 @@ describe("sellGainsErrors", () => {
     ).toHaveLength(1);
   });
 
-  // w31/184: text after the value is a syntax error stock drops.
+  // w31-routine/184: text after the value is a syntax error stock drops.
   it("reads no inferred_tolerance_default with text after its value", () => {
     // Whole numbers infer no tolerance, so the default decides.
     const whole = sale("12", "13");
@@ -188,13 +188,13 @@ describe("sellGainsErrors", () => {
   });
 });
 
-// w31/207: the engine's stream does not mark the postings booking
+// w31-routine/207: the engine's stream does not mark the postings booking
 // interpolated, and keeps 29 digits of a `@@` total divided by one lot's
 // units. Stock's sellgains infers its tolerance only from the postings the
 // ledger wrote, reads the per-unit price its parser divided to 28 digits, and
 // holds each product and sum to 28 digits. Each answer is bean-check 3.2.3's
 // on the same text.
-describe("sellGainsErrors reads the figures stock does (w31/207)", () => {
+describe("sellGainsErrors reads the figures stock does (w31-routine/207)", () => {
   const OFF_BY_DUST =
     "Invalid price vs. proceeds/gains: (99.99999999999999999999999999 USD) vs. (100 USD); difference: (-0.00000000000000000000000001 USD)";
   const ledger = (buys: string[], sale: string[]) => ({
@@ -271,7 +271,7 @@ describe("sellGainsErrors reads the figures stock does (w31/207)", () => {
       [...buy("2", "10.125", "-20.25"), ...buy("2", "12", "-24")],
       [...SALE, "  Income:Gains"],
     );
-    // w31/206 gives both legs stock's per-unit price.
+    // w31-routine/206 gives both legs stock's per-unit price.
     const stream = sold(
       lot("-2", "10.125", "33.33333333333333333333333333"),
       lot("-1", "12", "33.33333333333333333333333333"),
@@ -314,7 +314,7 @@ describe("sellGainsErrors reads the figures stock does (w31/207)", () => {
 });
 
 /**
- * w31/231: stock books a sale that takes a whole lot at the lot's units, and
+ * w31-routine/231: stock books a sale that takes a whole lot at the lot's units, and
  * sellgains reads that exponent for its tolerance and its priced value; the
  * engine keeps the written units. Messages and lines are bean-check 3.2.3's.
  */
@@ -392,7 +392,7 @@ describe("sellGainsErrors weighs a whole-lot sale at the lot's units", () => {
 });
 
 /**
- * w31/232: stock fills an elided proceeds leg beside a whole-lot sale from the
+ * w31-routine/232: stock fills an elided proceeds leg beside a whole-lot sale from the
  * lines as written, and sellgains reads that number. After `6 QAY {250.125 USD}`,
  * `-6.0 QAY {} @ 500.07 USD` with the cash leg elided widens USD to 0.5 when
  * filled, so the cash is `3000`, where the engine fills `3000.42`. Messages and

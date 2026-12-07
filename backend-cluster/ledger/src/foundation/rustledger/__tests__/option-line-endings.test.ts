@@ -14,7 +14,7 @@ import {
 } from "../tolerance-options";
 
 /**
- * w31/403: Beancount 3.2.3's lexer ends a line at `\n` alone; a `\r` is a
+ * w31-routine/403: Beancount 3.2.3's lexer ends a line at `\n` alone; a `\r` is a
  * blank, and a `;` comment runs to the `\n` over one (`lexer.l`: `[ \t\r]+`,
  * `;.*`). Two ways of writing a live line still read it as absent:
  *
@@ -145,7 +145,7 @@ const SCANNERS: Array<
   ],
 ];
 
-describe("a live line on a CRLF ledger, or with a lone \\r in its comment (w31/403)", () => {
+describe("a live line on a CRLF ledger, or with a lone \\r in its comment (w31-routine/403)", () => {
   describe.each(SCANNERS)("%s", (_name, ledger, read, live) => {
     const text = (eol: string, line: (written: string) => string) =>
       [...ledger(line), ""].join(eol);

@@ -283,7 +283,7 @@ const CASES: Case[] = [
     after: { "main.bean": "; empty\n" },
   },
   {
-    // w31/171: the errors read after the commit never sees a stranded budget,
+    // w31-routine/171: the errors read after the commit never sees a stranded budget,
     // so the commit checks budgets over the files it writes, as the preview.
     name: "reverting the commit that opened a budget's account names the budget the same way",
     initial: [

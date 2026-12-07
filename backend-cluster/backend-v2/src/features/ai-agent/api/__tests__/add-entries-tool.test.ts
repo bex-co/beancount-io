@@ -174,7 +174,7 @@ describe("addLedgerEntries", () => {
     expect(String(result.result.summary)).toContain("1 new bean-check error");
   });
 
-  // w31/113: the ledger service accepts an entry above an assertion that
+  // w31-routine/113: the ledger service accepts an entry above an assertion that
   // already fails, but the commit's re-read quoted a new "got" figure and the
   // result reported the old failure as a new error the preview never named.
   describe("over a balance assertion that already fails", () => {
@@ -217,7 +217,7 @@ describe("addLedgerEntries", () => {
     });
   });
 
-  // w31/115: a buy dated before a sale that fails to book changes the lots
+  // w31-routine/115: a buy dated before a sale that fails to book changes the lots
   // the error quotes, so the commit's re-read named the old failure as new.
   describe("over a lot error the ledger already has", () => {
     const short = (available: string, lineno: number, requested = "10") => ({
@@ -261,7 +261,7 @@ describe("addLedgerEntries", () => {
     });
   });
 
-  // w31/127: opening an account that sorts before the first one using USD
+  // w31-routine/127: opening an account that sorts before the first one using USD
   // names it in check_commodity's error, so the commit's re-read named the
   // old error as new.
   describe("over a missing-commodity error the ledger already has", () => {
@@ -302,7 +302,7 @@ describe("addLedgerEntries", () => {
     });
   });
 
-  // w31/128: an uncosted VTI holding dated before the first one, added to
+  // w31-routine/128: an uncosted VTI holding dated before the first one, added to
   // another file, moves coherent_cost's error there; the commit's re-read
   // named the old error as new.
   describe("over a coherent_cost error the entry moves to another file", () => {

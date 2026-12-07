@@ -246,7 +246,7 @@ describe("PullRequestService", () => {
       expect(mockClient.repos.repoDeleteBranch).not.toHaveBeenCalled();
     });
 
-    describe("file-vs-folder and in-batch prefix collisions (w31/084)", () => {
+    describe("file-vs-folder and in-batch prefix collisions (w31-routine/084)", () => {
       it.each([
         ["file", "main.bean"],
         ["symlink", "link.bean"],
@@ -442,7 +442,7 @@ describe("PullRequestService", () => {
       });
     });
 
-    describe("percent-encoded repoGetContents paths (w31/090)", () => {
+    describe("percent-encoded repoGetContents paths (w31-routine/090)", () => {
       // Model gitea-api.ts URL interpolation (`/contents/${filepath}?ref=...`):
       // unencoded `#` or `?` truncates the path and drops `ref`, and a bare `%`
       // triggers Gitea's 400 Bad Request before any repository lookup.
@@ -668,7 +668,7 @@ describe("PullRequestService", () => {
       expect(mockClient.repos.repoChangeFiles).not.toHaveBeenCalled();
     });
 
-    // w31/308: the hint is the server's, so the backstop never bounded it,
+    // w31-routine/308: the hint is the server's, so the backstop never bounded it,
     // and it quoted the caller's branch whole.
     it("bounds a long unknown base branch in the hint as in the message", async () => {
       mockClient.repos.repoGetBranch.mockResolvedValue({ data: null });
@@ -717,7 +717,7 @@ describe("PullRequestService", () => {
 
     // The base branch is the tail of a git-host URL path: a name outside
     // git's ref rules, or holding a URL delimiter or leading/trailing
-    // whitespace (w31/056), never reaches the host.
+    // whitespace (w31-routine/056), never reaches the host.
     it.each([
       "../../other/repo",
       "main?x=1",
@@ -1213,7 +1213,7 @@ describe("PullRequestService", () => {
   });
 
   describe.each(["getPRDetails", "mergePR", "closePR"] as const)(
-    "%s prNumber validation (w31/035)",
+    "%s prNumber validation (w31-routine/035)",
     (method) => {
       it.each([0, -1, 1.5, Number.NaN])(
         "refuses prNumber=%p as BAD_USER_INPUT before contacting Gitea",

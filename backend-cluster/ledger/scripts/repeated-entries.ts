@@ -1,6 +1,6 @@
 /**
  * A repeated custom (a budget too), query, pad or document under
- * `noduplicates`, on the live engine through the real services (w31/373).
+ * `noduplicates`, on the live engine through the real services (w31-routine/373).
  * Beancount 3.2.3 refuses each later copy, `Duplicate entry`; rustledger
  * 0.24.0 compares transactions only, so the ledger read clean and a write that
  * repeated a budget line passed every gate. `noduplicates.ts` compares them.
@@ -65,7 +65,7 @@ export async function verifyRepeatedEntries(): Promise<void> {
   deepStrictEqual(
     rawErrors,
     [],
-    "the raw engine reports a repeated custom, query, pad or document now; check noduplicates.ts against it (w31/373)",
+    "the raw engine reports a repeated custom, query, pad or document now; check noduplicates.ts against it (w31-routine/373)",
   );
 
   const snapshot = await parseLedgerFiles(
@@ -84,7 +84,7 @@ export async function verifyRepeatedEntries(): Promise<void> {
       [19, "Duplicate entry: Pad"],
       [23, "Duplicate entry: Document"],
     ],
-    "a repeated custom, query, pad and document read as bean-check 3.2.3 reads them (w31/373)",
+    "a repeated custom, query, pad and document read as bean-check 3.2.3 reads them (w31-routine/373)",
   );
 
   // Every write preview and gate diffs this error list: writing the budget
@@ -113,7 +113,7 @@ export async function verifyRepeatedEntries(): Promise<void> {
       ]),
     ],
     [0, [[repeated, 9]]],
-    "a second budget line previews one new duplicate-entry error on its line (w31/373)",
+    "a second budget line previews one new duplicate-entry error on its line (w31-routine/373)",
   );
   let refusal: unknown;
   try {
@@ -127,6 +127,6 @@ export async function verifyRepeatedEntries(): Promise<void> {
     `the write is refused without allowInvalid (got ${String(refusal)})`,
   );
   console.log(
-    "✓ a repeated custom, query, pad or document under noduplicates is refused as bean-check refuses it, a budget written twice included (w31/373)",
+    "✓ a repeated custom, query, pad or document under noduplicates is refused as bean-check refuses it, a budget written twice included (w31-routine/373)",
   );
 }

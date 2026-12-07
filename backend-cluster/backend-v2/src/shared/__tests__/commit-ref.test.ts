@@ -3,7 +3,7 @@ import { assertCommitRef } from "@/shared/commit-ref";
 
 describe("assertCommitRef", () => {
   // Each of these resolved, or was answered NOT_FOUND, on the hosted
-  // repository before the check existed; none may change (w31/024).
+  // repository before the check existed; none may change (w31-routine/024).
   it.each([
     "main",
     "b6d69fd",
@@ -22,7 +22,7 @@ describe("assertCommitRef", () => {
     "tab\there",
     "main ",
     // A space inside a `@{…}` / `^{…}` group or after a leading `:/` is git
-    // commit-revision syntax (w31/024, w31/061).
+    // commit-revision syntax (w31-routine/024, w31-routine/061).
     "main@{1 day ago}",
     "main@{2026-11-15 10:00:00}",
     "main^{/restore fixture}",
@@ -31,7 +31,7 @@ describe("assertCommitRef", () => {
     expect(() => assertCommitRef(ref, "sha")).not.toThrow();
   });
 
-  // w31/062: Gitea's line-oriented git ref lookup splits on `\n`, silently
+  // w31-routine/062: Gitea's line-oriented git ref lookup splits on `\n`, silently
   // discarding everything from the first newline onward and resolving the
   // first line; refuse any line break anywhere in the ref.
   it.each([
@@ -72,7 +72,7 @@ describe("assertCommitRef", () => {
     "main@{1 day ago} ",
     "main@{1 day",
     // Bare `{…}` groups and colons other than a leading `:/` are not valid
-    // commit-revision space contexts (w31/061).
+    // commit-revision space contexts (w31-routine/061).
     "main{ }",
     "{ }",
     "foo{a b}",

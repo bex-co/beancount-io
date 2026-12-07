@@ -60,7 +60,7 @@ const ENTRY2 = "22".repeat(16);
 const ENTRY1_UPDATED = "33".repeat(16);
 const ENTRY_OTHER = "44".repeat(16);
 const ENTRY1_DUP = `${ENTRY1}:1`;
-/** The groceries `open`, and the budget on it at budgets.bean:2 (w31/170). */
+/** The groceries `open`, and the budget on it at budgets.bean:2 (w31-routine/170). */
 const ENTRY_OPEN = "55".repeat(16);
 const ENTRY_BUDGET = "66".repeat(16);
 const GROCERIES_OPEN = "2026-01-01 open Expenses:Food:Groceries USD\n";
@@ -72,13 +72,13 @@ const ENTRY_HASH_FORMAT_ERROR =
   "entryHash must be an entry_hash from list output: 32 lowercase hex digits, with a :<n> suffix on a repeated entry";
 const SHA256_FORMAT_ERROR =
   "sha256sum must be a 64-character lowercase hex SHA-256 digest, as the entry's context returns it";
-/** Each surface's own entry-context read, which the sha256sum hint names (w31/410). */
+/** Each surface's own entry-context read, which the sha256sum hint names (w31-routine/410). */
 const ENTRY_CONTEXT: Record<string, string> = {
   mcp: "MCP `getEntryContext`",
   gql: "GraphQL `getLedgerEntryContext`",
   rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/entry-context`",
 };
-/** Each surface's own file update, which the entry-date hint names (w31/410). */
+/** Each surface's own file update, which the entry-date hint names (w31-routine/410). */
 const FILE_UPDATE: Record<string, string> = {
   mcp: "MCP `updateLedgerFiles`",
   gql: "GraphQL `updateLedgerFile`",
@@ -120,7 +120,7 @@ async function fixture(caller = identity) {
     writable: true,
     limited: false,
     breaks: false,
-    /** Opened ledger accounts consulted by custom-budget validation (w31/096). */
+    /** Opened ledger accounts consulted by custom-budget validation (w31-routine/096). */
     accounts: [
       "Assets:Cash",
       "Expenses:Food:Coffee",
@@ -159,7 +159,7 @@ async function fixture(caller = identity) {
     message: string;
     source: { filename: string; lineno: number };
   };
-  // The ledger service's budget check (w31/170): a write that drops the
+  // The ledger service's budget check (w31-routine/170): a write that drops the
   // groceries `open` and keeps its budget orphans the budget at
   // budgets.bean:2; the ledger's own tests and live check pin the rule.
   function orphans(refs: Ref[], newContent?: string): NewError[] {
@@ -277,7 +277,7 @@ async function fixture(caller = identity) {
       validate(body);
       // The ledger service compares the file before and after (w23-routine/m43).
       const unchanged = slices.get(body.entry_hash) === body.new_content;
-      // Its date rule (w31/110): an edit that keeps a date spelled
+      // Its date rule (w31-routine/110): an edit that keeps a date spelled
       // `2026/09/01` is refused naming the rewrite; the entry's own text is not.
       if (!unchanged && body.new_content.startsWith(`${SLASHED_DATE} `)) {
         throw new FavaApiError(UNDASHED_REFUSAL, 400, {
@@ -569,7 +569,7 @@ describe.each(["rest", "gql", "mcp"])(
 );
 
 /**
- * w31/110: since w31/106 the ledger serves a `2026/09/01` entry's text as
+ * w31-routine/110: since w31-routine/106 the ledger serves a `2026/09/01` entry's text as
  * written. Resent as served it writes nothing on every surface; an edit that
  * keeps the spelling is refused naming the rewrite, with a hint that says the
  * dashed date loads the same, not MCP's generic "fix the named argument".
@@ -607,7 +607,7 @@ describe.each(["rest", "gql", "mcp"])(
         });
         expect(result.success).toBe(false);
         expect(f.slices.get(ENTRY1)).toBe(slashed);
-        // w31/410: and the file update that keeps the spelling is this
+        // w31-routine/410: and the file update that keeps the spelling is this
         // surface's own; it named MCP's `updateLedgerFiles` on all three.
         const hint = expect.stringMatching(
           new RegExp(
@@ -1507,7 +1507,7 @@ describe.each(["rest", "gql", "mcp"])(
 describe.each(["rest", "gql", "mcp"])(
   "empty batch deletes via %s",
   (surface) => {
-    // w31/042: an empty batch must be refused with BAD_USER_INPUT before
+    // w31-routine/042: an empty batch must be refused with BAD_USER_INPUT before
     // calling the ledger service, on both preview and commit paths.
     it.each([false, true])(
       "refuses empty entries with BAD_USER_INPUT and calls nothing (dryRun: %s)",
@@ -1561,11 +1561,11 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/046: entry-source write operations must refuse empty, blank, and
+// w31-routine/046: entry-source write operations must refuse empty, blank, and
 // malformed entry hashes with BAD_USER_INPUT before loading the ledger,
 // while continuing to accept valid 32-hex hashes with :<n> duplicate suffixes.
 describe.each(["rest", "gql", "mcp"])(
-  "entryHash format validation via %s (w31/046)",
+  "entryHash format validation via %s (w31-routine/046)",
   (surface) => {
     const withHash = (
       operation: Operation,
@@ -1664,11 +1664,11 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/054: entry-source write operations must refuse empty, blank, and
+// w31-routine/054: entry-source write operations must refuse empty, blank, and
 // malformed sha256sum values with BAD_USER_INPUT before loading the ledger,
 // while mismatched valid 64-hex digests still reach the ledger as CONFLICT.
 describe.each(["rest", "gql", "mcp"])(
-  "sha256sum format validation via %s (w31/054)",
+  "sha256sum format validation via %s (w31-routine/054)",
   (surface) => {
     const withSha = (
       operation: Operation,
@@ -1713,7 +1713,7 @@ describe.each(["rest", "gql", "mcp"])(
             expect([...f.slices]).toEqual(before);
             for (const call of Object.values(f.journal))
               expect(call).not.toHaveBeenCalled();
-            // w31/410: the hint names this surface's entry-context read; the
+            // w31-routine/410: the hint names this surface's entry-context read; the
             // message named MCP's `getEntryContext` and `listLedgerEntries`.
             if (surface === "rest") {
               expect(result.status).toBe(400);
@@ -1803,11 +1803,11 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/095: source-slice updates must refuse expressions, balance tolerances,
+// w31-routine/095: source-slice updates must refuse expressions, balance tolerances,
 // and compound lot costs past 28 digits while accepting escaped quotes,
 // multiline strings, and org headings across REST, GraphQL, and MCP.
 describe.each(["rest", "gql", "mcp"])(
-  "engine decimal scanner parity on update via %s (w31/095)",
+  "engine decimal scanner parity on update via %s (w31-routine/095)",
   (surface) => {
     it.each([
       [
@@ -1896,12 +1896,12 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/108: posting units with no currency, a number flush against its
+// w31-routine/108: posting units with no currency, a number flush against its
 // currency, and a `custom` value under an unpadded date are amounts the engine
 // reads back rounded. An entry-source update holding one is refused on every
 // surface, preview and commit alike; the same text with 28 digits still lands.
 describe.each(["rest", "gql", "mcp"])(
-  "amounts written without a spaced currency on update via %s (w31/108)",
+  "amounts written without a spaced currency on update via %s (w31-routine/108)",
   (surface) => {
     const BIG = "1.0000000000000000000000000000001";
     const FITS = "1.000000000000000000000000001";
@@ -1990,12 +1990,12 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/096: updateEntrySource / PUT .../entry-source / updateLedgerEntrySourceSlice
+// w31-routine/096: updateEntrySource / PUT .../entry-source / updateLedgerEntrySourceSlice
 // must enforce the same unopened `custom "budget"` account check as
 // addLedgerEntries and appendLedgerText while preserving CONFLICT/unchanged
 // precedence and zero extra reads for non-budget edits.
 describe.each(["rest", "gql", "mcp"])(
-  "custom budget account validation on update via %s (w31/096)",
+  "custom budget account validation on update via %s (w31-routine/096)",
   (surface) => {
     const budget = (account: string) =>
       `2026-02-10 custom "budget" ${account} "monthly" 100 USD\n`;
@@ -2325,13 +2325,13 @@ describe.each(["rest", "gql", "mcp"])(
         }
       });
 
-      // w31/276: Beancount reads the amount `40 + 10 USD` as 50 USD and
+      // w31-routine/276: Beancount reads the amount `40 + 10 USD` as 50 USD and
       // `50.00EUR` as 50.00 EUR; the check read the `+` as the currency.
       const arithmetic = (amount: string) =>
         `2026-02-10 custom "budget" Expenses:Food:Coffee "monthly" ${amount}\n`;
 
       it.each(["40 + 10 USD", "600 / 12 USD"])(
-        "previews an edit into %s as valid and commits it (w31/276)",
+        "previews an edit into %s as valid and commits it (w31-routine/276)",
         async (amount) => {
           const f = await limited();
           try {
@@ -2359,7 +2359,7 @@ describe.each(["rest", "gql", "mcp"])(
       );
 
       it.each(["50.00EUR", "(40 + 10) EUR"])(
-        "refuses an edit into %s as a EUR budget (w31/276)",
+        "refuses an edit into %s as a EUR budget (w31-routine/276)",
         async (amount) => {
           const f = await limited();
           const before = [...f.slices];
@@ -2514,12 +2514,12 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31/170: the ledger service refuses an entry edit or delete that drops the
+// w31-routine/170: the ledger service refuses an entry edit or delete that drops the
 // only `open` a budget relies on, naming the budget at its line, as the file
-// writes do (w31/169). Every surface relays the refusal and the preview
+// writes do (w31-routine/169). Every surface relays the refusal and the preview
 // alike, and an edit that keeps the `open` commits.
 describe.each(["rest", "gql", "mcp"])(
-  "an entry write that orphans a budget via %s (w31/170)",
+  "an entry write that orphans a budget via %s (w31-routine/170)",
   (surface) => {
     const AT_BUDGET = `${ORPHANED} (budgets.bean:2)`;
     const openRef = { entryHash: ENTRY_OPEN, sha256sum: hash(GROCERIES_OPEN) };

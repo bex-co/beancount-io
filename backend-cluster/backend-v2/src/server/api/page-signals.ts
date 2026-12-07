@@ -53,7 +53,7 @@ const numberedArray =
 /**
  * A list that returns every row when neither `page` nor `limit` is sent, and
  * reads pages of `HOST_DEFAULT_LIMIT` when `page` comes alone (w2/m34,
- * w31/012, w31/072): ledger catalog lists and staged bank transactions.
+ * w31-routine/012, w31-routine/072): ledger catalog lists and staged bank transactions.
  */
 const optionalPageArray: Signal = (query, result) =>
   numberedArray(

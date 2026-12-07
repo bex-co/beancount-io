@@ -98,7 +98,7 @@ describe("a padding entry on a ledger with no plugins", () => {
     expect(snapshot.sourceIds?.length).toBe(snapshot.directives.length);
   });
 
-  // w31/330: of twin pads (one day, account and source) stock pads from the
+  // w31-routine/330: of twin pads (one day, account and source) stock pads from the
   // last it meets, by line number whatever the file, inserts the padding
   // after it and gives it that pad's meta. The padding went after the first
   // twin, with its ID, so Entry Context named a pad reported unused.

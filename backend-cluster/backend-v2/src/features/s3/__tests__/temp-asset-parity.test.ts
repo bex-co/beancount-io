@@ -404,7 +404,7 @@ it("refuses upload on unconfigured storage as CONFIGURATION_ERROR on every surfa
   }
 });
 
-// w31/043: CRLF/blank/malformed mimeType and unsafe/overlong filename
+// w31-routine/043: CRLF/blank/malformed mimeType and unsafe/overlong filename
 // extensions are refused before presigning on every surface.
 it.each([
   ["CRLF injection", "application/pdf\r\nX-Bad: 1"],

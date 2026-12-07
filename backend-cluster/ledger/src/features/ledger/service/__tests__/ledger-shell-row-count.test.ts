@@ -111,7 +111,7 @@ const fixtures: {
       errors: [],
     },
     // Beancount, as stock's shell prints it: no header, rule or padding, and
-    // a blank line before the transaction (w31/418).
+    // a blank line before the transaction (w31-routine/418).
     text: printOpen + "\n\n" + printTransaction + "\n",
   },
 ];

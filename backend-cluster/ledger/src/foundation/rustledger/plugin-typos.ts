@@ -25,7 +25,7 @@ const SHIPPED_PLUGINS = [
   "unique_prices",
 ].map((module) => `${BUILTIN_PREFIX}${module}`);
 
-/** What stock imports and runs: those modules and its own steps' (w31/371). */
+/** What stock imports and runs: those modules and its own steps' (w31-routine/371). */
 const KNOWN_PLUGINS = [...SHIPPED_PLUGINS, ...OPS_PLUGIN_FUNCTIONS.keys()];
 
 /** Edit distance between two short names. */
@@ -50,13 +50,13 @@ function distance(left: string, right: string): number {
  * line to run. Beancount imports the name as a Python module, so it can run
  * only `beancount.plugins.<m>` for a module it ships, or one of its own
  * steps' `beancount.ops` modules, which a ledger names to run them under raw
- * plugin processing (w31/371); any other name is `Error importing`. The engine instead runs a native plugin of that name,
+ * plugin processing (w31-routine/371); any other name is `Error importing`. The engine instead runs a native plugin of that name,
  * bare or under `beancount.plugins.` (`rename_accounts`, `effective_date`,
  * `noduplicates`), so a line stock refuses read clean and changed every
- * report (w31/172). It also runs one chosen by the last segment of any other
+ * report (w31-routine/172). It also runs one chosen by the last segment of any other
  * dotted path, so `foo.rename_accounts` renamed accounts and a third-party
  * `beancount_reds_plugins.effective_date.effective_date` ran the engine's own
- * `effective_date` (w31/173). Each such name is refused here, with the
+ * `effective_date` (w31-routine/173). Each such name is refused here, with the
  * shipped module nearest it as the hint (w21/902, w1/208). `unrealized`,
  * which Beancount 3 removed, keeps its own message (w5/1186). `fava.plugins.*`
  * is the TypeScript plugin layer's to run or refuse.

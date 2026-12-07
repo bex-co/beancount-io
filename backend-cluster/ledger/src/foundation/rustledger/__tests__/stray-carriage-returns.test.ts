@@ -9,7 +9,7 @@ import {
 } from "../stray-carriage-returns";
 
 /**
- * w31/347: Beancount 3.2.3's lexer reads a `\r` that ends no CRLF pair as
+ * w31-routine/347: Beancount 3.2.3's lexer reads a `\r` that ends no CRLF pair as
  * whitespace, and counts lines only at `\n`. Each source below is written as
  * stock reads it; stock 3.2.3 reads both texts alike (entries, errors and
  * lines), which a fuzz of every offset of two ledgers confirmed.

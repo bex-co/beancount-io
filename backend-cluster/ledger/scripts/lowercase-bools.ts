@@ -1,6 +1,6 @@
 /**
  * A bool spelled `true`, `True`, `false` or `False`, on the live engine
- * through the real services (w31/248). Beancount 3.2.3's lexer has two bool
+ * through the real services (w31-routine/248). Beancount 3.2.3's lexer has two bool
  * words, `TRUE` and `FALSE`, so `bean-check`, `bea check` and Fava refuse the
  * others `Invalid token: 'true'` and drop the directive that holds one: a
  * transaction tagged `reviewed: true`, a posting's `ok: False`, a `custom`
@@ -151,7 +151,7 @@ export async function verifyLowercaseBools(): Promise<void> {
         [{ type: "bool", value: true }],
       ],
     ],
-    "the raw engine refuses a lowercase bool now; check it gives stock's errors, then drop the w31/248 workaround",
+    "the raw engine refuses a lowercase bool now; check it gives stock's errors, then drop the w31-routine/248 workaround",
   );
 
   const read = await surfaces("lowercase-bools", LEDGER);
@@ -176,7 +176,7 @@ export async function verifyLowercaseBools(): Promise<void> {
       ],
       balances: [["Assets:Cash", units("41.75", "USD")]],
     },
-    "a lowercase bool is stock's invalid token, and its directive leaves every balance, as stock drops it (w31/248)",
+    "a lowercase bool is stock's invalid token, and its directive leaves every balance, as stock drops it (w31-routine/248)",
   );
 
   const { directives } = await parseLedgerFiles(
@@ -201,7 +201,7 @@ export async function verifyLowercaseBools(): Promise<void> {
         { "qa-r10-a": true, "qa-r10-b": false, "qa-r10-c": "true" },
       ],
     ],
-    "the engine keeps none of the dropped directives, pushes nothing, and reads TRUE, FALSE and a quoted word as before (w31/248)",
+    "the engine keeps none of the dropped directives, pushes nothing, and reads TRUE, FALSE and a quoted word as before (w31-routine/248)",
   );
 
   // Every write preview and gate (appendLedgerText, updateLedgerFiles, REST
@@ -237,7 +237,7 @@ export async function verifyLowercaseBools(): Promise<void> {
         [16, "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD"],
       ],
     ],
-    "the note's append previews stock's invalid token and its failed balance (w31/248)",
+    "the note's append previews stock's invalid token and its failed balance (w31-routine/248)",
   );
   let refusal = "";
   try {
@@ -251,6 +251,6 @@ export async function verifyLowercaseBools(): Promise<void> {
     `the append is refused without allowInvalid (got ${refusal})`,
   );
   console.log(
-    "✓ a bool spelled true, True, false or False is stock's invalid token, and its directive leaves every balance and fails a write's preview (w31/248)",
+    "✓ a bool spelled true, True, false or False is stock's invalid token, and its directive leaves every balance and fails a write's preview (w31-routine/248)",
   );
 }

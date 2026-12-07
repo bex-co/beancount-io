@@ -24,7 +24,7 @@ import {
 import { stockLotCost } from "./stock-lot-costs";
 
 /**
- * An elided leg beside a sale whose lot booking picks (w31/234).
+ * An elided leg beside a sale whose lot booking picks (w31-routine/234).
  *
  * Stock fills an elided leg with the residual of the booked postings, rounded
  * to twice the tolerance its lines as written imply (`booking_full._book`).
@@ -45,7 +45,7 @@ import { stockLotCost } from "./stock-lot-costs";
  * reads each transaction that elides one leg, the account alone, beside a
  * cost spec with no per-unit number (`{}`, or a date, label or currency
  * alone) or one booked at 28 digits: a total or compound cost the parse
- * writes at stock's per-unit figure (`stock-lot-costs.ts`, w31/334), or a
+ * writes at stock's per-unit figure (`stock-lot-costs.ts`, w31-routine/334), or a
  * number written so. It weighs the booked postings as stock does, rounds the
  * residual to the tolerance of the lines as written and, where that differs
  * from the engine's number, writes it after the account (`Income:Gains`
@@ -61,7 +61,7 @@ import { stockLotCost } from "./stock-lot-costs";
  * the currency, which a `{}` does not, and in the engine always: under
  * `USD:0.01`, donating `-14 QAPY {}` from a `{19.2072 USD}` lot with the
  * expense leg elided fills `268.9008 USD` in stock and `268.90` in the engine
- * (w31/236). Elsewhere the engine fills the leg as stock does. The verdict stays
+ * (w31-routine/236). Elsewhere the engine fills the leg as stock does. The verdict stays
  * `total-rounding.ts`', which reads the source as written. Remove the rule
  * when the engine rounds an elided leg as stock does; the live check in
  * `scripts/verify-rustledger.ts` shows when.
@@ -89,7 +89,7 @@ const MAY_WEIGH_PAST_TEXT =
  * Whether a cost spec leaves its per-unit number to the lot booking picks,
  * or books one of 28 digits, which stock weighs rounded where the engine
  * keeps the whole product: a total or compound cost the parse writes at
- * stock's figure (`stock-lot-costs.ts`, w31/334), or a number written so.
+ * stock's figure (`stock-lot-costs.ts`, w31-routine/334), or a number written so.
  */
 function weighedPastText(posting: PostingDecimals): boolean {
   const { cost } = posting;
@@ -208,7 +208,7 @@ function fillOptions(
  * `directives` and `errors` are the engine's booking of `files`. `written`
  * is the source as its author wrote it, on the same lines, which the
  * tolerance reads: the parse books a sale the engine splits across lots with
- * the cost currency written into its `{}` (w31/202), which would name it.
+ * the cost currency written into its `{}` (w31-routine/202), which would name it.
  */
 export function withStockBookedFills(
   directives: readonly DirectiveJson[],

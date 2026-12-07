@@ -31,7 +31,7 @@ const COST_NUMBER = /(?:^|[\s,#({+*/-])\.?\d/u;
  * Whether booked `posting` holds zero units at a cost with a number. A posting
  * whose units the engine could not fill has an empty number (`QAR {10 # 5
  * USD}` beside a cash leg it cannot balance); it holds no zero, and reading it
- * must not throw, or the whole ledger fails to load (w31/218).
+ * must not throw, or the whole ledger fails to load (w31-routine/218).
  */
 const zeroAtCost = (posting: Posting): boolean =>
   posting.cost?.number !== undefined &&
@@ -61,7 +61,7 @@ function mayWrite(line: string, posting: Posting): boolean {
  * the posting's line (`booking_full.py`). rustledger 0.24.0 raises the sibling
  * rule, `E4005` "Cost is negative", but not this one, and books the posting as
  * an empty lot, so a ledger bean-check refuses read as clean on every surface
- * (w31/140). Stock keeps the entry and its posting, so this reports the error
+ * (w31-routine/140). Stock keeps the entry and its posting, so this reports the error
  * and books nothing differently.
  *
  * The booked stream tells the cases apart: `0 VTI {5 USD}` books with a cost
@@ -137,7 +137,7 @@ function mayLeaveOut(line: string, posting: Posting): boolean {
  * `QAR {0 USD}`): `interpolate_group` reports "Cannot infer per-unit cost only
  * from total" on the posting's line and books none of its group. The engine
  * refuses it too, with its own words on the transaction's line, and leaves
- * the units empty (w31/218). This reports stock's error in their place, found
+ * the units empty (w31-routine/218). This reports stock's error in their place, found
  * from the booked stream, so a plugin's revalidation that drops the engine's
  * error does not drop it; `replaces` tells the engine's error for the same
  * posting. The transaction stays not booked (`unbookedTransactions`). Stock

@@ -1,6 +1,6 @@
 /**
  * A day's entries in two files on the live engine, through the real shell
- * service (w31/318). Stock sorts a day's entries by type and then by line
+ * service (w31-routine/318). Stock sorts a day's entries by type and then by line
  * number alone, with no file name in the key (`entry_sortkey`). The engine
  * lists them in load order: the entry point's first, then each include's,
  * depth first. BQL over the files as written therefore read a grocery on line
@@ -131,13 +131,13 @@ export async function verifyCrossFileDayOrder(): Promise<void> {
         ),
     ),
     ["Groceries", "Refund"],
-    "the raw engine still lists a day's transactions from two files in load order (w31/318)",
+    "the raw engine still lists a day's transactions from two files in load order (w31-routine/318)",
   );
 
   deepStrictEqual(
     await rowsOf("include-after", includeAfter),
     REFUND_FIRST,
-    "an included refund on line 1 reads before the entry point's groceries on line 10, as in stock (w31/318)",
+    "an included refund on line 1 reads before the entry point's groceries on line 10, as in stock (w31-routine/318)",
   );
   deepStrictEqual(
     await rowsOf("include-before", {
@@ -150,7 +150,7 @@ export async function verifyCrossFileDayOrder(): Promise<void> {
       "refund.bean": refundFile,
     }),
     REFUND_FIRST,
-    "the include written above the entry point's entries reads the same, as in stock (w31/318)",
+    "the include written above the entry point's entries reads the same, as in stock (w31-routine/318)",
   );
   // Loaded main, groceries, refund; stock reads by line: 1, 6, 13.
   deepStrictEqual(
@@ -179,7 +179,7 @@ export async function verifyCrossFileDayOrder(): Promise<void> {
       ],
       notes: [],
     },
-    "a day's entries in three files read by line number, not load order, as in stock (w31/318)",
+    "a day's entries in three files read by line number, not load order, as in stock (w31-routine/318)",
   );
   // In load order already: the included entries on lines 22 and 25.
   deepStrictEqual(
@@ -208,9 +208,9 @@ export async function verifyCrossFileDayOrder(): Promise<void> {
         ["2026-08-20", "refund note"],
       ],
     },
-    "files that already load in stock's order read the same, as in stock (w31/318)",
+    "files that already load in stock's order read the same, as in stock (w31-routine/318)",
   );
   console.log(
-    "✓ BQL reads a day's entries from two or three files by line number, as stock does (w31/318)",
+    "✓ BQL reads a day's entries from two or three files by line number, as stock does (w31-routine/318)",
   );
 }

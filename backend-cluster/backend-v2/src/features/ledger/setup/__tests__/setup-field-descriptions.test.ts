@@ -18,14 +18,14 @@ import {
 } from "../build-ledger";
 
 /**
- * w31/225: an omitted `historyStart` falls back to the server's UTC date. At
+ * w31-routine/225: an omitted `historyStart` falls back to the server's UTC date. At
  * 21:51 PST that is already tomorrow, so every account opened a day after the
  * user's today and their first entry was refused as using an inactive
  * account. The server cannot know the caller's zone, so the field itself has
  * to say what an omitted value means and ask for the user's local date — on
  * every surface a caller reads it from.
  */
-describe("setup historyStart says what an omitted value means (w31/225)", () => {
+describe("setup historyStart says what an omitted value means (w31-routine/225)", () => {
   it("names the UTC fallback, the inactive-account refusal and the user's local date", () => {
     for (const phrase of [
       "YYYY-MM-DD",
@@ -55,11 +55,11 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
 });
 
 /**
- * w31/306: a setup account's `amount` is its own opening posting, but the
+ * w31-routine/306: a setup account's `amount` is its own opening posting, but the
  * balance assertion written for it counts the accounts under it, so a parent
  * known alongside its sub-accounts asserts their sum. The field says so.
  */
-describe("setup account amount says what its assertion covers (w31/306)", () => {
+describe("setup account amount says what its assertion covers (w31-routine/306)", () => {
   it("names the own posting, the owed sign and the accounts under it", () => {
     for (const phrase of [
       "openingState known",

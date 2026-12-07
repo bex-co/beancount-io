@@ -1,5 +1,5 @@
 /**
- * Linear-time forms of the scans the BQL query guards share (w31/379).
+ * Linear-time forms of the scans the BQL query guards share (w31-routine/379).
  *
  * The guards read the query text before the engine runs it, inside the
  * rustledger worker pool. A regular expression that fails from many starting

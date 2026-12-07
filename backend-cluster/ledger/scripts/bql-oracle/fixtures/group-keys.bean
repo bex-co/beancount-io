@@ -1,4 +1,4 @@
-; w31/235: numbers that differ only in the places they were written with,
+; w31-routine/235: numbers that differ only in the places they were written with,
 ; and lots of one size at different costs.
 option "operating_currency" "USD"
 

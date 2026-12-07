@@ -5,7 +5,7 @@ import {
 } from "../zero-units-at-cost";
 
 /**
- * w31/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
+ * w31-routine/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
  * are zero (`Amount is zero: "0 VTI"`, on the posting's line); rustledger
  * 0.24.0 books it as an empty lot and reports nothing. The booked stream is
  * scripted here (WASM-free) as the engine returns it; the same fixtures run
@@ -250,7 +250,7 @@ describe("zeroUnitsAtCostErrors", () => {
 });
 
 /**
- * w31/218: the engine leaves the units of a posting it could not fill as an
+ * w31-routine/218: the engine leaves the units of a posting it could not fill as an
  * empty number. `new BigNumber("")` throws, so the zero check above failed
  * the whole parse, and every read of the ledger with it.
  */

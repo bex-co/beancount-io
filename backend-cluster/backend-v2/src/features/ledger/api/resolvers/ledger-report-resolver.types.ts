@@ -55,7 +55,7 @@ export class TrialBalanceArgs extends BaseQueryArgs {
  * middlewares. Those act on root fields only, yet TypeGraphQL ran every field
  * of every row through their async chain: 85% of the 0.85 s a 20-year daily
  * overview took to resolve, during which no other request was served
- * (w31/392). The other series rows (`DateAndBalanceWithAccountBalance`,
+ * (w31-routine/392). The other series rows (`DateAndBalanceWithAccountBalance`,
  * `IntervalTotalItem`) resolve the same way.
  */
 @ObjectType({ simpleResolvers: true })

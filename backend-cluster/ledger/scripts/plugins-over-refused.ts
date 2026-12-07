@@ -1,6 +1,6 @@
 /**
  * Stock's checking plugins over a transaction the ledger refuses, on the live
- * engine through the real services (w31/204). Stock books every transaction
+ * engine through the real services (w31-routine/204). Stock books every transaction
  * before any plugin runs, and a group of postings that fails to book is gone
  * from the entry, so its plugins never read a refused sale. The ledger's
  * plugin checks read it whole: a sale of a ticker the account never held added
@@ -142,7 +142,7 @@ async function verifyRefusedSales(): Promise<void> {
     [NEVER_HELD],
   );
   console.log(
-    "✓ onecommodity, nounused, leafonly and check_commodity read no posting of a transaction the ledger refuses, and a preview adds only its refusal (w31/204)",
+    "✓ onecommodity, nounused, leafonly and check_commodity read no posting of a transaction the ledger refuses, and a preview adds only its refusal (w31-routine/204)",
   );
 }
 
@@ -180,7 +180,7 @@ async function verifyBookedPlace(): Promise<void> {
     fail(`an elided posting dropped for a zero residual: ${JSON.stringify(placed)}`);
   }
   console.log(
-    "✓ onecommodity places its error on the last entry as booked, not on an elided posting stock drops for a zero residual (w31/204)",
+    "✓ onecommodity places its error on the last entry as booked, not on an elided posting stock drops for a zero residual (w31-routine/204)",
   );
 }
 

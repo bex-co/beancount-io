@@ -1,4 +1,4 @@
-; Offline fixture for the BQL oracle (w31/268): BALANCES lists the accounts
+; Offline fixture for the BQL oracle (w31-routine/268): BALANCES lists the accounts
 ; by type, Assets, Liabilities, Equity, Income, Expenses, then by name. By
 ; name alone, Equity, Expenses and Income would come before Liabilities.
 option "operating_currency" "USD"

@@ -11,7 +11,7 @@ import type { McpRequestContext } from "../mcp-context";
 import { blobSha, createFakeLedger } from "./fake-ledger";
 
 /**
- * w31/132. An `updateLedgerFiles` exact-text edit, or a `createLedgerFiles`
+ * w31-routine/132. An `updateLedgerFiles` exact-text edit, or a `createLedgerFiles`
  * create, that loses the commit to a concurrent write is re-applied to what
  * landed (w23-routine/017). The re-applied commit used to skip the gate, so an edit
  * that was valid on the file it read, but breaks the file it lands on,
@@ -199,7 +199,7 @@ async function withFixture(
   }
 }
 
-describe("a file edit re-applied after a lost race is checked again (w31/132)", () => {
+describe("a file edit re-applied after a lost race is checked again (w31-routine/132)", () => {
   it.each(TOOLS)("%s is refused as when the rival had landed first", (tool) =>
     withFixture([dropOpen, true], async (f) => {
       const result = await f.call(tool);

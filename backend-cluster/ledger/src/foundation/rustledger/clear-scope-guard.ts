@@ -20,7 +20,7 @@ const CLEAR = /\bclear\b/gi;
 /**
  * Whether `/\bfrom\b[\s\S]*\bclear\b/i` matches `text`: whether a
  * `CLEAR` starts where the first `FROM` ends or later. The expression reads
- * to the end of the text from each `FROM` (w31/379).
+ * to the end of the text from each `FROM` (w31-routine/379).
  */
 function clearAfterFrom(text: string): boolean {
   const from = FROM.exec(text);

@@ -37,11 +37,11 @@ import {
  * number and a date as text, so a number- or date-shaped value is read from
  * the source ({@link PluginContext.writtenMeta}): written bare (`1001`,
  * `2026-01-04`, `2 + 3`) it is a `Decimal` or a date and names no document;
- * quoted, or a tag (`#1001`), it is a string (w31/345).
+ * quoted, or a tag (`#1001`), it is a string (w31-routine/345).
  *
  * The journal reads use the same matching, with or without the plugin, to
  * name the file each value links to, as Fava's `statement_path` does
- * ({@link statementDocument}, w31/389).
+ * ({@link statementDocument}, w31-routine/389).
  */
 
 type Document = Extract<DirectiveJson, { type: "document" }>;
@@ -63,7 +63,7 @@ export interface DocumentReference {
  * under any of the entry's accounts (Fava's `get_entry_accounts`: a pad's two
  * accounts, a custom's account values), then each posting's, filed under that
  * posting's account alone. A number- or date-shaped value counts only where
- * `writtenMeta` says the source wrote it as a string (w31/345).
+ * `writtenMeta` says the source wrote it as a string (w31-routine/345).
  */
 export function documentReferences(
   entry: DirectiveJson,
@@ -199,7 +199,7 @@ export function linkDocuments(
 
     // Fava links every entry that has `links`: in Beancount 3 a note has
     // them too. The engine's note has none, so its links ride the same
-    // field the parse restores a note's written ones into (w31/341).
+    // field the parse restores a note's written ones into (w31-routine/341).
     if (
       linkedAny &&
       (entry.type === "transaction" ||

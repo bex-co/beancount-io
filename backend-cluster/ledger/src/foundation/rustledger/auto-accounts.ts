@@ -24,7 +24,7 @@ type Open = Extract<DirectiveJson, { type: "open" }>;
 /**
  * The engine's two ways of saying an account was never opened, and
  * discovery's for an `option "documents"` file of an account never opened or
- * opened after it (w31/342): auto_accounts opens it on its first use, that
+ * opened after it (w31-routine/342): auto_accounts opens it on its first use, that
  * file included.
  */
 const UNOPENED = [
@@ -60,9 +60,9 @@ export function directiveAccounts(directive: DirectiveJson): string[] {
  * What Beancount's auto_accounts reads in the stream: `names` gives the
  * accounts each directive names to it. Stock books before any plugin runs,
  * so it reads no posting of a transaction refused before booking or whose
- * booking failed (`stockKeptEntries`, w31/325). It never sees the closes
+ * booking failed (`stockKeptEntries`, w31-routine/325). It never sees the closes
  * close_tree adds, nor, declared after it, a written close close_tree drops
- * (w31/310), nor an open the engine made, nor one of `noUse`.
+ * (w31-routine/310), nor an open the engine made, nor one of `noUse`.
  */
 function autoAccountsReader(
   files: FileMap,
@@ -101,8 +101,8 @@ const byDate = ([a, on]: [string, string], [b, other]: [string, string]) =>
  * The engine's auto_accounts opens each account a transaction names on its
  * date, as written, whatever postings the engine then keeps of it. Stock's
  * reads the booked entries: no posting of a transaction it refuses before
- * booking or whose booking fails (w31/325), and no blank posting it drops
- * because the transaction already balances without it (w31/356). An account
+ * booking or whose booking fails (w31-routine/325), and no blank posting it drops
+ * because the transaction already balances without it (w31-routine/356). An account
  * only such postings named was listed beside the ledger's, read as unused by
  * `nounused`, as a child by `leafonly`, and closed before its first posting.
  * Each account the source does not open that the engine opened on a day
@@ -250,17 +250,17 @@ function withTreeCloses(
  * none named only by a note or a close (a parent `close_tree` closes, say),
  * so it reported each as never opened, where bean-check passes (w21/737).
  * It opens the rest on their first posting, balance or pad, so a note,
- * document or close dated earlier read as used before the open (w31/309).
+ * document or close dated earlier read as used before the open (w31-routine/309).
  * With the plugin declared, each account the source does not open is opened
  * on its first use, as Beancount does, in place of the engine's later open,
  * and the engine's errors about it are dropped. A close the engine read
  * before its own open closed nothing to it: each posting after it gets the
- * error a close raises. `auto` runs it too (w31/155). `noUse` holds the
+ * error a close raises. `auto` runs it too (w31-routine/155). `noUse` holds the
  * entries stock's plugin never sees: the zero balances the engine drained
- * after a close close_tree drops (w31/311). Nor does it read a transaction
- * stock refuses (w31/325). Each close after an account's first is "already
+ * after a close close_tree drops (w31-routine/311). Nor does it read a transaction
+ * stock refuses (w31-routine/325). Each close after an account's first is "already
  * closed", as the engine reports one for an account it opened itself
- * (w31/366).
+ * (w31-routine/366).
  */
 export function openAutoAccounts(
   directives: readonly DirectiveJson[],
@@ -337,7 +337,7 @@ export function openAutoAccounts(
   }
   // Declared after auto_accounts, close_tree closes each account it opened
   // under a parent the source closes. The engine's closes only the accounts
-  // its own run opened, none named only by a note or a document (w31/311).
+  // its own run opened, none named only by a note or a document (w31-routine/311).
   if (closeTreeSeesAutoOpens(files, entryPoint)) {
     withOpens = withTreeCloses(
       withOpens,
@@ -363,7 +363,7 @@ export function openAutoAccounts(
   // The engine read each close before its own open as a close of an account
   // never opened, dropped above, and the first after it as the first close.
   // Stock reports every close after the first, by date, as a duplicate
-  // (w31/366): each gets the engine's words for one of its own accounts,
+  // (w31-routine/366): each gets the engine's words for one of its own accounts,
   // where the engine did not already report it.
   const raised = new Set(errors.map(errorKey));
   const closes = datedCloseLocations(files, entryPoint, index);

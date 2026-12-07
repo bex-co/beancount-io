@@ -9,7 +9,7 @@ import { useUrlView } from "./use-url-view";
  * and an interval in page state came back Monthly after every one (w4/m57).
  * Only the intervals this ledger offers count: a stale `?interval=fiscal_year`
  * on a calendar-year ledger reads Monthly instead of a refused report
- * (w31/223).
+ * (w31-routine/223).
  */
 export function useReportInterval(from: string) {
   return useUrlView(

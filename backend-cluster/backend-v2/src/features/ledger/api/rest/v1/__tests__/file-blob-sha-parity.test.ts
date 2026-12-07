@@ -24,7 +24,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
 /**
- * w31/066: explicit blob `sha` values on file writes and deletes must be
+ * w31-routine/066: explicit blob `sha` values on file writes and deletes must be
  * validated upfront as 40- or 64-character lowercase hex Git blob SHAs
  * across MCP, REST, and GraphQL — never dropping an optimistic lock on REST
  * DELETE with `sha: ""`, never flipping REST PUT with `sha: ""` into create,
@@ -48,7 +48,7 @@ const sha1Of = (text: string) => createHash("sha1").update(text).digest("hex");
 const sha256Of = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
-/** Each surface's own read of a file's `sha`, which the refusal names (w31/410). */
+/** Each surface's own read of a file's `sha`, which the refusal names (w31-routine/410). */
 const FILE_READ: Record<string, string> = {
   mcp: "MCP `readLedgerFiles`",
   gql: "GraphQL `getLedgerFile`",
@@ -428,7 +428,7 @@ async function fixture(opts?: {
   };
 }
 
-describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
+describe("blob sha validation across REST, GraphQL, and MCP (w31-routine/066)", () => {
   describe.each<Surface>(["rest", "gql", "mcp"])(
     "malformed sha via %s",
     (surface) => {
@@ -526,7 +526,7 @@ describe("blob sha validation across REST, GraphQL, and MCP (w31/066)", () => {
                 hint: BLOB_SHA_HINT,
               });
             }
-            // w31/410: the read it names is this surface's own. It named MCP's
+            // w31-routine/410: the read it names is this surface's own. It named MCP's
             // and REST's only, in the message as well as the hint.
             expect(BLOB_SHA_HINT).toContain(FILE_READ[surface]);
 

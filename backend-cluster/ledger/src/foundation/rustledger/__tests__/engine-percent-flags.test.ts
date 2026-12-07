@@ -1,7 +1,7 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/192): the engine is handed a stand-in for each `%` flag,
+ * Wiring test (w31-routine/192): the engine is handed a stand-in for each `%` flag,
  * and the snapshot and BQL's flag columns read `%` back. The live check
  * against stock bean-check and bean-query is `verify:rustledger`; here the
  * loader is stubbed, records what it is handed, and reads the flags it finds

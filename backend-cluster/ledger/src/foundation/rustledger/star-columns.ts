@@ -12,7 +12,7 @@ import { countOf, type Token, tokenize } from "./bql-tokens";
 
 /**
  * A SELECT whose `*` items stand for more columns than a query can name
- * (w31/383).
+ * (w31-routine/383).
  *
  * Stock beanquery reads `*` only as a SELECT's whole list. rustledger 0.24.0
  * also takes it beside other items (`SELECT *, *, account`), and builds a
@@ -36,7 +36,7 @@ import { countOf, type Token, tokenize } from "./bql-tokens";
  *
  * The columns are part of the engine's cost on each row the SELECT reads:
  * the worker also bounds that work times the ledger's rows
- * (`row-work.ts`, w31/384 and w31/385).
+ * (`row-work.ts`, w31-routine/384 and w31-routine/385).
  */
 
 /**

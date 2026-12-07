@@ -10,7 +10,7 @@ import {
 } from "../stock-per-unit";
 
 /**
- * w31/265: stock divides a `@@` total price and a `{{…}}` total cost in
+ * w31-routine/265: stock divides a `@@` total price and a `{{…}}` total cost in
  * Python's 28-significant-digit context. rustledger 0.24.0 keeps up to 29
  * digits and at most 28 places, and the journal showed the engine's figure.
  * The streams below are what the engine returns for `SOURCE` (WASM-free);
@@ -208,7 +208,7 @@ const STOCK = {
   ],
 };
 
-describe("stock's per-unit figure of a total (w31/265)", () => {
+describe("stock's per-unit figure of a total (w31-routine/265)", () => {
   it("shows the journal stock's price and cost where the engine's differ", () => {
     const directives = stream();
     markStockPerUnitFigures(directives, { "main.bean": SOURCE }, "main.bean");
@@ -256,7 +256,7 @@ describe("stock's per-unit figure of a total (w31/265)", () => {
 
   it("leaves a split sale's legs at stock's price, divided by the line's units", () => {
     // `-0.666 AAA {} @@ 10.00 USD` over two 0.333 lots: the parse already
-    // writes stock's per-unit price over the total (w31/206).
+    // writes stock's per-unit price over the total (w31-routine/206).
     const source = [
       '2024-06-02 * "split"',
       "  Assets:Broker  -0.666 AAA {} @@ 10.00 USD",
@@ -283,7 +283,7 @@ describe("stock's per-unit figure of a total (w31/265)", () => {
     ]);
   });
 
-  it("marks a total that leaves its currency out at a cost, which takes the cost's (w31/300)", () => {
+  it("marks a total that leaves its currency out at a cost, which takes the cost's (w31-routine/300)", () => {
     const source = SOURCE.replace(
       "-0.333 AAA {} @@ 5.00 USD",
       "-0.333 AAA {} @@ 5.00",
@@ -318,14 +318,14 @@ describe("stock's per-unit figure of a total (w31/265)", () => {
 });
 
 /**
- * w31/377: stock's parser divides a `@@` total into its 28-digit per-unit
+ * w31-routine/377: stock's parser divides a `@@` total into its 28-digit per-unit
  * price, and `implicit_prices` draws that. The engine drew its own 29-digit
  * quotient, which the commodities, the journal's `Price` rows and the price
  * map read. The streams are the engine's for each source (the split sale's
- * after the parse writes stock's per-unit price over its total, w31/206); the
+ * after the parse writes stock's per-unit price over its total, w31-routine/206); the
  * expected prices are stock Beancount 3.2.3's.
  */
-describe("the price implicit_prices draws from a total (w31/377)", () => {
+describe("the price implicit_prices draws from a total (w31-routine/377)", () => {
   type Price = Extract<DirectiveJson, { type: "price" }>;
   const price = (date: string, currency: string, number: string): Price => ({
     type: "price",

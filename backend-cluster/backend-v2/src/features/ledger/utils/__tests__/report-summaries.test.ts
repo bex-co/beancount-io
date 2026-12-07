@@ -216,10 +216,10 @@ describe("summarizeBalanceSheet", () => {
       );
     });
 
-    // w31/362: the operating currency is a fallback, not evidence. A USD
+    // w31-routine/362: the operating currency is a fallback, not evidence. A USD
     // ledger's EUR-only transfer reads in EUR, as its accounts hold it.
     // Omitted, the conversion went to USD and left the EUR as it was, so
-    // the EUR figures are units (w31/413).
+    // the EUR figures are units (w31-routine/413).
     it.each([
       ["units", "units"],
       ["at_cost", "cost"],
@@ -247,7 +247,7 @@ describe("summarizeBalanceSheet", () => {
       expect(summarizeBalanceSheet(mixed, "EUR")).toEqual({
         ...summary("EUR"),
         // The USD legs stayed USD under a EUR conversion, so no price
-        // reached EUR, though they net to nothing (w31/363).
+        // reached EUR, though they net to nothing (w31-routine/363).
         missingPrices: [{ from: "USD", to: "EUR" }],
         byAccount: [
           { account: "Assets:Bank:Checking", balance: -40 },
@@ -257,7 +257,7 @@ describe("summarizeBalanceSheet", () => {
     });
 
     /**
-     * w31/363. With an explicit `conversion=USD` and no EUR price, a USD
+     * w31-routine/363. With an explicit `conversion=USD` and no EUR price, a USD
      * ledger's EUR transfer stays in EUR on both accounts while no total
      * holds any EUR. `missingPrices` read only the totals, so the summary
      * read as an empty USD sheet. It now names EUR; the EUR accounts stay
@@ -511,7 +511,7 @@ describe("summarizeIncomeStatement", () => {
   });
 
   /**
-   * w31/362. A period whose only entry moves 40 EUR between two expense (or
+   * w31-routine/362. A period whose only entry moves 40 EUR between two expense (or
    * two income) accounts nets to nothing: the net-profit point and both roots
    * are empty maps. The currency then fell back to the operating USD, both
    * accounts read as zero there, and `byAccount` came back empty — while
@@ -616,7 +616,7 @@ describe("summarizeIncomeStatement", () => {
         net: -12,
         byAccount: [{ account: "Expenses:Food", balance: 12 }],
       });
-      // Under conversion=USD the EUR rows were not converted either (w31/363).
+      // Under conversion=USD the EUR rows were not converted either (w31-routine/363).
       expect(
         summarizeIncomeStatement(withLunch, "USD", day, ["USD"]),
       ).toMatchObject({
@@ -627,7 +627,7 @@ describe("summarizeIncomeStatement", () => {
     });
 
     /**
-     * w31/363. With an explicit `conversion=USD` and no EUR price, the
+     * w31-routine/363. With an explicit `conversion=USD` and no EUR price, the
      * reclassification stays in EUR on both accounts while no total holds
      * any EUR. `missingPrices` read only the totals, so the summary read as
      * an empty USD period. It now names EUR, and the EUR accounts stay out
@@ -765,7 +765,7 @@ describe("summarizeOverview", () => {
     expect(summarizeOverview({ net_worth_data: [] } as any).netWorth).toBe(0);
   });
 
-  // w31/363: the accounts behind net worth count, as on the balance sheet.
+  // w31-routine/363: the accounts behind net worth count, as on the balance sheet.
   it("names a currency its accounts hold though net worth nets it to zero", () => {
     const data = {
       ...empty,
@@ -992,7 +992,7 @@ describe("summarizeIntervalTotals", () => {
   it("honours an explicit account currency despite another's higher frequency", () => {
     expect(summarizeIntervalTotals([mixed], "USD")).toEqual({
       currency: "USD",
-      // The EUR legs stayed EUR under a USD conversion (w31/363).
+      // The EUR legs stayed EUR under a USD conversion (w31-routine/363).
       missingPrices: [{ from: "EUR", to: "USD" }],
       intervals: [
         {
@@ -1010,7 +1010,7 @@ describe("summarizeIntervalTotals", () => {
   it("ignores an unsupported explicit currency and keeps the frequency policy", () => {
     expect(summarizeIntervalTotals([mixed], "JPY")).toEqual({
       currency: "EUR",
-      // Neither currency reached JPY, the USD legs included (w31/363).
+      // Neither currency reached JPY, the USD legs included (w31-routine/363).
       missingPrices: [
         { from: "EUR", to: "JPY" },
         { from: "USD", to: "JPY" },
@@ -1020,7 +1020,7 @@ describe("summarizeIntervalTotals", () => {
   });
 
   /**
-   * w31/363. With an explicit `conversion=USD` and no EUR price, a USD
+   * w31-routine/363. With an explicit `conversion=USD` and no EUR price, a USD
    * ledger's EUR reclassification stays in EUR on both accounts, and the
    * interval's total holds no EUR. `missingPrices` read only the totals.
    */
@@ -1281,7 +1281,7 @@ describe("what the stated currency leaves out", () => {
 });
 
 /**
- * w31/413. An omitted conversion is a conversion: the ledger service values
+ * w31-routine/413. An omitted conversion is a conversion: the ledger service values
  * in the first operating currency, else USD. A summary stated in another
  * currency read `latest-price` all the same, so an agent took a EUR account's
  * cash, with the fund it holds left in `otherCurrencies`, as market value.
@@ -1452,7 +1452,7 @@ describe("the headline currency", () => {
 });
 
 /**
- * w31/364. `docs/mcp.md` said an empty summary under a strategy reads USD.
+ * w31-routine/364. `docs/mcp.md` said an empty summary under a strategy reads USD.
  * When nothing, the accounts included, names a currency, every summary falls
  * back to the explicit currency requested, else the ledger's first operating
  * currency, and only then to USD; these cases pin the order the guide states.
@@ -1516,7 +1516,7 @@ describe("a summary whose balances name no currency", () => {
 });
 
 /**
- * w31/147. The design comment bounded a summary's rounding by magnitude, "past
+ * w31-routine/147. The design comment bounded a summary's rounding by magnitude, "past
  * 2^53", but a double holds about 15 significant digits at any size: an
  * 18-decimal token and a tens-of-trillions USD balance both rounded with no
  * sign. The summaries stay JSON numbers, and the descriptions and

@@ -5,8 +5,8 @@ import BigNumber from "bignumber.js";
  * Python's default `Decimal` context: 28 significant digits, rounded
  * half-even, after every operation. The hosted reports that mirror one of
  * its reports round at the same points, so their decimal strings are the
- * CLI's digit for digit: capital gains (`gains.ts`, w31/264) and holdings
- * (`holdings.ts`, w31/314). Plain `BigNumber` division keeps 20 decimal
+ * CLI's digit for digit: capital gains (`gains.ts`, w31-routine/264) and holdings
+ * (`holdings.ts`, w31-routine/314). Plain `BigNumber` division keeps 20 decimal
  * places and rounds half-up, which is neither: an inverse quote read
  * `1 / 1.0845` to 19 significant digits.
  */

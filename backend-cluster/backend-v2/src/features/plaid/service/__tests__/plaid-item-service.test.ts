@@ -214,7 +214,7 @@ describe("PlaidItemService", () => {
       ).rejects.toThrow("Forbidden");
     });
 
-    // w31/m1: the rows REST, MCP and GraphQL all return carry the newest sync,
+    // w31-routine/m1: the rows REST, MCP and GraphQL all return carry the newest sync,
     // read for the whole list in one query.
     it("carries each connection's newest sync, null when it never synced", async () => {
       const startedAt = new Date("2026-12-01T10:00:00Z");
@@ -911,7 +911,7 @@ describe("PlaidItemService", () => {
       "Assets:Bank:😀",
       "Assets:Bank:Foo\u200bBar",
       "Assets:Bank:۱۲۳۴",
-      // Stock and the hosted check report a caseless first part (w31/252).
+      // Stock and the hosted check report a caseless first part (w31-routine/252).
       "Assets:银行",
     ])(
       "refuses invalid ledgerAccount %j before authorization or lookup",
@@ -1015,7 +1015,7 @@ describe("PlaidItemService", () => {
       "V",
       "BRK.B",
       "A".repeat(24),
-      // w31/378: no length cap, as Beancount 3 reads a currency, and a
+      // w31-routine/378: no length cap, as Beancount 3 reads a currency, and a
       // futures contract, as a structured write takes one.
       "A".repeat(25),
       "QA20261205RLONGCURRENCYTOKEN",

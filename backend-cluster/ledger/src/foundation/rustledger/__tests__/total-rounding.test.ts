@@ -6,7 +6,7 @@ const added = (...args: Parameters<typeof totalRoundingErrors>) =>
   totalRoundingErrors(...args).errors;
 
 /**
- * w31/174: stock Beancount 3.2.3 divides a `@@` total price and a `{{…}}`
+ * w31-routine/174: stock Beancount 3.2.3 divides a `@@` total price and a `{{…}}`
  * total cost into a per-unit figure at 28 significant digits and weighs units
  * × that, so `3 EUR @@ 100 USD` against `-100 USD` leaves `-1E-26` and
  * bean-check refuses it; rustledger 0.24.0 weighs the total at face value and
@@ -351,7 +351,7 @@ describe("totalRoundingErrors", () => {
 });
 
 /**
- * w31/334: the parse books a lot bought with a total at stock's 28-digit
+ * w31-routine/334: the parse books a lot bought with a total at stock's 28-digit
  * figure, so the engine weighs units × that figure whole, where stock rounds
  * each product to 28 digits. Each expectation is stock `bean-check` 3.2.3's
  * verdict on the same text, its `{{…}}` the per-unit figure the engine reads.
@@ -424,7 +424,7 @@ describe("totalRoundingErrors and a lot booked at stock's figure", () => {
 });
 
 /**
- * w31/229: stock reads a `*` in `inferred_tolerance_default` only as the
+ * w31-routine/229: stock reads a `*` in `inferred_tolerance_default` only as the
  * fallback for a currency the transaction implies no tolerance for and that
  * has no default of its own; rustledger 0.24.0 widens every currency to it.
  * Each expectation is stock `bean-check` 3.2.3's verdict on the same text.
@@ -496,7 +496,7 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
   });
 
   it("keeps `*` for a currency the transaction implies nothing for", () => {
-    // 12 × 33.3333 = 399.9996: USD is written only in whole numbers (w31/175).
+    // 12 × 33.3333 = 399.9996: USD is written only in whole numbers (w31-routine/175).
     expect(
       under(
         ["*:0.001"],
@@ -587,7 +587,7 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
 });
 
 /**
- * w31/230: under `infer_tolerance_from_cost` stock widens a cost's currency by
+ * w31-routine/230: under `infer_tolerance_from_cost` stock widens a cost's currency by
  * units' half-unit × the per-unit cost, capped at 0.5 per posting
  * (`MAXIMUM_TOLERANCE`), and sums the legs; rustledger 0.24.0 does not cap a
  * cost, so `0.05 × 101 = 5.05` covered a residual of -0.6. Each expectation
@@ -746,7 +746,7 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
 });
 
 /**
- * w31/231: stock books a sale that takes a whole lot at the lot's units
+ * w31-routine/231: stock books a sale that takes a whole lot at the lot's units
  * (`min(abs(lot), abs(units))` returns the lot on a tie), and
  * `infer_tolerances` reads that exponent; rustledger 0.24.0 keeps the written
  * units. Each expectation is stock `bean-check` 3.2.3's verdict on the same
@@ -971,7 +971,7 @@ describe("totalRoundingErrors books a sale that takes a whole lot at the lot's u
         head,
       ),
     ).toEqual({ added: [], withdrawn: [14] });
-    // Found, a split sale is capped too (w31/230): -1.0 widens by 0.5, not 5.05.
+    // Found, a split sale is capped too (w31-routine/230): -1.0 widens by 0.5, not 5.05.
     expect(
       ledger(
         [
@@ -1078,7 +1078,7 @@ describe("totalRoundingErrors books a sale that takes a whole lot at the lot's u
 });
 
 /**
- * w31/232: stock fills an elided leg before it books, rounding it to the
+ * w31-routine/232: stock fills an elided leg before it books, rounding it to the
  * tolerance of the lines as written, then validates on the units it books,
  * the filled leg left out. Under the option, after `2 QAY {101 USD}`,
  * `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` fills the gains `-279 USD`
@@ -1319,7 +1319,7 @@ describe("totalRoundingErrors fills an elided leg beside a sale as stock does", 
     });
   });
 
-  // w31/234: stock weighs -4.2 × 216.9047619047619047619047619 rounded to 28
+  // w31-routine/234: stock weighs -4.2 × 216.9047619047619047619047619 rounded to 28
   // digits, -911.0000000000000000000000000; the engine keeps the whole
   // product, -910.99999999999999999999999998. Beside the fees leg filled
   // -1444.4, stock's residual is the 0.05 its tolerance allows, and the

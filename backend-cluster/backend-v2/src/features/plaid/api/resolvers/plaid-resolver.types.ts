@@ -50,7 +50,7 @@ export class PlaidItemType {
 
   /**
    * The newest sync, carried on the row the service returns, so REST, MCP
-   * and GraphQL read one value (w31/m1); null when it never synced.
+   * and GraphQL read one value (w31-routine/m1); null when it never synced.
    */
   @Field(() => PlaidLastSync, { nullable: true })
   lastSync?: PlaidLastSync | null;

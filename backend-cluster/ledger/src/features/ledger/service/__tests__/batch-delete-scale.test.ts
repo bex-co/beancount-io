@@ -166,7 +166,7 @@ it("still refuses the whole batch when one entry is unknown", async () => {
   expect(commitMock).not.toHaveBeenCalled();
 });
 
-// w31/042: an empty batch must be refused before loading the ledger or running
+// w31-routine/042: an empty batch must be refused before loading the ledger or running
 // rustledger, matching moveSourceSlices.
 it.each([false, true])(
   "refuses empty entries with BadUserInputError without loading the ledger (dryRun %p)",

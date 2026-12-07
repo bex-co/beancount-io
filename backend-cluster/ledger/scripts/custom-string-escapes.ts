@@ -1,6 +1,6 @@
 /**
  * A `custom` directive's string values, on the live engine through the real
- * services (w31/262). Stock's lexer reads a string's escapes in a custom value
+ * services (w31-routine/262). Stock's lexer reads a string's escapes in a custom value
  * as it does everywhere else, so `"say \"hi\""` is `say "hi"` and `"C:\\tmp"`
  * is `C:\tmp`. rustledger 0.24.0 handed a custom value over as written, so the
  * journal (MCP, REST and GraphQL) read `say \"hi\"` and `C:\\tmp`, and the
@@ -81,7 +81,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
   deepStrictEqual(
     rawValues,
     [String.raw`say \"hi\"`, String.raw`C:\\tmp`],
-    "the raw engine reads a custom value's escapes now; drop the w31/262 workaround (custom-strings.ts)",
+    "the raw engine reads a custom value's escapes now; drop the w31-routine/262 workaround (custom-strings.ts)",
   );
 
   const repo = singleFileRepoFactory(SOURCE) as never;
@@ -96,7 +96,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
       ),
     ),
     STOCK_VALUES,
-    "the journal reads each custom string value as stock does (w31/262)",
+    "the journal reads each custom string value as stock does (w31-routine/262)",
   );
   deepStrictEqual(
     [
@@ -104,7 +104,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
       rows.find((row) => row.directive_type === "Event")?.description,
     ],
     ['note "q"', "C:\\tmp"],
-    "a note's and an event's strings still read as stock reads them (w31/262 control)",
+    "a note's and an event's strings still read as stock reads them (w31-routine/262 control)",
   );
 
   const reminder = rows.find((row) => row.type === "qa-reminder")!;
@@ -115,7 +115,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
   deepStrictEqual(
     [context.entry.values, context.slice.split("\n")[0]],
     [STOCK_VALUES["qa-reminder"], REMINDER],
-    "the custom entry's ID opens it in the Entry Context (w31/262)",
+    "the custom entry's ID opens it in the Entry Context (w31-routine/262)",
   );
   const fallback = findEntrySlice(
     { "main.bean": SOURCE },
@@ -126,7 +126,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
   deepStrictEqual(
     fallback?.slice.split("\n")[0],
     REMINDER,
-    "the block-by-block lookup finds the custom entry by the same ID (w31/262)",
+    "the block-by-block lookup finds the custom entry by the same ID (w31-routine/262)",
   );
 
   // What an agent edits from: the journal's values written back through the
@@ -150,7 +150,7 @@ export async function verifyCustomStringEscapes(): Promise<void> {
   deepStrictEqual(
     [written.split("\n")[0], rendered[0]?.split("\n")[0]],
     [REMINDER, REMINDER],
-    "the journal's custom values write back as the ledger wrote them (w31/262)",
+    "the journal's custom values write back as the ledger wrote them (w31-routine/262)",
   );
   const reloaded = await parseLedgerFiles(
     { "main.bean": rendered.join("\n") },
@@ -159,15 +159,15 @@ export async function verifyCustomStringEscapes(): Promise<void> {
   deepStrictEqual(
     customValues(reloaded.directives),
     STOCK_VALUES,
-    "custom values rendered and read again stay stock's (w31/262)",
+    "custom values rendered and read again stay stock's (w31-routine/262)",
   );
 
   deepStrictEqual(
     parseFavaOptions(snapshot.directives as DirectiveJson[]).collapse_pattern,
     ["^Assets:\\d+$"],
-    "a fava-option pattern reads as Fava reads it (w31/262)",
+    "a fava-option pattern reads as Fava reads it (w31-routine/262)",
   );
   console.log(
-    "✓ a custom directive's string values read their escapes as stock does, on the journal, the Entry Context, a write back and Fava options (w31/262)",
+    "✓ a custom directive's string values read their escapes as stock does, on the journal, the Entry Context, a write back and Fava options (w31-routine/262)",
   );
 }

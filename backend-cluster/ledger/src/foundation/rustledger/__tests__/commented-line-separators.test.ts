@@ -9,7 +9,7 @@ import { locateOptionErrors } from "../option-validation";
 import { sellGainsErrors } from "../sell-gains";
 
 /**
- * w31/401: a comment that holds U+2028 or U+2029 read as two lines to the
+ * w31-routine/401: a comment that holds U+2028 or U+2029 read as two lines to the
  * line scanners, whose patterns had the `m` flag, though stock's lexer and
  * the engine end a line at `\n` alone: the text after the separator was a
  * live `include` or `option`. A lone `\r` did too, in a file read as
@@ -94,7 +94,7 @@ const SCANNERS: Array<
     ["old.bean"],
   ],
   [
-    "an include past a refused token (LATER_INCLUDE_RE, w31/285)",
+    "an include past a refused token (LATER_INCLUDE_RE, w31-routine/285)",
     (separator) =>
       extractIncludeTargets(`; note${separator}// include "old.bean"\n`),
     ["old.bean"],
@@ -213,7 +213,7 @@ const SCANNERS: Array<
   ],
 ];
 
-describe("a comment that holds a separator (w31/401)", () => {
+describe("a comment that holds a separator (w31-routine/401)", () => {
   describe.each(SCANNERS)("%s", (_name, read, live) => {
     it("reads the line after a line feed", () => {
       expect(read("\n")).toEqual(live);

@@ -447,7 +447,7 @@ export class LedgerJournalService
     const { ledgerId, identity, query } = params;
     // Empty or whitespace-only account strings pass REST/MCP string schemas and
     // GraphQL's non-null String, so guard here for all three surfaces before
-    // authorizing or calling the ledger (w31/036).
+    // authorizing or calling the ledger (w31-routine/036).
     if (query.account.trim() === "") {
       throw new BadUserInputError("account is required", "account");
     }
@@ -611,12 +611,12 @@ export class LedgerJournalService
     if (includeFrom !== undefined) {
       assertSafeRepoPath(includeFrom, "includeFrom");
       // Writing `include "<toPath>"` for a path with glob metacharacters would
-      // expand as a glob on load instead of targeting the file literally (w31/093).
+      // expand as a glob on load instead of targeting the file literally (w31-routine/093).
       assertLiteralIncludePath(toPath, "toPath");
     }
     // Refuse case/Unicode/invisible-character twins and file-vs-folder
     // collisions upfront (dry-run and commit alike), matching create/rename/PR
-    // file guards (w31/086).
+    // file guards (w31-routine/086).
     await assertNoPortableTwin(toPath, async (dir) =>
       (
         await unwrapFavaResponse(
@@ -702,7 +702,7 @@ export class LedgerJournalService
     // bean-check ignores `custom "budget"` account tokens, so editing an entry
     // into (or modifying) a budget for an unopened account, one every account
     // under it is closed by its date, or in a currency its opens forbid, must
-    // match addLedgerEntries / appendLedgerText (w23-routine/071, w31/094, w31/096,
+    // match addLedgerEntries / appendLedgerText (w23-routine/071, w31-routine/094, w31-routine/096,
     // w1/444, w1/468).
     const budget = allowInvalid ? undefined : extractSingleBudget(newContent);
     const checkBudget = () =>

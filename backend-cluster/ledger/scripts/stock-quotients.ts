@@ -1,6 +1,6 @@
 /**
  * A division in ledger text on the live engine through the real services
- * (w31/228). Beancount evaluates `5 / 2` with Python's `Decimal` as `2.5`, an
+ * (w31-routine/228). Beancount evaluates `5 / 2` with Python's `Decimal` as `2.5`, an
  * exact quotient at the fewest places that hold it near the ideal exponent and
  * an inexact one at 28 significant digits, and infers tolerance from those
  * places. rustledger 0.24.0 booked `2.50`, `2.0` for `0.5 / 0.25` and 29 digits
@@ -103,7 +103,7 @@ export async function verifyStockQuotients(): Promise<void> {
       ["Transaction does not balance: residual -0.04 USD"],
       ["Expenses:Food 2.50"],
     ],
-    "the raw engine reads 5 / 2 as stock does now; drop withStockQuotients (w31/228)",
+    "the raw engine reads 5 / 2 as stock does now; drop withStockQuotients (w31-routine/228)",
   );
 
   const files = { "main.bean": LEDGER };
@@ -127,7 +127,7 @@ export async function verifyStockQuotients(): Promise<void> {
         ...Array<string>(3).fill(`Expenses:Food ${THIRD}`),
       ],
     ],
-    "each quotient reads as bean-check reads it: the split and the balance clean, the other two refused (w31/228)",
+    "each quotient reads as bean-check reads it: the split and the balance clean, the other two refused (w31-routine/228)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -147,7 +147,7 @@ export async function verifyStockQuotients(): Promise<void> {
       ["Expenses:Food", "2"],
       ...Array<string[]>(3).fill(["Expenses:Food", THIRD]),
     ],
-    "BQL reads each quotient as bean-query does (w31/228)",
+    "BQL reads each quotient as bean-query does (w31-routine/228)",
   );
 
   // The split's detail opens on its text as written.
@@ -162,7 +162,7 @@ export async function verifyStockQuotients(): Promise<void> {
   deepStrictEqual(
     context?.slice.split("\n").slice(0, 3),
     SPLIT.slice(0, 3),
-    "the split's Entry Context opens its own text (w31/228)",
+    "the split's Entry Context opens its own text (w31-routine/228)",
   );
 
   // Every write preview and gate diffs this error list: appending the split
@@ -187,9 +187,9 @@ export async function verifyStockQuotients(): Promise<void> {
   deepStrictEqual(
     [projected.errorsBefore, projected.newErrors],
     [0, []],
-    "appending the split previews no new error (w31/228)",
+    "appending the split previews no new error (w31-routine/228)",
   );
   console.log(
-    "✓ a division reads as stock reads it, in checks, BQL, the journal and write previews (w31/228)",
+    "✓ a division reads as stock reads it, in checks, BQL, the journal and write previews (w31-routine/228)",
   );
 }
