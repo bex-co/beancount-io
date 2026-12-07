@@ -2,6 +2,24 @@ import "@testing-library/jest-dom/vitest";
 import { afterAll, vi } from "vitest";
 import { settleDeferredUnmount } from "./settle-deferred-unmount";
 
+// Apollo's development build registers every client with its browser devtools,
+// and the first client of a file queues a 10 s timer that suggests installing
+// them. The timer reads `window`, so a file ending about 10 s after its first
+// client had it fire after jsdom was torn down, failing `yarn test` with every
+// test green. No test uses the devtools, so the hookup is switched off when a
+// file first loads Apollo; a static import here would make every test file pay
+// for loading it (apollo-devtools-timer.test.tsx).
+vi.mock("@apollo/client", async (importOriginal) => {
+  const apollo = await importOriginal<typeof import("@apollo/client")>();
+  Object.assign(apollo.ApolloClient.prototype, { connectToDevTools() {} });
+  return apollo;
+});
+// MockedProvider builds its client without going through the mock above.
+vi.mock("@apollo/client/testing/react", async (importOriginal) => {
+  await import("@apollo/client");
+  return importOriginal();
+});
+
 // Mock DOM-specific globals only in DOM environments
 if (typeof window !== "undefined") {
   // Radix queues a timer when a dialog or popover unmounts; let it fire before
