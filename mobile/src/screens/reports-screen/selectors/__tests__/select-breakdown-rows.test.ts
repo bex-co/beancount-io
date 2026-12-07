@@ -189,7 +189,7 @@ describe("the empty breakdown", () => {
     const card = read("components/category-breakdown.tsx");
     expect(
       card.includes(
-        "note?null:(<Textstyle={styles.empty}>{emptyMessage}</Text>)",
+        "note?null:(<Textkey={`empty-${fontScale}`}style={styles.empty}>{emptyMessage}</Text>)",
       ),
     ).toBe(true);
     expect(card.includes('t("noAccounts")')).toBe(false);

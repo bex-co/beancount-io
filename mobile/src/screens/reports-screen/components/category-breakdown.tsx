@@ -134,6 +134,7 @@ const getStyles = (theme: ColorTheme) =>
       borderRadius: 3,
     },
     pctLabel: {
+      flexShrink: 0,
       marginStart: space.sm,
       minWidth: 34,
       textAlign: "right",
@@ -262,14 +263,23 @@ export function CategoryBreakdown({
       <>
         {chevron}
         <View style={styles.stackedColumn}>
-          <Text style={styles.stackedChildName}>{name}</Text>
+          <Text
+            key={`stacked-child-name-${fontScale}`}
+            style={styles.stackedChildName}
+          >
+            {name}
+          </Text>
           <AmountText style={styles.stackedChildValue}>{amountText}</AmountText>
         </View>
       </>
     ) : (
       <>
         {chevron}
-        <Text style={styles.childName} numberOfLines={1}>
+        <Text
+          key={`child-name-${fontScale}`}
+          style={styles.childName}
+          numberOfLines={1}
+        >
           {name}
         </Text>
         <AmountText style={styles.childValue}>{amountText}</AmountText>
@@ -334,7 +344,9 @@ export function CategoryBreakdown({
     const line1 = stacked ? (
       <View style={styles.topLine}>
         <View style={styles.stackedColumn}>
-          <Text style={styles.stackedName}>{node.name}</Text>
+          <Text key={`stacked-name-${fontScale}`} style={styles.stackedName}>
+            {node.name}
+          </Text>
           <AmountText mono="medium" style={styles.stackedValue}>
             {amountText}
           </AmountText>
@@ -343,7 +355,11 @@ export function CategoryBreakdown({
       </View>
     ) : (
       <View style={styles.topLine}>
-        <Text style={styles.topName} numberOfLines={1}>
+        <Text
+          key={`top-name-${fontScale}`}
+          style={styles.topName}
+          numberOfLines={1}
+        >
           {node.name}
         </Text>
         <AmountText mono="medium" style={styles.topValue}>
@@ -363,7 +379,7 @@ export function CategoryBreakdown({
             ]}
           />
         </View>
-        <Text style={styles.pctLabel}>
+        <Text key={`pct-${fontScale}`} style={styles.pctLabel}>
           {printed === null ? "" : formatPercentWhole(printed)}
         </Text>
       </View>
@@ -407,12 +423,18 @@ export function CategoryBreakdown({
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.label}>{label}</Text>
+        <Text key={`label-${fontScale}`} style={styles.label}>
+          {label}
+        </Text>
         <AmountText style={styles.headline}>
           {formatSignedMoneyWithCurrency(total, currency, false)}
         </AmountText>
         {note ? (
-          <Text testID="category-breakdown-not-in-total" style={styles.note}>
+          <Text
+            key={`note-${fontScale}`}
+            testID="category-breakdown-not-in-total"
+            style={styles.note}
+          >
             {note}
           </Text>
         ) : null}
@@ -422,7 +444,9 @@ export function CategoryBreakdown({
         // is all in other currencies, which the note under the headline names
         // (w21/372).
         note ? null : (
-          <Text style={styles.empty}>{emptyMessage}</Text>
+          <Text key={`empty-${fontScale}`} style={styles.empty}>
+            {emptyMessage}
+          </Text>
         )
       ) : (
         items.map((node, index) => (

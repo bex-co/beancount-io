@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { journalRowKeys } from "@/screens/transactions-screen/utils/merge-journal-page";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet, Text, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { ColorTheme } from "@/types/theme-props";
 import { fontSizes } from "@/common/theme";
@@ -86,6 +86,7 @@ export function AccountTransactionsCard({
   refreshing,
 }: AccountTransactionsCardProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
   const { t } = useTranslations();
   // The day each row's date is judged against, kept current past midnight.
   const today = useToday();
@@ -184,7 +185,9 @@ export function AccountTransactionsCard({
       ) : (
         <FadeInView>
           {entries.length === 0 ? (
-            <Text style={styles.empty}>{emptyText}</Text>
+            <Text key={`empty-${fontScale}`} style={styles.empty}>
+              {emptyText}
+            </Text>
           ) : (
             entries.map((entry, index) => (
               <EntryRow

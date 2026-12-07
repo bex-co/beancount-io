@@ -8,6 +8,7 @@ import * as wheelPosition from "../components/picker/wheel-position";
 import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
+import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -98,7 +99,7 @@ const react = {
     type,
     props: props ?? {},
     children: children
-      .flat()
+      .flat(Infinity)
       .filter(
         (child) => child !== null && child !== false && child !== undefined,
       ),
@@ -3029,6 +3030,482 @@ describe("RecentTransactionsCard live font-scale remeasurement", () => {
   });
 });
 
+describe("CashFlowSankey live font-scale remeasurement", () => {
+  let unlabeledNotes = ["Food $356.00", "Transport $120.00"];
+  const { CashFlowSankeyPlot } = load(
+    "screens/reports-screen/components/cash-flow-sankey.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        useWindowDimensions: () => ({ width: 390, fontScale }),
+      },
+      "react-native-svg": {
+        __esModule: true,
+        default: "Svg",
+        Path: "Path",
+        Rect: "Rect",
+        Text: "SvgText",
+      },
+      "react-native-reanimated": {
+        __esModule: true,
+        default: { createAnimatedComponent: (component: unknown) => component },
+        useAnimatedProps: (fn: () => unknown) => fn,
+      },
+      "d3-sankey": {
+        sankey: () => {
+          const layout: any = (input: { nodes: any[]; links: any[] }) => {
+            const nodes = input.nodes.map((node, index) => ({
+              ...node,
+              x0: 80 + index * 100,
+              x1: 96 + index * 100,
+              y0: 10,
+              y1: 50,
+            }));
+            const links = input.links.map((link) => ({
+              ...link,
+              source: nodes[0],
+              target: nodes[1],
+              width: 10,
+              y0: 30,
+              y1: 30,
+            }));
+            return { nodes, links };
+          };
+          layout.nodeId = () => layout;
+          layout.nodeWidth = () => layout;
+          layout.nodePadding = () => layout;
+          layout.iterations = () => layout;
+          layout.extent = () => layout;
+          return layout;
+        },
+      },
+      "@/common/theme": {
+        fontSizes: { xs: 11 },
+        gutter: 16,
+        space: { xs: 4, sm: 8, md: 12 },
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => key }),
+      },
+      "@/common/hooks/use-ledger-root-names": {
+        useLedgerRootNames: () => ({}),
+      },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left", LTR_PLOT: {} },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/common/d3/chart-chrome": {
+        ChartErrorBoundary: "ChartErrorBoundary",
+        ChartLegend: "ChartLegend",
+        ChartPlaceholder: "ChartPlaceholder",
+        LEGEND_HEIGHT: 24,
+        LegendItem: "LegendItem",
+      },
+      "@/common/d3/use-entrance-progress": {
+        useEntranceProgress: () => ({ value: 1 }),
+      },
+      "../selectors/sankey-data": {
+        transformToSankeyData: () => ({
+          nodes: [
+            {
+              id: "income:salary",
+              label: "Salary",
+              role: "income",
+              value: 5000,
+            },
+            { id: "hub", label: "Cash flow", role: "hub", value: 5000 },
+          ],
+          links: [{ source: "income:salary", target: "hub", value: 5000 }],
+        }),
+        fitSankeyLabel: (text: string) => text,
+        sankeyLabelLines: (text: string) => [text],
+        sankeyColorForRole: () => "#000000",
+        cashFlowChartSummary: () => "Cash flow summary",
+        unlabeledNodeNotes: () => unlabeledNotes,
+      },
+    },
+    "exports.CashFlowSankeyPlot = CashFlowSankeyPlot;",
+  );
+
+  afterEach(() => {
+    unlabeledNotes = ["Food $356.00", "Transport $120.00"];
+  });
+
+  const renderPlot = (): Node =>
+    render(CashFlowSankeyPlot, {
+      income: [],
+      expenses: [],
+      currency: "USD",
+    });
+
+  it("remounts the unlabeled-nodes footnote on live fontScale changes while keeping Svg and ChartLegend mounted", () => {
+    const before = renderPlot();
+    fontScale = 2.143;
+    const enlarged = renderPlot();
+    fontScale = 1;
+    const restored = renderPlot();
+
+    const footnote = (tree: Node) =>
+      findAll(
+        tree,
+        (node) =>
+          node.type === "Text" &&
+          node.props.testID === "sankey-unlabeled-nodes",
+      )[0];
+
+    expect(textOf(footnote(before))).toBe("Food $356.00 · Transport $120.00");
+    expect(textOf(footnote(enlarged))).toBe("Food $356.00 · Transport $120.00");
+    expect(typeof footnote(before).props.key).toBe("string");
+    expect(footnote(enlarged).props.key).not.toEqual(
+      footnote(before).props.key,
+    );
+    expect(footnote(restored).props.key).toEqual(footnote(before).props.key);
+
+    for (const type of ["Svg", "ChartLegend"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+  });
+
+  it("keeps the unlabeled-nodes footnote mounted when only its copy changes", () => {
+    const first = renderPlot();
+    unlabeledNotes = ["Health $95.00"];
+    const second = renderPlot();
+    const keyOf = (tree: Node) =>
+      findAll(tree, (node) => node.props.testID === "sankey-unlabeled-nodes")[0]
+        .props.key;
+    expect(keyOf(second)).toEqual(keyOf(first));
+  });
+});
+
+describe("CategoryBreakdown live font-scale remeasurement", () => {
+  const { CategoryBreakdown } = load(
+    "screens/reports-screen/components/category-breakdown.tsx",
+    {
+      "react-native": reactNative,
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/accessibility": {
+        disclosureAccessibility: (expanded: boolean) => ({
+          accessibilityState: { expanded },
+        }),
+      },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/theme": {
+        fontSizes: { xs: 11, sm: 12, md: 14, display: 24 },
+        fontWeights: { medium: "500" },
+        gutter: 16,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        rowMinHeight: 44,
+        rowPaddingVertical: 8,
+        sectionHeaderPaddingVertical: 8,
+        space: { xs: 4, sm: 8, md: 12 },
+        useTheme: () => ({
+          colorTheme: {
+            error: "#c0392b",
+            success: "#2e7d32",
+            black20: "#dddddd",
+            black80: "#333333",
+            text01: "#111111",
+          },
+        }),
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: Record<string, unknown>) =>
+            key === "accountOwnPostings" ? `${params?.name} (own)` : key,
+        }),
+      },
+      "@/common/number-utils": {
+        formatPercentWhole: (n: number) => `${n}%`,
+        formatSignedMoneyWithCurrency: (value: number, currency: string) =>
+          `${value} ${currency}`,
+      },
+      "@/components/amount-text": { AmountText: "AmountText" },
+      "@/components/dashboard-card": { DashboardCard: "DashboardCard" },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        directionalIcon: (name: string) => name,
+      },
+      "../selectors/select-breakdown-rows": selectBreakdownRows,
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  const sampleItems = [
+    {
+      account: "Expenses:Housing",
+      name: "Housing",
+      value: 3600,
+      children: [
+        {
+          account: "Expenses:Housing:Rent",
+          name: "Rent",
+          value: 3600,
+          children: [],
+        },
+      ],
+    },
+    {
+      account: "Expenses:Food",
+      name: "Food",
+      value: 356,
+      children: [],
+    },
+    {
+      account: "Expenses:Transport",
+      name: "Transport",
+      value: 120,
+      children: [],
+    },
+    {
+      account: "Expenses:Refund",
+      name: "Refund",
+      value: -20,
+      children: [],
+    },
+  ];
+
+  const populatedProps = {
+    label: "Expenses",
+    total: 4056,
+    items: sampleItems,
+    currency: "USD",
+    tone: (theme: { error: string }) => theme.error,
+    note: "Not in total: 12.00 EUR (Dividends)",
+    emptyMessage: "No expenses in this period",
+    shareOf: "spending" as const,
+  };
+
+  it("remounts label, note, pctLabel, top/child names across scale changes on both sides of the stacked threshold and preserves expand state", () => {
+    const initial = render(CategoryBreakdown, populatedProps);
+    const housingToggle = findAll(
+      initial,
+      (node) => node.props.testID === "category-row-Expenses:Housing",
+    )[0];
+    housingToggle.props.onPress();
+
+    // Scale change staying on the non-stacked side (< 1.5).
+    const normal1 = render(CategoryBreakdown, populatedProps);
+    fontScale = 1.235;
+    const normalLarger = render(CategoryBreakdown, populatedProps);
+
+    // Cross into stacked AX2 (>= 1.5), then change again within stacked side.
+    fontScale = 1.7;
+    const stacked1 = render(CategoryBreakdown, populatedProps);
+    fontScale = 2.143;
+    const stackedAx2 = render(CategoryBreakdown, populatedProps);
+    fontScale = 1;
+    const restored = render(CategoryBreakdown, populatedProps);
+
+    const textsNormal1 = findAll(normal1, ofType("Text"));
+    const textsNormalLarger = findAll(normalLarger, ofType("Text"));
+    const textsStacked1 = findAll(stacked1, ofType("Text"));
+    const textsStackedAx2 = findAll(stackedAx2, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    // Label, note, top rows (name + pct), and expanded child row (Rent) all render.
+    const expectedTexts = [
+      "Expenses",
+      "Not in total: 12.00 EUR (Dividends)",
+      "Housing",
+      "88%",
+      "Rent",
+      "Food",
+      "9%",
+      "Transport",
+      "3%",
+      "Refund",
+      "",
+    ];
+    expect(textsNormal1.map(textOf)).toEqual(expectedTexts);
+    expect(textsNormalLarger.map(textOf)).toEqual(expectedTexts);
+    expect(textsStacked1.map(textOf)).toEqual(expectedTexts);
+    expect(textsStackedAx2.map(textOf)).toEqual(expectedTexts);
+    expect(textsRestored.map(textOf)).toEqual(expectedTexts);
+
+    // Every Text carries a fontScale key that changes on same-side and cross-threshold
+    // transitions and restores on the way back to 1x.
+    textsNormal1.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsNormalLarger[index].props.key).not.toEqual(node.props.key);
+      expect(textsStacked1[index].props.key).not.toEqual(node.props.key);
+      expect(textsStackedAx2[index].props.key).not.toEqual(
+        textsStacked1[index].props.key,
+      );
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Sibling header texts (label + note) have distinct keys.
+    expect(textsStackedAx2[0].props.key).not.toEqual(
+      textsStackedAx2[1].props.key,
+    );
+
+    // pctLabel pins flexShrink: 0 and minWidth: 34 so enlarged percentages
+    // are never squeezed beside the flex: 1 proportion bar.
+    const pctNode = textsStackedAx2[3];
+    expect(textOf(pctNode)).toBe("88%");
+    expect(flatStyle(pctNode.props.style).flexShrink).toBe(0);
+    expect(flatStyle(pctNode.props.style).minWidth).toBe(34);
+
+    // Card root View, expandable TouchableOpacity, and proportion bars stay unkeyed.
+    expect(stackedAx2.props.key).toBe(undefined);
+    for (const button of findAll(stackedAx2, ofType("TouchableOpacity"))) {
+      expect(button.props.key).toBe(undefined);
+    }
+    for (const view of findAll(stackedAx2, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+  });
+
+  it("remounts empty copy and multi-currency empty note on live fontScale changes", () => {
+    const emptyProps = {
+      ...populatedProps,
+      total: 0,
+      items: [],
+      note: null,
+    };
+    const before = render(CategoryBreakdown, emptyProps);
+    fontScale = 2.143;
+    const enlarged = render(CategoryBreakdown, emptyProps);
+    fontScale = 1;
+    const restored = render(CategoryBreakdown, emptyProps);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Expenses",
+      "No expenses in this period",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+    textsBefore.forEach((node, index) => {
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Empty section with a non-operating-currency note shows label + note, not emptyMessage.
+    const noteOnlyProps = {
+      ...emptyProps,
+      label: "Income",
+      note: "Not in total: 12.00 EUR (Dividends)",
+      emptyMessage: "No income in this period",
+    };
+    const noteBefore = render(CategoryBreakdown, noteOnlyProps);
+    fontScale = 2.143;
+    const noteEnlarged = render(CategoryBreakdown, noteOnlyProps);
+    const noteTextsBefore = findAll(noteBefore, ofType("Text"));
+    const noteTextsEnlarged = findAll(noteEnlarged, ofType("Text"));
+    expect(noteTextsBefore.map(textOf)).toEqual([
+      "Income",
+      "Not in total: 12.00 EUR (Dividends)",
+    ]);
+    noteTextsBefore.forEach((node, index) => {
+      expect(noteTextsEnlarged[index].props.key).not.toEqual(node.props.key);
+    });
+  });
+});
+
+describe("AccountTransactionsCard live font-scale remeasurement", () => {
+  const { AccountTransactionsCard } = load(
+    "screens/reports-screen/components/account-transactions-card.tsx",
+    {
+      "react-native": reactNative,
+      "expo-router": { useRouter: () => ({ push: () => {} }) },
+      "@/common/theme": { fontSizes: { md: 14 } },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) =>
+            key === "recentTransactionsEmpty"
+              ? "No transactions yet"
+              : key === "recentTransactionsEmptyRange"
+                ? "No transactions in this period"
+                : key,
+        }),
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/common/guest/guest-context": { useGuest: () => false },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/components": { DashboardCard: "DashboardCard" },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "@/common/apollo/card-load-state": {
+        selectCardLoadState: () => "ready",
+      },
+      "@/generated-graphql/graphql": {
+        useGetLedgerJournalQuery: () => ({
+          data: { getLedgerJournal: { data: [] } },
+          loading: false,
+          error: undefined,
+          refetch: async () => undefined,
+        }),
+      },
+      "@/screens/transactions-screen/utils/merge-journal-page": {
+        journalRowKeys: () => new Map(),
+      },
+      "@/screens/transactions-screen/entry-row": { EntryRow: "EntryRow" },
+      "@/screens/transactions-screen/types": {
+        DirectiveType: { TRANSACTION: "TRANSACTION" },
+        isJournalTransaction: () => true,
+      },
+      "@/screens/transaction-detail-screen/open-transaction-detail": {
+        openTransactionDetail: () => {},
+      },
+      "../selectors/select-account-transactions": {
+        accountTransactionsWindow: () => undefined,
+        hasAnyAccountTransaction: () => false,
+        resolveListAnchor: () => null,
+        shouldProbeForAny: () => false,
+        accountPrefixFilter: () => "Income|Expenses",
+        selectAccountTransactions: () => [],
+      },
+    },
+  );
+
+  it("remounts the empty copy on live fontScale changes while keeping DashboardCard and FadeInView mounted", () => {
+    const props = {
+      ledgerId: "ledger-1",
+      accountPrefix: ["Income", "Expenses"],
+      titleKey: "recentTransactions",
+      emptyKey: "recentTransactionsEmpty",
+      timeRange: "6M" as const,
+      anchorMonth: null,
+      statementLoading: false,
+      refreshing: false,
+    };
+    const before = render(AccountTransactionsCard, props);
+    fontScale = 2.143;
+    const enlarged = render(AccountTransactionsCard, props);
+    fontScale = 1;
+    const restored = render(AccountTransactionsCard, props);
+
+    const textBefore = findAll(before, ofType("Text"))[0];
+    const textEnlarged = findAll(enlarged, ofType("Text"))[0];
+    const textRestored = findAll(restored, ofType("Text"))[0];
+
+    expect(textOf(textBefore)).toBe("No transactions yet");
+    expect(textOf(textEnlarged)).toBe("No transactions yet");
+    expect(typeof textBefore.props.key).toBe("string");
+    expect(textEnlarged.props.key).not.toEqual(textBefore.props.key);
+    expect(textRestored.props.key).toEqual(textBefore.props.key);
+
+    for (const type of ["DashboardCard", "FadeInView"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -3463,6 +3940,29 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/home-screen/components/recent-transactions-card.tsx",
     ["{styles.emptyText}"],
+  ],
+  // Reports CashFlowSankey unlabeled-nodes footnote and CategoryBreakdown
+  // labels, percentages, empty copy, and "Not in total" note (w23-routine/262).
+  [
+    "screens/reports-screen/components/cash-flow-sankey.tsx",
+    ["{styles.unlabeled}"],
+  ],
+  [
+    "screens/reports-screen/components/category-breakdown.tsx",
+    [
+      "{styles.stackedChildName}",
+      "{styles.childName}",
+      "{styles.stackedName}",
+      "{styles.topName}",
+      "{styles.pctLabel}",
+      "{styles.label}",
+      "{styles.note}",
+      "{styles.empty}",
+    ],
+  ],
+  [
+    "screens/reports-screen/components/account-transactions-card.tsx",
+    ["{styles.empty}"],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

@@ -262,7 +262,7 @@ function CashFlowSankeyPlot({
   // The live window width, not the launch-time one: `onLayout` below
   // re-measures the container, but the first frame should already follow a
   // rotation (w21/1004).
-  const windowWidth = useWindowDimensions().width;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth - gutter * 2);
   const [pressed, setPressed] = useState<string | null>(null);
 
@@ -436,7 +436,11 @@ function CashFlowSankeyPlot({
         })}
       </Svg>
       {unlabeled.length > 0 ? (
-        <Text style={styles.unlabeled} testID="sankey-unlabeled-nodes">
+        <Text
+          key={`unlabeled-${fontScale}`}
+          style={styles.unlabeled}
+          testID="sankey-unlabeled-nodes"
+        >
           {unlabeled.join(" · ")}
         </Text>
       ) : null}

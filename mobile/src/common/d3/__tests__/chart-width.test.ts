@@ -86,7 +86,8 @@ describe("each chart sizes its SVG from its measured container", () => {
     const source = readSource(
       "screens/reports-screen/components/cash-flow-sankey.tsx",
     );
-    expect(source.includes("useWindowDimensions().width")).toBe(true);
+    expect(source.includes("width: windowWidth")).toBe(true);
+    expect(source.includes("useWindowDimensions()")).toBe(true);
     expect(source.includes("onLayout={onLayout}")).toBe(true);
     expect(source.includes("<Svg width={width}")).toBe(true);
   });
