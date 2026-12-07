@@ -39,13 +39,13 @@ export default function TrialBalancePage() {
   const ledgerFilters = useLedgerSearchParams();
   const {
     primaryCurrency,
-    operatingCurrencies,
+    conversionCurrencies,
     ledgerName: ledgerDisplayName,
     ledgerData,
   } = useLedger();
   const [conversion, setConversion] = useReportConversion(
     ledgerId,
-    operatingCurrencies,
+    conversionCurrencies,
   );
   // Owned here, not in the content: the pending branch below unmounts it.
   // The selected chart is view preference, not scoped to the data: it
@@ -119,7 +119,7 @@ export default function TrialBalancePage() {
           : atCostQuery.data?.getLedgerTrialBalance
       }
       primaryCurrency={primaryCurrency}
-      operatingCurrencies={operatingCurrencies}
+      conversionCurrencies={conversionCurrencies}
       ledgerDisplayName={ledgerDisplayName ?? ledgerName}
       ledgerOwner={ledgerOwner}
       ledgerNameParam={ledgerName}

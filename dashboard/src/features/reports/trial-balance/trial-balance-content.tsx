@@ -34,7 +34,7 @@ interface TrialBalanceContentProps {
    * Every currency the conversion selector offers, in ledger order. Defaults
    * to the primary alone, matching the single-currency selector of old.
    */
-  operatingCurrencies?: readonly string[];
+  conversionCurrencies?: readonly string[];
   ledgerDisplayName: string;
   ledgerOwner: string;
   ledgerNameParam: string;
@@ -59,7 +59,7 @@ export function TrialBalanceContent({
   trialBalanceData,
   atCostData,
   primaryCurrency,
-  operatingCurrencies = [primaryCurrency],
+  conversionCurrencies = [primaryCurrency],
   ledgerDisplayName,
   ledgerOwner,
   ledgerNameParam,
@@ -269,7 +269,7 @@ export function TrialBalanceContent({
                   <ConversionSelect
                     value={conversion}
                     onValueChange={onConversionChange}
-                    currencies={operatingCurrencies}
+                    currencies={conversionCurrencies}
                   />
                 </div>
               </ClientOnly>

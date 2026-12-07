@@ -1,5 +1,6 @@
 import { LedgerProviderContext } from "./context";
 import type { LedgerProviderContextType } from "./context";
+import { offeredConversionCurrencies } from "./conversion-currencies";
 
 type LedgerProviderProps = {
   ledgerName: string;
@@ -15,10 +16,7 @@ export function LedgerProvider({
   children,
 }: LedgerProviderProps) {
   const primaryCurrency = ledgerData.options.operatingCurrency[0] ?? "USD";
-  const operatingCurrencies =
-    ledgerData.options.operatingCurrency.length > 0
-      ? [...ledgerData.options.operatingCurrency]
-      : ["USD"];
+  const conversionCurrencies = offeredConversionCurrencies(ledgerData);
   const ledgerDisplayName = ledgerData.name;
   const ledgerDescription = ledgerData.description ?? null;
   return (
@@ -28,7 +26,7 @@ export function LedgerProvider({
         ledgerOwner,
         ledgerData,
         primaryCurrency,
-        operatingCurrencies,
+        conversionCurrencies,
         ledgerDisplayName,
         ledgerDescription,
       }}

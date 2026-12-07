@@ -41,7 +41,7 @@ interface IncomeStatementContentProps {
    * Every currency the conversion selector offers, in ledger order. Defaults
    * to the primary alone, matching the single-currency selector of old.
    */
-  operatingCurrencies?: readonly string[];
+  conversionCurrencies?: readonly string[];
   reportingEntityName: string;
   reportingEntitySource: ReportingEntitySource;
   ledgerDisplayName: string;
@@ -81,7 +81,7 @@ interface IncomeStatementContentProps {
 export function IncomeStatementContent({
   incomeStatementData,
   primaryCurrency,
-  operatingCurrencies = [primaryCurrency],
+  conversionCurrencies = [primaryCurrency],
   reportingEntityName,
   reportingEntitySource,
   ledgerDisplayName,
@@ -279,7 +279,7 @@ export function IncomeStatementContent({
                   <ConversionSelect
                     value={conversion}
                     onValueChange={onConversionChange}
-                    currencies={operatingCurrencies}
+                    currencies={conversionCurrencies}
                   />
                 </div>
               </ClientOnly>

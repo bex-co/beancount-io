@@ -1,7 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LedgerProvider, useLedger } from "@/common/providers/ledger-provider";
+import type { LedgerProviderContextType } from "@/common/providers/ledger-provider";
 import {
   reportConversionCookieKey,
+  resolveReportConversion,
   storedReportConversion,
   useReportConversion,
 } from "../use-report-conversion";
@@ -95,6 +99,36 @@ describe("useReportConversion", () => {
       renderHook(() => useReportConversion(LEDGER_A, ["USD", "EUR"])).result
         .current[0],
     ).toBe("EUR");
+  });
+});
+
+describe("resolveReportConversion with `conversion-currencies`", () => {
+  it("keeps a stored currency the option lists though the ledger does not operate in it", () => {
+    expect(resolveReportConversion("BTC", ["USD", "EUR", "BTC"])).toBe("BTC");
+    expect(resolveReportConversion("CHF", ["USD", "EUR", "BTC"])).toBe(
+      "at_cost",
+    );
+  });
+
+  it("reopens a USD ledger's reports in the EUR it lists, as the selector offers it", () => {
+    cookies.set(reportConversionCookieKey(LEDGER_A), "EUR");
+    const ledgerData = {
+      name: "books",
+      description: null,
+      options: { operatingCurrency: ["USD"] },
+      favaOptions: { conversionCurrencies: ["USD", "EUR", "BTC"] },
+    } as unknown as LedgerProviderContextType["ledgerData"];
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        LedgerProvider,
+        { ledgerName: "books", ledgerOwner: "alice", ledgerData },
+        children,
+      );
+    const { result } = renderHook(
+      () => useReportConversion(LEDGER_A, useLedger().conversionCurrencies),
+      { wrapper },
+    );
+    expect(result.current[0]).toBe("EUR");
   });
 });
 

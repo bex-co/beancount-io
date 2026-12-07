@@ -108,6 +108,7 @@ const ledger = {
   name: "Example",
   permissions: { pull: true, push: false, admin: false },
   options: { operatingCurrency: ["USD"] },
+  favaOptions: { conversionCurrencies: [] },
 };
 
 const workflow = {

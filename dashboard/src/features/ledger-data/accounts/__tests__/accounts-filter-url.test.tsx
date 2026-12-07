@@ -79,6 +79,7 @@ vi.mock("@apollo/client/react", () => ({
               id: "alice/books",
               name: "My books",
               options: { operatingCurrency: ["USD"] },
+              favaOptions: { conversionCurrencies: [] },
             },
           }
         : { getLedgerAccountDirectives: accounts },

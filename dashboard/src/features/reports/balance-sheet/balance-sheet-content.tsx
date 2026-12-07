@@ -38,7 +38,7 @@ interface BalanceSheetContentProps {
    * Every currency the conversion selector offers, in ledger order. Defaults
    * to the primary alone, matching the single-currency selector of old.
    */
-  operatingCurrencies?: readonly string[];
+  conversionCurrencies?: readonly string[];
   reportingEntityName: string;
   reportingEntitySource: ReportingEntitySource;
   ledgerDisplayName: string;
@@ -77,7 +77,7 @@ interface BalanceSheetContentProps {
 export function BalanceSheetContent({
   balanceSheetData,
   primaryCurrency,
-  operatingCurrencies = [primaryCurrency],
+  conversionCurrencies = [primaryCurrency],
   reportingEntityName,
   reportingEntitySource,
   ledgerDisplayName,
@@ -254,7 +254,7 @@ export function BalanceSheetContent({
                   <ConversionSelect
                     value={conversion}
                     onValueChange={onConversionChange}
-                    currencies={operatingCurrencies}
+                    currencies={conversionCurrencies}
                   />
                 </div>
               </ClientOnly>

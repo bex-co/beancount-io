@@ -15,7 +15,8 @@ interface ConversionSelectProps {
   className?: string;
   /**
    * Every currency the selector offers to convert to, in display order —
-   * the ledger's operating currencies. Duplicates are shown once.
+   * the ledger's `conversion-currencies`, else its operating currencies.
+   * Duplicates are shown once.
    */
   currencies?: readonly string[];
 }

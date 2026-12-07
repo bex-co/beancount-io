@@ -430,7 +430,7 @@ export default function AccountPage() {
   ];
   const {
     primaryCurrency,
-    operatingCurrencies,
+    conversionCurrencies,
     ledgerName: ledgerDisplayName,
   } = useLedger();
   // In the URL too, so a shared scope edit regroups by the reader\'s choice.
@@ -439,7 +439,7 @@ export default function AccountPage() {
   );
   const [conversion, setConversion] = useReportConversion(
     ledgerId,
-    operatingCurrencies,
+    conversionCurrencies,
   );
   // The units chosen in each chart's legend, held above the pending state
   // that unmounts the charts while a new period reads (w4/m51, w4/1025).
@@ -577,7 +577,7 @@ export default function AccountPage() {
             <ConversionSelect
               value={conversion}
               onValueChange={setConversion}
-              currencies={operatingCurrencies}
+              currencies={conversionCurrencies}
             />
           </div>
         </div>

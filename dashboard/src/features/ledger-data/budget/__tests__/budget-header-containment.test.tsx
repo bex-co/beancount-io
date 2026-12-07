@@ -52,6 +52,7 @@ const ledgerData = {
   name: "books",
   permissions: { admin: true, push: true, pull: true },
   options: { operatingCurrency: ["USD"], renderCommas: true },
+  favaOptions: { conversionCurrencies: [] },
 } as GetLedgerQuery["getLedger"];
 
 function group(account: string): BudgetGroup {

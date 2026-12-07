@@ -20,19 +20,20 @@ export function reportConversionCookieKey(ledgerId: string): string {
 
 /**
  * A stored conversion applies only while the page still offers it: cost,
- * market value, units, or one of the ledger's operating currencies. Anything
- * else — a currency the ledger stopped declaring, a hand-edited cookie —
- * falls back to the default rather than querying an option the page cannot
- * show.
+ * market value, units, or one of the currencies the selector converts to
+ * (the ledger's `conversion-currencies`, else its operating currencies).
+ * Anything else — a currency the ledger stopped declaring, a hand-edited
+ * cookie — falls back to the default rather than querying an option the page
+ * cannot show.
  */
 export function resolveReportConversion(
   stored: string | undefined,
-  operatingCurrencies: readonly string[],
+  conversionCurrencies: readonly string[],
 ): ConversionOption {
   if (
     stored &&
     (PRESENTATION_CONVERSIONS.has(stored) ||
-      operatingCurrencies.includes(stored))
+      conversionCurrencies.includes(stored))
   ) {
     return stored as ConversionOption;
   }
@@ -71,12 +72,12 @@ export function storedReportConversion(ledgerId: string): ConversionOption {
  * ledger instead of carrying the old one's choice.
  *
  * The second argument is every currency the selector offers — the ledger's
- * operating currencies — so a choice stored when the ledger declared several
- * still validates after it is reordered to a different first one.
+ * `conversion-currencies`, else its operating currencies — so a choice stored
+ * when the ledger listed several still validates after they are reordered.
  */
 export function useReportConversion(
   ledgerId: string,
-  operatingCurrencies: readonly string[],
+  conversionCurrencies: readonly string[],
 ): [ConversionOption, (value: ConversionOption) => void] {
   const [chosen, setChosen] = useState<{ ledgerId: string; value: string }>();
 
@@ -97,5 +98,5 @@ export function useReportConversion(
     [ledgerId],
   );
 
-  return [resolveReportConversion(stored, operatingCurrencies), setConversion];
+  return [resolveReportConversion(stored, conversionCurrencies), setConversion];
 }

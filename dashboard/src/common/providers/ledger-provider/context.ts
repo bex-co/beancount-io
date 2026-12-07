@@ -6,8 +6,12 @@ export type LedgerProviderContextType = {
   ledgerOwner: string;
   ledgerData: GetLedgerQuery["getLedger"];
   primaryCurrency: string;
-  /** Every declared operating currency, in ledger order; never empty. */
-  operatingCurrencies: string[];
+  /**
+   * The currencies report conversion selectors offer, in display order:
+   * `conversion-currencies` when set, else the operating currencies; never
+   * empty.
+   */
+  conversionCurrencies: string[];
   ledgerDisplayName: string;
   ledgerDescription: string | null;
 };

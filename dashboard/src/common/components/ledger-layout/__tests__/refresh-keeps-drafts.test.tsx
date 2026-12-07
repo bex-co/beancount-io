@@ -219,6 +219,7 @@ function reply(
           fullName: variables.ledgerId,
           permissions: { admin: false, pull: true, push: true },
           options: { operatingCurrency: ["USD"], renderCommas: true },
+          favaOptions: { conversionCurrencies: [] },
         },
       };
     case "GetLatestLedgerCommit":

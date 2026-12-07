@@ -79,7 +79,7 @@ function InLedger({
     ledgerName: "Demo Books",
     ledgerOwner: "demo",
     primaryCurrency: "USD",
-    operatingCurrencies: ["USD"],
+    conversionCurrencies: ["USD"],
     ledgerData: {
       options: { title: "", renderCommas: true },
       favaOptions: { fiscalYearEnd },

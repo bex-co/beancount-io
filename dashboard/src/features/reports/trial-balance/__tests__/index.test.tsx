@@ -48,7 +48,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({
     ledgerName: "Demo Books",
     primaryCurrency: "USD",
-    operatingCurrencies: ["USD"],
+    conversionCurrencies: ["USD"],
     ledgerData: { options: { title: "" }, favaOptions: {} },
   }),
 }));

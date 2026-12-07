@@ -65,7 +65,7 @@ export default function LedgerCashFlowPage() {
     ledgerName: ledgerDisplayName,
     ledgerData,
     primaryCurrency,
-    operatingCurrencies,
+    conversionCurrencies,
   } = useLedger();
   const ledgerFilters = useLedgerSearchParams();
   const reportingEntityTitle = (ledgerData.options.title ?? "").trim();
@@ -75,7 +75,7 @@ export default function LedgerCashFlowPage() {
   );
   const [conversion, setConversion] = useReportConversion(
     ledgerId,
-    operatingCurrencies,
+    conversionCurrencies,
   );
   // Owned here, not in the content: the pending branch below unmounts it.
   // The selected chart is view preference, not scoped to the data: it
@@ -246,7 +246,7 @@ export default function LedgerCashFlowPage() {
               <ConversionSelect
                 value={conversion}
                 onValueChange={setConversion}
-                currencies={operatingCurrencies}
+                currencies={conversionCurrencies}
               />
             </div>
           </ClientOnly>
@@ -294,7 +294,7 @@ export default function LedgerCashFlowPage() {
       closingCashAccounts={closingCashAccounts}
       cashAccountRows={cashAccountRows}
       primaryCurrency={primaryCurrency}
-      operatingCurrencies={operatingCurrencies}
+      conversionCurrencies={conversionCurrencies}
       reportingEntityName={
         reportingEntityTitle || ledgerDisplayName || ledgerName
       }

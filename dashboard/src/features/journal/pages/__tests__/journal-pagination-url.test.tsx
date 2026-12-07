@@ -60,6 +60,7 @@ vi.mock("@apollo/client/react", () => ({
             id: options.variables.ledgerId,
             name: "My books",
             options: { operatingCurrency: ["USD"] },
+            favaOptions: { conversionCurrencies: [] },
           },
         },
         loading: false,
