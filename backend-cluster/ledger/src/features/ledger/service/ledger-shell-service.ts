@@ -188,11 +188,24 @@ export class LedgerShellService implements ILedgerShellService {
       userId,
     );
     const folded = foldBqlWhitespace(query);
-    const plan = planDiscrepancy(folded);
+    // Plan on the normalized text, not the folded one: the comment, alias-
+    // quote and table-quote stages rewrite supported spellings (`AS "d"`,
+    // `/* … */`, `FROM "balances"`) into the bare forms the planner
+    // recognizes, and planning before them refuses those spellings — or, for
+    // a quoted table, leaves the cell silently NULL — where the engine
+    // answers exactly like the bare form (w23-routine/188, w23-routine/115).
+    // Every later stage is a proven no-op for the decision (ordinals are
+    // exempt from integer routing, the fold never targets balances, the
+    // window rescue only touches inner FROMs), so planning last sees the
+    // same decision on every other query. The appended key columns are
+    // lowercase bare names, already normalized; the second pass only
+    // collapses the whitespace the append leaves behind.
+    const normalized = normalizeBqlQueryForEngine(query);
+    const plan = planDiscrepancy(normalized);
     const result = await queryLedgerFilesResult(
       files,
       entryPoint,
-      normalizeBqlQueryForEngine(plan.kind === "fill" ? plan.query : query),
+      plan.kind === "fill" ? normalizeBqlQueryForEngine(plan.query) : normalized,
     );
     assertQuerySucceeded(result);
     if (plan.kind !== "fill") return withSourceHeaders(result, folded);
