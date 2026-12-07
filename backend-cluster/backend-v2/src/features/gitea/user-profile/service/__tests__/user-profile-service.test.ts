@@ -17,6 +17,16 @@ import {
   createMockGiteaRepository,
   createMockGiteaActivity,
 } from "./test-fixtures";
+import type { Repository } from "@/features/gitea/client/gitea-api";
+
+/** The profile's repository read: the owner's 50 most recently updated. */
+const PROFILE_REPO_SEARCH = {
+  uid: 1,
+  exclusive: true,
+  sort: "updated",
+  order: "desc",
+  limit: 50,
+};
 
 describe("isMissingUserLookupError", () => {
   it("recognizes a Gitea 404 Response only", () => {
@@ -75,7 +85,9 @@ describe("UserProfileService", () => {
         mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
           data: [],
         });
-        mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+        mockGiteaClient.repos.repoSearch.mockResolvedValue({
+          data: { data: [] },
+        });
         mockGiteaClient.users.userListFollowers.mockResolvedValue({
           data: [upstreamUser],
         });
@@ -176,7 +188,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       // Mock unauthenticated context (no userId)
       mockContext.userId = undefined;
@@ -207,7 +221,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       // Mock authenticated context
       mockContext.userId = "user-123";
@@ -234,7 +250,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       // Mock authenticated context
       mockContext.userId = "user-123";
@@ -300,7 +318,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [mockActivity],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       const result = await service.getUserProfile(
         "testuser",
@@ -328,8 +348,8 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({
-        data: [mockRepo],
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [mockRepo] },
       });
 
       const result = await service.getUserProfile(
@@ -337,9 +357,8 @@ describe("UserProfileService", () => {
         mockContext.userId,
       );
 
-      expect(mockGiteaClient.users.userListRepos).toHaveBeenCalledWith(
-        "testuser",
-        { limit: 50 },
+      expect(mockGiteaClient.repos.repoSearch).toHaveBeenCalledWith(
+        PROFILE_REPO_SEARCH,
         { format: "json" },
       );
       expect(result.repositories).toHaveLength(1);
@@ -357,7 +376,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockRejectedValue(
         new Error("API Error"),
       );
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       const result = await service.getUserProfile(
         "testuser",
@@ -373,7 +394,7 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockRejectedValue(
+      mockGiteaClient.repos.repoSearch.mockRejectedValue(
         new Error("API Error"),
       );
 
@@ -402,7 +423,9 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({ data: [] });
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [] },
+      });
 
       mockModels.user.getById.mockResolvedValue(
         createMockUser({ ledger_username: "testuser" }),
@@ -415,8 +438,8 @@ describe("UserProfileService", () => {
       mockAuthClient.users.userListActivityFeeds.mockResolvedValue({
         data: [mockActivity],
       });
-      mockAuthClient.users.userListRepos.mockResolvedValue({
-        data: [privateRepo],
+      mockAuthClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [privateRepo] },
       });
       mockGetUserApiClient.mockResolvedValue(mockAuthClient);
 
@@ -428,15 +451,14 @@ describe("UserProfileService", () => {
         { limit: 20 },
         { format: "json" },
       );
-      expect(mockAuthClient.users.userListRepos).toHaveBeenCalledWith(
-        "testuser",
-        { limit: 50 },
+      expect(mockAuthClient.repos.repoSearch).toHaveBeenCalledWith(
+        PROFILE_REPO_SEARCH,
         { format: "json" },
       );
       expect(
         mockGiteaClient.users.userListActivityFeeds,
       ).not.toHaveBeenCalled();
-      expect(mockGiteaClient.users.userListRepos).not.toHaveBeenCalled();
+      expect(mockGiteaClient.repos.repoSearch).not.toHaveBeenCalled();
       expect(result.profile.username).toBe("testuser");
       expect(result.activities).toHaveLength(1);
       expect(result.repositories).toEqual([
@@ -460,8 +482,8 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userListActivityFeeds.mockResolvedValue({
         data: [],
       });
-      mockGiteaClient.users.userListRepos.mockResolvedValue({
-        data: [publicRepo],
+      mockGiteaClient.repos.repoSearch.mockResolvedValue({
+        data: { data: [publicRepo] },
       });
 
       mockModels.user.getById.mockResolvedValue(
@@ -477,19 +499,166 @@ describe("UserProfileService", () => {
       const result = await service.getUserProfile("TESTUSER", "user-456");
 
       expect(mockAuthClient.users.userListActivityFeeds).not.toHaveBeenCalled();
-      expect(mockAuthClient.users.userListRepos).not.toHaveBeenCalled();
+      expect(mockAuthClient.repos.repoSearch).not.toHaveBeenCalled();
       expect(mockGiteaClient.users.userListActivityFeeds).toHaveBeenCalledWith(
         "testuser",
         { limit: 20 },
         { format: "json" },
       );
-      expect(mockGiteaClient.users.userListRepos).toHaveBeenCalledWith(
-        "testuser",
-        { limit: 50 },
+      expect(mockGiteaClient.repos.repoSearch).toHaveBeenCalledWith(
+        PROFILE_REPO_SEARCH,
         { format: "json" },
       );
       expect(result.activities).toEqual([]);
       expect(result.repositories).toHaveLength(1);
+    });
+
+    // w5/1236: Gitea lists `users/{username}/repos` in creation order, so the
+    // 50 cap kept the oldest 50 and hid every ledger created after them. The
+    // fake answers both endpoints the way Gitea does.
+    describe("which 50 repositories it keeps", () => {
+      const OWNER = { id: 7, login: "open" };
+      const OTHER = { id: 8, login: "other" };
+      type FakeRepo = Repository & { collaboratorIds?: number[] };
+      const day = (n: number) =>
+        new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
+
+      /** 60 public ledgers created in order, updated in an unrelated order. */
+      function ledgers(): FakeRepo[] {
+        return Array.from({ length: 60 }, (_, i) => ({
+          id: i + 1,
+          name: `ledger-${i}`,
+          full_name: `open/ledger-${i}`,
+          private: false,
+          owner: OWNER,
+          created_at: day(i),
+          // 7 and 60 are coprime, so this is a permutation of 60 days.
+          updated_at: day(100 + ((i * 7) % 60)),
+        }));
+      }
+
+      /** Another owner's ledger the profile owner collaborates on, newest of all. */
+      const shared: FakeRepo = {
+        id: 100,
+        name: "shared",
+        full_name: "other/shared",
+        private: false,
+        owner: OTHER,
+        created_at: day(300),
+        updated_at: day(300),
+        collaboratorIds: [OWNER.id],
+      };
+
+      function fakeGitea(repos: FakeRepo[], signedInAs?: number) {
+        const visible = (r: FakeRepo) =>
+          !r.private || r.owner?.id === signedInAs;
+        return {
+          users: {
+            userGet: async (login: string) => ({
+              data: { id: OWNER.id, login },
+            }),
+            userListActivityFeeds: async () => ({ data: [] }),
+            // GET /users/{username}/repos: the owner's, oldest id first.
+            userListRepos: async (login: string, q: { limit?: number }) => ({
+              data: repos
+                .filter((r) => r.owner?.login === login && visible(r))
+                .sort((a, b) => a.id! - b.id!)
+                .slice(0, q.limit),
+            }),
+          },
+          repos: {
+            // GET /repos/search: no `uid` searches every owner.
+            repoSearch: async (q: {
+              uid?: number;
+              exclusive?: boolean;
+              sort?: string;
+              order?: string;
+              limit?: number;
+            }) => {
+              const found = repos.filter(
+                (r) =>
+                  visible(r) &&
+                  (!q.uid ||
+                    r.owner?.id === q.uid ||
+                    (!q.exclusive && r.collaboratorIds?.includes(q.uid))),
+              );
+              const key = q.sort === "updated" ? "updated_at" : "name";
+              found.sort((a, b) => a[key]!.localeCompare(b[key]!));
+              if (q.order === "desc") found.reverse();
+              return { data: { data: found.slice(0, q.limit), ok: true } };
+            },
+          },
+          user: { userCurrentCheckFollowing: async () => ({ status: 204 }) },
+        };
+      }
+
+      const newestFirst = (repos: FakeRepo[]) =>
+        repos
+          .filter((r) => r.owner?.id === OWNER.id)
+          .sort((a, b) => b.updated_at!.localeCompare(a.updated_at!))
+          .slice(0, 50)
+          .map((r) => r.name);
+
+      it("keeps the owner's 50 most recently updated public ledgers, newest first", async () => {
+        const repos = [...ledgers(), shared];
+        mockGiteaClientFactory.getAnonymousApiClient.mockReturnValue(
+          fakeGitea(repos),
+        );
+
+        const { repositories } = await service.getUserProfile("open");
+
+        const names = repositories.map((r) => r.name);
+        expect(names).toEqual(newestFirst(repos));
+        // Created after the 50th ledger, updated recently.
+        expect(names).toEqual(
+          expect.arrayContaining(["ledger-50", "ledger-51", "ledger-53"]),
+        );
+        expect(names).not.toContain("shared");
+      });
+
+      it("puts the owner's private ledgers in their own view only", async () => {
+        const secret: FakeRepo = {
+          ...ledgers()[0],
+          id: 61,
+          name: "secret",
+          full_name: "open/secret",
+          private: true,
+          created_at: day(61),
+          updated_at: day(200),
+        };
+        const repos = [...ledgers(), secret];
+        mockGiteaClientFactory.getAnonymousApiClient.mockReturnValue(
+          fakeGitea(repos),
+        );
+        mockGetUserApiClient.mockResolvedValue(fakeGitea(repos, OWNER.id));
+        mockModels.user.getById.mockResolvedValue(
+          createMockUser({ ledger_username: "open" }),
+        );
+
+        const own = await service.getUserProfile("open", "user-123");
+        const anonymous = await service.getUserProfile("open");
+
+        expect(own.repositories.map((r) => r.name)).toEqual(newestFirst(repos));
+        expect(own.repositories[0]).toMatchObject({
+          name: "secret",
+          isPrivate: true,
+        });
+        expect(anonymous.repositories.map((r) => r.name)).toEqual(
+          newestFirst(ledgers()),
+        );
+      });
+
+      it("returns no repositories rather than search every owner when Gitea gives no user id", async () => {
+        const fake = fakeGitea([...ledgers(), shared]);
+        fake.users.userGet = async (login: string) =>
+          ({ data: { login } }) as never;
+        mockGiteaClientFactory.getAnonymousApiClient.mockReturnValue(fake);
+
+        const result = await service.getUserProfile("open");
+
+        expect(result.profile.username).toBe("open");
+        expect(result.repositories).toEqual([]);
+      });
     });
   });
 

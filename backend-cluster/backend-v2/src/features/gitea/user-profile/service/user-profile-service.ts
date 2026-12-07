@@ -186,40 +186,30 @@ export class UserProfileService implements IUserProfileService {
       // Return empty array on error - UI will show "No recent activity"
     }
 
-    // Fetch repositories with conditional authentication
-    // If user is viewing their own profile, use authenticated client to include private repos
-    // Otherwise, use unauthenticated client to show only public repos
-    // NOTE: Limit to 50 repos to prevent performance issues.
-    // TODO: Add pagination support if users need to see more repositories.
+    // The 50 most recently updated repositories the viewer may see: a self-view
+    // reads with the owner's client, private repositories included; anyone
+    // else reads with the public client. The cap stays (performance), but
+    // `users/{username}/repos` lists in creation order, so it kept the 50
+    // oldest and hid every ledger created after them (w5/1236).
     let repositories: Repository[] = [];
     try {
-      if (isViewingOwnProfile && userId) {
-        // User is viewing their own profile - use authenticated client
-        const authClient =
-          await this.giteaClientFactory.getUserApiClient(userId);
-        const reposResponse = await authClient.users.userListRepos(
-          targetUsername,
-          {
-            limit: 50,
-          },
-          {
-            format: "json",
-          },
-        );
-        repositories = reposResponse.data || [];
-      } else {
-        // User is viewing someone else's profile OR not authenticated - use public client
-        const reposResponse = await giteaClient.users.userListRepos(
-          targetUsername,
-          {
-            limit: 50,
-          },
-          {
-            format: "json",
-          },
-        );
-        repositories = reposResponse.data || [];
-      }
+      // Without `uid` the search covers every owner's repositories.
+      if (!user.id) throw new Error("Gitea user has no id");
+      const reposClient =
+        isViewingOwnProfile && userId
+          ? await this.giteaClientFactory.getUserApiClient(userId)
+          : giteaClient;
+      const reposResponse = await reposClient.repos.repoSearch(
+        {
+          uid: user.id,
+          exclusive: true,
+          sort: "updated",
+          order: "desc",
+          limit: 50,
+        },
+        { format: "json" },
+      );
+      repositories = reposResponse.data?.data || [];
     } catch (error) {
       logger.error("Failed to fetch repositories", { username, error });
       // Return empty array on error - UI will show "No repositories"

@@ -2822,7 +2822,9 @@ follow status when authenticated, activities, and repositories. Under the existi
 GraphQL contract, viewing your own username uses your authenticated Gitea client
 and may include private activities/repositories; other usernames and anonymous
 views use the public client. This existing self-enrichment is independent of
-ledger scopes/pins. Activity and repository reads retain their 20/50 limits.
+ledger scopes/pins. Activity and repository reads retain their 20/50 limits; the
+repositories are the owner's 50 most recently updated that the viewer may see,
+newest first.
 
 GraphQL represents an anonymous `isFollowing` as null; REST omits it. A failed
 activity or repository read falls back to an empty collection independently;

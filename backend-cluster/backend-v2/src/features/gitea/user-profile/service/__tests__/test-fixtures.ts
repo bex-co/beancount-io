@@ -125,6 +125,9 @@ export function createMockGiteaClient() {
       userListFollowing: jest.fn(),
       userListStarred: jest.fn(),
     },
+    repos: {
+      repoSearch: jest.fn(),
+    },
     user: {
       userCurrentCheckFollowing: jest.fn(),
       userCurrentPutFollow: jest.fn(),

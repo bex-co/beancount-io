@@ -41,6 +41,15 @@ const privateRepo = {
   name: "private",
   full_name: "ada/private",
   private: true,
+  updated_at: "2026-09-02T00:00:00.000Z",
+};
+/** The owner's 50 most recently updated repositories, newest first. */
+const repoSearch = {
+  uid: 42,
+  exclusive: true,
+  sort: "updated",
+  order: "desc",
+  limit: 50,
 };
 const fields =
   "profile{username fullName avatarUrl bio location website followersCount followingCount starredReposCount created} isFollowing activities{id type content createdAt repoName repoFullName} repositories{name fullName description isPrivate createdAt updatedAt}";
@@ -68,6 +77,7 @@ async function fixture(
         if (failure === "profile") throw new Error("Profile unavailable");
         return {
           data: {
+            id: 42,
             login: username.toLowerCase() === "ada" ? "ada" : username,
             full_name: "Ada",
             avatar_url: avatarUrl,
@@ -82,9 +92,11 @@ async function fixture(
         };
       },
       userListActivityFeeds: async () => ({ data: [] }),
-      userListRepos: async (_username: string, opts: { limit: number }) => {
-        expect(opts.limit).toBe(50);
-        return { data: [repo] };
+    },
+    repos: {
+      repoSearch: async (query: object) => {
+        expect(query).toEqual(repoSearch);
+        return { data: { data: [repo], ok: true } };
       },
     },
   };
@@ -105,10 +117,12 @@ async function fixture(
               throw new Error("Activity source unavailable");
             return { data: [activity] };
           },
-          userListRepos: async (_username: string, opts: { limit: number }) => {
+        },
+        repos: {
+          repoSearch: async (query: object) => {
             privateReads("repositories");
-            expect(opts.limit).toBe(50);
-            return { data: [repo, privateRepo] };
+            expect(query).toEqual(repoSearch);
+            return { data: { data: [privateRepo, repo], ok: true } };
           },
         },
       };
@@ -290,12 +304,11 @@ describe("public profile enrichment across adapters", () => {
         const upperProfile = await upperRes.json();
         expect(upperProfile).toEqual(lowerProfile);
         expect(upperProfile.profile.username).toBe("ada");
-        expect(upperProfile.repositories).toHaveLength(2);
-        expect(upperProfile.repositories).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ name: "private", isPrivate: true }),
-          ]),
-        );
+        // Newest first, in the same order on every adapter.
+        expect(upperProfile.repositories).toEqual([
+          expect.objectContaining({ name: "private", isPrivate: true }),
+          expect.objectContaining({ name: "public", isPrivate: false }),
+        ]);
         expect(upperProfile.activities).toHaveLength(1);
 
         const g = await f.gql(mixedCase);
