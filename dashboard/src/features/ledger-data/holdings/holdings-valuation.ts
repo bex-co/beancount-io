@@ -15,10 +15,20 @@
  * Arithmetic is exact on decimal strings, rounded as Python's `Decimal` and
  * the ledger's query results are: 28 significant digits, half-even.
  */
-import { sumDecimalNumbers } from "@/common/lib/beancount/decimal-number";
+import {
+  absDecimalNumber,
+  decimalUnits,
+  formatUnits,
+  negateDecimalNumber,
+  parseDecimalNumber,
+  sumDecimalNumbers,
+} from "@/common/lib/beancount/decimal-number";
 
 /** A decimal as signed units of `10^-scale`. */
 type Decimal = { units: bigint; scale: number };
+
+/** A `{ currency: number }` cell, its numbers plain decimals. */
+type Money = Record<string, string>;
 
 /** Significant digits in Python's default `Decimal` context. */
 const PRECISION = 28;
@@ -26,33 +36,18 @@ const PRECISION = 28;
 const ONE: Decimal = { units: 1n, scale: 0 };
 const HUNDRED: Decimal = { units: 100n, scale: 0 };
 
-const DECIMAL_TEXT = /^([+-]?)(\d+)(?:\.(\d*))?$/;
-
-/** A plain decimal string (or a finite JSON number), or `null`. */
+/** A ledger decimal (a string, or a finite JSON number), or `null`. */
 function decimalOf(cell: unknown): Decimal | null {
-  const text =
-    typeof cell === "number" && Number.isFinite(cell)
-      ? String(cell)
-      : typeof cell === "string"
-        ? cell.trim()
-        : "";
-  const match = DECIMAL_TEXT.exec(text);
-  if (!match) return null;
-  const [, sign, whole, fraction = ""] = match;
-  const units = BigInt(whole + fraction);
-  return { units: sign === "-" ? -units : units, scale: fraction.length };
+  const plain =
+    typeof cell === "string" || (typeof cell === "number" && isFinite(cell))
+      ? parseDecimalNumber(String(cell))
+      : null;
+  if (plain === null) return null;
+  const scale = plain.split(".")[1]?.length ?? 0;
+  return { units: decimalUnits(plain, scale), scale };
 }
 
-/** Plain decimal text, never `-0`. */
-function textOf({ units, scale }: Decimal): string {
-  const negative = units < 0n;
-  const digits = (negative ? -units : units)
-    .toString()
-    .padStart(scale + 1, "0");
-  const body =
-    scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
-  return negative ? `-${body}` : body;
-}
+const textOf = ({ units, scale }: Decimal) => formatUnits(units, scale);
 
 /** Trailing fraction zeros dropped: `20.00` → `20`, `0.050` → `0.05`. */
 function normalized({ units, scale }: Decimal): Decimal {
@@ -64,44 +59,27 @@ function normalized({ units, scale }: Decimal): Decimal {
 }
 
 /**
- * `magnitude × 10^-scale`, rounded half-even to 28 significant digits;
- * `sticky` says digits below `magnitude` were already cut and were not zero.
+ * `value` in Python's context: rounded half-even to 28 significant digits,
+ * unchanged when it fits. `sticky` says digits below it were already cut and
+ * were not zero.
  */
-function rounded(
-  magnitude: bigint,
-  scale: number,
-  negative: boolean,
-  sticky = false,
-): Decimal {
+function inContext({ units, scale }: Decimal, sticky = false): Decimal {
+  const negative = units < 0n;
+  const magnitude = negative ? -units : units;
   const excess = magnitude.toString().length - PRECISION;
-  if (magnitude === 0n || (excess <= 0 && !sticky)) {
-    return { units: negative ? -magnitude : magnitude, scale };
-  }
-  const cut = Math.max(excess, 0);
-  const divisor = 10n ** BigInt(cut);
+  if (excess <= 0) return { units, scale };
+  const divisor = 10n ** BigInt(excess);
   let kept = magnitude / divisor;
   const twice = (magnitude % divisor) * 2n;
-  if (
-    cut > 0 &&
-    (twice > divisor || (twice === divisor && (sticky || kept % 2n === 1n)))
-  ) {
+  if (twice > divisor || (twice === divisor && (sticky || kept % 2n === 1n))) {
     kept += 1n;
   }
-  let resultScale = scale - cut;
-  if (resultScale < 0) {
-    kept *= 10n ** BigInt(-resultScale);
-    resultScale = 0;
+  let keptScale = scale - excess;
+  if (keptScale < 0) {
+    kept *= 10n ** BigInt(-keptScale);
+    keptScale = 0;
   }
-  return { units: negative ? -kept : kept, scale: resultScale };
-}
-
-/** An exact result in Python's context: one that fits is unchanged. */
-function inContext(value: Decimal): Decimal {
-  return rounded(
-    value.units < 0n ? -value.units : value.units,
-    value.scale,
-    value.units < 0n,
-  );
+  return { units: negative ? -kept : kept, scale: keptScale };
 }
 
 function times(left: Decimal, right: Decimal): Decimal {
@@ -109,24 +87,6 @@ function times(left: Decimal, right: Decimal): Decimal {
     units: left.units * right.units,
     scale: left.scale + right.scale,
   });
-}
-
-function aligned(left: Decimal, right: Decimal): [bigint, bigint, number] {
-  const scale = Math.max(left.scale, right.scale);
-  return [
-    left.units * 10n ** BigInt(scale - left.scale),
-    right.units * 10n ** BigInt(scale - right.scale),
-    scale,
-  ];
-}
-
-function plus(left: Decimal, right: Decimal): Decimal {
-  const [a, b, scale] = aligned(left, right);
-  return inContext({ units: a + b, scale });
-}
-
-function negate(value: Decimal): Decimal {
-  return { units: -value.units, scale: value.scale };
 }
 
 /** `numerator / denominator` as Python's `Decimal` divides, trailing zeros dropped. */
@@ -145,9 +105,12 @@ function quotient(numerator: Decimal, denominator: Decimal): Decimal {
   );
   const scaled = top * 10n ** BigInt(places);
   const whole = scaled / bottom;
-  const sticky = scaled % bottom !== 0n;
-  if (whole === 0n) return { units: 0n, scale: 0 };
-  return normalized(rounded(whole, places, negative, sticky));
+  return normalized(
+    inContext(
+      { units: negative ? -whole : whole, scale: places },
+      scaled % bottom !== 0n,
+    ),
+  );
 }
 
 /** One pair's quotes on one day: the last of each direction, and how many. */
@@ -158,20 +121,31 @@ type PriceDay = {
   reverseCount: number;
 };
 
+/** A pair's latest quote, or the quote of the other direction it inverts. */
+type Quote = { rate: Decimal; inverts: boolean };
+
+type QuoteLookup = (base: string, quote: string) => Decimal | null;
+
 const pairKey = (base: string, quote: string) => `${base}\u0000${quote}`;
+
+/** Each price read's lookup: the four groupings share one read. */
+const lookups = new WeakMap<readonly unknown[][], QuoteLookup>();
 
 /**
  * The latest quote on or before today for each pair, from the rows of
  * `holdingsPricesStatement` (`date, currency, rate, quote`, oldest first,
- * already cut at today), by the holdings read's rule. A day quoted in one direction keeps its quote. A day
- * quoted in both is won by the direction quoted less often up to that day,
- * and a tie by the quote from the alphabetically later currency, so line
- * order never decides it; within one direction and day the last line wins.
- * The winning quote stays exact in its own direction and the other divides.
- * A zero quote counts; it has no inverse, so the other direction keeps its
- * previous quote. A currency is worth 1 of itself.
+ * already cut at today), by the holdings read's rule. A day quoted in one
+ * direction keeps its quote. A day quoted in both is won by the direction
+ * quoted less often up to that day, and a tie by the quote from the
+ * alphabetically later currency, so line order never decides it; within one
+ * direction and day the last line wins. The winning quote stays exact in its
+ * own direction and the other divides, once it is asked for. A zero quote
+ * counts; it has no inverse, so the other direction keeps its previous quote.
+ * A currency is worth 1 of itself.
  */
-function directivePrices(rows: readonly unknown[][]) {
+function directivePrices(rows: readonly unknown[][]): QuoteLookup {
+  const cached = lookups.get(rows);
+  if (cached) return cached;
   const pairs = new Map<string, Map<string, PriceDay>>();
   for (const [date, base, rateCell, quote] of rows) {
     if (
@@ -200,7 +174,7 @@ function directivePrices(rows: readonly unknown[][]) {
       day.reverseCount += 1;
     }
   }
-  const latest = new Map<string, Decimal>();
+  const latest = new Map<string, Quote>();
   for (const [key, days] of pairs) {
     const [first, second] = key.split("\u0000") as [string, string];
     let forwardSeen = 0;
@@ -215,52 +189,57 @@ function directivePrices(rows: readonly unknown[][]) {
       const [base, quote, rate] = reverseWins
         ? [second, first, day.reverse!]
         : [first, second, day.forward!];
-      latest.set(pairKey(base, quote), rate);
+      latest.set(pairKey(base, quote), { rate, inverts: false });
       if (rate.units !== 0n) {
-        latest.set(pairKey(quote, base), quotient(ONE, rate));
+        latest.set(pairKey(quote, base), { rate, inverts: true });
       }
     }
   }
-  return (base: string, quote: string): Decimal | null =>
-    base === quote ? ONE : (latest.get(pairKey(base, quote)) ?? null);
+  const lookup: QuoteLookup = (base, quote) => {
+    if (base === quote) return ONE;
+    const found = latest.get(pairKey(base, quote));
+    if (found?.inverts) {
+      found.rate = quotient(ONE, found.rate);
+      found.inverts = false;
+    }
+    return found?.rate ?? null;
+  };
+  lookups.set(rows, lookup);
+  return lookup;
 }
 
-/** A `{ currency: number }` cell, or an empty one. */
-function moneyOf(cell: unknown): Record<string, string> {
-  return typeof cell === "object" && cell !== null && !Array.isArray(cell)
-    ? Object.fromEntries(
-        Object.entries(cell).map(([currency, number]) => [
-          currency,
-          String(number),
-        ]),
-      )
-    : {};
-}
-
-/** The sum of a money cell's numbers, whatever their currencies, as BQL's `sum(number(…))`. */
-function numberOf(money: Record<string, string>): Decimal {
-  return Object.values(money).reduce<Decimal>(
-    (total, number) => {
-      const value = decimalOf(number);
-      return value === null ? total : plus(total, value);
-    },
-    { units: 0n, scale: 0 },
+/** A money cell, or an empty one; a number that is not a decimal is left out. */
+function moneyOf(cell: unknown): Money {
+  if (typeof cell !== "object" || cell === null || Array.isArray(cell)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(cell).flatMap(([currency, number]) => {
+      const plain = parseDecimalNumber(String(number));
+      return plain === null ? [] : [[currency, plain]];
+    }),
   );
 }
 
+/** The sum of a money cell's numbers, whatever their currencies, as BQL's `sum(number(…))`. */
+const numberOf = (money: Money) => sumDecimalNumbers(Object.values(money));
+
+const isZero = (number: string) => /^-?[0.]*$/.test(number);
+
 /** Money cells added per currency; a currency that sums to zero drops out, as the ledger's cells drop it. */
-function addMoney(...cells: Record<string, string>[]): Record<string, string> {
+function addMoney(cells: readonly Money[]): Money {
   const byCurrency = new Map<string, string[]>();
   for (const cell of cells) {
     for (const [currency, number] of Object.entries(cell)) {
-      if (decimalOf(number) === null) continue;
-      byCurrency.set(currency, [...(byCurrency.get(currency) ?? []), number]);
+      const numbers = byCurrency.get(currency) ?? [];
+      numbers.push(number);
+      byCurrency.set(currency, numbers);
     }
   }
-  const sum: Record<string, string> = {};
+  const sum: Money = {};
   for (const [currency, numbers] of byCurrency) {
     const total = sumDecimalNumbers(numbers);
-    if (decimalOf(total)?.units !== 0n) sum[currency] = total;
+    if (!isZero(total)) sum[currency] = total;
   }
   return sum;
 }
@@ -270,31 +249,29 @@ function addMoney(...cells: Record<string, string>[]): Record<string, string> {
  * the book value's magnitude, signed (w4/1019); a zero basis is 0, as BQL's
  * `safediv`.
  */
-function gainPercent(
-  market: Record<string, string>,
-  book: Record<string, string>,
-): string {
+function gainPercent(market: Money, book: Money): string {
   const basis = numberOf(book);
-  if (basis.units === 0n) return "0";
-  const magnitude = basis.units < 0n ? negate(basis) : basis;
+  if (isZero(basis)) return "0";
+  const gain = sumDecimalNumbers([
+    numberOf(market),
+    negateDecimalNumber(basis),
+  ]);
   return textOf(
     normalized(
       times(
-        quotient(plus(numberOf(market), negate(basis)), magnitude),
+        quotient(decimalOf(gain)!, decimalOf(absDecimalNumber(basis))!),
         HUNDRED,
       ),
     ),
   );
 }
 
-/** What one statement row is worth. */
+/** What one row is worth: its cells, its quote, book value and market value. */
 type ValuedRow = {
   cells: unknown[];
-  units: Record<string, string>;
-  book: Record<string, string>;
-  heldIn: string;
   price: string;
-  market: Record<string, string>;
+  book: Money;
+  market: Money;
 };
 
 /** A Holdings statement's result: its column names and rows. */
@@ -331,6 +308,20 @@ function holdingsValuation(options: {
   price: boolean;
   byCostCurrency?: boolean;
 }): HoldingsValuation {
+  /** The items with the price before the book value's and the values after it. */
+  const withValues = <T>(
+    items: readonly T[],
+    bookAt: number,
+    price: T,
+    market: T,
+    gain: T,
+  ): T[] =>
+    items.flatMap((item, index) =>
+      index !== bookAt
+        ? [item]
+        : [...(options.price ? [price] : []), item, market, gain],
+    );
+
   return ({ headers, rows }, prices) => {
     const at = (name: string) => headers.indexOf(name);
     const [unitsAt, bookAt, currencyAt, heldAt] = [
@@ -341,7 +332,7 @@ function holdingsValuation(options: {
     ];
     const quoteOf = directivePrices(prices);
     const missing = new Set<string>();
-    let valued: ValuedRow[] = rows.map((row) => {
+    const lots = rows.map((row) => {
       const units = moneyOf(row[unitsAt]);
       const book = moneyOf(row[bookAt]);
       const commodity = textCell(row[currencyAt]);
@@ -349,65 +340,55 @@ function holdingsValuation(options: {
       const cells = row.filter(
         (_, index) => !HELPER_COLUMNS.has(headers[index]!),
       );
-      const worth = { cells, units, book, heldIn, price: "" };
-      if (heldIn === "" || commodity === "") return { ...worth, market: units };
+      const lot = { cells, units, heldIn, book, price: "" };
+      if (heldIn === "" || commodity === "") return { ...lot, market: units };
       const held = decimalOf(units[commodity]);
-      if (held === null) return { ...worth, market: book };
+      if (held === null) return { ...lot, market: book };
       const rate = quoteOf(commodity, heldIn);
       if (rate === null) {
         missing.add(`${commodity}→${heldIn}`);
-        return { ...worth, market: book };
+        return { ...lot, market: book };
       }
       const market = times(held, rate);
       return {
-        ...worth,
+        ...lot,
         price: textOf(rate),
         market: market.units === 0n ? {} : { [heldIn]: textOf(market) },
       };
     });
     let kept = headers.filter((header) => !HELPER_COLUMNS.has(header));
+    let valued: ValuedRow[] = lots;
     if (options.byCostCurrency) {
-      const groups = new Map<string, ValuedRow[]>();
-      for (const row of valued) {
-        groups.set(row.heldIn, [...(groups.get(row.heldIn) ?? []), row]);
+      const groups = new Map<string, typeof lots>();
+      for (const lot of lots) {
+        const group = groups.get(lot.heldIn) ?? [];
+        group.push(lot);
+        groups.set(lot.heldIn, group);
       }
       kept = ["units", "book_value"];
       valued = [...groups.values()].map((group) => {
-        const units = addMoney(...group.map((row) => row.units));
-        const book = addMoney(...group.map((row) => row.book));
-        return {
-          cells: [units, book],
-          units,
-          book,
-          heldIn: group[0]!.heldIn,
-          price: "",
-          market: addMoney(...group.map((row) => row.market)),
-        };
+        const units = addMoney(group.map((lot) => lot.units));
+        const book = addMoney(group.map((lot) => lot.book));
+        const market = addMoney(group.map((lot) => lot.market));
+        return { cells: [units, book], price: "", book, market };
       });
     }
-    const output = kept.flatMap((header) =>
-      header !== "book_value"
-        ? [header]
-        : [
-            ...(options.price ? ["price"] : []),
-            "book_value",
-            "market_value",
-            "unrealized_profit_pct",
-          ],
-    );
     const bookColumn = kept.indexOf("book_value");
     return {
-      headers: output,
+      headers: withValues(
+        kept,
+        bookColumn,
+        "price",
+        "market_value",
+        "unrealized_profit_pct",
+      ),
       rows: valued.map(({ cells, price, book, market }) =>
-        cells.flatMap((cell, index) =>
-          index !== bookColumn
-            ? [cell]
-            : [
-                ...(options.price ? [price] : []),
-                cell,
-                market,
-                gainPercent(market, book),
-              ],
+        withValues<unknown>(
+          cells,
+          bookColumn,
+          price,
+          market,
+          gainPercent(market, book),
         ),
       ),
       missingPrices: [...missing].sort(),
@@ -415,14 +396,12 @@ function holdingsValuation(options: {
   };
 }
 
-/** Holdings: one row per lot. */
+/** Holdings, one row per lot, and Holdings by Currency: a quote column before the book value. */
 export const valueHoldings = holdingsValuation({ price: true });
+export const valueHoldingsByCurrency = valueHoldings;
 
 /** Holdings by Account. */
 export const valueHoldingsByAccount = holdingsValuation({ price: false });
-
-/** Holdings by Currency. */
-export const valueHoldingsByCurrency = holdingsValuation({ price: true });
 
 /** Holdings by Cost Currency. */
 export const valueHoldingsByCostCurrency = holdingsValuation({

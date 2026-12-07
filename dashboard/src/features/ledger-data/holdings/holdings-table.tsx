@@ -26,7 +26,7 @@ import { getClickableRowProps } from "@/common/components/clickable-row";
 import { Amount } from "@/common/components/amount";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { holdingsPricesStatement } from "./holdings-statement";
-import type { HoldingsTable, HoldingsValuation } from "./holdings-valuation";
+import type { HoldingsValuation, ValuedHoldings } from "./holdings-valuation";
 
 interface DatasetTableProps {
   query: string;
@@ -182,28 +182,25 @@ export const DatasetTable = React.memo(
     );
 
     const priceRows = prices.data?.queryShell?.table?.rows;
-    const table = React.useMemo(():
-      | (HoldingsTable & { missingPrices: string[] })
-      | null => {
+    const pricesLoading = Boolean(valuation) && prices.loading;
+    // The rows as shown: valued, then filtered.
+    const table = React.useMemo((): ValuedHoldings | null => {
       const read = data?.queryShell?.table;
-      if (!read) return null;
+      if (!read || (!priceRows && pricesLoading)) return null;
       const statement = {
         headers: read.types?.map((type) => type.name) || [],
         rows: read.rows || [],
       };
-      if (!valuation) return { ...statement, missingPrices: [] };
-      return valuation(statement, priceRows ?? []);
-    }, [data, valuation, priceRows]);
+      const valued = valuation
+        ? valuation(statement, priceRows ?? [])
+        : { ...statement, missingPrices: [] };
+      return rowsFilter ? { ...valued, rows: rowsFilter(valued.rows) } : valued;
+    }, [data, valuation, priceRows, pricesLoading, rowsFilter]);
 
     const handleExportCSV = React.useCallback(() => {
       if (!table) return;
 
-      const { headers } = table;
-      let rows = table.rows;
-      if (rowsFilter) {
-        rows = rowsFilter(rows);
-      }
-
+      const { headers, rows } = table;
       if (rows.length === 0) return;
 
       const csvContent = tableToCSV(headers, rows);
@@ -216,20 +213,16 @@ export const DatasetTable = React.memo(
         console.error("Failed to download holdings:", error);
         toast.error(t("common.downloadFailed"));
       }
-    }, [table, rowsFilter, t]);
+    }, [table, t]);
 
     const renderTableData = React.useMemo(() => {
       if (!table) return null;
       const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
-      const { headers, missingPrices } = table;
+      const { headers, rows, missingPrices } = table;
       const accountColumnIndex = headers.findIndex(
         (header) => header.toLowerCase() === "account",
       );
-      let rows = table.rows;
-      if (rowsFilter) {
-        rows = rowsFilter(rows);
-      }
       const numericColumns = headers.map(
         (header, index) =>
           header.toLowerCase() !== "account" &&
@@ -379,16 +372,7 @@ export const DatasetTable = React.memo(
           </ScrollableTableFrame>
         </div>
       );
-    }, [
-      table,
-      handleExportCSV,
-      ledgerId,
-      navigate,
-      t,
-      formatCount,
-      rowsFilter,
-      ariaLabel,
-    ]);
+    }, [table, handleExportCSV, ledgerId, navigate, t, formatCount, ariaLabel]);
 
     const renderTextData = React.useMemo(() => {
       if (!data?.queryShell?.text) return null;
@@ -415,7 +399,7 @@ export const DatasetTable = React.memo(
       );
     }
 
-    if (loading || (valuation && prices.loading)) {
+    if (loading || pricesLoading) {
       return (
         <div className="min-h-[75vh] overflow-clip rounded-xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

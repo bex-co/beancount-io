@@ -94,7 +94,7 @@ export function absDecimalNumber(value: string): string {
 }
 
 /** A plain decimal as signed units of `10^-scale` (`-1.5`, 2 → `-150n`). */
-function decimalUnits(value: string, scale: number): bigint {
+export function decimalUnits(value: string, scale: number): bigint {
   const negative = value.startsWith("-");
   const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
   const magnitude = BigInt(whole + fraction.padEnd(scale, "0"));
@@ -102,7 +102,7 @@ function decimalUnits(value: string, scale: number): bigint {
 }
 
 /** Signed units of `10^-scale` written as a plain decimal, never `-0`. */
-function formatUnits(units: bigint, scale: number): string {
+export function formatUnits(units: bigint, scale: number): string {
   const negative = units < 0n;
   const digits = (negative ? -units : units)
     .toString()

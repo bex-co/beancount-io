@@ -1,6 +1,6 @@
 # w4 · m59 — Holdings loads and values every ledger by its own prices
 
-**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** in progress (t001–t003, t005 done)
+**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** in progress (t001–t003, t005, t006 done)
 
 **Severity:** major (two production regressions from the 2026-12-05 deploy, plus one dashboard-only valuation gap). **Estimate:** ~2¾h of implementation and verification, ~1½h of closing tasks. Packages: `backend-cluster/ledger` (t001, t002) and `dashboard` (t003). No API shape change; REST, GraphQL and MCP share the one holdings read, so they stay in parity.
 
@@ -13,7 +13,7 @@
 | [t003](./done/t003.md) | Dashboard Holdings prices from `price` directives only, as the holdings read does (w5/1231) — **DONE** | 60m | — |
 | [t004](./t004.md) | Production check after deploy: holdings match `bea` on every surface | 30m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
-| [t006](./t006.md) | Simplify | 20m | t005 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./t007.md) | Test coverage | 40m | t005 |
 | [t008](./t008.md) | Closeout | 15m | t004, t007 |
 
