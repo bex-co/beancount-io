@@ -4,6 +4,7 @@ import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
 import * as bidi from "../common/bidi";
+import * as wheelPosition from "../components/picker/wheel-position";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -689,6 +690,171 @@ describe("TextInputModal live font-scale remeasurement", () => {
   });
 });
 
+describe("Picker live font-scale remeasurement", () => {
+  const sharedValue = (initial: unknown) => ({ value: initial });
+  const scrollToCalls: { y: number }[] = [];
+  const HEADER_CAP = 1.4;
+  const { Picker } = load("components/picker/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      Modal: "Modal",
+      Pressable: "Pressable",
+      Dimensions: { get: () => ({ height: 844 }) },
+    },
+    "react-native-reanimated": {
+      __esModule: true,
+      default: {
+        View: "Animated.View",
+        createAnimatedComponent: () => "AnimatedScrollView",
+      },
+      useSharedValue: (initial: unknown) =>
+        hooks.useRef(sharedValue(initial)).current,
+      useAnimatedStyle: (fn: () => unknown) => fn,
+      withTiming: (target: unknown) => target,
+      runOnJS: (fn: unknown) => fn,
+      useAnimatedScrollHandler: (handlers: unknown) => handlers,
+      useAnimatedRef: () =>
+        hooks.useRef({
+          scrollTo: ({ y }: { y: number }) => scrollToCalls.push({ y }),
+        }),
+    },
+    "@/common/theme": partial({
+      durations: { base: 0 },
+      headerActionMaxFontSizeMultiplier: HEADER_CAP,
+      headerActionStyle: () => ({ fontSize: 16 }),
+      useTheme: () => ({ colorTheme: {} }),
+    }),
+    "@/common/theme/motion-easing": { easeStandard: {} },
+    "@/common/content-column": { sheetColumn: {} },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "./wheel-position": wheelPosition,
+  });
+
+  const ITEMS = [
+    { label: "No currency", value: "" },
+    { label: "USD", value: "USD" },
+    { label: "Other...", value: "__other__" },
+  ];
+
+  afterEach(() => {
+    scrollToCalls.length = 0;
+  });
+
+  it("remounts every Text with distinct keys on fontScale changes while preserving wheel selection", () => {
+    const confirmed: string[] = [];
+    const baseProps = {
+      visible: true,
+      items: ITEMS,
+      selectedValue: "USD",
+      title: "Choose currency",
+      cancelButtonText: "Cancel",
+      confirmButtonText: "Done",
+      onSelect: (item: { value: string }) => confirmed.push(item.value),
+      onCancel() {},
+    };
+
+    const initial = render(Picker, baseProps);
+    const wheel = findAll(initial, ofType("AnimatedScrollView"))[0];
+    wheel.props.onContentSizeChange();
+    // Move pending selection to "Other..." (index 2) before changing text size.
+    const otherOption = findAll(
+      initial,
+      (node) => node.props.testID === "picker-item-__other__",
+    )[0];
+    otherOption.props.onPress();
+
+    const before = render(Picker, baseProps);
+    fontScale = 2;
+    const enlarged = render(Picker, baseProps);
+    fontScale = 1;
+    const restored = render(Picker, baseProps);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Cancel",
+      "Choose currency",
+      "Done",
+      "No currency",
+      "USD",
+      "Other...",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const keysBefore = textsBefore.map((node) => node.props.key);
+    const keysEnlarged = textsEnlarged.map((node) => node.props.key);
+    expect(new Set(keysBefore).size).toBe(textsBefore.length);
+    expect(new Set(keysEnlarged).size).toBe(textsEnlarged.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Modal and AnimatedScrollView stay mounted so scrollY and pendingIndex survive.
+    for (const type of ["Modal", "AnimatedScrollView"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    const enlargedOption = findAll(
+      enlarged,
+      (node) => node.props.testID === "picker-item-__other__",
+    )[0];
+    expect(enlargedOption.props.accessibilityState.selected).toBe(true);
+    const usdOption = findAll(
+      enlarged,
+      (node) => node.props.testID === "picker-item-USD",
+    )[0];
+    expect(usdOption.props.accessibilityState.selected).toBe(false);
+
+    // Confirming after the live scale change still saves the scrolled option.
+    const confirm = findAll(
+      enlarged,
+      (node) => node.props.testID === "picker-confirm",
+    )[0];
+    confirm.props.onPress();
+    expect(confirmed).toEqual(["__other__"]);
+  });
+
+  it("caps the title and separates header actions with a gap", () => {
+    fontScale = 2;
+    const tree = render(Picker, {
+      visible: true,
+      items: ITEMS,
+      selectedValue: "USD",
+      title: "Choose currency",
+      cancelButtonText: "Cancel",
+      confirmButtonText: "Done",
+      onSelect() {},
+      onCancel() {},
+    });
+
+    const title = findAll(
+      tree,
+      (node) =>
+        node.type === "Text" && node.props.accessibilityRole === "header",
+    )[0];
+    expect(title.props.maxFontSizeMultiplier).toBe(HEADER_CAP);
+
+    const header = findAll(
+      tree,
+      (node) =>
+        node.type === "View" &&
+        node.children.some(
+          (child) =>
+            typeof child !== "string" && child.props.testID === "picker-cancel",
+        ),
+    )[0];
+    expect(header.props.style.gap >= 8).toBe(true);
+  });
+});
+
 describe("InlineError live font-scale remeasurement", () => {
   const announcements: string[] = [];
   const { InlineError } = load("components/inline-error/index.tsx", {
@@ -1075,6 +1241,17 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   // InlineError's alert text (w23-routine/250).
   ["components/inline-error/index.tsx", ["{style}"]],
+  // The shared Picker wheel modal: wheel item label, Cancel, title, and
+  // Done/Confirm (w23-routine/252).
+  [
+    "components/picker/index.tsx",
+    [
+      "{[styles.wheelItemText, isSelected && styles.selectedItemText]}",
+      "{styles.cancelButton}",
+      "{styles.title}",
+      "{styles.doneButton}",
+    ],
+  ],
 ];
 for (const [file, styles] of KEYED_TEXTS)
   describe(`${file} live font-scale remeasurement`, () => {

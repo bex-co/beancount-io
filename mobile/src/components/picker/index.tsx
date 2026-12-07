@@ -14,6 +14,7 @@ import {
   Dimensions,
   Pressable,
   Modal,
+  useWindowDimensions,
 } from "react-native";
 import Animated, {
   useSharedValue,
@@ -87,6 +88,7 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -187,6 +189,9 @@ export const Picker: React.FC<PickerProps> = ({
   cancelButtonText,
 }) => {
   const theme = useTheme().colorTheme;
+  // Key only the Text labels on fontScale so iOS re-measures them across a live
+  // Dynamic Type change without unmounting the modal or wheel (w23-routine/252).
+  const { fontScale } = useWindowDimensions();
   // Translated defaults, never English ones (w21/178).
   const { t } = useTranslations();
   confirmButtonText ??= t("done");
@@ -359,6 +364,7 @@ export const Picker: React.FC<PickerProps> = ({
         >
           {item.icon}
           <Text
+            key={`item-${item.value || "empty"}-${fontScale}`}
             style={[
               styles.wheelItemText,
               isSelected && styles.selectedItemText,
@@ -379,6 +385,7 @@ export const Picker: React.FC<PickerProps> = ({
       styles.wheelItemText,
       styles.selectedItemText,
       styles.wheelItem,
+      fontScale,
       pendingIndex,
       selectIndex,
     ],
@@ -412,6 +419,7 @@ export const Picker: React.FC<PickerProps> = ({
               style={styles.headerAction}
             >
               <Text
+                key={`cancel-${fontScale}`}
                 style={styles.cancelButton}
                 numberOfLines={1}
                 maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
@@ -420,9 +428,11 @@ export const Picker: React.FC<PickerProps> = ({
               </Text>
             </TouchableOpacity>
             <Text
+              key={`title-${fontScale}`}
               style={styles.title}
               numberOfLines={1}
               accessibilityRole="header"
+              maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
             >
               {title}
             </Text>
@@ -433,6 +443,7 @@ export const Picker: React.FC<PickerProps> = ({
               style={styles.headerAction}
             >
               <Text
+                key={`confirm-${fontScale}`}
                 style={styles.doneButton}
                 numberOfLines={1}
                 maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}

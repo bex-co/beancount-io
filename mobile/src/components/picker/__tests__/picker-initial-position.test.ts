@@ -117,6 +117,7 @@ function loadPicker() {
       TouchableOpacity: "TouchableOpacity",
       StyleSheet: { create: (styles: unknown) => styles },
       Dimensions: { get: () => ({ height: 800 }) },
+      useWindowDimensions: () => ({ fontScale: 1 }),
     },
     "react-native-reanimated": {
       __esModule: true,
