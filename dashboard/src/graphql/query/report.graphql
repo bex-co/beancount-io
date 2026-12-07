@@ -50,3 +50,31 @@ query GetLedgerNarrations($ledgerId: String!) {
 query GetLedgerPayees($ledgerId: String!) {
   getLedgerPayees(ledgerId: $ledgerId)
 }
+
+# The last transaction for a payee or a narration, as a template New Entry
+# fills from (Fava's payee_transaction and narration_transaction).
+query GetLedgerPayeeTransactions($ledgerId: String!, $payee: String!) {
+  getLedgerPayeeTransactions(ledgerId: $ledgerId, payee: $payee) {
+    payee
+    narration
+    postings {
+      account
+      amount
+      commodity
+      price
+    }
+  }
+}
+
+query GetLedgerNarrationTransactions($ledgerId: String!, $narration: String!) {
+  getLedgerNarrationTransactions(ledgerId: $ledgerId, narration: $narration) {
+    payee
+    narration
+    postings {
+      account
+      amount
+      commodity
+      price
+    }
+  }
+}

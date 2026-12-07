@@ -59,7 +59,7 @@ export function postingCurrency(
   return posting.currency.trim() || primaryCurrency;
 }
 
-const isZeroDecimal = (value: string) => /^-?[0.]*$/.test(value);
+export const isZeroDecimal = (value: string) => /^-?[0.]*$/.test(value);
 
 /**
  * Infer at most one missing amount per currency among postings that will be

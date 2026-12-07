@@ -43,6 +43,12 @@ interface ComboboxProps extends ComboboxFieldProps {
   options: ComboboxOption[];
   value: string;
   onValueChange: (value: string) => void;
+  /**
+   * Called with the field's new value, after `onValueChange`, when the reader
+   * picks a suggestion (a click, or Enter on the highlighted one). Typing,
+   * Enter on typed text and blur do not call it.
+   */
+  onPick?: (value: string) => void;
   placeholder?: string;
   emptyText?: string;
   allowCustom?: boolean;
@@ -72,6 +78,7 @@ export function Combobox({
   options,
   value,
   onValueChange,
+  onPick,
   placeholder,
   emptyText,
   allowCustom = true,
@@ -183,6 +190,7 @@ export function Combobox({
   const pickOption = (optionValue: string) => {
     if (completion !== "term") {
       handleSelect(optionValue);
+      onPick?.(optionValue);
       return;
     }
     const input = inputRef.current;
@@ -195,9 +203,9 @@ export function Combobox({
     const position = from + optionValue.length;
     pendingCaretRef.current = position;
     setCaret({ start: position, end: position });
-    handleSelect(
-      inputValue.slice(0, from) + optionValue + inputValue.slice(to),
-    );
+    const next = inputValue.slice(0, from) + optionValue + inputValue.slice(to);
+    handleSelect(next);
+    onPick?.(next);
   };
 
   const reconcileOption = (selectSoleOption = false) => {

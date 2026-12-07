@@ -18,6 +18,8 @@ interface NarrationsComboboxProps extends ComboboxFieldProps {
   ledgerId: string;
   value: string;
   onValueChange: (value: string) => void;
+  /** See `Combobox`: the reader picked one of the ledger's narrations. */
+  onPick?: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
   className?: string;
@@ -31,6 +33,7 @@ export function NarrationsCombobox({
   ledgerId,
   value,
   onValueChange,
+  onPick,
   placeholder,
   disabled = false,
   className,
@@ -74,6 +77,7 @@ export function NarrationsCombobox({
       options={fallback.failed ? [] : options}
       value={value}
       onValueChange={onValueChange}
+      onPick={onPick}
       placeholder={defaultPlaceholder}
       allowCustom={true}
       emptyText={t("journal.noNarrationsFound")}

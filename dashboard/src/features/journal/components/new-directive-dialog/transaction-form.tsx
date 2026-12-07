@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation } from "@apollo/client/react";
+import { useApolloClient, useMutation } from "@apollo/client/react";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import {
@@ -26,6 +26,8 @@ import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { Plus, Trash2 } from "lucide-react";
 import {
   BulkEntriesDocument,
+  GetLedgerNarrationTransactionsDocument,
+  GetLedgerPayeeTransactionsDocument,
   LedgerEntryType,
   type BulkEntriesMutationVariables,
   type LedgerTransactionInput,
@@ -65,6 +67,7 @@ import {
   readableAmount,
 } from "@/common/lib/beancount/typed-amount";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
+import { postingsFromTemplate } from "./transaction-template";
 import { AccountAvailabilityNotice } from "./account-availability-notice";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
 import { useAccountAvailability } from "./use-account-availability";
@@ -216,7 +219,7 @@ export function TransactionForm({
     mode: "onChange",
   });
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, replace } = useFieldArray({
     control: form.control,
     name: "postings",
   });
@@ -254,6 +257,59 @@ export function TransactionForm({
   const postingAccounts = (watchedPostings ?? []).map(
     (posting) => posting.account,
   );
+
+  // Picking a payee or a narration the ledger already has fills the entry
+  // from its last transaction, as Fava's form does: the other of the two and
+  // the postings, keeping the date and status (w5/1270). Only into a form
+  // whose other field and postings are still blank, and never over anything
+  // typed while the lookup ran. A new payee has no transaction; it, and a
+  // failed lookup, leave the form as it is, without a word.
+  const client = useApolloClient();
+  const readTemplate = async (picked: "payee" | "narration", value: string) =>
+    picked === "payee"
+      ? (
+          await client.query({
+            query: GetLedgerPayeeTransactionsDocument,
+            variables: { ledgerId, payee: value },
+            fetchPolicy: "network-only",
+          })
+        ).data?.getLedgerPayeeTransactions
+      : (
+          await client.query({
+            query: GetLedgerNarrationTransactionsDocument,
+            variables: { ledgerId, narration: value },
+            fetchPolicy: "network-only",
+          })
+        ).data?.getLedgerNarrationTransactions;
+  const fillFromLastTransaction = async (picked: "payee" | "narration") => {
+    const other = picked === "payee" ? "narration" : "payee";
+    const values = form.getValues();
+    const value = values[picked] ?? "";
+    const blank = (text: string | undefined) => !text?.trim();
+    if (
+      blank(value) ||
+      !blank(values[other]) ||
+      values.postings.some(
+        (posting) => !blank(posting.account) || !blank(posting.amount),
+      )
+    ) {
+      return;
+    }
+    const draft = () =>
+      JSON.stringify(form.getValues([picked, other, "postings"]));
+    const before = draft();
+    const template = await readTemplate(picked, value).catch(() => null);
+    if (!template || draft() !== before) return;
+    const text = template[other];
+    if (text) form.setValue(other, text, { shouldDirty: true });
+    const date = form.getValues("date");
+    replace(
+      postingsFromTemplate(template.postings, primaryCurrency, (account) => {
+        const { kind } = accounts.availability(account, date);
+        return kind !== "closed" && kind !== "notYetOpen";
+      }),
+    );
+  };
 
   // Calculate auto-balance amount among postings that will be written
   const autoBalanceInfo = useMemo(() => {
@@ -527,6 +583,7 @@ export function TransactionForm({
                       ledgerId={ledgerId}
                       value={field.value ?? ""}
                       onValueChange={field.onChange}
+                      onPick={() => void fillFromLastTransaction("payee")}
                       placeholder={t("journal.payeePlaceholder")}
                     />
                   </FormControl>
@@ -548,6 +605,7 @@ export function TransactionForm({
                       ledgerId={ledgerId}
                       value={field.value ?? ""}
                       onValueChange={field.onChange}
+                      onPick={() => void fillFromLastTransaction("narration")}
                       placeholder={t("journal.narrationPlaceholder")}
                     />
                   </FormControl>

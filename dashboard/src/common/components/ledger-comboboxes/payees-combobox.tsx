@@ -17,6 +17,8 @@ interface PayeesComboboxProps extends ComboboxFieldProps {
   ledgerId: string;
   value: string;
   onValueChange: (value: string) => void;
+  /** See `Combobox`: the reader picked one of the ledger's payees. */
+  onPick?: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
   className?: string;
@@ -32,6 +34,7 @@ export function PayeesCombobox({
   ledgerId,
   value,
   onValueChange,
+  onPick,
   placeholder,
   disabled = false,
   className,
@@ -72,6 +75,7 @@ export function PayeesCombobox({
       options={fallback.initialLoading || fallback.failed ? [] : options}
       value={value}
       onValueChange={onValueChange}
+      onPick={onPick}
       placeholder={defaultPlaceholder}
       allowCustom={true}
       emptyText={
