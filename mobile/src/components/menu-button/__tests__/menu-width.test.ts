@@ -56,15 +56,17 @@ describe("menuWidth", () => {
   });
 });
 
-describe("the menu opens at that width", () => {
+describe("the menu tracks that width live", () => {
   const source = fs
     .readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8")
     .replace(/\s+/g, "");
 
-  it("measures it from the live font scale when it opens", () => {
+  it("derives popover width from live useWindowDimensions instead of a one-shot snapshot", () => {
+    expect(source.includes("useWindowDimensions()")).toBe(true);
+    expect(source.includes("Dimensions.get")).toBe(false);
     expect(
       source.includes(
-        "constpopoverWidth=menuWidth({hasTitle:Boolean(title),screenWidth:screen.width,fontScale:screen.fontScale,});",
+        "constpopoverWidth=menuWidth({hasTitle:Boolean(title),screenWidth,fontScale,});",
       ),
     ).toBe(true);
     expect(source.includes("width:popoverWidth,")).toBe(true);

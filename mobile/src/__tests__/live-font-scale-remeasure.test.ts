@@ -5,6 +5,8 @@ import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
 import * as bidi from "../common/bidi";
 import * as wheelPosition from "../components/picker/wheel-position";
+import * as menuWidthModule from "../components/menu-button/menu-width";
+import * as pendingAction from "../components/menu-button/pending-action";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -39,7 +41,21 @@ const hooks = {
     return [cell.value, (next: unknown) => (cell.value = next)];
   },
   useCallback: (fn: unknown) => fn,
-  useMemo: (fn: () => unknown) => fn(),
+  useMemo: (fn: () => unknown, deps?: unknown[]) => {
+    const cell = slot<{ deps?: unknown[]; value: unknown } | undefined>(
+      () => undefined,
+    );
+    const changed =
+      deps === undefined ||
+      cell.value === undefined ||
+      cell.value.deps === undefined ||
+      deps.length !== cell.value.deps.length ||
+      deps.some((dep, i) => !Object.is(dep, cell.value!.deps![i]));
+    if (changed) {
+      cell.value = { deps, value: fn() };
+    }
+    return cell.value!.value;
+  },
   useEffect: (fn: () => void, deps?: unknown[]) => {
     const cell = slot<unknown[] | undefined>(() => undefined);
     const changed =
@@ -908,6 +924,190 @@ describe("InlineError live font-scale remeasurement", () => {
   });
 });
 
+describe("MenuButton live font-scale remeasurement", () => {
+  let screenWidth = 390;
+  let screenHeight = 844;
+  const { MenuButton } = load("components/menu-button/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      StyleSheet: {
+        create: (styles: unknown) => styles,
+        hairlineWidth: 1,
+        absoluteFill: { position: "absolute", inset: 0 },
+      },
+      Modal: "Modal",
+      Platform: { OS: "ios" },
+      Pressable: "Pressable",
+      Dimensions: {
+        get: () => ({ width: screenWidth, height: screenHeight, fontScale }),
+      },
+      useWindowDimensions: () => ({
+        width: screenWidth,
+        height: screenHeight,
+        fontScale,
+      }),
+    },
+    "@/common/theme/spacing": { iconActionSize: 44 },
+    "@/common/theme": partial({
+      fontSizes: { sm: 14, lg: 17 },
+      fontWeights: { medium: "500" },
+    }),
+    "@/common/hooks/use-theme-style": themeHooks,
+    "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+    "./menu-width": menuWidthModule,
+    "./pending-action": pendingAction,
+  });
+
+  afterEach(() => {
+    screenWidth = 390;
+    screenHeight = 844;
+  });
+
+  const popoverStyleOf = (tree: Node): Record<string, number> => {
+    const popover = findAll(
+      tree,
+      (node) =>
+        node.type === "View" &&
+        typeof node.props.onAccessibilityEscape === "function",
+    )[0];
+    return popover.props.style[1];
+  };
+
+  it("widens the open popover and remounts title, description, and item labels on live AX2 without remounting Modal", () => {
+    const calls: string[] = [];
+    const baseProps = {
+      icon: "ellipsis",
+      accessibilityLabel: "Ledger actions",
+      testID: "drawer-ledger-actions",
+      title: "owner/mcp-agent-eval",
+      description: "Share a read-only link to this ledger.",
+      items: [
+        {
+          label: "Share link",
+          testID: "drawer-share-link-row",
+          onPress: () => calls.push("share"),
+        },
+        {
+          label: "Copy link",
+          testID: "drawer-copy-link-row",
+          onPress: () => calls.push("copy"),
+        },
+      ],
+    };
+
+    const initial = render(MenuButton, baseProps);
+    initial.props.ref.current = {
+      measureInWindow: (
+        cb: (x: number, y: number, w: number, h: number) => void,
+      ) => cb(200, 120, 44, 44),
+    };
+    const trigger = findAll(
+      initial,
+      (node) => node.props.testID === "drawer-ledger-actions",
+    )[0];
+    trigger.props.onPress();
+
+    const before = render(MenuButton, baseProps);
+    const modalBefore = findAll(before, ofType("Modal"))[0];
+    expect(modalBefore.props.visible).toBe(true);
+    expect(popoverStyleOf(before).width).toBe(300);
+    expect(popoverStyleOf(before).right).toBe(74);
+
+    // Raise Dynamic Type live to AX2 while the menu remains open.
+    fontScale = 2.143;
+    const enlarged = render(MenuButton, baseProps);
+    const modalEnlarged = findAll(enlarged, ofType("Modal"))[0];
+    expect(modalEnlarged.props.visible).toBe(true);
+    expect(popoverStyleOf(enlarged).width).toBe(358);
+    expect(popoverStyleOf(enlarged).right).toBe(16);
+
+    fontScale = 1;
+    const restored = render(MenuButton, baseProps);
+    expect(popoverStyleOf(restored).width).toBe(300);
+    expect(popoverStyleOf(restored).right).toBe(74);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "owner/mcp-agent-eval",
+      "Share a read-only link to this ledger.",
+      "Share link",
+      "Copy link",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const keysBefore = textsBefore.map((node) => node.props.key);
+    const keysEnlarged = textsEnlarged.map((node) => node.props.key);
+    expect(new Set(keysBefore).size).toBe(textsBefore.length);
+    expect(new Set(keysEnlarged).size).toBe(textsEnlarged.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Modal and ScrollView stay mounted across live scale changes.
+    for (const type of ["Modal", "ScrollView"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+
+    // Selecting an item after the live scale change still dispatches on iOS onDismiss.
+    const shareRow = findAll(
+      enlarged,
+      (node) => node.props.testID === "drawer-share-link-row",
+    )[0];
+    shareRow.props.onPress();
+    expect(calls).toEqual([]);
+
+    const closed = render(MenuButton, baseProps);
+    const closedModal = findAll(closed, ofType("Modal"))[0];
+    expect(closedModal.props.visible).toBe(false);
+    closedModal.props.onDismiss();
+    expect(calls).toEqual(["share"]);
+  });
+
+  it("widens a titleless header action menu from 260 pt to full screen width on live AX2", () => {
+    const baseProps = {
+      icon: "plus",
+      accessibilityLabel: "Add",
+      testID: "home-add-button",
+      items: [
+        { label: "Enter new transaction", onPress() {} },
+        { label: "Scan Receipt", onPress() {} },
+      ],
+    };
+
+    const initial = render(MenuButton, baseProps);
+    initial.props.ref.current = {
+      measureInWindow: (
+        cb: (x: number, y: number, w: number, h: number) => void,
+      ) => cb(330, 59, 44, 44),
+    };
+    findAll(
+      initial,
+      (node) => node.props.testID === "home-add-button",
+    )[0].props.onPress();
+
+    const before = render(MenuButton, baseProps);
+    expect(popoverStyleOf(before).width).toBe(260);
+    expect(popoverStyleOf(before).right).toBe(16);
+
+    fontScale = 2.143;
+    const enlarged = render(MenuButton, baseProps);
+    expect(popoverStyleOf(enlarged).width).toBe(358);
+    expect(popoverStyleOf(enlarged).right).toBe(16);
+    expect(findAll(enlarged, ofType("Text")).map(textOf)).toEqual([
+      "Enter new transaction",
+      "Scan Receipt",
+    ]);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -1251,6 +1451,12 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.title}",
       "{styles.doneButton}",
     ],
+  ],
+  // The shared MenuButton popover: header title, description, and each item
+  // label (w23-routine/253).
+  [
+    "components/menu-button/index.tsx",
+    ["{styles.title}", "{styles.description}", "{styles.itemLabel}"],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)
