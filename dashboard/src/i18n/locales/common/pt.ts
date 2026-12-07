@@ -984,6 +984,12 @@ const ptCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "Este relatório não pode ser convertido para a moeda escolhida. Escolha outra conversão.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "O filtro de conta não é um nome de conta nem um padrão que este livro consiga ler. Tente Expenses:Food ou um padrão como Assets:Bank:(Checking|Savings) ou .*Food.*.",

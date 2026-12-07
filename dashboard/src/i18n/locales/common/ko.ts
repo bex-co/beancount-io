@@ -972,6 +972,12 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "이 보고서는 선택한 통화로 변환할 수 없습니다. 다른 변환을 선택하세요.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "계정 필터가 계정 이름도, 이 원장이 읽을 수 있는 패턴도 아닙니다. Expenses:Food 또는 Assets:Bank:(Checking|Savings), .*Food.* 같은 패턴을 사용해 보세요.",

@@ -987,6 +987,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "Aquest informe no es pot convertir a la moneda triada. Trieu una altra conversió.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "El filtre de compte no és un nom de compte ni un patró que aquest llibre pugui llegir. Proveu Expenses:Food, o un patró com Assets:Bank:(Checking|Savings) o .*Food.*.",

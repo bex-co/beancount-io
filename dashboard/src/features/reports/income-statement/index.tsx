@@ -22,6 +22,7 @@ import {
 import { IncomeStatementContent } from "./income-statement-content";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
+import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
@@ -125,6 +126,12 @@ export default function LedgerIncomeStatementPage() {
           failure={failure}
           value={timeInterval}
           onValueChange={setTimeInterval}
+        />
+        <RefusedConversionAction
+          failure={failure}
+          value={conversion}
+          onValueChange={setConversion}
+          currencies={conversionCurrencies}
         />
       </ReportErrorState>
     );

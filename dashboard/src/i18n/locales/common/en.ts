@@ -988,6 +988,12 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "This report can't be converted to the chosen currency. Choose another conversion.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "The Account filter isn't an account name or a pattern this ledger can read. Try Expenses:Food, or a pattern like Assets:Bank:(Checking|Savings) or .*Food.*.",

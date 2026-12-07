@@ -982,6 +982,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "Dit rapport kan niet naar de gekozen valuta worden geconverteerd. Kies een andere conversie.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "Het rekeningfilter is geen rekeningnaam of patroon dat dit grootboek kan lezen. Probeer Expenses:Food, of een patroon zoals Assets:Bank:(Checking|Savings) of .*Food.*.",

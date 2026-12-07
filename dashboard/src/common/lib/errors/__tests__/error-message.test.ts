@@ -6,7 +6,9 @@ import {
   getNewLedgerErrorDetail,
   getUnbalancedResidual,
   isBilledByStoreError,
+  isRefusedOnEveryRetry,
   isTooManyIntervalsError,
+  isUnsupportedConversionError,
   useErrorMessage,
   getInvalidTokenRefusal,
 } from "../error-message";
@@ -217,6 +219,33 @@ describe("header filter diagnostics (w0/020)", () => {
     ["no error", undefined],
   ])("keeps Try Again for %s", (_case, error) => {
     expect(isTooManyIntervalsError(error)).toBe(false);
+  });
+
+  // w3-routine/688: a conversion the ledger service refuses, as an older
+  // build refuses a currency only `conversion-currencies` lists. The choice is
+  // saved for every report page, so the view names it and offers no retry.
+  const unsupportedConversion =
+    'Unsupported conversion "CHF": pass "units", "at_cost", "at_value", "units_by_cost", or a currency in this ledger (USD).';
+
+  it("names a refused conversion, and no retry", () => {
+    expect(getErrorMessageKey(badInput(unsupportedConversion))).toBe(
+      "common.errors.unsupportedConversion",
+    );
+    expect(isUnsupportedConversionError(badInput(unsupportedConversion))).toBe(
+      true,
+    );
+    expect(isRefusedOnEveryRetry(badInput(unsupportedConversion))).toBe(true);
+    expect(isRefusedOnEveryRetry(badInput(tooManyIntervals))).toBe(true);
+  });
+
+  it.each([
+    ["another code", badInput(unsupportedConversion, "INTERNAL_SERVER_ERROR")],
+    ["another refusal", badInput("Failed to parse date: 2016-13")],
+    ["a network failure", new TypeError("Failed to fetch")],
+    ["no error", undefined],
+  ])("keeps Try Again after a conversion for %s", (_case, error) => {
+    expect(isUnsupportedConversionError(error)).toBe(false);
+    expect(isRefusedOnEveryRetry(error)).toBe(false);
   });
 
   it("keeps the generic bad-input message for other diagnostics and codes", () => {

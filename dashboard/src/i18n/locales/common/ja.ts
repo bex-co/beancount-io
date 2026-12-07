@@ -973,6 +973,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "このレポートは選択した通貨に変換できません。別の変換を選んでください。",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "口座フィルターが口座名でも、この台帳で読み取れるパターンでもありません。Expenses:Food、または Assets:Bank:(Checking|Savings) や .*Food.* のようなパターンを試してください。",

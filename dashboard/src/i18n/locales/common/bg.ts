@@ -981,6 +981,12 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message:
+      "Този отчет не може да бъде преобразуван в избраната валута. Изберете друго преобразуване.",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "Филтърът за сметка не е име на сметка или шаблон, който тази книга може да прочете. Опитайте Expenses:Food или шаблон като Assets:Bank:(Checking|Savings) или .*Food.*.",

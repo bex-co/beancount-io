@@ -87,6 +87,14 @@ const ADVANCED_FILTER_ERROR =
  * Daily with no Time filter (w31-routine/394).
  */
 const TOO_MANY_INTERVALS_ERROR = /^Too many intervals:/;
+/**
+ * A report conversion the server cannot apply, refused in these words by the
+ * ledger (`backend-cluster/ledger/src/foundation/rustledger/cost-valuation.ts`)
+ * and by backend-v2's own conversion checks. A reader meets it when the
+ * dashboard offers a currency the deployed ledger service does not accept yet
+ * (w3-routine/688), and the choice is saved for every report page.
+ */
+const UNSUPPORTED_CONVERSION_ERROR = /^Unsupported conversion "/;
 
 /**
  * The catalog key for `error`. `fallbackKey` replaces the generic "something
@@ -129,6 +137,9 @@ export function getErrorMessageKey(
       }
       if (TOO_MANY_INTERVALS_ERROR.test(gqlError.message)) {
         return "common.errors.tooManyIntervals";
+      }
+      if (UNSUPPORTED_CONVERSION_ERROR.test(gqlError.message)) {
+        return "common.errors.unsupportedConversion";
       }
     }
     for (const gqlError of error.errors) {
@@ -178,6 +189,33 @@ export function isTooManyIntervalsError(error: unknown): boolean {
         TOO_MANY_INTERVALS_ERROR.test(gqlError.message),
     )
   );
+}
+
+/**
+ * Whether the server refused the report's conversion. The same read is
+ * refused every time, and the reader's choice is saved for every report
+ * page, so its error view offers the conversion selector instead of Try
+ * Again: picking another conversion, such as At Cost, is the way out
+ * (w3-routine/688).
+ */
+export function isUnsupportedConversionError(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(
+      (gqlError) =>
+        gqlError.extensions?.code === "BAD_USER_INPUT" &&
+        UNSUPPORTED_CONVERSION_ERROR.test(gqlError.message),
+    )
+  );
+}
+
+/**
+ * Whether sending the same read again would be refused the same way, so its
+ * error view offers no Try Again: the reader changes the interval or the
+ * conversion instead.
+ */
+export function isRefusedOnEveryRetry(error: unknown): boolean {
+  return isTooManyIntervalsError(error) || isUnsupportedConversionError(error);
 }
 
 /** Whether a refusal is a limit the ledger owner's plan sets. */

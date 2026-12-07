@@ -20,6 +20,7 @@ import {
 } from "@/common/lib/fava-options";
 import { TrialBalanceContent } from "./trial-balance-content";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
+import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -97,7 +98,14 @@ export default function TrialBalancePage() {
 
   if (failure) {
     return (
-      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
+      <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
+        <RefusedConversionAction
+          failure={failure}
+          value={conversion}
+          onValueChange={setConversion}
+          currencies={conversionCurrencies}
+        />
+      </ReportErrorState>
     );
   }
 

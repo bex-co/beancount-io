@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   getErrorMessageKey,
-  isTooManyIntervalsError,
+  isRefusedOnEveryRetry,
 } from "@/common/lib/errors/error-message";
 import { cn } from "@/common/lib/utils/utils";
 import { Button } from "@/common/components/ui/button";
@@ -29,7 +29,8 @@ interface ReportErrorStateProps {
   error?: unknown;
   /**
    * Shows Try Again when provided, unless `error` is a refusal the same read
-   * meets every time (too many intervals, w31-routine/394).
+   * meets every time (too many intervals, w31-routine/394; a conversion the
+   * server cannot apply, w3-routine/688).
    */
   onRetry?: () => void;
   /** A retry is in flight: Try Again is busy and refuses another. */
@@ -160,7 +161,7 @@ export function ReportErrorState({
   const { t } = useTranslations();
   const errorTitle = title || t("component.errorState.title");
   // Sending a refused read again is refused again, so it offers no retry.
-  const retryable = error === undefined || !isTooManyIntervalsError(error);
+  const retryable = error === undefined || !isRefusedOnEveryRetry(error);
   const errorMessage =
     message ||
     (error !== undefined

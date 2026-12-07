@@ -956,6 +956,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
   },
+  "common.errors.unsupportedConversion": {
+    message: "此报表无法转换为所选货币。请选择其他转换方式。",
+    description:
+      "Error when the server refuses a report's conversion (the Converted to <currency> choice in the report's conversion selector); the selector is shown below the message so the reader can pick another conversion, such as At Cost",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "账户筛选既不是账户名称，也不是此账本可读取的模式。请尝试 Expenses:Food，或 Assets:Bank:(Checking|Savings)、.*Food.* 这样的模式。",

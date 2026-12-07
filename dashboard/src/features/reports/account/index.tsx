@@ -60,7 +60,7 @@ import { EntryContextDialog } from "@/features/journal/components/entry-context-
 import { useLedger } from "@/common/hooks/use-ledger";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import {
-  isTooManyIntervalsError,
+  isRefusedOnEveryRetry,
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -70,6 +70,7 @@ import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { isAccountReportEmpty } from "./lib/account-report-empty";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
+import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
 
 /**
  * Account Journal Table component
@@ -499,10 +500,12 @@ export default function AccountPage() {
         // say — into localized correction guidance, and still falls back to a
         // safe generic message for unknown or transport failures.
         subtitle={formatError(reportRetry.failure)}
-        // A report refused for spanning too many intervals is refused again;
-        // its way out is a longer interval, not Try Again (w31-routine/394).
+        // A report refused for spanning too many intervals, or for a
+        // conversion the server cannot apply, is refused again; its way out
+        // is a longer interval or another conversion, not Try Again
+        // (w31-routine/394, w3-routine/688).
         onRetry={
-          isTooManyIntervalsError(reportRetry.failure)
+          isRefusedOnEveryRetry(reportRetry.failure)
             ? undefined
             : reportRetry.retry
         }
@@ -512,6 +515,12 @@ export default function AccountPage() {
           failure={reportRetry.failure}
           value={timeInterval}
           onValueChange={setTimeInterval}
+        />
+        <RefusedConversionAction
+          failure={reportRetry.failure}
+          value={conversion}
+          onValueChange={setConversion}
+          currencies={conversionCurrencies}
         />
       </PageErrorState>
     );
