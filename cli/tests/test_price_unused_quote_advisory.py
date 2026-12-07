@@ -118,3 +118,33 @@ def test_an_effective_forced_quote_stays_quiet(tmp_path: Path) -> None:
     )  # fmt: skip
 
     assert _warnings(result) == []
+
+
+def test_a_forced_quote_that_loses_to_a_zero_quote_warns(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(
+        'option "operating_currency" "USD"\n2024-01-01 open Assets:Cash USD\n2024-01-01 open Assets:Stock HOOL\n'
+        "2024-01-03 price USD 0 EUR\n"
+    )
+
+    result = _bea(
+        tmp_path, "add", "price", "--date", "2024-01-03", "--currency", "EUR", "--amount", "1.08 USD", "--force",
+    )  # fmt: skip
+
+    (warning,) = _warnings(result)
+    assert "USD already has a 2024-01-03 price of 0 EUR at" in warning
+    assert "the new quote is never used" in warning
+
+
+def test_a_forced_reverse_quote_that_loses_to_a_zero_warns(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(
+        'option "operating_currency" "USD"\n2024-01-01 open Assets:Cash USD\n2024-01-01 open Assets:Stock HOOL\n'
+        "2024-01-03 price EUR 0 USD\n2024-01-03 price USD 0.95 EUR\n"
+    )
+
+    result = _bea(
+        tmp_path, "add", "price", "--date", "2024-01-03", "--currency", "USD", "--amount", "1.08 EUR", "--force",
+    )  # fmt: skip
+
+    (warning,) = _warnings(result)
+    assert "EUR already has a 2024-01-03 price of 0 USD at" in warning
+    assert "the new quote is never used" in warning
