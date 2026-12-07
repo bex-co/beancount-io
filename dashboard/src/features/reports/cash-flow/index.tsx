@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
-import { ClientOnly, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import {
   GetLedgerCashFlowAccountsDocument,
@@ -35,12 +35,13 @@ import { useReportConversion } from "@/features/reports/components/use-report-co
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  PeriodDataDisclosures,
+  usePeriodDataDisclosures,
+} from "@/features/reports/components/period-data-disclosures";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
 import { CASH_FLOW_VIEWS, DEFAULT_VIEW } from "./search";
-import { PageHeader } from "@/common/components/page-header";
-import { ConversionSelect } from "@/common/components/conversion-select";
-import { IntervalSelect } from "@/common/components/interval-select";
 import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
 import { CASH_FLOW_ROLE_META_KEY } from "./lib/role-resolver";
 import { CASH_ACCOUNT_NAMES } from "./config";
@@ -53,8 +54,8 @@ import type { LegendSelection } from "../lib/legend-selection";
 /**
  * Cash Flow page component
  * Fetches interval totals across the five roots plus the closing assets
- * hierarchy, builds the cash flow statement, and handles loading/error/empty
- * states before delegating rendering to CashFlowContent.
+ * hierarchy, builds the cash flow statement, and renders CashFlowContent,
+ * which shows the loading/error/empty state in place of the figures.
  */
 export default function LedgerCashFlowPage() {
   const { t } = useTranslations();
@@ -78,7 +79,6 @@ export default function LedgerCashFlowPage() {
     ledgerId,
     conversionCurrencies,
   );
-  // Owned here, not in the content: the pending branch below unmounts it.
   // The selected chart is view preference, not scoped to the data: it
   // lives in the URL so editing the shared time/account/filter scope —
   // which unmounts this page at the layout boundary — does not discard it.
@@ -92,6 +92,8 @@ export default function LedgerCashFlowPage() {
   const [unitSelections, setUnitSelections] = useState<
     Partial<Record<string, LegendSelection>>
   >({});
+  // Each chart's Period data choice, for the same reason (w5/1233).
+  const periodData = usePeriodDataDisclosures(ledgerId);
 
   const roots = useMemo(
     () => ledgerAccountRoots(ledgerData.options),
@@ -212,52 +214,43 @@ export default function LedgerCashFlowPage() {
     [closingCashAccounts, directives, statement],
   );
 
-  if (failure) {
-    return (
-      <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
-        <LongerIntervalAction
-          failure={failure}
-          value={timeInterval}
-          onValueChange={setTimeInterval}
-        />
-        <RefusedConversionAction
-          failure={failure}
-          value={conversion}
-          onValueChange={setConversion}
-          currencies={conversionCurrencies}
-        />
-      </ReportErrorState>
-    );
-  }
-
-  if (settled.pending) {
-    return <ReportLoadingState />;
-  }
-
-  if (reconciliationError) {
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <PageHeader
-            title={t("common.cashFlow")}
-            description={t("common.pageDescription.cashFlow", {
-              ledgerName: ledgerDisplayName,
-            })}
-          />
-          <ClientOnly>
-            <div className="flex flex-wrap items-center gap-2">
-              <IntervalSelect
+  const empty =
+    !statement ||
+    (statement.rows.length === 0 &&
+      Object.keys(statement.closing).length === 0);
+  // A pending, failed, unreconciled or empty read replaces only the figures:
+  // the content, with its heading and toolbar, stays mounted, so the select
+  // the reader just used keeps focus (w5/1233).
+  const settledStatement =
+    failure || settled.pending || reconciliationError || empty
+      ? undefined
+      : (statement ?? undefined);
+  const renderStatus = (toolbarShown: boolean) => {
+    if (failure) {
+      return (
+        <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
+          {/* The toolbar's own selects are the way out while it shows. */}
+          {!toolbarShown && (
+            <>
+              <LongerIntervalAction
+                failure={failure}
                 value={timeInterval}
                 onValueChange={setTimeInterval}
               />
-              <ConversionSelect
+              <RefusedConversionAction
+                failure={failure}
                 value={conversion}
                 onValueChange={setConversion}
                 currencies={conversionCurrencies}
               />
-            </div>
-          </ClientOnly>
-        </div>
+            </>
+          )}
+        </ReportErrorState>
+      );
+    }
+    if (settled.pending) return <ReportLoadingState />;
+    if (reconciliationError) {
+      return (
         <ReportErrorState
           title={t("page.cashFlow.reconciliationTitle")}
           message={
@@ -270,14 +263,8 @@ export default function LedgerCashFlowPage() {
                 })
           }
         />
-      </div>
-    );
-  }
-
-  if (
-    !statement ||
-    (statement.rows.length === 0 && Object.keys(statement.closing).length === 0)
-  ) {
+      );
+    }
     // Accounts but no cash among them: no transaction is cash activity, so
     // the statement is empty though money moved. Say why, not "no data".
     if (directives?.length && cashAccounts.length === 0) {
@@ -293,40 +280,43 @@ export default function LedgerCashFlowPage() {
         message={t("page.cashFlow.noData")}
       />
     );
-  }
+  };
 
   return (
-    <CashFlowContent
-      statement={statement}
-      closingCashAccounts={closingCashAccounts}
-      cashAccountRows={cashAccountRows}
-      primaryCurrency={primaryCurrency}
-      conversionCurrencies={conversionCurrencies}
-      reportingEntityName={
-        reportingEntityTitle || ledgerDisplayName || ledgerName
-      }
-      reportingEntitySource={
-        reportingEntityTitle ? "ledger_title" : "ledger_name"
-      }
-      ledgerDisplayName={ledgerDisplayName ?? ledgerName}
-      ledgerOwner={ledgerOwner}
-      ledgerNameParam={ledgerName}
-      showClosedAccounts={getShowClosedAccounts(ledgerData)}
-      conversion={conversion}
-      onConversionChange={setConversion}
-      timeInterval={timeInterval}
-      onTimeIntervalChange={setTimeInterval}
-      selectedTab={selectedTab}
-      onSelectedTabChange={setSelectedTab}
-      unitSelections={unitSelections}
-      onUnitSelectionChange={(view, selected) =>
-        setUnitSelections((previous) => ({ ...previous, [view]: selected }))
-      }
-      filters={ledgerFilters.searchParams}
-      fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
-      collapsePatterns={getCollapsePatterns(ledgerData)}
-      exportReady
-    />
+    <PeriodDataDisclosures value={periodData}>
+      <CashFlowContent
+        statement={settledStatement}
+        renderStatus={renderStatus}
+        closingCashAccounts={closingCashAccounts}
+        cashAccountRows={cashAccountRows}
+        primaryCurrency={primaryCurrency}
+        conversionCurrencies={conversionCurrencies}
+        reportingEntityName={
+          reportingEntityTitle || ledgerDisplayName || ledgerName
+        }
+        reportingEntitySource={
+          reportingEntityTitle ? "ledger_title" : "ledger_name"
+        }
+        ledgerDisplayName={ledgerDisplayName ?? ledgerName}
+        ledgerOwner={ledgerOwner}
+        ledgerNameParam={ledgerName}
+        showClosedAccounts={getShowClosedAccounts(ledgerData)}
+        conversion={conversion}
+        onConversionChange={setConversion}
+        timeInterval={timeInterval}
+        onTimeIntervalChange={setTimeInterval}
+        selectedTab={selectedTab}
+        onSelectedTabChange={setSelectedTab}
+        unitSelections={unitSelections}
+        onUnitSelectionChange={(view, selected) =>
+          setUnitSelections((previous) => ({ ...previous, [view]: selected }))
+        }
+        filters={ledgerFilters.searchParams}
+        fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
+        collapsePatterns={getCollapsePatterns(ledgerData)}
+        exportReady
+      />
+    </PeriodDataDisclosures>
   );
 }
 

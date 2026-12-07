@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { ClientOnly } from "@tanstack/react-router";
 import { DollarSign, Layers } from "lucide-react";
 import { DocLink } from "@/common/components/doc-link";
@@ -46,7 +46,19 @@ import {
 } from "./lib/model";
 
 interface CashFlowContentProps {
-  statement: CashFlowStatement;
+  /**
+   * The settled statement, or undefined while its read is pending, failed,
+   * did not reconcile or came back empty. The heading and toolbar stay
+   * mounted either way, so the select the reader just used keeps focus, and
+   * `renderStatus` takes the figures' place (w5/1233).
+   */
+  statement: CashFlowStatement | undefined;
+  /**
+   * What stands in for the figures without a `statement`. Told whether the
+   * toolbar shows (it hides with the charts), so a refusal can offer its own
+   * way out only when the toolbar's selects are out of reach.
+   */
+  renderStatus?: (toolbarShown: boolean) => ReactNode;
   /** Closing cash & equivalents snapshots — the bottom-line card's account rows. */
   closingCashAccounts: CashAccountSnapshot[];
   cashAccountRows: CashAccountStatusRow[];
@@ -67,9 +79,8 @@ interface CashFlowContentProps {
   timeInterval: ChartInterval;
   onTimeIntervalChange: (value: ChartInterval) => void;
   /**
-   * Owned by the page, which outlives the pending read that replaces this
-   * component, so changing an interval regroups the selected chart instead of
-   * resetting which chart the reader is looking at.
+   * Owned by the page, which keeps it in the URL through a scope edit that
+   * remounts this component, so the reader's chart stays selected.
    */
   selectedTab: string;
   onSelectedTabChange: (value: string) => void;
@@ -113,6 +124,7 @@ export function StatementAmounts({
 
 export function CashFlowContent({
   statement,
+  renderStatus,
   closingCashAccounts,
   cashAccountRows,
   primaryCurrency,
@@ -155,31 +167,34 @@ export function CashFlowContent({
   const { chartsVisible, toggleChartsVisible, chartsSectionId } =
     useChartsVisibility("cashFlow");
 
-  const exportDocument = buildCashFlowDocument({
-    title: t("common.cashFlow"),
-    reportingEntity: reportingEntityName,
-    reportingEntitySource,
-    ledgerName: ledgerDisplayName,
-    primaryCurrency,
-    conversion,
-    interval: timeInterval,
-    filters,
-    reportDates: statement.intervals.map((point) => point.date),
-    fiscalYearEnd,
-    statement,
-    labels: {
-      ...activityTitles,
-      net_change: t("page.cashFlow.netChangeInCash"),
-      openingCash: t("page.cashFlow.openingCash"),
-      closingCash: t("page.cashFlow.closingCash"),
-    },
-  });
+  const exportDocument =
+    statement &&
+    buildCashFlowDocument({
+      title: t("common.cashFlow"),
+      reportingEntity: reportingEntityName,
+      reportingEntitySource,
+      ledgerName: ledgerDisplayName,
+      primaryCurrency,
+      conversion,
+      interval: timeInterval,
+      filters,
+      reportDates: statement.intervals.map((point) => point.date),
+      fiscalYearEnd,
+      statement,
+      labels: {
+        ...activityTitles,
+        net_change: t("page.cashFlow.netChangeInCash"),
+        openingCash: t("page.cashFlow.openingCash"),
+        closingCash: t("page.cashFlow.closingCash"),
+      },
+    });
 
   // Memoized: HierarchyList resets its expansion state when `data` changes
   // identity, so the forests must survive UI-only re-renders.
   const activityForests = useMemo(
     () =>
-      Object.fromEntries(
+      statement &&
+      (Object.fromEntries(
         CASH_FLOW_ACTIVITIES.map((activity) => [
           activity,
           buildActivityForest(
@@ -187,17 +202,21 @@ export function CashFlowContent({
             primaryCurrency,
           ),
         ]),
-      ) as Record<CashFlowActivity, HierarchyListNode[]>,
-    [statement.rows, primaryCurrency],
+      ) as Record<CashFlowActivity, HierarchyListNode[]>),
+    [statement, primaryCurrency],
   );
   const cashAccountForest = useMemo(
     () => buildCashAccountForest(closingCashAccounts, primaryCurrency),
     [closingCashAccounts, primaryCurrency],
   );
 
-  const activitySection = (activity: CashFlowActivity) => (
+  const activitySection = (
+    activity: CashFlowActivity,
+    settled: CashFlowStatement,
+    forests: Record<CashFlowActivity, HierarchyListNode[]>,
+  ) => (
     <HierarchyListCard
-      data={activityForests[activity]}
+      data={forests[activity]}
       title={t("page.reports.hierarchyListTitle", {
         sectionName: activityTitles[activity],
       })}
@@ -210,7 +229,7 @@ export function CashFlowContent({
       summaryRows={[
         {
           label: t(cashFlowSummaryLabelKey(`net_cash_${activity}`)),
-          balance: statement.totals[activity],
+          balance: settled.totals[activity],
           bold: true,
         },
       ]}
@@ -241,10 +260,12 @@ export function CashFlowContent({
             }
           >
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              <StatementExportMenu
-                document={exportDocument}
-                ready={exportReady}
-              />
+              {exportDocument && (
+                <StatementExportMenu
+                  document={exportDocument}
+                  ready={exportReady}
+                />
+              )}
               <ChartsToggleButton
                 chartsVisible={chartsVisible}
                 onToggle={toggleChartsVisible}
@@ -260,7 +281,12 @@ export function CashFlowContent({
         id={chartsSectionId}
         chartsVisible={chartsVisible}
       >
-        <div className="min-h-[380px] overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+        <div
+          className={cn(
+            "overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5",
+            statement && "min-h-[380px]",
+          )}
+        >
           <Tabs
             value={selectedTab}
             onValueChange={onSelectedTabChange}
@@ -293,98 +319,108 @@ export function CashFlowContent({
                 </div>
               </ClientOnly>
             </div>
-            <TabsContent value="netCashFlow" className="mt-0 space-y-3">
-              <div>
-                <h2
-                  id={`${chartTitleId}-netCashFlow`}
-                  className="text-base font-semibold tracking-tight flex items-center gap-2"
-                >
-                  <DollarSign className="h-4 w-4 text-muted-foreground" />
-                  {t("page.cashFlow.netCashFlow")}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {t("page.cashFlow.netCashFlowDescription", {
-                    ledgerName: ledgerDisplayName,
-                  })}
-                </p>
-              </div>
-              <NetCashFlowChart
-                labelledBy={`${chartTitleId}-netCashFlow`}
-                data={statement.intervals}
-                interval={timeInterval}
-                primarySeries={primaryCurrency}
-                {...unitsOf("netCashFlow")}
-              />
-            </TabsContent>
-            <TabsContent value="byActivity" className="mt-0 space-y-3">
-              <div>
-                <h2
-                  id={`${chartTitleId}-byActivity`}
-                  className="text-base font-semibold tracking-tight flex items-center gap-2"
-                >
-                  <Layers className="h-4 w-4 text-muted-foreground" />
-                  {t("page.cashFlow.byActivity")}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {t("page.cashFlow.byActivityDescription", {
-                    ledgerName: ledgerDisplayName,
-                  })}
-                </p>
-              </div>
-              <ActivityBreakdownChart
-                labelledBy={`${chartTitleId}-byActivity`}
-                data={statement.intervals}
-                interval={timeInterval}
-                primarySeries={primaryCurrency}
-                {...unitsOf("byActivity")}
-              />
-            </TabsContent>
+            {statement && (
+              <>
+                <TabsContent value="netCashFlow" className="mt-0 space-y-3">
+                  <div>
+                    <h2
+                      id={`${chartTitleId}-netCashFlow`}
+                      className="text-base font-semibold tracking-tight flex items-center gap-2"
+                    >
+                      <DollarSign className="h-4 w-4 text-muted-foreground" />
+                      {t("page.cashFlow.netCashFlow")}
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {t("page.cashFlow.netCashFlowDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })}
+                    </p>
+                  </div>
+                  <NetCashFlowChart
+                    labelledBy={`${chartTitleId}-netCashFlow`}
+                    data={statement.intervals}
+                    interval={timeInterval}
+                    primarySeries={primaryCurrency}
+                    {...unitsOf("netCashFlow")}
+                  />
+                </TabsContent>
+                <TabsContent value="byActivity" className="mt-0 space-y-3">
+                  <div>
+                    <h2
+                      id={`${chartTitleId}-byActivity`}
+                      className="text-base font-semibold tracking-tight flex items-center gap-2"
+                    >
+                      <Layers className="h-4 w-4 text-muted-foreground" />
+                      {t("page.cashFlow.byActivity")}
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {t("page.cashFlow.byActivityDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })}
+                    </p>
+                  </div>
+                  <ActivityBreakdownChart
+                    labelledBy={`${chartTitleId}-byActivity`}
+                    data={statement.intervals}
+                    interval={timeInterval}
+                    primarySeries={primaryCurrency}
+                    {...unitsOf("byActivity")}
+                  />
+                </TabsContent>
+              </>
+            )}
           </Tabs>
         </div>
       </CollapsibleChartsSection>
 
       {/* 2 Column Grid: Operating + bottom line (left) | Investing + Financing (right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="space-y-4">
-          {activitySection("operating")}
-          <HierarchyListCard
-            data={cashAccountForest}
-            title={t("page.cashFlow.netChangeInCash")}
-            description={t("page.cashFlow.netChangeDescription", {
-              ledgerName: ledgerDisplayName,
-            })}
-            primaryCurrency={primaryCurrency}
-            collapsePatterns={collapsePatterns}
-            // Account rows show closing balances, so their total (period end)
-            // comes first; then period start and the net change they explain.
-            summaryRows={[
-              {
-                label: t(cashFlowSummaryLabelKey("closing_cash")),
-                balance: statement.closing,
-              },
-              {
-                label: t(cashFlowSummaryLabelKey("opening_cash")),
-                balance: statement.opening,
-              },
-              {
-                label: t(cashFlowSummaryLabelKey("net_change")),
-                balance: statement.netChange,
-                bold: true,
-              },
-            ]}
-          />
-        </div>
-        <div className="space-y-4">
-          {activitySection("investing")}
-          {activitySection("financing")}
-        </div>
-      </div>
+      {statement && activityForests ? (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-4">
+              {activitySection("operating", statement, activityForests)}
+              <HierarchyListCard
+                data={cashAccountForest}
+                title={t("page.cashFlow.netChangeInCash")}
+                description={t("page.cashFlow.netChangeDescription", {
+                  ledgerName: ledgerDisplayName,
+                })}
+                primaryCurrency={primaryCurrency}
+                collapsePatterns={collapsePatterns}
+                // Account rows show closing balances, so their total (period end)
+                // comes first; then period start and the net change they explain.
+                summaryRows={[
+                  {
+                    label: t(cashFlowSummaryLabelKey("closing_cash")),
+                    balance: statement.closing,
+                  },
+                  {
+                    label: t(cashFlowSummaryLabelKey("opening_cash")),
+                    balance: statement.opening,
+                  },
+                  {
+                    label: t(cashFlowSummaryLabelKey("net_change")),
+                    balance: statement.netChange,
+                    bold: true,
+                  },
+                ]}
+              />
+            </div>
+            <div className="space-y-4">
+              {activitySection("investing", statement, activityForests)}
+              {activitySection("financing", statement, activityForests)}
+            </div>
+          </div>
 
-      <CashAccountStatusPanel
-        rows={cashAccountRows}
-        primaryCurrency={primaryCurrency}
-        defaultShowClosed={showClosedAccounts}
-      />
+          <CashAccountStatusPanel
+            rows={cashAccountRows}
+            primaryCurrency={primaryCurrency}
+            defaultShowClosed={showClosedAccounts}
+          />
+        </>
+      ) : (
+        renderStatus?.(chartsVisible)
+      )}
 
       <RelatedLinks
         links={[

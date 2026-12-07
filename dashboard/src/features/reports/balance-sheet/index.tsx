@@ -23,6 +23,10 @@ import { useReportConversion } from "@/features/reports/components/use-report-co
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  PeriodDataDisclosures,
+  usePeriodDataDisclosures,
+} from "@/features/reports/components/period-data-disclosures";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
 import type { LegendSelection } from "../lib/legend-selection";
@@ -31,8 +35,8 @@ import { BALANCE_SHEET_VIEWS, DEFAULT_VIEW } from "./search";
 
 /**
  * Balance Sheet page component
- * Fetches balance sheet data and handles loading/error/empty states before
- * delegating rendering to BalanceSheetContent.
+ * Fetches balance sheet data and renders BalanceSheetContent, which shows the
+ * loading/error/empty state in place of the figures.
  */
 export default function LedgerBalanceSheetPage() {
   const { t } = useTranslations();
@@ -56,7 +60,6 @@ export default function LedgerBalanceSheetPage() {
     ledgerId,
     conversionCurrencies,
   );
-  // Owned here, not in the content: the pending branch below unmounts it.
   // The selected chart is view preference, not scoped to the data: it
   // lives in the URL so editing the shared time/account/filter scope —
   // which unmounts this page at the layout boundary — does not discard it.
@@ -70,6 +73,8 @@ export default function LedgerBalanceSheetPage() {
   const [unitSelections, setUnitSelections] = useState<
     Partial<Record<string, LegendSelection>>
   >({});
+  // Each chart's Period data choice, for the same reason (w5/1233).
+  const periodData = usePeriodDataDisclosures(ledgerId);
 
   const {
     data,
@@ -99,68 +104,75 @@ export default function LedgerBalanceSheetPage() {
     [data?.getLedgerAccounts],
   );
 
-  if (failure) {
-    return (
+  // A pending, failed or empty read replaces only the figures: the content,
+  // with its heading and toolbar, stays mounted, so the select the reader
+  // just used keeps focus (w5/1233).
+  const balanceSheetData =
+    failure || settled.pending ? undefined : settled.data;
+  const renderStatus = (toolbarShown: boolean) =>
+    failure ? (
       <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
-        <LongerIntervalAction
-          failure={failure}
-          value={timeInterval}
-          onValueChange={setTimeInterval}
-        />
-        <RefusedConversionAction
-          failure={failure}
-          value={conversion}
-          onValueChange={setConversion}
-          currencies={conversionCurrencies}
-        />
+        {/* The toolbar's own selects are the way out while it shows. */}
+        {!toolbarShown && (
+          <>
+            <LongerIntervalAction
+              failure={failure}
+              value={timeInterval}
+              onValueChange={setTimeInterval}
+            />
+            <RefusedConversionAction
+              failure={failure}
+              value={conversion}
+              onValueChange={setConversion}
+              currencies={conversionCurrencies}
+            />
+          </>
+        )}
       </ReportErrorState>
+    ) : settled.pending ? (
+      <ReportLoadingState />
+    ) : (
+      <ReportEmptyState message={t("page.balanceSheet.noData")} />
     );
-  }
-
-  if (settled.pending) {
-    return <ReportLoadingState />;
-  }
-
-  const balanceSheetData = settled.data;
-  if (!balanceSheetData) {
-    return <ReportEmptyState message={t("page.balanceSheet.noData")} />;
-  }
 
   return (
-    <BalanceSheetContent
-      balanceSheetData={balanceSheetData}
-      primaryCurrency={primaryCurrency}
-      conversionCurrencies={conversionCurrencies}
-      reportingEntityName={
-        reportingEntityTitle || ledgerDisplayName || ledgerName
-      }
-      reportingEntitySource={
-        reportingEntityTitle ? "ledger_title" : "ledger_name"
-      }
-      ledgerDisplayName={ledgerDisplayName ?? ledgerName}
-      ledgerOwner={ledgerOwner}
-      ledgerNameParam={ledgerName}
-      conversion={conversion}
-      onConversionChange={setConversion}
-      selectedTab={selectedTab}
-      onSelectedTabChange={setSelectedTab}
-      timeInterval={timeInterval}
-      onTimeIntervalChange={setTimeInterval}
-      unitSelections={unitSelections}
-      onUnitSelectionChange={(view, selected) =>
-        setUnitSelections((previous) => ({ ...previous, [view]: selected }))
-      }
-      invertIncomeLiabilitiesEquity={getInvertIncomeLiabilitiesEquity(
-        ledgerData,
-      )}
-      showZeroBalance={getShowAccountsWithZeroBalance(ledgerData)}
-      showZeroTransactions={getShowAccountsWithZeroTransactions(ledgerData)}
-      showClosedAccounts={getShowClosedAccounts(ledgerData)}
-      closedAccountNames={closedAccountNames}
-      collapsePatterns={getCollapsePatterns(ledgerData)}
-      filters={ledgerFilters.searchParams}
-      fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
-      exportReady
-    />
+    <PeriodDataDisclosures value={periodData}>
+      <BalanceSheetContent
+        balanceSheetData={balanceSheetData}
+        renderStatus={renderStatus}
+        primaryCurrency={primaryCurrency}
+        conversionCurrencies={conversionCurrencies}
+        reportingEntityName={
+          reportingEntityTitle || ledgerDisplayName || ledgerName
+        }
+        reportingEntitySource={
+          reportingEntityTitle ? "ledger_title" : "ledger_name"
+        }
+        ledgerDisplayName={ledgerDisplayName ?? ledgerName}
+        ledgerOwner={ledgerOwner}
+        ledgerNameParam={ledgerName}
+        conversion={conversion}
+        onConversionChange={setConversion}
+        selectedTab={selectedTab}
+        onSelectedTabChange={setSelectedTab}
+        timeInterval={timeInterval}
+        onTimeIntervalChange={setTimeInterval}
+        unitSelections={unitSelections}
+        onUnitSelectionChange={(view, selected) =>
+          setUnitSelections((previous) => ({ ...previous, [view]: selected }))
+        }
+        invertIncomeLiabilitiesEquity={getInvertIncomeLiabilitiesEquity(
+          ledgerData,
+        )}
+        showZeroBalance={getShowAccountsWithZeroBalance(ledgerData)}
+        showZeroTransactions={getShowAccountsWithZeroTransactions(ledgerData)}
+        showClosedAccounts={getShowClosedAccounts(ledgerData)}
+        closedAccountNames={closedAccountNames}
+        collapsePatterns={getCollapsePatterns(ledgerData)}
+        filters={ledgerFilters.searchParams}
+        fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
+        exportReady
+      />
+    </PeriodDataDisclosures>
   );
 }

@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RelatedLinks } from "@/common/components/related-links";
 import { ClientOnly } from "@tanstack/react-router";
@@ -19,6 +19,7 @@ import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-tri
 import { IntervalSelect } from "@/common/components/interval-select";
 import { ConversionSelect } from "@/common/components/conversion-select";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { cn } from "@/common/lib/utils/utils";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { HierarchyVisualizationCard } from "../balance-sheet/hierarchy-visualization-card";
 import { HierarchyListCard } from "../balance-sheet/hierarchy-list-card";
@@ -35,7 +36,21 @@ import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import type { LegendSelection } from "../lib/legend-selection";
 
 interface IncomeStatementContentProps {
-  incomeStatementData: GetLedgerIncomeStatementQuery["getLedgerIncomeStatement"];
+  /**
+   * The settled report, or undefined while its read is pending, failed or
+   * came back empty. The heading and toolbar stay mounted either way, so the
+   * select the reader just used keeps focus, and `renderStatus` takes the
+   * figures' place (w5/1233).
+   */
+  incomeStatementData:
+    | GetLedgerIncomeStatementQuery["getLedgerIncomeStatement"]
+    | undefined;
+  /**
+   * What stands in for the figures without `incomeStatementData`. Told
+   * whether the toolbar shows (it hides with the charts), so a refusal can
+   * offer its own way out only when the toolbar's selects are out of reach.
+   */
+  renderStatus?: (toolbarShown: boolean) => ReactNode;
   primaryCurrency: string;
   /**
    * Every currency the conversion selector offers, in ledger order. Defaults
@@ -57,9 +72,8 @@ interface IncomeStatementContentProps {
   collapsePatterns: string[];
   onConversionChange: (value: ConversionOption) => void;
   /**
-   * Owned by the page, which outlives the pending read that replaces this
-   * component, so changing an interval or conversion regroups the selected
-   * chart instead of resetting which chart the reader is looking at.
+   * Owned by the page, which keeps it in the URL through a scope edit that
+   * remounts this component, so the reader's chart stays selected.
    */
   selectedTab: string;
   onSelectedTabChange: (value: string) => void;
@@ -80,6 +94,7 @@ interface IncomeStatementContentProps {
 
 export function IncomeStatementContent({
   incomeStatementData,
+  renderStatus,
   primaryCurrency,
   conversionCurrencies = [primaryCurrency],
   reportingEntityName,
@@ -132,11 +147,13 @@ export function IncomeStatementContent({
 
   // Calculate totals using decimal strings so large and fractional accounting
   // values never pass through IEEE-754 arithmetic.
-  const totalNetProfit = useMemo(() => {
-    return sumBalanceRecords(
-      incomeStatementData.netProfitData.map((item) => item.balance),
-    );
-  }, [incomeStatementData]);
+  const totalNetProfit = useMemo(
+    () =>
+      sumBalanceRecords(
+        incomeStatementData?.netProfitData.map((item) => item.balance) ?? [],
+      ),
+    [incomeStatementData],
+  );
 
   // Sort currencies with primary currency first
   const sortedCurrencies = useMemo(() => {
@@ -173,42 +190,45 @@ export function IncomeStatementContent({
     ],
   );
 
-  const incomeHierarchy = useMemo(
+  const hierarchies = useMemo(
     () =>
-      filterAccountHierarchy(
-        incomeStatementData.incomeHierarchyData as SerializableTreeNode,
-        hierarchyFilterOptions,
-      ),
-    [hierarchyFilterOptions, incomeStatementData.incomeHierarchyData],
+      incomeStatementData && {
+        income: filterAccountHierarchy(
+          incomeStatementData.incomeHierarchyData as SerializableTreeNode,
+          hierarchyFilterOptions,
+        ),
+        expenses: filterAccountHierarchy(
+          incomeStatementData.expensesHierarchyData as SerializableTreeNode,
+          hierarchyFilterOptions,
+        ),
+      },
+    [hierarchyFilterOptions, incomeStatementData],
   );
-  const expensesHierarchy = useMemo(() => {
-    return filterAccountHierarchy(
-      incomeStatementData.expensesHierarchyData as SerializableTreeNode,
-      hierarchyFilterOptions,
-    );
-  }, [hierarchyFilterOptions, incomeStatementData.expensesHierarchyData]);
-  const exportDocument = buildProfitAndLossDocument({
-    title: t("common.incomeStatement"),
-    reportingEntity: reportingEntityName,
-    reportingEntitySource,
-    ledgerName: ledgerDisplayName,
-    primaryCurrency,
-    conversion,
-    interval: timeInterval,
-    filters,
-    reportDates: incomeStatementData.netProfitData.map((item) => item.date),
-    fiscalYearEnd,
-    income: incomeHierarchy,
-    expenses: expensesHierarchy,
-    netProfitBalances: incomeStatementData.netProfitData.map(
-      (item) => item.balance,
-    ),
-    labels: {
-      income: t("common.income"),
-      expenses: t("common.expenses"),
-      net_profit: t("reports.export.netIncome"),
-    },
-  });
+  const exportDocument =
+    incomeStatementData &&
+    hierarchies &&
+    buildProfitAndLossDocument({
+      title: t("common.incomeStatement"),
+      reportingEntity: reportingEntityName,
+      reportingEntitySource,
+      ledgerName: ledgerDisplayName,
+      primaryCurrency,
+      conversion,
+      interval: timeInterval,
+      filters,
+      reportDates: incomeStatementData.netProfitData.map((item) => item.date),
+      fiscalYearEnd,
+      income: hierarchies.income,
+      expenses: hierarchies.expenses,
+      netProfitBalances: incomeStatementData.netProfitData.map(
+        (item) => item.balance,
+      ),
+      labels: {
+        income: t("common.income"),
+        expenses: t("common.expenses"),
+        net_profit: t("reports.export.netIncome"),
+      },
+    });
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
@@ -227,10 +247,12 @@ export function IncomeStatementContent({
             }
           >
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              <StatementExportMenu
-                document={exportDocument}
-                ready={exportReady}
-              />
+              {exportDocument && (
+                <StatementExportMenu
+                  document={exportDocument}
+                  ready={exportReady}
+                />
+              )}
               <ChartsToggleButton
                 chartsVisible={chartsVisible}
                 onToggle={toggleChartsVisible}
@@ -245,7 +267,12 @@ export function IncomeStatementContent({
         id={chartsSectionId}
         chartsVisible={chartsVisible}
       >
-        <div className="min-h-[380px] overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+        <div
+          className={cn(
+            "overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5",
+            hierarchies && "min-h-[380px]",
+          )}
+        >
           <Tabs
             value={selectedTab}
             onValueChange={onSelectedTabChange}
@@ -284,160 +311,168 @@ export function IncomeStatementContent({
                 </div>
               </ClientOnly>
             </div>
-            <TabsContent value="netProfit" className="mt-0 space-y-3">
-              <div>
-                <h2
-                  id={`${chartTitleId}-netProfit`}
-                  className="text-base font-semibold tracking-tight flex items-center gap-2"
-                >
-                  <DollarSign className="h-4 w-4 text-muted-foreground" />
-                  {t("common.netProfit")}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {t("page.incomeStatement.netProfitDescription", {
-                    ledgerName: ledgerDisplayName,
-                  })}
-                </p>
-              </div>
-              <DateBalanceChart
-                labelledBy={`${chartTitleId}-netProfit`}
-                data={incomeStatementData.netProfitData}
-                interval={timeInterval}
-                primarySeries={primaryCurrency}
-                inverted={invertIncomeLiabilitiesEquity}
-                {...unitsOf("netProfit")}
-              />
-            </TabsContent>
-            <TabsContent value="income" className="mt-0 space-y-3">
-              <div>
-                <h2
-                  id={`${chartTitleId}-income`}
-                  className="text-base font-semibold tracking-tight flex items-center gap-2"
-                >
-                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                  {t("common.income")}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {t("page.incomeStatement.incomeDescription", {
-                    ledgerName: ledgerDisplayName,
-                  })}
-                </p>
-              </div>
-              <DateBalanceChart
-                labelledBy={`${chartTitleId}-income`}
-                data={incomeStatementData.incomeData}
-                interval={timeInterval}
-                primarySeries={primaryCurrency}
-                chartMode={chartMode}
-                inverted={invertIncomeLiabilitiesEquity}
-                {...unitsOf("income")}
-              />
-            </TabsContent>
-            <TabsContent value="expenses" className="mt-0 space-y-3">
-              <div>
-                <h2
-                  id={`${chartTitleId}-expenses`}
-                  className="text-base font-semibold tracking-tight flex items-center gap-2"
-                >
-                  <TrendingDown className="h-4 w-4 text-muted-foreground" />
-                  {t("common.expenses")}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {t("page.incomeStatement.expensesDescription", {
-                    ledgerName: ledgerDisplayName,
-                  })}
-                </p>
-              </div>
-              <DateBalanceChart
-                labelledBy={`${chartTitleId}-expenses`}
-                data={incomeStatementData.expensesData}
-                interval={timeInterval}
-                primarySeries={primaryCurrency}
-                chartMode={chartMode}
-                {...unitsOf("expenses")}
-              />
-            </TabsContent>
-            <TabsContent value="incomeBreakdown" className="mt-0">
-              <HierarchyVisualizationCard
-                data={incomeHierarchy}
-                title={t("page.incomeStatement.incomeBreakdown")}
-                description={t(
-                  "page.reports.hierarchyVisualizationDescription",
-                  {
-                    ledgerName: ledgerDisplayName,
-                    sectionName: t("common.income"),
-                  },
-                )}
-                hierarchyTitle={t("common.income")}
-                inverse
-                currency={primaryCurrency}
-              />
-            </TabsContent>
-            <TabsContent value="expensesBreakdown" className="mt-0">
-              <HierarchyVisualizationCard
-                data={expensesHierarchy}
-                title={t("page.incomeStatement.expensesBreakdown")}
-                description={t(
-                  "page.reports.hierarchyVisualizationDescription",
-                  {
-                    ledgerName: ledgerDisplayName,
-                    sectionName: t("common.expenses"),
-                  },
-                )}
-                hierarchyTitle={t("common.expenses")}
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+            {incomeStatementData && hierarchies && (
+              <>
+                <TabsContent value="netProfit" className="mt-0 space-y-3">
+                  <div>
+                    <h2
+                      id={`${chartTitleId}-netProfit`}
+                      className="text-base font-semibold tracking-tight flex items-center gap-2"
+                    >
+                      <DollarSign className="h-4 w-4 text-muted-foreground" />
+                      {t("common.netProfit")}
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {t("page.incomeStatement.netProfitDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })}
+                    </p>
+                  </div>
+                  <DateBalanceChart
+                    labelledBy={`${chartTitleId}-netProfit`}
+                    data={incomeStatementData.netProfitData}
+                    interval={timeInterval}
+                    primarySeries={primaryCurrency}
+                    inverted={invertIncomeLiabilitiesEquity}
+                    {...unitsOf("netProfit")}
+                  />
+                </TabsContent>
+                <TabsContent value="income" className="mt-0 space-y-3">
+                  <div>
+                    <h2
+                      id={`${chartTitleId}-income`}
+                      className="text-base font-semibold tracking-tight flex items-center gap-2"
+                    >
+                      <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                      {t("common.income")}
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {t("page.incomeStatement.incomeDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })}
+                    </p>
+                  </div>
+                  <DateBalanceChart
+                    labelledBy={`${chartTitleId}-income`}
+                    data={incomeStatementData.incomeData}
+                    interval={timeInterval}
+                    primarySeries={primaryCurrency}
+                    chartMode={chartMode}
+                    inverted={invertIncomeLiabilitiesEquity}
+                    {...unitsOf("income")}
+                  />
+                </TabsContent>
+                <TabsContent value="expenses" className="mt-0 space-y-3">
+                  <div>
+                    <h2
+                      id={`${chartTitleId}-expenses`}
+                      className="text-base font-semibold tracking-tight flex items-center gap-2"
+                    >
+                      <TrendingDown className="h-4 w-4 text-muted-foreground" />
+                      {t("common.expenses")}
+                    </h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {t("page.incomeStatement.expensesDescription", {
+                        ledgerName: ledgerDisplayName,
+                      })}
+                    </p>
+                  </div>
+                  <DateBalanceChart
+                    labelledBy={`${chartTitleId}-expenses`}
+                    data={incomeStatementData.expensesData}
+                    interval={timeInterval}
+                    primarySeries={primaryCurrency}
+                    chartMode={chartMode}
+                    {...unitsOf("expenses")}
+                  />
+                </TabsContent>
+                <TabsContent value="incomeBreakdown" className="mt-0">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.income}
+                    title={t("page.incomeStatement.incomeBreakdown")}
+                    description={t(
+                      "page.reports.hierarchyVisualizationDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                        sectionName: t("common.income"),
+                      },
+                    )}
+                    hierarchyTitle={t("common.income")}
+                    inverse
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
+                <TabsContent value="expensesBreakdown" className="mt-0">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.expenses}
+                    title={t("page.incomeStatement.expensesBreakdown")}
+                    description={t(
+                      "page.reports.hierarchyVisualizationDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                        sectionName: t("common.expenses"),
+                      },
+                    )}
+                    hierarchyTitle={t("common.expenses")}
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
+              </>
+            )}
           </Tabs>
         </div>
       </CollapsibleChartsSection>
 
       {/* 2 Column Grid: Summary + Income List (left) | Expenses List (right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Column: Net Profit Summary + Income List */}
-        <div className="space-y-4">
-          {/* Income List */}
-          <HierarchyListCard
-            data={incomeHierarchy}
-            title={t("page.reports.hierarchyListTitle", {
-              sectionName: t("common.income"),
-            })}
-            description={t("page.reports.hierarchyListDescription", {
-              ledgerName: ledgerDisplayName,
-              sectionName: t("common.income"),
-            })}
-            primaryCurrency={primaryCurrency}
-            inverted={invertIncomeLiabilitiesEquity}
-            collapsePatterns={collapsePatterns}
-          />
-          {/* Net Profit Summary */}
-          {netProfitSummaryRows && (
+      {hierarchies ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Left Column: Net Profit Summary + Income List */}
+          <div className="space-y-4">
+            {/* Income List */}
             <HierarchyListCard
-              data={[]}
-              title={t("common.netProfit")}
-              description={t("page.incomeStatement.totalNetProfitOverPeriod")}
+              data={hierarchies.income}
+              title={t("page.reports.hierarchyListTitle", {
+                sectionName: t("common.income"),
+              })}
+              description={t("page.reports.hierarchyListDescription", {
+                ledgerName: ledgerDisplayName,
+                sectionName: t("common.income"),
+              })}
               primaryCurrency={primaryCurrency}
               inverted={invertIncomeLiabilitiesEquity}
               collapsePatterns={collapsePatterns}
-              summaryRows={netProfitSummaryRows}
             />
-          )}
-        </div>
+            {/* Net Profit Summary */}
+            {netProfitSummaryRows && (
+              <HierarchyListCard
+                data={[]}
+                title={t("common.netProfit")}
+                description={t("page.incomeStatement.totalNetProfitOverPeriod")}
+                primaryCurrency={primaryCurrency}
+                inverted={invertIncomeLiabilitiesEquity}
+                collapsePatterns={collapsePatterns}
+                summaryRows={netProfitSummaryRows}
+              />
+            )}
+          </div>
 
-        {/* Right Column: Expenses List */}
-        <HierarchyListCard
-          data={expensesHierarchy}
-          title={t("page.reports.hierarchyListTitle", {
-            sectionName: t("common.expenses"),
-          })}
-          description={t("page.reports.hierarchyListDescription", {
-            ledgerName: ledgerDisplayName,
-            sectionName: t("common.expenses"),
-          })}
-          primaryCurrency={primaryCurrency}
-          collapsePatterns={collapsePatterns}
-        />
-      </div>
+          {/* Right Column: Expenses List */}
+          <HierarchyListCard
+            data={hierarchies.expenses}
+            title={t("page.reports.hierarchyListTitle", {
+              sectionName: t("common.expenses"),
+            })}
+            description={t("page.reports.hierarchyListDescription", {
+              ledgerName: ledgerDisplayName,
+              sectionName: t("common.expenses"),
+            })}
+            primaryCurrency={primaryCurrency}
+            collapsePatterns={collapsePatterns}
+          />
+        </div>
+      ) : (
+        renderStatus?.(chartsVisible)
+      )}
 
       <RelatedLinks
         links={[

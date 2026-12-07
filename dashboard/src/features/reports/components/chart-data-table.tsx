@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Table } from "@/common/components/ui/table";
+import { PeriodDataDisclosureContext } from "./period-data-disclosures";
 
 /** The same native, named disclosure for chart text alternatives. */
 export function ChartDataTable({
@@ -16,10 +17,26 @@ export function ChartDataTable({
   | { label: string; labelledBy?: never }
 )) {
   const summaryId = useId();
+  // Under a report that holds the choice, the element follows it; elsewhere
+  // (Overview) it stays a plain uncontrolled disclosure.
+  const disclosures = useContext(PeriodDataDisclosureContext);
+  const key = labelledBy ?? label;
+  const open = disclosures?.isOpen(key);
   return (
     // A quiet text disclosure, not a bordered box: closed, a bordered row
     // read as an empty text field. The table takes the border once open.
-    <details className="group mt-3">
+    <details
+      className="group mt-3"
+      open={open}
+      onToggle={
+        disclosures
+          ? (event) => {
+              const next = event.currentTarget.open;
+              if (next !== open) disclosures.setOpen(key, next);
+            }
+          : undefined
+      }
+    >
       <summary
         id={summaryId}
         className="-mx-2 inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-muted-foreground outline-none select-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"

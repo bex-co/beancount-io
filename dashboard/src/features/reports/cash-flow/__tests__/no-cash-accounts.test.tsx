@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
@@ -49,7 +50,17 @@ vi.mock("@/common/hooks/use-ledger-search-params", () => ({
   }),
 }));
 vi.mock("../cash-flow-content", () => ({
-  CashFlowContent: () => <div>cash-flow-content</div>,
+  // The real content shows the page's status in place of the figures until
+  // the statement settles.
+  CashFlowContent: (props: {
+    statement?: unknown;
+    renderStatus?: (toolbarShown: boolean) => ReactNode;
+  }) =>
+    props.statement ? (
+      <div>cash-flow-content</div>
+    ) : (
+      <>{props.renderStatus?.(true)}</>
+    ),
 }));
 
 const settled = (data: unknown) => ({

@@ -28,8 +28,8 @@ import { TRIAL_BALANCE_VIEWS, DEFAULT_VIEW } from "./search";
 
 /**
  * Trial Balance page component
- * Fetches trial balance data and handles loading/error/empty states before
- * delegating rendering to TrialBalanceContent.
+ * Fetches trial balance data and renders TrialBalanceContent, which shows the
+ * loading/error/empty state in place of the figures.
  */
 export default function TrialBalancePage() {
   const { t } = useTranslations();
@@ -48,7 +48,6 @@ export default function TrialBalancePage() {
     ledgerId,
     conversionCurrencies,
   );
-  // Owned here, not in the content: the pending branch below unmounts it.
   // The selected chart is view preference, not scoped to the data: it
   // lives in the URL so editing the shared time/account/filter scope —
   // which unmounts this page at the layout boundary — does not discard it.
@@ -96,31 +95,34 @@ export default function TrialBalancePage() {
   const showZeroTransactions = getShowAccountsWithZeroTransactions(ledgerData);
   const collapsePatterns = getCollapsePatterns(ledgerData);
 
-  if (failure) {
-    return (
+  // A pending, failed or empty read replaces only the figures: the content,
+  // with its heading and toolbar, stays mounted, so the select the reader
+  // just used keeps focus (w5/1233).
+  const trialBalanceData =
+    failure || settled.pending ? undefined : settled.data;
+  const renderStatus = (toolbarShown: boolean) =>
+    failure ? (
       <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
-        <RefusedConversionAction
-          failure={failure}
-          value={conversion}
-          onValueChange={setConversion}
-          currencies={conversionCurrencies}
-        />
+        {/* The toolbar's own select is the way out while it shows. */}
+        {!toolbarShown && (
+          <RefusedConversionAction
+            failure={failure}
+            value={conversion}
+            onValueChange={setConversion}
+            currencies={conversionCurrencies}
+          />
+        )}
       </ReportErrorState>
+    ) : settled.pending ? (
+      <ReportLoadingState />
+    ) : (
+      <ReportEmptyState message={t("page.trialBalance.noData")} />
     );
-  }
-
-  if (settled.pending) {
-    return <ReportLoadingState />;
-  }
-
-  const trialBalanceData = settled.data;
-  if (!trialBalanceData) {
-    return <ReportEmptyState message={t("page.trialBalance.noData")} />;
-  }
 
   return (
     <TrialBalanceContent
       trialBalanceData={trialBalanceData}
+      renderStatus={renderStatus}
       atCostData={
         atCostQuery.loading || atCostQuery.error
           ? undefined

@@ -67,9 +67,15 @@ vi.mock("@/common/hooks/use-translations", () => ({
 }));
 
 vi.mock("../cash-flow-content", () => ({
+  // The real content keeps its heading and toolbar mounted and shows the
+  // page's status in place of the figures until the statement settles.
   CashFlowContent: (props: Parameters<typeof CashFlowContent>[0]) => {
     captureProps(props);
-    return <div>cash-flow-content</div>;
+    return props.statement ? (
+      <div>cash-flow-content</div>
+    ) : (
+      <>{props.renderStatus?.(true)}</>
+    );
   },
 }));
 
@@ -178,7 +184,7 @@ describe("LedgerCashFlowPage", () => {
     render(<LedgerCashFlowPage />);
 
     expect(screen.getByText("page.cashFlow.noData")).toBeInTheDocument();
-    expect(captureProps).not.toHaveBeenCalled();
+    expect(captureProps.mock.calls.at(-1)![0].statement).toBeUndefined();
   });
 
   it("surfaces the mapped guidance for an invalid-input error", () => {
@@ -212,7 +218,7 @@ describe("LedgerCashFlowPage", () => {
     render(<LedgerCashFlowPage />);
 
     expect(screen.getByText("cash-flow-content")).toBeInTheDocument();
-    const props = captureProps.mock.calls[0][0];
+    const props = captureProps.mock.calls.at(-1)![0];
 
     // Salary inflow +5000, rent outflow -1500 → operating +3500.
     expect(props.statement.totals.operating).toEqual({ USD: "3500.00" });

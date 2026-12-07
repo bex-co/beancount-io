@@ -5,10 +5,11 @@ import type { ConversionOption } from "@/common/types/chart";
 
 /**
  * The way back from a report the server refused for its conversion
- * (w3-routine/688). The refusal unmounts the report and the conversion
- * selector with it, sending the same read again is refused again, and the
- * choice is saved for every report page of the ledger, so without this the
- * reader could leave only by clearing a cookie. The error view offers the
+ * (w3-routine/688), where the page's own conversion selector is out of
+ * reach: the account page's error view replaces it, and a statement page's
+ * toolbar hides with its charts (w5/1233). Sending the same read again is
+ * refused again, and the choice is saved for every report page of the
+ * ledger, so without this the reader could leave only by clearing a cookie. The error view offers the
  * selector in place of Try Again, still showing the refused choice, so At
  * Cost or any other conversion is one pick away. Renders nothing for any
  * other failure.

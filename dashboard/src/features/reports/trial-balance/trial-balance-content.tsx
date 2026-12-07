@@ -7,7 +7,7 @@ import {
   type SerializableTreeNode,
 } from "@/graphql/definitions";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { HierarchyList } from "../balance-sheet/hierarchy-list";
 import { HierarchyVisualizationCard } from "../balance-sheet/hierarchy-visualization-card";
 import { List } from "lucide-react";
@@ -19,6 +19,7 @@ import {
 } from "../components/collapsible-charts-section";
 import { useChartsVisibility } from "../components/use-charts-visibility";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { cn } from "@/common/lib/utils/utils";
 import { filterAccountHierarchy } from "../balance-sheet/utils";
 import type { HierarchySummaryRow } from "../balance-sheet/hierarchy-list-types";
 import {
@@ -27,7 +28,21 @@ import {
 } from "./lib/trial-balance-summary";
 
 interface TrialBalanceContentProps {
-  trialBalanceData: GetLedgerTrialBalanceQuery["getLedgerTrialBalance"];
+  /**
+   * The settled report, or undefined while its read is pending, failed or
+   * came back empty. The heading and toolbar stay mounted either way, so the
+   * select the reader just used keeps focus, and `renderStatus` takes the
+   * figures' place (w5/1233).
+   */
+  trialBalanceData:
+    | GetLedgerTrialBalanceQuery["getLedgerTrialBalance"]
+    | undefined;
+  /**
+   * What stands in for the figures without `trialBalanceData`. Told whether
+   * the toolbar shows (it hides with the charts), so a refusal can offer its
+   * own way out only when the toolbar's select is out of reach.
+   */
+  renderStatus?: (toolbarShown: boolean) => ReactNode;
   atCostData?: GetLedgerTrialBalanceQuery["getLedgerTrialBalance"];
   primaryCurrency: string;
   /**
@@ -41,9 +56,8 @@ interface TrialBalanceContentProps {
   conversion: ConversionOption;
   onConversionChange: (value: ConversionOption) => void;
   /**
-   * Owned by the page, which outlives the pending read that replaces this
-   * component, so changing an interval or conversion regroups the selected
-   * chart instead of resetting which chart the reader is looking at.
+   * Owned by the page, which keeps it in the URL through a scope edit that
+   * remounts this component, so the reader's chart stays selected.
    */
   selectedTab: string;
   onSelectedTabChange: (value: string) => void;
@@ -57,6 +71,7 @@ interface TrialBalanceContentProps {
 
 export function TrialBalanceContent({
   trialBalanceData,
+  renderStatus,
   atCostData,
   primaryCurrency,
   conversionCurrencies = [primaryCurrency],
@@ -85,82 +100,61 @@ export function TrialBalanceContent({
   const { chartsVisible, toggleChartsVisible, chartsSectionId } =
     useChartsVisibility("trialBalance");
 
-  const filterOptions = {
-    showZeroBalance,
-    showZeroTransactions,
-    showClosedAccounts,
-    closedAccountNames,
-  };
-
-  const assetsHierarchy = filterAccountHierarchy(
-    trialBalanceData.assetsHierarchyData as SerializableTreeNode,
-    filterOptions,
-  );
-  const liabilitiesHierarchy = filterAccountHierarchy(
-    trialBalanceData.liabilitiesHierarchyData as SerializableTreeNode,
-    filterOptions,
-  );
-  const incomeHierarchy = filterAccountHierarchy(
-    trialBalanceData.incomeHierarchyData as SerializableTreeNode,
-    filterOptions,
-  );
-  const expensesHierarchy = filterAccountHierarchy(
-    trialBalanceData.expensesHierarchyData as SerializableTreeNode,
-    filterOptions,
-  );
-  const equityHierarchy = filterAccountHierarchy(
-    trialBalanceData.equityHierarchyData as SerializableTreeNode,
-    filterOptions,
-  );
-
-  const hierarchyData = useMemo(() => {
-    const opts = {
+  const hierarchies = useMemo(() => {
+    if (!trialBalanceData) return undefined;
+    const filterOptions = {
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
       closedAccountNames,
     };
-    return [
-      {
-        ...filterAccountHierarchy(
-          trialBalanceData.equityHierarchyData as SerializableTreeNode,
-          opts,
-        ),
-        inverted: invertIncomeLiabilitiesEquity,
-      },
-      {
-        ...filterAccountHierarchy(
-          trialBalanceData.liabilitiesHierarchyData as SerializableTreeNode,
-          opts,
-        ),
-        inverted: invertIncomeLiabilitiesEquity,
-      },
-      {
-        ...filterAccountHierarchy(
-          trialBalanceData.incomeHierarchyData as SerializableTreeNode,
-          opts,
-        ),
-        inverted: invertIncomeLiabilitiesEquity,
-      },
-      filterAccountHierarchy(
+    return {
+      assets: filterAccountHierarchy(
         trialBalanceData.assetsHierarchyData as SerializableTreeNode,
-        opts,
+        filterOptions,
       ),
-      filterAccountHierarchy(
+      liabilities: filterAccountHierarchy(
+        trialBalanceData.liabilitiesHierarchyData as SerializableTreeNode,
+        filterOptions,
+      ),
+      income: filterAccountHierarchy(
+        trialBalanceData.incomeHierarchyData as SerializableTreeNode,
+        filterOptions,
+      ),
+      expenses: filterAccountHierarchy(
         trialBalanceData.expensesHierarchyData as SerializableTreeNode,
-        opts,
+        filterOptions,
       ),
-    ];
+      equity: filterAccountHierarchy(
+        trialBalanceData.equityHierarchyData as SerializableTreeNode,
+        filterOptions,
+      ),
+    };
   }, [
     trialBalanceData,
-    invertIncomeLiabilitiesEquity,
     showZeroBalance,
     showZeroTransactions,
     showClosedAccounts,
     closedAccountNames,
   ]);
 
+  const hierarchyData = useMemo(
+    () =>
+      hierarchies && [
+        { ...hierarchies.equity, inverted: invertIncomeLiabilitiesEquity },
+        {
+          ...hierarchies.liabilities,
+          inverted: invertIncomeLiabilitiesEquity,
+        },
+        { ...hierarchies.income, inverted: invertIncomeLiabilitiesEquity },
+        hierarchies.assets,
+        hierarchies.expenses,
+      ],
+    [hierarchies, invertIncomeLiabilitiesEquity],
+  );
+
   const trialBalanceSummaryRows = useMemo((): HierarchySummaryRow[] => {
+    if (!trialBalanceData) return [];
     const line = (value: unknown) =>
       (value ?? null) as Record<string, string> | null;
     // The server's lines for what valuation (w1/291) and the ledger's
@@ -248,7 +242,12 @@ export function TrialBalanceContent({
         id={chartsSectionId}
         chartsVisible={chartsVisible}
       >
-        <div className="min-h-[380px] overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+        <div
+          className={cn(
+            "overflow-clip rounded-xl border bg-card p-4 shadow-sm sm:p-5",
+            hierarchies && "min-h-[380px]",
+          )}
+        >
           {/* Tabbed Interface */}
           <Tabs value={selectedTab} onValueChange={onSelectedTabChange}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -275,110 +274,127 @@ export function TrialBalanceContent({
               </ClientOnly>
             </div>
 
-            {/* Assets Tab */}
-            <TabsContent value="assets">
-              <HierarchyVisualizationCard
-                data={assetsHierarchy}
-                title={t("page.trialBalance.assetsHierarchy")}
-                description={t("page.trialBalance.assetsHierarchyDescription", {
-                  ledgerName: ledgerDisplayName,
-                })}
-                hierarchyTitle={t("common.assets")}
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+            {hierarchies && (
+              <>
+                {/* Assets Tab */}
+                <TabsContent value="assets">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.assets}
+                    title={t("page.trialBalance.assetsHierarchy")}
+                    description={t(
+                      "page.trialBalance.assetsHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.assets")}
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
 
-            {/* Liabilities Tab */}
-            <TabsContent value="liabilities">
-              <HierarchyVisualizationCard
-                data={liabilitiesHierarchy}
-                title={t("page.trialBalance.liabilitiesHierarchy")}
-                description={t(
-                  "page.trialBalance.liabilitiesHierarchyDescription",
-                  {
-                    ledgerName: ledgerDisplayName,
-                  },
-                )}
-                hierarchyTitle={t("common.liabilities")}
-                inverse
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+                {/* Liabilities Tab */}
+                <TabsContent value="liabilities">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.liabilities}
+                    title={t("page.trialBalance.liabilitiesHierarchy")}
+                    description={t(
+                      "page.trialBalance.liabilitiesHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.liabilities")}
+                    inverse
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
 
-            {/* Income Tab */}
-            <TabsContent value="income">
-              <HierarchyVisualizationCard
-                data={incomeHierarchy}
-                title={t("page.trialBalance.incomeHierarchy")}
-                description={t("page.trialBalance.incomeHierarchyDescription", {
-                  ledgerName: ledgerDisplayName,
-                })}
-                hierarchyTitle={t("common.income")}
-                inverse
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+                {/* Income Tab */}
+                <TabsContent value="income">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.income}
+                    title={t("page.trialBalance.incomeHierarchy")}
+                    description={t(
+                      "page.trialBalance.incomeHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.income")}
+                    inverse
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
 
-            {/* Expenses Tab */}
-            <TabsContent value="expenses">
-              <HierarchyVisualizationCard
-                data={expensesHierarchy}
-                title={t("page.trialBalance.expensesHierarchy")}
-                description={t(
-                  "page.trialBalance.expensesHierarchyDescription",
-                  {
-                    ledgerName: ledgerDisplayName,
-                  },
-                )}
-                hierarchyTitle={t("common.expenses")}
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+                {/* Expenses Tab */}
+                <TabsContent value="expenses">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.expenses}
+                    title={t("page.trialBalance.expensesHierarchy")}
+                    description={t(
+                      "page.trialBalance.expensesHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.expenses")}
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
 
-            {/* Equity Tab */}
-            <TabsContent value="equity">
-              <HierarchyVisualizationCard
-                data={equityHierarchy}
-                title={t("page.trialBalance.equityHierarchy")}
-                description={t("page.trialBalance.equityHierarchyDescription", {
-                  ledgerName: ledgerDisplayName,
-                })}
-                hierarchyTitle={t("common.equity")}
-                inverse
-                currency={primaryCurrency}
-              />
-            </TabsContent>
+                {/* Equity Tab */}
+                <TabsContent value="equity">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.equity}
+                    title={t("page.trialBalance.equityHierarchy")}
+                    description={t(
+                      "page.trialBalance.equityHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.equity")}
+                    inverse
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
+              </>
+            )}
           </Tabs>
         </div>
       </CollapsibleChartsSection>
 
-      <section
-        aria-labelledby="trial-balance-hierarchy-heading"
-        className="overflow-clip rounded-xl border bg-card shadow-sm"
-      >
-        <div className="border-b bg-muted/20 px-4 py-3">
-          <h2
-            id="trial-balance-hierarchy-heading"
-            className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground"
-          >
-            <List
-              className="h-4 w-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            {t("page.trialBalance.overviewTitle")}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {t("page.trialBalance.overviewDescription")}
-          </p>
-        </div>
-        <HierarchyList
-          data={hierarchyData}
-          primaryCurrency={primaryCurrency}
-          collapsePatterns={collapsePatterns}
-          summaryRows={trialBalanceSummaryRows}
-          ariaLabelledBy="trial-balance-hierarchy-heading"
-        />
-      </section>
+      {hierarchyData ? (
+        <section
+          aria-labelledby="trial-balance-hierarchy-heading"
+          className="overflow-clip rounded-xl border bg-card shadow-sm"
+        >
+          <div className="border-b bg-muted/20 px-4 py-3">
+            <h2
+              id="trial-balance-hierarchy-heading"
+              className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground"
+            >
+              <List
+                className="h-4 w-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {t("page.trialBalance.overviewTitle")}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t("page.trialBalance.overviewDescription")}
+            </p>
+          </div>
+          <HierarchyList
+            data={hierarchyData}
+            primaryCurrency={primaryCurrency}
+            collapsePatterns={collapsePatterns}
+            summaryRows={trialBalanceSummaryRows}
+            ariaLabelledBy="trial-balance-hierarchy-heading"
+          />
+        </section>
+      ) : (
+        renderStatus?.(chartsVisible)
+      )}
 
       <RelatedLinks
         links={[

@@ -34,6 +34,10 @@ import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
 import { ChartPeriodTable } from "../components/chart-period-table";
+import {
+  PeriodDataDisclosures,
+  usePeriodDataDisclosures,
+} from "../components/period-data-disclosures";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
 import { LineChart } from "@/features/reports/balance-sheet/line-chart";
 import type { LegendSelection } from "@/features/reports/lib/legend-selection";
@@ -446,6 +450,8 @@ export default function AccountPage() {
   // that unmounts the charts while a new period reads (w4/m51, w4/1025).
   const [balanceUnits, setBalanceUnits] = useState<LegendSelection>();
   const [changeUnits, setChangeUnits] = useState<LegendSelection>();
+  // Each chart's Period data choice, for the same reason (w5/1233).
+  const periodData = usePeriodDataDisclosures(`${ledgerId}/${accountName}`);
 
   const reportVariables = {
     accountName: accountName,
@@ -492,37 +498,46 @@ export default function AccountPage() {
   const settledReport = settled.pending ? undefined : settled.data;
 
   if (reportRetry.failure) {
+    // The account stays the page's name above the error (w5/1233).
     return (
-      <PageErrorState
-        title={t("page.accountReport.title")}
-        // A fixed "error loading" subtitle hid the reason. The shared mapper
-        // turns a classified failure — an unparseable date in the Time filter,
-        // say — into localized correction guidance, and still falls back to a
-        // safe generic message for unknown or transport failures.
-        subtitle={formatError(reportRetry.failure)}
-        // A report refused for spanning too many intervals, or for a
-        // conversion the server cannot apply, is refused again; its way out
-        // is a longer interval or another conversion, not Try Again
-        // (w31-routine/394, w3-routine/688).
-        onRetry={
-          isRefusedOnEveryRetry(reportRetry.failure)
-            ? undefined
-            : reportRetry.retry
-        }
-        retrying={reportRetry.retrying}
-      >
-        <LongerIntervalAction
-          failure={reportRetry.failure}
-          value={timeInterval}
-          onValueChange={setTimeInterval}
+      <LedgerPage className="space-y-5 sm:space-y-6">
+        <LedgerPageHeading
+          title={accountName}
+          description={t("common.pageDescription.account", {
+            ledgerName: ledgerDisplayName ?? ledgerName,
+          })}
         />
-        <RefusedConversionAction
-          failure={reportRetry.failure}
-          value={conversion}
-          onValueChange={setConversion}
-          currencies={conversionCurrencies}
-        />
-      </PageErrorState>
+        <PageErrorState
+          title={t("page.accountReport.title")}
+          // A fixed "error loading" subtitle hid the reason. The shared mapper
+          // turns a classified failure — an unparseable date in the Time filter,
+          // say — into localized correction guidance, and still falls back to a
+          // safe generic message for unknown or transport failures.
+          subtitle={formatError(reportRetry.failure)}
+          // A report refused for spanning too many intervals, or for a
+          // conversion the server cannot apply, is refused again; its way out
+          // is a longer interval or another conversion, not Try Again
+          // (w31-routine/394, w3-routine/688).
+          onRetry={
+            isRefusedOnEveryRetry(reportRetry.failure)
+              ? undefined
+              : reportRetry.retry
+          }
+          retrying={reportRetry.retrying}
+        >
+          <LongerIntervalAction
+            failure={reportRetry.failure}
+            value={timeInterval}
+            onValueChange={setTimeInterval}
+          />
+          <RefusedConversionAction
+            failure={reportRetry.failure}
+            value={conversion}
+            onValueChange={setConversion}
+            currencies={conversionCurrencies}
+          />
+        </PageErrorState>
+      </LedgerPage>
     );
   }
 
@@ -566,114 +581,116 @@ export default function AccountPage() {
         })}
       />
       {/* Chart Tabs with Improved Layout */}
-      <Tabs
-        defaultValue={selectedTab}
-        value={selectedTab}
-        onValueChange={setSelectedTab}
-        className="w-full flex-col justify-start gap-6"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <ResponsiveTabTriggerList
-            selectedTab={selectedTab}
-            setSelectedTab={setSelectedTab}
-            tabOptions={tabOptions}
-          />
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-            <IntervalSelect
-              value={timeInterval}
-              onValueChange={setTimeInterval}
+      <PeriodDataDisclosures value={periodData}>
+        <Tabs
+          defaultValue={selectedTab}
+          value={selectedTab}
+          onValueChange={setSelectedTab}
+          className="w-full flex-col justify-start gap-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ResponsiveTabTriggerList
+              selectedTab={selectedTab}
+              setSelectedTab={setSelectedTab}
+              tabOptions={tabOptions}
             />
-            <ConversionSelect
-              value={conversion}
-              onValueChange={setConversion}
-              currencies={conversionCurrencies}
-            />
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+              <IntervalSelect
+                value={timeInterval}
+                onValueChange={setTimeInterval}
+              />
+              <ConversionSelect
+                value={conversion}
+                onValueChange={setConversion}
+                currencies={conversionCurrencies}
+              />
+            </div>
           </div>
-        </div>
 
-        <TabsContent value="accountBalance" className="mt-0">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle
-                id={accountBalanceTitleId}
-                className="flex items-center gap-2"
-              >
-                <DollarSign className="h-5 w-5" />
-                {t("page.accountReport.accountBalance")}
-              </CardTitle>
-              <CardDescription>
-                {t("page.accountReport.accountBalanceDescription")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {settled.pending || !settledReport ? (
-                <ReportLoadingIndicator />
-              ) : chartsEmpty ? (
-                <ReportEmptyState
-                  Icon={Activity}
-                  title={t("component.emptyState.title")}
-                  message={t("page.accountReport.noData")}
-                />
-              ) : (
-                <>
-                  <LineChart
-                    data={settledReport.accountBalanceData}
-                    interval={timeInterval}
-                    primarySeries={primaryCurrency}
-                    legendSelection={balanceUnits}
-                    onLegendSelectionChange={setBalanceUnits}
+          <TabsContent value="accountBalance" className="mt-0">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle
+                  id={accountBalanceTitleId}
+                  className="flex items-center gap-2"
+                >
+                  <DollarSign className="h-5 w-5" />
+                  {t("page.accountReport.accountBalance")}
+                </CardTitle>
+                <CardDescription>
+                  {t("page.accountReport.accountBalanceDescription")}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {settled.pending || !settledReport ? (
+                  <ReportLoadingIndicator />
+                ) : chartsEmpty ? (
+                  <ReportEmptyState
+                    Icon={Activity}
+                    title={t("component.emptyState.title")}
+                    message={t("page.accountReport.noData")}
                   />
-                  <ChartPeriodTable
-                    data={settledReport.accountBalanceData}
-                    labelledBy={accountBalanceTitleId}
+                ) : (
+                  <>
+                    <LineChart
+                      data={settledReport.accountBalanceData}
+                      interval={timeInterval}
+                      primarySeries={primaryCurrency}
+                      legendSelection={balanceUnits}
+                      onLegendSelectionChange={setBalanceUnits}
+                    />
+                    <ChartPeriodTable
+                      data={settledReport.accountBalanceData}
+                      labelledBy={accountBalanceTitleId}
+                    />
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="changesOverTime" className="mt-0">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle
+                  id={changesOverTimeTitleId}
+                  className="flex items-center gap-2"
+                >
+                  <Activity className="h-5 w-5" />
+                  {t("page.accountReport.changesOverTime")}
+                </CardTitle>
+                <CardDescription>
+                  {t("page.accountReport.changesOverTimeDescription")}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {settled.pending || !settledReport ? (
+                  <ReportLoadingIndicator />
+                ) : chartsEmpty ? (
+                  <ReportEmptyState
+                    Icon={Activity}
+                    title={t("component.emptyState.title")}
+                    message={t("page.accountReport.noData")}
                   />
-                </>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        <TabsContent value="changesOverTime" className="mt-0">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle
-                id={changesOverTimeTitleId}
-                className="flex items-center gap-2"
-              >
-                <Activity className="h-5 w-5" />
-                {t("page.accountReport.changesOverTime")}
-              </CardTitle>
-              <CardDescription>
-                {t("page.accountReport.changesOverTimeDescription")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {settled.pending || !settledReport ? (
-                <ReportLoadingIndicator />
-              ) : chartsEmpty ? (
-                <ReportEmptyState
-                  Icon={Activity}
-                  title={t("component.emptyState.title")}
-                  message={t("page.accountReport.noData")}
-                />
-              ) : (
-                <>
-                  <DateBalanceChart
-                    data={settledReport.intervalTotalsData}
-                    interval={timeInterval}
-                    primarySeries={primaryCurrency}
-                    legendSelection={changeUnits}
-                    onLegendSelectionChange={setChangeUnits}
-                  />
-                  <ChartPeriodTable
-                    data={settledReport.intervalTotalsData}
-                    labelledBy={changesOverTimeTitleId}
-                  />
-                </>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+                ) : (
+                  <>
+                    <DateBalanceChart
+                      data={settledReport.intervalTotalsData}
+                      interval={timeInterval}
+                      primarySeries={primaryCurrency}
+                      legendSelection={changeUnits}
+                      onLegendSelectionChange={setChangeUnits}
+                    />
+                    <ChartPeriodTable
+                      data={settledReport.intervalTotalsData}
+                      labelledBy={changesOverTimeTitleId}
+                    />
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </PeriodDataDisclosures>
 
       {/* Account Journal: clipped to its corners without becoming a
           scroller, so the list's column and day headings stay pinned as the

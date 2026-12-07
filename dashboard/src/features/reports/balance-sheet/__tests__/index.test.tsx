@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
@@ -53,9 +54,18 @@ vi.mock("@/common/hooks/use-ledger-search-params", () => ({
 }));
 
 vi.mock("../balance-sheet-content", () => ({
-  BalanceSheetContent: (props: Record<string, unknown>) => {
+  // The real content keeps its heading and toolbar mounted and shows the
+  // page's status in place of the figures until the report settles.
+  BalanceSheetContent: (props: {
+    balanceSheetData?: unknown;
+    renderStatus?: (toolbarShown: boolean) => ReactNode;
+  }) => {
     captureProps(props);
-    return <div>balance-sheet-content</div>;
+    return props.balanceSheetData ? (
+      <div>balance-sheet-content</div>
+    ) : (
+      <>{props.renderStatus?.(true)}</>
+    );
   },
 }));
 
