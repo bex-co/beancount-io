@@ -356,9 +356,7 @@ export function BalanceSheetContent({
             <TabsContent value="assetsBreakdown" className="mt-0">
               <HierarchyVisualizationCard
                 data={assetsHierarchy}
-                title={t("page.reports.hierarchyTitle", {
-                  sectionName: t("common.assets"),
-                })}
+                title={t("page.balanceSheet.assetsBreakdown")}
                 description={t(
                   "page.reports.hierarchyVisualizationDescription",
                   {
@@ -373,9 +371,7 @@ export function BalanceSheetContent({
             <TabsContent value="liabilitiesBreakdown" className="mt-0">
               <HierarchyVisualizationCard
                 data={liabilitiesHierarchy}
-                title={t("page.reports.hierarchyTitle", {
-                  sectionName: t("common.liabilities"),
-                })}
+                title={t("page.balanceSheet.liabilitiesBreakdown")}
                 description={t(
                   "page.reports.hierarchyVisualizationDescription",
                   {
@@ -391,9 +387,7 @@ export function BalanceSheetContent({
             <TabsContent value="equityBreakdown" className="mt-0">
               <HierarchyVisualizationCard
                 data={equityHierarchy}
-                title={t("page.reports.hierarchyTitle", {
-                  sectionName: t("common.equity"),
-                })}
+                title={t("page.balanceSheet.equityBreakdown")}
                 description={t(
                   "page.reports.hierarchyVisualizationDescription",
                   {

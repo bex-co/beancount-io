@@ -21,15 +21,15 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Link text to return to sign in page",
   },
   "auth.backToSignUp": {
-    message: "Volver a Registrarse",
+    message: "Volver a registrarse",
     description: "Link text to return to sign up page",
   },
   "auth.confirmNewPassword": {
-    message: "Confirmar Nueva Contraseña",
+    message: "Confirmar nueva contraseña",
     description: "Label for confirm password field",
   },
   "auth.confirmPassword": {
-    message: "Confirmar Contraseña",
+    message: "Confirmar contraseña",
     description: "Label for password confirmation input field",
   },
   "auth.confirmPasswordRequired": {
@@ -181,7 +181,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Validation error when last name is too long",
   },
   "auth.loggingOut": {
-    message: "Cerrando Sesión",
+    message: "Cerrando sesión",
     description: "Title shown while logging out",
   },
   "auth.loggingOutMessage": {
@@ -238,7 +238,7 @@ const esAuth: Record<string, TranslationEntry> = {
       "Feature description on a self-hosted deployment: the ledger is plain text in Git the user can take",
   },
   "auth.newPassword": {
-    message: "Nueva Contraseña",
+    message: "Nueva contraseña",
     description: "Label for new password field",
   },
   "auth.newPasswordMinLength": {
@@ -314,7 +314,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Validation error when passwords don't match",
   },
   "auth.privacyPolicy": {
-    message: "Política de Privacidad",
+    message: "Política de privacidad",
     description: "Link text for privacy policy",
   },
   "auth.realTimeInsights": {
@@ -369,7 +369,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Sesión Expirada",
+    message: "Sesión expirada",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {
@@ -467,11 +467,11 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Prefix text before terms and privacy links on sign up form",
   },
   "auth.termsOfUse": {
-    message: "Términos de Uso",
+    message: "Términos de uso",
     description: "Link text for terms of use",
   },
   "auth.tokenExpired": {
-    message: "Token Expirado",
+    message: "Token expirado",
     description: "Title when reset token is expired",
   },
   "auth.tokenExpiredDescription": {
@@ -516,7 +516,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Validation error when username is missing",
   },
   "auth.verifyEmail": {
-    message: "Verificar Correo Electrónico",
+    message: "Verificar correo electrónico",
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {

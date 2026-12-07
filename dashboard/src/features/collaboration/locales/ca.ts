@@ -67,7 +67,7 @@ const caCollaboration: Record<string, TranslationEntry> = {
     description: "Error message when exiting repository fails",
   },
   "collaboration.leaveLedger": {
-    message: "Sortir del Llibre Major",
+    message: "Sortir del llibre major",
     description: "Dialog title for leaving a shared ledger",
   },
   "collaboration.leaveLedgerConfirmation": {
@@ -76,7 +76,7 @@ const caCollaboration: Record<string, TranslationEntry> = {
     description: "Confirmation message for leaving a shared ledger",
   },
   "collaboration.confirmLeave": {
-    message: "Sortir del Llibre Major",
+    message: "Sortir del llibre major",
     description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {

@@ -25,7 +25,7 @@ const ptAccountReport: Record<string, TranslationEntry> = {
     description: "Title for account report page",
   },
   "page.accountReport.changesOverTime": {
-    message: "Mudanças ao Longo do Tempo",
+    message: "Mudanças ao longo do tempo",
     description: "Label for changes over time section",
   },
   "page.accountReport.changesOverTimeDescription": {
@@ -51,7 +51,7 @@ const ptAccountReport: Record<string, TranslationEntry> = {
     description: "Empty state message for account data",
   },
   "page.accountReport.noJournalEntries": {
-    message: "Nenhum Lançamento no Diário",
+    message: "Nenhum lançamento no diário",
     description: "Heading when no journal entries exist",
   },
   "page.accountReport.noJournalEntriesForAccount": {

@@ -728,11 +728,6 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Списък {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Йерархия {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Визуално представяне на състава на {ledgerName} {sectionName}",
     description:

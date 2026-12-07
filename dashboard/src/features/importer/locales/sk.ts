@@ -213,16 +213,16 @@ const skImporter: Record<string, TranslationEntry> = {
     description: "Description for preview table",
   },
   "importer.preview.validCount": {
-    message: "{count} Platné",
+    message: "{count} platné",
     description: "Badge label for valid transaction count ({count} rows)",
   },
   "importer.preview.validCount_one": {
-    message: "{count} Platná",
+    message: "{count} platná",
     description:
       "Badge label for valid transaction count, plural form for count category one",
   },
   "importer.preview.validCount_few": {
-    message: "{count} Platné",
+    message: "{count} platné",
     description:
       "Badge label for valid transaction count, plural form for count category few",
   },
@@ -232,21 +232,21 @@ const skImporter: Record<string, TranslationEntry> = {
       "Badge label for valid transaction count, plural form for count category many",
   },
   "importer.preview.validCount_other": {
-    message: "{count} Platné",
+    message: "{count} platné",
     description:
       "Badge label for valid transaction count, plural form for count category other",
   },
   "importer.preview.errorsCount": {
-    message: "{count} Chyby",
+    message: "{count} chyby",
     description: "Badge label for error transaction count ({count} rows)",
   },
   "importer.preview.errorsCount_one": {
-    message: "{count} Chyba",
+    message: "{count} chyba",
     description:
       "Badge label for error transaction count, plural form for count category one",
   },
   "importer.preview.errorsCount_few": {
-    message: "{count} Chyby",
+    message: "{count} chyby",
     description:
       "Badge label for error transaction count, plural form for count category few",
   },
@@ -256,7 +256,7 @@ const skImporter: Record<string, TranslationEntry> = {
       "Badge label for error transaction count, plural form for count category many",
   },
   "importer.preview.errorsCount_other": {
-    message: "{count} Chyby",
+    message: "{count} chyby",
     description:
       "Badge label for error transaction count, plural form for count category other",
   },

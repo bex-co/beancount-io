@@ -81,9 +81,8 @@ const zhStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "每个{account}的过账",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "每个账户的过账",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "统计",

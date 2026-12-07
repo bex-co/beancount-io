@@ -191,7 +191,7 @@ const deSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Datei Erstellen - {ledgerName}",
+    message: "Datei erstellen - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -200,7 +200,7 @@ const deSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Dateien Hochladen - {ledgerName}",
+    message: "Dateien hochladen - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -360,7 +360,7 @@ const deSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Passwort Zurücksetzen",
+    message: "Passwort zurücksetzen",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -406,7 +406,7 @@ const deSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "E-Mail Verifizieren",
+    message: "E-Mail verifizieren",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

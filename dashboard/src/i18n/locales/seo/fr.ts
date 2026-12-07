@@ -9,7 +9,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Auth callback page meta description",
   },
   "seo.authCallback.title": {
-    message: "Connexion en Cours",
+    message: "Connexion en cours",
     description: "Auth callback page title",
   },
   "seo.deviceAuth.description": {
@@ -26,7 +26,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Dashboard page meta description",
   },
   "seo.dashboard.title": {
-    message: "Tableau de Bord",
+    message: "Tableau de bord",
     description: "Dashboard page title",
   },
   "seo.error.description": {
@@ -53,7 +53,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Comptabilité en Texte Brut",
+    message: "Beancount Dashboard - Comptabilité en texte brut",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -190,7 +190,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Créer un Fichier - {ledgerName}",
+    message: "Créer un fichier - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Télécharger des Fichiers - {ledgerName}",
+    message: "Télécharger des fichiers - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Galerie de Livres Comptables",
+    message: "Galerie de livres comptables",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -235,7 +235,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Compte de Résultat - {ledgerName}",
+    message: "Compte de résultat - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -325,7 +325,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Balance de Vérification - {ledgerName}",
+    message: "Balance de vérification - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {
@@ -342,7 +342,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Logout page meta description",
   },
   "seo.logout.title": {
-    message: "Se Déconnecter",
+    message: "Se déconnecter",
     description: "Logout page title",
   },
   "seo.notFound.description": {
@@ -359,7 +359,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Réinitialiser le Mot de Passe",
+    message: "Réinitialiser le mot de passe",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -368,7 +368,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Paramètres Généraux",
+    message: "Paramètres généraux",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -404,7 +404,7 @@ const frSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "Vérifier l'E-mail",
+    message: "Vérifier l'e-mail",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

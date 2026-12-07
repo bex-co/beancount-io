@@ -622,11 +622,11 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Assets category in accounting",
   },
   "component.conversionSelect.atCost": {
-    message: "Al Costo",
+    message: "Al costo",
     description: "Conversion option for cost-based display",
   },
   "component.conversionSelect.atMarketValue": {
-    message: "A Valor de Mercado",
+    message: "A valor de mercado",
     description: "Conversion option for market value display",
   },
   "common.reports": {
@@ -666,7 +666,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Description for the request a feature menu item",
   },
   "common.balanceSheet": {
-    message: "Balance General",
+    message: "Balance general",
     description: "Navigation label for balance sheet financial report",
   },
   "component.searchControls.filters": {
@@ -732,11 +732,6 @@ const esCommon: Record<string, TranslationEntry> = {
     message: "Lista de {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Jerarquía de {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message:
       "Representación visual de la composición de {ledgerName} {sectionName}",
@@ -748,11 +743,11 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Income category in accounting",
   },
   "common.cashFlow": {
-    message: "Flujo de Caja",
+    message: "Flujo de caja",
     description: "Navigation label for cash flow financial report",
   },
   "common.incomeStatement": {
-    message: "Estado de Resultados",
+    message: "Estado de resultados",
     description: "Navigation label for income statement financial report",
   },
   "common.liabilities": {
@@ -760,11 +755,11 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Liabilities category in accounting",
   },
   "common.netProfit": {
-    message: "Beneficio Neto",
+    message: "Beneficio neto",
     description: "Label for net profit section",
   },
   "common.netWorth": {
-    message: "Patrimonio Neto",
+    message: "Patrimonio neto",
     description: "Label for net worth section",
   },
   "component.accountCombobox.noAccountsFound": {
@@ -786,7 +781,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Message when no ledger files match search",
   },
   "component.emptyState.title": {
-    message: "No Hay Datos Disponibles",
+    message: "No hay datos disponibles",
     description: "Title when no data is available",
   },
   "component.emptyState.noDataForFilters": {
@@ -798,7 +793,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Message when search returns no results in combobox",
   },
   "common.overview": {
-    message: "Vista General",
+    message: "Vista general",
     description: "Navigation label for overview/dashboard page",
   },
   "component.errorState.retry": {
@@ -826,7 +821,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Placeholder for time filter",
   },
   "common.trialBalance": {
-    message: "Balance de Comprobación",
+    message: "Balance de comprobación",
     description: "Navigation label for trial balance report",
   },
   "component.combobox.placeholder": {

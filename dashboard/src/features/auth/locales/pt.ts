@@ -21,15 +21,15 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Link text to return to sign in page",
   },
   "auth.backToSignUp": {
-    message: "Voltar para Cadastro",
+    message: "Voltar para o cadastro",
     description: "Link text to return to sign up page",
   },
   "auth.confirmNewPassword": {
-    message: "Confirmar Nova Senha",
+    message: "Confirmar nova senha",
     description: "Label for confirm password field",
   },
   "auth.confirmPassword": {
-    message: "Confirmar Senha",
+    message: "Confirmar senha",
     description: "Label for password confirmation input field",
   },
   "auth.confirmPasswordRequired": {
@@ -164,7 +164,7 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Validation error when first name is too long",
   },
   "auth.forgotPassword": {
-    message: "Esqueceu a Senha?",
+    message: "Esqueceu a senha?",
     description: "Link text for forgot password feature",
   },
   "auth.forgotYourPassword": {
@@ -237,7 +237,7 @@ const ptAuth: Record<string, TranslationEntry> = {
       "Feature description on a self-hosted deployment: the ledger is plain text in Git the user can take",
   },
   "auth.newPassword": {
-    message: "Nova Senha",
+    message: "Nova senha",
     description: "Label for new password field",
   },
   "auth.newPasswordMinLength": {
@@ -311,7 +311,7 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Validation error when passwords don't match",
   },
   "auth.privacyPolicy": {
-    message: "Política de Privacidade",
+    message: "Política de privacidade",
     description: "Link text for privacy policy",
   },
   "auth.realTimeInsights": {
@@ -366,7 +366,7 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Sessão Expirada",
+    message: "Sessão expirada",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {
@@ -464,11 +464,11 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Prefix text before terms and privacy links on sign up form",
   },
   "auth.termsOfUse": {
-    message: "Termos de Uso",
+    message: "Termos de uso",
     description: "Link text for terms of use",
   },
   "auth.tokenExpired": {
-    message: "Token Expirado",
+    message: "Token expirado",
     description: "Title when reset token is expired",
   },
   "auth.tokenExpiredDescription": {
@@ -512,7 +512,7 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Validation error when username is missing",
   },
   "auth.verifyEmail": {
-    message: "Verificar E-mail",
+    message: "Verificar e-mail",
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {

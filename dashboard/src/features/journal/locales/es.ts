@@ -243,20 +243,20 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Dialog description for new entry",
   },
   "journal.createAccountEntry": {
-    message: "Crear Entrada de Cuenta",
+    message: "Crear entrada de cuenta",
     description:
       "Button text to create an open account entry in the new directive dialog",
   },
   "journal.createBalanceEntry": {
-    message: "Crear Entrada de Balance",
+    message: "Crear entrada de balance",
     description: "Button text to create balance entry",
   },
   "journal.createNoteEntry": {
-    message: "Crear Entrada de Nota",
+    message: "Crear entrada de nota",
     description: "Button text to create note entry",
   },
   "journal.createTransactionEntry": {
-    message: "Crear Entrada de Transacción",
+    message: "Crear entrada de transacción",
     description: "Button text to create transaction entry",
   },
   "journal.currencyPlaceholder": {
@@ -305,7 +305,7 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Honest scope for the plaintext journal export dialog",
   },
   "journal.entryContext": {
-    message: "Contexto de Entrada",
+    message: "Contexto de entrada",
     description: "Dialog title for entry context",
   },
   "journal.entryContextDescription": {
@@ -343,7 +343,7 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Button label to export",
   },
   "journal.exportJournal": {
-    message: "Exportar Diario",
+    message: "Exportar diario",
     description: "Dialog title for exporting journal",
   },
   "journal.exporting": {
@@ -412,7 +412,7 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Placeholder for narration field",
   },
   "journal.newEntry": {
-    message: "Nueva Entrada",
+    message: "Nueva entrada",
     description: "Dialog title for creating new journal entry",
   },
   "journal.noCurrenciesFound": {

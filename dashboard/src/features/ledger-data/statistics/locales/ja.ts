@@ -81,9 +81,8 @@ const jaStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "{account}ごとのポスティング",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "口座ごとのポスティング",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "統計",

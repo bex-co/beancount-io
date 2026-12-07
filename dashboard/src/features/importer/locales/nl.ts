@@ -215,30 +215,30 @@ const nlImporter: Record<string, TranslationEntry> = {
     description: "Description for preview table",
   },
   "importer.preview.validCount": {
-    message: "{count} Geldig",
+    message: "{count} geldig",
     description: "Badge label for valid transaction count ({count} rows)",
   },
   "importer.preview.validCount_one": {
-    message: "{count} Geldig",
+    message: "{count} geldig",
     description:
       "Badge label for valid transaction count, plural form for count category one",
   },
   "importer.preview.validCount_other": {
-    message: "{count} Geldig",
+    message: "{count} geldig",
     description:
       "Badge label for valid transaction count, plural form for count category other",
   },
   "importer.preview.errorsCount": {
-    message: "{count} Fouten",
+    message: "{count} fouten",
     description: "Badge label for error transaction count ({count} rows)",
   },
   "importer.preview.errorsCount_one": {
-    message: "{count} Fout",
+    message: "{count} fout",
     description:
       "Badge label for error transaction count, plural form for count category one",
   },
   "importer.preview.errorsCount_other": {
-    message: "{count} Fouten",
+    message: "{count} fouten",
     description:
       "Badge label for error transaction count, plural form for count category other",
   },

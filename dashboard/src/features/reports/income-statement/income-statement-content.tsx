@@ -360,9 +360,7 @@ export function IncomeStatementContent({
             <TabsContent value="incomeBreakdown" className="mt-0">
               <HierarchyVisualizationCard
                 data={incomeHierarchy}
-                title={t("page.reports.hierarchyTitle", {
-                  sectionName: t("common.income"),
-                })}
+                title={t("page.incomeStatement.incomeBreakdown")}
                 description={t(
                   "page.reports.hierarchyVisualizationDescription",
                   {
@@ -378,9 +376,7 @@ export function IncomeStatementContent({
             <TabsContent value="expensesBreakdown" className="mt-0">
               <HierarchyVisualizationCard
                 data={expensesHierarchy}
-                title={t("page.reports.hierarchyTitle", {
-                  sectionName: t("common.expenses"),
-                })}
+                title={t("page.incomeStatement.expensesBreakdown")}
                 description={t(
                   "page.reports.hierarchyVisualizationDescription",
                   {

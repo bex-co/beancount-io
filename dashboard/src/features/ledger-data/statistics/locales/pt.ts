@@ -18,7 +18,7 @@ const ptStatistics: Record<string, TranslationEntry> = {
     description: "Count column or label",
   },
   "page.statistics.entriesCountByType": {
-    message: "Contagem de Lançamentos por Tipo",
+    message: "Contagem de lançamentos por tipo",
     description: "Title for entries count by type section",
   },
   "page.statistics.postingsPerAccountSummary": {
@@ -32,7 +32,7 @@ const ptStatistics: Record<string, TranslationEntry> = {
       "Entries Count by Type summary; {entries} is the total entry count, {types} the number of entry types",
   },
   "page.statistics.entryType": {
-    message: "Tipo de Lançamento",
+    message: "Tipo de lançamento",
     description: "Table column header for entry type",
   },
   "page.statistics.error": {
@@ -52,7 +52,7 @@ const ptStatistics: Record<string, TranslationEntry> = {
     description: "Error message for postings data",
   },
   "page.statistics.lastEntryDate": {
-    message: "Data do Último Lançamento",
+    message: "Data do último lançamento",
     description: "Table column header for last entry date",
   },
   "page.statistics.loadingEntryStatistics": {
@@ -81,9 +81,8 @@ const ptStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "Lançamentos por {account}",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "Lançamentos por conta",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "Estatísticas",

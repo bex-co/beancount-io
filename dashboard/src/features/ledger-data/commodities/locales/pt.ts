@@ -9,7 +9,7 @@ const ptCommodities: Record<string, TranslationEntry> = {
     description: "Commodities/currencies view in ledger",
   },
   "page.commodities.failedToLoadCommodities": {
-    message: "Falha ao Carregar Commodities",
+    message: "Falha ao carregar commodities",
     description: "Error title when commodities fail to load",
   },
   "page.commodities.noCommoditiesFound": {

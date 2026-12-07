@@ -243,20 +243,20 @@ const ptJournal: Record<string, TranslationEntry> = {
     description: "Dialog description for new entry",
   },
   "journal.createAccountEntry": {
-    message: "Criar Lançamento de Conta",
+    message: "Criar lançamento de conta",
     description:
       "Button text to create an open account entry in the new directive dialog",
   },
   "journal.createBalanceEntry": {
-    message: "Criar Lançamento de Saldo",
+    message: "Criar lançamento de saldo",
     description: "Button text to create balance entry",
   },
   "journal.createNoteEntry": {
-    message: "Criar Lançamento de Nota",
+    message: "Criar lançamento de nota",
     description: "Button text to create note entry",
   },
   "journal.createTransactionEntry": {
-    message: "Criar Lançamento de Transação",
+    message: "Criar lançamento de transação",
     description: "Button text to create transaction entry",
   },
   "journal.currencyPlaceholder": {
@@ -305,7 +305,7 @@ const ptJournal: Record<string, TranslationEntry> = {
     description: "Honest scope for the plaintext journal export dialog",
   },
   "journal.entryContext": {
-    message: "Contexto do Lançamento",
+    message: "Contexto do lançamento",
     description: "Dialog title for entry context",
   },
   "journal.entryContextDescription": {
@@ -343,7 +343,7 @@ const ptJournal: Record<string, TranslationEntry> = {
     description: "Button label to export",
   },
   "journal.exportJournal": {
-    message: "Exportar Diário",
+    message: "Exportar diário",
     description: "Dialog title for exporting journal",
   },
   "journal.exporting": {
@@ -412,7 +412,7 @@ const ptJournal: Record<string, TranslationEntry> = {
     description: "Placeholder for narration field",
   },
   "journal.newEntry": {
-    message: "Novo Lançamento",
+    message: "Novo lançamento",
     description: "Dialog title for creating new journal entry",
   },
   "journal.noCurrenciesFound": {

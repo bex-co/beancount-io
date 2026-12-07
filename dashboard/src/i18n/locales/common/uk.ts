@@ -736,11 +736,6 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Список {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Ієрархія {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Візуальне представлення складу {ledgerName} {sectionName}",
     description:

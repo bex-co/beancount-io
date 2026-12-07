@@ -3,7 +3,7 @@ const esDirectoryBrowse: Record<
   { message: string; description: string }
 > = {
   "ledgerEditor.cloneRepository": {
-    message: "Clonar Repositorio",
+    message: "Clonar repositorio",
     description: "Header for clone repository dialog",
   },
   "ledgerEditor.downloadZip": {
@@ -21,7 +21,7 @@ const esDirectoryBrowse: Record<
     description: "Error shown when preparing the ZIP download fails",
   },
   "ledgerEditor.manageSshKeys": {
-    message: "Administrar Claves SSH",
+    message: "Administrar claves SSH",
     description: "Menu item for SSH key management",
   },
   "ledgerEditor.folderNotFound": {

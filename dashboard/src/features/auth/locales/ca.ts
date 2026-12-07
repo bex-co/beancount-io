@@ -21,7 +21,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Link text to return to sign in page",
   },
   "auth.backToSignUp": {
-    message: "Tornar a Registre",
+    message: "Tornar al registre",
     description: "Link text to return to sign up page",
   },
   "auth.confirmNewPassword": {
@@ -314,7 +314,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Validation error when passwords don't match",
   },
   "auth.privacyPolicy": {
-    message: "Política de Privacitat",
+    message: "Política de privacitat",
     description: "Link text for privacy policy",
   },
   "auth.realTimeInsights": {
@@ -369,7 +369,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Sessió Caducada",
+    message: "Sessió caducada",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {
@@ -467,7 +467,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Prefix text before terms and privacy links on sign up form",
   },
   "auth.termsOfUse": {
-    message: "Termes d'Ús",
+    message: "Termes d'ús",
     description: "Link text for terms of use",
   },
   "auth.tokenExpired": {
@@ -515,7 +515,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Validation error when username is missing",
   },
   "auth.verifyEmail": {
-    message: "Verificar Correu Electrònic",
+    message: "Verificar correu electrònic",
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {

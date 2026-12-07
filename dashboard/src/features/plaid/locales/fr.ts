@@ -17,7 +17,7 @@ const frPlaid: Record<string, TranslationEntry> = {
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
   "plaid.connectedSuccessfully": {
-    message: "✓ Connecté avec Succès",
+    message: "✓ Connecté avec succès",
     description: "Success message shown when bank is connected",
   },
   "plaid.sidebar.label": {
@@ -39,7 +39,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Onboarding State - Hero Section
   "plaid.onboarding.hero.title": {
-    message: "Optimisez Votre Flux de Travail Comptable",
+    message: "Optimisez votre flux de travail comptable",
     description: "Hero section title",
   },
   "plaid.onboarding.hero.description": {
@@ -66,11 +66,11 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Onboarding State - Benefits
   "plaid.onboarding.benefits.title": {
-    message: "Pourquoi Connecter Votre Banque ?",
+    message: "Pourquoi connecter votre banque ?",
     description: "Benefits section title",
   },
   "plaid.onboarding.benefits.automaticImport.title": {
-    message: "Importation Automatique",
+    message: "Importation automatique",
     description: "Benefit card title for automatic import",
   },
   "plaid.onboarding.benefits.automaticImport.description": {
@@ -79,7 +79,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Benefit card description for automatic import",
   },
   "plaid.onboarding.benefits.bankLevelSecurity.title": {
-    message: "Sécurité de Niveau Bancaire",
+    message: "Sécurité de niveau bancaire",
     description: "Benefit card title for security",
   },
   "plaid.onboarding.benefits.bankLevelSecurity.description": {
@@ -88,7 +88,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Benefit card description for security",
   },
   "plaid.onboarding.benefits.privacyFirst.title": {
-    message: "La Confidentialité d'Abord",
+    message: "La confidentialité d'abord",
     description: "Benefit card title for privacy",
   },
   "plaid.onboarding.benefits.privacyFirst.description": {
@@ -99,7 +99,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Onboarding State - How It Works
   "plaid.onboarding.howItWorks.title": {
-    message: "Comment Ça Marche",
+    message: "Comment ça marche",
     description: "How it works section title",
   },
   "plaid.onboarding.howItWorks.description": {
@@ -107,7 +107,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "How it works section description",
   },
   "plaid.onboarding.howItWorks.step1.title": {
-    message: "Sélectionnez Votre Banque",
+    message: "Sélectionnez votre banque",
     description: "Step 1 title",
   },
   "plaid.onboarding.howItWorks.step1.description": {
@@ -116,7 +116,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Step 1 description",
   },
   "plaid.onboarding.howItWorks.step2.title": {
-    message: "Authentification Sécurisée",
+    message: "Authentification sécurisée",
     description: "Step 2 title",
   },
   "plaid.onboarding.howItWorks.step2.description": {
@@ -125,7 +125,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Step 2 description",
   },
   "plaid.onboarding.howItWorks.step3.title": {
-    message: "Commencer l'Importation",
+    message: "Commencer l'importation",
     description: "Step 3 title",
   },
   "plaid.onboarding.howItWorks.step3.description": {
@@ -136,17 +136,17 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Management State
   "plaid.management.connectAnother": {
-    message: "Connecter une Autre Banque",
+    message: "Connecter une autre banque",
     description:
       "Button text to connect another bank, shown when at least one bank is already connected",
   },
   "plaid.management.connectBank": {
-    message: "Connecter une Banque",
+    message: "Connecter une banque",
     description:
       "Button text to connect a bank, shown on the connections page when no bank is connected yet",
   },
   "plaid.management.connectionsTitle": {
-    message: "Connexions Bancaires",
+    message: "Connexions bancaires",
     description: "Section title for the list of connected banks",
   },
   "plaid.management.connectionsSubtitle": {
@@ -155,7 +155,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Section subtitle for the list of connected banks",
   },
   "plaid.management.noConnectionsTitle": {
-    message: "Aucune Banque Connectée",
+    message: "Aucune banque connectée",
     description:
       "Empty state title on the connections page when no bank is connected",
   },
@@ -174,7 +174,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Button text while syncing every connected bank",
   },
   "plaid.management.manageBanks": {
-    message: "Gérer les Banques",
+    message: "Gérer les banques",
     description:
       "Button text linking to the dedicated bank-connection management page",
   },
@@ -183,7 +183,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Generic error toast title",
   },
   "plaid.management.toast.syncAllComplete": {
-    message: "Synchronisation Terminée",
+    message: "Synchronisation terminée",
     description: "Toast title after syncing every connected bank",
   },
   "plaid.management.toast.syncAllCompleteDescription": {
@@ -268,7 +268,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Status badge for active bank connection",
   },
   "plaid.bankAccount.status.reauthRequired": {
-    message: "Réauthentification Requise",
+    message: "Réauthentification requise",
     description: "Status badge when reauthentication is required",
   },
   "plaid.bankAccount.status.disabled": {
@@ -302,7 +302,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Button text while reconnecting",
   },
   "plaid.institutionDetail.reconnectBank": {
-    message: "Reconnecter la Banque",
+    message: "Reconnecter la banque",
     description: "Button text to reconnect bank",
   },
   "plaid.institutionDetail.disconnecting": {
@@ -314,7 +314,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Button text to disconnect bank",
   },
   "plaid.institutionDetail.disconnectTitle": {
-    message: "Déconnecter le Compte Bancaire",
+    message: "Déconnecter le compte bancaire",
     description: "Alert dialog title for disconnect confirmation",
   },
   "plaid.institutionDetail.disconnectDescription": {
@@ -330,7 +330,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Institution Detail - Toast Messages
   "plaid.institutionDetail.toast.bankDisconnected": {
-    message: "Banque Déconnectée",
+    message: "Banque déconnectée",
     description: "Toast title when bank is disconnected",
   },
   "plaid.institutionDetail.toast.bankDisconnectedDescription": {
@@ -465,7 +465,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Edit button text",
   },
   "plaid.accountMapping.setMapping": {
-    message: "Définir le Mappage",
+    message: "Définir le mappage",
     description: "Button text to set mapping for unmapped account",
   },
   "plaid.accountMapping.aiSuggested": {
@@ -493,7 +493,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Account Mapping - Toast Messages
   "plaid.accountMapping.toast.invalidAccount": {
-    message: "Compte Invalide",
+    message: "Compte invalide",
     description: "Toast title for invalid account",
   },
   "plaid.accountMapping.toast.invalidAccountDescription": {
@@ -501,7 +501,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Toast description for invalid account",
   },
   "plaid.accountMapping.toast.mappingSaved": {
-    message: "Mappage Enregistré",
+    message: "Mappage enregistré",
     description: "Toast title for successful mapping save",
   },
   "plaid.accountMapping.toast.mappingSavedDescription": {
@@ -518,7 +518,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Toast description for save error",
   },
   "plaid.accountMapping.toast.acceptedAll": {
-    message: "Suggestions Acceptées",
+    message: "Suggestions acceptées",
     description: "Toast title after accepting all AI mapping suggestions",
   },
   "plaid.accountMapping.toast.acceptedAllDescription": {
@@ -546,7 +546,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Transaction Review Table
   "plaid.transactionReview.noPendingTitle": {
-    message: "Aucune Transaction Bancaire",
+    message: "Aucune transaction bancaire",
     description:
       "Title shown when there are no unsynced bank transactions awaiting review",
   },
@@ -556,7 +556,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Description when no pending transactions",
   },
   "plaid.transactionReview.title": {
-    message: "Transactions Bancaires",
+    message: "Transactions bancaires",
     description:
       "Card title for the list of unsynced bank transactions awaiting review before submission to the ledger",
   },
@@ -829,7 +829,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Table header for the source institution/account column",
   },
   "plaid.transactionReview.sourceAccount": {
-    message: "Compte Source",
+    message: "Compte source",
     description:
       "Table header for the editable Beancount source-account column, defaults from the account mapping",
   },
@@ -846,7 +846,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Table header for amount column",
   },
   "plaid.transactionReview.targetAccount": {
-    message: "Compte Cible",
+    message: "Compte cible",
     description: "Table header for target account column",
   },
   "plaid.transactionReview.aiProcessing": {
@@ -864,7 +864,7 @@ const frPlaid: Record<string, TranslationEntry> = {
 
   // Transaction Review - Toast Messages
   "plaid.transactionReview.toast.categorizationComplete": {
-    message: "Catégorisation Terminée",
+    message: "Catégorisation terminée",
     description: "Toast title when AI categorization completes",
   },
   "plaid.transactionReview.toast.categorizationCompleteDescription_one": {
@@ -889,7 +889,7 @@ const frPlaid: Record<string, TranslationEntry> = {
       "Toast description when AI Fill completed but no suggestion for a row on the page was confident enough to fill its target account",
   },
   "plaid.transactionReview.toast.categorizationFailed": {
-    message: "Échec de la Catégorisation",
+    message: "Échec de la catégorisation",
     description: "Toast title when AI categorization fails",
   },
   "plaid.transactionReview.toast.categorizationFailedDescription": {
@@ -897,7 +897,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Toast description for categorization failure",
   },
   "plaid.transactionReview.toast.noTransactionsSelected": {
-    message: "Aucune Transaction Sélectionnée",
+    message: "Aucune transaction sélectionnée",
     description: "Toast title when no transactions are selected",
   },
   "plaid.transactionReview.toast.noTransactionsSelectedDescription": {
@@ -905,7 +905,7 @@ const frPlaid: Record<string, TranslationEntry> = {
     description: "Toast description for no transactions selected",
   },
   "plaid.transactionReview.toast.missingTargetAccounts": {
-    message: "Comptes Cibles Manquants",
+    message: "Comptes cibles manquants",
     description: "Toast title for missing target accounts",
   },
   "plaid.transactionReview.toast.missingTargetAccountsDescription": {
@@ -932,7 +932,7 @@ const frPlaid: Record<string, TranslationEntry> = {
       "Toast description for missing accounts - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.toast.transactionsSubmitted": {
-    message: "Transactions Soumises",
+    message: "Transactions soumises",
     description: "Toast title when transactions are submitted",
   },
   "plaid.transactionReview.toast.transactionsSubmittedDescription_one": {
@@ -951,7 +951,7 @@ const frPlaid: Record<string, TranslationEntry> = {
       "Toast description for submitted transactions - interpolation: {count}",
   },
   "plaid.transactionReview.toast.submissionFailed": {
-    message: "Échec de la Soumission",
+    message: "Échec de la soumission",
     description: "Toast title when submission fails",
   },
   "plaid.transactionReview.toast.submissionFailedDescription": {

@@ -105,7 +105,7 @@ const ptAccounts: Record<string, TranslationEntry> = {
     description: "Page title for the accounts list page",
   },
   "page.accounts.allTypes": {
-    message: "Todos os Tipos",
+    message: "Todos os tipos",
     description: "Filter option to show all event types",
   },
   "page.accounts.balance": {

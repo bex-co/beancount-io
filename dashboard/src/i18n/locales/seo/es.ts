@@ -9,7 +9,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Auth callback page meta description",
   },
   "seo.authCallback.title": {
-    message: "Iniciando Sesión",
+    message: "Iniciando sesión",
     description: "Auth callback page title",
   },
   "seo.deviceAuth.description": {
@@ -26,7 +26,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Dashboard page meta description",
   },
   "seo.dashboard.title": {
-    message: "Panel de Control",
+    message: "Panel de control",
     description: "Dashboard page title",
   },
   "seo.error.description": {
@@ -53,7 +53,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Contabilidad en Texto Plano",
+    message: "Beancount Dashboard - Contabilidad en texto plano",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -98,7 +98,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Balance sheet page meta description",
   },
   "seo.ledgerBalanceSheet.title": {
-    message: "Balance General - {ledgerName}",
+    message: "Balance general - {ledgerName}",
     description: "Balance sheet page title with ledger name",
   },
   "seo.ledgerCashFlow.description": {
@@ -107,7 +107,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Cash flow page meta description",
   },
   "seo.ledgerCashFlow.title": {
-    message: "Flujo de Caja - {ledgerName}",
+    message: "Flujo de caja - {ledgerName}",
     description: "Cash flow page title with ledger name",
   },
   "seo.ledgerCommodities.description": {
@@ -190,7 +190,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Crear Archivo - {ledgerName}",
+    message: "Crear archivo - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Subir Archivos - {ledgerName}",
+    message: "Subir archivos - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Galería de Libros Contables",
+    message: "Galería de libros contables",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -235,7 +235,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Estado de Resultados - {ledgerName}",
+    message: "Estado de resultados - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -325,7 +325,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Balance de Comprobación - {ledgerName}",
+    message: "Balance de comprobación - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {
@@ -342,7 +342,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Logout page meta description",
   },
   "seo.logout.title": {
-    message: "Cerrar Sesión",
+    message: "Cerrar sesión",
     description: "Logout page title",
   },
   "seo.notFound.description": {
@@ -359,7 +359,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Restablecer Contraseña",
+    message: "Restablecer contraseña",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -368,7 +368,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Configuración General",
+    message: "Configuración general",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -404,7 +404,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "Verificar Correo",
+    message: "Verificar correo",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

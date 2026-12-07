@@ -552,7 +552,7 @@ const deUserSettings: Record<string, TranslationEntry> = {
     description: "Fallback when plan name is not available",
   },
   "userSettings.userProfile": {
-    message: "Benutzer Profile",
+    message: "Benutzerprofil",
     description: "Section title for user profile settings",
   },
   "userSettings.usernameUpdatedSuccess": {

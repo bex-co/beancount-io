@@ -53,7 +53,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Platte-Tekst Boekhouding",
+    message: "Beancount Dashboard - Boekhouding in platte tekst",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -190,7 +190,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Bestand Aanmaken - {ledgerName}",
+    message: "Bestand aanmaken - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Bestanden Uploaden - {ledgerName}",
+    message: "Bestanden uploaden - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Grootboek Galerij",
+    message: "Grootboekgalerij",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -298,7 +298,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "BQL query page meta description",
   },
   "seo.ledgerQuery.title": {
-    message: "BQL Query - {ledgerName}",
+    message: "BQL-query - {ledgerName}",
     description: "BQL query page title with ledger name",
   },
   "seo.ledgerSettings.description": {
@@ -360,7 +360,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Wachtwoord Resetten",
+    message: "Wachtwoord resetten",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -369,7 +369,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Algemene Instellingen",
+    message: "Algemene instellingen",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -405,7 +405,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "E-mail Verifiëren",
+    message: "E-mail verifiëren",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

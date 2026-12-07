@@ -12,7 +12,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Success message when account is deleted",
   },
   "userSettings.addNewKey": {
-    message: "Agregar Nueva Clave",
+    message: "Agregar nueva clave",
     description: "Button text to add new key",
   },
   "userSettings.added": {
@@ -56,11 +56,11 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for changing name",
   },
   "userSettings.changeUsername": {
-    message: "Cambiar Nombre de Usuario",
+    message: "Cambiar nombre de usuario",
     description: "Dialog title for changing username",
   },
   "userSettings.createKey": {
-    message: "Crear Clave",
+    message: "Crear clave",
     description: "Button text to create key",
   },
   "userSettings.createNewApiKey": {
@@ -74,7 +74,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
       "Dialog description for creating an SSH public key for Git access",
   },
   "userSettings.createNewKey": {
-    message: "Crear Nueva Clave",
+    message: "Crear nueva clave",
     description: "Button text to create new key",
   },
   "userSettings.creating": {
@@ -90,7 +90,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Description for appearance settings",
   },
   "userSettings.dangerZone": {
-    message: "Zona de Peligro",
+    message: "Zona de peligro",
     description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
@@ -117,7 +117,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Detailed warning in delete account dialog",
   },
   "userSettings.deleteAccountQuestion": {
-    message: "¿Eliminar Cuenta?",
+    message: "¿Eliminar cuenta?",
     description: "Dialog title confirming account deletion",
   },
   "userSettings.deleteAccountWarning": {
@@ -126,11 +126,11 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Warning text for account deletion",
   },
   "userSettings.deleteKey": {
-    message: "Eliminar Clave",
+    message: "Eliminar clave",
     description: "Button text to delete key",
   },
   "userSettings.deleteSshKey": {
-    message: "Eliminar Clave SSH",
+    message: "Eliminar clave SSH",
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
@@ -208,7 +208,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Error description when keys fail to load",
   },
   "userSettings.failedToLoadSettings": {
-    message: "Error al Cargar la Configuración",
+    message: "Error al cargar la configuración",
     description: "Error heading when settings page fails",
   },
   "userSettings.failedToLoadSubscription": {
@@ -236,7 +236,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Description for danger zone",
   },
   "userSettings.keyTitle": {
-    message: "Título de la Clave",
+    message: "Título de la clave",
     description: "Label for key title field",
   },
   "userSettings.keyTitleDescription": {
@@ -245,7 +245,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Description for key title field",
   },
   "userSettings.keyTitlePlaceholder": {
-    message: "ej., Mi Clave de Desarrollo",
+    message: "ej., Mi clave de desarrollo",
     description: "Placeholder for key title input",
   },
   "userSettings.lastName": {
@@ -338,7 +338,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Button text while opening billing portal",
   },
   "userSettings.publicKey": {
-    message: "Clave Pública",
+    message: "Clave pública",
     description: "Label for public key field",
   },
   "userSettings.publicKeyDescription": {
@@ -548,11 +548,11 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Error message when billing portal fails to open",
   },
   "userSettings.unknownPlan": {
-    message: "Plan Desconocido",
+    message: "Plan desconocido",
     description: "Fallback when plan name is not available",
   },
   "userSettings.userProfile": {
-    message: "Perfil de Usuario",
+    message: "Perfil de usuario",
     description: "Section title for user profile settings",
   },
   "userSettings.usernameUpdatedSuccess": {
@@ -564,7 +564,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
-    message: "Sí, Eliminar Mi Cuenta",
+    message: "Sí, eliminar mi cuenta",
     description: "Confirmation button for account deletion",
   },
   "userSettings.yourAccountInformation": {

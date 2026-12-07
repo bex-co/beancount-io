@@ -9,7 +9,7 @@ const ptBql: Record<string, TranslationEntry> = {
     description: "Accessible name of the field for writing a BQL query",
   },
   "bql.executeQuery": {
-    message: "Executar Consulta",
+    message: "Executar consulta",
     description: "Button text to execute query",
   },
   "bql.executing": {
@@ -22,7 +22,7 @@ const ptBql: Record<string, TranslationEntry> = {
     description: "Hint text for query keyboard shortcut",
   },
   "bql.queryHistory": {
-    message: "Histórico de Consultas",
+    message: "Histórico de consultas",
     description: "Section title for query history",
   },
   "bql.downloadCSV": {
@@ -122,7 +122,7 @@ const ptBql: Record<string, TranslationEntry> = {
     description: "Sidebar navigation label for the BQL query page",
   },
   "page.bql.queryResult": {
-    message: "Resultado da Consulta",
+    message: "Resultado da consulta",
     description: "Label for a query result section header",
   },
   "page.bql.largeResultHint": {

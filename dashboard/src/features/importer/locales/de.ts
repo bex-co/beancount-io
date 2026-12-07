@@ -217,16 +217,16 @@ const deImporter: Record<string, TranslationEntry> = {
     description: "Description for preview table",
   },
   "importer.preview.validCount": {
-    message: "{count} Gültig",
+    message: "{count} gültig",
     description: "Badge label for valid transaction count ({count} rows)",
   },
   "importer.preview.validCount_one": {
-    message: "{count} Gültig",
+    message: "{count} gültig",
     description:
       "Badge label for valid transaction count, plural form for count category one",
   },
   "importer.preview.validCount_other": {
-    message: "{count} Gültig",
+    message: "{count} gültig",
     description:
       "Badge label for valid transaction count, plural form for count category other",
   },

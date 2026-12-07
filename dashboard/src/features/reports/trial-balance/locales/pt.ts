@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const ptTrialBalance: Record<string, TranslationEntry> = {
   "page.trialBalance.assetsHierarchy": {
-    message: "Hierarquia de Ativos",
+    message: "Hierarquia de ativos",
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
@@ -13,7 +13,7 @@ const ptTrialBalance: Record<string, TranslationEntry> = {
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
-    message: "Hierarquia de Patrimônio",
+    message: "Hierarquia de patrimônio",
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
@@ -21,7 +21,7 @@ const ptTrialBalance: Record<string, TranslationEntry> = {
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
-    message: "Hierarquia de Despesas",
+    message: "Hierarquia de despesas",
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
@@ -29,7 +29,7 @@ const ptTrialBalance: Record<string, TranslationEntry> = {
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
-    message: "Hierarquia de Renda",
+    message: "Hierarquia de renda",
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
@@ -37,7 +37,7 @@ const ptTrialBalance: Record<string, TranslationEntry> = {
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
-    message: "Hierarquia de Passivos",
+    message: "Hierarquia de passivos",
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {

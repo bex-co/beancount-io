@@ -30,9 +30,7 @@ function PostingsPerAccountLoadingState() {
   return (
     <StatisticsSection
       icon={Database}
-      title={t("page.statistics.postingsPerAccount", {
-        account: t("component.searchControls.account"),
-      })}
+      title={t("page.statistics.postingsPerAccount")}
       description={t("page.statistics.loadingQueryResults")}
     >
       <TableHeader>
@@ -85,9 +83,7 @@ function PostingsPerAccountTable({
       <div>
         <h3 className="flex items-center gap-2 text-lg font-semibold mb-2">
           <Database className="h-5 w-5" />
-          {t("page.statistics.postingsPerAccount", {
-            account: t("component.searchControls.account"),
-          })}
+          {t("page.statistics.postingsPerAccount")}
         </h3>
         <p className="text-sm text-muted-foreground mb-4">
           {t("page.statistics.noDataAvailableForQuery")}
@@ -104,9 +100,7 @@ function PostingsPerAccountTable({
   return (
     <StatisticsSection
       icon={Database}
-      title={t("page.statistics.postingsPerAccount", {
-        account: t("component.searchControls.account"),
-      })}
+      title={t("page.statistics.postingsPerAccount")}
       description={t("page.statistics.postingsPerAccountSummary", {
         count: totalRows,
       })}

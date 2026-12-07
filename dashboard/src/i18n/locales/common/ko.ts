@@ -721,11 +721,6 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "{sectionName} 목록",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "{sectionName} 계층",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "{ledgerName}의 {sectionName} 구성의 시각적 표현",
     description:

@@ -367,7 +367,7 @@ const deAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Sitzung Abgelaufen",
+    message: "Sitzung abgelaufen",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {

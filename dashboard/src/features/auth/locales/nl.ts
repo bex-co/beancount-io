@@ -21,7 +21,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Link text to return to sign in page",
   },
   "auth.backToSignUp": {
-    message: "Terug naar Registreren",
+    message: "Terug naar registreren",
     description: "Link text to return to sign up page",
   },
   "auth.confirmNewPassword": {
@@ -365,7 +365,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Sessie Verlopen",
+    message: "Sessie verlopen",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {
@@ -510,7 +510,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Validation error when username is missing",
   },
   "auth.verifyEmail": {
-    message: "E-mail Verifiëren",
+    message: "E-mail verifiëren",
     description: "Button text to verify email with OTP",
   },
   "auth.verifyYourEmail": {

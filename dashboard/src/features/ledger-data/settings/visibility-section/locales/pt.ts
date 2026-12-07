@@ -19,7 +19,7 @@ const ptVisibilitySection: Record<string, TranslationEntry> = {
     description: "Button that confirms making a private ledger public",
   },
   "page.settings.publicLedger": {
-    message: "Livro-Razão Público",
+    message: "Livro-razão público",
     description: "Label when ledger is public",
   },
   "page.settings.publicLedgerDescription": {
@@ -61,7 +61,7 @@ const ptVisibilitySection: Record<string, TranslationEntry> = {
     description: "Description for private ledger state",
   },
   "page.settings.privateLedger": {
-    message: "Livro-Razão Privado",
+    message: "Livro-razão privado",
     description: "Label when ledger is private",
   },
   "page.settings.embedViewOnBeancount": {

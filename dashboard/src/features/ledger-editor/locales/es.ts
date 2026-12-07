@@ -11,7 +11,7 @@ const esLedgerEditor: Record<string, { message: string; description: string }> =
         "Accessible name of the contents editor with the ledger-relative file path",
     },
     "ledgerEditor.createFile": {
-      message: "Crear Archivo",
+      message: "Crear archivo",
       description: "Button label to create file",
     },
     "ledgerEditor.branchNotFound": {

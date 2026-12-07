@@ -37,7 +37,7 @@ const caUserProfile: Record<string, TranslationEntry> = {
     description: "Badge label for public repositories",
   },
   "userProfile.recentActivity": {
-    message: "Activitat Recent",
+    message: "Activitat recent",
     description: "Heading for recent activity section",
   },
   "userProfile.repositories": {

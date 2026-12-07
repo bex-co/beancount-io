@@ -9,7 +9,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Auth callback page meta description",
   },
   "seo.authCallback.title": {
-    message: "Iniciant Sessió",
+    message: "Iniciant sessió",
     description: "Auth callback page title",
   },
   "seo.deviceAuth.description": {
@@ -53,7 +53,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Comptabilitat en Text Pla",
+    message: "Beancount Dashboard - Comptabilitat en text pla",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -190,7 +190,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Crear Fitxer - {ledgerName}",
+    message: "Crear fitxer - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Pujar Fitxers - {ledgerName}",
+    message: "Pujar fitxers - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Galeria de Llibres Comptables",
+    message: "Galeria de llibres comptables",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -235,7 +235,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Compte de Resultats - {ledgerName}",
+    message: "Compte de resultats - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -325,7 +325,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Balanç de Comprovació - {ledgerName}",
+    message: "Balanç de comprovació - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {
@@ -342,7 +342,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Logout page meta description",
   },
   "seo.logout.title": {
-    message: "Tancar Sessió",
+    message: "Tancar sessió",
     description: "Logout page title",
   },
   "seo.notFound.description": {
@@ -359,7 +359,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Restablir Contrasenya",
+    message: "Restablir contrasenya",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -368,7 +368,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Configuració General",
+    message: "Configuració general",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -404,7 +404,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "Verificar Correu",
+    message: "Verificar correu",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

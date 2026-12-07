@@ -5,11 +5,11 @@ export interface TranslationEntry {
 
 const esDashboardPage: Record<string, TranslationEntry> = {
   "page.dashboard.createLedger": {
-    message: "Crear Libro Mayor",
+    message: "Crear libro mayor",
     description: "Button to create new ledger",
   },
   "page.dashboard.createNewLedger": {
-    message: "Crear Nuevo Libro Mayor",
+    message: "Crear nuevo libro mayor",
     description: "Dialog title for creating ledger",
   },
   "page.dashboard.createNewLedgerDescription": {
@@ -41,7 +41,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Button state while deleting",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Descripción (Opcional)",
+    message: "Descripción (opcional)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -82,7 +82,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Tooltip shown when save button is disabled due to limit",
   },
   "page.dashboard.ledgerName": {
-    message: "Nombre del Libro Mayor",
+    message: "Nombre del libro mayor",
     description: "Form label for ledger name field",
   },
   "page.dashboard.ledgerSettingsFor": {
@@ -169,7 +169,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Mostrar Más",
+    message: "Mostrar más",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {
@@ -177,7 +177,7 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     description: "Description in edit ledger dialog",
   },
   "page.dashboard.yourLedgers": {
-    message: "Tus Libros Mayores",
+    message: "Tus libros mayores",
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {

@@ -37,7 +37,7 @@ const nlUserProfile: Record<string, TranslationEntry> = {
     description: "Badge label for public repositories",
   },
   "userProfile.recentActivity": {
-    message: "Recente Activiteit",
+    message: "Recente activiteit",
     description: "Heading for recent activity section",
   },
   "userProfile.repositories": {

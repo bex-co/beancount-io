@@ -22,7 +22,7 @@ const ptGeneralSettingsSection: Record<string, TranslationEntry> = {
       "Rename refusal when another ledger of the same owner already has the name; {name} is the slug",
   },
   "page.settings.generalSettings": {
-    message: "Configurações Gerais",
+    message: "Configurações gerais",
     description: "Section title for general settings",
   },
   "page.settings.generalSettingsDescription": {

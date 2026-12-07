@@ -1,6 +1,6 @@
 # w5 · m16 — Capitalize the dashboard the way each language does, not in English Title Case
 
-**Worker:** worker1 **Goal:** a Spanish, Portuguese, French, Catalan, Dutch, Slovak or German reader of the web app sees headings, buttons, tabs and toasts capitalized the way their language writes them, the way the native app already does, and a test keeps it that way **Status:** todo
+**Worker:** worker1 **Goal:** a Spanish, Portuguese, French, Catalan, Dutch, Slovak or German reader of the web app sees headings, buttons, tabs and toasts capitalized the way their language writes them, the way the native app already does, and a test keeps it that way **Status:** done
 
 **Estimate:** about 2¾h implementation, 3¾h including the standing closing tasks (8 tasks).
 
@@ -32,14 +32,14 @@ Approximate catalog counts. For each locale, this counts messages under `dashboa
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | Spanish: write the Title Case messages in sentence case | 40m | — |
-| t002 | Portuguese: write the Title Case messages in sentence case | 35m | — |
-| t003 | French, Catalan, Dutch and Slovak: write the Title Case messages in sentence case | 40m | — |
-| t004 | German: lower-case the verbs, participles, adjectives and adverbs that copy English capitals | 20m | — |
-| t005 | Guard capitalization per locale and record the rule in `dashboard/AGENTS.md` | 30m | w5/m16/t001, w5/m16/t002, w5/m16/t003, w5/m16/t004 |
-| t006 | Simplify | 10m | w5/m16/t005 |
-| t007 | Test coverage | 20m | w5/m16/t005, w5/m16/t006 |
-| t008 | Closeout | 10m | w5/m16/t006, w5/m16/t007 |
+| t001 | Spanish: write the Title Case messages in sentence case — **DONE** | 40m | — |
+| t002 | Portuguese: write the Title Case messages in sentence case — **DONE** | 35m | — |
+| t003 | French, Catalan, Dutch and Slovak: write the Title Case messages in sentence case — **DONE** | 40m | — |
+| t004 | German: lower-case the verbs, participles, adjectives and adverbs that copy English capitals — **DONE** | 20m | — |
+| t005 | Guard capitalization per locale and record the rule in `dashboard/AGENTS.md` — **DONE** | 30m | w5/m16/t001, w5/m16/t002, w5/m16/t003, w5/m16/t004 |
+| t006 | Simplify — **DONE** | 10m | w5/m16/t005 |
+| t007 | Test coverage — **DONE** | 20m | w5/m16/t005, w5/m16/t006 |
+| t008 | Closeout — **DONE** | 10m | w5/m16/t006, w5/m16/t007 |
 
 ## Definition of done
 
@@ -47,6 +47,14 @@ Approximate catalog counts. For each locale, this counts messages under `dashboa
 - A dashboard test fails on an English Title Case message in es, pt, fr, ca, nl or sk, and on a capitalized German verb, participle, adjective or adverb from t004's list. It passes on the catalogs, and it fails when one example is restored, for example Spanish `plaid.onboarding.benefits.title` "¿Por Qué Conectar Tu Banco?".
 - `dashboard/AGENTS.md` (Internationalization) states the capitalization rule per locale and names the test.
 - `yarn i18n:check`, `src/test/translations.test.ts`, `src/test/locale-stray-english.test.ts`, the m14 form-of-address test if it has landed, and the dashboard gates (`yarn format:check && yarn lint && yarn test && yarn build`) pass.
+
+## Outcome
+
+- The es, pt, fr, ca, nl and sk catalogs are in sentence case and German keeps capitals for nouns and _Sie/Ihr_ only. The rewrite also covered messages the heuristic skipped because they start with a placeholder (`importer.preview.validCount` and `errorsCount`, nl `page.reports.hierarchyListTitle`), unified pt "livro-razão", and fixed de `userSettings.userProfile` ("Benutzerprofil") and `page.dashboard.failedToLoadLedgers`.
+- Two composed headings on the checked pages are whole messages now: `page.statistics.postingsPerAccount` no longer interpolates the capitalized "Account" label, and the Income Statement and Balance Sheet hierarchy cards use their tab-label keys, which retires `page.reports.hierarchyTitle`.
+- Guard: `dashboard/src/test/locale-capitalization.test.ts`. A run of words fails when every word of four or more letters after its first is capitalized: two or more such words anywhere, or one in a run of up to four words. That is stricter than t005's "two or more", which would let "Actividad Reciente" through. German fails on the t004 words unless a verb is nominalized ("beim Verlassen").
+- Checked in the browser on 2026-12-06 with `?lang=es`, `fr`, `pt` and `de`: the local build against the managed API.
+- Left for a follow-up: report list titles and descriptions still compose capitalized section labels (`page.reports.hierarchyListTitle`, `hierarchyListDescription`, `hierarchyVisualizationDescription`), so Spanish shows "Lista de Ingresos" and "Desglose detallado de … Ingresos". Fixing them needs whole per-section messages in every locale.
 
 ## Source + Goal linkage
 

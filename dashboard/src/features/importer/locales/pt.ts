@@ -214,40 +214,40 @@ const ptImporter: Record<string, TranslationEntry> = {
     description: "Description for preview table",
   },
   "importer.preview.validCount": {
-    message: "{count} Válidas",
+    message: "{count} válidas",
     description: "Badge label for valid transaction count ({count} rows)",
   },
   "importer.preview.validCount_one": {
-    message: "{count} Válida",
+    message: "{count} válida",
     description:
       "Badge label for valid transaction count, plural form for count category one",
   },
   "importer.preview.validCount_many": {
-    message: "{count} Válidas",
+    message: "{count} válidas",
     description:
       "Badge label for valid transaction count, plural form for count category many",
   },
   "importer.preview.validCount_other": {
-    message: "{count} Válidas",
+    message: "{count} válidas",
     description:
       "Badge label for valid transaction count, plural form for count category other",
   },
   "importer.preview.errorsCount": {
-    message: "{count} Erros",
+    message: "{count} erros",
     description: "Badge label for error transaction count ({count} rows)",
   },
   "importer.preview.errorsCount_one": {
-    message: "{count} Erro",
+    message: "{count} erro",
     description:
       "Badge label for error transaction count, plural form for count category one",
   },
   "importer.preview.errorsCount_many": {
-    message: "{count} Erros",
+    message: "{count} erros",
     description:
       "Badge label for error transaction count, plural form for count category many",
   },
   "importer.preview.errorsCount_other": {
-    message: "{count} Erros",
+    message: "{count} erros",
     description:
       "Badge label for error transaction count, plural form for count category other",
   },

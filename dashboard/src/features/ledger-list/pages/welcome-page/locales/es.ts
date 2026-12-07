@@ -10,7 +10,7 @@ const esWelcomePage: Record<string, TranslationEntry> = {
     description: "Description in create ledger dialog",
   },
   "page.welcome.createYourFirstLedger": {
-    message: "Crea tu Primer Libro Mayor",
+    message: "Crea tu primer libro mayor",
     description: "Button text to create first ledger",
   },
   "page.welcome.ledgerCreatedSuccess": {

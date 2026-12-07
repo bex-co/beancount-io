@@ -3,6 +3,7 @@ import * as locales from "@/i18n/locales";
 import {
   EN_COMPARED_LOCALES,
   IDENTICAL_BY_DESIGN,
+  offenderLines,
   SCANNED_LOCALES,
   UNCLASSIFIED_LOCALES,
   type ScannedLocale,
@@ -24,16 +25,6 @@ import en from "@/i18n/locales/en";
  */
 
 const ALL = locales as unknown as Record<string, Record<string, string>>;
-
-/** A failure names the locale, key, message and the English words it kept. */
-const offenderLines = (
-  locale: string,
-  offenders: { key: string; message: string; words: string[] }[],
-) =>
-  offenders.map(
-    ({ key, message, words }) =>
-      `${locale}/${key}: ${message} -> ${words.join(" ")}`,
-  );
 
 /**
  * Damage that exists on `main` today, listed key by key so that repairing one

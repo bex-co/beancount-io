@@ -81,9 +81,8 @@ const caStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "Registres per {account}",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "Registres per compte",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "Estadístiques",

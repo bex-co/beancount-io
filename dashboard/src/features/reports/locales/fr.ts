@@ -16,11 +16,6 @@ const frReportsShared = {
     message: "Liste {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Hiérarchie {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message:
       "Représentation visuelle de la composition de {ledgerName} {sectionName}",
@@ -28,7 +23,7 @@ const frReportsShared = {
       "Description for hierarchy visualization with dynamic section name",
   },
   "page.reports.incomeVsExpenses": {
-    message: "Revenus vs Dépenses",
+    message: "Revenus vs dépenses",
     description: "Title for income vs expenses chart",
   },
 };

@@ -41,7 +41,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "People who can access the ledger",
   },
   "collaboration.errorLoadingCollaborators": {
-    message: "Error al Cargar Colaboradores",
+    message: "Error al cargar colaboradores",
     description: "Error title when collaborators fail to load",
   },
   "collaboration.ownerPlanLimitReached": {
@@ -67,7 +67,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Error message when exiting repository fails",
   },
   "collaboration.leaveLedger": {
-    message: "Salir del Libro Mayor",
+    message: "Salir del libro mayor",
     description: "Dialog title for leaving a shared ledger",
   },
   "collaboration.leaveLedgerConfirmation": {
@@ -76,15 +76,15 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Confirmation message for leaving a shared ledger",
   },
   "collaboration.confirmLeave": {
-    message: "Salir del Libro Mayor",
+    message: "Salir del libro mayor",
     description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {
-    message: "Invitar Colaborador",
+    message: "Invitar colaborador",
     description: "Button text to invite single collaborator",
   },
   "collaboration.inviteCollaborators": {
-    message: "Invitar Colaboradores",
+    message: "Invitar colaboradores",
     description: "Dialog title for inviting collaborators",
   },
   "collaboration.inviteCollaboratorsDescription": {
@@ -97,7 +97,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Table column header for join date",
   },
   "collaboration.noCollaborators": {
-    message: "Sin Colaboradores",
+    message: "Sin colaboradores",
     description: "Empty state title when no collaborators exist",
   },
   "collaboration.noCollaboratorsDescription": {
@@ -118,7 +118,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
       "Accessible name for removing a user from the invite selection",
   },
   "collaboration.removeCollaborator": {
-    message: "Eliminar Colaborador",
+    message: "Eliminar colaborador",
     description: "Dialog title and button text for removing collaborator",
   },
   "collaboration.removeCollaboratorConfirmationPrefix": {
@@ -130,7 +130,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Suffix for remove collaborator confirmation",
   },
   "collaboration.searchUsers": {
-    message: "Buscar Usuarios",
+    message: "Buscar usuarios",
     description: "Label for user search input",
   },
   "collaboration.searching": {
@@ -138,7 +138,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Loading message while searching users",
   },
   "collaboration.selectedUsers": {
-    message: "Usuarios Seleccionados",
+    message: "Usuarios seleccionados",
     description: "Label for selected users list",
   },
   "collaboration.thisUser": {
@@ -154,7 +154,7 @@ const esCollaboration: Record<string, TranslationEntry> = {
     description: "Placeholder for user search input",
   },
   "collaboration.unknownUser": {
-    message: "Usuario Desconocido",
+    message: "Usuario desconocido",
     description: "Label for unknown user",
   },
   "collaboration.user": {

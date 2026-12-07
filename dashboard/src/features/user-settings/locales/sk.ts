@@ -457,7 +457,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Description for logout action",
   },
   "userSettings.sshKeys": {
-    message: "SSH Klúče",
+    message: "SSH kľúče",
     description: "Page title for SSH keys",
   },
   "userSettings.subscriptionStatus.active": {

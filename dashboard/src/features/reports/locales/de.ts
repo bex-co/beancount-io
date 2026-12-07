@@ -16,11 +16,6 @@ const deReportsShared = {
     message: "{sectionName} Liste",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "{sectionName} Hierarchie",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Visuelle Darstellung {ledgerName} {sectionName}-Zusammensetzung",
     description:

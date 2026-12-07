@@ -15,11 +15,6 @@ const jaReportsShared = {
     message: "{sectionName}リスト",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "{sectionName}階層",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "{ledgerName}の{sectionName}構成の視覚的表示",
     description:

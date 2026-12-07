@@ -21,7 +21,7 @@ const esEvents: Record<string, TranslationEntry> = {
     description: "Label for an event whose type is empty, in the type filter",
   },
   "page.events.noEventsFound": {
-    message: "No se Encontraron Eventos",
+    message: "No se encontraron eventos",
     description: "Empty state title when no events exist",
   },
   "page.events.noEventsFoundForLedger": {

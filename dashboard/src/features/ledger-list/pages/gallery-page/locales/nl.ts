@@ -43,7 +43,7 @@ const nlGalleryPage: Record<string, TranslationEntry> = {
     description: "Error message when search fails",
   },
   "page.gallery.ledgerGallery": {
-    message: "Grootboek galerij",
+    message: "Grootboekgalerij",
     description: "Title for gallery page",
   },
   "page.gallery.ledgerGalleryDescription": {

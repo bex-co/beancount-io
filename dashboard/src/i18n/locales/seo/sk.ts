@@ -53,7 +53,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Účtovníctvo v Čistom Texte",
+    message: "Beancount Dashboard - Účtovníctvo v čistom texte",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -190,7 +190,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Vytvoriť Súbor - {ledgerName}",
+    message: "Vytvoriť súbor - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Nahrať Súbory - {ledgerName}",
+    message: "Nahrať súbory - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Galéria Kníh",
+    message: "Galéria kníh",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -235,7 +235,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Výkaz Ziskov a Strát - {ledgerName}",
+    message: "Výkaz ziskov a strát - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -262,7 +262,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Pull request page meta description",
   },
   "seo.ledgerPullRequest.title": {
-    message: "Pull Request č. {prNumber} - {ledgerName}",
+    message: "Pull request č. {prNumber} - {ledgerName}",
     description: "Pull request page title with PR number and ledger name",
   },
   "seo.plaidSettings.description": {
@@ -298,7 +298,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "BQL query page meta description",
   },
   "seo.ledgerQuery.title": {
-    message: "BQL Dopyt - {ledgerName}",
+    message: "Dopyt BQL - {ledgerName}",
     description: "BQL query page title with ledger name",
   },
   "seo.ledgerSettings.description": {
@@ -325,7 +325,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Obratová Súvaha - {ledgerName}",
+    message: "Obratová súvaha - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {
@@ -359,7 +359,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Obnoviť Heslo",
+    message: "Obnoviť heslo",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -368,7 +368,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Všeobecné Nastavenia",
+    message: "Všeobecné nastavenia",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -377,7 +377,7 @@ const skSeo: Record<string, TranslationEntry> = {
     description: "SSH keys settings page meta description",
   },
   "seo.settingsSshKeys.title": {
-    message: "SSH Kľúče",
+    message: "SSH kľúče",
     description: "SSH keys settings page title",
   },
   "seo.settingsDangerZone.title": {

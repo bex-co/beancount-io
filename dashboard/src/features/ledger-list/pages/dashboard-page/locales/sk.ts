@@ -41,7 +41,7 @@ const skDashboardPage: Record<string, TranslationEntry> = {
     description: "Button text while deleting account",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Popis (Voliteľné)",
+    message: "Popis (voliteľné)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -167,7 +167,7 @@ const skDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Zobraziť Viac",
+    message: "Zobraziť viac",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {

@@ -18,7 +18,7 @@ const esStatistics: Record<string, TranslationEntry> = {
     description: "Count column or label",
   },
   "page.statistics.entriesCountByType": {
-    message: "Conteo de Entradas por Tipo",
+    message: "Conteo de entradas por tipo",
     description: "Title for entries count by type section",
   },
   "page.statistics.postingsPerAccountSummary": {
@@ -32,7 +32,7 @@ const esStatistics: Record<string, TranslationEntry> = {
       "Entries Count by Type summary; {entries} is the total entry count, {types} the number of entry types",
   },
   "page.statistics.entryType": {
-    message: "Tipo de Entrada",
+    message: "Tipo de entrada",
     description: "Table column header for entry type",
   },
   "page.statistics.error": {
@@ -52,7 +52,7 @@ const esStatistics: Record<string, TranslationEntry> = {
     description: "Error message for postings data",
   },
   "page.statistics.lastEntryDate": {
-    message: "Fecha de Última Entrada",
+    message: "Fecha de última entrada",
     description: "Table column header for last entry date",
   },
   "page.statistics.loadingEntryStatistics": {
@@ -81,9 +81,8 @@ const esStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "Asientos por {account}",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "Asientos por cuenta",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "Estadísticas",

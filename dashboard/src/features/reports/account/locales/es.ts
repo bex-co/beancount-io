@@ -26,7 +26,7 @@ const esAccountReport: Record<string, TranslationEntry> = {
     description: "Title for account report page",
   },
   "page.accountReport.changesOverTime": {
-    message: "Cambios a lo Largo del Tiempo",
+    message: "Cambios a lo largo del tiempo",
     description: "Label for changes over time section",
   },
   "page.accountReport.changesOverTimeDescription": {
@@ -52,7 +52,7 @@ const esAccountReport: Record<string, TranslationEntry> = {
     description: "Empty state message for account data",
   },
   "page.accountReport.noJournalEntries": {
-    message: "Sin Asientos del Diario",
+    message: "Sin asientos del diario",
     description: "Heading when no journal entries exist",
   },
   "page.accountReport.noJournalEntriesForAccount": {

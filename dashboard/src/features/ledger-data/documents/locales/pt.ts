@@ -9,7 +9,7 @@ const ptDocuments: Record<string, TranslationEntry> = {
     description: "Documents attached to ledger entries",
   },
   "page.documents.filename": {
-    message: "Nome do Arquivo",
+    message: "Nome do arquivo",
     description: "Table column header for filename",
   },
   "page.documents.links": {

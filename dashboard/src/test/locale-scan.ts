@@ -108,8 +108,11 @@ export const EN_COMPARED_LOCALES = SUPPORTED_LANGUAGES.filter(
  * and product names, Beancount directive and metadata keywords, file formats,
  * units, currency and account-name notation, and literal protocol text.
  */
-const ALLOWED_LATIN = [
-  // Brands and products
+/**
+ * Brand and product names, as regex sources. Shared with the capitalization
+ * guard (`locale-capitalization.test.ts`), which lets them keep their capitals.
+ */
+export const PRODUCT_NAMES = [
   "Beancount",
   "beancount",
   "Fava",
@@ -133,6 +136,21 @@ const ALLOWED_LATIN = [
   "Linux",
   "JavaScript",
   "TanStack",
+] as const;
+
+/** Keyboard keys named in hints. */
+export const KEY_NAMES = [
+  "Cmd",
+  "Ctrl",
+  "Enter",
+  "Shift",
+  "Alt",
+  "Tab",
+  "Esc",
+] as const;
+
+const ALLOWED_LATIN = [
+  ...PRODUCT_NAMES,
   // Beancount directives and metadata keys
   "pad",
   "option",
@@ -212,14 +230,7 @@ const ALLOWED_LATIN = [
   "Food",
   "Groceries",
   "Salary",
-  // Keyboard keys named in hints
-  "Cmd",
-  "Ctrl",
-  "Enter",
-  "Shift",
-  "Alt",
-  "Tab",
-  "Esc",
+  ...KEY_NAMES,
   // Lowercase fragments of the above that appear alone
   "io",
   "vs",
@@ -428,6 +439,16 @@ export function untranslatedAgainstEnglish(
   }
   return offenders;
 }
+
+/** A failure line per offender: the locale, key, message and the words. */
+export const offenderLines = (
+  locale: string,
+  offenders: { key: string; message: string; words: string[] }[],
+) =>
+  offenders.map(
+    ({ key, message, words }) =>
+      `${locale}/${key}: ${message} -> ${words.join(" ")}`,
+  );
 
 /** The prefix `i18n:prepare` gives a key until someone translates it. */
 export const TODO_MARKER = "[TODO]";

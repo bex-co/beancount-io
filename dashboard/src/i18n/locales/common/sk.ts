@@ -735,11 +735,6 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Zoznam {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Hierarchia {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Vizuálne znázornenie zloženia {ledgerName} {sectionName}",
     description:

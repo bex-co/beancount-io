@@ -15,18 +15,13 @@ const skReportsShared = {
     message: "Zoznam {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Hierarchia {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Vizuálne znázornenie zloženia {ledgerName} {sectionName}",
     description:
       "Description for hierarchy visualization with dynamic section name",
   },
   "page.reports.incomeVsExpenses": {
-    message: "Príjmy vs Výdavky",
+    message: "Príjmy vs výdavky",
     description: "Title for income vs expenses chart",
   },
 };

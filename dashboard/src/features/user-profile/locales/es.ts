@@ -37,7 +37,7 @@ const esUserProfile: Record<string, TranslationEntry> = {
     description: "Badge label for public repositories",
   },
   "userProfile.recentActivity": {
-    message: "Actividad Reciente",
+    message: "Actividad reciente",
     description: "Heading for recent activity section",
   },
   "userProfile.repositories": {

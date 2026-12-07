@@ -15,11 +15,6 @@ const zhReportsShared = {
     message: "{sectionName}列表",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "{sectionName}层级",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "{ledgerName}{sectionName}组成的可视化表示",
     description:

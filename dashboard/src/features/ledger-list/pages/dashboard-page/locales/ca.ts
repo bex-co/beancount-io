@@ -169,7 +169,7 @@ const caDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Mostrar Més",
+    message: "Mostrar més",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {

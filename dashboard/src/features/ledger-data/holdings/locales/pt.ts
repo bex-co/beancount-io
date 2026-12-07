@@ -13,15 +13,15 @@ const ptHoldings: Record<string, TranslationEntry> = {
     description: "Holdings/investments view in ledger",
   },
   "page.holdings.holdingsByAccount": {
-    message: "Participações por Conta",
+    message: "Participações por conta",
     description: "Tab label for holdings grouped by account",
   },
   "page.holdings.holdingsByCostCurrency": {
-    message: "Participações por Moeda de Custo",
+    message: "Participações por moeda de custo",
     description: "Tab label for holdings grouped by cost currency",
   },
   "page.holdings.holdingsByCurrency": {
-    message: "Participações por Moeda",
+    message: "Participações por moeda",
     description: "Tab label for holdings grouped by currency",
   },
   "page.holdings.missingPrices": {
@@ -39,7 +39,7 @@ const ptHoldings: Record<string, TranslationEntry> = {
     description: "Message when no query results exist",
   },
   "page.holdings.queryResult": {
-    message: "Resultado da Consulta",
+    message: "Resultado da consulta",
     description: "Section title for query result",
   },
   "page.holdings.row": {

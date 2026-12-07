@@ -81,9 +81,8 @@ const ukStatistics: Record<string, TranslationEntry> = {
       "Accessible label shown instead of a percentage when the period has no entries",
   },
   "page.statistics.postingsPerAccount": {
-    message: "Проводки на {account}",
-    description:
-      "Title for postings per account section. {account} is replaced with the translated word for account.",
+    message: "Проводки на рахунок",
+    description: "Title for the postings-per-account section",
   },
   "page.statistics.statistics": {
     message: "Статистика",

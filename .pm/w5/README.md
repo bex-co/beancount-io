@@ -29,7 +29,7 @@
 
 - [ ] **m15** — [Open a document that `option "documents"` found](./blocked/m15/README.md) (7 tasks, ~2¾h) ← routine dashboard-qa 2026-12-03; follow-up to [w21/738](../w21/done/738.md) — **blocked:** shipped on `main` through `9553de9ee`; the production check (t007) waits on the owner deploying the ledger service, backend-v2 and the dashboard
 
-- [ ] **m16** — [Capitalize the dashboard the way each language does, not in English Title Case](./m16/README.md) (8 tasks, ~3¾h) ← routine dashboard-qa 2026-12-04; shares the es, nl, ca and de catalogs with m14
+- [x] **m16** — [Capitalize the dashboard the way each language does, not in English Title Case](./done/m16/README.md) (8 tasks, ~3¾h) ← routine dashboard-qa 2026-12-04; shares the es, nl, ca and de catalogs with m14
 
 ## Dropped
 

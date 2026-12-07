@@ -21,7 +21,7 @@ const ptEvents: Record<string, TranslationEntry> = {
     description: "Label for an event whose type is empty, in the type filter",
   },
   "page.events.noEventsFound": {
-    message: "Nenhum Evento Encontrado",
+    message: "Nenhum evento encontrado",
     description: "Empty state title when no events exist",
   },
   "page.events.noEventsFoundForLedger": {

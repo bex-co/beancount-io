@@ -11,7 +11,7 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
       "Error toast when the browser could not generate a file's local download; the file is unchanged and Download can be tried again. {filename} is the file's name",
   },
   "ledgerEditor.alignAmounts": {
-    message: "Alinhar Valores",
+    message: "Alinhar valores",
     description: "Menu item to align amounts in editor",
   },
   "ledgerEditor.deleteFileConfirmation": {
@@ -89,11 +89,11 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     description: "Confirms replacing the unsaved edit with the latest revision",
   },
   "ledgerEditor.foldAll": {
-    message: "Recolher Tudo",
+    message: "Recolher tudo",
     description: "Menu item to fold all sections in editor",
   },
   "ledgerEditor.leaveWithoutSaving": {
-    message: "Sair Sem Salvar",
+    message: "Sair sem salvar",
     description: "Button to leave page without saving changes",
   },
   "ledgerEditor.loadingFileContent": {
@@ -105,15 +105,15 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     description: "Button to stay on current page with unsaved changes",
   },
   "ledgerEditor.toggleComment": {
-    message: "Alternar Comentário",
+    message: "Alternar comentário",
     description: "Menu item to toggle comment in editor",
   },
   "ledgerEditor.unfoldAll": {
-    message: "Expandir Tudo",
+    message: "Expandir tudo",
     description: "Menu item to unfold all sections in editor",
   },
   "ledgerEditor.unsavedChanges": {
-    message: "Alterações Não Salvas",
+    message: "Alterações não salvas",
     description: "Dialog title for unsaved changes warning",
   },
   "ledgerEditor.unsavedChangesMessage": {

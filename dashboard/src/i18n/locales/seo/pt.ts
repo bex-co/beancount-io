@@ -53,7 +53,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Home page meta description",
   },
   "seo.home.title": {
-    message: "Beancount Dashboard - Contabilidade em Texto Simples",
+    message: "Beancount Dashboard - Contabilidade em texto simples",
     description: "Home page title",
   },
   "seo.ledgerAccount.description": {
@@ -98,7 +98,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Balance sheet page meta description",
   },
   "seo.ledgerBalanceSheet.title": {
-    message: "Balanço Patrimonial - {ledgerName}",
+    message: "Balanço patrimonial - {ledgerName}",
     description: "Balance sheet page title with ledger name",
   },
   "seo.ledgerCashFlow.description": {
@@ -107,7 +107,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Cash flow page meta description",
   },
   "seo.ledgerCashFlow.title": {
-    message: "Fluxo de Caixa - {ledgerName}",
+    message: "Fluxo de caixa - {ledgerName}",
     description: "Cash flow page title with ledger name",
   },
   "seo.ledgerCommodities.description": {
@@ -190,7 +190,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Create file page meta description",
   },
   "seo.ledgerFilesCreate.title": {
-    message: "Criar Arquivo - {ledgerName}",
+    message: "Criar arquivo - {ledgerName}",
     description: "Create file page title with ledger name",
   },
   "seo.ledgerFilesUpload.description": {
@@ -199,7 +199,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Upload files page meta description",
   },
   "seo.ledgerFilesUpload.title": {
-    message: "Enviar Arquivos - {ledgerName}",
+    message: "Enviar arquivos - {ledgerName}",
     description: "Upload files page title with ledger name",
   },
   "seo.ledgerGallery.description": {
@@ -208,7 +208,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Ledger gallery page meta description",
   },
   "seo.ledgerGallery.title": {
-    message: "Galeria de Livros-Razão",
+    message: "Galeria de livros-razão",
     description: "Ledger gallery page title",
   },
   "seo.ledgerHoldings.description": {
@@ -235,7 +235,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Demonstração de Resultados - {ledgerName}",
+    message: "Demonstração de resultados - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -253,7 +253,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
-    message: "Visão Geral - {ledgerName}",
+    message: "Visão geral - {ledgerName}",
     description: "Ledger overview page title with ledger name",
   },
   "seo.ledgerPullRequest.description": {
@@ -325,7 +325,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Balancete de Verificação - {ledgerName}",
+    message: "Balancete de verificação - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {
@@ -359,7 +359,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "Reset password page meta description",
   },
   "seo.resetPassword.title": {
-    message: "Redefinir Senha",
+    message: "Redefinir senha",
     description: "Reset password page title",
   },
   "seo.settingsGeneral.description": {
@@ -368,7 +368,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "General settings page meta description",
   },
   "seo.settingsGeneral.title": {
-    message: "Configurações Gerais",
+    message: "Configurações gerais",
     description: "General settings page title",
   },
   "seo.settingsSshKeys.description": {
@@ -404,7 +404,7 @@ const ptSeo: Record<string, TranslationEntry> = {
     description: "OTP verification page meta description",
   },
   "seo.signUpOtp.title": {
-    message: "Verificar E-mail",
+    message: "Verificar e-mail",
     description: "OTP verification page title",
   },
   "seo.welcome.description": {

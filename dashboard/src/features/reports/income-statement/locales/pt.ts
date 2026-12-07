@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const ptIncomeStatement: Record<string, TranslationEntry> = {
   "page.incomeStatement.expensesBreakdown": {
-    message: "Hierarquia de Despesas",
+    message: "Hierarquia de despesas",
     description: "Tab label for expenses hierarchy section",
   },
   "page.incomeStatement.expensesDescription": {
@@ -14,7 +14,7 @@ const ptIncomeStatement: Record<string, TranslationEntry> = {
     description: "Description for expenses chart",
   },
   "page.incomeStatement.incomeBreakdown": {
-    message: "Hierarquia de Receitas",
+    message: "Hierarquia de receitas",
     description: "Tab label for income hierarchy section",
   },
   "page.incomeStatement.incomeDescription": {
@@ -37,11 +37,11 @@ const ptIncomeStatement: Record<string, TranslationEntry> = {
     description: "Placeholder for chart mode select dropdown",
   },
   "page.incomeStatement.singleBars": {
-    message: "Barras Individuais",
+    message: "Barras individuais",
     description: "Chart mode option for single bars",
   },
   "page.incomeStatement.stackedBars": {
-    message: "Barras Empilhadas",
+    message: "Barras empilhadas",
     description: "Chart mode option for stacked bars",
   },
   "page.incomeStatement.totalNetProfitOverPeriod": {

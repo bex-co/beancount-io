@@ -314,7 +314,7 @@ const frAuth: Record<string, TranslationEntry> = {
     description: "Validation error when passwords don't match",
   },
   "auth.privacyPolicy": {
-    message: "Politique de Confidentialité",
+    message: "Politique de confidentialité",
     description: "Link text for privacy policy",
   },
   "auth.realTimeInsights": {
@@ -369,7 +369,7 @@ const frAuth: Record<string, TranslationEntry> = {
     description: "Button state while sending email",
   },
   "auth.sessionExpired": {
-    message: "Session Expirée",
+    message: "Session expirée",
     description: "Title when signup session is expired",
   },
   "auth.sessionExpiredDescription": {
@@ -467,7 +467,7 @@ const frAuth: Record<string, TranslationEntry> = {
     description: "Prefix text before terms and privacy links on sign up form",
   },
   "auth.termsOfUse": {
-    message: "Conditions d'Utilisation",
+    message: "Conditions d'utilisation",
     description: "Link text for terms of use",
   },
   "auth.tokenExpired": {

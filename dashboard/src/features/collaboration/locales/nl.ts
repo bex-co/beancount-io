@@ -63,7 +63,7 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     description: "Error message when exiting repository fails",
   },
   "collaboration.leaveLedger": {
-    message: "Grootboek Verlaten",
+    message: "Grootboek verlaten",
     description: "Dialog title for leaving a shared ledger",
   },
   "collaboration.leaveLedgerConfirmation": {
@@ -72,7 +72,7 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     description: "Confirmation message for leaving a shared ledger",
   },
   "collaboration.confirmLeave": {
-    message: "Grootboek Verlaten",
+    message: "Grootboek verlaten",
     description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {

@@ -53,7 +53,7 @@ const esGalleryPage: Record<string, TranslationEntry> = {
     description: "Error message when search fails",
   },
   "page.gallery.ledgerGallery": {
-    message: "Galería de Libros Mayores",
+    message: "Galería de libros mayores",
     description: "Title for gallery page",
   },
   "page.gallery.ledgerGalleryDescription": {

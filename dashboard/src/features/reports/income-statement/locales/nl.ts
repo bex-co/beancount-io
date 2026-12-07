@@ -37,11 +37,11 @@ const nlIncomeStatement: Record<string, TranslationEntry> = {
     description: "Placeholder for chart mode select dropdown",
   },
   "page.incomeStatement.singleBars": {
-    message: "Enkele Balken",
+    message: "Enkele balken",
     description: "Chart mode option for single bars",
   },
   "page.incomeStatement.stackedBars": {
-    message: "Gestapelde Balken",
+    message: "Gestapelde balken",
     description: "Chart mode option for stacked bars",
   },
   "page.incomeStatement.totalNetProfitOverPeriod": {

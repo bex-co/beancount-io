@@ -41,7 +41,7 @@ const deDashboardPage: Record<string, TranslationEntry> = {
     description: "Button state while deleting",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Beschreibung (Optional)",
+    message: "Beschreibung (optional)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -61,7 +61,7 @@ const deDashboardPage: Record<string, TranslationEntry> = {
     description: "Placeholder for ledger name input",
   },
   "page.dashboard.failedToLoadLedgers": {
-    message: "Laden des Hauptbuchs fehlgeschlagens",
+    message: "Laden der Hauptbücher fehlgeschlagen",
     description: "Error title when ledgers fail to load",
   },
   "page.dashboard.feedError": {
@@ -168,7 +168,7 @@ const deDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Mehr Anzeigen",
+    message: "Mehr anzeigen",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {

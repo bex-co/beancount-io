@@ -71,7 +71,7 @@ const skCollaboration: Record<string, TranslationEntry> = {
     description: "Error message when exiting repository fails",
   },
   "collaboration.leaveLedger": {
-    message: "Opustiť Hlavnú Knihu",
+    message: "Opustiť hlavnú knihu",
     description: "Dialog title for leaving a shared ledger",
   },
   "collaboration.leaveLedgerConfirmation": {
@@ -80,7 +80,7 @@ const skCollaboration: Record<string, TranslationEntry> = {
     description: "Confirmation message for leaving a shared ledger",
   },
   "collaboration.confirmLeave": {
-    message: "Opustiť Hlavnú Knihu",
+    message: "Opustiť hlavnú knihu",
     description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {

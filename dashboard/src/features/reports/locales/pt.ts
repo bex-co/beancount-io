@@ -15,18 +15,13 @@ const ptReportsShared = {
     message: "Lista {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Hierarquia {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Representação visual da composição de {ledgerName} {sectionName}",
     description:
       "Description for hierarchy visualization with dynamic section name",
   },
   "page.reports.incomeVsExpenses": {
-    message: "Renda vs Despesas",
+    message: "Renda vs despesas",
     description: "Title for income vs expenses chart",
   },
 };

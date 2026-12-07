@@ -41,7 +41,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     description: "Button state while deleting",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Beschrijving (Optioneel)",
+    message: "Beschrijving (optioneel)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -167,7 +167,7 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Toon Meer",
+    message: "Toon meer",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {

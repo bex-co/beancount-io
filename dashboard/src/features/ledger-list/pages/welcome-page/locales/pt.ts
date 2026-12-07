@@ -10,7 +10,7 @@ const ptWelcomePage: Record<string, TranslationEntry> = {
     description: "Description in create ledger dialog",
   },
   "page.welcome.createYourFirstLedger": {
-    message: "Crie Seu Primeiro Livro-Razão",
+    message: "Crie seu primeiro livro-razão",
     description: "Button text to create first ledger",
   },
   "page.welcome.ledgerCreatedSuccess": {

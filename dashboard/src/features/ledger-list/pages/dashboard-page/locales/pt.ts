@@ -5,11 +5,11 @@ export interface TranslationEntry {
 
 const ptDashboardPage: Record<string, TranslationEntry> = {
   "page.dashboard.createLedger": {
-    message: "Criar Livro-Razão",
+    message: "Criar livro-razão",
     description: "Button to create new ledger",
   },
   "page.dashboard.createNewLedger": {
-    message: "Criar Novo Livro-Razão",
+    message: "Criar novo livro-razão",
     description: "Dialog title for creating ledger",
   },
   "page.dashboard.createNewLedgerDescription": {
@@ -41,7 +41,7 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
     description: "Button state while deleting",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Descrição (Opcional)",
+    message: "Descrição (opcional)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -82,7 +82,7 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
     description: "Tooltip shown when save button is disabled due to limit",
   },
   "page.dashboard.ledgerName": {
-    message: "Nome do Livro-Razão",
+    message: "Nome do livro-razão",
     description: "Form label for ledger name field",
   },
   "page.dashboard.ledgerSettingsFor": {
@@ -152,7 +152,7 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
     description: "Label for the slugified repository name preview",
   },
   "page.dashboard.retry": {
-    message: "Tentar Novamente",
+    message: "Tentar novamente",
     description: "Button to retry failed operation",
   },
   "page.dashboard.searchLedgers": {
@@ -169,7 +169,7 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Mostrar Mais",
+    message: "Mostrar mais",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {
@@ -177,7 +177,7 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
     description: "Description in edit ledger dialog",
   },
   "page.dashboard.yourLedgers": {
-    message: "Seus Livros-Razão",
+    message: "Seus livros-razão",
     description: "Section title for user's ledgers list",
   },
   "page.dashboard.goToAccount": {

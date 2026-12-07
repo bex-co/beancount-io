@@ -55,7 +55,7 @@ const ptGalleryPage: Record<string, TranslationEntry> = {
     description: "Error message when search fails",
   },
   "page.gallery.ledgerGallery": {
-    message: "Galeria de Livros-Razão",
+    message: "Galeria de livros-razão",
     description: "Title for gallery page",
   },
   "page.gallery.ledgerGalleryDescription": {

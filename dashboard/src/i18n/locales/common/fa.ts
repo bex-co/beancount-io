@@ -727,11 +727,6 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "فهرست {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "سلسله مراتب {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "نمایش بصری ترکیب {ledgerName} {sectionName}",
     description:

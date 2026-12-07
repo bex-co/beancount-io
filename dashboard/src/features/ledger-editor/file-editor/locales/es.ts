@@ -11,7 +11,7 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
       "Error toast when the browser could not generate a file's local download; the file is unchanged and Download can be tried again. {filename} is the file's name",
   },
   "ledgerEditor.alignAmounts": {
-    message: "Alinear Montos",
+    message: "Alinear montos",
     description: "Menu item to align amounts in editor",
   },
   "ledgerEditor.deleteFileConfirmation": {
@@ -89,11 +89,11 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
     description: "Confirms replacing the unsaved edit with the latest revision",
   },
   "ledgerEditor.foldAll": {
-    message: "Plegar Todo",
+    message: "Plegar todo",
     description: "Menu item to fold all sections in editor",
   },
   "ledgerEditor.leaveWithoutSaving": {
-    message: "Salir Sin Guardar",
+    message: "Salir sin guardar",
     description: "Button to leave page without saving changes",
   },
   "ledgerEditor.loadingFileContent": {
@@ -105,15 +105,15 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
     description: "Button to stay on current page with unsaved changes",
   },
   "ledgerEditor.toggleComment": {
-    message: "Alternar Comentario",
+    message: "Alternar comentario",
     description: "Menu item to toggle comment in editor",
   },
   "ledgerEditor.unfoldAll": {
-    message: "Desplegar Todo",
+    message: "Desplegar todo",
     description: "Menu item to unfold all sections in editor",
   },
   "ledgerEditor.unsavedChanges": {
-    message: "Cambios Sin Guardar",
+    message: "Cambios sin guardar",
     description: "Dialog title for unsaved changes warning",
   },
   "ledgerEditor.unsavedChangesMessage": {

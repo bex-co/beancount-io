@@ -41,7 +41,7 @@ const frDashboardPage: Record<string, TranslationEntry> = {
     description: "Button state while deleting",
   },
   "page.dashboard.descriptionOptional": {
-    message: "Description (Facultatif)",
+    message: "Description (facultatif)",
     description: "Description field label with optional indicator",
   },
   "page.dashboard.editLedger": {
@@ -169,7 +169,7 @@ const frDashboardPage: Record<string, TranslationEntry> = {
       "Accessible name for the ledger switcher, starting with the visible ledger name ({ledger})",
   },
   "page.dashboard.showMore": {
-    message: "Afficher Plus",
+    message: "Afficher plus",
     description: "Button text to load more feed items",
   },
   "page.dashboard.updateLedgerDetails": {

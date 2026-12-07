@@ -9,7 +9,7 @@ const ptErrors: Record<string, TranslationEntry> = {
     description: "Empty state description for no errors",
   },
   "page.errors.errorMessage": {
-    message: "Mensagem de Erro",
+    message: "Mensagem de erro",
     description: "Table column header for error message",
   },
   "page.errors.errors": {
@@ -17,7 +17,7 @@ const ptErrors: Record<string, TranslationEntry> = {
     description: "Errors in ledger file parsing",
   },
   "page.errors.failedToLoadErrors": {
-    message: "Falha ao Carregar Erros",
+    message: "Falha ao carregar erros",
     description: "Error title when errors fail to load",
   },
   "page.errors.line": {
@@ -25,7 +25,7 @@ const ptErrors: Record<string, TranslationEntry> = {
     description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
-    message: "Nenhum Erro Encontrado",
+    message: "Nenhum erro encontrado",
     description: "Empty state title when no errors exist",
   },
   "page.errors.unknownFile": {

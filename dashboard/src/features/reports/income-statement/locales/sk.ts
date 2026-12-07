@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const skIncomeStatement: Record<string, TranslationEntry> = {
   "page.incomeStatement.expensesBreakdown": {
-    message: "Hierarchia Výdavkov",
+    message: "Hierarchia výdavkov",
     description: "Tab label for expenses hierarchy section",
   },
   "page.incomeStatement.expensesDescription": {
@@ -13,7 +13,7 @@ const skIncomeStatement: Record<string, TranslationEntry> = {
     description: "Description for expenses chart",
   },
   "page.incomeStatement.incomeBreakdown": {
-    message: "Hierarchia Príjmov",
+    message: "Hierarchia príjmov",
     description: "Tab label for income hierarchy section",
   },
   "page.incomeStatement.incomeDescription": {
@@ -34,11 +34,11 @@ const skIncomeStatement: Record<string, TranslationEntry> = {
     description: "Placeholder for chart mode select dropdown",
   },
   "page.incomeStatement.singleBars": {
-    message: "Jednotlivé Stĺpce",
+    message: "Jednotlivé stĺpce",
     description: "Chart mode option for single bars",
   },
   "page.incomeStatement.stackedBars": {
-    message: "Stĺpce Navrstvené",
+    message: "Stĺpce navrstvené",
     description: "Chart mode option for stacked bars",
   },
   "page.incomeStatement.totalNetProfitOverPeriod": {

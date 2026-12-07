@@ -542,11 +542,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Auto-generated from code usage",
   },
   "common.relatedLinks.balanceSheet": {
-    message: "Balanço Patrimonial",
+    message: "Balanço patrimonial",
     description: "Link label for balance sheet page",
   },
   "common.relatedLinks.cashFlow": {
-    message: "Fluxo de Caixa",
+    message: "Fluxo de caixa",
     description: "Link label for cash flow page",
   },
   "common.relatedLinks.commodities": {
@@ -578,7 +578,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Link label for import page",
   },
   "common.relatedLinks.incomeStatement": {
-    message: "Demonstração de Resultados",
+    message: "Demonstração de resultados",
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {
@@ -586,7 +586,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "Visão Geral",
+    message: "Visão geral",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {
@@ -602,7 +602,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Link label for trial balance page",
   },
   "common.relatedLinks.versionHistory": {
-    message: "Histórico de Versões",
+    message: "Histórico de versões",
     description: "Link label for version history page",
   },
   "common.results": {
@@ -622,11 +622,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Assets category in accounting",
   },
   "component.conversionSelect.atCost": {
-    message: "Ao Custo",
+    message: "Ao custo",
     description: "Conversion option for cost-based display",
   },
   "component.conversionSelect.atMarketValue": {
-    message: "Ao Valor de Mercado",
+    message: "Ao valor de mercado",
     description: "Conversion option for market value display",
   },
   "common.reports": {
@@ -666,7 +666,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Description for the request a feature menu item",
   },
   "common.balanceSheet": {
-    message: "Balanço Patrimonial",
+    message: "Balanço patrimonial",
     description: "Navigation label for balance sheet financial report",
   },
   "component.searchControls.filters": {
@@ -731,11 +731,6 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Lista {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Hierarquia {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message: "Representação visual da composição de {ledgerName} {sectionName}",
     description:
@@ -746,11 +741,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Income category in accounting",
   },
   "common.cashFlow": {
-    message: "Fluxo de Caixa",
+    message: "Fluxo de caixa",
     description: "Navigation label for cash flow financial report",
   },
   "common.incomeStatement": {
-    message: "Demonstração de Resultados",
+    message: "Demonstração de resultados",
     description: "Navigation label for income statement financial report",
   },
   "common.liabilities": {
@@ -758,11 +753,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Liabilities category in accounting",
   },
   "common.netProfit": {
-    message: "Lucro Líquido",
+    message: "Lucro líquido",
     description: "Label for net profit section",
   },
   "common.netWorth": {
-    message: "Patrimônio Líquido",
+    message: "Patrimônio líquido",
     description: "Label for net worth section",
   },
   "component.accountCombobox.noAccountsFound": {
@@ -784,7 +779,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Message when no ledger files match search",
   },
   "component.emptyState.title": {
-    message: "Nenhum Dado Disponível",
+    message: "Nenhum dado disponível",
     description: "Title when no data is available",
   },
   "component.emptyState.noDataForFilters": {
@@ -796,7 +791,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     description: "Message when search returns no results in combobox",
   },
   "common.overview": {
-    message: "Visão Geral",
+    message: "Visão geral",
     description: "Navigation label for overview/dashboard page",
   },
   "component.errorState.retry": {

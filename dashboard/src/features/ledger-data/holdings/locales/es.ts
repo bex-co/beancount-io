@@ -13,15 +13,15 @@ const esHoldings: Record<string, TranslationEntry> = {
     description: "Holdings/investments view in ledger",
   },
   "page.holdings.holdingsByAccount": {
-    message: "Tenencias por Cuenta",
+    message: "Tenencias por cuenta",
     description: "Tab label for holdings grouped by account",
   },
   "page.holdings.holdingsByCostCurrency": {
-    message: "Tenencias por Moneda de Costo",
+    message: "Tenencias por moneda de costo",
     description: "Tab label for holdings grouped by cost currency",
   },
   "page.holdings.holdingsByCurrency": {
-    message: "Tenencias por Moneda",
+    message: "Tenencias por moneda",
     description: "Tab label for holdings grouped by currency",
   },
   "page.holdings.missingPrices": {
@@ -39,7 +39,7 @@ const esHoldings: Record<string, TranslationEntry> = {
     description: "Message when no query results exist",
   },
   "page.holdings.queryResult": {
-    message: "Resultado de Consulta",
+    message: "Resultado de consulta",
     description: "Section title for query result",
   },
   "page.holdings.row": {

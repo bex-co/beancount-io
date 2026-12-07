@@ -16,11 +16,6 @@ const caReportsShared = {
     message: "Llista {sectionName}",
     description: "Title for hierarchy list card with dynamic section name",
   },
-  "page.reports.hierarchyTitle": {
-    message: "Jerarquia {sectionName}",
-    description:
-      "Title for hierarchy visualization card with dynamic section name",
-  },
   "page.reports.hierarchyVisualizationDescription": {
     message:
       "Representació visual de la composició de {ledgerName} {sectionName}",
