@@ -15,6 +15,8 @@ import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Amount } from "@/common/components/amount";
+import { LedgerAmount } from "@/common/components/ledger-amount";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
   Table,
   TableBody,
@@ -60,6 +62,10 @@ import { readEntrySourceLocation } from "@/features/journal/lib/entry-source-loc
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { getSingleEntryRefusal } from "@/features/journal/lib/single-entry-refusal";
+import {
+  readEntryBalances,
+  type EntryBalanceAmount,
+} from "@/features/journal/lib/entry-context-balances";
 
 export interface EntryContextPanelProps {
   entryHash: string;
@@ -212,6 +218,97 @@ function DiscoveredDocument({
   );
 }
 
+/**
+ * One account's balance: each currency or lot on its own line, since a lot
+ * has commas of its own (`10 GLD {205.78 USD, 2016-05-05}`), in the reader's
+ * separators with every source digit (w5/1237). No amounts is a zero balance.
+ */
+function EntryBalanceAmounts({
+  amounts,
+}: {
+  amounts: readonly EntryBalanceAmount[];
+}) {
+  const formatNumber = useFormatLedgerNumber();
+  if (amounts.length === 0) return formatNumber(0);
+  return amounts.map((amount, index) => {
+    if ("text" in amount) {
+      return (
+        <Amount key={index} className="block">
+          {amount.text}
+        </Amount>
+      );
+    }
+    if (!amount.cost) {
+      return (
+        <LedgerAmount
+          key={index}
+          className="block"
+          number={amount.number}
+          currency={amount.currency}
+        />
+      );
+    }
+    return (
+      <Amount key={index} className="block">
+        <LedgerAmount number={amount.number} currency={amount.currency} />
+        {" {"}
+        <LedgerAmount
+          number={amount.cost.number}
+          currency={amount.cost.currency}
+        />
+        {`${amount.cost.rest}}`}
+      </Amount>
+    );
+  });
+}
+
+/** Balances before or after the entry, one row per account it touches. */
+function EntryBalancesTable({
+  titleId,
+  title,
+  balances,
+}: {
+  titleId: string;
+  title: string;
+  balances: unknown;
+}) {
+  const { t } = useTranslations();
+  return (
+    <div>
+      <div
+        id={titleId}
+        className="p-3 bg-muted/50 text-foreground font-medium text-sm"
+      >
+        {title}
+      </div>
+      <div className="bg-background">
+        <Table aria-labelledby={titleId}>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">{t("common.accountColumn")}</TableHead>
+              <TableHead scope="col" className="text-end">
+                {t("journal.balanceHeader")}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {readEntryBalances(balances).map((balance) => (
+              <TableRow key={balance.account} className="border-border">
+                <TableCell className="font-mono text-sm py-2 align-top">
+                  {balance.account}
+                </TableCell>
+                <TableCell className="font-mono text-sm text-end text-foreground py-2">
+                  <EntryBalanceAmounts amounts={balance.amounts} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 function EntryContextMain({
   data,
   onSave,
@@ -343,21 +440,6 @@ function EntryContextMain({
     ? `${location.filename}:${location.lineno}`
     : (entry?.date ?? entryHash);
 
-  const formatBalances = (balances: Record<string, unknown>) => {
-    if (!balances || typeof balances !== "object") return [];
-
-    return Object.entries(balances).map(([account, amount]) => ({
-      account,
-      amount:
-        typeof amount === "object" &&
-        amount !== null &&
-        "number" in amount &&
-        "currency" in amount
-          ? `${(amount as { number: string; currency: string }).number} ${(amount as { number: string; currency: string }).currency}`
-          : String(amount),
-    }));
-  };
-
   return (
     <div className="space-y-4">
       {generatedFrom && (
@@ -410,7 +492,7 @@ function EntryContextMain({
           </span>
         )}
       </div>
-      {data?.balances_before && data?.balances_after ? (
+      {data?.balances_before || data?.balances_after ? (
         <div className="w-full rounded-md overflow-hidden">
           <button
             type="button"
@@ -437,83 +519,18 @@ function EntryContextMain({
               className="border border-t-0 border-border rounded-b-md overflow-hidden"
             >
               {data?.balances_before && (
-                <div>
-                  <div
-                    id={balancesBeforeTitleId}
-                    className="p-3 bg-muted/50 text-foreground font-medium text-sm"
-                  >
-                    {t("journal.balancesBeforeEntry")}
-                  </div>
-                  <div className="bg-background">
-                    <Table aria-labelledby={balancesBeforeTitleId}>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead scope="col">
-                            {t("common.accountColumn")}
-                          </TableHead>
-                          <TableHead scope="col" className="text-end">
-                            {t("journal.balanceHeader")}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {formatBalances(data.balances_before).map((balance) => (
-                          <TableRow
-                            key={balance.account}
-                            className="border-border"
-                          >
-                            <TableCell className="font-mono text-sm py-2">
-                              {balance.account}
-                            </TableCell>
-                            <TableCell className="font-mono text-sm text-end text-foreground py-2">
-                              <Amount>{balance.amount}</Amount>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
+                <EntryBalancesTable
+                  titleId={balancesBeforeTitleId}
+                  title={t("journal.balancesBeforeEntry")}
+                  balances={data.balances_before}
+                />
               )}
-
               {data?.balances_after && (
-                <div>
-                  <div
-                    id={balancesAfterTitleId}
-                    className="p-3 bg-muted/50 text-foreground font-medium text-sm"
-                  >
-                    {t("journal.balancesAfterEntry")}
-                  </div>
-                  <div className="bg-background">
-                    <Table aria-labelledby={balancesAfterTitleId}>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead scope="col">
-                            {t("common.accountColumn")}
-                          </TableHead>
-                          <TableHead scope="col" className="text-end">
-                            {t("journal.balanceHeader")}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {formatBalances(data.balances_after).map((balance) => (
-                          <TableRow
-                            key={balance.account}
-                            className="border-border"
-                          >
-                            <TableCell className="font-mono text-sm py-2">
-                              {balance.account}
-                            </TableCell>
-                            <TableCell className="font-mono text-sm text-end text-foreground py-2">
-                              <Amount>{balance.amount}</Amount>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
+                <EntryBalancesTable
+                  titleId={balancesAfterTitleId}
+                  title={t("journal.balancesAfterEntry")}
+                  balances={data.balances_after}
+                />
               )}
             </div>
           ) : null}

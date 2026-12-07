@@ -51,7 +51,8 @@ vi.mock("@/common/components/monaco-editor", () => ({
 }));
 
 // Partial context fixture: the observed Equity amounts and source location
-// are retained; additional synthetic inventories exercise unchanged formatting.
+// are retained; additional synthetic inventories exercise the formatting. The
+// ledger service sends each account's balance as a list of amounts.
 const context: GetLedgerEntryContextQuery["getLedgerEntryContext"] = {
   __typename: "EntryContext",
   entry: { meta: { filename: "FY2025/FY2025.bean", lineno: 107 } },
@@ -59,36 +60,57 @@ const context: GetLedgerEntryContextQuery["getLedgerEntryContext"] = {
   sha256sum: "synthetic-context-sha",
   managed_source: null,
   balances_before: {
-    "Equity:Adjustments": "32891112000.00 EUR",
-    "Assets:Brokerage": "150 ACME\n-10230.00 USD",
+    "Equity:Adjustments": ["32891112000.00 EUR"],
+    "Assets:Brokerage": ["150 ACME", "-10230.00 USD"],
     "Expenses:Precise": {
       number: "-9007199254740993.123456789",
       currency: "EUR",
     },
-    "Assets:Empty": "",
+    "Assets:Empty": [],
   },
   balances_after: {
-    "Assets:Empty": "",
+    "Assets:Empty": [],
     "Expenses:Precise": {
       number: "9007199254740993.123456788",
       currency: "EUR",
     },
-    "Equity:Adjustments": "33953638000.00 EUR",
-    "Assets:Brokerage": "175 ACME\n-10230.00 USD\n0.000000001 GLD",
+    "Equity:Adjustments": ["33953638000.00 EUR"],
+    "Assets:Brokerage": ["175 ACME", "-10230.00 USD", "0.000000001 GLD"],
   },
 };
-const beforeRows = [
-  ["Equity:Adjustments", "32891112000.00 EUR"],
-  ["Assets:Brokerage", "150 ACME\n-10230.00 USD"],
-  ["Expenses:Precise", "-9007199254740993.123456789 EUR"],
-  ["Assets:Empty", ""],
-];
-const afterRows = [
-  ["Assets:Empty", ""],
-  ["Expenses:Precise", "9007199254740993.123456788 EUR"],
-  ["Equity:Adjustments", "33953638000.00 EUR"],
-  ["Assets:Brokerage", "175 ACME\n-10230.00 USD\n0.000000001 GLD"],
-];
+// Each amount is a line of its own, in the reader's separators.
+const rows = {
+  en: {
+    before: [
+      ["Equity:Adjustments", "32,891,112,000.00 EUR"],
+      ["Assets:Brokerage", "150 ACME\n-10,230.00 USD"],
+      ["Expenses:Precise", "-9,007,199,254,740,993.123456789 EUR"],
+      ["Assets:Empty", "0"],
+    ],
+    after: [
+      ["Assets:Empty", "0"],
+      ["Expenses:Precise", "9,007,199,254,740,993.123456788 EUR"],
+      ["Equity:Adjustments", "33,953,638,000.00 EUR"],
+      ["Assets:Brokerage", "175 ACME\n-10,230.00 USD\n0.000000001 GLD"],
+    ],
+  },
+  de: {
+    before: [
+      ["Equity:Adjustments", "32.891.112.000,00 EUR"],
+      ["Assets:Brokerage", "150 ACME\n-10.230,00 USD"],
+      ["Expenses:Precise", "-9.007.199.254.740.993,123456789 EUR"],
+      ["Assets:Empty", "0"],
+    ],
+    after: [
+      ["Assets:Empty", "0"],
+      ["Expenses:Precise", "9.007.199.254.740.993,123456788 EUR"],
+      ["Equity:Adjustments", "33.953.638.000,00 EUR"],
+      ["Assets:Brokerage", "175 ACME\n-10.230,00 USD\n0,000000001 GLD"],
+    ],
+  },
+};
+const beforeRows = rows.en.before;
+const afterRows = rows.en.after;
 const labels = {
   en: {
     before: "Balances before entry",
@@ -128,7 +150,9 @@ function tableRows(table: HTMLElement) {
     .map((row) =>
       within(row)
         .getAllByRole("cell")
-        .map((cell) => cell.textContent),
+        .map((cell) =>
+          Array.from(cell.childNodes, (line) => line.textContent).join("\n"),
+        ),
     );
 }
 
@@ -156,7 +180,7 @@ function expectTable(
 
 describe("source-backed Entry Context balance tables", () => {
   it.each(["en", "de"] as const)(
-    "names and labels both phases in %s while retaining exact inventories and reader/source controls",
+    "names and labels both phases in %s with every source digit in the reader's separators, and keeps reader/source controls",
     async (language) => {
       await i18n.changeLanguage(language);
       const catalog = language === "en" ? en : de;
@@ -182,8 +206,16 @@ describe("source-backed Entry Context balance tables", () => {
       expect(disclosure).toHaveFocus();
       await user.keyboard("{Enter}");
       expect(disclosure).toHaveAttribute("aria-expanded", "true");
-      const before = expectTable(labels[language].before, language, beforeRows);
-      const after = expectTable(labels[language].after, language, afterRows);
+      const before = expectTable(
+        labels[language].before,
+        language,
+        rows[language].before,
+      );
+      const after = expectTable(
+        labels[language].after,
+        language,
+        rows[language].after,
+      );
       expect(before.getAttribute("aria-labelledby")).not.toBe(
         after.getAttribute("aria-labelledby"),
       );
@@ -199,8 +231,8 @@ describe("source-backed Entry Context balance tables", () => {
       await user.keyboard("{Enter}");
       expect(
         [
-          expectTable(labels[language].before, language, beforeRows),
-          expectTable(labels[language].after, language, afterRows),
+          expectTable(labels[language].before, language, rows[language].before),
+          expectTable(labels[language].after, language, rows[language].after),
         ].map((table) => table.getAttribute("aria-labelledby")),
       ).toEqual(titleIds);
 
@@ -241,7 +273,7 @@ describe("source-backed Entry Context balance tables", () => {
     },
   );
 
-  it("updates live locale names and headers without changing the table identities or balances", async () => {
+  it("updates live locale names, headers and separators without changing the table identities", async () => {
     const user = userEvent.setup();
     render(
       <I18nextProvider i18n={i18n}>
@@ -262,8 +294,8 @@ describe("source-backed Entry Context balance tables", () => {
     await act(async () => {
       await i18n.changeLanguage("de");
     });
-    expect(expectTable(labels.de.before, "de", beforeRows)).toBe(before);
-    expect(expectTable(labels.de.after, "de", afterRows)).toBe(after);
+    expect(expectTable(labels.de.before, "de", rows.de.before)).toBe(before);
+    expect(expectTable(labels.de.after, "de", rows.de.after)).toBe(after);
     expect(
       [before, after].map((table) => table.getAttribute("aria-labelledby")),
     ).toEqual(titleIds);
