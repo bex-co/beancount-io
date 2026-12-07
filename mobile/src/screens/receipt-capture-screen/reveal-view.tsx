@@ -1,12 +1,19 @@
-import { StyleSheet, Text } from "react-native";
+import { useMemo } from "react";
+import { StyleSheet, Text, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
-import { durations, fontSizes, fontWeights } from "@/common/theme";
+import {
+  amountMaxFontSizeMultiplier,
+  durations,
+  fontSizes,
+  fontWeights,
+  relaxLineHeights,
+} from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { CHROME } from "./chrome";
 import { letterSpacing } from "@/common/rtl";
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   scrim: {
     position: "absolute",
     top: 0,
@@ -23,6 +30,7 @@ const styles = StyleSheet.create({
     color: CHROME.icon,
     fontSize: fontSizes.md,
     fontWeight: fontWeights.medium,
+    textAlign: "center",
     marginTop: 6,
   },
   payee: {
@@ -36,11 +44,13 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.hero,
     fontWeight: fontWeights.medium,
     letterSpacing: letterSpacing(-1),
+    textAlign: "center",
   },
   date: {
     color: CHROME.icon,
     fontSize: fontSizes.md,
     opacity: 0.75,
+    textAlign: "center",
   },
   hint: {
     color: CHROME.icon,
@@ -77,6 +87,11 @@ export const RevealView = ({
   amount,
   date,
 }: ReceiptReveal): JSX.Element => {
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [fontScale],
+  );
   const { t } = useTranslations();
 
   return (
@@ -94,19 +109,37 @@ export const RevealView = ({
           color={CHROME.icon}
         />
       </Animated.View>
-      <Text style={styles.title} accessibilityRole="header">
+      <Text
+        key={`title-${fontScale}`}
+        style={styles.title}
+        accessibilityRole="header"
+      >
         {t("receiptRevealTitle")}
       </Text>
       {/* Staggered so the eye lands on the payee, then the amount, in the
           order the fields are read back. */}
       <Animated.View entering={FadeInDown.duration(durations.base)}>
-        {payee ? <Text style={styles.payee}>{payee}</Text> : null}
+        {payee ? (
+          <Text key={`payee-${fontScale}`} style={styles.payee}>
+            {payee}
+          </Text>
+        ) : null}
       </Animated.View>
       <Animated.View entering={FadeInDown.duration(durations.slow)}>
-        <Text style={styles.amount}>{amount}</Text>
+        <Text
+          key={`amount-${fontScale}`}
+          style={styles.amount}
+          maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+        >
+          {amount}
+        </Text>
       </Animated.View>
-      <Text style={styles.date}>{date}</Text>
-      <Text style={styles.hint}>{t("receiptRevealHint")}</Text>
+      <Text key={`date-${fontScale}`} style={styles.date}>
+        {date}
+      </Text>
+      <Text key={`hint-${fontScale}`} style={styles.hint}>
+        {t("receiptRevealHint")}
+      </Text>
     </Animated.View>
   );
 };

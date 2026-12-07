@@ -3506,6 +3506,452 @@ describe("AccountTransactionsCard live font-scale remeasurement", () => {
   });
 });
 
+describe("ReceiptCaptureScreen PreviewView live font-scale remeasurement", () => {
+  const { PreviewView } = load(
+    "screens/receipt-capture-screen/preview-view.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        AccessibilityInfo: { announceForAccessibility: () => {} },
+        ActivityIndicator: "ActivityIndicator",
+        Image: "Image",
+        Pressable: "Pressable",
+      },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+      },
+      "@/common/theme": {
+        fontSizes: { md: 14, lg: 16 },
+        fontWeights: { medium: "500" },
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: Record<string, unknown>) => {
+            const copy: Record<string, string> = {
+              receiptRetake: "Retake",
+              receiptUpload: "Upload",
+              receiptUploading: "Uploading photo…",
+              receiptUploadingProgress: `Uploading photo… ${params?.percent}%`,
+              receiptParsing: "Reading receipt…",
+              receiptCancel: "Cancel",
+              receiptTryAgain: "Try again",
+              receiptRevealSpoken: `Receipt read: ${params?.summary}`,
+            };
+            return copy[key] ?? key;
+          },
+        }),
+      },
+      "./chrome": {
+        CHROME: {
+          background: "#000",
+          icon: "#fff",
+          scrim: "rgba(0,0,0,0.78)",
+          pillFill: "#262626",
+          pillFillPressed: "#464646",
+          pillText: "#fff",
+        },
+      },
+      "./reveal-view": { RevealView: "RevealView" },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  const baseProps = {
+    shot: {
+      uri: "file:///shot.jpg",
+      mimeType: "image/jpeg",
+      filename: "r.jpg",
+    },
+    onRetake: () => {},
+    onUpload: () => {},
+    onRetry: () => {},
+    onCancel: () => {},
+    onCancelBusy: () => {},
+  };
+
+  it("remounts Retake and Upload pills across large -> AX2 -> large, wraps actions cleanly, and keeps Image and Pressables mounted", () => {
+    const props = { ...baseProps, status: "preview" as const };
+    const before = render(PreviewView, props);
+    fontScale = 2.143;
+    const enlarged = render(PreviewView, props);
+    fontScale = 1;
+    const restored = render(PreviewView, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual(["Retake", "Upload"]);
+    expect(textsEnlarged.map(textOf)).toEqual(["Retake", "Upload"]);
+    expect(textsRestored.map(textOf)).toEqual(["Retake", "Upload"]);
+    expect(textsEnlarged[0].props.key).not.toEqual(textsEnlarged[1].props.key);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    const actionsRow = (tree: Node) =>
+      findAll(
+        tree,
+        (node) =>
+          node.type === "View" &&
+          flatStyle(node.props.style).flexWrap === "wrap",
+      )[0];
+    expect(flatStyle(actionsRow(before).props.style).justifyContent).toBe(
+      "space-between",
+    );
+    expect(flatStyle(actionsRow(before).props.style).gap).toBe(12);
+    expect(flatStyle(actionsRow(enlarged).props.style).justifyContent).toBe(
+      "center",
+    );
+    expect(flatStyle(actionsRow(restored).props.style).justifyContent).toBe(
+      "space-between",
+    );
+
+    // Captured image and pill buttons stay mounted across scale changes.
+    const images = findAll(enlarged, ofType("Image"));
+    const pressables = findAll(enlarged, ofType("Pressable"));
+    expect(images.length).toBe(1);
+    expect(pressables.length).toBe(2);
+    for (const node of [...images, ...pressables]) {
+      expect(node.props.key).toBe(undefined);
+    }
+  });
+
+  it("remounts busy scrim and error overlay texts and relaxes errorText lineHeight at AX2", () => {
+    const busyProps = {
+      ...baseProps,
+      status: "uploading" as const,
+      uploadPercent: 42,
+    };
+    const busyBefore = render(PreviewView, busyProps);
+    fontScale = 2.143;
+    const busyEnlarged = render(PreviewView, busyProps);
+    fontScale = 1;
+    const busyRestored = render(PreviewView, busyProps);
+
+    const busyTextsBefore = findAll(busyBefore, ofType("Text"));
+    const busyTextsEnlarged = findAll(busyEnlarged, ofType("Text"));
+    const busyTextsRestored = findAll(busyRestored, ofType("Text"));
+    expect(busyTextsBefore.map(textOf)).toEqual([
+      "Uploading photo… 42%",
+      "Cancel",
+    ]);
+    expect(busyTextsEnlarged[0].props.key).not.toEqual(
+      busyTextsEnlarged[1].props.key,
+    );
+    busyTextsBefore.forEach((node, index) => {
+      expect(busyTextsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(busyTextsRestored[index].props.key).toEqual(node.props.key);
+    });
+    expect(
+      findAll(busyEnlarged, ofType("ActivityIndicator"))[0].props.key,
+    ).toBe(undefined);
+
+    unmount();
+    const errorProps = {
+      ...baseProps,
+      status: "error" as const,
+      errorMessage: "Upload failed. Please try again.",
+    };
+    const errBefore = render(PreviewView, errorProps);
+    fontScale = 2.143;
+    const errEnlarged = render(PreviewView, errorProps);
+    fontScale = 1;
+    const errRestored = render(PreviewView, errorProps);
+
+    const errTextsBefore = findAll(errBefore, ofType("Text"));
+    const errTextsEnlarged = findAll(errEnlarged, ofType("Text"));
+    const errTextsRestored = findAll(errRestored, ofType("Text"));
+    expect(errTextsBefore.map(textOf)).toEqual([
+      "Upload failed. Please try again.",
+      "Cancel",
+      "Try again",
+      "Retake",
+    ]);
+    expect(new Set(errTextsEnlarged.map((n) => n.props.key)).size).toBe(4);
+    errTextsBefore.forEach((node, index) => {
+      expect(errTextsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(errTextsRestored[index].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(errTextsBefore[0].props.style).lineHeight).toBe(22);
+    expect(flatStyle(errTextsEnlarged[0].props.style).lineHeight).toBe(
+      undefined,
+    );
+    expect(flatStyle(errTextsRestored[0].props.style).lineHeight).toBe(22);
+  });
+});
+
+describe("ReceiptCaptureScreen CameraView live font-scale remeasurement", () => {
+  let permissionState = { granted: false, canAskAgain: false };
+  const { CameraView } = load(
+    "screens/receipt-capture-screen/camera-view.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        AccessibilityInfo: { announceForAccessibility: () => {} },
+        AppState: {
+          addEventListener: () => ({ remove: () => {} }),
+        },
+        Linking: { openSettings: () => {} },
+        Pressable: "Pressable",
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "expo-camera": {
+        CameraView: "ExpoCameraView",
+        useCameraPermissions: () => [
+          permissionState,
+          async () => permissionState,
+          async () => permissionState,
+        ],
+      },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+      },
+      "@/common/theme": {
+        fontSizes: { md: 14 },
+        fontWeights: { medium: "500" },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) => {
+            const copy: Record<string, string> = {
+              receiptCameraPermission:
+                "Camera access is needed to scan receipts.",
+              receiptChooseLibrary: "Choose from Library",
+              receiptCancel: "Cancel",
+              receiptAllowCamera: "Allow Camera",
+              receiptOpenSettings: "Open Settings",
+              receiptCameraNotReady:
+                "Camera isn't ready. Try again or choose from photos.",
+              receiptFlash: "Flash",
+              receiptFlashOn: "On",
+              receiptFlashOff: "Off",
+              receiptTakePhoto: "Take photo",
+            };
+            return copy[key] ?? key;
+          },
+        }),
+      },
+      "@/common/haptics": { haptics: { error: () => {} } },
+      "./chrome": {
+        CHROME: {
+          background: "#000",
+          buttonFill: "rgba(0,0,0,0.55)",
+          icon: "#fff",
+          pillFill: "#262626",
+          pillFillPressed: "#464646",
+          pillText: "#fff",
+          shutterFill: "#fff",
+          shutterRing: "rgba(255,255,255,0.55)",
+        },
+        CONTROL_SIZE: 48,
+        SHUTTER_SIZE: 74,
+      },
+      "./receipt-utils": {
+        cameraPromptPending: () => false,
+      },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  const cameraProps = {
+    onCapture: () => {},
+    onPickFromLibrary: () => {},
+    onClose: () => {},
+  };
+
+  it("remounts denied-permission copy and actions, wraps deniedActions, and relaxes deniedText lineHeight at AX2", () => {
+    permissionState = { granted: false, canAskAgain: false };
+    const before = render(CameraView, cameraProps);
+    fontScale = 2.143;
+    const enlarged = render(CameraView, cameraProps);
+    fontScale = 1;
+    const restored = render(CameraView, cameraProps);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Camera access is needed to scan receipts.",
+      "Choose from Library",
+      "Cancel",
+      "Open Settings",
+    ]);
+    expect(new Set(textsEnlarged.map((n) => n.props.key)).size).toBe(4);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    expect(flatStyle(textsBefore[0].props.style).lineHeight).toBe(22);
+    expect(flatStyle(textsEnlarged[0].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textsRestored[0].props.style).lineHeight).toBe(22);
+
+    const deniedActions = findAll(
+      enlarged,
+      (node) =>
+        node.type === "View" && flatStyle(node.props.style).flexWrap === "wrap",
+    )[0];
+    expect(Boolean(deniedActions)).toBe(true);
+    expect(flatStyle(deniedActions.props.style).justifyContent).toBe("center");
+    for (const button of findAll(enlarged, ofType("Pressable"))) {
+      expect(button.props.key).toBe(undefined);
+    }
+  });
+
+  it("remounts the camera-not-ready notice and relaxes noticeText lineHeight while keeping ExpoCameraView and flash state intact", () => {
+    permissionState = { granted: true, canAskAgain: true };
+    const initial = render(CameraView, cameraProps);
+    // Toggle flash on and trigger onMountError so the notice mounts.
+    const flashBtn = findAll(
+      initial,
+      (node) => node.props.testID === "receipt-toggle-flash",
+    )[0];
+    flashBtn.props.onPress();
+    const cameraNode = findAll(initial, ofType("ExpoCameraView"))[0];
+    cameraNode.props.onMountError();
+
+    const before = render(CameraView, cameraProps);
+    fontScale = 2.143;
+    const enlarged = render(CameraView, cameraProps);
+    fontScale = 1;
+    const restored = render(CameraView, cameraProps);
+
+    const noticeBefore = findAll(
+      before,
+      (node) => node.props.testID === "receipt-camera-notice",
+    )[0];
+    const noticeEnlarged = findAll(
+      enlarged,
+      (node) => node.props.testID === "receipt-camera-notice",
+    )[0];
+    const noticeRestored = findAll(
+      restored,
+      (node) => node.props.testID === "receipt-camera-notice",
+    )[0];
+
+    expect(textOf(noticeBefore)).toBe(
+      "Camera isn't ready. Try again or choose from photos.",
+    );
+    expect(noticeEnlarged.props.key).not.toEqual(noticeBefore.props.key);
+    expect(noticeRestored.props.key).toEqual(noticeBefore.props.key);
+    expect(flatStyle(noticeBefore.props.style).lineHeight).toBe(22);
+    expect(flatStyle(noticeEnlarged.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(noticeRestored.props.style).lineHeight).toBe(22);
+
+    // ExpoCameraView stays unkeyed and retains flash="on".
+    const camEnlarged = findAll(enlarged, ofType("ExpoCameraView"))[0];
+    expect(camEnlarged.props.key).toBe(undefined);
+    expect(camEnlarged.props.flash).toBe("on");
+  });
+});
+
+describe("ReceiptCaptureScreen RevealView live font-scale remeasurement", () => {
+  const { RevealView } = load(
+    "screens/receipt-capture-screen/reveal-view.tsx",
+    {
+      "react-native": reactNative,
+      "react-native-reanimated": {
+        __esModule: true,
+        default: { View: "Animated.View" },
+        FadeIn: { duration: () => "FadeIn" },
+        FadeInDown: { duration: () => "FadeInDown" },
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/theme": {
+        amountMaxFontSizeMultiplier: 1.4,
+        durations: { fast: 120, base: 180, slow: 260 },
+        fontSizes: { sm: 13, md: 14, xxl: 24, hero: 56 },
+        fontWeights: { medium: "500" },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) =>
+            key === "receiptRevealTitle"
+              ? "Receipt read"
+              : key === "receiptRevealHint"
+                ? "Review before saving"
+                : key,
+        }),
+      },
+      "@/common/rtl": { letterSpacing: (n: number) => n },
+      "./chrome": {
+        CHROME: {
+          icon: "#fff",
+          scrim: "rgba(0,0,0,0.78)",
+        },
+      },
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  it("remounts all five RevealView texts, relaxes hint lineHeight, caps amount, and keeps Animated.View wrappers unkeyed", () => {
+    const props = { payee: "Blue Bottle", amount: "$6.50", date: "2026-12-07" };
+    const before = render(RevealView, props);
+    fontScale = 2.143;
+    const enlarged = render(RevealView, props);
+    fontScale = 1;
+    const restored = render(RevealView, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Receipt read",
+      "Blue Bottle",
+      "$6.50",
+      "2026-12-07",
+      "Review before saving",
+    ]);
+    expect(new Set(textsEnlarged.map((n) => n.props.key)).size).toBe(5);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Hero amount caps at 1.4x; hint drops fixed lineHeight: 18 above 1x.
+    expect(textsEnlarged[2].props.maxFontSizeMultiplier).toBe(1.4);
+    expect(flatStyle(textsBefore[4].props.style).lineHeight).toBe(18);
+    expect(flatStyle(textsEnlarged[4].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textsRestored[4].props.style).lineHeight).toBe(18);
+
+    // Animated.View containers stay unkeyed so entering animations never replay.
+    const animatedViews = findAll(enlarged, ofType("Animated.View"));
+    expect(animatedViews.length).toBe(4);
+    for (const view of animatedViews) {
+      expect(view.props.key).toBe(undefined);
+    }
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -3963,6 +4409,41 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/reports-screen/components/account-transactions-card.tsx",
     ["{styles.empty}"],
+  ],
+  // ReceiptCaptureScreen: PreviewView pills/scrim/error, CameraView
+  // denied/notice, and RevealView summary (w23-routine/265).
+  [
+    "screens/receipt-capture-screen/preview-view.tsx",
+    [
+      "{styles.pillText}",
+      "{styles.pillText}",
+      "{styles.scrimText}",
+      "{styles.pillText}",
+      "{styles.errorText}",
+      "{styles.pillText}",
+      "{styles.pillText}",
+      "{styles.pillText}",
+    ],
+  ],
+  [
+    "screens/receipt-capture-screen/camera-view.tsx",
+    [
+      "{styles.deniedText}",
+      "{styles.pillText}",
+      "{styles.pillText}",
+      "{styles.pillText}",
+      "{styles.noticeText}",
+    ],
+  ],
+  [
+    "screens/receipt-capture-screen/reveal-view.tsx",
+    [
+      "{styles.title}",
+      "{styles.payee}",
+      "{styles.amount}",
+      "{styles.date}",
+      "{styles.hint}",
+    ],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

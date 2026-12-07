@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -7,15 +7,21 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { fontSizes, fontWeights } from "@/common/theme";
+import {
+  fontSizes,
+  fontWeights,
+  prefersStackedLayout,
+  relaxLineHeights,
+} from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { CHROME } from "./chrome";
 import { RevealView, type ReceiptReveal } from "./reveal-view";
 import type { CapturedShot } from "./camera-view";
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHROME.background },
   image: { flex: 1 },
   actions: {
@@ -23,14 +29,20 @@ const styles = StyleSheet.create({
     left: 20,
     right: 20,
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
+    gap: 12,
+  },
+  actionsStacked: {
+    justifyContent: "center",
   },
   pill: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 24,
     paddingVertical: 15,
     borderRadius: 28,
     backgroundColor: CHROME.pillFill,
     minWidth: 132,
+    maxWidth: "100%",
     alignItems: "center",
   },
   pillPressed: { backgroundColor: CHROME.pillFillPressed },
@@ -38,6 +50,7 @@ const styles = StyleSheet.create({
     color: CHROME.pillText,
     fontSize: fontSizes.lg,
     fontWeight: fontWeights.medium,
+    textAlign: "center",
   },
   // Full-screen blocking overlay over the still, not a content area waiting on a
   // query — a spinner is right here, a LoadingTile skeleton would not be.
@@ -102,6 +115,11 @@ export const PreviewView = ({
   uploadPercent?: number | null;
 }) => {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [fontScale],
+  );
   const { t } = useTranslations();
 
   const busyLabel =
@@ -144,7 +162,13 @@ export const PreviewView = ({
       />
 
       {status === "preview" ? (
-        <View style={[styles.actions, { bottom: insets.bottom + 28 }]}>
+        <View
+          style={[
+            styles.actions,
+            prefersStackedLayout(fontScale) && styles.actionsStacked,
+            { bottom: insets.bottom + 28 },
+          ]}
+        >
           <Pressable
             testID="receipt-retake"
             accessibilityRole="button"
@@ -154,7 +178,9 @@ export const PreviewView = ({
             ]}
             onPress={onRetake}
           >
-            <Text style={styles.pillText}>{t("receiptRetake")}</Text>
+            <Text key={`retake-${fontScale}`} style={styles.pillText}>
+              {t("receiptRetake")}
+            </Text>
           </Pressable>
           <Pressable
             testID="receipt-upload"
@@ -165,7 +191,9 @@ export const PreviewView = ({
             ]}
             onPress={onUpload}
           >
-            <Text style={styles.pillText}>{t("receiptUpload")}</Text>
+            <Text key={`upload-${fontScale}`} style={styles.pillText}>
+              {t("receiptUpload")}
+            </Text>
           </Pressable>
         </View>
       ) : null}
@@ -173,7 +201,9 @@ export const PreviewView = ({
       {busyLabel ? (
         <View style={styles.scrim}>
           <ActivityIndicator size="large" color={CHROME.icon} />
-          <Text style={styles.scrimText}>{busyLabel}</Text>
+          <Text key={`scrim-${fontScale}`} style={styles.scrimText}>
+            {busyLabel}
+          </Text>
           <Pressable
             testID="receipt-busy-cancel"
             accessibilityRole="button"
@@ -183,7 +213,9 @@ export const PreviewView = ({
             ]}
             onPress={onCancelBusy}
           >
-            <Text style={styles.pillText}>{t("receiptCancel")}</Text>
+            <Text key={`busy-cancel-${fontScale}`} style={styles.pillText}>
+              {t("receiptCancel")}
+            </Text>
           </Pressable>
         </View>
       ) : null}
@@ -192,7 +224,11 @@ export const PreviewView = ({
 
       {status === "error" ? (
         <View style={styles.scrim}>
-          <Text style={styles.errorText} accessibilityRole="alert">
+          <Text
+            key={`error-message-${fontScale}`}
+            style={styles.errorText}
+            accessibilityRole="alert"
+          >
             {errorMessage}
           </Text>
           <View style={styles.errorActions}>
@@ -205,7 +241,9 @@ export const PreviewView = ({
               ]}
               onPress={onCancel}
             >
-              <Text style={styles.pillText}>{t("receiptCancel")}</Text>
+              <Text key={`error-cancel-${fontScale}`} style={styles.pillText}>
+                {t("receiptCancel")}
+              </Text>
             </Pressable>
             {onRetry ? (
               <Pressable
@@ -217,7 +255,9 @@ export const PreviewView = ({
                 ]}
                 onPress={onRetry}
               >
-                <Text style={styles.pillText}>{t("receiptTryAgain")}</Text>
+                <Text key={`error-retry-${fontScale}`} style={styles.pillText}>
+                  {t("receiptTryAgain")}
+                </Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -229,7 +269,9 @@ export const PreviewView = ({
               ]}
               onPress={onRetake}
             >
-              <Text style={styles.pillText}>{t("receiptRetake")}</Text>
+              <Text key={`error-retake-${fontScale}`} style={styles.pillText}>
+                {t("receiptRetake")}
+              </Text>
             </Pressable>
           </View>
         </View>

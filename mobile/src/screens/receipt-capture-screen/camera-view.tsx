@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -14,13 +15,13 @@ import {
   useCameraPermissions,
 } from "expo-camera";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { fontSizes, fontWeights } from "@/common/theme";
+import { fontSizes, fontWeights, relaxLineHeights } from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { haptics } from "@/common/haptics";
 import { CHROME, CONTROL_SIZE, SHUTTER_SIZE } from "./chrome";
 import { cameraPromptPending } from "./receipt-utils";
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHROME.background },
   camera: { flex: 1 },
   topBar: {
@@ -86,19 +87,27 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
   },
-  deniedActions: { flexDirection: "row", gap: 12 },
+  deniedActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 12,
+  },
   deniedPrimary: { marginBottom: 12 },
   pill: {
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 28,
     backgroundColor: CHROME.pillFill,
+    alignItems: "center",
+    maxWidth: "100%",
   },
   pillPressed: { backgroundColor: CHROME.pillFillPressed },
   pillText: {
     color: CHROME.pillText,
     fontSize: fontSizes.md,
     fontWeight: fontWeights.medium,
+    textAlign: "center",
   },
 });
 
@@ -120,6 +129,11 @@ export const CameraView = ({
   onClose: () => void;
 }) => {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [fontScale],
+  );
   const { t } = useTranslations();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const cameraRef = useRef<ExpoCameraView>(null);
@@ -209,7 +223,9 @@ export const CameraView = ({
             size={48}
             color={CHROME.icon}
           />
-          <Text style={styles.deniedText}>{t("receiptCameraPermission")}</Text>
+          <Text key={`denied-text-${fontScale}`} style={styles.deniedText}>
+            {t("receiptCameraPermission")}
+          </Text>
           {/* A receipt already in the library — a screenshot, an emailed
               image — needs no camera (w21/017). */}
           <Pressable
@@ -222,7 +238,9 @@ export const CameraView = ({
             ]}
             onPress={onPickFromLibrary}
           >
-            <Text style={styles.pillText}>{t("receiptChooseLibrary")}</Text>
+            <Text key={`denied-library-${fontScale}`} style={styles.pillText}>
+              {t("receiptChooseLibrary")}
+            </Text>
           </Pressable>
           <View style={styles.deniedActions}>
             <Pressable
@@ -233,7 +251,9 @@ export const CameraView = ({
               ]}
               onPress={onClose}
             >
-              <Text style={styles.pillText}>{t("receiptCancel")}</Text>
+              <Text key={`denied-cancel-${fontScale}`} style={styles.pillText}>
+                {t("receiptCancel")}
+              </Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [
@@ -247,7 +267,10 @@ export const CameraView = ({
                   : Linking.openSettings()
               }
             >
-              <Text style={styles.pillText}>
+              <Text
+                key={`denied-permission-${fontScale}`}
+                style={styles.pillText}
+              >
                 {permission.canAskAgain
                   ? t("receiptAllowCamera")
                   : t("receiptOpenSettings")}
@@ -278,6 +301,7 @@ export const CameraView = ({
           pointerEvents="none"
         >
           <Text
+            key={`notice-${fontScale}`}
             testID="receipt-camera-notice"
             style={styles.noticeText}
             accessibilityLiveRegion="polite"
