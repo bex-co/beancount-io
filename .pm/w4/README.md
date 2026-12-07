@@ -4,6 +4,7 @@
 
 ## Inbox
 
+- **1120** — Overview with no Time filter: the latest month's Assets count a future-dated price, and Valuation details is hidden (triage, dashboard, A2) ← follow-up from closing 1031 on production, 2026-12-06 ([note](./1120.md))
 
 
 
