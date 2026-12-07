@@ -2,7 +2,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
-import type { ParsedRow } from "../../../../types";
+import type {
+  ImportResult,
+  ImportTransaction,
+  ParsedRow,
+} from "../../../../types";
 
 // The duplicate check reads the ledger; these rows are new (w2/122).
 vi.mock("../../../../hooks/use-import-duplicates", () => ({
@@ -83,7 +87,14 @@ const row = (
 
 const MIXED = [row("euro", "€-1.25"), row("pound", "£2.50")];
 
-const onSubmit = vi.fn();
+// The ledger accepts every batch these cases send.
+const onSubmit = vi.fn<
+  (transactions: ImportTransaction[]) => Promise<ImportResult>
+>(async () => ({
+  success: true,
+  message: null,
+  successCount: 1,
+}));
 
 function renderForm(rows: ParsedRow[]) {
   render(
@@ -94,7 +105,6 @@ function renderForm(rows: ParsedRow[]) {
       onConfigDraftChange={() => {}}
       onSubmit={onSubmit}
       onBack={() => {}}
-      isSubmitting={false}
     />,
   );
 }

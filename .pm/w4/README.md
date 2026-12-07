@@ -101,7 +101,7 @@
 
 ## Milestones
 
-- [ ] **m61** — [A refused or interrupted import keeps your mapping](./m61/README.md) (7 tasks) ← promoted w5/1276 and w5/1311 (dashboard-qa, 2026-11-28/12-01); `/pm-brainstorm for w4` candidate 3, verified 2026-12-06; user request via /pmx, 2026-12-06; user routed to w4
+- [x] **m61** — [A refused or interrupted import keeps your mapping](./done/m61/README.md) (7 tasks) ← promoted w5/1276 and w5/1311 (dashboard-qa, 2026-11-28/12-01); `/pm-brainstorm for w4` candidate 3, verified 2026-12-06; user request via /pmx, 2026-12-06; user routed to w4
 - [x] **m60** — [New Entry books exactly the amount you meant](./done/m60/README.md) (6 tasks) ← promoted w5/1473 and w5/1300 (dashboard-qa, 2026-12-06/12-01); `/pm-brainstorm for w4` candidate 2, verified 2026-12-06; t002 changes one clause of w3-routine/m26 by user decision; user request via /pmx, 2026-12-06; user routed to w4
 - [ ] **m59** — [Holdings loads and values every ledger by its own prices](./blocked/m59/README.md) (8 tasks) ← promoted w5/1450, w5/1477 and w5/1231 (dashboard-qa and mcp-qa, 2026-11-27…12-06; two are regressions from the 2026-12-05 deploy); `/pm-brainstorm for w4` candidate 1, verified 2026-12-06; user request via /pmx, 2026-12-06; user routed to w4 — **blocked:** shipped on `main` through `fd560e129`; the production check (t004) waits on the owner deploying the ledger service and the dashboard
 - [x] **m58** — [Report each holding's cost currency on the balance reads](./done/m58/README.md) (6 tasks) ← promoted from 1119 (owner decision 2026-10-31); unblocks 1031, w21/554, w21/556 — shipped `123d817e2`…`f4d2a1c04`; deployed reads verified on REST, GraphQL and MCP 2026-11-02

@@ -583,19 +583,6 @@ const faImporter: Record<string, TranslationEntry> = {
     message: "{count} تراکنش با موفقیت وارد شدند",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} تراکنش وارد نشدند",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} تراکنش وارد نشد",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} تراکنش وارد نشدند",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "مشاهده دفتر روزنامه",
     description: "Button to view journal after import",
@@ -603,15 +590,6 @@ const faImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "وارد کردن بیشتر",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "تراکنش‌های ناموفق:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "ردیف",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "واردات ناموفق بود",
@@ -621,29 +599,9 @@ const faImporter: Record<string, TranslationEntry> = {
     message: "هنگام واردات تراکنش‌ها خطایی رخ داد",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "جزئیات خطا:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "شروع مجدد",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "واردات هوشمند",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "توجه",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…و {count} خطای دیگر",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…و {count} خطای دیگر",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "ویرایش {field}، ردیف {row}. مقدار فعلی: {value}",

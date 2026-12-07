@@ -628,23 +628,6 @@ const frImporter: Record<string, TranslationEntry> = {
     message: "{count} transactions importées avec succès",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} transactions n'ont pas pu être importées",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} transaction n'a pas pu être importée",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} transactions n'ont pas pu être importées",
-    description: "Partial failure message for multiple transactions",
-  },
-  "importer.finish.partialFailure_many": {
-    message: "{count} transactions n'ont pas pu être importées",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Voir le journal",
     description: "Button to view journal after import",
@@ -652,15 +635,6 @@ const frImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Importer plus",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Transactions échouées :",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Ligne",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Échec de l'importation",
@@ -670,33 +644,9 @@ const frImporter: Record<string, TranslationEntry> = {
     message: "Une erreur s'est produite lors de l'importation des transactions",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Détails de l'erreur :",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Recommencer",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Import intelligent",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Remarque",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "… et {count} autre erreur",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_many": {
-    message: "… et {count} autres erreurs",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "… et {count} autres erreurs",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Modifiez {field}, ligne {row}. Valeur actuelle : {value}",

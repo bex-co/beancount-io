@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,10 +18,15 @@ import {
   FormMessage,
 } from "@/common/components/ui/form";
 import { Button } from "@/common/components/ui/button";
-import { Alert, AlertDescription } from "@/common/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/common/components/ui/alert";
 import { AlertCircle } from "lucide-react";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import {
   AccountCombobox,
   CurrencyCombobox,
@@ -32,7 +37,11 @@ import {
   AICategorizationIncompleteError,
   type AISuggestion,
 } from "../../../utils/categorize-in-batches";
-import type { ParsedRow, ImportTransaction } from "../../../types";
+import type {
+  ParsedRow,
+  ImportResult,
+  ImportTransaction,
+} from "../../../types";
 import {
   buildImportConfigFormValues,
   getValidImportRows,
@@ -53,9 +62,9 @@ interface TransactionConfigFormProps {
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
-  onSubmit: (transactions: ImportTransaction[]) => void;
+  /** Sends the batch; a refusal leaves this form mounted with its draft. */
+  onSubmit: (transactions: ImportTransaction[]) => Promise<ImportResult>;
   onBack: () => void;
-  isSubmitting: boolean;
 }
 
 export function TransactionConfigForm({
@@ -65,10 +74,10 @@ export function TransactionConfigForm({
   onConfigDraftChange,
   onSubmit,
   onBack,
-  isSubmitting,
 }: TransactionConfigFormProps) {
   const { t, i18n } = useTranslations();
   const targetsHeadingId = useId();
+  const refusalId = useId();
   const { primaryCurrency } = useLedger();
   const validRows = useMemo(() => getValidImportRows(rows), [rows]);
 
@@ -255,12 +264,17 @@ export function TransactionConfigForm({
     return applied;
   };
 
-  const handleSubmit = (data: FormData) => {
+  // The ledger's answer to the last attempt, shown once beside Import while
+  // every row, account and selection stays as it was, so the reader fixes the
+  // one row it names and imports again (w5/1276). A new attempt clears it.
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  const handleSubmit = async (data: FormData) => {
     // One Currency posts every selected row, so a row written in another is
     // refused, and focus moves to the alert saying why (w4/m44).
     if (currencyConflicts.length > 0) {
       conflictAlertRef.current?.focus();
-      return;
+      return false;
     }
     const selectedTransactions = data.transactions.filter(
       (txn) => txn.selected,
@@ -279,8 +293,20 @@ export function TransactionConfigForm({
         currency: data.defaultCurrency,
       }),
     );
-    onSubmit(transactions);
+    const result = await onSubmit(transactions);
+    if (!result.success) setRefusal(result.message);
+    return result.success;
   };
+
+  // Every control that shapes the payload is frozen while its batch is
+  // pending: the request already holds the old values, and success discards
+  // the form (w4/280). A refusal unfreezes it and hands focus back to Import.
+  const { submit, pending } = usePendingSubmit(
+    form,
+    handleSubmit,
+    undefined,
+    () => setRefusal(null),
+  );
 
   const watchedTransactions = form.watch("transactions");
   const watchedCurrency = form.watch("defaultCurrency");
@@ -340,7 +366,7 @@ export function TransactionConfigForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
+      <form onSubmit={submit} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>
@@ -351,9 +377,6 @@ export function TransactionConfigForm({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Every control that shapes the payload is frozen while its
-                batch is pending: the request already holds the old values,
-                and success discards the form (w4/280). */}
             <div className="grid grid-cols-2 gap-4">
               <FormField
                 control={form.control}
@@ -368,7 +391,7 @@ export function TransactionConfigForm({
                         ledgerId={ledgerId}
                         value={field.value}
                         onValueChange={field.onChange}
-                        disabled={isSubmitting}
+                        disabled={pending}
                         placeholder={t(
                           "importer.configure.sourceAccountPlaceholder",
                         )}
@@ -398,7 +421,7 @@ export function TransactionConfigForm({
                         ledgerId={ledgerId}
                         value={field.value}
                         onValueChange={field.onChange}
-                        disabled={isSubmitting}
+                        disabled={pending}
                         className={cn(
                           !field.value && "border-destructive ring-destructive",
                         )}
@@ -452,24 +475,35 @@ export function TransactionConfigForm({
                 onAICategorize={handleAICategorize}
                 aiLoading={aiLoading}
                 transactionCount={validRows.length}
-                disabled={isSubmitting}
+                disabled={pending}
               />
             </div>
+
+            {refusal && (
+              <Alert variant="destructive" id={refusalId}>
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>{t("importer.finish.failedTitle")}</AlertTitle>
+                <AlertDescription>
+                  <p className="break-words">{refusal}</p>
+                </AlertDescription>
+              </Alert>
+            )}
 
             <div className="flex justify-between">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onBack}
-                disabled={isSubmitting}
+                disabled={pending}
               >
                 {t("importer.configure.back")}
               </Button>
               <Button
                 type="submit"
-                disabled={selectedCount === 0 || isSubmitting}
+                disabled={selectedCount === 0 || pending}
+                aria-describedby={refusal ? refusalId : undefined}
               >
-                {isSubmitting
+                {pending
                   ? t("importer.configure.importing")
                   : t("importer.configure.importButton", {
                       count: selectedCount,

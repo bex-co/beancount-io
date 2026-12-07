@@ -533,15 +533,6 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "成功导入了{count}笔交易",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count}笔交易导入失败",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count}笔交易导入失败",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "查看日记账",
     description: "Button to view journal after import",
@@ -549,15 +540,6 @@ const zhImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "导入更多",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "失败的交易：",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "行",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "导入失败",
@@ -567,25 +549,9 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "导入交易时发生错误",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "错误详情：",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "重新开始",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "智能导入",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "注意",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…另有 {count} 个错误",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "编辑 {field}，第 {row} 行。当前值：{value}",

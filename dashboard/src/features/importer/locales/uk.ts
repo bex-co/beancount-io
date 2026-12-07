@@ -663,27 +663,6 @@ const ukImporter: Record<string, TranslationEntry> = {
     message: "{count} транзакції успішно імпортовані",
     description: "Success message for fractional transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} транзакцій не вдалося імпортувати",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} транзакцію не вдалося імпортувати",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_few": {
-    message: "{count} транзакції не вдалося імпортувати",
-    description: "Partial failure message for 2\u20134 transactions",
-  },
-  "importer.finish.partialFailure_many": {
-    message: "{count} транзакцій не вдалося імпортувати",
-    description: "Partial failure message for multiple transactions",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} транзакції не вдалося імпортувати",
-    description: "Partial failure message for fractional transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Переглянути журнал",
     description: "Button to view journal after import",
@@ -691,15 +670,6 @@ const ukImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Імпортувати більше",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Невдалі транзакції:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Рядок",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Імпорт не вдався",
@@ -709,37 +679,9 @@ const ukImporter: Record<string, TranslationEntry> = {
     message: "Сталася помилка під час імпорту транзакцій",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Деталі помилки:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Почати спочатку",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Розумний імпорт",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Примітка",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…і ще {count} помилка",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_few": {
-    message: "…і ще {count} помилки",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_many": {
-    message: "…і ще {count} помилок",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…і ще {count} помилки",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Редагувати {field}, рядок {row}. Поточне значення: {value}",

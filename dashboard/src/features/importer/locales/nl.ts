@@ -585,19 +585,6 @@ const nlImporter: Record<string, TranslationEntry> = {
     message: "{count} transacties succesvol geïmporteerd",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} transacties konden niet worden geïmporteerd",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} transactie kon niet worden geïmporteerd",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} transacties konden niet worden geïmporteerd",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Bekijk journaal",
     description: "Button to view journal after import",
@@ -605,15 +592,6 @@ const nlImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Meer importeren",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Mislukte transacties:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Rij",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Importeren mislukt",
@@ -623,29 +601,9 @@ const nlImporter: Record<string, TranslationEntry> = {
     message: "Er is een fout opgetreden tijdens het importeren van transacties",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Foutdetails:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Opnieuw beginnen",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Slim importeren",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Opmerking",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…en nog {count} fout",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…en nog {count} fouten",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Bewerk {field}, rij {row}. Huidige waarde: {value}",

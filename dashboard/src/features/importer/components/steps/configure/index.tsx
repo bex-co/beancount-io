@@ -1,5 +1,9 @@
 import { TransactionConfigForm } from "./transaction-config-form";
-import type { CSVParseResult, ImportTransaction } from "../../../types";
+import type {
+  CSVParseResult,
+  ImportResult,
+  ImportTransaction,
+} from "../../../types";
 import type { ImportConfigDraft } from "../../../lib/import-config-draft";
 
 type ConfigureStepProps = {
@@ -7,9 +11,8 @@ type ConfigureStepProps = {
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
-  onSubmit: (transactions: ImportTransaction[]) => void;
+  onSubmit: (transactions: ImportTransaction[]) => Promise<ImportResult>;
   onBack: () => void;
-  isSubmitting: boolean;
 };
 
 /**
@@ -22,7 +25,6 @@ export function ConfigureStep({
   onConfigDraftChange,
   onSubmit,
   onBack,
-  isSubmitting,
 }: ConfigureStepProps) {
   return (
     <TransactionConfigForm
@@ -32,7 +34,6 @@ export function ConfigureStep({
       onConfigDraftChange={onConfigDraftChange}
       onSubmit={onSubmit}
       onBack={onBack}
-      isSubmitting={isSubmitting}
     />
   );
 }

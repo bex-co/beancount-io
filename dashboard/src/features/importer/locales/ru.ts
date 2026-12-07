@@ -664,27 +664,6 @@ const ruImporter: Record<string, TranslationEntry> = {
     message: "{count} транзакции успешно импортированы",
     description: "Success message for fractional transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} транзакций не удалось импортировать",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} транзакция не удалось импортировать",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_few": {
-    message: "{count} транзакции не удалось импортировать",
-    description: "Partial failure message for 2\u20134 transactions",
-  },
-  "importer.finish.partialFailure_many": {
-    message: "{count} транзакций не удалось импортировать",
-    description: "Partial failure message for multiple transactions",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} транзакции не удалось импортировать",
-    description: "Partial failure message for fractional transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Посмотреть журнал",
     description: "Button to view journal after import",
@@ -692,15 +671,6 @@ const ruImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Импортировать еще",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Неудачные транзакции:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Строка",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Импорт не удался",
@@ -710,37 +680,9 @@ const ruImporter: Record<string, TranslationEntry> = {
     message: "Произошла ошибка при импорте транзакций",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Подробности ошибки:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Начать сначала",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Умный импорт",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Примечание",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…и ещё {count} ошибка",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_few": {
-    message: "…и ещё {count} ошибки",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_many": {
-    message: "…и ещё {count} ошибок",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…и ещё {count} ошибки",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Изменить {field}, строка {row}. Текущее значение: {value}",

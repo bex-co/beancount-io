@@ -585,19 +585,6 @@ const enImporter: Record<string, TranslationEntry> = {
     message: "Successfully imported {count} transactions",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} transactions failed to import",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} transaction failed to import",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} transactions failed to import",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "View Journal",
     description: "Button to view journal after import",
@@ -606,15 +593,6 @@ const enImporter: Record<string, TranslationEntry> = {
     message: "Import More",
     description: "Button to import more transactions",
   },
-  "importer.finish.failedTransactions": {
-    message: "Failed Transactions:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Row",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
-  },
   "importer.finish.failedTitle": {
     message: "Import Failed",
     description: "Title for failed import",
@@ -622,26 +600,6 @@ const enImporter: Record<string, TranslationEntry> = {
   "importer.finish.failedMessage": {
     message: "An error occurred while importing transactions",
     description: "Default error message for failed import",
-  },
-  "importer.finish.errorDetails": {
-    message: "Error Details:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Start Over",
-    description: "Button to restart import process",
-  },
-  "importer.finish.note": {
-    message: "Note",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…and {count} more error",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…and {count} more errors",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Edit {field}, row {row}. Current value: {value}",

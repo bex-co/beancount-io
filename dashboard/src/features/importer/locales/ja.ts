@@ -541,15 +541,6 @@ const jaImporter: Record<string, TranslationEntry> = {
     message: "{count}件のトランザクションを正常にインポートしました",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count}件のトランザクションのインポートに失敗しました",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count}件のトランザクションのインポートに失敗しました",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "ジャーナルを表示",
     description: "Button to view journal after import",
@@ -557,15 +548,6 @@ const jaImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "さらにインポート",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "失敗したトランザクション：",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "行",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "インポート失敗",
@@ -575,25 +557,9 @@ const jaImporter: Record<string, TranslationEntry> = {
     message: "トランザクションのインポート中にエラーが発生しました",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "エラーの詳細：",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "最初からやり直す",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "スマートインポート",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "注",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…さらに {count} 件のエラー",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "{field}（{row} 行目）を編集します。現在の値: {value}",

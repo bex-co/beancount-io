@@ -75,10 +75,9 @@ export type ImportStep =
 
 export type ImportResult = {
   success: boolean;
+  /** Why the ledger refused the batch; always set when `success` is false. */
   message: string | null;
   successCount: number;
-  failureCount: number;
-  errors?: BulkImportError[];
 };
 
 export type CSVParseResult = {
@@ -95,18 +94,8 @@ export type CSVParseResult = {
    * header-only file is honestly empty (w4/961).
    */
   blockLlmFallback?: "unsupported-precision" | "recognized-layout";
-};
-
-export type BulkImportError = {
-  index: number;
-  message: string;
-};
-
-export type BulkImportResult = {
-  success: boolean;
-  successCount: number;
-  failureCount: number;
-  errors?: BulkImportError[];
+  /** The server's AI read these rows; reading them again spends AI tokens. */
+  readByAi?: boolean;
 };
 
 /**

@@ -96,7 +96,6 @@ function Workflow({ rows }: { rows: ReturnType<typeof parse> }) {
       onConfigDraftChange={() => {}}
       onSubmit={submitImport}
       onBack={() => {}}
-      isSubmitting={false}
     />
   );
 }

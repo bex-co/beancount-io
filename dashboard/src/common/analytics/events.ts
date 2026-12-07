@@ -182,6 +182,21 @@ export interface AnalyticsEvents {
    * free dimension, so this reports frequency with zero custom-dimension budget.
    */
   bql_query_executed: Record<string, never>;
+  /**
+   * The ledger accepted a Smart Import batch. Fired once per accepted attempt
+   * from `importer/hooks/use-import-submit.ts`, the single submit path. Bare,
+   * like `bql_query_executed`: the event name alone counts imports per user,
+   * and no row, account, payee or amount is sent (docs/event-taxonomy.md §4).
+   */
+  import_completed: Record<string, never>;
+  /**
+   * A Smart Import attempt did not land: the ledger refused the batch, the
+   * request failed, or write access was gone. Fired once per attempt from the
+   * same submit path, also bare. An `import_failed` followed by an
+   * `import_completed` in one session is a refused import the reader fixed
+   * and finished without uploading again (w4/m61).
+   */
+  import_failed: Record<string, never>;
   /** A user opened a release from the What's new block. No release identifiers. */
   changelog_release_opened: { surface: "dashboard" };
   /**

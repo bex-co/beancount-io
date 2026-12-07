@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
-import type { ImportTransaction, ParsedRow } from "../../../../types";
+import type {
+  ImportResult,
+  ImportTransaction,
+  ParsedRow,
+} from "../../../../types";
 
 // The duplicate check reads the ledger; these rows are new (w2/122).
 vi.mock("../../../../hooks/use-import-duplicates", () => ({
@@ -69,13 +73,13 @@ const rows: ParsedRow[] = [
   },
 ];
 
-/** Submits once and stays pending until `settle` is clicked. */
+/** Each submit stays pending until `settle` refuses it. */
 function PendingHarness({
   onSubmit,
 }: {
   onSubmit: (t: ImportTransaction[]) => void;
 }) {
-  const [pending, setPending] = useState(false);
+  const refuse = useRef<(() => void) | null>(null);
   return (
     <>
       <TransactionConfigForm
@@ -85,12 +89,18 @@ function PendingHarness({
         onConfigDraftChange={() => {}}
         onSubmit={(transactions) => {
           onSubmit(transactions);
-          setPending(true);
+          return new Promise<ImportResult>((resolve) => {
+            refuse.current = () =>
+              resolve({
+                success: false,
+                message: "qa-20261020 refused",
+                successCount: 0,
+              });
+          });
         }}
         onBack={() => {}}
-        isSubmitting={pending}
       />
-      <button type="button" onClick={() => setPending(false)}>
+      <button type="button" onClick={() => refuse.current?.()}>
         settle
       </button>
     </>
@@ -144,7 +154,9 @@ describe("Configure while its import is pending (w4/280)", () => {
 
     // A failed import keeps the form, and it is editable again.
     fireEvent.click(screen.getByRole("button", { name: "settle" }));
-    for (const control of payloadControls()) expect(control).toBeEnabled();
+    await waitFor(() => {
+      for (const control of payloadControls()) expect(control).toBeEnabled();
+    });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(categorizeTransactions).not.toHaveBeenCalled();
   });

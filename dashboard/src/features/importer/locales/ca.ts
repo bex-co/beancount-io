@@ -627,23 +627,6 @@ const caImporter: Record<string, TranslationEntry> = {
     message: "S'han importat correctament {count} transaccions",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} transaccions no s'han pogut importar",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} transacció no s'ha pogut importar",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} transaccions no s'han pogut importar",
-    description: "Partial failure message for multiple transactions",
-  },
-  "importer.finish.partialFailure_many": {
-    message: "{count} transaccions no s'han pogut importar",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Veure diari",
     description: "Button to view journal after import",
@@ -651,15 +634,6 @@ const caImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Importar més",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Transaccions fallides:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Fila",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Importació fallida",
@@ -669,33 +643,9 @@ const caImporter: Record<string, TranslationEntry> = {
     message: "S'ha produït un error en importar les transaccions",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Detalls de l'error:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Tornar a començar",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Importació intel·ligent",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Nota",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…i {count} error més",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_many": {
-    message: "…i {count} més errors",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…i {count} més errors",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Edita {field}, fila {row}. Valor actual: {value}",

@@ -39,6 +39,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   }),
   useRouterState: () => false,
   useRouter: () => ({ invalidate: mocks.invalidate }),
+  // No RouterProvider here; the leave guard has its own suite (w5/1311).
+  useBlocker: () => ({ status: "idle" }),
   Outlet: () => <ImportPage />,
   ClientOnly: ({ children }: { children: ReactNode }) => <>{children}</>,
   Link: ({

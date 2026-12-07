@@ -109,7 +109,8 @@ describe("useMultiStageParser", () => {
 
     expect(parseLLMFile).toHaveBeenCalledTimes(1);
     expect(parseLLMFile.mock.calls[0][1]).toBe("csv");
-    expect(parsed).toEqual(llmResult);
+    // Marked as AI-read: leaving those rows asks first (w5/1311).
+    expect(parsed).toEqual({ ...llmResult, readByAi: true });
     expect(result.current.stage).toBe("complete");
   });
 

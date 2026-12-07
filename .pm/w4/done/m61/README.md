@@ -1,6 +1,6 @@
 # w4 · m61 — A refused or interrupted import keeps your mapping
 
-**Worker:** worker1 **Goal:** someone importing a bank CSV who hits one bad row, or clicks away by mistake, fixes that row instead of uploading and re-mapping the whole statement. **Status:** todo
+**Worker:** worker1 **Goal:** someone importing a bank CSV who hits one bad row, or clicks away by mistake, fixes that row instead of uploading and re-mapping the whole statement. **Status:** done
 
 **Severity:** major (a refusal or a stray click discards every import choice; nothing wrong is saved). **Estimate:** ~2h of implementation, ~1½h of closing tasks. Dashboard only; no API change.
 
@@ -8,13 +8,13 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | A refused import returns to Configure with every choice intact (w5/1276) | 45m | — |
-| [t002](./t002.md) | Back, sidebar links and reload ask before discarding a configured import (w5/1311) | 60m | t001 |
-| [t003](./t003.md) | Record `import_completed` and `import_failed` in Google Analytics | 20m | t001 |
-| [t004](./t004.md) | Adoption surface | 15m | t002, t003 |
-| [t005](./t005.md) | Simplify | 20m | t004 |
-| [t006](./t006.md) | Test coverage | 40m | t004 |
-| [t007](./t007.md) | Closeout | 15m | t006 |
+| [t001](./done/t001.md) | A refused import returns to Configure with every choice intact (w5/1276) — **DONE** | 45m | — |
+| [t002](./done/t002.md) | Back, sidebar links and reload ask before discarding a configured import (w5/1311) — **DONE** | 60m | t001 |
+| [t003](./done/t003.md) | Record `import_completed` and `import_failed` in Google Analytics — **DONE** | 20m | t001 |
+| [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t002, t003 |
+| [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
+| [t006](./done/t006.md) | Test coverage — **DONE** | 40m | t004 |
+| [t007](./done/t007.md) | Closeout — **DONE** | 15m | t006 |
 
 ## Definition of done
 
@@ -33,4 +33,4 @@
 
 ## Scope and dedupe
 
-[w5/1277](../../w5/1277.md) (Configure accepts any account with no notice), [w5/1313](../../w5/1313.md) (re-choosing a fixed oversized file) and [w5/1412](../../w5/1412.md) stay separate in w5. The leave guard is an in-session web-page guard, not the mobile draft recovery across app restarts that `.pm/DO_NOT_DO.md` rules out.
+[w5/1277](../../../w5/1277.md) (Configure accepts any account with no notice), [w5/1313](../../../w5/1313.md) (re-choosing a fixed oversized file) and [w5/1412](../../../w5/1412.md) stay separate in w5. The leave guard is an in-session web-page guard, not the mobile draft recovery across app restarts that `.pm/DO_NOT_DO.md` rules out.

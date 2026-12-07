@@ -13,7 +13,6 @@ vi.mock("../../hooks/use-import-submit", () => ({
   useImportSubmit: () => ({
     submitImport: vi.fn(),
     importResult: null,
-    isSubmitting: false,
   }),
 }));
 vi.mock("@/common/hooks/use-translations", () => ({

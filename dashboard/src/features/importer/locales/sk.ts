@@ -661,27 +661,6 @@ const skImporter: Record<string, TranslationEntry> = {
     message: "Úspešne importovaných {count} transakcií",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} transakcií sa nepodarilo importovať",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} transakciu sa nepodarilo importovať",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_few": {
-    message: "{count} transakcie sa nepodarilo importovať",
-    description: "Partial failure message for 2\u20134 transactions",
-  },
-  "importer.finish.partialFailure_many": {
-    message: "{count} transakcie sa nepodarilo importovať",
-    description: "Partial failure message for fractional transactions",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} transakcií sa nepodarilo importovať",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Zobraziť denník",
     description: "Button to view journal after import",
@@ -689,15 +668,6 @@ const skImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Importovať viac",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Neúspešné transakcie:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Riadok",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Import zlyhal",
@@ -707,37 +677,9 @@ const skImporter: Record<string, TranslationEntry> = {
     message: "Pri importovaní transakcií došlo k chybe",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Podrobnosti chyby:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Začať odznova",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Inteligentný import",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Poznámka",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…a {count} ďalšia chyba",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_few": {
-    message: "…a {count} ďalšie chyby",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_many": {
-    message: "…a {count} ďalšej chyby",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…a {count} ďalších chýb",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Upraviť {field}, riadok {row}. Aktuálna hodnota: {value}",

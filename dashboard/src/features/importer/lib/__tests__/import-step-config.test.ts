@@ -12,14 +12,12 @@ const successResult: ImportResult = {
   success: true,
   message: "All done",
   successCount: 5,
-  failureCount: 0,
 };
 
 const failureResult: ImportResult = {
   success: false,
   message: "Some errors occurred",
   successCount: 3,
-  failureCount: 2,
 };
 
 describe("import-step-config", () => {

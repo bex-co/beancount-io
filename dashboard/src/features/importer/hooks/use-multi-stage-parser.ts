@@ -29,7 +29,7 @@ export function useMultiStageParser() {
       try {
         const result = await llmParser.parseFile(file, format);
         setStage("complete");
-        return result;
+        return { ...result, readByAi: true };
       } catch (err) {
         setError(err);
         setStage("error");

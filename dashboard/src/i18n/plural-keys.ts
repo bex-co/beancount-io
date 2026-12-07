@@ -23,8 +23,6 @@ export const PLURAL_BASE_KEYS = [
   "importer.configure.currencyConflict",
   "importer.configure.duplicatesFound",
   "importer.configure.importButton",
-  "importer.finish.andMoreErrors",
-  "importer.finish.partialFailure",
   "importer.finish.successMessage",
   "importer.preview.errorsCount",
   "importer.preview.validCount",

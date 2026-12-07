@@ -9,7 +9,11 @@ import {
 import { ApolloProvider } from "@apollo/client/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
-import type { ParsedRow } from "../../../../types";
+import type {
+  ImportResult,
+  ImportTransaction,
+  ParsedRow,
+} from "../../../../types";
 
 /**
  * Smart Import booked a re-uploaded or overlapping bank file a second time,
@@ -101,7 +105,14 @@ const BOOKED = [
   ],
 }));
 
-const onSubmit = vi.fn();
+// The ledger accepts every batch these cases send.
+const onSubmit = vi.fn<
+  (transactions: ImportTransaction[]) => Promise<ImportResult>
+>(async () => ({
+  success: true,
+  message: null,
+  successCount: 1,
+}));
 
 function renderForm(journal: unknown[]) {
   const reads: Array<Record<string, unknown>> = [];
@@ -134,7 +145,6 @@ function renderForm(journal: unknown[]) {
         onConfigDraftChange={() => {}}
         onSubmit={onSubmit}
         onBack={() => {}}
-        isSubmitting={false}
       />
     </ApolloProvider>,
   );

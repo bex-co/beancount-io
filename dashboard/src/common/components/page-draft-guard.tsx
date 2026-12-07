@@ -10,13 +10,30 @@ import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-tran
  * would show again after a reload, so a page with nothing typed leaves at once
  * (w3-routine/197). The page's own exit after a save passes `ignoreBlocker`. A
  * language change keeps the page and its input, so it does not ask (w4/1088).
+ *
+ * Pass `writing` while a write whose refusal the reader must see is in
+ * flight: departures are held without asking until it settles, as New
+ * Entry's are (w5/1311).
  */
-export function PageDraftGuard({ dirty }: { dirty: boolean }) {
+export function PageDraftGuard({
+  dirty,
+  writing = false,
+}: {
+  dirty: boolean;
+  writing?: boolean;
+}) {
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       dirty && !isLanguageOnlyTransition(current, next),
     enableBeforeUnload: () => dirty,
+    disabled: writing,
     withResolver: true,
+  });
+  // No resolver: a departure during the write is refused, never asked about.
+  useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      !isLanguageOnlyTransition(current, next),
+    disabled: !writing,
   });
   return (
     <DiscardDraftDialog

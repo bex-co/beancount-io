@@ -586,19 +586,6 @@ const bgImporter: Record<string, TranslationEntry> = {
     message: "Успешно импортирани {count} транзакции",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count} транзакции не успяха да се импортират",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_one": {
-    message: "{count} транзакция не успя да се импортира",
-    description: "Partial failure message for single transaction",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count} транзакции не успяха да се импортират",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "Виж дневника",
     description: "Button to view journal after import",
@@ -606,15 +593,6 @@ const bgImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "Импортирай още",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "Неуспешни транзакции:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "Ред",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "Импортирането се провали",
@@ -624,29 +602,9 @@ const bgImporter: Record<string, TranslationEntry> = {
     message: "Възникна грешка при импортирането на транзакции",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "Детайли за грешката:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "Започни отначало",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "Умен импорт",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "Забележка",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_one": {
-    message: "…и още {count} грешка",
-    description: "Count of additional import errors",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…и още {count} грешки",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "Редактиране на {field}, ред {row}. Текуща стойност: {value}",

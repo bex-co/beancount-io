@@ -48,7 +48,7 @@ At 390×844, Back to a separately loaded Journal page also gave no `beforeunload
 
 - In `ImportWorkflowContainer`, work out whether there is work to lose. Count edited or deleted Preview rows, and any Configure choice. Rows read by AI should count even if unedited, because reading the file again spends AI tokens. This part is from source and was not tested.
 - While there is, guard navigation and reloads, and mount `DraftSessionNotice` so the draft is registered. Reuse the existing pieces, not a new dialog.
-- **Don't pass `navigation` to `useDiscardDraftGuard` unchanged.** Its `DraftNavigationGuard` (`common/components/draft-navigation-guard.tsx:14-18`) blocks every router navigation. That works for a dialog, but this is a full page with a language menu, so changing language would ask too. Create File avoids this with `useBlocker` and `isLanguageOnlyTransition` (`create-file/index.tsx:159-169`, [w4/1088](../../w4/done/1088.md)). Do the same here.
+- **Don't pass `navigation` to `useDiscardDraftGuard` unchanged.** Its `DraftNavigationGuard` (`common/components/draft-navigation-guard.tsx:14-18`) blocks every router navigation. That works for a dialog, but this is a full page with a language menu, so changing language would ask too. Create File avoids this with `useBlocker` and `isLanguageOnlyTransition` (`create-file/index.tsx:159-169`, [w4/1088](../1088.md)). Do the same here.
 - Ask before **Upload Different File** too, but only when there is work to lose.
 - While an import is being sent, hold navigation without asking, as New Entry does.
 - A successful import must clear the guard before **View Journal** navigates.
@@ -80,9 +80,9 @@ At 390×844, Back to a separately loaded Journal page also gave no `beforeunload
 
 Searched `.pm/**`, including `done/` and `blocked/`, for Smart Import near "leave", "navigate", "reload", "browser Back", "unsaved" and `beforeunload`, and for `import-workflow-container`, `registerProtectedDraft`, `DraftNavigationGuard`, `useBlocker`, `configDraft` and "Upload Different File". Also checked the open milestones. Nothing covers this, and no note says losing the work is intended.
 
-- [w5/1166](../../w5/done/1166.md) (done) added the Back and reload question to New Entry and Add Budget. [w5/1167](../../w5/done/1167.md) (done) keeps registered drafts when the session ends. Neither mentions Smart Import.
+- [w5/1166](../../../w5/done/1166.md) (done) added the Back and reload question to New Entry and Add Budget. [w5/1167](../../../w5/done/1167.md) (done) keeps registered drafts when the session ends. Neither mentions Smart Import.
 - [w5/1276](./source-w5-1276.md) (open) is about an import the ledger refuses. It notes that Back leaves the page, but its fix doesn't cover leaving.
-- [w2/123](../../w2/done/123.md) (done) is about closing dialogs.
+- [w2/123](../../../w2/done/123.md) (done) is about closing dialogs.
 - The `.pm/DO_NOT_DO.md` rule on draft recovery is about the mobile app and saved drafts. This note saves nothing.
 
 Commits on `origin/main` after `1d5c9fd11`, up to `5265c9d1b`, don't change `dashboard/`.

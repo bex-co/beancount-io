@@ -36,8 +36,6 @@ const ALLOWLIST: Record<string, string> = {
     "the mapping helper itself inspects fetch-failure messages",
   "common/lib/errors/error-report.ts":
     "builds the support report behind the collapsed Error Details disclosure, which exists to hand the reader the raw failure; headline copy stays localized",
-  "features/importer/components/steps/finish/index.tsx":
-    "importResult errors carry only localized strings or intentional mutation-payload feedback (populated exclusively by use-import-submit)",
   "features/importer/components/steps/preview/editable-preview-row.tsx":
     "zod field-validation messages are intentional user feedback, not JS error internals",
   "common/hooks/use-temp-asset-upload.ts":

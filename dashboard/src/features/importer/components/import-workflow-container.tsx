@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import {
   UploadStep,
   PreviewStep,
@@ -31,9 +33,13 @@ export function ImportWorkflowContainer({
   const workflow = useImportWorkflow();
   const { submitImport, importResult, isSubmitting } =
     useImportSubmit(ledgerId);
-  const { currentStep } = workflow;
+  const { currentStep, hasDraft } = workflow;
   const stepContainer = useRef<HTMLDivElement>(null);
   const previousStep = useRef(currentStep);
+
+  // Back, a link, a reload and Upload Different File ask before dropping
+  // rows or choices; a session that ends elsewhere keeps them (w5/1311).
+  const { requestLeave, confirmation } = useDiscardDraftGuard(hasDraft);
 
   // The previous step's controls unmount, so place focus at the new title.
   useLayoutEffect(() => {
@@ -46,8 +52,9 @@ export function ImportWorkflowContainer({
 
   // Handlers
   const handleSubmit = async (transactions: ImportTransaction[]) => {
-    await submitImport(transactions);
-    workflow.moveToFinish();
+    const result = await submitImport(transactions);
+    if (result.success) workflow.moveToFinish();
+    return result;
   };
 
   const handleFinish = () => {
@@ -62,7 +69,7 @@ export function ImportWorkflowContainer({
       <PreviewStep
         parseResult={workflow.parseResult}
         onContinue={workflow.handleContinueToConfig}
-        onBack={workflow.handleBack}
+        onBack={() => requestLeave(workflow.handleBack)}
         onResultChange={workflow.handleResultChange}
       />
     );
@@ -75,7 +82,6 @@ export function ImportWorkflowContainer({
         onConfigDraftChange={workflow.setConfigDraft}
         onSubmit={handleSubmit}
         onBack={workflow.handleBack}
-        isSubmitting={isSubmitting}
       />
     );
   } else if (currentStep === "importing") {
@@ -83,7 +89,7 @@ export function ImportWorkflowContainer({
   } else if (currentStep === "finish" && importResult) {
     step = (
       <FinishStep
-        importResult={importResult}
+        importedCount={importResult.successCount}
         onFinish={handleFinish}
         onImportMore={workflow.resetToUpload}
       />
@@ -92,6 +98,8 @@ export function ImportWorkflowContainer({
 
   return (
     <div ref={stepContainer} className="space-y-6">
+      <PageDraftGuard dirty={hasDraft} writing={isSubmitting} />
+      {confirmation}
       {step}
     </div>
   );

@@ -3,6 +3,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useImportSubmit } from "../use-import-submit";
 import type { ImportTransaction } from "../../types";
 
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock("@/common/analytics", () => ({ track }));
+
 // The post-write error check (w3-routine/640) has its own suite.
 vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => null, report: async () => false }),
@@ -80,7 +83,6 @@ describe("useImportSubmit", () => {
       expect(result.current.importResult).toMatchObject({
         success: false,
         successCount: 0,
-        failureCount: 1,
         message: "You don't have permission to perform this action.",
       });
     });
@@ -456,7 +458,6 @@ describe("useImportSubmit", () => {
 
       expect(result.current.importResult!.success).toBe(true);
       expect(result.current.importResult!.successCount).toBe(2);
-      expect(result.current.importResult!.failureCount).toBe(0);
       expect(result.current.importResult!.message).toBe("All imported");
     });
   });
@@ -482,24 +483,24 @@ describe("useImportSubmit", () => {
       expect(result.current.importResult!.message).toBe(
         "Something went wrong. Please try again.",
       );
-      expect(result.current.importResult!.failureCount).toBe(txns.length);
     });
 
-    it("should include a localized error entry when the mutation throws", async () => {
+    it("resolves a thrown refusal with its message, once (w5/1276)", async () => {
       mockMutate.mockRejectedValueOnce(new Error("Server error"));
 
       const { result } = renderHook(() => useImportSubmit(ledgerId));
 
-      const submitPromise = result.current
-        .submitImport([makeTransaction()])
-        .catch(() => undefined);
-      await submitPromise;
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport([makeTransaction()]);
+      });
 
-      await waitFor(() => expect(result.current.importResult).not.toBeNull());
-
-      const errors = result.current.importResult!.errors ?? [];
-      expect(errors.length).toBeGreaterThan(0);
-      expect(errors[0].message).toBe("Something went wrong. Please try again.");
+      // One message: the form shows it beside Import, not a second copy.
+      expect(outcome).toEqual({
+        success: false,
+        message: "Something went wrong. Please try again.",
+        successCount: 0,
+      });
     });
 
     it("should reset isSubmitting to false after an error", async () => {
@@ -513,6 +514,54 @@ describe("useImportSubmit", () => {
       await submitPromise;
 
       await waitFor(() => expect(result.current.isSubmitting).toBe(false));
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Analytics (docs/event-taxonomy.md)
+  // -------------------------------------------------------------------------
+  describe("analytics", () => {
+    const accepted = {
+      data: { bulkEntries: { success: true, message: null } },
+    };
+
+    it("reports a refused attempt and the accepted retry once each, bare", async () => {
+      mockMutate
+        .mockResolvedValueOnce({
+          data: {
+            bulkEntries: {
+              success: false,
+              message: "Account Expenses:Food:Grocery was never opened",
+            },
+          },
+        })
+        .mockResolvedValueOnce(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      await act(async () => {
+        await result.current.submitImport([makeTransaction()]);
+      });
+      expect(track.mock.calls).toEqual([["import_failed", {}]]);
+
+      await act(async () => {
+        await result.current.submitImport([makeTransaction()]);
+      });
+      // Bare events: no account, payee, amount or message leaves the page.
+      expect(track.mock.calls).toEqual([
+        ["import_failed", {}],
+        ["import_completed", {}],
+      ]);
+    });
+
+    it("reports a request that throws as one failed attempt", async () => {
+      mockMutate.mockRejectedValueOnce(new Error("Network error"));
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      await act(async () => {
+        await result.current.submitImport([makeTransaction()]);
+      });
+
+      expect(track.mock.calls).toEqual([["import_failed", {}]]);
     });
   });
 });

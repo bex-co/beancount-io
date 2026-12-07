@@ -539,15 +539,6 @@ const koImporter: Record<string, TranslationEntry> = {
     message: "{count}건의 거래를 성공적으로 가져왔습니다",
     description: "Success message for multiple transactions with count",
   },
-  "importer.finish.partialFailure": {
-    message: "{count}건의 거래 가져오기에 실패했습니다",
-    description:
-      "Partial failure message for transactions (base key for pluralization)",
-  },
-  "importer.finish.partialFailure_other": {
-    message: "{count}건의 거래 가져오기에 실패했습니다",
-    description: "Partial failure message for multiple transactions",
-  },
   "importer.finish.viewJournal": {
     message: "저널 보기",
     description: "Button to view journal after import",
@@ -555,15 +546,6 @@ const koImporter: Record<string, TranslationEntry> = {
   "importer.finish.importMore": {
     message: "더 가져오기",
     description: "Button to import more transactions",
-  },
-  "importer.finish.failedTransactions": {
-    message: "실패한 거래:",
-    description: "Alert header for failed transactions",
-  },
-  "importer.finish.rowPrefix": {
-    message: "행",
-    description:
-      "Prefix for row number in error messages (e.g. 'Row 5: error')",
   },
   "importer.finish.failedTitle": {
     message: "가져오기 실패",
@@ -573,25 +555,9 @@ const koImporter: Record<string, TranslationEntry> = {
     message: "거래를 가져오는 중 오류가 발생했습니다",
     description: "Default error message for failed import",
   },
-  "importer.finish.errorDetails": {
-    message: "오류 세부 정보:",
-    description: "Alert header for error details",
-  },
-  "importer.finish.startOver": {
-    message: "처음부터 시작",
-    description: "Button to restart import process",
-  },
   "page.importer.title": {
     message: "스마트 가져오기",
     description: "Page title for the importer page",
-  },
-  "importer.finish.note": {
-    message: "참고",
-    description: "Label before a partial import note",
-  },
-  "importer.finish.andMoreErrors_other": {
-    message: "…그 외 오류 {count}건",
-    description: "Count of additional import errors",
   },
   "importer.preview.editCellLabel": {
     message: "{row}행의 {field}을(를) 편집합니다. 현재 값: {value}",

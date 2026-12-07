@@ -7,6 +7,7 @@ import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
+import { track } from "@/common/analytics";
 import type {
   LedgerTransactionInput,
   LedgerPostingInput,
@@ -14,7 +15,11 @@ import type {
 import type { ImportTransaction, ImportResult } from "../types";
 
 export type UseImportSubmitReturn = {
-  submitImport: (transactions: ImportTransaction[]) => Promise<void>;
+  /**
+   * Resolves with the attempt's outcome. A refusal carries the server's
+   * message, once, for the Configure form to show beside Import (w5/1276).
+   */
+  submitImport: (transactions: ImportTransaction[]) => Promise<ImportResult>;
   importResult: ImportResult | null;
   isSubmitting: boolean;
 };
@@ -43,17 +48,26 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
   }, [canWrite]);
 
   const submitImport = useCallback(
-    async (transactions: ImportTransaction[]) => {
+    async (transactions: ImportTransaction[]): Promise<ImportResult> => {
+      // One outcome per attempt, reported to analytics bare: the event name
+      // answers how often imports land or are refused, and no ledger content
+      // leaves the browser (docs/event-taxonomy.md §4).
+      const settle = (success: boolean, message: string | null) => {
+        const result: ImportResult = {
+          success,
+          message:
+            success || message ? message : t("importer.finish.failedMessage"),
+          // bulkEntries is atomic (all-or-nothing): the count follows from
+          // the input size since the server reports only overall success.
+          successCount: success ? transactions.length : 0,
+        };
+        setImportResult(result);
+        track(success ? "import_completed" : "import_failed", {});
+        return result;
+      };
+
       if (!canWriteRef.current) {
-        const message = t("common.errors.forbidden");
-        setImportResult({
-          success: false,
-          message,
-          successCount: 0,
-          failureCount: transactions.length,
-          errors: [{ index: -1, message }],
-        });
-        return;
+        return settle(false, t("common.errors.forbidden"));
       }
 
       setIsSubmitting(true);
@@ -111,34 +125,13 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           await new Promise((resolve) => setTimeout(resolve, remainingTime));
         }
 
-        // bulkEntries is atomic (all-or-nothing): derive per-row counts from
-        // the input size since the server reports only overall success.
         const ok = result.data?.bulkEntries?.success ?? false;
-        const importResultData: ImportResult = {
-          success: ok,
-          successCount: ok ? transactions.length : 0,
-          failureCount: ok ? 0 : transactions.length,
-          message: result.data?.bulkEntries?.message || null,
-          errors: [],
-        };
-
-        setImportResult(importResultData);
         if (ok) void writeOutcome.report(before);
+        return settle(ok, result.data?.bulkEntries?.message || null);
       } catch (error) {
         console.error("Import error:", error);
         // Handle network/API errors
-        setImportResult({
-          success: false,
-          message: formatError(error),
-          successCount: 0,
-          failureCount: transactions.length,
-          errors: [
-            {
-              index: -1,
-              message: formatError(error),
-            },
-          ],
-        });
+        return settle(false, formatError(error));
       } finally {
         setIsSubmitting(false);
       }

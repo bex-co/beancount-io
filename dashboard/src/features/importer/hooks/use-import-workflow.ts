@@ -6,6 +6,8 @@ export type UseImportWorkflowReturn = {
   currentStep: ImportStep;
   parseResult: CSVParseResult | null;
   configDraft: ImportConfigDraft | null;
+  /** Leaving now would lose work a new upload does not give back. */
+  hasDraft: boolean;
   handleFileParsed: (result: CSVParseResult) => void;
   handleContinueToConfig: () => void;
   handleBack: () => void;
@@ -19,6 +21,11 @@ export type UseImportWorkflowReturn = {
  * Hook to manage the import workflow state and transitions.
  * Configuration draft survives Configure ↔ Preview; it clears on a new file
  * or a finished/reset workflow.
+ *
+ * `hasDraft` holds while Preview or Configure has something to lose (w5/1311):
+ * a row the reader edited or deleted, rows the AI read (reading the file
+ * again spends AI tokens), or any Configure choice. An untouched CSV, the
+ * upload step and a finished import have none.
  */
 export function useImportWorkflow(): UseImportWorkflowReturn {
   const [currentStep, setCurrentStep] = useState<ImportStep>("upload");
@@ -26,9 +33,11 @@ export function useImportWorkflow(): UseImportWorkflowReturn {
   const [configDraft, setConfigDraftState] = useState<ImportConfigDraft | null>(
     null,
   );
+  const [rowsChanged, setRowsChanged] = useState(false);
 
   const handleFileParsed = useCallback((result: CSVParseResult) => {
     setParseResult(result);
+    setRowsChanged(Boolean(result.readByAi) && result.rows.length > 0);
     setConfigDraftState(null);
     setCurrentStep("preview");
   }, []);
@@ -52,6 +61,7 @@ export function useImportWorkflow(): UseImportWorkflowReturn {
 
   const handleResultChange = useCallback((updatedResult: CSVParseResult) => {
     setParseResult(updatedResult);
+    setRowsChanged(true);
   }, []);
 
   const setConfigDraft = useCallback((draft: ImportConfigDraft) => {
@@ -68,10 +78,15 @@ export function useImportWorkflow(): UseImportWorkflowReturn {
     setConfigDraftState(null);
   }, []);
 
+  const hasDraft =
+    (currentStep === "preview" || currentStep === "configure") &&
+    (rowsChanged || configDraft !== null);
+
   return {
     currentStep,
     parseResult,
     configDraft,
+    hasDraft,
     handleFileParsed,
     handleContinueToConfig,
     handleBack,

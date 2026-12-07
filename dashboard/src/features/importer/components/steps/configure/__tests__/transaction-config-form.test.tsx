@@ -118,7 +118,6 @@ function DraftHarness({
       onConfigDraftChange={setDraft}
       onSubmit={vi.fn()}
       onBack={() => setStep("preview")}
-      isSubmitting={false}
     />
   );
 }
@@ -163,7 +162,6 @@ function RepairHarness({ startInvalid = false }: { startInvalid?: boolean }) {
       onConfigDraftChange={setDraft}
       onSubmit={vi.fn()}
       onBack={() => setStep("preview")}
-      isSubmitting={false}
     />
   );
 }
