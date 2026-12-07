@@ -1,6 +1,6 @@
 # w4 · m62 — Bank Sync's AI Fill fills only what you'd accept, on the row it was made for
 
-**Worker:** worker1 **Goal:** a user turning their weekly bank feed into ledger entries can press AI Fill and trust that every account it fills belongs to that row, that a guess they would reject stays blank, and that a target they picked meanwhile is kept; Bank Sync's AI stays inside the plan's AI allowance. **Status:** todo (t001–t004 done)
+**Worker:** worker1 **Goal:** a user turning their weekly bank feed into ledger entries can press AI Fill and trust that every account it fills belongs to that row, that a guess they would reject stays blank, and that a target they picked meanwhile is kept; Bank Sync's AI stays inside the plan's AI allowance. **Status:** todo (t001–t004, t006–t008 done; t005 waits on the production deploy)
 
 **Severity:** major (wrong accounts are filled with a success toast, and Submit writes them to the ledger; Bank Sync's model spend is unbounded). **Estimate:** ~3½h of implementation, ~1½h of closing tasks. backend-v2 and dashboard; each suggestion gains one field on GraphQL, REST and MCP.
 
@@ -13,9 +13,9 @@
 | [t003](./done/t003.md) | AI Fill fills its own row, keeps your picks, and skips low-confidence guesses (w5/1411) — **DONE** | 45m | t001 |
 | [t004](./done/t004.md) | Submit and Delete show the server's reason and hold the table while they write (w5/1412) — **DONE** | 45m | — |
 | [t005](./t005.md) | Production check after the deploy | 20m | t002, t003, t004 |
-| [t006](./t006.md) | Adoption surface | 15m | t002, t003, t004 |
-| [t007](./t007.md) | Simplify | 20m | t006 |
-| [t008](./t008.md) | Test coverage | 40m | t006 |
+| [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t002, t003, t004 |
+| [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
+| [t008](./done/t008.md) | Test coverage — **DONE** | 40m | t006 |
 | [t009](./t009.md) | Closeout | 15m | t005, t008 |
 
 ## Definition of done
