@@ -89,6 +89,20 @@ vi.mock("@/common/components/ui/date-picker", () => ({
 const mockUseMutation = vi.mocked(useMutation);
 const mockUseQuery = vi.mocked(useQuery);
 
+/**
+ * A mutation that saves at once. Every suite sets its own stub: the mock
+ * factory returns undefined, so a suite without one renders whatever ran
+ * before it — or nothing, when it runs first.
+ */
+function stubBudgetMutation() {
+  mockUseMutation.mockReturnValue([
+    vi.fn().mockResolvedValue({
+      data: { bulkEntries: { success: true } },
+    }),
+    { loading: false },
+  ] as unknown as ReturnType<typeof useMutation>);
+}
+
 const defaultProps = {
   open: true,
   onOpenChange: vi.fn(),
@@ -99,12 +113,7 @@ const defaultProps = {
 describe("AddBudgetDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseMutation.mockReturnValue([
-      vi.fn().mockResolvedValue({
-        data: { bulkEntries: { success: true } },
-      }),
-      { loading: false },
-    ] as unknown as ReturnType<typeof useMutation>);
+    stubBudgetMutation();
     mockUseQuery.mockReturnValue({
       data: undefined,
       loading: false,
@@ -390,10 +399,7 @@ describe("Budget draft navigation", () => {
   const budgetPath = "/ledger/owner/ledger/budget";
 
   beforeEach(() => {
-    mockUseMutation.mockReturnValue([
-      vi.fn().mockResolvedValue({ data: { bulkEntries: { success: true } } }),
-      { loading: false },
-    ] as unknown as ReturnType<typeof useMutation>);
+    stubBudgetMutation();
   });
 
   afterEach(() => {
@@ -507,6 +513,10 @@ describe("Budget draft navigation", () => {
 
 /** The budget amount's arrow keys step exactly (w4/1021). */
 describe("Add Budget amount stepping", () => {
+  beforeEach(() => {
+    stubBudgetMutation();
+  });
+
   it("steps a large amount by exactly one", async () => {
     render(<AddBudgetDialog {...defaultProps} />);
     const input = screen.getByRole("spinbutton", {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
   CancelScheduledPlanChangeDocument,
@@ -18,6 +18,11 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: mockUseMutation,
   useLazyQuery: () => [vi.fn(), { loading: false }],
 }));
+
+/** Each test reads its own hook call at index 0, whatever ran before it. */
+beforeEach(() => {
+  mockUseMutation.mockClear();
+});
 
 describe("useChangePlan", () => {
   it("refetches the plan and the subscription before the change resolves, so callers need no refetch of their own", () => {
@@ -57,7 +62,6 @@ describe("useChangePlan", () => {
 
 describe("useCancelScheduledPlanChange", () => {
   it("refetches the subscription before the undo resolves, so the Scheduled panel clears without a reload", () => {
-    mockUseMutation.mockClear();
     renderHook(() => useCancelScheduledPlanChange());
 
     const [document, options] = mockUseMutation.mock.calls[0] as unknown as [
