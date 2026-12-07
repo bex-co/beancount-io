@@ -986,6 +986,196 @@ describe("per-file counts the old parser missed", () => {
   });
 });
 
+// w31-routine/423: git C-quotes a path holding `"`, `\` or a control character
+// (and, under core.quotePath, a non-ASCII byte), and the parser kept the
+// quotes, so such a file's row lost its counts and a rename read as an add.
+// Each diff below is `git show -M` output, byte for byte.
+describe("paths git quotes", () => {
+  it("names a rename to a quoted path and folds the old path into it", () => {
+    const diff = String.raw`diff --git a/qa-c.bean "b/qa-c\"x.bean"
+similarity index 100%
+rename from qa-c.bean
+rename to "qa-c\"x.bean"
+diff --git a/qa-p.bean b/qa-p.bean
+index ada67d8..d9ffc78 100644
+--- a/qa-p.bean
++++ b/qa-p.bean
+@@ -1 +1 @@
+-include "qa-c.bean"
++include "qa-c\"x.bean"
+`;
+    expect(
+      commitFileChanges(
+        [
+          { filename: 'qa-c"x.bean', status: "added" },
+          { filename: "qa-c.bean", status: "removed" },
+          { filename: "qa-p.bean", status: "modified" },
+        ],
+        parseFileStatsFromDiff(diff),
+      ),
+    ).toEqual([
+      {
+        filename: 'qa-c"x.bean',
+        additions: 0,
+        deletions: 0,
+        status: "renamed",
+        previousFilename: "qa-c.bean",
+      },
+      {
+        filename: "qa-p.bean",
+        additions: 1,
+        deletions: 1,
+        status: "modified",
+        previousFilename: null,
+      },
+    ]);
+  });
+
+  it("counts the lines of a quoted file's deletion", () => {
+    const diff = String.raw`diff --git "a/qa-c\"x.bean" "b/qa-c\"x.bean"
+deleted file mode 100644
+index 209af69..0000000
+--- "a/qa-c\"x.bean"
++++ /dev/null
+@@ -1 +0,0 @@
+-2026-01-01 open Assets:Cash
+`;
+    expect(
+      commitFileChanges(
+        [{ filename: 'qa-c"x.bean', status: "removed" }],
+        parseFileStatsFromDiff(diff),
+      ),
+    ).toEqual([
+      {
+        filename: 'qa-c"x.bean',
+        additions: 0,
+        deletions: 1,
+        status: "removed",
+        previousFilename: null,
+      },
+    ]);
+  });
+
+  it("counts the lines of a file whose name holds a line break", () => {
+    const added = String.raw`diff --git "a/qa-\nx.bean" "b/qa-\nx.bean"
+new file mode 100644
+index 0000000..a999a0c
+--- /dev/null
++++ "b/qa-\nx.bean"
+@@ -0,0 +1 @@
++line
+`;
+    const deleted = String.raw`diff --git "a/qa-\nx.bean" "b/qa-\nx.bean"
+deleted file mode 100644
+index a999a0c..0000000
+--- "a/qa-\nx.bean"
++++ /dev/null
+@@ -1 +0,0 @@
+-line
+`;
+    expect(parseFileStatsFromDiff(added).get("qa-\nx.bean")).toEqual({
+      additions: 1,
+      deletions: 0,
+      status: "added",
+      previousFilename: null,
+    });
+    expect(parseFileStatsFromDiff(deleted).get("qa-\nx.bean")).toEqual({
+      additions: 0,
+      deletions: 1,
+      status: "removed",
+      previousFilename: null,
+    });
+  });
+
+  it("decodes a tab, a backslash and octal UTF-8 bytes", () => {
+    const stats =
+      parseFileStatsFromDiff(String.raw`diff --git "a/qa-\tt.bean" "b/qa-\tt.bean"
+new file mode 100644
+index 0000000..8cc35a3
+--- /dev/null
++++ "b/qa-\tt.bean"
+@@ -0,0 +1 @@
++tab
+diff --git "a/qa-\\b.bean" "b/qa-\\b.bean"
+new file mode 100644
+index 0000000..9eb589a
+--- /dev/null
++++ "b/qa-\\b.bean"
+@@ -0,0 +1 @@
++back
+diff --git "a/qa-caf\303\251-\360\237\216\211.bean" "b/qa-caf\303\251-\360\237\216\211.bean"
+new file mode 100644
+index 0000000..ea17b16
+--- /dev/null
++++ "b/qa-caf\303\251-\360\237\216\211.bean"
+@@ -0,0 +1 @@
++cafe
+`);
+    expect([...stats.keys()]).toEqual([
+      "qa-\tt.bean",
+      "qa-\\b.bean",
+      "qa-café-🎉.bean",
+    ]);
+    for (const file of stats.values()) {
+      expect(file).toMatchObject({ additions: 1, status: "added" });
+    }
+  });
+
+  it("keeps raw UTF-8 inside quotes, as core.quotePath=false writes it", () => {
+    const stats =
+      parseFileStatsFromDiff(String.raw`diff --git "a/qa-café\"x.bean" "b/qa-café\"x.bean"
+new file mode 100644
+index 0000000..587be6b
+--- /dev/null
++++ "b/qa-café\"x.bean"
+@@ -0,0 +1 @@
++x
+`);
+    expect([...stats.keys()]).toEqual(['qa-café"x.bean']);
+    expect(stats.get('qa-café"x.bean')?.additions).toBe(1);
+  });
+
+  it("reads a header with one quoted and one unquoted side", () => {
+    const diff = String.raw`diff --git "a/qa-\tt.bean" b/qa t.bean
+similarity index 100%
+rename from "qa-\tt.bean"
+rename to qa t.bean
+diff --git "a/qa-\\b.bean" "b/qa-\\b.bean"
+index 9eb589a..20612df 100644
+--- "a/qa-\\b.bean"
++++ "b/qa-\\b.bean"
+@@ -1 +1,2 @@
+ back
++more
+`;
+    expect(
+      commitFileChanges(
+        [
+          { filename: "qa t.bean", status: "added" },
+          { filename: "qa-\tt.bean", status: "removed" },
+          { filename: "qa-\\b.bean", status: "modified" },
+        ],
+        parseFileStatsFromDiff(diff),
+      ),
+    ).toEqual([
+      {
+        filename: "qa t.bean",
+        additions: 0,
+        deletions: 0,
+        status: "renamed",
+        previousFilename: "qa-\tt.bean",
+      },
+      {
+        filename: "qa-\\b.bean",
+        additions: 1,
+        deletions: 0,
+        status: "modified",
+        previousFilename: null,
+      },
+    ]);
+  });
+});
+
 // w21/314: Gitea silently caps a commit page at 50, so a larger `limit` returned
 // 50 and a client treating a short page as the end stopped early; the list call
 // also asked Gitea for stats, verification and file lists it threw away.
