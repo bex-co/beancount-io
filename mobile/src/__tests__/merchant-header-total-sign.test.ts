@@ -1,6 +1,9 @@
 import fs from "fs";
 import path from "path";
-import { formatMerchantTotal } from "../screens/merchant-detail-screen/selectors/format-merchant-total";
+import {
+  formatMerchantAmount,
+  formatMerchantTotal,
+} from "../screens/merchant-detail-screen/selectors/format-merchant-total";
 import { mapMerchantCurrencyTotals } from "../screens/merchant-detail-screen/selectors/merchant-stats";
 
 /**
@@ -58,6 +61,22 @@ describe("merchant header totals keep their direction", () => {
     );
     expect(formatMerchantTotal({ currency: "IRAUSD", total: 54500 })).toBe(
       "54,500.00 IRAUSD",
+    );
+  });
+
+  // w23-routine/251: binary toFixed(2) rounded 1.015 to $1.01 above a -$1.015 row.
+  it("rounds half-cent totals half away from zero", () => {
+    expect(formatMerchantTotal({ currency: "USD", total: 1.015 })).toBe(
+      "$1.02",
+    );
+    expect(formatMerchantTotal({ currency: "USD", total: 0.995 })).toBe(
+      "$1.00",
+    );
+    expect(formatMerchantTotal({ currency: "USD", total: -0.995 })).toBe(
+      "-$1.00",
+    );
+    expect(formatMerchantAmount({ currency: "CAD", total: 1.015 }, "USD")).toBe(
+      "1.02 CAD",
     );
   });
 

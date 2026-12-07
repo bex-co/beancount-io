@@ -3,11 +3,13 @@ import {
   shortNumber,
   groupThousands,
   formatSignedMoney,
+  formatSignedMoneyWithCode,
   formatMoneyWithCurrency,
   formatSignedMoneyWithCurrency,
   formatShortMoneyWithCurrency,
   formatUnits,
   keepSignWithSymbol,
+  roundMoney,
 } from "../number-utils";
 
 describe("shortNumber", () => {
@@ -439,5 +441,77 @@ describe("keepSignWithSymbol", () => {
   it("only reaches a sign at the start of the amount", () => {
     expect(keepSignWithSymbol("$-5")).toBe("$-5");
     expect(keepSignWithSymbol("a +$5")).toBe("a +$5");
+  });
+});
+
+// w23-routine/251: binary toFixed(2) rounded IEEE-754 half-cents like 1.015
+// and 357.015 down, disagreeing with exact-string formatting and Reports Sankey.
+describe("half-away-from-zero decimal rounding (w23-routine/251)", () => {
+  it("rounds positive and negative USD half-cents half away from zero", () => {
+    const cases: readonly [number, string, string, string][] = [
+      [0.995, "0.995", "$1.00", "$1.00"],
+      [1.005, "1.005", "$1.01", "$1.01"],
+      [1.015, "1.015", "$1.02", "$1.02"],
+      [2.675, "2.675", "$2.68", "$2.68"],
+      [7.765, "7.765", "$7.77", "$7.77"],
+      [12.245, "12.245", "$12.25", "$12.25"],
+      [357.015, "357.015", "$357.02", "$357.02"],
+      [364.695, "364.695", "$364.70", "$364.70"],
+      [4092.505, "4092.505", "$4,092.51", "$4,092.51"],
+      [17107.495, "17107.495", "$17,107.50", "$17,107.50"],
+      [17200.995, "17200.995", "$17,201.00", "$17,201.00"],
+      [17250.745, "17250.745", "$17,250.75", "$17,250.75"],
+      [-0.995, "-0.995", "-$1.00", "$1.00"],
+      [-1.005, "-1.005", "-$1.01", "$1.01"],
+      [-1.015, "-1.015", "-$1.02", "$1.02"],
+      [-357.015, "-357.015", "-$357.02", "$357.02"],
+    ];
+    for (const [num, text, signedExpected, unsignedExpected] of cases) {
+      expect(formatSignedMoneyWithCurrency(num, "USD")).toBe(signedExpected);
+      expect(formatSignedMoneyWithCurrency(text, "USD")).toBe(signedExpected);
+      expect(formatMoneyWithCurrency(num, "USD")).toBe(unsignedExpected);
+      expect(formatMoneyWithCurrency(text, "USD")).toBe(unsignedExpected);
+    }
+    expect(formatSignedMoney(1.015, "$")).toBe("$1.02");
+    expect(formatSignedMoney(-0.995, "$")).toBe("-$1.00");
+    expect(formatSignedMoneyWithCode(1.015, "CAD")).toBe("1.02 CAD");
+    expect(formatSignedMoneyWithCode(-0.995, "CAD")).toBe("-1.00 CAD");
+    expect(groupThousands(357.015)).toBe("357.02");
+  });
+
+  it("matches exact strings on 0-decimal, 3-decimal and commodity midpoints", () => {
+    expect(formatSignedMoneyWithCurrency(1.5, "JPY")).toBe("¥2");
+    expect(formatSignedMoneyWithCurrency(-1.5, "JPY")).toBe("-¥2");
+    expect(formatSignedMoneyWithCurrency(-1.5, "JPY")).toBe(
+      formatSignedMoneyWithCurrency("-1.5", "JPY"),
+    );
+    expect(formatSignedMoneyWithCurrency(12.3455, "KWD")).toBe(
+      formatSignedMoneyWithCurrency("12.3455", "KWD"),
+    );
+    expect(
+      formatSignedMoneyWithCurrency(12.3455, "KWD").endsWith("12.346"),
+    ).toBe(true);
+    expect(formatSignedMoneyWithCurrency(-12.3455, "KWD")).toBe(
+      formatSignedMoneyWithCurrency("-12.3455", "KWD"),
+    );
+    expect(formatMoneyWithCurrency(1.000000095, "BTC")).toBe("1.0000001 BTC");
+    expect(formatMoneyWithCurrency(1.000000095, "BTC")).toBe(
+      formatMoneyWithCurrency("1.000000095", "BTC"),
+    );
+  });
+
+  it("rounds half away from zero in roundMoney for both signs", () => {
+    expect(roundMoney(1.005, "USD")).toBe(1.01);
+    expect(roundMoney(1.015, "USD")).toBe(1.02);
+    expect(roundMoney(357.015, "USD")).toBe(357.02);
+    expect(roundMoney(-0.995, "USD")).toBe(-1);
+    expect(roundMoney(-1.005, "USD")).toBe(-1.01);
+    expect(roundMoney(-1.5, "JPY")).toBe(-2);
+    expect(roundMoney(12.3455, "KWD")).toBe(12.346);
+    expect(roundMoney(-12.3455, "KWD")).toBe(-12.346);
+    // Preserves values outside parseDecimal's exponent cap without zeroing large ones.
+    expect(roundMoney(1e70, "USD")).toBe(1e70);
+    expect(roundMoney(-1e-70, "USD")).toBe(0);
+    expect(Object.is(roundMoney(-1e-70, "USD"), -0)).toBe(false);
   });
 });

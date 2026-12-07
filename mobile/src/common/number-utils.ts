@@ -192,15 +192,20 @@ export const amountScale = (number: string): number => {
 const TRUSTED_DIGITS = 15;
 
 /**
- * `value.toFixed(digits)`, except that digits a double does not hold are shown
- * as zeros instead of its binary noise: 1.234567890123456789 ETH printed
- * "1.234567890123456690" at 18 places, and 0.1 "0.100000000000000006"
- * (w21/594). A figure that needs more than 15 significant digits only reaches
- * here as a float; an amount read from the ledger's exact string goes through
- * `formatExactUnits`.
+ * `value` rounded half away from zero to `digits` decimal places, except that
+ * digits a double does not hold are shown as zeros instead of its binary noise:
+ * 1.234567890123456789 ETH printed "1.234567890123456690" at 18 places, and 0.1
+ * "0.100000000000000006" (w21/594). Routes through `parseDecimal(String(value))`
+ * and `roundDecimal` instead of `Number.prototype.toFixed`, which rounds binary
+ * midpoints like 1.015 and 357.015 down (w23-routine/251). A figure that needs
+ * more than 15 significant digits only reaches here as a float; an amount read
+ * from the ledger's exact string goes through `formatExactUnits` or
+ * `signedExactAmount`.
  */
 const fixedDigits = (value: number, digits: number): string => {
-  const fixed = value.toFixed(digits);
+  const exact = parseDecimal(String(value));
+  const fixed =
+    exact !== null ? roundDecimal(exact, digits) : value.toFixed(digits);
   if (fixed.replace(/\D/g, "").replace(/^0+/, "").length <= TRUSTED_DIGITS) {
     return fixed;
   }
@@ -241,7 +246,7 @@ export const formatExactUnits = (
  */
 const groupEnglish = (value: number, digits = 2): string => {
   const safe = Number.isFinite(value) ? Math.abs(value) : 0;
-  const wanted = Math.max(0, digits);
+  const wanted = Number.isFinite(digits) ? Math.max(0, Math.trunc(digits)) : 0;
   const capped = Math.min(MAX_FRACTION_DIGITS, wanted);
   const fixed = fixedDigits(safe, capped);
   // A clamp that would print a nonzero value as all zeros backs off to the
@@ -361,7 +366,9 @@ export const roundMoney = (value: number, currency: string): number => {
   const digits = isFiatCurrency(currency)
     ? currencyMinorUnits(currency)
     : COMMODITY_MONEY_DIGITS;
-  const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
+  const exact = parseDecimal(String(value));
+  if (exact === null) return Math.abs(value) >= 1 ? value : 0;
+  const rounded = Number(roundDecimal(exact, digits));
   // Never a negative zero: it prints "-$0.00".
   return rounded === 0 ? 0 : rounded;
 };
@@ -383,9 +390,10 @@ const moneyDigits = (
 ): number => {
   const base = Math.max(currencyMinorUnits(currency), minScale);
   if (isFiatCurrency(currency) || !Number.isFinite(value)) return base;
-  const trimmed = Math.abs(value)
-    .toFixed(COMMODITY_MONEY_DIGITS)
-    .replace(/0+$/, "");
+  const trimmed = fixedDigits(Math.abs(value), COMMODITY_MONEY_DIGITS).replace(
+    /0+$/,
+    "",
+  );
   const dot = trimmed.indexOf(".");
   const natural = dot < 0 ? 0 : trimmed.length - dot - 1;
   return Math.max(base, natural);
