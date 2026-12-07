@@ -154,15 +154,22 @@ class Check:
 
 
 def check_balance_sheet(sheet: dict[str, Any]) -> Check:
-    check = Check("Balance sheet balances", "assets + liabilities + equity (with current earnings) = 0, in Beancount signs")
+    check = Check(
+        "Balance sheet balances",
+        "assets + liabilities + equity (with current earnings) + what accounts outside the five roots hold = 0, in Beancount signs",
+    )
     assets, liabilities = total(sheet["assets"]), total(sheet["liabilities"])
     if sheet.get("equity_reconciled"):
         equity = dec(sheet["equity_total"])
     else:
         equity, _ = residuals(total(sheet["equity"]), dec(sheet["current_earnings"]))
     left, bad1 = residuals(assets, liabilities)
-    diff, bad2 = residuals(left, equity)
-    check.settle(diff, bad1 or bad2 or any(v is None for v in equity.values()))
+    # No section holds the accounts outside the five roots, and total equity
+    # leaves them out: bea states their balance on its own line (w3-routine/685,
+    # 686). Older bea has no such line and counts it in total equity.
+    left, bad2 = residuals(left, dec(sheet.get("unrooted_balance")))
+    diff, bad3 = residuals(left, equity)
+    check.settle(diff, bad1 or bad2 or bad3 or any(v is None for v in equity.values()))
     return check
 
 

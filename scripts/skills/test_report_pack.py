@@ -228,6 +228,48 @@ class ReportPack(unittest.TestCase):
         summary = (self.root / "pack" / "SUMMARY.md").read_text()
         self.assertIn("| Trial balance agrees with the statements | FAIL — difference 0.001 USD", summary)
 
+    def test_a_balance_outside_the_roots_balances_the_sheet_and_stays_a_gap(self) -> None:
+        # An include's own `name_assets` puts `Vermögen:X` in no section. Its balance is
+        # stated on its own, not as rounding, and the sheet balances with it (w3-routine/685, 686).
+        ledger = self.root / "main.beancount"
+        ledger.write_text(
+            textwrap.dedent(
+                """\
+                option "operating_currency" "USD"
+                include "names.beancount"
+                2026-06-01 open Assets:Bank USD
+                2026-06-01 open Income:Salary USD
+                2026-06-05 * "Pay"
+                  Assets:Bank 100.00 USD
+                  Income:Salary
+                """
+            ),
+            encoding="utf-8",
+        )
+        (self.root / "names.beancount").write_text(
+            textwrap.dedent(
+                """\
+                option "name_assets" "Vermögen"
+                2026-06-01 open Vermögen:X USD
+                2026-06-10 * "Bonus"
+                  Vermögen:X 3000.00 USD
+                  Income:Salary
+                """
+            ),
+            encoding="utf-8",
+        )
+        done = self.build(ledger)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        summary = (self.root / "pack" / "SUMMARY.md").read_text(encoding="utf-8")
+        self.assertIn("| Balance sheet balances | pass |", summary)
+        self.assertNotIn("FAIL", summary)
+        self.assertIn("Accounts outside the five account roots, shown in no statement: Vermögen:X", summary)
+        for name in ("trial-balance.csv", "balance-sheet.csv"):
+            report = (self.root / "pack" / name).read_text()
+            self.assertIn("unrooted_balance,unrooted_balance,,USD,3000.00", report)
+            self.assertIn("rounding_residual,rounding_residual,,USD,0", report)
+            self.assertNotIn("rounding_residual,rounding_residual,,USD,3000", report)
+
     def test_an_unpriced_holding_stops_the_build_unless_book_value_is_chosen(self) -> None:
         done = self.build(FILES / "eval3_ledger.beancount")
         self.assertEqual(done.returncode, 1)
