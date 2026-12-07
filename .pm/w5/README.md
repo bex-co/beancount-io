@@ -60,13 +60,13 @@
 
 - ~~**1412**~~ — Bank Sync's Submit and Delete throw away the server's reason and leave the table editable while writing — dropped 2026-12-06: promoted to [w4/m62](../w4/blocked/m62/README.md) (t004), with the full report kept as [source-w5-1412.md](../w4/blocked/m62/source-w5-1412.md); user routed it to w4 via `/pmx`.
 
-- ~~**1288**~~ — Cash Flow leaves out cash held in an account that has a sub-account — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t001), with the full report kept as [source-w5-1288.md](../w4/m63/source-w5-1288.md); user routed it to w4 via `/pmx`.
+- ~~**1288**~~ — Cash Flow leaves out cash held in an account that has a sub-account — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t001), with the full report kept as [source-w5-1288.md](../w4/blocked/m63/source-w5-1288.md); user routed it to w4 via `/pmx`.
 
-- ~~**1289**~~ — Overview's Cash Flow diagram ignores `cash-flow-role: "investing"` under a cash-named parent — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t002), with the full report kept as [source-w5-1289.md](../w4/m63/source-w5-1289.md); user routed it to w4 via `/pmx`.
+- ~~**1289**~~ — Overview's Cash Flow diagram ignores `cash-flow-role: "investing"` under a cash-named parent — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t002), with the full report kept as [source-w5-1289.md](../w4/blocked/m63/source-w5-1289.md); user routed it to w4 via `/pmx`.
 
-- ~~**1280**~~ — Overview reads `FY2025` as calendar 2025 whatever the ledger's `fiscal-year-end` — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t003), with the full report kept as [source-w5-1280.md](../w4/m63/source-w5-1280.md); user routed it to w4 via `/pmx`.
+- ~~**1280**~~ — Overview reads `FY2025` as calendar 2025 whatever the ledger's `fiscal-year-end` — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t003), with the full report kept as [source-w5-1280.md](../w4/blocked/m63/source-w5-1280.md); user routed it to w4 via `/pmx`.
 
-- ~~**1322**~~ — With a relative day or week filter, Overview's diagram and "View all" cover the whole month — dropped 2026-12-06: promoted to [w4/m63](../w4/m63/README.md) (t004), with the full report kept as [source-w5-1322.md](../w4/m63/source-w5-1322.md); user routed it to w4 via `/pmx`.
+- ~~**1322**~~ — With a relative day or week filter, Overview's diagram and "View all" cover the whole month — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t004), with the full report kept as [source-w5-1322.md](../w4/blocked/m63/source-w5-1322.md); user routed it to w4 via `/pmx`.
 
 - ~~**1405**~~ — At 1280px the Balance Sheet cuts its main amount column in half — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t001), with the full report kept as [source-w5-1405.md](../w4/m64/source-w5-1405.md); user routed it to w4 via `/pmx`.
 
