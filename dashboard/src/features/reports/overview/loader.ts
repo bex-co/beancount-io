@@ -58,10 +58,11 @@ export const overviewLoader: RouteLoader<
   // Three reads are primary content: the flows at cost, the balances at
   // market value, and the newest transactions. Awaiting the first two means a
   // server render already has the market figures, so nothing is drawn at cost
-  // and then replaced; the third says where the ledger's data ends, which
-  // picks the month the page opens on, so that month never changes under the
-  // reader. The page renders its own error states from these same queries, so
-  // a failure here must not become a route error.
+  // and then replaced; the third lists Recent activity. Where the ledger's
+  // data ends picks the month the page opens on, so the ledger's own newest
+  // transactions are read too, and awaited, so that month never changes
+  // under the reader. The page renders its own error states from these same
+  // queries, so a failure here must not become a route error.
   const overview = context.client
     .query({
       query: GetLedgerOverviewDocument,
@@ -99,9 +100,28 @@ export const overviewLoader: RouteLoader<
       }),
     })
     .catch(() => undefined);
+  // Whether the ledger stopped part-way through a month is a fact about the
+  // ledger, not the view: a past Time filter, or an account's last posting,
+  // ends before its month does on a ledger that runs on (w5/1255). With no
+  // filter the read above is this one.
+  const ledgerJournal =
+    account || filter || time
+      ? context.client
+          .query({
+            query: GetLedgerJournalDocument,
+            variables: recentTransactionsVariables({
+              ledgerId,
+              account: "",
+              filter: "",
+              time: "",
+              today,
+            }),
+          })
+          .catch(() => undefined)
+      : journal;
   // Prefetch the scoped balance through the selected month or today's close.
   // These rows are primary content and must be present on the server render.
-  const monthBalances = Promise.all([overview, journal]).then(
+  const monthBalances = Promise.all([overview, ledgerJournal]).then(
     async ([flows, newest]) => {
       const income = flows?.data?.getLedgerOverview?.incomeIntervalData ?? [];
       const expenses =
@@ -162,7 +182,7 @@ export const overviewLoader: RouteLoader<
     },
   );
   await whileOnPage(signal, () =>
-    Promise.all([overview, market, journal, monthBalances]),
+    Promise.all([overview, market, journal, ledgerJournal, monthBalances]),
   );
   return { readme: await readme, today };
 };

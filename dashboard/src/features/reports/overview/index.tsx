@@ -233,26 +233,10 @@ export default function LedgerOverviewPage() {
   const loadedToday = loaderData?.today;
   const today =
     !hydrated && loadedToday ? loadedToday : toLocalISODate(new Date());
-  const dataThrough = useDataThrough({
-    ledgerId,
-    account: ledgerFilters.searchParams.account,
-    filter: ledgerFilters.searchParams.filter,
-    time: ledgerFilters.searchParams.time,
-    today,
-    loadedToday,
-  });
-  // Dormancy is a fact about the ledger, not the view: a past Time filter
-  // always ends long ago, so the "Last entry" line reads the newest
-  // transaction with no filter (w5/1149). Everything else keeps the
-  // filtered date above.
-  const ledgerDataThrough = useDataThrough({
-    ledgerId,
-    account: "",
-    filter: "",
-    time: "",
-    today,
-    loadedToday,
-  });
+  // The ledger's own last day with data, whatever the filters: dormancy, the
+  // month the page opens on, which months are incomplete and the day
+  // Financial position names all read it (w5/1149, w5/1255).
+  const dataThrough = useDataThrough({ ledgerId, today, loadedToday });
   const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
   // One month for the whole page: the summary, the money cards, their
   // history and the cash-flow diagram all answer for it.
@@ -715,7 +699,6 @@ export default function LedgerOverviewPage() {
                 selectedDate={month.selectedDate}
                 onSelectDate={month.setSelectedDate}
                 dataThrough={dataThrough}
-                ledgerDataThrough={ledgerDataThrough}
                 income={overview?.incomeIntervalData ?? []}
                 expenses={overview?.expensesIntervalData ?? []}
                 netWorth={market?.netWorthData ?? []}

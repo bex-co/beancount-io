@@ -38,9 +38,13 @@ export function dateForOverviewMonth(
 
 /**
  * The month the Overview opens on: the latest one (under a filter, the latest
- * the filter reaches; for a public reader, the latest with activity), except
- * that a ledger which stopped part-way through its last month opens on the
- * last one it finished. Empty when there is no month.
+ * the filter reaches with activity; for a public reader, the latest with
+ * activity), except that a ledger which stopped part-way through its last
+ * month opens on the last one it finished. Empty when there is no month.
+ *
+ * `dataThrough` is the ledger's own last day with data, read with no filter:
+ * a filter whose last entry falls before its month's end, on a ledger that
+ * runs past it, has not stopped part-way through that month (w5/1255).
  */
 export function openingMonth({
   income,

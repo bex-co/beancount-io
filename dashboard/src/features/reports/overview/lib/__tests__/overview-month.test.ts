@@ -59,6 +59,78 @@ describe("the month the Overview shows", () => {
     );
   });
 
+  // w5/1255: open_ledger/example runs to 2017-09-08. Under `?time=2016-Q3`
+  // the filter's last entry is 2016-09-29, under
+  // `?account=Expenses:Taxes:Y2015` the account's is 2016-03-20; neither
+  // month is one the ledger stopped part-way through.
+  const ledgerDataThrough = "2017-09-08";
+  const flowsIn = (spending: Record<string, string>) =>
+    Object.entries(spending).map(([date, usd]) => ({
+      date,
+      balance: usd ? { USD: usd } : {},
+      accountBalances: {},
+    }));
+  const example = {
+    preferActiveMonth: false,
+    hasFilters: true,
+    today: "2026-12-07",
+  };
+
+  it("opens a filter's last month when the ledger's data runs past it (w5/1255)", () => {
+    const quarter = flowsIn({
+      "2016-07-31": "4100",
+      "2016-08-31": "3900",
+      "2016-09-30": "4200",
+    });
+    expect(
+      openingMonth({
+        ...example,
+        income: [],
+        expenses: quarter,
+        dataThrough: ledgerDataThrough,
+      }),
+    ).toBe("2016-09-30");
+    // The filter's own last entry would have read September as unfinished.
+    expect(
+      openingMonth({
+        ...example,
+        income: [],
+        expenses: quarter,
+        dataThrough: "2016-09-29",
+      }),
+    ).toBe("2016-08-31");
+  });
+
+  it("opens an account filter on its latest month with activity (w5/1255)", () => {
+    expect(
+      openingMonth({
+        ...example,
+        income: [],
+        expenses: flowsIn({
+          "2016-01-31": "",
+          "2016-02-29": "",
+          "2016-03-31": "570.15",
+        }),
+        dataThrough: ledgerDataThrough,
+      }),
+    ).toBe("2016-03-31");
+  });
+
+  it("still steps back from the month the ledger itself stopped part-way through (w5/1255)", () => {
+    expect(
+      openingMonth({
+        ...example,
+        income: [],
+        expenses: flowsIn({
+          "2017-07-31": "3100",
+          "2017-08-31": "3300",
+          "2017-09-30": "900",
+        }),
+        dataThrough: ledgerDataThrough,
+      }),
+    ).toBe("2017-08-31");
+  });
+
   it("ends the data at the newest entry, never past today", () => {
     expect(resolveDataThrough("2017-09-08", "2026-11-10")).toBe("2017-09-08");
     expect(resolveDataThrough("2026-12-01", "2026-11-10")).toBe("2026-11-10");
@@ -183,6 +255,29 @@ describe("Overview valuation cutoffs", () => {
     expect(
       financialPositionPeriod({ ...latest, time: "2026-07 - 2026-09" }),
     ).toBeUndefined();
+  });
+
+  it("dates a filter's month the ledger runs past at its close (w5/1255)", () => {
+    // `?time=2016-Q3&month=2016-09` on a ledger that runs to 2017-09-08.
+    expect(
+      financialPositionPeriod({
+        selectedDate: "2016-09-30",
+        latestDate: "2016-09-30",
+        dataThrough: "2017-09-08",
+        today: "2026-12-07",
+        time: "2016-Q3",
+      }),
+    ).toEqual({ date: "2016-09-30", time: "2016-09" });
+    // `?time=2016-03 - 2016-05&month=2016-05`.
+    expect(
+      financialPositionPeriod({
+        selectedDate: "2016-05-31",
+        latestDate: "2016-05-31",
+        dataThrough: "2017-09-08",
+        today: "2026-12-07",
+        time: "2016-03 - 2016-05",
+      }),
+    ).toEqual({ date: "2016-05-31", time: "2016-05" });
   });
 
   it("still reads an earlier month at its own close", () => {

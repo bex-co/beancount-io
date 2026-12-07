@@ -114,9 +114,21 @@ describe("overviewLoader", () => {
             today,
           }),
         },
+        {
+          // The ledger's own newest transactions, with no filter: they say
+          // where its data ends (w5/1255).
+          query: GetLedgerJournalDocument,
+          variables: recentTransactionsVariables({
+            ledgerId: "open_ledger/example",
+            account: "",
+            filter: "",
+            time: "",
+            today,
+          }),
+        },
       ]),
     );
-    expect(requested).toHaveLength(5);
+    expect(requested).toHaveLength(6);
   });
 
   it("waits for the market read, so no balance renders at cost first", async () => {
@@ -190,11 +202,13 @@ describe("overviewLoader", () => {
 
     await overviewLoader(loaderInput(query));
 
-    // A server render still carries every primary read.
-    expect(query).toHaveBeenCalledTimes(4);
+    // A server render still carries every primary read, and under a filter
+    // the ledger's own newest transactions.
+    expect(query).toHaveBeenCalledTimes(5);
     expect(query.mock.calls.map(([options]) => options.query)).toEqual([
       GetLedgerDocument,
       ...PRIMARY,
+      GetLedgerJournalDocument,
     ]);
   });
 
@@ -427,5 +441,90 @@ describe("overviewLoader, the opening month's balances", () => {
         )
         .map(([options]) => options.variables?.time),
     ).toEqual(["", "2025-10-01 - 2025-10-20"]);
+  });
+});
+
+describe("overviewLoader under a filter that ends before the ledger does (w5/1255)", () => {
+  // open_ledger/example runs to 2017-09-08; `?time=2016-Q3`'s last entry is
+  // 2016-09-29, a day before its month ends.
+  const interval = (date: string) => ({
+    date,
+    balance: { USD: "4000" },
+    accountBalances: {},
+  });
+  const quarter = ["2016-07-31", "2016-08-31", "2016-09-30"];
+  const flows = {
+    data: {
+      getLedgerOverview: {
+        incomeIntervalData: quarter.map(interval),
+        expensesIntervalData: quarter.map(interval),
+      },
+    },
+  };
+  const newest = (date: string) => ({
+    data: { getLedgerJournal: { data: [{ date }] } },
+  });
+  const owner = {
+    data: {
+      getLedger: {
+        private: false,
+        permissions: { admin: true, pull: true, push: true },
+      },
+    },
+  };
+
+  function serve(ledgerJournal: () => Promise<unknown>) {
+    return vi.fn((options: QueryOptions) => {
+      const variables = options.variables as {
+        query?: { time?: string };
+      };
+      if (options.query === GetLedgerOverviewDocument)
+        return Promise.resolve(flows);
+      if (options.query === GetLedgerJournalDocument)
+        return variables.query?.time
+          ? Promise.resolve(newest("2016-09-29"))
+          : ledgerJournal();
+      if (options.query === GetLedgerDocument) return Promise.resolve(owner);
+      if (options.query === GetLedgerOverviewValuationDocument)
+        return Promise.resolve({ data: {} });
+      return pending();
+    });
+  }
+
+  function quarterView(query: (options: QueryOptions) => Promise<unknown>) {
+    const input = loaderInput(query);
+    input.deps = { account: "", filter: "", time: "2016-Q3", month: undefined };
+    return input;
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  it("reads September's close, the month the page opens on, not August's", async () => {
+    vi.stubEnv("SSR", true);
+    vi.useFakeTimers({ now: new Date(2026, 11, 7, 12), toFake: ["Date"] });
+    const query = serve(() => Promise.resolve(newest("2017-09-08")));
+
+    await overviewLoader(quarterView(query));
+
+    const valuations = query.mock.calls
+      .map(([options]) => options)
+      .filter((options) => options.query === GetLedgerOverviewValuationDocument)
+      .map((options) => options.variables?.time);
+    expect(valuations).toEqual(["2016-Q3", "2016-09"]);
+  });
+
+  it("waits for the ledger's own newest transactions before it settles", async () => {
+    vi.stubEnv("SSR", false);
+    vi.useFakeTimers({ now: new Date(2026, 11, 7, 12), toFake: ["Date"] });
+    const query = serve(pending);
+
+    const settled = vi.fn();
+    void overviewLoader(quarterView(query)).then(settled);
+    await flush();
+
+    expect(settled).not.toHaveBeenCalled();
   });
 });

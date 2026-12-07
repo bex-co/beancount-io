@@ -20,12 +20,20 @@ import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 /**
  * The last day the ledger's data covers: its newest transaction, capped at
  * today. A month after it is incomplete, whether it is still running or the
- * ledger simply stops part-way through it. While a read for a new day is in
+ * ledger simply stops part-way through it. That is a fact about the ledger,
+ * so it reads with no account, filter or time whatever the view's are: a
+ * filter that ends before its month does, on a ledger that runs on, leaves
+ * that month whole (w5/1149, w5/1255). While a read for a new day is in
  * flight, the loader's answer keeps it (see `useRecentTransactions`).
  */
-export function useDataThrough(scope: RecentTransactionsScope): string {
+export function useDataThrough(
+  scope: Pick<RecentTransactionsScope, "ledgerId" | "today" | "loadedToday">,
+): string {
   const { data } = useRecentTransactions({
     ...scope,
+    account: "",
+    filter: "",
+    time: "",
     fetchPolicy: "cache-first",
   });
   return dataThroughOf(data?.getLedgerJournal?.data, scope.today);
@@ -50,7 +58,7 @@ export function useOverviewMonth({
   income: IntervalDataSeries;
   expenses: IntervalDataSeries;
   preferActiveMonth: boolean;
-  /** The ledger's last day with data. */
+  /** The ledger's last day with data, with no filter (`useDataThrough`). */
   dataThrough: string;
   today: string;
   /** The ledger's `fiscal-year-end`, which an `FY…` Time filter is read by. */
