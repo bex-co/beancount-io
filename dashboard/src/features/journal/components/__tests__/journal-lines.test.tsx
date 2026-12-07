@@ -210,8 +210,49 @@ describe("the Journal's compact lines", () => {
     expect(
       screen.getByText("مانده", { selector: "button" }),
     ).toBeInTheDocument();
-    expect(screen.getByTitle("پاک شد")).toHaveTextContent(/^\*/);
+    expect(screen.getByTitle("تأییدشده")).toHaveTextContent(/^\*/);
   });
+
+  // In Beancount `*` marks a confirmed entry. Fourteen catalogs once called it
+  // erased, "Gelöscht" and "已清除", beside every such line and on the
+  // Status filter (w5/1222).
+  it.each([
+    ["de", "Bestätigt", "Bestätigte Transaktionen", "Gelöscht"],
+    ["zh", "已确认", "已确认的交易", "已清除"],
+  ])(
+    "names a cleared entry and its filter as confirmed in %s",
+    async (language, word, filterName, erased) => {
+      await renderLines([{ ...dinner, flag: "*" }], "", language);
+      const localization = createLocalization();
+      await localization.changeLanguage(language);
+      render(
+        <LocalizationProvider localization={localization}>
+          <JournalFilters
+            selectedDirectiveTypes={[DirectiveType.TRANSACTION]}
+            onDirectiveTypesChange={vi.fn()}
+            selectedTransactionSubtypes={[]}
+            onTransactionSubtypesChange={vi.fn()}
+            selectedDocumentSubtypes={[]}
+            onDocumentSubtypesChange={vi.fn()}
+            selectedCustomSubtypes={[]}
+            onCustomSubtypesChange={vi.fn()}
+            showMetadata={false}
+            onShowMetadataChange={vi.fn()}
+            showPostings={false}
+            onShowPostingsChange={vi.fn()}
+          />
+        </LocalizationProvider>,
+      );
+
+      // The row's flag: its tooltip and the words a screen reader hears.
+      expect(screen.getByTitle(word)).toHaveTextContent(`* ${word}`);
+      // The filter's visible word sits inside its accessible name.
+      expect(
+        screen.getByRole("button", { name: filterName }),
+      ).toHaveTextContent(`*${word}`);
+      expect(document.body).not.toHaveTextContent(erased);
+    },
+  );
 });
 
 describe("the Journal filtered to one account", () => {

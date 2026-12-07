@@ -263,7 +263,7 @@ const skJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "Vyrovnané transakcie",
+    message: "Potvrdené transakcie",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -596,7 +596,7 @@ const skJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Vymazané",
+    message: "Potvrdená",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

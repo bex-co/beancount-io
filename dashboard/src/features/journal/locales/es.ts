@@ -576,7 +576,7 @@ const esJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Borrado",
+    message: "Confirmada",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

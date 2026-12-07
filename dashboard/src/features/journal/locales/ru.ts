@@ -596,7 +596,7 @@ const ruJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Очистено",
+    message: "Проведена",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

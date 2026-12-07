@@ -36,6 +36,56 @@ describe("one word for a ledger per language", () => {
   });
 });
 
+/**
+ * Beancount's `*` flag marks a cleared transaction: confirmed, not erased.
+ * Fourteen catalogs once read "Cleared" as clear = erase ("Gelöscht",
+ * "Effacé", "Borrado", "삭제됨", "已清除") beside every such entry (w5/1222).
+ */
+const ERASED: Record<string, RegExp> = {
+  bg: /изчист/i,
+  ca: /esborra/i,
+  de: /lösch/i,
+  es: /borra/i,
+  fa: /پاک/,
+  fr: /effac/i,
+  ja: /クリア/,
+  ko: /삭제/,
+  nl: /gewist/i,
+  pt: /limp/i,
+  ru: /очи[сщ]/i,
+  sk: /vymaz/i,
+  uk: /очищ/i,
+  zh: /清除/,
+};
+
+describe("cleared names a confirmed transaction", () => {
+  it.each(Object.entries(ERASED))(
+    "never an erased one in %s",
+    (locale, erased) => {
+      for (const key of [
+        "journal.clearedStatus",
+        "journal.clearedTransactions",
+      ]) {
+        expect(ALL[locale]?.[key], key).toMatch(/\S/);
+        expect(ALL[locale]?.[key], key).not.toMatch(erased);
+      }
+    },
+  );
+
+  it.each(Object.entries(locales))(
+    "puts the visible word inside the filter's name in %s",
+    (_language, labels) => {
+      // The Status filter shows the status word and is named by its tooltip;
+      // the word's stem, without an inflected ending, must be in that name.
+      // Russian print may spell ё as е ("Проведена", "Проведённые").
+      const fold = (text: string) => text.toLowerCase().replaceAll("ё", "е");
+      const word = fold(labels["journal.clearedStatus"]);
+      const stem = word.slice(0, Math.max(2, word.length - 2));
+      expect(fold(labels["journal.clearedTransactions"])).toContain(stem);
+    },
+  );
+});
+
 it("uses Saldenbilanz across the German trial balance surfaces", () => {
   const german = locales.de;
   for (const key of [

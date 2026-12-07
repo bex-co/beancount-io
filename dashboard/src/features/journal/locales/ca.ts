@@ -243,7 +243,7 @@ const caJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "Transaccions compensades",
+    message: "Transaccions confirmades",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -576,7 +576,7 @@ const caJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Esborrat",
+    message: "Confirmada",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

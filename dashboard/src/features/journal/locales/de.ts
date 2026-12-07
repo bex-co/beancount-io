@@ -224,7 +224,7 @@ const deJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "Abgeschlossene Transaktionen",
+    message: "Bestätigte Transaktionen",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -557,7 +557,7 @@ const deJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Gelöscht",
+    message: "Bestätigt",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

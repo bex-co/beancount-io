@@ -576,7 +576,7 @@ const frJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Effacé",
+    message: "Validée",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

@@ -200,7 +200,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "결제된 거래",
+    message: "확정된 거래",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -532,7 +532,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "삭제됨",
+    message: "확정됨",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

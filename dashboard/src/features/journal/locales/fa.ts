@@ -226,7 +226,7 @@ const faJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "تراکنش‌های تسویه شده",
+    message: "تراکنش‌های تأییدشده",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -559,7 +559,7 @@ const faJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "پاک شد",
+    message: "تأییدشده",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

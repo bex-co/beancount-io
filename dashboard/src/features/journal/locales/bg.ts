@@ -223,7 +223,7 @@ const bgJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "Приключени транзакции",
+    message: "Потвърдени транзакции",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -556,7 +556,7 @@ const bgJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "Изчистено",
+    message: "Потвърдена",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

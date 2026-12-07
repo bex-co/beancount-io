@@ -200,7 +200,7 @@ const zhJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "已清除的交易",
+    message: "已确认的交易",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -532,7 +532,7 @@ const zhJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "已清除",
+    message: "已确认",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {

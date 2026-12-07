@@ -200,7 +200,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Label for cleared transaction subtype filter",
   },
   "journal.clearedTransactions": {
-    message: "決済済み取引",
+    message: "確定済みの取引",
     description: "Filter tooltip for cleared transactions",
   },
   "journal.close": {
@@ -533,7 +533,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Label before a pad source account",
   },
   "journal.clearedStatus": {
-    message: "クリアされました",
+    message: "確定済み",
     description: "Cleared transaction status",
   },
   "journal.pendingStatus": {
