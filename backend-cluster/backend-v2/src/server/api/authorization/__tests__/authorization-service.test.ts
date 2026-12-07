@@ -110,6 +110,15 @@ const LEDGER_CONTENT_WRITE_ACTIONS = [
   AUTHORIZATION_ACTIONS.LEDGER_PULL_REQUEST_REJECT,
 ] as const;
 
+/** Bank actions that, naming no connection, act on the whole ledger. */
+const LEDGER_WIDE_BANK_ACTIONS = [
+  AUTHORIZATION_ACTIONS.BANK_ACCOUNTS_READ,
+  AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_READ,
+  AUTHORIZATION_ACTIONS.BANK_TRANSACTION_CATEGORIES_SUGGEST,
+  AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SUBMIT,
+  AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_DELETE,
+] as const;
+
 const USER_CONTROL_PLANE_ACTIONS = [
   [AUTHORIZATION_ACTIONS.LEDGER_CREATE, USER_RELATIONSHIPS.WRITE_LEDGERS],
   [
@@ -681,12 +690,9 @@ describe("AuthorizationService", () => {
         ) as AuthorizationResource,
         needs: "admin",
       },
-      // w1/223: the ledger-wide account and staged-transaction reads named
-      // a bank connection the caller never named, as if none were linked.
-      ...[
-        AUTHORIZATION_ACTIONS.BANK_ACCOUNTS_READ,
-        AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_READ,
-      ].map((action) => ({
+      // w1/223, w31-routine/419: the ledger-wide bank actions named a bank
+      // connection the caller never named, as if none were linked.
+      ...LEDGER_WIDE_BANK_ACTIONS.map((action) => ({
         action,
         principal: admin,
         resource: bankConnectionResource(
@@ -728,10 +734,7 @@ describe("AuthorizationService", () => {
       },
     );
 
-    it.each([
-      AUTHORIZATION_ACTIONS.BANK_ACCOUNTS_READ,
-      AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_READ,
-    ])(
+    it.each(LEDGER_WIDE_BANK_ACTIONS)(
       "keeps the connection's concealment when %s names one",
       async (action) => {
         await expect(
@@ -745,7 +748,30 @@ describe("AuthorizationService", () => {
         ).rejects.toMatchObject({
           category: ErrorCategory.NOT_FOUND,
           message: "Bank connection not found",
+          metadata: { hint: BANK_NOT_FOUND_HINT },
         });
+      },
+    );
+
+    // w23-routine/024: the credential's own scope refuses before any of this.
+    it.each([
+      AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SUBMIT,
+      AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_DELETE,
+    ])(
+      "keeps a read-only credential's ledger-wide %s refusal FORBIDDEN naming ledger.write",
+      async (action) => {
+        const relationships = { check: jest.fn(async () => false) };
+        await expect(
+          new AuthorizationService(relationships).authorizeOrThrow({
+            principal: identity("oauth", "usr_alice", ["ledger.read"]),
+            action,
+            resource: bankConnectionResource("alice/missing"),
+          }),
+        ).rejects.toMatchObject({
+          category: ErrorCategory.FORBIDDEN,
+          message: 'This operation requires the "ledger.write" scope',
+        });
+        expect(relationships.check).not.toHaveBeenCalled();
       },
     );
 

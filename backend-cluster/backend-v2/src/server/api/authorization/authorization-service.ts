@@ -772,6 +772,13 @@ const ACTION_REQUIREMENTS: Readonly<
     credential: BANK_TRANSACTION_READ_CREDENTIAL,
     auditClass: "read",
     concealDenialAs: BANK_CONNECTION_CONCEALMENT,
+    // Without an account, every staged row in the ledger (w31-routine/419).
+    ledgerWide: {
+      concealDenialAs: LEDGER_NOT_FOUND_CONCEALMENT,
+      deniedToReader: requiresLedgerAdmin(
+        "Suggesting categories for the staged bank transactions of",
+      ),
+    },
   },
   [AUTHORIZATION_ACTIONS.BANK_ACCOUNT_MAPPING_SUGGEST]: {
     relationships: [
@@ -809,6 +816,14 @@ const ACTION_REQUIREMENTS: Readonly<
     credential: BANK_TRANSACTION_WRITE_CREDENTIAL,
     auditClass: "write",
     concealDenialAs: BANK_CONNECTION_CONCEALMENT,
+    // Authorized against the ledger before any staged row is looked up
+    // (w23-routine/024), so that first refusal is the ledger's (w31-routine/419).
+    ledgerWide: {
+      concealDenialAs: LEDGER_NOT_FOUND_CONCEALMENT,
+      deniedToReader: requiresLedgerAdmin(
+        "Importing staged bank transactions into",
+      ),
+    },
   },
   [AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_DELETE]: {
     relationships: [
@@ -821,6 +836,12 @@ const ACTION_REQUIREMENTS: Readonly<
     credential: BANK_TRANSACTION_WRITE_CREDENTIAL,
     auditClass: "write",
     concealDenialAs: BANK_CONNECTION_CONCEALMENT,
+    ledgerWide: {
+      concealDenialAs: LEDGER_NOT_FOUND_CONCEALMENT,
+      deniedToReader: requiresLedgerAdmin(
+        "Discarding the staged bank transactions of",
+      ),
+    },
   },
   [AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ITEM_APPLY]: {
     relationships: [
