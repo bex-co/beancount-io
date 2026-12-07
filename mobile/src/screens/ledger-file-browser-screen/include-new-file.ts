@@ -1,4 +1,5 @@
 import { lineEndingOf } from "../../common/ledger-file-content";
+import { isBeancountFile } from "../../common/ledger-file-types";
 
 /** The entry point every ledger is read from. */
 export const ENTRY_POINT = "main.bean";
@@ -11,8 +12,8 @@ export const ENTRY_POINT = "main.bean";
  */
 export function canIncludeNewFile(path: string): boolean {
   return (
-    /\.(bean|beancount)$/.test(path) &&
-    path !== ENTRY_POINT &&
+    isBeancountFile(path) &&
+    path.toLowerCase() !== ENTRY_POINT &&
     !/["\\]/.test(path)
   );
 }
