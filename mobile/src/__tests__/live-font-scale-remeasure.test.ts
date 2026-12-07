@@ -9,6 +9,7 @@ import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
 import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
+import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -4273,6 +4274,206 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
   });
 });
 
+describe("EntryRow live font-scale remeasurement", () => {
+  const { EntryRow } = load("screens/transactions-screen/entry-row/index.tsx", {
+    "react-native": reactNative,
+    "@/common/hooks": themeHooks,
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({
+        locale: "en",
+        t: (key: string) =>
+          (
+            ({
+              multiplePostings: "Multiple postings",
+              transaction: "Transaction",
+              entryUpcoming: "Upcoming",
+              pending: "Pending",
+              entryNotBooked: "Not booked",
+              entryForecast: "Forecast",
+              pad: "Pad",
+            }) as Record<string, string>
+          )[key] ?? key,
+      }),
+    },
+    "@/common/hooks/use-ledger-root-names": {
+      useLedgerRootNames: () => ({
+        assets: "Assets",
+        liabilities: "Liabilities",
+        equity: "Equity",
+        income: "Income",
+        expenses: "Expenses",
+      }),
+    },
+    "@/common/hooks/use-operating-currency": {
+      useOperatingCurrency: () => "USD",
+    },
+    "@/common/theme": {
+      fontSizes: { xs: 11, sm: 13, md: 15, lg: 16 },
+      fontWeights: { medium: "500" },
+      gutter: 16,
+      prefersStackedLayout: dynamicType.prefersStackedLayout,
+      rowMinHeight: 56,
+      rowPaddingVertical: 10,
+      space: { sm: 8 },
+      useTheme: () => ({ colorTheme: {} }),
+    },
+    "@/components/amount-text": { AmountText: "AmountText" },
+    "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+    "../types": {
+      isJournalTransaction: (entry: { directive_type: string }) =>
+        entry.directive_type === "Transaction",
+      isJournalOpen: (entry: { directive_type: string }) =>
+        entry.directive_type === "Open",
+      isJournalClose: (entry: { directive_type: string }) =>
+        entry.directive_type === "Close",
+    },
+    "../utils/entry-utils": { getEntryPostings: () => [] },
+    "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+    "./format-entry-row-amount": {
+      selectEntryRowAmount: () => ({
+        amountStr: "-$23.50",
+        isPositive: false,
+      }),
+    },
+    "./entry-row-secondary": {
+      entryRowTitle: (entry: { payee?: string }) => entry.payee ?? null,
+      entryRowSecondaryText: (entry: { narration?: string }) =>
+        entry.narration ?? null,
+    },
+    "./entry-row-date": {
+      entryRowDateLine: ({ secondary }: { secondary?: string | null }) =>
+        secondary ? `Aug 28, 2026 · ${secondary}` : "Aug 28, 2026",
+      entryRowUpcomingLine: ({ secondary }: { secondary?: string | null }) =>
+        secondary ?? null,
+    },
+    "./entry-row-flag": entryRowFlag,
+    "./entry-row-accessibility-label": {
+      entryRowAccessibilityLabel: ({ name }: { name: string }) => name,
+    },
+  });
+
+  const makeEntry = (overrides: Record<string, unknown> = {}) => ({
+    directive_type: "Transaction",
+    date: "2026-08-28",
+    payee: "FARMERS MARKET",
+    narration: "Produce",
+    flag: "*",
+    postings: [],
+    ...overrides,
+  });
+
+  it("remounts name, secondary, and pending badge on same-band large -> XXXL -> large while keeping the row mounted", () => {
+    let presses = 0;
+    const props = {
+      entry: makeEntry({ flag: "!" }),
+      onPress: () => presses++,
+    };
+
+    fontScale = 1;
+    const before = render(EntryRow, props);
+    fontScale = 1.235;
+    const enlarged = render(EntryRow, props);
+    fontScale = 1;
+    const restored = render(EntryRow, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual(["FARMERS MARKET", "Produce", "!"]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    // All sibling Texts carry distinct string fontScale keys that change on
+    // large -> XXXL (without flipping stacked) and restore at 1x.
+    expect(new Set(textsBefore.map((node) => node.props.key)).size).toBe(3);
+    expect(new Set(textsEnlarged.map((node) => node.props.key)).size).toBe(3);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Neither 1x nor XXXL crosses the 1.3x stacked threshold; outer row and
+    // wrappers stay unkeyed and interactive.
+    expect(textsEnlarged[0].props.numberOfLines).toBe(1);
+    expect(textsEnlarged[1].props.numberOfLines).toBe(1);
+    expect(enlarged.type).toBe("TouchableOpacity");
+    expect(enlarged.props.key).toBe(undefined);
+    for (const view of findAll(enlarged, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+    enlarged.props.onPress();
+    expect(presses).toBe(1);
+  });
+
+  it("remounts name, secondary, and neutral flag badge on same-band AX1 -> AX2 -> AX1 while keeping stacked rows unkeyed", () => {
+    const props = {
+      entry: makeEntry({ flag: "#" }),
+      dateToday: "2026-08-29",
+    };
+
+    fontScale = 1.647;
+    const ax1 = render(EntryRow, props);
+    fontScale = 2.143;
+    const ax2 = render(EntryRow, props);
+    fontScale = 1.647;
+    const restored = render(EntryRow, props);
+
+    const textsAx1 = findAll(ax1, ofType("Text"));
+    const textsAx2 = findAll(ax2, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsAx1.map(textOf)).toEqual([
+      "FARMERS MARKET",
+      "Aug 28, 2026 · Produce",
+      "Forecast",
+    ]);
+    expect(textsAx2.map(textOf)).toEqual(textsAx1.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsAx1.map(textOf));
+
+    expect(new Set(textsAx1.map((node) => node.props.key)).size).toBe(3);
+    expect(new Set(textsAx2.map((node) => node.props.key)).size).toBe(3);
+    textsAx1.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsAx2[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Both AX1 and AX2 are above the 1.3x stacked threshold so numberOfLines is
+    // undefined; the outer View and stackedMain wrapper stay unkeyed.
+    expect(textsAx2[0].props.numberOfLines).toBe(undefined);
+    expect(textsAx2[1].props.numberOfLines).toBe(undefined);
+    expect(ax2.type).toBe("View");
+    expect(ax2.props.key).toBe(undefined);
+    for (const view of findAll(ax2, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+
+    // Pending and neutral badges carry distinct key prefixes at the same scale.
+    const pendingKey = findAll(
+      render(EntryRow, { entry: makeEntry({ flag: "!" }) }),
+      ofType("Text"),
+    )[2].props.key;
+    expect(pendingKey).not.toEqual(textsAx1[2].props.key);
+  });
+
+  it("keeps Text keys stable when only the entry data changes at the same fontScale", () => {
+    fontScale = 1.235;
+    const first = findAll(
+      render(EntryRow, { entry: makeEntry({ payee: "CITY BUS" }) }),
+      ofType("Text"),
+    );
+    const second = findAll(
+      render(EntryRow, { entry: makeEntry({ payee: "WHOLE FOODS" }) }),
+      ofType("Text"),
+    );
+    expect(first.map((node) => node.props.key)).toEqual(
+      second.map((node) => node.props.key),
+    );
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -4779,6 +4980,17 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "components/load-more-failed/index.tsx",
     ["{styles.message}", "{styles.retry}"],
+  ],
+  // Shared EntryRow: title, secondary narration/date, pending badge, and
+  // neutral flag badge (w23-routine/267).
+  [
+    "screens/transactions-screen/entry-row/index.tsx",
+    [
+      "{styles.name}",
+      "{styles.secondary}",
+      "{styles.badgeText}",
+      "{styles.neutralBadgeText}",
+    ],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

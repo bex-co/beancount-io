@@ -266,11 +266,16 @@ export const EntryRow: React.FC<EntryRowProps> = ({
 
       <View style={styles.middle}>
         <View style={styles.nameColumn}>
-          <Text style={styles.name} numberOfLines={stacked ? undefined : 1}>
+          <Text
+            key={`name-${fontScale}`}
+            style={styles.name}
+            numberOfLines={stacked ? undefined : 1}
+          >
             {name}
           </Text>
           {secondary ? (
             <Text
+              key={`secondary-${fontScale}`}
               style={styles.secondary}
               numberOfLines={stacked ? undefined : 1}
             >
@@ -280,12 +285,16 @@ export const EntryRow: React.FC<EntryRowProps> = ({
         </View>
         {badge?.kind === "pending" && (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>!</Text>
+            <Text key={`pending-${fontScale}`} style={styles.badgeText}>
+              !
+            </Text>
           </View>
         )}
         {badge && badge.kind !== "pending" && (
           <View style={styles.neutralBadge}>
-            <Text style={styles.neutralBadgeText}>{badgeText}</Text>
+            <Text key={`flag-${fontScale}`} style={styles.neutralBadgeText}>
+              {badgeText}
+            </Text>
           </View>
         )}
       </View>
