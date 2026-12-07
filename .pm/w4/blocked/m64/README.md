@@ -1,6 +1,6 @@
 # w4 · m64 — Statements show the whole amount, and their charts show where the money is
 
-**Worker:** worker1 **Goal:** a newcomer on a 1280px laptop, or a visitor opening a public company ledger, reads the statement's real amounts, and the hierarchy chart above each table draws its section instead of a blank that says "0 MUSD (0.0%)". **Status:** todo (t001–t003, t005–t007 done)
+**Worker:** worker1 **Goal:** a newcomer on a 1280px laptop, or a visitor opening a public company ledger, reads the statement's real amounts, and the hierarchy chart above each table draws its section instead of a blank that says "0 MUSD (0.0%)". **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production deploy)
 
 **Severity:** major (a balance reads as a number a thousand times smaller; a chart states a false zero). **Estimate:** ~3¼h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -11,11 +11,11 @@
 | [t001](./done/t001.md) | Statement tables keep every amount column inside the card at 1280 and 1024px (w5/1405) — **DONE** | 60m | — |
 | [t002](./done/t002.md) | A statement's hierarchy chart draws its section whatever its sign, with a tile for a parent's own money (w5/1283, w5/1284) — **DONE** | 75m | — |
 | [t003](./done/t003.md) | Chart tooltips keep the commodity's precision, and a section without the main currency draws in its own unit (w5/1285, w5/1286) — **DONE** | 60m | t002 |
-| [t004](./t004.md) | Rendered check on production after the deploy | 20m | t001, t002, t003 |
+| [t004](./t004.md) | Rendered check on production after the deploy — **blocked** | 20m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
-| [t008](./t008.md) | Closeout | 15m | t004, t007 |
+| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
 
 ## Definition of done
 
@@ -23,6 +23,19 @@
 - A hierarchy chart draws a section that nets to either sign, never claims a share above 100%, and gives a parent's own money its own tile.
 - Tooltips keep the commodity's precision, and a section with money but none in the main currency draws in a unit it holds and names it.
 - Tests fail on the pre-fix code, dashboard gates pass, and the repros show the fixed behaviour on production.
+
+## Blocked
+
+**Blocked 2026-12-07.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
+
+- **Blocker:** production does not carry the change. Production does not deploy from `main` automatically. On 2026-12-07 at 07:53 UTC `https://beancount.io` still served the entry chunk `main-ieMZqlva.js`, the same one it served before `1581fd180` landed; there adyen's Assets List still measures 608px in its 474px card at 1280×800, and american-airlines' Trial Balance Equity chart still holds no coloured pixel and reads `0 MUSD (0.0%)` at every point.
+- **Landed on `main`:** the dashboard in `1581fd180` (t001–t003), with the closing tasks t005–t007 recorded in the same commit.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `1581fd180`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t004 as written:
+  - Check that the served entry chunk is no longer `main-ieMZqlva.js` and that the treemap code carries the new note string ("Amounts are shown in {unit}.").
+  - At 1280×800 and 1024×768 measure adyen's Balance Sheet tables (`scrollWidth <= clientWidth`, `14,724,103,000.00` and EUR whole), and at 1024×768 `open_ledger/example`'s Income Statement and Cash Flow (Other whole).
+  - Hover american-airlines' Trial Balance Equity chart (59.2% / 35.2% / 5.6%), AppFolio's Equity (63.4% / 36.6%, `324.118 MUSD`), and `open_ledger/example`'s 2016 income filtered to `Income:US:Federal` (`18,000 IRAUSD`, "Amounts are shown in IRAUSD."). Rerun w5/1284 and w5/1285 on the disposable QA ledger, then remove the directives they added.
+  - Then run t008.
 
 ## Source + Goal linkage
 
@@ -34,4 +47,4 @@
 
 ## Scope and dedupe
 
-[w5/1421](../../w5/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../w5/1240.md) (duplicate landmarks) and [w5/1317](../../w5/1317.md) (collapsed branches reopening) stay in w5.
+[w5/1421](../../../w5/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../../w5/1240.md) (duplicate landmarks) and [w5/1317](../../../w5/1317.md) (collapsed branches reopening) stay in w5.

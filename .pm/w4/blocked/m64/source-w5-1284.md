@@ -46,7 +46,7 @@ The dashboard has fixed this mistake elsewhere: w4/1030 for the Overview cards a
 ## Fix
 
 - When an account has children and a nonzero own balance in the chart's unit, add one extra tile for that balance, inside the account's area. Give it the account's own name. Its label is the last part of that name, its tooltip shows the account's own amount, and it keeps the color family of the account's children.
-- Count each balance once. The extra tile uses `balance`, never `balanceChildren`. If group values stay unset, ECharts adds up their children, as [1283](source-w5-1283.md) suggests.
+- Count each balance once. The extra tile uses `balance`, never `balanceChildren`. If group values stay unset, ECharts adds up their children, as [1283](./source-w5-1283.md) suggests.
 - Accounts without children, and parents with no balance of their own, do not change.
 - Clicks stay disabled (w3-routine/125). No API, schema, dependency or translation change is needed.
 
@@ -75,7 +75,7 @@ Current fixtures often set only `balanceChildren`. Give accounts without childre
 
 **Adjacent states:** loading, empty, denied, expired session and failed reads do not change.
 
-**Related:** [1283](source-w5-1283.md), [1285](source-w5-1285.md) and [1286](source-w5-1286.md) are separate bugs in this component. 1283 changes the same sizing code and needs this extra tile, so do the two together or do this one first.
+**Related:** [1283](./source-w5-1283.md), [1285](./source-w5-1285.md) and [1286](./source-w5-1286.md) are separate bugs in this component. 1283 changes the same sizing code and needs this extra tile, so do the two together or do this one first.
 
 ## Dedupe
 

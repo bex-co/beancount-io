@@ -16,7 +16,7 @@
 
 Those were read while signed in. A fresh signed-out context also read `28,800 USD` for Rent.
 
-`/ledger/open_ledger/appfolio/trial-balance?view=equity` changes the number itself: CommonStockAndAPIC reads `324.12 MUSD` for −324.118 in the table, and RetainedEarnings reads `560.92 MUSD` for −560.917 (two fresh loads). The chart flips the sign of Equity on purpose, so only the digits are wrong. The shares on that page are also wrong, which is [1283](source-w5-1283.md).
+`/ledger/open_ledger/appfolio/trial-balance?view=equity` changes the number itself: CommonStockAndAPIC reads `324.12 MUSD` for −324.118 in the table, and RetainedEarnings reads `560.92 MUSD` for −560.917 (two fresh loads). The chart flips the sign of Equity on purpose, so only the digits are wrong. The shares on that page are also wrong, which is [1283](./source-w5-1283.md).
 
 **A small balance reads as 0.** This used the QA account's disposable synthetic ledger `<qa-owner>/qa-20261102-units-by-cost`. The run made BTC its first operating currency and added `Assets:Qa-20261130-WalletA` with 0.00412345 BTC and `Assets:Qa-20261130-WalletB` with 0.12567890 BTC. The ledger had no errors.
 
@@ -42,7 +42,7 @@ Both changes to the ledger were removed. `main.bean` is byte-for-byte as it was 
 
 ## Fix
 
-- Keep each node's exact decimal string for the tooltip, and use the double only to size its tile. An account without children uses its own `balance`, and a group uses `balanceChildren`. If [1284](source-w5-1284.md) has landed, a parent's extra tile uses that parent's own `balance`.
+- Keep each node's exact decimal string for the tooltip, and use the double only to size its tile. An account without children uses its own `balance`, and a group uses `balanceChildren`. If [1284](./source-w5-1284.md) has landed, a parent's extra tile uses that parent's own `balance`.
 - When `inverse` is set, change the sign with `negateDecimalNumber` (`common/lib/beancount/decimal-number.ts`).
 - Format it with `formatNum(amount, currency, fractionDigitsOf(amount))`, and remove the rounding. Keep the existing sign rules and the localized share (w2/133).
 - If a node has no exact amount in this unit, show 0 in that unit's format. Never show `NaN`.
@@ -73,7 +73,7 @@ Run one case with `render_commas` off, and one in German or Persian. `overview/c
 
 **Adjacent states:** loading, empty, denied, expired session and failed reads do not change.
 
-**Related:** [1283](source-w5-1283.md), [1284](source-w5-1284.md) and [1286](source-w5-1286.md) are separate bugs in this component. They touch the same lines, so land them one after another.
+**Related:** [1283](./source-w5-1283.md), [1284](./source-w5-1284.md) and [1286](./source-w5-1286.md) are separate bugs in this component. They touch the same lines, so land them one after another.
 
 ## Dedupe
 

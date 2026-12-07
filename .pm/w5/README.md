@@ -68,15 +68,15 @@
 
 - ~~**1322**~~ — With a relative day or week filter, Overview's diagram and "View all" cover the whole month — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t004), with the full report kept as [source-w5-1322.md](../w4/blocked/m63/source-w5-1322.md); user routed it to w4 via `/pmx`.
 
-- ~~**1405**~~ — At 1280px the Balance Sheet cuts its main amount column in half — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t001), with the full report kept as [source-w5-1405.md](../w4/m64/source-w5-1405.md); user routed it to w4 via `/pmx`.
+- ~~**1405**~~ — At 1280px the Balance Sheet cuts its main amount column in half — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t001), with the full report kept as [source-w5-1405.md](../w4/blocked/m64/source-w5-1405.md); user routed it to w4 via `/pmx`.
 
-- ~~**1283**~~ — A hierarchy chart goes blank when its section nets to the opposite sign — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t002), with the full report kept as [source-w5-1283.md](../w4/m64/source-w5-1283.md); user routed it to w4 via `/pmx`.
+- ~~**1283**~~ — A hierarchy chart goes blank when its section nets to the opposite sign — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t002), with the full report kept as [source-w5-1283.md](../w4/blocked/m64/source-w5-1283.md); user routed it to w4 via `/pmx`.
 
-- ~~**1284**~~ — Hierarchy charts leave out money posted to an account that has sub-accounts — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t002), with the full report kept as [source-w5-1284.md](../w4/m64/source-w5-1284.md); user routed it to w4 via `/pmx`.
+- ~~**1284**~~ — Hierarchy charts leave out money posted to an account that has sub-accounts — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t002), with the full report kept as [source-w5-1284.md](../w4/blocked/m64/source-w5-1284.md); user routed it to w4 via `/pmx`.
 
-- ~~**1285**~~ — Hierarchy chart tooltips round every amount to two decimals — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t003), with the full report kept as [source-w5-1285.md](../w4/m64/source-w5-1285.md); user routed it to w4 via `/pmx`.
+- ~~**1285**~~ — Hierarchy chart tooltips round every amount to two decimals — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t003), with the full report kept as [source-w5-1285.md](../w4/blocked/m64/source-w5-1285.md); user routed it to w4 via `/pmx`.
 
-- ~~**1286**~~ — Hierarchy charts say "No Data Available" when a section has money but none in the main currency — dropped 2026-12-06: promoted to [w4/m64](../w4/m64/README.md) (t003), with the full report kept as [source-w5-1286.md](../w4/m64/source-w5-1286.md); user routed it to w4 via `/pmx`.
+- ~~**1286**~~ — Hierarchy charts say "No Data Available" when a section has money but none in the main currency — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t003), with the full report kept as [source-w5-1286.md](../w4/blocked/m64/source-w5-1286.md); user routed it to w4 via `/pmx`.
 
 ## Inbox
 

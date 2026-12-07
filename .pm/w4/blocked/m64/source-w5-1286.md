@@ -36,7 +36,7 @@ Fava shows one unit at a time too, but it only offers units that have a balance,
 
 Choosing the unit in the reader's browser, as Fava does, is out of scope. Conversion, the statement tables and the exports do not change, and neither does the API.
 
-If [1283](source-w5-1283.md) has landed, a unit counts as present when any account has a nonzero balance in it, even if the section's net is 0. Its sign rule then applies to the unit that was chosen.
+If [1283](./source-w5-1283.md) has landed, a unit counts as present when any account has a nonzero balance in it, even if the section's net is 0. Its sign rule then applies to the unit that was chosen.
 
 **Tests.** In `balance-sheet/__tests__/hierarchy-tree-map.test.tsx` and a rendered `HierarchyVisualizationCard` test, cover:
 
@@ -62,7 +62,7 @@ The current test named "should handle multiple currencies by using only specifie
 
 **Adjacent states:** loading, denied, expired session and failed reads do not change. Only a chart whose data has loaded can choose another unit or show the note.
 
-**Related:** [1283](source-w5-1283.md), [1284](source-w5-1284.md) and [1285](source-w5-1285.md) are separate bugs in this component. They touch the same lines, so land them one after another. 1283 also covers a net of exactly 0, which reaches the same message for a different reason.
+**Related:** [1283](./source-w5-1283.md), [1284](./source-w5-1284.md) and [1285](./source-w5-1285.md) are separate bugs in this component. They touch the same lines, so land them one after another. 1283 also covers a net of exactly 0, which reaches the same message for a different reason.
 
 ## Dedupe
 

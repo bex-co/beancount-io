@@ -42,7 +42,7 @@ Fava picks one sign per chart from the root's net balance, keeps the balances wi
 In `HierarchyTreeMap`:
 
 - Pick the chart's sign from the section's displayed net, after `inverse`. Use `+` when the net is 0.
-- Size each account by its own balance when it has that sign, and by 0 otherwise. Leave group values unset, so ECharts adds up their children (`completeTreeValue`). An account with children needs its own tile for its own balance, or that money disappears. That part is [1284](source-w5-1284.md), so do the two together or do 1284 first.
+- Size each account by its own balance when it has that sign, and by 0 otherwise. Leave group values unset, so ECharts adds up their children (`completeTreeValue`). An account with children needs its own tile for its own balance, or that money disappears. That part is [1284](./source-w5-1284.md), so do the two together or do 1284 first.
 - Keep the signed amount separate from the size. The tooltip shows the amount with the display sign it has now, so American Airlines' RetainedEarnings reads −7,312. When a group's tooltip shows, it keeps the group's net amount from the table.
 - Divide shares by the total of the drawn tiles. A group's share is its drawn size over the same total.
 - Show "No Data Available" only when there is nothing to draw, not when the net is 0.
@@ -72,7 +72,7 @@ The tests mock the chart, so they cannot show a blank canvas. Also run the real 
 
 **Adjacent states:** loading, denied, expired session and failed reads do not change, because the chart only draws data that has already loaded.
 
-**Related:** [1284](source-w5-1284.md), [1285](source-w5-1285.md) and [1286](source-w5-1286.md) are separate bugs in the same component, each with its own cause. They touch the same lines, so land them one after another. Open [1271](../../w5/1271.md) also has a share of the wrong total, but on the Overview's "Top spending", which is different code.
+**Related:** [1284](./source-w5-1284.md), [1285](./source-w5-1285.md) and [1286](./source-w5-1286.md) are separate bugs in the same component, each with its own cause. They touch the same lines, so land them one after another. Open [1271](../../../w5/1271.md) also has a share of the wrong total, but on the Overview's "Top spending", which is different code.
 
 ## Dedupe
 
