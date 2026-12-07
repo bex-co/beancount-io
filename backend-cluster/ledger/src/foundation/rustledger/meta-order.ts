@@ -34,7 +34,7 @@ function writtenKeys(text: string): Written {
   return written;
 }
 
-const userKeys = (meta: Record<string, unknown> | undefined) =>
+export const userKeys = (meta: Record<string, unknown> | undefined) =>
   Object.keys(meta ?? {}).filter(
     (key) => !(key.startsWith("__") && key.endsWith("__")),
   );
@@ -43,7 +43,7 @@ const userKeys = (meta: Record<string, unknown> | undefined) =>
  * `meta` with its keys in `order`; keys `order` does not hold follow by
  * name, so the result is the same on every parse.
  */
-function ordered<T>(
+export function ordered<T>(
   meta: Record<string, T>,
   order: readonly string[],
 ): Record<string, T> {

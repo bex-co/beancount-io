@@ -4022,6 +4022,24 @@ w23-routine/016 upstream gap: no source-location surface is populated) — custo
 keys flow on both. Engine unification is tracked upstream
 (w23-routine/blocked/022).
 
+Both list their keys in the order the source writes them, on every run, as
+stock and the Journal (w21/778) do. rustledger 0.24's meta is a hash map, so
+`SELECT date, meta FROM entries WHERE type = 'commodity'` listed GLD's
+`export, name, price` in another order each time, and so did the postings
+text (w5/1246). A cell carries no entry identity, so the shell
+(`bql-meta-order.ts`) takes the key order from the parse, which
+`orderMetaAsWritten` already put in source order: the one order every entry
+and posting with the cell's keys writes, or else the order of the one whose
+values the cell's match. A cell neither places, and every other object
+(the `entry` column's fields), lists its keys by name. The postings text is
+reordered only when it splits exactly into `key: value` pieces (a quoted
+value's `, ` does not split); anything else is left as the engine wrote it.
+The parse is read only for a result with such a cell. Upstream keeps
+metadata in insertion order since rustledger#2835, but its system tables
+still sort it (rustledger#3232); `yarn verify:rustledger` fails its raw-engine
+check once the pinned engine lists the keys as written, the cue to delete the
+ordering and this paragraph.
+
 ## Filter: nesting depth
 
 A journal or report `filter` may hold at most 100 levels open at once

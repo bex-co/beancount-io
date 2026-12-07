@@ -5,6 +5,7 @@ import {
   failedBalanceDiffs,
   parseLedgerFiles,
   queryLedgerFilesResult,
+  type LedgerSnapshot,
   type LoadedLedger,
 } from "@/foundation/rustledger";
 import {
@@ -23,9 +24,11 @@ import {
 } from "./ledger-shell-mappers";
 import { bqlComplexityRefusal } from "./bql-complexity";
 import { stripBqlBlockComments } from "./bql-comments";
+import { withMetaAsWritten } from "./bql-meta-order";
 import {
   extractSelectAliasInfo,
   sourceSelectHeaders,
+  type SelectAliasInfo,
 } from "./bql-select-aliases";
 import { foldBqlColumnFrom } from "./bql-from-fold";
 import { dropPostingsFromForWindows } from "./bql-from-windows";
@@ -170,14 +173,16 @@ export class LedgerShellService implements ILedgerShellService {
   }
 
   /**
-   * Runs the query on the engine and answers `balances.discrepancy`, which the
-   * engine leaves NULL, from the validator's differences (w23-routine/196).
+   * Runs the query on the engine, answers `balances.discrepancy`, which the
+   * engine leaves NULL, from the validator's differences (w23-routine/196), and
+   * lists metadata keys as written (w5/1246). Returns the SELECT aliases the
+   * renderers type columns by.
    */
   private async runQuery(
     ledgerId: string,
     userId: string | undefined,
     query: string,
-  ): Promise<QueryResult> {
+  ): Promise<{ result: QueryResult; aliases: SelectAliasInfo }> {
     // Before the ledger is even loaded: an over-scale query is refused on this
     // thread, so it never reaches a worker (and never costs a FileMap fetch or
     // a megabyte-sized structured clone). See `bql-complexity.ts`.
@@ -208,20 +213,20 @@ export class LedgerShellService implements ILedgerShellService {
       plan.kind === "fill" ? normalizeBqlQueryForEngine(plan.query) : normalized,
     );
     assertQuerySucceeded(result);
-    if (plan.kind !== "fill") return withSourceHeaders(result, folded);
-    const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-    const diffs = new Map<string, { number: string; currency: string }>();
-    for (const [directive, diff] of failedBalanceDiffs(
-      snapshot.directives,
-      snapshot.errors,
-    )) {
-      const key =
-        directive.type === "balance"
-          ? discrepancyKey(directive.date, directive.account, directive.amount)
-          : undefined;
-      if (key !== undefined) diffs.set(key, diff);
-    }
-    return withSourceHeaders(applyDiscrepancy(result, plan, diffs), folded);
+    const snapshot = () => parseLedgerFiles(files, entryPoint, { repoPaths });
+    const answer =
+      plan.kind === "fill"
+        ? applyDiscrepancy(result, plan, balanceDiffs(await snapshot()))
+        : result;
+    // Aliases extract from whitespace-folded text: the scan's gaps are ASCII
+    // (w23-routine/162), while the full pipeline's rewrites would hide the list.
+    const aliases = extractSelectAliasInfo(folded);
+    const ordered = await withMetaAsWritten(
+      withSourceHeaders(answer, folded),
+      aliases.roots,
+      async () => (await snapshot()).directives,
+    );
+    return { result: ordered, aliases };
   }
 
   async queryShell(params: {
@@ -230,11 +235,8 @@ export class LedgerShellService implements ILedgerShellService {
     query: string;
   }): Promise<ShellQueryResult> {
     const { ledgerId, userId, query } = params;
-    const result = await this.runQuery(ledgerId, userId, query);
-    // Aliases extract from whitespace-folded text: the scan's gaps are ASCII
-    // (w23-routine/162), while the full pipeline's rewrites would hide the list.
-    const { roots, heads } = extractSelectAliasInfo(foldBqlWhitespace(query));
-    return queryResultToShellResult(result, roots, heads);
+    const { result, aliases } = await this.runQuery(ledgerId, userId, query);
+    return queryResultToShellResult(result, aliases.roots, aliases.heads);
   }
 
   async queryShellText(params: {
@@ -243,15 +245,14 @@ export class LedgerShellService implements ILedgerShellService {
     query: string;
   }): Promise<ShellTextResult> {
     const { ledgerId, userId, query } = params;
-    const result = await this.runQuery(ledgerId, userId, query);
+    const { result, aliases } = await this.runQuery(ledgerId, userId, query);
     // The engine answers the same normalized text from the snapshot's
     // entries; as text it is Beancount, not a one-column table (w31-routine/418).
     if (isPlainPrint(normalizeBqlQueryForEngine(query))) {
       return { text: stockPrintText(result), rowCount: result.rows.length };
     }
-    const { roots, heads } = extractSelectAliasInfo(foldBqlWhitespace(query));
     return {
-      text: queryResultToText(result, roots, heads),
+      text: queryResultToText(result, aliases.roots, aliases.heads),
       rowCount: result.rows.length,
     };
   }
@@ -311,6 +312,24 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
       "This engine filters an inventory, not a position: use filter_currency(sum(position), 'USD').",
   },
 ];
+
+/** Each failing balance assertion's difference, by its discrepancy key. */
+function balanceDiffs(
+  snapshot: LedgerSnapshot,
+): Map<string, { number: string; currency: string }> {
+  const diffs = new Map<string, { number: string; currency: string }>();
+  for (const [directive, diff] of failedBalanceDiffs(
+    snapshot.directives,
+    snapshot.errors,
+  )) {
+    const key =
+      directive.type === "balance"
+        ? discrepancyKey(directive.date, directive.account, directive.amount)
+        : undefined;
+    if (key !== undefined) diffs.set(key, diff);
+  }
+  return diffs;
+}
 
 function withSupportedSpelling(message: string): string {
   const gap = ENGINE_GAPS.find(({ match }) => match.test(message));

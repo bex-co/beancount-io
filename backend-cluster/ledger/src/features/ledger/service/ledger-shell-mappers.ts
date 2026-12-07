@@ -84,6 +84,21 @@ function unitsToCurrencyMap(units: AmountValue[]): CurrencyMap {
 }
 
 /**
+ * Whether a result column is the `meta` column: bare, or an alias rooted in
+ * it. An alias named `meta` over anything else is not (w23-routine/134).
+ */
+export function isMetaColumn(
+  columnName: string,
+  aliases: ReadonlyMap<string, string>,
+): boolean {
+  const name = columnName.toLowerCase();
+  const root = aliases.get(name);
+  return name === "meta"
+    ? root === undefined || root === name
+    : root === "meta";
+}
+
+/**
  * Beanquery-style dtype for a column. rustledger does not expose cursor schema,
  * so use the full non-null column plus the canonical BQL column name. Looking at
  * every row avoids first-row null mistakes; the name fallback preserves types
@@ -147,12 +162,8 @@ function classifyColumnDtype(
     }
     // Postings serves `meta` pre-stringified (`k: "v"`) where entries
     // serves the dict, so the name — not the sample — carries the type
-    // (w23-routine/170). Aliases shadowing the name keep sniffing (w23-routine/134).
-    const metaSourced =
-      normalizedName === "meta"
-        ? aliasRoot === undefined || aliasRoot === normalizedName
-        : aliasRoot === "meta";
-    if (metaSourced) return "object";
+    // (w23-routine/170).
+    if (isMetaColumn(columnName, aliases)) return "object";
     if (
       values.every((value) => typeof value === "string" && isIsoDate(value))
     ) {
