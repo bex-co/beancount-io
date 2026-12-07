@@ -750,6 +750,51 @@ def test_ofx_non_finite_trnamt_is_refused_naming_the_value(
     assert ledger.read_text() == LEDGER
 
 
+@pytest.mark.parametrize("amount", ["1_000", "-1_000"])
+def test_ofx_python_only_trnamt_is_refused_naming_the_value(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]], amount: str
+) -> None:
+    """`Decimal` reads these, but Beancount's grammar, Smart Import and `--csv` refuse them (#303)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, "-42.50", amount)
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    error = _refusal(ofx_engine(*run, "--apply"))
+    assert error["message"].endswith(
+        f"OFX row 2 has a TRNAMT with a Python-only spelling ('{amount}'): "
+        "write it with ASCII digits and a decimal point, and import again."
+    )
+    assert ledger.read_text() == LEDGER
+
+
+@pytest.mark.parametrize("amount", ["١٢٣.٤٥", "１２３"])
+def test_ofx_non_ascii_digit_trnamt_is_refused(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]], amount: str
+) -> None:
+    """Non-ASCII digits decode cleanly in a UTF-8 file, where `Decimal` would book their values (#303)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, "-42.50", amount)
+    source.write_bytes(source.read_bytes().replace(b"ENCODING:USASCII\nCHARSET:1252", b"ENCODING:UTF-8\nCHARSET:NONE"))
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    error = _refusal(ofx_engine(*run, "--apply"))
+    assert error["message"].endswith(
+        f"OFX row 2 has a TRNAMT with a Python-only spelling ('{amount}'): "
+        "write it with ASCII digits and a decimal point, and import again."
+    )
+    assert ledger.read_text() == LEDGER
+
+
+def test_ofx_scientific_trnamt_is_refused_naming_the_value(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """`Decimal` reads `1e3` as 1000, but Beancount amounts never spell exponents; `--csv` refuses them."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, "-42.50", "1e3")
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    error = _refusal(ofx_engine(*run, "--apply"))
+    assert "OFX row 2" in error["message"] and "Scientific notation '1e3' is not supported" in error["message"]
+    assert ledger.read_text() == LEDGER
+
+
 def test_ofx_unknown_charset_is_refused_not_guessed(
     tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:
