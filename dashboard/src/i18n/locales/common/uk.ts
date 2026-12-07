@@ -249,6 +249,11 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Дані не знайдено.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "Сповіщення",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "Результатів не знайдено.",
     description: "Message when search returns no results",
@@ -816,6 +821,11 @@ const ukCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "Пошук рахунків...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "Рахунки",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "Виберіть конвертацію",

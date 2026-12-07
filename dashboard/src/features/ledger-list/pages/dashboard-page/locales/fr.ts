@@ -163,6 +163,11 @@ const frDashboardPage: Record<string, TranslationEntry> = {
     message: "Sélectionner un grand livre",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Grands livres",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — changer de grand livre",
     description:

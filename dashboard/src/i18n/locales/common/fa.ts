@@ -241,6 +241,11 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "داده‌ای یافت نشد.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "اعلان‌ها",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "نتیجه‌ای یافت نشد.",
     description: "Message when search returns no results",
@@ -806,6 +811,11 @@ const faCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "جستجوی حساب‌ها...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "حساب‌ها",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "انتخاب تبدیل",

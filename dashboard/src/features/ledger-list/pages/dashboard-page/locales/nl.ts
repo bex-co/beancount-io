@@ -161,6 +161,11 @@ const nlDashboardPage: Record<string, TranslationEntry> = {
     message: "Selecteer een grootboek",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Grootboeken",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — van grootboek wisselen",
     description:

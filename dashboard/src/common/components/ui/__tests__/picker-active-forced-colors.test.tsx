@@ -50,7 +50,7 @@ describe("active picker option under forced colors", () => {
     render(
       <Command label="Accounts">
         <CommandInput placeholder="Search accounts..." />
-        <CommandList>
+        <CommandList label="Accounts">
           <CommandGroup>
             {["Assets:US:BofA", "Assets:US:BofA:Checking"].map((account) => (
               <CommandItem key={account} value={account}>

@@ -88,10 +88,16 @@ function CommandInput({
   );
 }
 
+/**
+ * `label` is required: cmdk names the listbox "Suggestions" in English when
+ * it is missing (w5/1224). Pass a translated word for what the list holds.
+ */
 function CommandList({
   className,
   ...props
-}: React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>) {
+}: React.ComponentPropsWithoutRef<typeof CommandPrimitive.List> & {
+  label: string;
+}) {
   return (
     <CommandPrimitive.List
       className={cn(

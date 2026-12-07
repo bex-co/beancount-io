@@ -241,6 +241,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Няма намерени данни.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "Известия",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "Няма намерени резултати.",
     description: "Message when search returns no results",
@@ -808,6 +813,11 @@ const bgCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "Търсене на сметки...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "Сметки",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "Изберете преобразуване",

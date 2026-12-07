@@ -162,6 +162,11 @@ const deDashboardPage: Record<string, TranslationEntry> = {
     message: "Hauptbuch auswählen",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Hauptbücher",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — Hauptbuch wechseln",
     description:

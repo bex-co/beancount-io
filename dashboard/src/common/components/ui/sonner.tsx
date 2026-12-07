@@ -7,12 +7,14 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTheme } from "@/common/hooks/use-theme";
+import { useTranslations } from "@/common/hooks/use-translations";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   // SSR-safe theme detection - prevents theme context access during SSR
   const [mounted, setMounted] = useState(false);
   const { theme = "system" } = useTheme();
+  const { t } = useTranslations();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -27,6 +29,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={toasterTheme as ToasterProps["theme"]}
       className="toaster group"
+      // sonner's default region name is English "Notifications" (w5/1224);
+      // it appends the hotkey itself.
+      containerAriaLabel={t("common.notifications")}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

@@ -151,6 +151,11 @@ const koDashboardPage: Record<string, TranslationEntry> = {
     message: "장부 선택",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "장부",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — 장부 전환",
     description:

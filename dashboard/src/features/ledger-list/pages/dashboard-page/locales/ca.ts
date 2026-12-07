@@ -163,6 +163,11 @@ const caDashboardPage: Record<string, TranslationEntry> = {
     message: "Seleccionar un llibre",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Llibres",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — canviar de llibre",
     description:

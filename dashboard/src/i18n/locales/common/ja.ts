@@ -237,6 +237,11 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "データが見つかりません。",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "通知",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "結果が見つかりません。",
     description: "Message when search returns no results",
@@ -801,6 +806,11 @@ const jaCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "口座を検索...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "口座",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "変換を選択",

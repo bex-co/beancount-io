@@ -162,6 +162,11 @@ const faDashboardPage: Record<string, TranslationEntry> = {
     message: "انتخاب دفتر",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "دفاتر",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — تغییر دفتر",
     description:

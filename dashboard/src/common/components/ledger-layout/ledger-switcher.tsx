@@ -295,7 +295,10 @@ function LedgerAuthenticatedSwitcher({
                   ref={searchRef}
                   placeholder={t("page.dashboard.searchLedgers")}
                 />
-                <CommandList className="min-h-0 flex-1">
+                <CommandList
+                  label={t("page.dashboard.ledgerList")}
+                  className="min-h-0 flex-1"
+                >
                   {readFailed ? (
                     <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
                       <p role="alert" className="text-sm text-muted-foreground">

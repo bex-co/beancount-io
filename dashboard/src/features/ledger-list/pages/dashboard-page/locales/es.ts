@@ -163,6 +163,11 @@ const esDashboardPage: Record<string, TranslationEntry> = {
     message: "Selecciona un libro mayor",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Libros mayores",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — cambiar de libro mayor",
     description:

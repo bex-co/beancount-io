@@ -157,6 +157,11 @@ const zhDashboardPage: Record<string, TranslationEntry> = {
     message: "选择账本",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "账本",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — 切换账本",
     description:

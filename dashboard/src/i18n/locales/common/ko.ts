@@ -237,6 +237,11 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "데이터를 찾을 수 없습니다.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "알림",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "결과를 찾을 수 없습니다.",
     description: "Message when search returns no results",
@@ -800,6 +805,11 @@ const koCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "계정 검색...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "계정",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "변환 선택",

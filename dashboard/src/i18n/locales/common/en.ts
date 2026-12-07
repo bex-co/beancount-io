@@ -240,6 +240,11 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "No data found.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "Notifications",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "No results found.",
     description: "Message when search returns no results",
@@ -842,6 +847,11 @@ const enCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "Search accounts...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "Accounts",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   // Shared across report pages
   "page.reports.hierarchyListTitle": {

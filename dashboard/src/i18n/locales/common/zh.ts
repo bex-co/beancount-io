@@ -233,6 +233,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "未找到数据。",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "通知",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "未找到结果。",
     description: "Message when search returns no results",
@@ -787,6 +792,11 @@ const zhCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "搜索账户...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "账户",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "选择转换",

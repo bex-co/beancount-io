@@ -82,7 +82,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
               ref={searchRef}
               placeholder={t("component.accountCombobox.placeholder")}
             />
-            <CommandList>
+            <CommandList label={t("component.accountCombobox.accountList")}>
               {showLoading ? (
                 <div
                   className="py-6 text-center text-sm text-muted-foreground"

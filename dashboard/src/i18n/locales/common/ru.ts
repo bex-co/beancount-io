@@ -249,6 +249,11 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Данные не найдены.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "Уведомления",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "Результаты не найдены.",
     description: "Message when search returns no results",
@@ -815,6 +820,11 @@ const ruCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "Поиск счетов...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "Счета",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "Выберите конвертацию",

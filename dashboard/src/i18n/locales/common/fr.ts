@@ -245,6 +245,11 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Aucune donnée trouvée.",
     description: "Message when no data is available",
   },
+  "common.notifications": {
+    message: "Notifications",
+    description:
+      "Accessible name of the region every toast notification appears in; its keyboard shortcut (alt+T) is appended after it",
+  },
   "common.noResultsFound": {
     message: "Aucun résultat trouvé.",
     description: "Message when search returns no results",
@@ -814,6 +819,11 @@ const frCommon: Record<string, TranslationEntry> = {
   "component.accountCombobox.placeholder": {
     message: "Rechercher des comptes...",
     description: "Placeholder for account search",
+  },
+  "component.accountCombobox.accountList": {
+    message: "Comptes",
+    description:
+      "Accessible name of the list of accounts under the account search field",
   },
   "component.conversionSelect.placeholder": {
     message: "Sélectionner la conversion",

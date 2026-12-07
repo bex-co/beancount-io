@@ -29,7 +29,7 @@ function Picker() {
   return (
     <Command label="Search accounts">
       <CommandInput placeholder="Search accounts..." />
-      <CommandList>
+      <CommandList label="Accounts">
         <CommandEmpty>No accounts found</CommandEmpty>
         <CommandGroup>
           {ACCOUNTS.map((account) => (

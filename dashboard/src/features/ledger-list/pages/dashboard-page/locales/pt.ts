@@ -163,6 +163,11 @@ const ptDashboardPage: Record<string, TranslationEntry> = {
     message: "Selecione um livro-razão",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "Livros-razão",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — trocar de livro-razão",
     description:

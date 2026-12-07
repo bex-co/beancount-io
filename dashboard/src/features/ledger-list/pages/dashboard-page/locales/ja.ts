@@ -151,6 +151,11 @@ const jaDashboardPage: Record<string, TranslationEntry> = {
     message: "台帳を選択",
     description: "Accessible name for the ledger selection dialog",
   },
+  "page.dashboard.ledgerList": {
+    message: "台帳",
+    description:
+      "Accessible name of the list of ledgers under the ledger switcher's search field",
+  },
   "page.dashboard.switchLedgerFrom": {
     message: "{ledger} — 台帳を切り替える",
     description:
