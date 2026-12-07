@@ -6,7 +6,7 @@ import { useGuest } from "@/common/guest/guest-context";
 import { isLedgerGone, isWriteForbidden } from "@/common/graphql-error-codes";
 import { disclosureAccessibility } from "@/common/accessibility";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -35,6 +35,8 @@ import { ColorTheme } from "@/types/theme-props";
 import {
   fonts,
   headerActionMaxFontSizeMultiplier,
+  prefersStackedLayout,
+  relaxLineHeights,
   useTheme,
 } from "@/common/theme";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
@@ -158,6 +160,7 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 12,
+      paddingVertical: 8,
       gap: 8,
     },
     errorSummary: {
@@ -172,6 +175,9 @@ const getStyles = (theme: ColorTheme) =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.black40,
     },
+    errorListLarge: {
+      maxHeight: 220,
+    },
     errorRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -180,7 +186,6 @@ const getStyles = (theme: ColorTheme) =>
       gap: 8,
     },
     errorText: {
-      flex: 1,
       fontSize: 12,
       color: theme.error,
       lineHeight: 16,
@@ -191,11 +196,14 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 17,
       color: theme.black80,
       marginTop: 2,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     errorLocation: {
       fontSize: 11,
       fontFamily: fonts.mono,
       color: theme.black80,
+      marginTop: 2,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     errorDivider: {
       height: StyleSheet.hairlineWidth,
@@ -240,7 +248,9 @@ const getStyles = (theme: ColorTheme) =>
     },
     unavailableActions: {
       flexDirection: "row",
+      flexWrap: "wrap",
       justifyContent: "center",
+      paddingHorizontal: 16,
       gap: 24,
     },
     unavailableAction: {
@@ -266,7 +276,12 @@ function ErrorBanner({
   onJump: (line: number) => void;
 }): JSX.Element {
   const { t } = useTranslations();
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const theme = useTheme().colorTheme;
   const [expanded, setExpanded] = useState(false);
   const errorCountLabel = t("ledgerEditorErrorCount", {
@@ -285,7 +300,9 @@ function ErrorBanner({
         onPress={() => setExpanded((value) => !value)}
       >
         <Ionicons name="warning-outline" size={16} color={theme.error} />
-        <Text style={styles.errorSummary}>{errorCountLabel}</Text>
+        <Text key={`error-summary-${fontScale}`} style={styles.errorSummary}>
+          {errorCountLabel}
+        </Text>
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
           size={16}
@@ -296,7 +313,10 @@ function ErrorBanner({
       {expanded && (
         <ScrollView
           testID="ledger-editor-error-list"
-          style={styles.errorList}
+          style={[
+            styles.errorList,
+            prefersStackedLayout(fontScale) ? styles.errorListLarge : null,
+          ]}
           // A message is shown whole (w21/312), so a list of even one long row
           // can outgrow `maxHeight` and has to scroll.
           scrollEnabled
@@ -310,14 +330,27 @@ function ErrorBanner({
                   color={theme.error}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.errorText}>{err.message}</Text>
+                  <Text
+                    key={`error-text-${fontScale}`}
+                    style={styles.errorText}
+                  >
+                    {err.message}
+                  </Text>
                   {errorHint(err) && (
                     // The engine's fix, when it has one (w21/424).
-                    <Text style={styles.errorHint}>{errorHint(err)}</Text>
+                    <Text
+                      key={`error-hint-${fontScale}`}
+                      style={styles.errorHint}
+                    >
+                      {errorHint(err)}
+                    </Text>
                   )}
                   {err.lineno != null && (
                     // Translated, as the banner's count is (w21/091).
-                    <Text style={styles.errorLocation}>
+                    <Text
+                      key={`error-location-${fontScale}`}
+                      style={styles.errorLocation}
+                    >
                       {t("ledgerEditorErrorLine", { line: err.lineno })}
                     </Text>
                   )}
@@ -436,10 +469,15 @@ function LedgerFileEditorSession({
 }): JSX.Element {
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
-  const styles = useThemeStyle(getStyles);
-  // Keys the notice text so a live text-size change remeasures it without
-  // remounting this session or its editor (see DateSectionHeader).
+  const baseStyles = useThemeStyle(getStyles);
+  // Keys header actions, notices, path, and fallback labels so a live
+  // text-size change remeasures them without remounting this session or its
+  // editor (see DateSectionHeader).
   const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const navigation = useNavigation();
@@ -1207,6 +1245,7 @@ function LedgerFileEditorSession({
 
       {editorPathLine(path) ? (
         <Text
+          key={`path-${fontScale}`}
           testID="ledger-editor-path"
           style={styles.pathLine}
           numberOfLines={1}
@@ -1221,12 +1260,15 @@ function LedgerFileEditorSession({
           <View style={styles.skeletonWrap}>{skeletonTiles}</View>
         ) : editorState === "error" ? (
           <FadeInView>
-            <Text style={styles.loadErrorText}>
+            <Text key={`load-error-${fontScale}`} style={styles.loadErrorText}>
               {t("ledgerEditorLoadFailed")}
             </Text>
             <View style={styles.unavailableActions}>
               <TouchableOpacity accessibilityRole="button" onPress={retryLoad}>
-                <Text style={styles.unavailableAction}>
+                <Text
+                  key={`error-reload-${fontScale}`}
+                  style={styles.unavailableAction}
+                >
                   {t("ledgerEditorReload")}
                 </Text>
               </TouchableOpacity>
@@ -1234,12 +1276,15 @@ function LedgerFileEditorSession({
           </FadeInView>
         ) : editorState === "unavailable" ? (
           <FadeInView>
-            <Text style={styles.loadErrorText}>
+            <Text key={`unavailable-${fontScale}`} style={styles.loadErrorText}>
               {t("ledgerEditorFileUnavailable")}
             </Text>
             <View style={styles.unavailableActions}>
               <TouchableOpacity accessibilityRole="button" onPress={retryLoad}>
-                <Text style={styles.unavailableAction}>
+                <Text
+                  key={`unavailable-reload-${fontScale}`}
+                  style={styles.unavailableAction}
+                >
                   {t("ledgerEditorReload")}
                 </Text>
               </TouchableOpacity>
@@ -1255,7 +1300,10 @@ function LedgerFileEditorSession({
                   );
                 }}
               >
-                <Text style={styles.unavailableAction}>
+                <Text
+                  key={`unavailable-back-${fontScale}`}
+                  style={styles.unavailableAction}
+                >
                   {t("ledgerEditorBackToFiles")}
                 </Text>
               </TouchableOpacity>

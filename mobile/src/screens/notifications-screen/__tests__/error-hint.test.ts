@@ -62,7 +62,9 @@ describe("an error's fix hint", () => {
     ).toBe(true);
     const editor = squash(read("screens/ledger-file-editor-screen/index.tsx"));
     expect(
-      editor.includes("<Textstyle={styles.errorHint}>{errorHint(err)}</Text>"),
+      editor.includes(
+        "<Textkey={`error-hint-${fontScale}`}style={styles.errorHint}>{errorHint(err)}</Text>",
+      ),
     ).toBe(true);
     expect(editor.includes("errorMessageWithHint(err)")).toBe(true);
   });

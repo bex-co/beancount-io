@@ -38,8 +38,17 @@ const hooks = {
     return cell.value;
   },
   useState: (initial: unknown) => {
-    const cell = slot(() => initial);
-    return [cell.value, (next: unknown) => (cell.value = next)];
+    const cell = slot(() =>
+      typeof initial === "function" ? (initial as () => unknown)() : initial,
+    );
+    return [
+      cell.value,
+      (next: unknown) =>
+        (cell.value =
+          typeof next === "function"
+            ? (next as (prev: unknown) => unknown)(cell.value)
+            : next),
+    ];
   },
   useCallback: (fn: unknown) => fn,
   useMemo: (fn: () => unknown, deps?: unknown[]) => {
@@ -455,15 +464,228 @@ describe("LedgerFileEditorScreen live font-scale remeasurement", () => {
     );
   });
 
-  it("never keys the editor session or its editor on the scale", () => {
+  it("keys path, load-error, and unavailable fallback texts with distinct fontScale keys", () => {
+    const pathText = elements.find(
+      (element) =>
+        element.tagName.getText() === "Text" &&
+        attribute(element, "testID") === '"ledger-editor-path"',
+    );
+    expect(Boolean(pathText)).toBe(true);
+    const loadErrorTexts = elements.filter(
+      (element) =>
+        element.tagName.getText() === "Text" &&
+        squash(attribute(element, "style")) === "{styles.loadErrorText}",
+    );
+    const unavailableActions = elements.filter(
+      (element) =>
+        element.tagName.getText() === "Text" &&
+        squash(attribute(element, "style")) === "{styles.unavailableAction}",
+    );
+    expect(loadErrorTexts.length).toBe(2);
+    expect(unavailableActions.length).toBe(3);
+
+    const keys = [pathText!, ...loadErrorTexts, ...unavailableActions].map(
+      (element) => attribute(element, "key") ?? "",
+    );
+    for (const key of keys) {
+      expect(key.includes("fontScale")).toBe(true);
+    }
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keys ErrorBanner summary, message, hint, and line texts on fontScale and keeps editor/session unkeyed", () => {
+    const allTexts = elements.filter(
+      (element) => element.tagName.getText() === "Text",
+    );
     const scaleKeyed = elements.filter((element) =>
       (attribute(element, "key") ?? "").includes("fontScale"),
     );
-    expect(scaleKeyed.map((element) => element.tagName.getText())).toEqual([
-      "Text",
-      "Text",
-      "Text",
+    expect(scaleKeyed.length).toBe(allTexts.length);
+    expect(scaleKeyed.every((el) => el.tagName.getText() === "Text")).toBe(
+      true,
+    );
+  });
+});
+
+describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () => {
+  const tokens = {
+    white: "#ffffff",
+    black: "#000000",
+    black40: "#cccccc",
+    black60: "#666666",
+    black80: "#333333",
+    error: "#c0392b",
+    primary: "#007aff",
+  };
+  const { ErrorBanner } = load(
+    "screens/ledger-file-editor-screen/index.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        Platform: { OS: "ios" },
+        ScrollView: "ScrollView",
+        TouchableOpacity: "TouchableOpacity",
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/hooks": {
+        ...themeHooks,
+        useThemeStyle: themeHooks.useThemeStyle,
+      },
+      "@/common/theme": {
+        fonts: { mono: "monospace" },
+        headerActionMaxFontSizeMultiplier: 1.4,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        useTheme: () => ({ colorTheme: tokens }),
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, params?: Record<string, unknown>) => {
+            if (key === "ledgerEditorErrorCount") {
+              return `${params?.count} errors`;
+            }
+            if (key === "ledgerEditorErrorLine") {
+              return `line ${params?.line}`;
+            }
+            if (key === "ledgerEditorJumpToLine") {
+              return `Jump to line ${params?.line}`;
+            }
+            return key;
+          },
+        }),
+      },
+      "@/common/accessibility": {
+        disclosureAccessibility: (expanded: boolean) => ({
+          accessibilityState: { expanded },
+        }),
+      },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        directionalIcon: (name: string) => name,
+      },
+      "@/common/new-ledger-error": {
+        errorHint: (err: { hint?: string | null }) =>
+          err.hint && err.hint.trim() ? err.hint.trim() : null,
+        errorMessageWithHint: (err: {
+          message: string;
+          hint?: string | null;
+        }) => (err.hint ? `${err.message}. ${err.hint}` : err.message),
+      },
+      "./utils": {
+        editorPathLine: () => null,
+        fileBannerErrors: () => [],
+        readOnlyNoticeColors: () => ({
+          background: "#eeeeee",
+          foreground: "#333333",
+        }),
+      },
+    },
+    "exports.ErrorBanner = ErrorBanner;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  it("remounts ErrorBanner texts with distinct fontScale keys and relaxes lineHeight while preserving expanded state", () => {
+    const jumped: number[] = [];
+    const props = {
+      errors: [
+        {
+          message: "Included file not found: ./prices.bean",
+          lineno: 12,
+          hint: "Create ./prices.bean or remove the include.",
+        },
+        {
+          message: "Included file not found: ./commodities.bean",
+          lineno: 13,
+        },
+      ],
+      onJump: (line: number) => jumped.push(line),
+    };
+
+    const collapsed = render(ErrorBanner, props);
+    const toggle = findAll(
+      collapsed,
+      (node) => node.props.testID === "ledger-editor-error-toggle",
+    )[0];
+    toggle.props.onPress();
+
+    const before = render(ErrorBanner, props);
+    fontScale = 2.143;
+    const enlarged = render(ErrorBanner, props);
+    fontScale = 1;
+    const restored = render(ErrorBanner, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "2 errors",
+      "Included file not found: ./prices.bean",
+      "Create ./prices.bean or remove the include.",
+      "line 12",
+      "Included file not found: ./commodities.bean",
+      "line 13",
     ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    // All sibling Texts inside the first error row and the summary carry
+    // distinct fontScale keys that change at AX2 and restore at 1x.
+    expect(
+      new Set(textsBefore.slice(0, 4).map((node) => node.props.key)).size,
+    ).toBe(4);
+    expect(
+      new Set(textsEnlarged.slice(0, 4).map((node) => node.props.key)).size,
+    ).toBe(4);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Fixed lineHeights on errorText (16) and errorHint (17) hold at 1x and
+    // relax at AX2 so enlarged lines never clip vertically.
+    expect(flatStyle(textsBefore[1].props.style).lineHeight).toBe(16);
+    expect(flatStyle(textsBefore[2].props.style).lineHeight).toBe(17);
+    expect(flatStyle(textsEnlarged[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textsEnlarged[2].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textsRestored[1].props.style).lineHeight).toBe(16);
+    expect(flatStyle(textsRestored[2].props.style).lineHeight).toBe(17);
+
+    // Expanded ScrollView and pressable rows stay mounted across scale changes,
+    // and the list height adapts cleanly at AX2.
+    const listBefore = findAll(
+      before,
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+    const listEnlarged = findAll(
+      enlarged,
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+    const listRestored = findAll(
+      restored,
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+    expect(listEnlarged.props.key).toBe(undefined);
+    expect(flatStyle(listBefore.props.style).maxHeight).toBe(140);
+    expect(flatStyle(listEnlarged.props.style).maxHeight).toBe(220);
+    expect(flatStyle(listRestored.props.style).maxHeight).toBe(140);
+
+    const rowButtons = findAll(enlarged, ofType("TouchableOpacity")).filter(
+      (node) => node.props.testID !== "ledger-editor-error-toggle",
+    );
+    expect(rowButtons.length).toBe(2);
+    for (const button of rowButtons) {
+      expect(button.props.key).toBe(undefined);
+    }
+    rowButtons[0].props.onPress();
+    expect(jumped).toEqual([12]);
   });
 });
 

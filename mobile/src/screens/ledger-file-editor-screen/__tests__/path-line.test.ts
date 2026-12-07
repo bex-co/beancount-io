@@ -22,7 +22,7 @@ describe("the editor's path line", () => {
       .replace(/\s+/g, "");
     expect(
       screen.includes(
-        "{editorPathLine(path)?(<Texttest" +
+        "{editorPathLine(path)?(<Textkey={`path-${fontScale}`}test" +
           'ID="ledger-editor-path"style={styles.pathLine}numberOfLines={1}ellipsizeMode="middle">',
       ),
     ).toBe(true);
