@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/common/components/ui/dropdown-menu";
 import { formatDateTime } from "@/common/lib/format";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import {
   formatFileSize,
   getFileExtension,
@@ -79,18 +80,23 @@ interface FileActionButtonsProps {
  * commit's SHA, linked to that commit in Version History
  */
 export const FileMetadataBar = ({ fileContent }: FileMetadataBarProps) => {
+  // The server renders in UTC and the browser in the reader's zone: name UTC
+  // until hydration so both passes agree (React #418), then the reader's.
+  const hydrated = useHydrated();
+  const date = formatDateTime(
+    fileContent.lastCommitterDate,
+    hydrated ? undefined : { timeZone: "UTC" },
+  );
   return (
     <div className="flex min-w-0 items-center justify-end gap-3 sm:gap-4 text-xs text-muted-foreground tabular-nums">
       <div className="flex items-center gap-1">
         <HardDrive className="h-3 w-3 shrink-0" />
         <span className="truncate">{formatFileSize(fileContent.size)}</span>
       </div>
-      {formatDateTime(fileContent.lastCommitterDate) && (
+      {date && (
         <div className="flex items-center gap-1">
           <Calendar className="h-3 w-3 shrink-0" />
-          <span className="truncate">
-            {formatDateTime(fileContent.lastCommitterDate)}
-          </span>
+          <span className="truncate">{date}</span>
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1 font-mono">
