@@ -20,6 +20,7 @@ import {
   fontSizes,
   fontWeights,
   gutter,
+  relaxLineHeights,
   sectionHeaderPaddingVertical,
   space,
   useTheme,
@@ -152,14 +153,18 @@ const getStyles = (theme: ColorTheme) =>
 function MerchantsDirectory() {
   const today = useToday();
   const ledgerId = useLedgerGuard();
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const theme = useTheme().colorTheme;
   const { t, locale } = useTranslations();
   const router = useRouter();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sort, setSort] = useState<MerchantSort>("count");
-  const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The "no results" message is centered in a full-height container, so with the
   // keyboard up it lands behind it. Shortening the container by the overlap
@@ -307,70 +312,68 @@ function MerchantsDirectory() {
       }
       return (
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionHeaderText} accessibilityRole="header">
+          <Text
+            key={`section-${section.titleKey}-${fontScale}`}
+            style={styles.sectionHeaderText}
+            accessibilityRole="header"
+          >
             {t(section.titleKey)}
           </Text>
         </View>
       );
     },
-    [styles.sectionHeader, styles.sectionHeaderText, t],
+    [fontScale, styles.sectionHeader, styles.sectionHeaderText, t],
   );
 
-  const listEmpty = () => {
-    if (isInitialLoading) {
-      return <MerchantsListSkeleton />;
-    }
-    if (error) {
-      // A whole translated sentence and a Retry, never transport text.
-      return (
-        <View>
-          <Text style={styles.errorText}>{t("merchantsLoadError")}</Text>
-          <CardLoadFailure onRetry={() => onRefresh()} />
-        </View>
-      );
-    }
-    if (showBlankEmpty) {
-      return (
-        <View style={styles.emptyContainer}>
-          <View style={styles.emptyIcon}>
-            <Ionicons
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              name="storefront-outline"
-              size={40}
-              color={theme.black60}
-            />
-          </View>
-          <Text style={styles.emptyTitle}>{t("merchantsEmptyTitle")}</Text>
-          <Text style={styles.emptyMessage}>{t("merchantsEmptyMessage")}</Text>
-        </View>
-      );
-    }
-    if (showNoResults) {
-      return (
-        <View
-          style={[
-            styles.emptyContainer,
-            keyboardOverlap > 0 && { marginBottom: keyboardOverlap },
-          ]}
-        >
-          <View style={styles.emptyIcon}>
-            <Ionicons
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              name="search-outline"
-              size={40}
-              color={theme.black60}
-            />
-          </View>
-          <Text style={styles.emptyMessage}>
-            {t("merchantsNoSearchResults")}
-          </Text>
-        </View>
-      );
-    }
-    return null;
-  };
+  const listEmpty = isInitialLoading ? (
+    <MerchantsListSkeleton />
+  ) : error ? (
+    // A whole translated sentence and a Retry, never transport text.
+    <View>
+      <Text key={`error-${fontScale}`} style={styles.errorText}>
+        {t("merchantsLoadError")}
+      </Text>
+      <CardLoadFailure onRetry={() => onRefresh()} />
+    </View>
+  ) : showBlankEmpty ? (
+    <View style={styles.emptyContainer}>
+      <View style={styles.emptyIcon}>
+        <Ionicons
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          name="storefront-outline"
+          size={40}
+          color={theme.black60}
+        />
+      </View>
+      <Text key={`empty-title-${fontScale}`} style={styles.emptyTitle}>
+        {t("merchantsEmptyTitle")}
+      </Text>
+      <Text key={`empty-message-${fontScale}`} style={styles.emptyMessage}>
+        {t("merchantsEmptyMessage")}
+      </Text>
+    </View>
+  ) : showNoResults ? (
+    <View
+      style={[
+        styles.emptyContainer,
+        keyboardOverlap > 0 && { marginBottom: keyboardOverlap },
+      ]}
+    >
+      <View style={styles.emptyIcon}>
+        <Ionicons
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          name="search-outline"
+          size={40}
+          color={theme.black60}
+        />
+      </View>
+      <Text key={`no-results-${fontScale}`} style={styles.emptyMessage}>
+        {t("merchantsNoSearchResults")}
+      </Text>
+    </View>
+  ) : null;
 
   // Rows from before a failed refresh stay, under the banner every other
   // data screen shows (w21/860).
@@ -389,6 +392,7 @@ function MerchantsDirectory() {
           { paddingBottom: insets.bottom },
         ]}
         sections={isInitialLoading || error ? [] : sections}
+        extraData={fontScale}
         keyExtractor={(item, index) =>
           `${item.inRecurringSection ? "r" : "a"}:${item.merchant.payee}:${index}`
         }

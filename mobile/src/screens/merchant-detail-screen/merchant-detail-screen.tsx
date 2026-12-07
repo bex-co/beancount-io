@@ -19,6 +19,7 @@ import {
   fontSizes,
   fontWeights,
   gutter,
+  relaxLineHeights,
   space,
   useTheme,
 } from "@/common/theme";
@@ -259,12 +260,15 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      paddingHorizontal: 16,
       paddingVertical: 20,
       gap: 8,
     },
     loadingFooterText: {
       fontSize: fontSizes.md,
       color: theme.black80,
+      flexShrink: 1,
+      textAlign: "center",
     },
   });
 
@@ -278,13 +282,17 @@ function MerchantDetailBody({
 }) {
   const ledgerId = useLedgerGuard();
   const router = useRouter();
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
   const insets = useSafeAreaInsets();
   const theme = useTheme().colorTheme;
   const { t, locale } = useTranslations();
-  // The header's Texts are keyed on it to re-measure after a live text-size
-  // change (mobile/AGENTS.md, w22/019).
+  // Texts are keyed on it to re-measure after a live text-size change
+  // (mobile/AGENTS.md, w22/019, w23-routine/268).
   const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const today = useToday();
   const overrides = useReactiveVar(merchantRecurringOverridesVar);
   const { detections, enoughHistory } = usePayeeRecurrence(ledgerId);
@@ -708,48 +716,50 @@ function MerchantDetailBody({
   // A whole translated sentence, never transport text (w21/118).
   const statsError = (
     <View style={styles.errorContainer}>
-      <Text style={styles.errorText}>{t("merchantDetailLoadError")}</Text>
+      <Text key={`stats-error-${fontScale}`} style={styles.errorText}>
+        {t("merchantDetailLoadError")}
+      </Text>
       <TouchableOpacity
         style={styles.retryButton}
         onPress={onRetry}
         accessibilityRole="button"
         accessibilityLabel={t("merchantDetailRetry")}
       >
-        <Text style={styles.retryText}>{t("merchantDetailRetry")}</Text>
+        <Text key={`stats-retry-${fontScale}`} style={styles.retryText}>
+          {t("merchantDetailRetry")}
+        </Text>
       </TouchableOpacity>
     </View>
   );
 
-  const listEmpty = () => {
-    if (isInitialLoading) {
-      return <MerchantDetailSkeleton />;
-    }
-    // The header already says why the stats failed (`statsError`).
-    if (fatalError) return null;
-    if (listError) {
-      return (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>{t("merchantDetailLoadError")}</Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            onPress={onRetry}
-            accessibilityRole="button"
-            accessibilityLabel={t("merchantDetailRetry")}
-          >
-            <Text style={styles.retryText}>{t("merchantDetailRetry")}</Text>
-          </TouchableOpacity>
-        </View>
-      );
-    }
-    return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyTitle}>{t("merchantDetailEmptyTitle")}</Text>
-        <Text style={styles.emptyMessage}>
-          {t("merchantDetailEmptyMessage")}
+  const listEmpty = isInitialLoading ? (
+    <MerchantDetailSkeleton />
+  ) : fatalError ? null : listError ? (
+    <View style={styles.errorContainer}>
+      <Text key={`list-error-${fontScale}`} style={styles.errorText}>
+        {t("merchantDetailLoadError")}
+      </Text>
+      <TouchableOpacity
+        style={styles.retryButton}
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel={t("merchantDetailRetry")}
+      >
+        <Text key={`list-retry-${fontScale}`} style={styles.retryText}>
+          {t("merchantDetailRetry")}
         </Text>
-      </View>
-    );
-  };
+      </TouchableOpacity>
+    </View>
+  ) : (
+    <View style={styles.emptyContainer}>
+      <Text key={`empty-title-${fontScale}`} style={styles.emptyTitle}>
+        {t("merchantDetailEmptyTitle")}
+      </Text>
+      <Text key={`empty-message-${fontScale}`} style={styles.emptyMessage}>
+        {t("merchantDetailEmptyMessage")}
+      </Text>
+    </View>
+  );
 
   if (isInitialLoading) {
     return <MerchantDetailSkeleton />;
@@ -795,7 +805,10 @@ function MerchantDetailBody({
           isLoadingMore ? (
             <View style={styles.loadingFooter}>
               <ActivityIndicator color={theme.black60} />
-              <Text style={styles.loadingFooterText}>
+              <Text
+                key={`loading-more-${fontScale}`}
+                style={styles.loadingFooterText}
+              >
                 {t("merchantDetailLoadingMore")}
               </Text>
             </View>

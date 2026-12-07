@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   StyleSheet,
   Text,
@@ -10,6 +11,7 @@ import {
   fontWeights,
   gutter,
   prefersStackedLayout,
+  relaxLineHeights,
   rowMinHeight,
   rowPaddingVertical,
   space,
@@ -159,10 +161,14 @@ export function MerchantRow({
   onPress,
   primaryCurrency,
 }: MerchantRowProps) {
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
   const { t, locale } = useTranslations();
   const today = useToday();
   const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const stacked = prefersStackedLayout(fontScale);
   const { merchant, inRecurringSection } = item;
   const {
@@ -181,31 +187,41 @@ export function MerchantRow({
       <View style={styles.middle}>
         {showBadge && stacked ? (
           <View style={styles.nameColumn}>
-            <Text style={styles.name}>{merchant.payee}</Text>
+            <Text key={`name-stacked-${fontScale}`} style={styles.name}>
+              {merchant.payee}
+            </Text>
             <View
               style={[styles.badge, styles.badgeStacked]}
               testID="merchant-recurring-badge"
             >
-              <Text style={styles.badgeText}>
+              <Text key={`badge-stacked-${fontScale}`} style={styles.badgeText}>
                 {t("merchantsRecurringBadge")}
               </Text>
             </View>
           </View>
         ) : (
           <View style={styles.nameRow}>
-            <Text style={styles.name} numberOfLines={stacked ? undefined : 1}>
+            <Text
+              key={`name-${fontScale}`}
+              style={styles.name}
+              numberOfLines={stacked ? undefined : 1}
+            >
               {merchant.payee}
             </Text>
             {showBadge ? (
               <View style={styles.badge} testID="merchant-recurring-badge">
-                <Text style={styles.badgeText}>
+                <Text key={`badge-${fontScale}`} style={styles.badgeText}>
                   {t("merchantsRecurringBadge")}
                 </Text>
               </View>
             ) : null}
           </View>
         )}
-        <Text style={styles.subtitle} numberOfLines={1}>
+        <Text
+          key={`subtitle-${fontScale}`}
+          style={styles.subtitle}
+          numberOfLines={1}
+        >
           {subtitle}
         </Text>
       </View>
@@ -216,6 +232,7 @@ export function MerchantRow({
     <View style={[styles.trailing, stacked && styles.trailingStacked]}>
       {trailingAmount ? (
         <Text
+          key={`amount-${fontScale}`}
           style={[styles.amount, stacked && styles.amountStacked]}
           numberOfLines={stacked ? undefined : 1}
         >
@@ -224,6 +241,7 @@ export function MerchantRow({
       ) : null}
       {trailingMeta ? (
         <Text
+          key={`meta-${fontScale}`}
           style={[
             styles.meta,
             trailingOverdue && styles.overdueMeta,
@@ -239,6 +257,7 @@ export function MerchantRow({
     </View>
   ) : lastDate ? (
     <Text
+      key={`date-${fontScale}`}
       style={[styles.date, stacked && styles.dateStacked]}
       numberOfLines={1}
     >

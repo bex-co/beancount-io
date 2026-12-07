@@ -4474,6 +4474,810 @@ describe("EntryRow live font-scale remeasurement", () => {
   });
 });
 
+describe("MerchantsScreen live font-scale remeasurement", () => {
+  type RollupState = {
+    data?: { queryShell?: { table?: unknown } };
+    loading: boolean;
+    error?: Error;
+  };
+  let rollupState: RollupState = {
+    data: { queryShell: { table: { rows: [] } } },
+    loading: false,
+  };
+  let merchantsFixture: any[] = [];
+  let sectionsFixture: any[] = [];
+
+  const { MerchantsDirectory } = load(
+    "screens/merchants-screen/merchants-screen.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        Platform: { OS: "ios" },
+      },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@apollo/client": { useReactiveVar: () => ({}) },
+      "expo-router": { useRouter: () => ({ push() {} }) },
+      "@/common/theme": {
+        fontSizes: { sm: 13, lg: 16, xxl: 22 },
+        fontWeights: { regular: "400", medium: "500" },
+        gutter: 16,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        sectionHeaderPaddingVertical: 6,
+        space: { sm: 8, md: 12 },
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/hooks": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          locale: "en",
+          t: (key: string) =>
+            (
+              ({
+                merchantsSectionRecurring: "Recurring",
+                merchantsSectionAll: "All merchants",
+                merchantsLoadError: "Couldn't load merchants.",
+                merchantsEmptyTitle: "No merchants yet",
+                merchantsEmptyMessage:
+                  "Transactions with a payee will appear here.",
+                merchantsNoSearchResults: "No matching merchants",
+                merchantsSearchPlaceholder: "Search merchants…",
+              }) as Record<string, string>
+            )[key] ?? key,
+        }),
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/generated-graphql/graphql": {
+        useQueryShellQuery: ({
+          variables,
+        }: {
+          variables: { query: string };
+        }) =>
+          variables.query === "PAYEE_ROLLUP"
+            ? { ...rollupState, refetch: async () => undefined }
+            : { data: undefined, refetch: async () => undefined },
+      },
+      "@/components/ledger-guard": {
+        LedgerGuard: "LedgerGuard",
+        useLedgerGuard: () => "qa/mcp-agent-eval",
+      },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components/search-bar": {
+        SearchBar: "SearchBar",
+        searchFieldHeight: () => 40,
+      },
+      "@/components/keyboard-accessory-bar/use-keyboard-height": {
+        useKeyboardHeight: () => 0,
+      },
+      "@/components/keyboard-accessory-bar/utils": {
+        getKeyboardOverlap: () => 0,
+      },
+      "@/common/vars/merchant-recurring-overrides": {
+        merchantRecurringOverridesVar: () => ({}),
+        overrideFor: () => null,
+      },
+      "@/common/hooks/use-ledger-read-context": {
+        useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
+      },
+      "@/components/stale-data-banner": { StaleDataBanner: "StaleDataBanner" },
+      "@/common/apollo/stale-data": {
+        isShowingStaleDataFromQueries: () => false,
+      },
+      "@/common/route-text": { routeText: (v: string) => v },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "./merchant-row": { MerchantRow: "MerchantRow" },
+      "./merchants-list-skeleton": {
+        MerchantsListSkeleton: "MerchantsListSkeleton",
+      },
+      "./selectors/aggregate-payees": {
+        PAYEE_ROLLUP_BQL: "PAYEE_ROLLUP",
+        payeeCountsThroughBql: () => "COUNTS",
+        aggregatePayees: () => merchantsFixture,
+        withCountsThrough: (m: any[]) => m,
+      },
+      "./selectors/merchant-sections": {
+        buildMerchantSections: () => sectionsFixture,
+      },
+      "./use-payee-recurrence": {
+        usePayeeRecurrence: () => ({
+          detections: new Map(),
+          enoughHistory: true,
+          loading: false,
+          refetch: async () => undefined,
+        }),
+      },
+      "./sort-button-label": {
+        merchantsSortButtonLabelKey: () => "sortByCount",
+      },
+      "@/common/rtl": { letterSpacing: (v: number) => v },
+      "@/common/date-format": { localizeDigits: (s: string) => s },
+    },
+    "exports.MerchantsDirectory = MerchantsDirectory;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+  const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
+
+  it("remounts RECURRING and ALL MERCHANTS section headers and relaxes lineHeight while preserving search and sort state", () => {
+    rollupState = {
+      data: { queryShell: { table: { rows: [] } } },
+      loading: false,
+    };
+    merchantsFixture = [{ payee: "WHOLE FOODS", transactionCount: 2 }];
+    sectionsFixture = [
+      { titleKey: "merchantsSectionRecurring", data: [{ id: 1 }] },
+      { titleKey: "merchantsSectionAll", data: [{ id: 2 }] },
+    ];
+
+    const initial = render(MerchantsDirectory, {});
+    const searchBar = findAll(
+      listOf(initial).props.ListHeaderComponent,
+      ofType("SearchBar"),
+    )[0];
+    const sortButton = findAll(
+      listOf(initial).props.ListHeaderComponent,
+      (node) => node.props.testID === "merchants-sort",
+    )[0];
+    searchBar.props.onChangeText("whole");
+    sortButton.props.onPress();
+
+    fontScale = 1;
+    const before = render(MerchantsDirectory, {});
+    fontScale = 2.143;
+    const enlarged = render(MerchantsDirectory, {});
+    fontScale = 1;
+    const restored = render(MerchantsDirectory, {});
+
+    for (const [titleKey, expectedLabel] of [
+      ["merchantsSectionRecurring", "Recurring"],
+      ["merchantsSectionAll", "All merchants"],
+    ]) {
+      const headerBefore = findAll(
+        listOf(before).props.renderSectionHeader({
+          section: { titleKey, data: [] },
+        }),
+        ofType("Text"),
+      )[0];
+      const headerEnlarged = findAll(
+        listOf(enlarged).props.renderSectionHeader({
+          section: { titleKey, data: [] },
+        }),
+        ofType("Text"),
+      )[0];
+      const headerRestored = findAll(
+        listOf(restored).props.renderSectionHeader({
+          section: { titleKey, data: [] },
+        }),
+        ofType("Text"),
+      )[0];
+
+      expect(textOf(headerBefore)).toBe(expectedLabel);
+      expect(textOf(headerEnlarged)).toBe(expectedLabel);
+      expect(typeof headerBefore.props.key).toBe("string");
+      expect(headerEnlarged.props.key).not.toEqual(headerBefore.props.key);
+      expect(headerRestored.props.key).toEqual(headerBefore.props.key);
+
+      expect(flatStyle(headerBefore.props.style).lineHeight).toBe(18);
+      expect(flatStyle(headerEnlarged.props.style).lineHeight).toBe(undefined);
+      expect(flatStyle(headerRestored.props.style).lineHeight).toBe(18);
+    }
+
+    // SectionList passes fontScale as extraData, stays unkeyed, and preserves
+    // both search query and sort toggle state across AX2.
+    expect(listOf(before).props.extraData).toBe(1);
+    expect(listOf(enlarged).props.extraData).toBe(2.143);
+    expect(listOf(enlarged).props.key).toBe(undefined);
+    expect(
+      findAll(
+        listOf(enlarged).props.ListHeaderComponent,
+        ofType("SearchBar"),
+      )[0].props.value,
+    ).toBe("whole");
+    expect(
+      findAll(listOf(enlarged).props.ListHeaderComponent, ofType("Ionicons"))[0]
+        .props.name,
+    ).toBe("text-outline");
+  });
+
+  it("remounts error, blank-empty, and no-results labels and relaxes lineHeight at AX2", () => {
+    // Load error state
+    rollupState = {
+      data: undefined,
+      loading: false,
+      error: new Error("Network failure"),
+    };
+    merchantsFixture = [];
+    sectionsFixture = [];
+
+    fontScale = 1;
+    const errBefore = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    fontScale = 2.143;
+    const errEnlargedTree = listOf(render(MerchantsDirectory, {})).props
+      .ListEmptyComponent;
+    const errEnlarged = findAll(errEnlargedTree, ofType("Text"))[0];
+    fontScale = 1;
+    const errRestored = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(errBefore)).toBe("Couldn't load merchants.");
+    expect(errEnlarged.props.key).not.toEqual(errBefore.props.key);
+    expect(errRestored.props.key).toEqual(errBefore.props.key);
+    expect(flatStyle(errBefore.props.style).lineHeight).toBe(24);
+    expect(flatStyle(errEnlarged.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(errRestored.props.style).lineHeight).toBe(24);
+    expect(errEnlargedTree.props.key).toBe(undefined);
+
+    // Zero-merchant empty state
+    unmount();
+    rollupState = {
+      data: { queryShell: { table: { rows: [] } } },
+      loading: false,
+    };
+    merchantsFixture = [];
+    sectionsFixture = [];
+
+    fontScale = 1;
+    const emptyBefore = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    fontScale = 2.143;
+    const emptyEnlarged = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    fontScale = 1;
+    const emptyRestored = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+
+    expect(emptyBefore.map(textOf)).toEqual([
+      "No merchants yet",
+      "Transactions with a payee will appear here.",
+    ]);
+    expect(new Set(emptyBefore.map((n) => n.props.key)).size).toBe(2);
+    emptyBefore.forEach((node, i) => {
+      expect(emptyEnlarged[i].props.key).not.toEqual(node.props.key);
+      expect(emptyRestored[i].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(emptyBefore[1].props.style).lineHeight).toBe(24);
+    expect(flatStyle(emptyEnlarged[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(emptyRestored[1].props.style).lineHeight).toBe(24);
+
+    // No search results state
+    unmount();
+    merchantsFixture = [{ payee: "WHOLE FOODS", transactionCount: 2 }];
+    sectionsFixture = [];
+
+    fontScale = 1;
+    const noResBefore = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    fontScale = 2.143;
+    const noResEnlarged = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    fontScale = 1;
+    const noResRestored = findAll(
+      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(noResBefore)).toBe("No matching merchants");
+    expect(noResEnlarged.props.key).not.toEqual(noResBefore.props.key);
+    expect(noResRestored.props.key).toEqual(noResBefore.props.key);
+    expect(flatStyle(noResBefore.props.style).lineHeight).toBe(24);
+    expect(flatStyle(noResEnlarged.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(noResRestored.props.style).lineHeight).toBe(24);
+  });
+});
+
+describe("MerchantRow live font-scale remeasurement", () => {
+  const { MerchantRow } = load("screens/merchants-screen/merchant-row.tsx", {
+    "react-native": reactNative,
+    "@/common/theme": {
+      fontSizes: { xs: 11, sm: 13, lg: 16 },
+      fontWeights: { medium: "500" },
+      gutter: 16,
+      prefersStackedLayout: dynamicType.prefersStackedLayout,
+      relaxLineHeights: dynamicType.relaxLineHeights,
+      rowMinHeight: 56,
+      rowPaddingVertical: 10,
+      space: { xs: 4, sm: 8 },
+    },
+    "@/common/hooks": themeHooks,
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({
+        locale: "en",
+        t: (key: string) =>
+          key === "merchantsRecurringBadge" ? "Recurring" : key,
+      }),
+    },
+    "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+    "@/common/rtl": {
+      LEADING_TEXT_ALIGN: "left",
+      letterSpacing: (v: number) => v,
+    },
+    "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+    "./merchant-row-text": {
+      merchantRowText: (item: any) => ({
+        showBadge: Boolean(
+          item.resolved?.isRecurring && !item.inRecurringSection,
+        ),
+        subtitle: item.inRecurringSection ? "Monthly" : "2 transactions",
+        lastDate: "Aug 20, 2026",
+        trailingAmount: item.inRecurringSection ? "~$62.10" : null,
+        trailingMeta: item.inRecurringSection ? "Next Jan 20, 2027" : null,
+        trailingOverdue: false,
+        accessibilityLabel: item.merchant.payee,
+      }),
+    },
+  });
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  const generalRow = (isRecurring: boolean) => ({
+    merchant: { payee: "WHOLE FOODS", transactionCount: 2 },
+    resolved: { isRecurring },
+    inRecurringSection: false,
+  });
+
+  const recurringSectionRow = {
+    merchant: { payee: "LANDLORD LLC", transactionCount: 12 },
+    resolved: { isRecurring: true },
+    inRecurringSection: true,
+  };
+
+  it("remounts name, badge, subtitle, and date on same-band large -> XXXL -> large and relaxes fixed lineHeights", () => {
+    let presses = 0;
+    const props = {
+      item: generalRow(true),
+      onPress: () => presses++,
+      primaryCurrency: "USD",
+    };
+
+    fontScale = 1;
+    const before = render(MerchantRow, props);
+    fontScale = 1.353;
+    const enlarged = render(MerchantRow, props);
+    fontScale = 1;
+    const restored = render(MerchantRow, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "WHOLE FOODS",
+      "Recurring",
+      "2 transactions",
+      "Aug 20, 2026",
+    ]);
+    expect(new Set(textsBefore.map((n) => n.props.key)).size).toBe(4);
+    expect(new Set(textsEnlarged.map((n) => n.props.key)).size).toBe(4);
+    textsBefore.forEach((node, i) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[i].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[i].props.key).toEqual(node.props.key);
+    });
+
+    // Fixed lineHeights (22, 14, 18, 18) hold at 1x and relax above 1x.
+    expect(textsBefore.map((n) => flatStyle(n.props.style).lineHeight)).toEqual(
+      [22, 14, 18, 18],
+    );
+    expect(
+      textsEnlarged.map((n) => flatStyle(n.props.style).lineHeight),
+    ).toEqual([undefined, undefined, undefined, undefined]);
+    expect(
+      textsRestored.map((n) => flatStyle(n.props.style).lineHeight),
+    ).toEqual([22, 14, 18, 18]);
+
+    // Outer TouchableOpacity and wrapper Views stay unkeyed and interactive.
+    expect(enlarged.props.key).toBe(undefined);
+    for (const view of findAll(enlarged, ofType("View"))) {
+      expect(view.props.key).toBe(undefined);
+    }
+    enlarged.props.onPress();
+    expect(presses).toBe(1);
+  });
+
+  it("remounts every Text on same-band AX1 -> AX2 -> AX1 for stacked badge rows and recurring-section rows", () => {
+    for (const [item, expected] of [
+      [
+        generalRow(true),
+        ["WHOLE FOODS", "Recurring", "2 transactions", "Aug 20, 2026"],
+      ],
+      [generalRow(false), ["WHOLE FOODS", "2 transactions", "Aug 20, 2026"]],
+      [
+        recurringSectionRow,
+        ["LANDLORD LLC", "Monthly", "~$62.10", "Next Jan 20, 2027"],
+      ],
+    ] as const) {
+      unmount();
+      const props = { item, onPress() {}, primaryCurrency: "USD" };
+      fontScale = 1.786;
+      const ax1 = render(MerchantRow, props);
+      fontScale = 2.143;
+      const ax2 = render(MerchantRow, props);
+      fontScale = 1.786;
+      const restored = render(MerchantRow, props);
+
+      const textsAx1 = findAll(ax1, ofType("Text"));
+      const textsAx2 = findAll(ax2, ofType("Text"));
+      const textsRestored = findAll(restored, ofType("Text"));
+
+      expect(textsAx1.map(textOf)).toEqual(expected);
+      expect(textsAx2.map(textOf)).toEqual(expected);
+      expect(new Set(textsAx1.map((n) => n.props.key)).size).toBe(
+        expected.length,
+      );
+      expect(new Set(textsAx2.map((n) => n.props.key)).size).toBe(
+        expected.length,
+      );
+      textsAx1.forEach((node, i) => {
+        expect(typeof node.props.key).toBe("string");
+        expect(textsAx2[i].props.key).not.toEqual(node.props.key);
+        expect(textsRestored[i].props.key).toEqual(node.props.key);
+        expect(flatStyle(textsAx2[i].props.style).lineHeight).toBe(undefined);
+      });
+
+      expect(ax2.props.key).toBe(undefined);
+      for (const view of findAll(ax2, ofType("View"))) {
+        expect(view.props.key).toBe(undefined);
+      }
+    }
+  });
+});
+
+describe("MerchantDetailScreen empty, error, and loading-footer live font-scale remeasurement", () => {
+  let metaState: { data?: any; loading: boolean; error?: Error } = {
+    data: { queryShell: { table: { rows: [] } } },
+    loading: false,
+  };
+  let journalState: {
+    data?: any;
+    loading: boolean;
+    error?: Error;
+    networkStatus: number;
+  } = {
+    data: { getLedgerJournal: { data: [], total: 0 } },
+    loading: false,
+    networkStatus: 7,
+  };
+
+  const { MerchantDetailBody } = load(
+    "screens/merchant-detail-screen/merchant-detail-screen.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        ActivityIndicator: "ActivityIndicator",
+        Switch: "Switch",
+      },
+      "expo-router": {
+        Stack: { Screen: "Stack.Screen" },
+        useRouter: () => ({ push() {} }),
+      },
+      "react-native-safe-area-context": {
+        useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
+      },
+      "@apollo/client": {
+        NetworkStatus: { fetchMore: 3 },
+        useReactiveVar: () => ({}),
+      },
+      "@/common/loaded-depth": { useLoadedDepth: () => () => {} },
+      "@/common/hooks/use-ledger-root-names": {
+        useLedgerRootNames: () => ({ expenses: "Expenses", income: "Income" }),
+      },
+      "@/common/theme": {
+        fontSizes: { sm: 13, md: 15, lg: 16, xxl: 22 },
+        fontWeights: { regular: "400", medium: "500" },
+        gutter: 16,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        space: { xs: 4, sm: 8, md: 12, lg: 16 },
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/theme/switch-colors": { switchTrackProps: () => ({}) },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/hooks": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          locale: "en",
+          t: (key: string) =>
+            (
+              ({
+                merchantDetailLoadError: "Couldn't load merchant details.",
+                merchantDetailRetry: "Try again",
+                merchantDetailEmptyTitle: "No transactions",
+                merchantDetailEmptyMessage: "Nothing recorded yet.",
+                merchantDetailLoadingMore: "Loading more…",
+                merchantsRecurringToggle: "Recurring",
+                merchantsRecurringToggleHelper: "Show in Recurring section",
+                merchantsTransactionCount: "0 transactions",
+              }) as Record<string, string>
+            )[key] ?? key,
+        }),
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+      "@/generated-graphql/graphql": {
+        useQueryShellQuery: () => ({
+          ...metaState,
+          refetch: async () => undefined,
+        }),
+        useGetLedgerJournalQuery: () => ({
+          ...journalState,
+          refetch: async () => undefined,
+          fetchMore: async () => undefined,
+        }),
+      },
+      "@/components/ledger-guard": {
+        LedgerGuard: "LedgerGuard",
+        useLedgerGuard: () => "qa/mcp-agent-eval",
+      },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+      "@/components/amount-text": { AmountText: "AmountText" },
+      "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
+      "@/components/stale-data-banner": { StaleDataBanner: "StaleDataBanner" },
+      "@/common/apollo/stale-data": {
+        isShowingStaleDataFromQueries: () => false,
+      },
+      "@/common/bidi": { isolateLtr: (s: string) => s },
+      "@/common/vars/merchant-recurring-overrides": {
+        merchantRecurringOverridesVar: () => ({}),
+        overrideFor: () => null,
+        toggleRecurringOverride() {},
+      },
+      "@/screens/merchants-screen/selectors/merchant-sections": {
+        cadenceLabelKey: () => null,
+      },
+      "@/screens/merchants-screen/selectors/resolve-recurring": {
+        endedBeforeSeriesWindow: () => false,
+        resolveRecurringVerdict: () => ({ isRecurring: false, cadence: null }),
+      },
+      "@/screens/merchants-screen/use-payee-recurrence": {
+        usePayeeRecurrence: () => ({
+          detections: new Map(),
+          enoughHistory: new Set(),
+        }),
+      },
+      "@/screens/transactions-screen/entry-row": { EntryRow: "EntryRow" },
+      "@/screens/transactions-screen/utils/merge-journal-page": {
+        journalListKey: () => "k",
+        journalRowKeys: () => new Map(),
+        mergeJournalPage: (prev: any[]) => ({ data: prev, overlapped: false }),
+      },
+      "@/screens/transactions-screen/date-section-header": {
+        DateSectionHeader: "DateSectionHeader",
+      },
+      "@/screens/transactions-screen/types": {
+        DirectiveType: { TRANSACTION: "Transaction" },
+        isJournalTransaction: () => true,
+      },
+      "@/screens/transactions-screen/utils/transaction-display-utils": {
+        groupToSections: () => [],
+      },
+      "./selectors/filter-exact-payee": {
+        filterExactPayee: (rows: any[]) => rows,
+        parseSpellings: () => [],
+        exactPayeeFilter: () => "WHOLE FOODS",
+      },
+      "./selectors/merchant-stats": {
+        buildMerchantDailyMetaBql: () => "META",
+        buildMerchantDailyTotalsBql: () => "TOTALS",
+        buildMerchantDailyWeightsBql: () => "WEIGHTS",
+        composeMerchantStats: (m: any) =>
+          m
+            ? {
+                transactionCount: 0,
+                totalsByCurrency: [],
+                firstDate: null,
+                lastDate: null,
+              }
+            : null,
+        mapMerchantDailyMeta: (table: any) => (table ? [] : null),
+        mapMerchantDailyTotals: (table: any) => (table ? [] : null),
+        pricedTotals: () => [],
+        splitMerchantMeta: (m: any) => ({ past: m, future: [] }),
+        splitMerchantTotals: () => ({ past: [], future: [] }),
+      },
+      "@/common/hooks/use-ledger-read-context": {
+        useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
+      },
+      "./selectors/format-merchant-total": { formatMerchantTotals: () => [] },
+      "./merchant-detail-skeleton": {
+        MerchantDetailSkeleton: "MerchantDetailSkeleton",
+      },
+      "@/common/merchant-key": { merchantKey: (s: string) => s.toLowerCase() },
+      "@/common/date-format": { localizeDigits: (s: string) => s },
+    },
+    "exports.MerchantDetailBody = MerchantDetailBody;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+  const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
+  const props = { payee: "WHOLE FOODS", spellings: ["WHOLE FOODS"] };
+
+  it("remounts statsError, listError, empty state, and loadingFooterText and relaxes lineHeight at AX2", () => {
+    // 1. Fatal stats error in ListHeaderComponent
+    metaState = { data: undefined, loading: false, error: new Error("down") };
+    journalState = {
+      data: { getLedgerJournal: { data: [], total: 0 } },
+      loading: false,
+      networkStatus: 7,
+    };
+
+    fontScale = 1;
+    const statsErrBefore = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
+      ofType("Text"),
+    );
+    fontScale = 2.143;
+    const statsErrEnlarged = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
+      ofType("Text"),
+    );
+    fontScale = 1;
+    const statsErrRestored = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
+      ofType("Text"),
+    );
+
+    expect(statsErrBefore.map(textOf)).toEqual([
+      "Couldn't load merchant details.",
+      "Try again",
+    ]);
+    expect(new Set(statsErrBefore.map((n) => n.props.key)).size).toBe(2);
+    statsErrBefore.forEach((node, i) => {
+      expect(statsErrEnlarged[i].props.key).not.toEqual(node.props.key);
+      expect(statsErrRestored[i].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(statsErrBefore[0].props.style).lineHeight).toBe(24);
+    expect(flatStyle(statsErrEnlarged[0].props.style).lineHeight).toBe(
+      undefined,
+    );
+    expect(flatStyle(statsErrRestored[0].props.style).lineHeight).toBe(24);
+
+    // 2. Journal list error in ListEmptyComponent
+    unmount();
+    metaState = {
+      data: { queryShell: { table: { rows: [] } } },
+      loading: false,
+    };
+    journalState = {
+      data: undefined,
+      loading: false,
+      error: new Error("journal failed"),
+      networkStatus: 8,
+    };
+
+    fontScale = 1;
+    const listErrBefore = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    fontScale = 2.143;
+    const listErrEnlarged = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    fontScale = 1;
+    const listErrRestored = findAll(
+      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
+      ofType("Text"),
+    );
+
+    expect(listErrBefore.map(textOf)).toEqual([
+      "Couldn't load merchant details.",
+      "Try again",
+    ]);
+    expect(new Set(listErrBefore.map((n) => n.props.key)).size).toBe(2);
+    listErrBefore.forEach((node, i) => {
+      expect(listErrEnlarged[i].props.key).not.toEqual(node.props.key);
+      expect(listErrRestored[i].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(listErrBefore[0].props.style).lineHeight).toBe(24);
+    expect(flatStyle(listErrEnlarged[0].props.style).lineHeight).toBe(
+      undefined,
+    );
+    expect(flatStyle(listErrRestored[0].props.style).lineHeight).toBe(24);
+
+    // 3. Empty state + loading-more footer
+    unmount();
+    journalState = {
+      data: { getLedgerJournal: { data: [], total: 0 } },
+      loading: false,
+      networkStatus: 3,
+    };
+
+    fontScale = 1;
+    const treeBefore = listOf(render(MerchantDetailBody, props));
+    fontScale = 2.143;
+    const treeEnlarged = listOf(render(MerchantDetailBody, props));
+    fontScale = 1;
+    const treeRestored = listOf(render(MerchantDetailBody, props));
+
+    const emptyBefore = findAll(
+      treeBefore.props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    const emptyEnlarged = findAll(
+      treeEnlarged.props.ListEmptyComponent,
+      ofType("Text"),
+    );
+    const emptyRestored = findAll(
+      treeRestored.props.ListEmptyComponent,
+      ofType("Text"),
+    );
+
+    expect(emptyBefore.map(textOf)).toEqual([
+      "No transactions",
+      "Nothing recorded yet.",
+    ]);
+    expect(new Set(emptyBefore.map((n) => n.props.key)).size).toBe(2);
+    emptyBefore.forEach((node, i) => {
+      expect(emptyEnlarged[i].props.key).not.toEqual(node.props.key);
+      expect(emptyRestored[i].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(emptyBefore[1].props.style).lineHeight).toBe(24);
+    expect(flatStyle(emptyEnlarged[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(emptyRestored[1].props.style).lineHeight).toBe(24);
+
+    const footerBefore = findAll(
+      treeBefore.props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const footerEnlarged = findAll(
+      treeEnlarged.props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const footerRestored = findAll(
+      treeRestored.props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(footerBefore)).toBe("Loading more…");
+    expect(footerEnlarged.props.key).not.toEqual(footerBefore.props.key);
+    expect(footerRestored.props.key).toEqual(footerBefore.props.key);
+    expect(
+      findAll(
+        treeEnlarged.props.ListFooterComponent,
+        ofType("ActivityIndicator"),
+      )[0].props.key,
+    ).toBe(undefined);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -4535,8 +5339,8 @@ const KEYED_TEXTS: [string, string[]][] = [
     "screens/budget-screen/components/budget-history-rows.tsx",
     ["{styles.toggleText}", "{styles.date}", "{styles.interval}"],
   ],
-  // The merchant detail header: name, count, cadence chip, date range and the
-  // Recurring title and helper (w22/019). Its totals are AmountText.
+  // The merchant detail header (w22/019), error/empty states, and loading-more
+  // footer (w23-routine/268). Its totals are AmountText.
   [
     "screens/merchant-detail-screen/merchant-detail-screen.tsx",
     [
@@ -4546,6 +5350,13 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.dateRange}",
       "{styles.toggleTitle}",
       "{styles.toggleHelper}",
+      "{styles.errorText}",
+      "{styles.retryText}",
+      "{styles.errorText}",
+      "{styles.retryText}",
+      "{styles.emptyTitle}",
+      "{styles.emptyMessage}",
+      "{styles.loadingFooterText}",
     ],
   ],
   // Notifications: the two section titles, the ledger-error rows, the healthy
@@ -4990,6 +5801,33 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.secondary}",
       "{styles.badgeText}",
       "{styles.neutralBadgeText}",
+    ],
+  ],
+  // MerchantsScreen section headers, load error, blank empty, and no-results
+  // labels (w23-routine/268).
+  [
+    "screens/merchants-screen/merchants-screen.tsx",
+    [
+      "{styles.sectionHeaderText}",
+      "{styles.errorText}",
+      "{styles.emptyTitle}",
+      "{styles.emptyMessage}",
+      "{styles.emptyMessage}",
+    ],
+  ],
+  // MerchantRow: stacked/row name, recurring badge, subtitle, recurring
+  // amount/meta, and last date (w23-routine/268).
+  [
+    "screens/merchants-screen/merchant-row.tsx",
+    [
+      "{styles.name}",
+      "{styles.badgeText}",
+      "{styles.name}",
+      "{styles.badgeText}",
+      "{styles.subtitle}",
+      "{[styles.amount, stacked && styles.amountStacked]}",
+      "{[styles.meta, trailingOverdue && styles.overdueMeta, stacked && styles.metaStacked]}",
+      "{[styles.date, stacked && styles.dateStacked]}",
     ],
   ],
 ];
