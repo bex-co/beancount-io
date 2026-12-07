@@ -7,6 +7,7 @@ import * as bidi from "../common/bidi";
 import * as wheelPosition from "../components/picker/wheel-position";
 import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
+import * as profileChangesModule from "../screens/profile/profile-changes";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -1783,6 +1784,248 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
   });
 });
 
+describe("ProfileScreen live font-scale remeasurement", () => {
+  const labels: Record<string, string> = {
+    profile: "Profile",
+    profileFirstName: "First name",
+    profileLastName: "Last name",
+    profileUsername: "Username",
+    profileUsernameRule:
+      "Use 1–20 characters: lowercase a–z, digits 0–9, or underscores.",
+    profileUsernameHint:
+      "Your ledgers' web addresses start with your username, so changing it changes them too.",
+    profileEmail: "Email",
+    profileEmailReadOnly: "Email can't be changed here.",
+    profileNotSet: "Not set",
+    profilePhotoFromGravatar: "Photo from Gravatar",
+    profileAddGravatar: "Add a photo on Gravatar",
+    save: "Save",
+  };
+  const { ProfileScreen } = load("screens/profile/profile-screen.tsx", {
+    "react-native": {
+      ...reactNative,
+      KeyboardAvoidingView: "KeyboardAvoidingView",
+      Platform: { OS: "ios" },
+      Pressable: "Pressable",
+      TextInput: "TextInput",
+    },
+    "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+    "expo-router": {
+      Stack: { Screen: "StackScreen" },
+      router: { canGoBack: () => true, back() {}, replace() {} },
+    },
+    "expo-web-browser": { openBrowserAsync: () => Promise.resolve() },
+    "@apollo/client": { useApolloClient: () => ({}) },
+    "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "@hookform/resolvers/zod": { zodResolver: () => () => ({}) },
+    zod: stubModule,
+    "react-hook-form": {
+      useForm: ({ values }: { values: Record<string, unknown> }) => {
+        const state = hooks.useRef({
+          values: { ...values },
+        }).current as { values: Record<string, unknown> };
+        return {
+          control: state,
+          handleSubmit: (fn: unknown) => fn,
+          setError() {},
+          formState: { errors: {}, isSubmitting: false },
+        };
+      },
+      useWatch: ({
+        control,
+      }: {
+        control: { values: Record<string, unknown> };
+      }) => control.values,
+      Controller: ({
+        control,
+        name,
+        render: renderField,
+      }: {
+        control: { values: Record<string, unknown> };
+        name: string;
+        render: (arg: {
+          field: {
+            value: unknown;
+            onChange: (next: unknown) => void;
+            onBlur: () => void;
+          };
+        }) => Node;
+      }) =>
+        renderField({
+          field: {
+            value: control.values[name],
+            onChange: (next: unknown) => {
+              control.values[name] = next;
+            },
+            onBlur() {},
+          },
+        }),
+    },
+    "@/generated-graphql/graphql": {
+      useUpdateProfileMutation: () => [() => Promise.resolve({})],
+      useUpdateUsernameMutation: () => [() => Promise.resolve({})],
+    },
+    "@/common/apollo/invalidate-ledger": { invalidateLedgerData() {} },
+    "@/common/vars/rename-ledger-owner": { renameLedgerOwner() {} },
+    "@/common/hooks/use-current-user": {
+      useCurrentUser: () => ({
+        user: {
+          firstName: "",
+          lastName: "",
+          username: "qa_owner",
+          email: "qa@example.com",
+          avatarUrl:
+            "https://www.gravatar.com/avatar/00000000000000000000000000000000",
+        },
+        displayName: "qa_owner",
+        loading: false,
+        refetch: () => Promise.resolve(),
+      }),
+    },
+    "@/common/ledger-directory/ledger-directory-provider": {
+      useLedgerDirectory: () => ({ refresh: () => Promise.resolve() }),
+    },
+    "@/common/hooks/use-theme-style": themeHooks,
+    "@/common/hooks": { useToast: () => ({ showToast() {} }) },
+    "@/common/hooks/use-stack-keyboard-offset": {
+      useStackKeyboardOffset: () => 0,
+    },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+    },
+    "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+    "@/common/hooks/use-unsaved-changes-guard": {
+      useUnsavedChangesGuard() {},
+    },
+    "@/common/theme": partial({
+      fontSizes: { sm: 13, md: 15, lg: 16 },
+      fontWeights: { medium: "500" },
+      gutter: 16,
+      space: { xxs: 2, xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+      useTheme: () => ({ colorTheme: {} }),
+    }),
+    "@/common/content-column": { contentColumn: {} },
+    "@/common/rtl": {
+      LEADING_TEXT_ALIGN: "left",
+      leadingInputTextAlign: () => "left",
+    },
+    "@/common/user-display": { isGravatarUrl: () => true },
+    "@/components/button": { Button: "Button" },
+    "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+    "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+    "@/components/user-avatar": { UserAvatar: "UserAvatar" },
+    "@/components/inline-error": { InlineError: "InlineError" },
+    "./profile-changes": profileChangesModule,
+  });
+
+  // Execute Controller nodes so their rendered TextInputs are inspected too.
+  // Skip ProfileFooter so its own hooks do not share ProfileScreen's hook slots.
+  const expandControllers = (node: Node | string): Node | string => {
+    if (typeof node === "string") return node;
+    if (
+      typeof node.type === "function" &&
+      (node.type as { name?: string }).name === "Controller"
+    ) {
+      return expandControllers((node.type as (p: unknown) => Node)(node.props));
+    }
+    return {
+      ...node,
+      children: node.children.map(expandControllers),
+    };
+  };
+  const renderProfile = (): Node =>
+    expandControllers(render(ProfileScreen, {})) as Node;
+
+  it("remounts every Text with distinct fontScale keys while preserving unsaved TextInput edits", () => {
+    const initial = renderProfile();
+    const inputs = findAll(initial, ofType("TextInput"));
+    inputs[0].props.onChangeText("Ada");
+    inputs[1].props.onChangeText("Lovelace");
+    inputs[2].props.onChangeText("ada_lovelace");
+
+    const before = renderProfile();
+    fontScale = 2.143;
+    const enlarged = renderProfile();
+    fontScale = 1;
+    const restored = renderProfile();
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Photo from Gravatar",
+      "First name",
+      "Last name",
+      "Username",
+      "Use 1–20 characters: lowercase a–z, digits 0–9, or underscores. Your ledgers' web addresses start with your username, so changing it changes them too.",
+      "Email",
+      "qa@example.com",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const keysBefore = textsBefore.map((node) => node.props.key);
+    const keysEnlarged = textsEnlarged.map((node) => node.props.key);
+    expect(new Set(keysBefore).size).toBe(keysBefore.length);
+    expect(new Set(keysEnlarged).size).toBe(keysEnlarged.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // SafeAreaView, KeyboardAvoidingView, ScrollView, and TextInput must stay
+    // mounted across live scale changes so unsaved edits and focus survive.
+    for (const type of [
+      "SafeAreaView",
+      "KeyboardAvoidingView",
+      "ScrollView",
+      "TextInput",
+    ]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    expect(
+      findAll(enlarged, ofType("TextInput")).map((node) => node.props.value),
+    ).toEqual(["Ada", "Lovelace", "ada_lovelace"]);
+    expect(
+      findAll(restored, ofType("TextInput")).map((node) => node.props.value),
+    ).toEqual(["Ada", "Lovelace", "ada_lovelace"]);
+
+    // Preserve Gravatar link and read-only email accessibility group.
+    const gravatarLink = findAll(enlarged, ofType("Pressable"))[0];
+    expect(gravatarLink.props.accessibilityRole).toBe("link");
+    expect(gravatarLink.props.accessibilityLabel).toBe("Photo from Gravatar");
+
+    const emailGroup = findAll(
+      enlarged,
+      (node) => node.type === "View" && node.props.accessible === true,
+    )[0];
+    expect(emailGroup.props.accessibilityLabel).toBe("Email, qa@example.com");
+    expect(emailGroup.props.accessibilityHint).toBe(
+      "Email can't be changed here.",
+    );
+  });
+
+  it("remounts the fallback Gravatar caption cleanly when the user has no Gravatar", () => {
+    const initial = renderProfile();
+    const avatar = findAll(initial, ofType("UserAvatar"))[0];
+    avatar.props.onFallbackChange(true);
+
+    const before = renderProfile();
+    fontScale = 2.143;
+    const enlarged = renderProfile();
+
+    const captionBefore = findAll(before, ofType("Text"))[0];
+    const captionEnlarged = findAll(enlarged, ofType("Text"))[0];
+    expect(textOf(captionBefore)).toBe("Add a photo on Gravatar");
+    expect(textOf(captionEnlarged)).toBe("Add a photo on Gravatar");
+    expect(captionEnlarged.props.key).not.toEqual(captionBefore.props.key);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -2169,6 +2412,19 @@ const KEYED_TEXTS: [string, string[]][] = [
       '{[styles.hint, value === "SAMPLE" ? styles.templateHintSelected : null]}',
       "{styles.label}",
       "{styles.hint}",
+    ],
+  ],
+  // Profile: field labels (First name, Last name, Username), Gravatar caption,
+  // username rules hint, and read-only Email label and value
+  // (w23-routine/257).
+  [
+    "screens/profile/profile-screen.tsx",
+    [
+      "{styles.label}",
+      "{styles.avatarCaption}",
+      "{styles.hint}",
+      "{styles.label}",
+      "{[styles.input, styles.readOnlyValue]}",
     ],
   ],
 ];

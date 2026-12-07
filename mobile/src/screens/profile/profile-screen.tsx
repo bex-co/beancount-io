@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Stack, router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -212,6 +213,8 @@ function ProfileFooter({
 
 export function ProfileScreen(): JSX.Element {
   const { t } = useTranslations();
+  // Keys re-measure the Texts after a live text-size change (w23-routine/257).
+  const { fontScale } = useWindowDimensions();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
   const toast = useToast();
@@ -338,7 +341,9 @@ export function ProfileScreen(): JSX.Element {
     },
   ) => (
     <View style={styles.card}>
-      <Text style={styles.label}>{label}</Text>
+      <Text key={`field-label-${name}-${fontScale}`} style={styles.label}>
+        {label}
+      </Text>
       <Controller
         control={control}
         name={name}
@@ -400,7 +405,12 @@ export function ProfileScreen(): JSX.Element {
               accessibilityLabel={gravatarCaption}
               hitSlop={8}
             >
-              <Text style={styles.avatarCaption}>{gravatarCaption}</Text>
+              <Text
+                key={`avatar-caption-${fontScale}`}
+                style={styles.avatarCaption}
+              >
+                {gravatarCaption}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -427,7 +437,7 @@ export function ProfileScreen(): JSX.Element {
             message={errors.username.message}
           />
         ) : (
-          <Text style={styles.hint}>
+          <Text key={`username-hint-${fontScale}`} style={styles.hint}>
             {`${t("profileUsernameRule")} ${t("profileUsernameHint")}`}
           </Text>
         )}
@@ -438,9 +448,12 @@ export function ProfileScreen(): JSX.Element {
           accessibilityLabel={`${t("profileEmail")}, ${user.email}`}
           accessibilityHint={t("profileEmailReadOnly")}
         >
-          <Text style={styles.label}>{t("profileEmail")}</Text>
+          <Text key={`email-label-${fontScale}`} style={styles.label}>
+            {t("profileEmail")}
+          </Text>
           <View style={styles.readOnlyRow}>
             <Text
+              key={`email-value-${fontScale}`}
               style={[styles.input, styles.readOnlyValue]}
               numberOfLines={1}
             >
