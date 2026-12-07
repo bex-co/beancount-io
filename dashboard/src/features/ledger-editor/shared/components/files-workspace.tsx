@@ -383,11 +383,17 @@ export function FilePaneHeader({
   title,
   actions,
   treeButton = true,
+  heading = true,
   folder: shownFolder,
   className,
 }: {
   title: ReactNode;
   actions?: ReactNode;
+  /**
+   * The title is the page's h1, unless the pane's body says what happened
+   * (a missing file) and carries the h1 itself.
+   */
+  heading?: boolean;
   /** The folder a page works in, when its title does not say it. */
   folder?: string;
   /** A folder pane lists its own entries, so it needs no tree button. */
@@ -409,6 +415,7 @@ export function FilePaneHeader({
         : newFile
           ? getParentPath([newFile.dir, newFile.name].filter(Boolean).join("/"))
           : "";
+  const Title = heading ? "h1" : "div";
   return (
     <div
       className={cn(
@@ -443,7 +450,7 @@ export function FilePaneHeader({
             )}
           </div>
         )}
-        <h1 className="min-w-0 text-base font-semibold">{title}</h1>
+        <Title className="min-w-0 text-base font-semibold">{title}</Title>
       </div>
       {actions && (
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

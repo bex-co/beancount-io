@@ -29,7 +29,7 @@ vi.mock("@apollo/client/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({}),
-  // The pane's title row links its folders.
+  // The pane's title row links its folders, and the missing file its parent.
   Link: ({ children }: { children: React.ReactNode }) => (
     <a href="#">{children}</a>
   ),
@@ -56,7 +56,7 @@ describe("a file the server refuses to read (w3-routine/629)", () => {
 
     expect(screen.getByText("File not found: ../secret")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Browse parent directory" }),
+      screen.getByRole("link", { name: "Browse parent directory" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
   });

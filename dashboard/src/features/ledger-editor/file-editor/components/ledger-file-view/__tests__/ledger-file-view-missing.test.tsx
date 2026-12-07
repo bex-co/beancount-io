@@ -47,9 +47,27 @@ vi.mock("@tanstack/react-router", () => ({
     branch: "main",
     _splat: "qa-missing-file.bean",
   }),
-  // The pane's title row links its folders.
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <a href="#">{children}</a>
+  // The pane's title row links its folders, and the missing file its parent.
+  Link: ({
+    children,
+    to,
+    params,
+    ref,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    params: Record<string, string>;
+    ref?: React.Ref<HTMLAnchorElement>;
+  }) => (
+    <a
+      ref={ref}
+      href={to.replace(
+        /\$(\w*)/g,
+        (_, name: string) => params[name || "_splat"],
+      )}
+    >
+      {children}
+    </a>
   ),
 }));
 
@@ -85,33 +103,32 @@ describe("LedgerFileView missing vs failed file", () => {
     mocks.queryResult.error = undefined;
   });
 
-  it("shows File not found with parent browse for a settled null file", () => {
+  it("heads a settled null file with File not found and links its parent folder", () => {
     mocks.queryResult.data = { getLedgerFile: null };
 
     render(
       <LedgerFileView
         ledgerId="open_ledger/example"
-        filePath="qa-missing-file.bean"
+        filePath="2026/qa-missing-file.bean"
       />,
     );
 
-    expect(
-      screen.getByText("ledgerEditor.fileNotFound:qa-missing-file.bean"),
-    ).toBeInTheDocument();
+    // One h1, saying what happened; the title row keeps the path.
+    const [h1, ...others] = screen.getAllByRole("heading", { level: 1 });
+    expect(others).toHaveLength(0);
+    expect(h1).toHaveTextContent(
+      "ledgerEditor.fileNotFound:2026/qa-missing-file.bean",
+    );
     expect(
       screen.queryByText("ledgerEditor.failedToLoadFileContent"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("common.tryAgain")).not.toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "ledgerEditor.browseParentDirectory",
-      }),
-    );
-    expect(mocks.fileNavigate).toHaveBeenCalledWith(
-      "open_ledger/example",
-      "dir",
-      "",
+    expect(
+      screen.getByRole("link", { name: "ledgerEditor.browseParentDirectory" }),
+    ).toHaveAttribute(
+      "href",
+      "/ledger/open_ledger/example/files/tree/main/2026",
     );
   });
 
@@ -173,7 +190,7 @@ describe("LedgerFileView missing vs failed file", () => {
     ).toBeNull();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", {
+        screen.getByRole("link", {
           name: "ledgerEditor.browseParentDirectory",
         }),
       ).toHaveFocus(),

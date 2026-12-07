@@ -362,14 +362,7 @@ export default function LedgerFileView({
   }
 
   if ((error && !failedRefresh) || !fileContent) {
-    return (
-      <FileNotFoundView
-        filePath={filePath}
-        onBrowseParent={() => {
-          fileNavigate(ledgerId, "dir", getParentPath(filePath));
-        }}
-      />
-    );
+    return <FileNotFoundView ledgerId={ledgerId} filePath={filePath} />;
   }
 
   return (

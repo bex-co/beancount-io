@@ -27,9 +27,11 @@ export function BranchNotFound() {
       />
       <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
         <GitBranch className="h-8 w-8 text-muted-foreground" aria-hidden />
-        <p className="text-muted-foreground">
+        {/* The page's one heading says what happened, as a missing folder's
+            does. */}
+        <h1 className="text-lg font-semibold">
           {t("ledgerEditor.branchNotFound", params)}
-        </p>
+        </h1>
         <Button asChild>
           <Link
             to="/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$"

@@ -1,7 +1,6 @@
 import { useParams } from "@tanstack/react-router";
 import { PageSEO } from "@/common/components/seo/page-seo";
-import { useFileNavigate } from "@/common/hooks/use-file-navigate";
-import { getParentPath } from "../shared/lib/utils";
+import { createLedgerId } from "@/common/lib/utils/encode";
 import { BranchNotFound } from "../shared/components/branch-not-found";
 import { SUPPORTED_BRANCH } from "../shared/lib/supported-branch";
 import { FileNotFoundView } from "./components/ledger-file-view/file-loading-error-views";
@@ -11,7 +10,6 @@ export function FileNotFound() {
   const { ledgerOwner, ledgerName, branch, _splat } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
   });
-  const fileNavigate = useFileNavigate();
   const filePath = _splat ?? "";
 
   if (branch !== SUPPORTED_BRANCH) return <BranchNotFound />;
@@ -25,14 +23,8 @@ export function FileNotFound() {
         noIndex
       />
       <FileNotFoundView
+        ledgerId={createLedgerId(ledgerOwner, ledgerName)}
         filePath={filePath}
-        onBrowseParent={() =>
-          fileNavigate(
-            `${ledgerOwner}/${ledgerName}`,
-            "dir",
-            getParentPath(filePath),
-          )
-        }
       />
     </>
   );
