@@ -29,7 +29,8 @@ import warnings
 from pathlib import Path
 from typing import Any
 
-from bea_engine.csv_mapper import CsvRule, match_rule
+from bea_engine.amounts import require_decimal_notation
+from bea_engine.csv_mapper import CsvRule, _has_python_only_spelling, match_rule
 from bea_engine.ledger.text import require_commodity
 from bea_engine.protocol import UsageError
 
@@ -434,6 +435,21 @@ class OfxImporter:
         raw_amount = _tag_text(stmttrn, "trnamt")
         if raw_amount is None:
             raise UsageError(f"{where} has no TRNAMT amount; cannot post it.")
+        if _has_python_only_spelling(raw_amount):
+            # `Decimal` also reads `1_000`, Arabic-Indic and full-width
+            # digits, which neither Beancount's grammar nor Smart Import
+            # reads: the same export booked different amounts through
+            # `--csv` and Smart Import, and the CSV reader refuses such a
+            # cell before it votes or parses (#303). Refuse before the radix
+            # votes or the parse here too, so the cell books nothing.
+            raise UsageError(
+                f"{where} has a TRNAMT with a Python-only spelling ({raw_amount!r}): "
+                "write it with ASCII digits and a decimal point, and import again."
+            )
+        try:
+            require_decimal_notation(raw_amount)
+        except ValueError as exc:
+            raise UsageError(f"{where} has a TRNAMT in scientific notation ({raw_amount!r}): {exc}") from None
         if (radix == "." and _COMMA_OR_GROUP.fullmatch(raw_amount)) or (
             radix == "," and _PERIOD_OR_GROUP.fullmatch(raw_amount)
         ):
