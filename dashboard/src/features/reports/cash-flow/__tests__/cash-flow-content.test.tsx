@@ -172,16 +172,16 @@ describe("CashFlowContent declared/inferred indicators", () => {
     const badges = screen.getAllByText("page.cashFlow.declaredRoleBadge");
     expect(badges).toHaveLength(1);
 
-    // The marker sits in the declared row, next to its account link.
+    // The marker sits in the declared row's header, after its account link.
     const salaryLink = screen.getByRole("link", { name: "Income:Salary" });
-    expect(salaryLink.parentElement).toContainElement(badges[0]);
+    expect(salaryLink.closest("th")).toContainElement(badges[0]);
 
     // Heuristic rows render no marker.
     const rentLink = screen.getByRole("link", { name: "Expenses:Rent" });
     expect(
-      rentLink.parentElement?.querySelector(
-        '[title="page.cashFlow.declaredRoleTooltip"]',
-      ),
+      rentLink
+        .closest("th")
+        ?.querySelector('[title="page.cashFlow.declaredRoleTooltip"]'),
     ).toBeNull();
   });
 });

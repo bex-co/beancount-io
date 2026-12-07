@@ -10,6 +10,14 @@ import { getTreeMapColors } from "@/common/lib/chart/color";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFormatPercent } from "@/common/hooks/use-format-percent";
+import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import {
+  negateDecimalNumber,
+  sumDecimalNumbers,
+} from "@/common/lib/beancount/decimal-number";
+import { ChartUnitScope } from "../overview/components/chart-unit-scope";
+import { toExactAmount } from "../overview/lib/unit-amounts";
+import { buildDistributionData } from "../overview/lib/overview-utils";
 
 interface HierarchyTreeMapProps {
   data: SerializableTreeNode;
@@ -19,39 +27,38 @@ interface HierarchyTreeMapProps {
   currency?: string;
 }
 
+/**
+ * One tile, or a group of tiles. `value` is the tile's size: the amount in the
+ * chart's sign, never negative, since ECharts draws a negative size as 0 and a
+ * section whose net had the other sign drew nothing (w5/1283). `amount` is the
+ * signed decimal the tooltip shows, exactly as the ledger holds it.
+ */
 interface TreeMapData {
   name: string;
   value: number;
+  amount: string;
   children?: TreeMapData[];
-  itemStyle?: {
-    color?: string;
+  itemStyle: {
+    color: string;
   };
 }
 
 const styles = { height: "250px", width: "100%" };
 
-const slimSerializableTreeNode = (
-  data: SerializableTreeNode,
-  currency: string,
-): SerializableTreeNode => {
-  const balance = {
-    [currency]: data.balance[currency],
-  };
-  const balanceChildren = {
-    [currency]: data.balanceChildren[currency],
-  };
-  return {
-    ...data,
-    balance,
-    balanceChildren,
-    children:
-      data.children && Array.isArray(data.children)
-        ? data.children.map((child) =>
-            slimSerializableTreeNode(child as SerializableTreeNode, currency),
-          )
-        : undefined,
-  } as SerializableTreeNode;
-};
+const childNodes = (node: SerializableTreeNode): SerializableTreeNode[] =>
+  Array.isArray(node.children)
+    ? (node.children as unknown as SerializableTreeNode[])
+    : [];
+
+/** A balance's exact amount in `unit`, as the chart shows it. */
+function shownAmount(
+  balance: Record<string, unknown> | null | undefined,
+  unit: string,
+  inverse: boolean,
+): string {
+  const exact = toExactAmount(balance?.[unit]) ?? "0";
+  return inverse ? negateDecimalNumber(exact) : exact;
+}
 
 /**
  * Hierarchy Tree Map Component
@@ -61,20 +68,38 @@ export function HierarchyTreeMap({
   data: initialData,
   title,
   className,
-  inverse,
+  inverse = false,
   currency = "USD",
 }: HierarchyTreeMapProps) {
   const isDarkTheme = useIsDarkTheme();
   const formatNum = useFormatNumber();
   const formatPercent = useFormatPercent();
+
+  // One unit per chart, chosen from the units the section's accounts hold:
+  // the page's currency when any account holds it, otherwise one the section
+  // does hold, so a section with no money in the page's currency still draws
+  // (w5/1286). Units are never added together.
+  //
+  // As in Fava, the chart then takes one sign, the section's net as shown
+  // (after `inverse`, `+` when it nets to 0), and draws the accounts whose own
+  // balance has it; the table still lists the others. Sharing the net's sign
+  // means there is always something to draw.
+  const { unit, units, sign } = useMemo(() => {
+    const { unit, units, items } = buildDistributionData(
+      initialData,
+      inverse,
+      currency,
+    );
+    const net = sumDecimalNumbers(items.map((item) => item.exact));
+    return { unit, units, sign: Number(net) < 0 ? -1 : 1 };
+  }, [initialData, inverse, currency]);
+
   const chartOption = useMemo((): EChartsOption => {
-    if (!initialData) {
+    if (!initialData || !unit) {
       return {
         series: [],
       };
     }
-
-    const data = slimSerializableTreeNode(initialData, currency);
 
     // Get color palette (HCL colors for perceptual uniformity, theme-aware)
     const treeMapColors = getTreeMapColors(isDarkTheme);
@@ -113,52 +138,54 @@ export function HierarchyTreeMap({
       return getOrAssignColor(parentAccount);
     };
 
-    // Convert tree data to tree map format with color assignment
+    // Each account is sized by its own balance, so a balance counts once
+    // however deep it sits. A group is as large as the tiles inside it, and
+    // money posted to a parent gets a tile of its own beside its children's,
+    // where their tiles filled its whole area (w5/1284).
     const convertToTreeMapData = (
       node: SerializableTreeNode,
       depth = 0,
       parentAccount?: string,
-    ): TreeMapData => {
-      // Use balance_children for the total value (includes all children)
-      const totalValue = Object.values(node.balanceChildren || {}).reduce(
-        (sum: number, val: unknown) => {
-          return sum + parseFloat(String(val || "0"));
-        },
-        0,
+    ): TreeMapData | null => {
+      const children = childNodes(node).flatMap(
+        (child) => convertToTreeMapData(child, depth + 1, node.account) ?? [],
       );
-
-      const children =
-        node.children && Array.isArray(node.children)
-          ? node.children.map((child) =>
-              convertToTreeMapData(
-                child as SerializableTreeNode,
-                depth + 1,
-                node.account,
-              ),
-            )
-          : [];
-
+      const own = shownAmount(node.balance, unit, inverse);
+      const ownSize = Math.max(0, sign * Number(own));
       const color = getAccountColor(node.account, depth, parentAccount);
+      const ownTile = (tileColor: string): TreeMapData => ({
+        name: node.account,
+        value: ownSize,
+        amount: own,
+        itemStyle: { color: tileColor },
+      });
 
+      if (children.length === 0) {
+        return ownSize > 0 ? ownTile(color) : null;
+      }
+      if (ownSize > 0) {
+        // In its children's color, as one of them.
+        children.push(ownTile(getOrAssignColor(node.account)));
+      }
       return {
         name: node.account,
-        value: inverse ? -totalValue : totalValue,
-        children: children.length > 0 ? children : undefined,
-        itemStyle: {
-          color,
-        },
+        value: children.reduce((sum, child) => sum + child.value, 0),
+        // A group's tooltip keeps its net from the table.
+        amount: shownAmount(node.balanceChildren, unit, inverse),
+        children,
+        itemStyle: { color },
       };
     };
 
-    const treeMapData = convertToTreeMapData(data);
+    const treeMapData = convertToTreeMapData(initialData);
 
-    if (treeMapData.value === 0) {
+    if (!treeMapData) {
       return {
         series: [],
       };
     }
 
-    // Calculate total value for percentage calculations
+    // Shares are of what the chart draws, so the tiles add up to 100%.
     const totalValue = treeMapData.value;
 
     return {
@@ -180,17 +207,21 @@ export function HierarchyTreeMap({
             return "";
           }
           const { name, value } = params;
-          const numValue = typeof value === "number" ? value : 0;
-          const percentage = formatPercent(
-            totalValue !== 0 ? Math.abs(numValue) / Math.abs(totalValue) : 0,
-            1,
+          const size = typeof value === "number" ? value : 0;
+          const percentage = formatPercent(size / totalValue, 1);
+          // The amount as the statement table writes it, at the unit's own
+          // precision, never rounded to cents (w5/1285).
+          const amount =
+            (params.data as Partial<TreeMapData> | undefined)?.amount ?? "0";
+          const formattedValue = formatNum(
+            amount,
+            unit,
+            fractionDigitsOf(amount),
           );
-
-          const formattedValue = formatNum(Math.round(numValue * 100) / 100);
 
           // Fava-style tooltip: "{value} USD ({percentage}) <em>{account}</em>"
           return `<div style="padding: 6px 8px; font-size: 13px;">
-            ${formattedValue} ${currency} (${percentage})
+            ${formattedValue} ${unit} (${percentage})
             <br/><em style="color: var(--muted-foreground); font-style: italic;">${name}</em>
           </div>`;
         }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
@@ -280,9 +311,10 @@ export function HierarchyTreeMap({
     };
   }, [
     initialData,
+    unit,
+    sign,
     title,
     inverse,
-    currency,
     formatNum,
     formatPercent,
     isDarkTheme,
@@ -290,6 +322,7 @@ export function HierarchyTreeMap({
   return (
     <div className={className}>
       <ReactECharts option={chartOption} style={styles} />
+      <ChartUnitScope unit={unit} units={units} preferred={currency} />
     </div>
   );
 }

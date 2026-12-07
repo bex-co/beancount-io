@@ -35,7 +35,11 @@ afterEach(() => {
   captured = undefined;
 });
 
-type Tooltip = { tooltip: { formatter: (params: unknown) => string } };
+type Tile = { name: string; value: number; children?: Tile[] };
+type Tooltip = {
+  tooltip: { formatter: (params: unknown) => string };
+  series: Array<{ data: Tile[] }>;
+};
 
 async function mount(children: ReactNode, language: string) {
   await renderInLedger(children, language);
@@ -102,14 +106,21 @@ describe("percentages in the language's digits and sign", () => {
     );
 
   it.each([
-    ["fa", "(۳۴٫۲٪)"],
-    ["en", "(34.2%)"],
+    ["fa", "۳۴۲٫۲۰ USD (۳۴٫۲٪)"],
+    ["en", "342.20 USD (34.2%)"],
   ])(
-    "writes the Balance Sheet tree map share in %s",
+    "writes the Balance Sheet tree map amount and share in %s",
     async (language, text) => {
       const option = await treeMap(language);
+      const bank = option.series[0].data[0].children!.find(
+        (tile) => tile.name === "Assets:Bank",
+      )!;
       expect(
-        option.tooltip.formatter({ name: "Assets:Bank", value: 342.2 }),
+        option.tooltip.formatter({
+          name: bank.name,
+          value: bank.value,
+          data: bank,
+        }),
       ).toContain(text);
     },
   );

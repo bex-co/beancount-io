@@ -61,6 +61,11 @@ const faOverview: Record<string, TranslationEntry> = {
     description:
       "Note under an overview chart when the ledger holds balances in more than one unit. {unit} is the unit the chart is drawn in; {others} is a comma-separated list of the units it leaves out.",
   },
+  "page.overview.chartUnitShown": {
+    message: "مبالغ به {unit} نمایش داده می‌شوند.",
+    description:
+      "Note under a statement's hierarchy chart that holds no balance in the page's main currency, so it is drawn in another unit the section does hold. {unit} is that unit, such as IRAUSD or EUR.",
+  },
   "page.overview.starButton.star": {
     message: "ستاره",
     description: "Button label to star a ledger",

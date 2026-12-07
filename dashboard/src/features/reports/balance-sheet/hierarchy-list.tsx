@@ -1,4 +1,11 @@
-import { Fragment, useState, useEffect, useMemo, type ReactNode } from "react";
+import {
+  Fragment,
+  useState,
+  useEffect,
+  useMemo,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link, useHydrated } from "@tanstack/react-router";
 import type { SerializableTreeNode } from "@/graphql/definitions";
@@ -47,17 +54,43 @@ const ROW_CLASS =
   "border-b border-border last:border-b-0 hover:bg-muted/40 transition-colors";
 const CELL_PAD = "py-2 px-2.5 sm:px-3 align-middle";
 /**
+ * From `sm` up the Account column takes what the amount columns leave:
+ * `max-w-0` keeps a long label from widening it, which in an auto-layout table
+ * pushed every amount past the card's edge (w5/1405), and `w-full` gives it
+ * the rest. Below `sm` a card is the screen's width and the table scrolls, as
+ * it always has (w0/014).
+ */
+const ACCOUNT_CELL = "w-full sm:max-w-0";
+/**
+ * A row header keeps room for its indent, padding, expander and the first few
+ * characters of its label, so a deep row still reads on a narrow card and the
+ * table scrolls instead.
+ */
+const ROW_HEADER_MIN =
+  "sm:min-w-[calc(var(--row-indent)+0.75rem+1.875rem+4rem)]";
+/**
  * Depth indents from the leading edge: `paddingLeft` indented nothing in RTL
  * (Persian), where it padded the trailing side and every depth ended flush.
  */
-const indentStyle = (level: number) => ({
-  paddingInlineStart: `${level * 20 + 8}px`,
-});
+const indentStyle = (level: number) => {
+  const indent = `${level * 20 + 8}px`;
+  return {
+    paddingInlineStart: indent,
+    "--row-indent": indent,
+  } as CSSProperties;
+};
 /**
  * A summary label starts past the root indent (8px), an expander's width
  * (24px) and an 8px gap, where it sat beside a spacer.
  */
 const SUMMARY_LABEL_INDENT = { paddingInlineStart: "40px" };
+/**
+ * An account label: one 24px line beside its expander (`w-6` and `me-1.5`,
+ * 1.875rem), cut at its end with an ellipsis once the column is narrower than
+ * the name.
+ */
+const LABEL_CLASS =
+  "inline-block min-h-6 max-w-[calc(100%-1.875rem)] truncate align-top font-mono font-medium text-sm leading-6";
 /** Keeps rows without an expander aligned with rows that have one. */
 const ExpanderSpacer = () => (
   <span className="me-1.5 inline-block w-6 align-top" aria-hidden="true" />
@@ -266,63 +299,73 @@ function TreeNode({
         {/* Inline boxes side by side, not a flex row: Chrome's plain-text
             copy breaks the line around every block, flex items included, so
             a copied row read "Assets", "80,149.81" and "25 VACHR" on lines of
-            their own (w3-routine/676). Top-aligned 24px boxes keep the row's height
-            and the label's place, and nowrap keeps the label beside its
-            expander, as the row did; the table scrolls, never cuts it. */}
+            their own (w3-routine/676). Top-aligned 24px boxes keep the row's
+            height and the label's place. The label truncates beside its
+            expander, its whole name in its title, so the amounts keep their
+            width (w5/1405); a marker that no longer fits wraps under it. */}
         <th
           scope="row"
           className={cn(
             CELL_PAD,
-            "min-w-0 font-normal text-start whitespace-nowrap",
+            ACCOUNT_CELL,
+            ROW_HEADER_MIN,
+            "font-normal text-start",
           )}
           style={indentStyle(level)}
         >
-          {hasChildren ? (
-            <button
-              type="button"
-              className="me-1.5 inline-flex size-6 items-center justify-center rounded align-top hover:bg-muted"
-              disabled={!hydrated}
-              aria-expanded={isExpanded}
-              aria-label={t("common.toggleAccountChildren", {
-                account: node.account,
-              })}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggle(node.account);
-              }}
-            >
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          ) : (
-            <ExpanderSpacer />
-          )}
-          {hasReport(node.account) ? (
-            <Link
-              to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
-              params={{
-                ledgerOwner,
-                ledgerName,
-                accountName: node.account,
-              }}
-              className="inline-flex min-h-6 min-w-6 max-w-full items-center align-top font-mono font-medium text-sm text-primary hover:text-primary/80 hover:underline underline-offset-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {label}
-            </Link>
-          ) : (
-            <span className="inline-flex min-h-6 items-center align-top font-mono font-medium text-sm">
-              {label}
-            </span>
-          )}
+          <span className="inline-block max-w-full align-top whitespace-nowrap">
+            {hasChildren ? (
+              <button
+                type="button"
+                className="me-1.5 inline-flex size-6 items-center justify-center rounded align-top hover:bg-muted"
+                disabled={!hydrated}
+                aria-expanded={isExpanded}
+                aria-label={t("common.toggleAccountChildren", {
+                  account: node.account,
+                })}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggle(node.account);
+                }}
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            ) : (
+              <ExpanderSpacer />
+            )}
+            {hasReport(node.account) ? (
+              <Link
+                to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+                params={{
+                  ledgerOwner,
+                  ledgerName,
+                  accountName: node.account,
+                }}
+                title={node.account}
+                dir="auto"
+                className={cn(
+                  LABEL_CLASS,
+                  "min-w-6 text-primary hover:text-primary/80 hover:underline underline-offset-4",
+                )}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {label}
+              </Link>
+            ) : (
+              <span title={node.account} dir="auto" className={LABEL_CLASS}>
+                {label}
+              </span>
+            )}
+          </span>
           {/* A marker, not data: it stays out of a copied row, where it
               would run into the label. */}
           {node.roleSource === "declared" ? (
             <span
-              className="ml-2 inline-flex min-h-6 items-center align-top text-xs text-muted-foreground select-none"
+              className="ms-2 inline-flex min-h-6 items-center align-top text-xs text-muted-foreground select-none"
               title={t("page.cashFlow.declaredRoleTooltip")}
             >
               {t("page.cashFlow.declaredRoleBadge")}
@@ -378,7 +421,8 @@ function SummaryRow({
         scope="row"
         className={cn(
           CELL_PAD,
-          "min-w-0 font-inherit text-start text-sm break-words",
+          ACCOUNT_CELL,
+          "font-inherit text-start text-sm break-words",
         )}
         style={SUMMARY_LABEL_INDENT}
       >
@@ -524,10 +568,11 @@ export function HierarchyList({
         }}
       />
 
-      {/* The table is wider than a half-width card (40rem), so its Other
-          column often sits past the edge. A named, focusable region lets
-          keyboard users scroll to it even when the table has no links, as
-          in summary-only cards (w0/014). */}
+      {/* The Account column gives way first, so the amounts fit a half-width
+          card. When they cannot (a deep row on a phone, or amounts alone
+          wider than the card), a named, focusable region lets keyboard users
+          scroll to them even when the table has no links, as in summary-only
+          cards (w0/014). */}
       <div className="relative">
         <div
           role="region"
@@ -552,7 +597,10 @@ export function HierarchyList({
                   "border-b border-border bg-muted/40 font-medium text-xs text-muted-foreground",
                 )}
               >
-                <th scope="col" className={cn(CELL_PAD, "text-start")}>
+                <th
+                  scope="col"
+                  className={cn(CELL_PAD, ACCOUNT_CELL, "truncate text-start")}
+                >
                   {t("common.accountColumn")}
                 </th>
                 <th

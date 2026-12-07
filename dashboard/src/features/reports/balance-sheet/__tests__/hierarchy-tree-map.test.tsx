@@ -1,41 +1,111 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import type { EChartsOption } from "echarts";
 import { HierarchyTreeMap } from "../hierarchy-tree-map";
 import type { SerializableTreeNode } from "@/graphql/definitions";
+import { sumDecimalNumbers } from "@/common/lib/beancount/decimal-number";
+import { init } from "@/common/components/react-echarts/runtime";
+import { use as registerCharts } from "echarts/core";
+import { SVGRenderer } from "echarts/renderers";
+import { node } from "../../overview/components/__tests__/overview-chart-test-utils";
 
-vi.mock("@/common/hooks/use-format-number", () => ({
-  useFormatNumber: () => (v: number) => String(v),
+const ledger = vi.hoisted(() => ({ renderCommas: true }));
+const chart = vi.hoisted(() => ({ option: undefined as unknown }));
+
+// The real number formatter, inside a ledger whose render_commas a test sets.
+vi.mock("@/common/hooks/use-ledger", () => ({
+  useLedger: () => ({
+    ledgerData: { options: { renderCommas: ledger.renderCommas } },
+  }),
 }));
 
-// Mock ReactECharts to avoid canvas rendering
+// The chart itself is not drawn in jsdom; keep the option it was given.
 vi.mock("@/common/components/react-echarts", () => ({
-  ReactECharts: ({ option }: { option: unknown }) => (
-    <div data-testid="react-echarts" data-option={JSON.stringify(option)}>
-      Mocked Chart
-    </div>
-  ),
+  ReactECharts: ({ option }: { option: unknown }) => {
+    chart.option = option;
+    return <div data-testid="react-echarts">Mocked Chart</div>;
+  },
 }));
+
+registerCharts(SVGRenderer);
+
+beforeEach(() => {
+  ledger.renderCommas = true;
+  chart.option = undefined;
+});
+
+interface Tile {
+  name: string;
+  value: number;
+  amount: string;
+  children?: Tile[];
+  itemStyle: { color: string };
+}
+
+type Formatter = (params: unknown) => string;
+
+/**
+ * An account with its own balance; its total with sub-accounts is summed per
+ * unit, exactly, the way the API reports `balanceChildren`.
+ */
+function account(
+  name: string,
+  own: Record<string, string> = {},
+  children: SerializableTreeNode[] = [],
+): SerializableTreeNode {
+  const units = new Set([
+    ...Object.keys(own),
+    ...children.flatMap((child) => Object.keys(child.balanceChildren)),
+  ]);
+  const total = Object.fromEntries(
+    [...units].map((unit) => [
+      unit,
+      sumDecimalNumbers([
+        ...(own[unit] === undefined ? [] : [own[unit]]),
+        ...children.flatMap((child) => child.balanceChildren[unit] ?? []),
+      ]),
+    ]),
+  );
+  return { ...node(name, own, children), balanceChildren: total };
+}
+
+function draw(
+  data: SerializableTreeNode,
+  props: { inverse?: boolean; currency?: string } = {},
+) {
+  render(<HierarchyTreeMap data={data} title="Test" {...props} />);
+  const option = chart.option as EChartsOption & {
+    series: Array<{ data: Tile[] } & Record<string, unknown>>;
+    tooltip: { formatter: Formatter; trigger: string };
+    title: { text: string };
+  };
+  const root = option.series[0]?.data[0];
+  const leaves = (tile: Tile | undefined = root): Tile[] =>
+    !tile ? [] : tile.children ? tile.children.flatMap(leaves) : [tile];
+  const tooltip = (tile: Tile) =>
+    option.tooltip
+      .formatter({ name: tile.name, value: tile.value, data: tile })
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  return { option, root, leaves, tooltip };
+}
+
+/** What each drawn tile's tooltip says, as `amount unit (share) account`. */
+const tooltips = (drawn: ReturnType<typeof draw>) =>
+  drawn.leaves().map(drawn.tooltip).sort();
+
+// American Airlines' Equity, as the ledger signs it; shown inverted, it nets
+// to -4,912, the opposite of the usual sign.
+const americanAirlinesEquity = () =>
+  account("Equity", {}, [
+    account("Equity:Adjustments", { MUSD: "688" }),
+    account("Equity:CommonStockAndAPIC", { MUSD: "-7431" }),
+    account("Equity:OtherComprehensiveIncome", { MUSD: "4343" }),
+    account("Equity:RetainedEarnings", { MUSD: "7312" }),
+  ]);
 
 describe("HierarchyTreeMap", () => {
-  // Helper function to create test nodes
-  const createNode = (
-    overrides: Partial<SerializableTreeNode>,
-  ): SerializableTreeNode => ({
-    __typename: "SerializableTreeNode",
-    account: "TestAccount",
-    balance: {},
-    balanceChildren: {},
-    cost: null,
-    costChildren: null,
-    children: [],
-    hasTxns: false,
-    ...overrides,
-  });
-
-  // Type-safe helper to convert SerializableTreeNode to children array format
-  const toChild = (node: SerializableTreeNode): Record<string, unknown> =>
-    node as unknown as Record<string, unknown>;
-
   describe("Empty state", () => {
     it("should return an empty series when data is null", () => {
       render(
@@ -44,408 +114,355 @@ describe("HierarchyTreeMap", () => {
           title="Test"
         />,
       );
+      expect((chart.option as EChartsOption).series).toEqual([]);
+    });
 
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
+    it("shows No Data Available only for a section with no balance in any unit", () => {
+      const { option } = draw(
+        account("Liabilities", {}, [
+          account("Liabilities:Card", { USD: "0.00", EUR: "0" }),
+        ]),
       );
-
       expect(option.series).toEqual([]);
-    });
-
-    it("should return an empty series when total value is 0", () => {
-      const emptyData = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 0 },
-      });
-
-      render(<HierarchyTreeMap data={emptyData} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series).toEqual([]);
+      expect(screen.queryByText(/Amounts are shown/)).not.toBeInTheDocument();
     });
   });
 
-  describe("Basic rendering", () => {
-    it("should render chart with title", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
+  describe("sign (w5/1283)", () => {
+    it("draws a section that nets to the opposite sign, with signed amounts", () => {
+      const drawn = draw(americanAirlinesEquity(), {
+        inverse: true,
+        currency: "MUSD",
       });
 
-      render(<HierarchyTreeMap data={data} title="Assets Overview" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.title.text).toBe("Assets Overview");
+      expect(drawn.root.value).toBe(12343);
+      expect(tooltips(drawn)).toEqual([
+        "-4,343 MUSD (35.2%) Equity:OtherComprehensiveIncome",
+        "-688 MUSD (5.6%) Equity:Adjustments",
+        "-7,312 MUSD (59.2%) Equity:RetainedEarnings",
+      ]);
     });
 
-    it("should render treemap series", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
+    it("draws a section whose every account has the other sign", () => {
+      const drawn = draw(
+        account("Assets", {}, [
+          account("Assets:US:BofA:Checking", { USD: "-10240.11" }),
+        ]),
       );
+      // A size below 0 draws as 0, which left the chart blank.
+      expect(drawn.root.value).toBe(10240.11);
+      expect(drawn.leaves().map((tile) => tile.value)).toEqual([10240.11]);
+      expect(tooltips(drawn)).toEqual([
+        "-10,240.11 USD (100.0%) Assets:US:BofA:Checking",
+      ]);
+    });
 
-      expect(option.series[0].type).toBe("treemap");
+    it("divides shares by what it draws, so they add up to 100%", () => {
+      // AppFolio's Equity nets to its usual sign; one account has the other.
+      const drawn = draw(
+        account("Equity", {}, [
+          account("Equity:CommonStockAndAPIC", { MUSD: "-324.118" }),
+          account("Equity:RetainedEarnings", { MUSD: "-560.917" }),
+          account("Equity:Adjustments", { MUSD: "629.101" }),
+        ]),
+        { inverse: true, currency: "MUSD" },
+      );
+      expect(tooltips(drawn)).toEqual([
+        "324.118 MUSD (36.6%) Equity:CommonStockAndAPIC",
+        "560.917 MUSD (63.4%) Equity:RetainedEarnings",
+      ]);
+    });
+
+    it("draws a section whose accounts cancel out with the positive side", () => {
+      const drawn = draw(
+        account("Assets", {}, [
+          account("Assets:Cash", { USD: "100" }),
+          account("Assets:Loan", { USD: "-100" }),
+        ]),
+      );
+      expect(tooltips(drawn)).toEqual(["100.00 USD (100.0%) Assets:Cash"]);
+    });
+
+    it.each([
+      [false, ["300", "100"]],
+      [true, ["-300", "-100"]],
+    ])(
+      "keeps an ordinary section's shares (inverse %s)",
+      (inverse, [bank, cash]) => {
+        const drawn = draw(
+          account("Liabilities", {}, [
+            account("Liabilities:Bank", { USD: bank }),
+            account("Liabilities:Cash", { USD: cash }),
+          ]),
+          { inverse },
+        );
+        expect(drawn.leaves().map((tile) => tile.value)).toEqual([300, 100]);
+        expect(tooltips(drawn)).toEqual([
+          "100.00 USD (25.0%) Liabilities:Cash",
+          "300.00 USD (75.0%) Liabilities:Bank",
+        ]);
+      },
+    );
+  });
+
+  describe("own balances (w5/1284)", () => {
+    const food = () =>
+      account("Expenses", {}, [
+        account("Expenses:Food", { USD: "900.00" }, [
+          account("Expenses:Food:Restaurants", { USD: "100.00" }),
+        ]),
+        account("Expenses:Rent", { USD: "1000.00" }),
+      ]);
+
+    it("gives money posted to a parent its own tile beside its children", () => {
+      const drawn = draw(food());
+
+      expect(tooltips(drawn)).toEqual([
+        "1,000.00 USD (50.0%) Expenses:Rent",
+        "100.00 USD (5.0%) Expenses:Food:Restaurants",
+        "900.00 USD (45.0%) Expenses:Food",
+      ]);
+      // Food's area holds both tiles, and its own tooltip keeps its total.
+      const group = drawn.root.children!.find(
+        (tile) => tile.name === "Expenses:Food",
+      )!;
+      expect(group.children!.map((tile) => [tile.name, tile.value])).toEqual([
+        ["Expenses:Food:Restaurants", 100],
+        ["Expenses:Food", 900],
+      ]);
+      expect(drawn.tooltip(group)).toBe("1,000.00 USD (50.0%) Expenses:Food");
+      // The own tile keeps the color of the account's children.
+      expect(group.children![1].itemStyle.color).toBe(
+        group.children![0].itemStyle.color,
+      );
+    });
+
+    it("adds no tile for a parent with nothing of its own in the chart's unit", () => {
+      const drawn = draw(
+        account("Expenses", {}, [
+          account("Expenses:Federal", { USD: "27635.92" }, [
+            account("Expenses:Federal:PreTax401k", { IRAUSD: "18000" }),
+          ]),
+          account("Expenses:Bank", {}, [
+            account("Expenses:Bank:Fees", { USD: "100" }),
+          ]),
+        ]),
+      );
+      expect(
+        drawn.leaves().map((tile) => [tile.name, tile.value, tile.amount]),
+      ).toEqual([
+        ["Expenses:Federal", 27635.92, "27635.92"],
+        ["Expenses:Bank:Fees", 100, "100"],
+      ]);
+    });
+
+    it("gives the section root's own balance a tile", () => {
+      const drawn = draw(
+        account("Assets", { USD: "50" }, [
+          account("Assets:Bank", { USD: "150" }),
+        ]),
+      );
+      expect(drawn.root.value).toBe(200);
+      expect(drawn.leaves().map((tile) => [tile.name, tile.value])).toEqual([
+        ["Assets:Bank", 150],
+        ["Assets", 50],
+      ]);
+    });
+
+    it("counts each balance once in a deep tree", () => {
+      const drawn = draw(
+        account("Assets", {}, [
+          account("Assets:A", { USD: "1" }, [
+            account("Assets:A:B", { USD: "2" }, [
+              account("Assets:A:B:C", { USD: "4" }),
+            ]),
+          ]),
+        ]),
+      );
+      expect(drawn.root.value).toBe(7);
+      expect(drawn.leaves().map((tile) => tile.value)).toEqual([4, 2, 1]);
     });
   });
 
-  describe("Value calculation", () => {
-    it("should use balanceChildren for value calculation", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1500 },
-      });
+  describe("tooltip amounts (w5/1285)", () => {
+    const one = (unit: string, amount: string) =>
+      tooltips(
+        draw(
+          account("Assets", {}, [account("Assets:Wallet", { [unit]: amount })]),
+          {
+            currency: unit,
+          },
+        ),
+      )[0];
 
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].value).toBe(1500);
+    it.each([
+      ["USD", "28800.00", "28,800.00 USD"],
+      ["USD", "1099.8", "1,099.80 USD"],
+      ["BTC", "0.00412345", "0.00412345 BTC"],
+      ["BTC", "0.1256789", "0.1256789 BTC"],
+      ["JPY", "1500", "1,500 JPY"],
+      ["USD", "9007199254740993", "9,007,199,254,740,993.00 USD"],
+    ])("writes %s %s as the statement does", (unit, amount, text) => {
+      expect(one(unit, amount)).toBe(`${text} (100.0%) Assets:Wallet`);
     });
 
-    it("should handle multiple currencies by using only specified currency", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000, EUR: 800 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" currency="USD" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
+    it("keeps a sub-cent share of the drawn total", () => {
+      const drawn = draw(
+        account("Assets", {}, [
+          account("Assets:WalletA", { BTC: "0.00412345" }),
+          account("Assets:WalletB", { BTC: "0.12567890" }),
+        ]),
+        { currency: "BTC" },
       );
-
-      // Should only use USD value
-      expect(option.series[0].data[0].value).toBe(1000);
-    });
-  });
-
-  describe("Inverse mode", () => {
-    it("should negate values when inverse is true", () => {
-      const data = createNode({
-        account: "Liabilities",
-        balanceChildren: { USD: 500 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" inverse />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].value).toBe(-500);
+      expect(tooltips(drawn)).toEqual([
+        "0.00412345 BTC (3.2%) Assets:WalletA",
+        "0.1256789 BTC (96.8%) Assets:WalletB",
+      ]);
     });
 
-    it("should not negate values when inverse is false", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 500 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" inverse={false} />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
+    it("leaves out grouping when render_commas is off", () => {
+      ledger.renderCommas = false;
+      expect(one("USD", "28800.00")).toBe(
+        "28800.00 USD (100.0%) Assets:Wallet",
       );
+    });
 
-      expect(option.series[0].data[0].value).toBe(500);
+    it("reads 0 in the unit, never NaN, for a point with no amount", () => {
+      const { option } = draw(
+        account("Assets", {}, [account("Assets:Bank", { USD: "10" })]),
+      );
+      expect(option.tooltip.formatter({ name: "", value: 0 })).toContain(
+        "0.00 USD (0.0%)",
+      );
     });
   });
 
-  describe("Hierarchical data", () => {
-    it("should render nested structure", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 3000 },
-        children: [
-          toChild(
-            createNode({
-              account: "Assets:Bank",
-              balanceChildren: { USD: 2000 },
-            }),
+  describe("unit (w5/1286)", () => {
+    it("draws a section with none of the page's currency in a unit it holds, and names it", () => {
+      const drawn = draw(
+        account("Income", {}, [
+          account("Income:US:Federal", {}, [
+            account("Income:US:Federal:PreTax401k", { IRAUSD: "-18000" }),
+          ]),
+        ]),
+        { inverse: true, currency: "USD" },
+      );
+      expect(tooltips(drawn)).toEqual([
+        "18,000 IRAUSD (100.0%) Income:US:Federal:PreTax401k",
+      ]);
+      expect(
+        screen.getByText("Amounts are shown in IRAUSD."),
+      ).toBeInTheDocument();
+    });
+
+    it("draws the page's currency and names the units it leaves out", () => {
+      const drawn = draw(
+        account("Income", {}, [
+          account("Income:Salary", { USD: "-1000.00" }),
+          account("Income:PreTax401k", { IRAUSD: "-18000" }),
+          account("Income:Vacation", { VACHR: "-130" }),
+        ]),
+        { inverse: true, currency: "USD" },
+      );
+      expect(tooltips(drawn)).toEqual(["1,000.00 USD (100.0%) Income:Salary"]);
+      expect(
+        screen.getByText(
+          "Amounts are shown in USD. Balances in IRAUSD, VACHR are not included.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it.each([[{ EUR: "10", GBP: "10" }], [{ GBP: "10", EUR: "10" }]])(
+      "picks the same unit whatever the key order (%o)",
+      (savings) => {
+        draw(
+          account("Assets", {}, [
+            account("Assets:Savings", savings),
+            account("Assets:Cash", { EUR: "5" }),
+          ]),
+          { currency: "USD" },
+        );
+        expect(
+          screen.getByText(
+            "Amounts are shown in EUR. Balances in GBP are not included.",
           ),
-          toChild(
-            createNode({
-              account: "Assets:Investments",
-              balanceChildren: { USD: 1000 },
-            }),
-          ),
-        ],
-      });
+        ).toBeInTheDocument();
+      },
+    );
 
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      // Should have children in the treemap data
-      expect(option.series[0].data[0].children).toHaveLength(2);
-    });
-
-    it("should preserve account names in treemap data", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 2000 },
-        children: [
-          toChild(
-            createNode({
-              account: "Assets:Bank",
-              balanceChildren: { USD: 1000 },
-            }),
-          ),
-        ],
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].name).toBe("Assets");
-      expect(option.series[0].data[0].children[0].name).toBe("Assets:Bank");
+    it("says nothing when the page's currency is the only unit", () => {
+      draw(account("Assets", {}, [account("Assets:Bank", { USD: "10" })]));
+      expect(screen.queryByText(/Amounts are shown/)).not.toBeInTheDocument();
     });
   });
 
-  describe("Color assignment", () => {
-    it("should assign colors to tree nodes", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
+  describe("real layout", () => {
+    /** Tiles ECharts draws at 600×250: filled paths in the treemap palette. */
+    function drawnTiles(option: EChartsOption, colors: string[]): number {
+      const instance = init(undefined, undefined, {
+        renderer: "svg",
+        ssr: true,
+        width: 600,
+        height: 250,
       });
+      try {
+        instance.setOption({ ...option, animation: false });
+        const svg = instance.renderToSVGString().toLowerCase();
+        return colors.reduce(
+          (count, color) =>
+            count + svg.split(`fill="${color.toLowerCase()}"`).length - 1,
+          0,
+        );
+      } finally {
+        instance.dispose();
+      }
+    }
 
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].itemStyle.color).toBeDefined();
+    it("fills the chart for a section that nets to the opposite sign", () => {
+      const drawn = draw(americanAirlinesEquity(), {
+        inverse: true,
+        currency: "MUSD",
+      });
+      const colors = drawn.leaves().map((tile) => tile.itemStyle.color);
+      expect(drawnTiles(drawn.option, colors)).toBeGreaterThanOrEqual(3);
     });
   });
 
   describe("Chart configuration", () => {
-    it("should enable animation", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
+    const assets = () =>
+      account("Assets", {}, [account("Assets:Bank", { USD: "1000" })]);
 
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.animation).toBe(true);
-      expect(option.animationDuration).toBe(1000);
+    it("titles the chart and draws a treemap", () => {
+      const { option } = draw(assets());
+      expect(option.title.text).toBe("Test");
+      expect(option.series[0].type).toBe("treemap");
+      expect(option.tooltip.trigger).toBe("item");
     });
 
-    it("should configure tooltip", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.tooltip.trigger).toBe("item");
+    it("should enable animation", () => {
+      const { option } = draw(assets());
+      expect(option.animation).toBe(true);
+      expect(option.animationDuration).toBe(1000);
     });
 
     it("should not zoom into a node on click", () => {
       // roam is false and the breadcrumb is hidden, so a zoom-to-node click
       // would strand the user off-screen with no way to pan or navigate back.
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
+      const { option } = draw(assets());
       expect(option.series[0].nodeClick).toBe(false);
       expect(option.series[0].roam).toBe(false);
-      expect(option.series[0].breadcrumb.show).toBe(false);
+      expect(option.series[0].breadcrumb).toEqual({ show: false });
     });
 
-    it("should hide breadcrumb navigation", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].breadcrumb.show).toBe(false);
-    });
-  });
-
-  describe("Currency handling", () => {
-    it("should use USD by default", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000, EUR: 800 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      // Default currency is USD
-      expect(option.series[0].data[0].value).toBe(1000);
-    });
-
-    it("should use specified currency", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000, EUR: 800 },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" currency="EUR" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].value).toBe(800);
-    });
-  });
-
-  describe("className prop", () => {
     it("should apply className to container", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-      });
-
       const { container } = render(
-        <HierarchyTreeMap data={data} title="Test" className="custom-class" />,
+        <HierarchyTreeMap
+          data={assets()}
+          title="Test"
+          className="custom-class"
+        />,
       );
-
       expect(container.firstChild).toHaveClass("custom-class");
-    });
-  });
-
-  describe("Edge cases", () => {
-    it("should handle string balance values", () => {
-      // Note: Testing edge case where balance value comes as string from GraphQL
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: "1500.50" },
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].value).toBe(1500.5);
-    });
-
-    it("should handle empty children array", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 1000 },
-        children: [],
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      expect(option.series[0].data[0].children).toBeUndefined();
-    });
-
-    it("should handle deeply nested structures", () => {
-      const data = createNode({
-        account: "Assets",
-        balanceChildren: { USD: 10000 },
-        children: [
-          toChild(
-            createNode({
-              account: "Assets:Bank",
-              balanceChildren: { USD: 5000 },
-              children: [
-                toChild(
-                  createNode({
-                    account: "Assets:Bank:Checking",
-                    balanceChildren: { USD: 3000 },
-                    children: [
-                      toChild(
-                        createNode({
-                          account: "Assets:Bank:Checking:Main",
-                          balanceChildren: { USD: 2000 },
-                        }),
-                      ),
-                    ],
-                  }),
-                ),
-              ],
-            }),
-          ),
-        ],
-      });
-
-      render(<HierarchyTreeMap data={data} title="Test" />);
-
-      const chartElement = screen.getByTestId("react-echarts");
-      const option = JSON.parse(
-        chartElement.getAttribute("data-option") || "{}",
-      );
-
-      // Should have nested children
-      expect(
-        option.series[0].data[0].children[0].children[0].children,
-      ).toHaveLength(1);
     });
   });
 });

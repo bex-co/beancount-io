@@ -25,6 +25,20 @@ describe("ChartUnitScope", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("names a unit other than the page's own even when nothing is left out", () => {
+    render(<ChartUnitScope unit="IRAUSD" units={["IRAUSD"]} preferred="USD" />);
+    expect(
+      screen.getByText("Amounts are shown in IRAUSD."),
+    ).toBeInTheDocument();
+  });
+
+  it("stays silent for the page's own unit when nothing is left out", () => {
+    const { container } = render(
+      <ChartUnitScope unit="USD" units={["USD"]} preferred="USD" />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("renders nothing when there is no unit at all", () => {
     const { container } = render(<ChartUnitScope unit={null} units={[]} />);
     expect(container).toBeEmptyDOMElement();

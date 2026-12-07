@@ -60,6 +60,11 @@ const koOverview: Record<string, TranslationEntry> = {
     description:
       "Note under an overview chart when the ledger holds balances in more than one unit. {unit} is the unit the chart is drawn in; {others} is a comma-separated list of the units it leaves out.",
   },
+  "page.overview.chartUnitShown": {
+    message: "금액은 {unit}(으)로 표시됩니다.",
+    description:
+      "Note under a statement's hierarchy chart that holds no balance in the page's main currency, so it is drawn in another unit the section does hold. {unit} is that unit, such as IRAUSD or EUR.",
+  },
   "page.overview.starButton.star": {
     message: "즐겨찾기",
     description: "Button label to star a ledger",

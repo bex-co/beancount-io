@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HierarchyList } from "../hierarchy-list";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { copiedPlainText } from "@/test/plain-text-copy";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 
 const accountNames = [
   "Assets:US:Checking",
@@ -148,13 +149,136 @@ describe("HierarchyList", () => {
         .slice(0, 4);
       // A physical `padding-left` pads the trailing side under dir="rtl",
       // which is how Persian rendered every depth flush (w4/177).
-      expect(headers.map((cell) => cell.getAttribute("style") ?? "")).toEqual([
-        "padding-inline-start: 8px;",
-        "padding-inline-start: 28px;",
-        "padding-inline-start: 48px;",
-        "padding-inline-start: 68px;",
+      expect(headers.map((cell) => cell.style.paddingInlineStart)).toEqual([
+        "8px",
+        "28px",
+        "48px",
+        "68px",
       ]);
-      for (const cell of headers) expect(cell).toHaveClass("text-start");
+      for (const cell of headers) {
+        expect(cell.style.paddingLeft).toBe("");
+        expect(cell).toHaveClass("text-start");
+      }
+    });
+  });
+
+  describe("amount columns fit the card (w5/1405)", () => {
+    // One long account name widened the Account column to its whole length,
+    // so at 1280px Adyen's Assets read "14,724,103" with EUR and Other past
+    // the card's edge. jsdom has no layout: this runs the cells' real classes
+    // through the app's Tailwind; the geometry was measured in a browser.
+    const declarations = async (element: Element) => {
+      const classes = Array.from(element.classList);
+      const rules = parseRules(await compileAppCss(classes));
+      return classes.flatMap((name) => {
+        const body = rules.get(name) ?? "";
+        const media = /@media\s*\(([^)]*)\)/.exec(body)?.[1];
+        return Array.from(body.matchAll(/([a-z-]+):\s*([^;]+);/g)).map(
+          ([, property, value]) =>
+            `${media ? `(${media}) ` : ""}${property}: ${value.trim()}`,
+        );
+      });
+    };
+    const leaf =
+      "Assets:Current:OtherFinancialAssetsAtAmortizedCostAndOtherReceivables";
+
+    const renderLongLabel = () =>
+      render(
+        <HierarchyList
+          primaryCurrency="EUR"
+          data={[
+            createNode({
+              account: "Assets",
+              balanceChildren: { EUR: "14724103000.00" },
+              children: [
+                toChild(
+                  createNode({
+                    account: "Assets:Current",
+                    balanceChildren: { EUR: "14724103000.00", GBP: "2" },
+                    children: [
+                      toChild(
+                        createNode({
+                          account: leaf,
+                          balanceChildren: { EUR: "14724103000.00" },
+                        }),
+                      ),
+                    ],
+                  }),
+                ),
+              ],
+            }),
+          ]}
+          summaryRows={[{ label: "Total", balance: { EUR: "1" } }]}
+        />,
+      );
+
+    it("gives the Account column only what the amounts leave, from sm up", async () => {
+      renderLongLabel();
+      const [account, euro, other] = screen.getAllByRole("columnheader");
+
+      for (const cell of [account, ...screen.getAllByRole("rowheader")]) {
+        const css = await declarations(cell);
+        expect(css).toContain("width: 100%");
+        expect(css).toContain(
+          "(width >= 40rem) max-width: calc(var(--spacing) * 0)",
+        );
+        // Below sm a card is the screen's width and the table scrolls.
+        expect(css).not.toContain("max-width: calc(var(--spacing) * 0)");
+      }
+      // The amount columns keep their natural width.
+      for (const cell of [euro, other]) {
+        expect(await declarations(cell)).toEqual(
+          expect.arrayContaining(["width: 1px", "white-space: nowrap"]),
+        );
+      }
+      expect(screen.getAllByText("14,724,103,000")).not.toHaveLength(0);
+    });
+
+    it("cuts a long label beside its expander and keeps its whole name", async () => {
+      renderLongLabel();
+      // An unlinked label (no report for it) and a linked one alike.
+      const label = screen.getByText(
+        "OtherFinancialAssetsAtAmortizedCostAndOtherReceivables",
+      );
+      const link = screen.getByRole("link", { name: "Assets" });
+
+      expect(label).toHaveAttribute("title", leaf);
+      expect(link).toHaveAttribute("title", "Assets");
+      for (const element of [label, link]) {
+        expect(element).toHaveAttribute("dir", "auto");
+        expect(await declarations(element)).toEqual(
+          expect.arrayContaining([
+            "display: inline-block",
+            "max-width: calc(100% - 1.875rem)",
+            "overflow: hidden",
+            "text-overflow: ellipsis",
+            "white-space: nowrap",
+          ]),
+        );
+      }
+      // The expander's slot and the label share one line no wider than the
+      // cell, so the label never drops under its expander.
+      const line = label.parentElement!;
+      expect(line.firstElementChild).toHaveClass("w-6");
+      expect(await declarations(line)).toEqual(
+        expect.arrayContaining([
+          "display: inline-block",
+          "max-width: 100%",
+          "white-space: nowrap",
+        ]),
+      );
+    });
+
+    it("keeps room for a deep row's indent, expander and first characters", async () => {
+      renderLongLabel();
+      const deep = screen
+        .getByText("OtherFinancialAssetsAtAmortizedCostAndOtherReceivables")
+        .closest("th")!;
+
+      expect(deep.style.getPropertyValue("--row-indent")).toBe("48px");
+      expect(await declarations(deep)).toContain(
+        "(width >= 40rem) min-width: calc(var(--row-indent) + 0.75rem + 1.875rem + 4rem)",
+      );
     });
   });
 

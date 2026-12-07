@@ -1,6 +1,6 @@
 # w4 · m64 — Statements show the whole amount, and their charts show where the money is
 
-**Worker:** worker1 **Goal:** a newcomer on a 1280px laptop, or a visitor opening a public company ledger, reads the statement's real amounts, and the hierarchy chart above each table draws its section instead of a blank that says "0 MUSD (0.0%)". **Status:** todo
+**Worker:** worker1 **Goal:** a newcomer on a 1280px laptop, or a visitor opening a public company ledger, reads the statement's real amounts, and the hierarchy chart above each table draws its section instead of a blank that says "0 MUSD (0.0%)". **Status:** todo (t001–t003, t005–t007 done)
 
 **Severity:** major (a balance reads as a number a thousand times smaller; a chart states a false zero). **Estimate:** ~3¼h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -8,13 +8,13 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Statement tables keep every amount column inside the card at 1280 and 1024px (w5/1405) | 60m | — |
-| [t002](./t002.md) | A statement's hierarchy chart draws its section whatever its sign, with a tile for a parent's own money (w5/1283, w5/1284) | 75m | — |
-| [t003](./t003.md) | Chart tooltips keep the commodity's precision, and a section without the main currency draws in its own unit (w5/1285, w5/1286) | 60m | t002 |
+| [t001](./done/t001.md) | Statement tables keep every amount column inside the card at 1280 and 1024px (w5/1405) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | A statement's hierarchy chart draws its section whatever its sign, with a tile for a parent's own money (w5/1283, w5/1284) — **DONE** | 75m | — |
+| [t003](./done/t003.md) | Chart tooltips keep the commodity's precision, and a section without the main currency draws in its own unit (w5/1285, w5/1286) — **DONE** | 60m | t002 |
 | [t004](./t004.md) | Rendered check on production after the deploy | 20m | t001, t002, t003 |
-| [t005](./t005.md) | Adoption surface | 15m | t001, t003 |
-| [t006](./t006.md) | Simplify | 20m | t005 |
-| [t007](./t007.md) | Test coverage | 40m | t005 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t003 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
 | [t008](./t008.md) | Closeout | 15m | t004, t007 |
 
 ## Definition of done
