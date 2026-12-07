@@ -1202,6 +1202,58 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
+// w5/m15: a document an `option "documents"` folder supplies has no line in
+// the ledger, and its edit or delete answered NOT_FOUND, telling the caller
+// its hash was stale. The ledger now refuses it naming the file; every
+// surface must carry that refusal as OPERATION_NOT_ALLOWED with the ledger's
+// words, and change nothing.
+describe.each(["rest", "gql", "mcp"])(
+  "a source edit of a document the documents folder supplies via %s",
+  (surface) => {
+    const error = `Operation 'edit discovered document' not allowed: docs/Expenses/Food/Coffee/2026-08-05.receipt.txt is a document the ledger's "documents" folder supplies, with no line in any ledger file; rename, move or delete that file instead`;
+    it.each([
+      ["update", "updateSourceSlice"],
+      ["delete", "deleteSourceSlice"],
+      ["delete_many", "deleteMultiSourceSlices"],
+    ] as const)(
+      "refuses %s naming the file, not as NOT_FOUND",
+      async (operation, key) => {
+        const f = await fixture();
+        f.journal[key].mockRejectedValueOnce(
+          new FavaApiError(error, 403, { error }),
+        );
+        const before = [...f.slices];
+        try {
+          const result = await f.call(surface, operation, args(operation));
+          expect(result.success).toBe(false);
+          expect([...f.slices]).toEqual(before);
+          const refusal =
+            surface === "rest"
+              ? (result.result as { error: { code: string; message: string } })
+                  .error
+              : surface === "gql"
+                ? {
+                    code: (
+                      result.errors?.[0]?.originalError as
+                        | { category?: string }
+                        | undefined
+                    )?.category,
+                    message: result.errors?.[0]?.message,
+                  }
+                : (result.full as { error: { code: string; message: string } })
+                    .error;
+          expect(refusal).toMatchObject({
+            code: "OPERATION_NOT_ALLOWED",
+            message: error,
+          });
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
+
 // A commit-step failure at the ledger (Gitea 5xx, w23-routine/m1) must read
 // retryable on every surface — SERVICE_UNAVAILABLE, never FORBIDDEN for an
 // authorized credential, and never a silent success.

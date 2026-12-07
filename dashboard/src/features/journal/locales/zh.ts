@@ -724,6 +724,22 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "打开源条目",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "此文档来自账本的文档文件夹。它在账本文件中没有对应的行，因此无法在此编辑或删除；重命名、移动或删除该文件会改变它。",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "文件",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "在文件中打开 {file}",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default zhJournal;

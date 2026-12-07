@@ -771,6 +771,22 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Abrir o lançamento de origem",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Este documento vem da pasta de documentos do livro-razão. Ele não tem nenhuma linha nos arquivos do livro-razão, então não pode ser editado nem excluído aqui; renomear, mover ou excluir o arquivo o altera.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Arquivo",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Abrir {file} em Arquivos",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default ptJournal;

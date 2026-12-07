@@ -727,6 +727,22 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "元のエントリを開く",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "このドキュメントは台帳のドキュメントフォルダーから取り込まれています。台帳のファイルに行がないため、ここでは編集も削除もできません。ファイルの名前変更、移動、削除によって変わります。",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "ファイル",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "{file} をファイルで開く",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default jaJournal;

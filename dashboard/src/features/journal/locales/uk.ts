@@ -791,6 +791,22 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Відкрити вихідний запис",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Цей документ походить із папки документів книги. Він не має рядка у файлах книги, тому його не можна змінити чи видалити тут; він змінюється, коли файл перейменовують, переміщують або видаляють.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Файл",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Відкрити {file} у розділі «Файли»",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default ukJournal;

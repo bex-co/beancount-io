@@ -44,6 +44,7 @@ import {
   collectLedgerPlugins,
   collectSourceFiles,
   deleteSliceFromFile,
+  discoveredDocumentFile,
   deriveReportAccounts,
   directiveToText,
   entryBalances,
@@ -126,8 +127,10 @@ import {
 const log = logger.child({ module: "ledger-journal-service" });
 
 /** Public transformed entry ID -> original source-backed entry ID. */
-function sourceEntryIds(directives: DirectiveJson[]): Map<string, string> {
-  const publicIds = buildEntryIdMap(directives);
+function sourceEntryIds(
+  directives: DirectiveJson[],
+  publicIds = buildEntryIdMap(directives),
+): Map<string, string> {
   const result = new Map<string, string>();
   directives.forEach((directive) => {
     const publicId = publicIds.get(directive);
@@ -136,6 +139,31 @@ function sourceEntryIds(directives: DirectiveJson[]): Map<string, string> {
     }
   });
   return result;
+}
+
+/**
+ * The source block ID each write addresses ({@link sourceEntryIds}). A
+ * document an `option "documents"` folder supplied has no block: a write to
+ * it is refused, naming the file to rename, move or delete instead, where
+ * looking for its text answered `NOT_FOUND`, a stale hash (w5/m15).
+ */
+function writableSourceIds(
+  directives: DirectiveJson[],
+  entryHashes: readonly string[],
+): string[] {
+  const publicIds = buildEntryIdMap(directives);
+  const wanted = new Set(entryHashes);
+  for (const [directive, id] of publicIds) {
+    const file = wanted.has(id) ? discoveredDocumentFile(directive) : null;
+    if (file !== null) {
+      throw new OperationNotAllowedError(
+        "edit discovered document",
+        `${file} is a document the ledger's "documents" folder supplies, with no line in any ledger file; rename, move or delete that file instead`,
+      );
+    }
+  }
+  const sourceIds = sourceEntryIds(directives, publicIds);
+  return entryHashes.map((hash) => sourceIds.get(hash) ?? hash);
 }
 
 /**
@@ -526,6 +554,13 @@ export type EntryContextResult = {
    * changes the source and every other copy; clients offer neither (w21/443).
    */
   generated_from: string | null;
+  /**
+   * The repository path of the file when this entry is a document the
+   * `option "documents"` folder supplied, else null. It has no line in any
+   * ledger file, so `slice` and `sha256sum` are empty and it is not edited or
+   * deleted as text: its file is renamed, moved or deleted instead (w5/m15).
+   */
+  document_file: string | null;
 };
 
 /**
@@ -896,7 +931,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     });
   }
 
-  /** Resolve a journal ID through any TS-plugin rewrite to its source block ID. */
+  /**
+   * Resolve a journal ID through any TS-plugin rewrite to its source block ID,
+   * refusing one with no block ({@link writableSourceIds}).
+   */
   private async resolveSourceEntryId(
     files: FileMap,
     entryPoint: string,
@@ -904,7 +942,8 @@ export class LedgerJournalService implements ILedgerJournalService {
     entryHash: string,
   ): Promise<string> {
     const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-    return sourceEntryIds(snapshot.directives).get(entryHash) ?? entryHash;
+    const [sourceId] = writableSourceIds(snapshot.directives, [entryHash]);
+    return sourceId;
   }
 
   /**
@@ -1234,22 +1273,40 @@ export class LedgerJournalService implements ILedgerJournalService {
       directive === undefined
         ? entryHash
         : (getDirectiveSourceId(directive) ?? entryHash);
+    const serialize = (found: DirectiveJson) =>
+      this.serialize(
+        found,
+        entryHash,
+        failedBalanceDiffs(directives, errors),
+        documentFilesOf(directives, files),
+      ) as unknown as Record<string, unknown>;
+
+    // A document the documents folder supplied has no text to look for, and
+    // moves no balance: it opens with its file instead of a slice (w5/m15).
+    const documentFile =
+      directive === undefined ? null : discoveredDocumentFile(directive);
+    if (directive !== undefined && documentFile !== null) {
+      return {
+        entry: serialize(directive),
+        balances_before: null,
+        balances_after: null,
+        sha256sum: "",
+        slice: "",
+        managed_source: null,
+        generated_from: null,
+        document_file: documentFile,
+      };
+    }
 
     const found = await findEntrySliceAsync(files, entryPoint, sourceEntryHash);
     if (!found) throw entryNotResolvableError(entryHash, files, entryPoint);
 
     const balances = entryBalances(directives, entryHash);
-    const serialized = (directive
-      ? this.serialize(
-          directive,
-          entryHash,
-          failedBalanceDiffs(directives, errors),
-          documentFilesOf(directives, files),
-        )
-      : {}) as unknown as Record<string, unknown>;
-
     return {
-      entry: attachResolvedSourceMeta(serialized, found),
+      entry: attachResolvedSourceMeta(
+        directive ? serialize(directive) : {},
+        found,
+      ),
       balances_before: balances?.before ?? null,
       balances_after: balances?.after ?? null,
       sha256sum: found.sha256,
@@ -1259,6 +1316,7 @@ export class LedgerJournalService implements ILedgerJournalService {
         directive !== undefined && isGeneratedDirective(directive)
           ? sourceEntryHash
           : null,
+      document_file: null,
     };
   }
 
@@ -1620,9 +1678,9 @@ export class LedgerJournalService implements ILedgerJournalService {
   }> {
     const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
     const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-    const sourceIds = sourceEntryIds(snapshot.directives);
-    const sourceHashes = entries.map(
-      (entry) => sourceIds.get(entry.entryHash) ?? entry.entryHash,
+    const sourceHashes = writableSourceIds(
+      snapshot.directives,
+      entries.map((entry) => entry.entryHash),
     );
     const located = await this.locateSlices(
       files,

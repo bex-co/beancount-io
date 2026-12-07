@@ -17,6 +17,7 @@ export {
   captureUnbookedDirectives,
   getDirectiveSourceId,
   getDirectiveSourceLocation,
+  discoveredDocumentFile,
   inheritDirectiveSourceId,
   isGeneratedDirective,
   isUncategorizedDirective,

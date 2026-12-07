@@ -750,6 +750,22 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Open the source entry",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "This document comes from the ledger's documents folder. It has no line in the ledger's files, so it can't be edited or deleted here; renaming, moving or deleting the file changes it.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "File",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Open {file} in Files",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default enJournal;

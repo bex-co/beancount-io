@@ -1,6 +1,6 @@
 # w5 · m15 — Open a document that `option "documents"` found
 
-**Worker:** worker1 **Goal:** a statement that the ledger's documents folder supplies opens like any other Journal entry — on the dashboard and through GraphQL, REST and MCP — instead of ending on "The requested resource could not be found" **Status:** todo
+**Worker:** worker1 **Goal:** a statement that the ledger's documents folder supplies opens like any other Journal entry — on the dashboard and through GraphQL, REST and MCP — instead of ending on "The requested resource could not be found" **Status:** todo (t001–t006 done)
 
 **Estimate:** about 1¾h implementation, 2¾h including the standing closing tasks (7 tasks).
 
@@ -38,12 +38,12 @@ So the journal already knows this entry has no source text (`source: null`), whi
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | Ledger: answer entry context for a discovered document, and refuse its edit and delete by name | 35m | — |
-| t002 | backend-v2: carry the read-only document marker on GraphQL, REST and MCP | 30m | w5/m15/t001 |
-| t003 | Dashboard: show a discovered document read-only in Entry Context and on its entry page | 40m | w5/m15/t002 |
-| t004 | Adoption surface | 15m | w5/m15/t003 |
-| t005 | Simplify | 15m | w5/m15/t004 |
-| t006 | Test coverage | 20m | w5/m15/t004, w5/m15/t005 |
+| t001 | Ledger: answer entry context for a discovered document, and refuse its edit and delete by name — **DONE** | 35m | — |
+| t002 | backend-v2: carry the read-only document marker on GraphQL, REST and MCP — **DONE** | 30m | w5/m15/t001 |
+| t003 | Dashboard: show a discovered document read-only in Entry Context and on its entry page — **DONE** | 40m | w5/m15/t002 |
+| t004 | Adoption surface — **DONE** | 15m | w5/m15/t003 |
+| t005 | Simplify — **DONE** | 15m | w5/m15/t004 |
+| t006 | Test coverage — **DONE** | 20m | w5/m15/t004, w5/m15/t005 |
 | t007 | Closeout | 10m | w5/m15/t005, w5/m15/t006 |
 
 ## Definition of done

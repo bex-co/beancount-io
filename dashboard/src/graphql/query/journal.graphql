@@ -42,6 +42,7 @@ query GetLedgerEntryContext($entryHash: String!, $ledgerId: String!) {
     balances_after
     managed_source
     generated_from
+    document_file
   }
 }
 

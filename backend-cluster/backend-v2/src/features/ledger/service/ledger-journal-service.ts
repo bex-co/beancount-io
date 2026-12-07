@@ -91,6 +91,14 @@ export type EntryContextResult = {
    * source and every other copy: clients offer neither (w21/443).
    */
   generated_from: string | null;
+  /**
+   * The repository path of the file when this entry is a document the
+   * `option "documents"` folder supplied, else null. It has no line in the
+   * ledger, so `slice` and `sha256sum` are empty and the ledger refuses to
+   * edit or delete it as text: its file is renamed, moved or deleted instead
+   * (w5/m15).
+   */
+  document_file: string | null;
 };
 
 export type PlaintextJournalResult = {
@@ -389,6 +397,7 @@ export class LedgerJournalService
       slice: ctx.slice,
       managed_source: ctx.managed_source ?? null,
       generated_from: ctx.generated_from ?? null,
+      document_file: ctx.document_file ?? null,
     };
   }
 

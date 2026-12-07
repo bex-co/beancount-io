@@ -771,6 +771,22 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "Obre l'entrada d'origen",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Aquest document prové de la carpeta de documents del llibre. No té cap línia als fitxers del llibre, així que no es pot editar ni eliminar aquí; reanomenar, moure o eliminar el fitxer el canvia.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Fitxer",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Obre {file} a Fitxers",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default caJournal;

@@ -691,6 +691,11 @@ export interface ContextPublic {
    * The entry hash of the source entry when this entry is a copy a plugin or a pad generated from it (amortize_over, forecast, padding), else null. A copy shares its source's text and checksum, so editing or deleting it changes the source and every other copy.
    */
   generated_from?: string | null;
+  /**
+   * Document File
+   * The repository path of the file when this entry is a document the `option "documents"` folder supplied, else null. It has no line in the ledger, so `slice` and `sha256sum` are empty and it can't be edited or deleted as text; rename, move or delete the file instead.
+   */
+  document_file?: string | null;
 }
 
 /**

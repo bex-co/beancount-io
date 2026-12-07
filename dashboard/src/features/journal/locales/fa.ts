@@ -754,6 +754,22 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "باز کردن مورد مبدأ",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "این سند از پوشهٔ اسناد دفتر می‌آید. هیچ خطی در فایل‌های دفتر ندارد، بنابراین اینجا قابل ویرایش یا حذف نیست؛ تغییر نام، جابه‌جایی یا حذف فایل آن را تغییر می‌دهد.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "فایل",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "باز کردن {file} در فایل‌ها",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default faJournal;

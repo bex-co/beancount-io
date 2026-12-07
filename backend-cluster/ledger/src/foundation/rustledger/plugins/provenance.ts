@@ -80,6 +80,23 @@ export function isGeneratedDirective(directive: DirectiveJson): boolean {
   return generatedDirectives.has(directive);
 }
 
+/**
+ * The repository path of a document an `option "documents"` folder supplied,
+ * else null: a generated `document` with no source of its own (a link or tag
+ * rewrite of one is still one). It has no line in any ledger file, so Entry
+ * Context shows it with no text, and an edit or delete of it is refused
+ * naming the file to rename, move or delete instead (w5/m15).
+ */
+export function discoveredDocumentFile(
+  directive: DirectiveJson,
+): string | null {
+  return directive.type === "document" &&
+    generatedDirectives.has(directive) &&
+    !sourceIds.has(directive)
+    ? directive.path
+    : null;
+}
+
 /** Record that the engine reported a booking error for this transaction. */
 export function markUnbookedDirective(directive: DirectiveJson): void {
   unbookedDirectives.add(directive);

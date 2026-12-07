@@ -726,6 +726,22 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "원본 항목 열기",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "이 문서는 원장의 문서 폴더에서 가져온 것입니다. 원장 파일에 해당 줄이 없으므로 여기에서 편집하거나 삭제할 수 없습니다. 파일의 이름을 바꾸거나, 옮기거나, 삭제하면 바뀝니다.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "파일",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "파일에서 {file} 열기",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default koJournal;

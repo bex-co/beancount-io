@@ -791,6 +791,22 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Открыть исходную запись",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Этот документ взят из папки документов книги. У него нет строки в файлах книги, поэтому его нельзя изменить или удалить здесь; он меняется при переименовании, перемещении или удалении файла.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Файл",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Открыть {file} в разделе «Файлы»",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default ruJournal;

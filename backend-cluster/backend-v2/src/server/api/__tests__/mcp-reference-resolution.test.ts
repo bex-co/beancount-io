@@ -37,6 +37,8 @@ const ESCAPED_SPAN = /\\`([a-z]+(?:[A-Z][a-z0-9]+)+|[a-z]+(?:_[a-z0-9]+)+)\\`/g;
 const ALLOWED_PUBLISHED: Record<string, string> = {
   generated_from:
     "a key of getEntryContext's result, whose outputSchema is z.unknown() so the vocabulary cannot see it (entry-context-parity.test.ts)",
+  document_file:
+    "a key of getEntryContext's result, whose outputSchema is z.unknown() so the vocabulary cannot see it (entry-context-parity.test.ts, w5/m15)",
 };
 
 /** Hint sources that name another surface's operation on purpose. */

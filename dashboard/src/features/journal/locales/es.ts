@@ -772,6 +772,22 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "Abrir la entrada de origen",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Este documento procede de la carpeta de documentos del libro. No tiene ninguna línea en los archivos del libro, así que no se puede editar ni eliminar aquí; cambia al renombrar, mover o eliminar el archivo.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Archivo",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Abrir {file} en Archivos",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default esJournal;

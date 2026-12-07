@@ -34,6 +34,7 @@ const entryData = {
     balances_after: null,
     managed_source: null,
     generated_from: null,
+    document_file: null,
   },
 } satisfies GetLedgerEntryContextQuery;
 const commitData = {
@@ -286,6 +287,24 @@ it("treats an entry context with no entry as not-found", async () => {
   await expect(lookups[0].load(client, lookups[0].href)).rejects.toSatisfy(
     isNotFound,
   );
+});
+
+// w5/m15: a document the ledger's documents folder supplies has no source
+// text; its context names its file, and its page opens (it was a 404).
+it("loads the context of a document the documents folder supplies", async () => {
+  const { client } = network({
+    data: {
+      getLedgerEntryContext: {
+        ...entryData.getLedgerEntryContext,
+        entry: { type: "Document", date: "2026-08-05" },
+        slice: "",
+        sha256sum: "",
+        document_file: "docs/Expenses/Food/Coffee/2026-08-05.receipt.txt",
+      },
+    },
+  });
+  const entry = lookups.find((lookup) => lookup.kind === "entry")!;
+  await expect(entry.load(client, entry.href)).resolves.toBeUndefined();
 });
 
 describe("pull request number validation before querying", () => {

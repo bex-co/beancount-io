@@ -116,8 +116,12 @@ def sync_detailed(
      The ledger text surrounding a directive, addressed by its hash — what to read before editing it. A
     result with `generated_from` is a copy a plugin or a pad generated from that source entry: it shares
     the source's slice and sha256sum, so editing or deleting it would change the source and every other
-    copy. An entry with `not_booked: true` is a transaction the ledger could not book (for example a
-    sale with no matching lot): it is listed so it can be opened and fixed, but no balance counts it.
+    copy. A result with `document_file` is a document the ledger's `option "documents"` folder supplies,
+    named by its repository path: it has no line in the ledger, so `slice` and `sha256sum` are empty and
+    an edit or delete of its source is refused (`OPERATION_NOT_ALLOWED`); rename, move or delete that
+    file instead. An entry with `not_booked: true` is a transaction the ledger could not book (for
+    example a sale with no matching lot): it is listed so it can be opened and fixed, but no balance
+    counts it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -160,8 +164,12 @@ def sync(
      The ledger text surrounding a directive, addressed by its hash — what to read before editing it. A
     result with `generated_from` is a copy a plugin or a pad generated from that source entry: it shares
     the source's slice and sha256sum, so editing or deleting it would change the source and every other
-    copy. An entry with `not_booked: true` is a transaction the ledger could not book (for example a
-    sale with no matching lot): it is listed so it can be opened and fixed, but no balance counts it.
+    copy. A result with `document_file` is a document the ledger's `option "documents"` folder supplies,
+    named by its repository path: it has no line in the ledger, so `slice` and `sha256sum` are empty and
+    an edit or delete of its source is refused (`OPERATION_NOT_ALLOWED`); rename, move or delete that
+    file instead. An entry with `not_booked: true` is a transaction the ledger could not book (for
+    example a sale with no matching lot): it is listed so it can be opened and fixed, but no balance
+    counts it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -199,8 +207,12 @@ async def asyncio_detailed(
      The ledger text surrounding a directive, addressed by its hash — what to read before editing it. A
     result with `generated_from` is a copy a plugin or a pad generated from that source entry: it shares
     the source's slice and sha256sum, so editing or deleting it would change the source and every other
-    copy. An entry with `not_booked: true` is a transaction the ledger could not book (for example a
-    sale with no matching lot): it is listed so it can be opened and fixed, but no balance counts it.
+    copy. A result with `document_file` is a document the ledger's `option "documents"` folder supplies,
+    named by its repository path: it has no line in the ledger, so `slice` and `sha256sum` are empty and
+    an edit or delete of its source is refused (`OPERATION_NOT_ALLOWED`); rename, move or delete that
+    file instead. An entry with `not_booked: true` is a transaction the ledger could not book (for
+    example a sale with no matching lot): it is listed so it can be opened and fixed, but no balance
+    counts it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -241,8 +253,12 @@ async def asyncio(
      The ledger text surrounding a directive, addressed by its hash — what to read before editing it. A
     result with `generated_from` is a copy a plugin or a pad generated from that source entry: it shares
     the source's slice and sha256sum, so editing or deleting it would change the source and every other
-    copy. An entry with `not_booked: true` is a transaction the ledger could not book (for example a
-    sale with no matching lot): it is listed so it can be opened and fixed, but no balance counts it.
+    copy. A result with `document_file` is a document the ledger's `option "documents"` folder supplies,
+    named by its repository path: it has no line in the ledger, so `slice` and `sha256sum` are empty and
+    an edit or delete of its source is refused (`OPERATION_NOT_ALLOWED`); rename, move or delete that
+    file instead. An entry with `not_booked: true` is a transaction the ledger could not book (for
+    example a sale with no matching lot): it is listed so it can be opened and fixed, but no balance
+    counts it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

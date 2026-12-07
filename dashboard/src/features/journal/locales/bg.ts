@@ -751,6 +751,22 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Отваряне на изходната позиция",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Този документ идва от папката с документи на счетоводната книга. Той няма ред във файловете на книгата, затова не може да се редактира или изтрие тук; преименуването, преместването или изтриването на файла го променя.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Файл",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Отваряне на {file} във Файлове",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default bgJournal;

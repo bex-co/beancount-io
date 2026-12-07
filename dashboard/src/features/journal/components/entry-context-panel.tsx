@@ -57,6 +57,8 @@ import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { readEntrySourceLocation } from "@/features/journal/lib/entry-source-location";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
+import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { getSingleEntryRefusal } from "@/features/journal/lib/single-entry-refusal";
 
 export interface EntryContextPanelProps {
@@ -145,6 +147,68 @@ function EntryContextError({
         </Button>
       </AlertDescription>
     </Alert>
+  );
+}
+
+/**
+ * A document the ledger's documents folder supplies has no line in its files,
+ * so there is no text to edit or delete: it shows what it is and opens its
+ * file (w5/m15). Asking for its text answered "not found", with a Try Again
+ * that could never succeed.
+ */
+function DiscoveredDocument({
+  entry,
+  file,
+  ledgerId,
+  onNavigate,
+}: {
+  entry: Record<string, unknown>;
+  file: string;
+  ledgerId: string;
+  onNavigate?: () => void;
+}) {
+  const { t, i18n } = useTranslations();
+  const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+  const date = typeof entry.date === "string" ? entry.date : null;
+  const account = typeof entry.account === "string" ? entry.account : null;
+  return (
+    <div className="space-y-4" data-testid="entry-discovered-document">
+      <Alert>
+        <AlertDescription>
+          {t("journal.discoveredDocumentExplanation")}
+        </AlertDescription>
+      </Alert>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        {date && (
+          <>
+            <dt className="font-medium">{t("journal.date")}</dt>
+            <dd className="tabular-nums">
+              {formatLedgerDate(date, i18n.language, { dateStyle: "long" }) ??
+                date}
+            </dd>
+          </>
+        )}
+        {account && (
+          <>
+            <dt className="font-medium">{t("common.accountColumn")}</dt>
+            <dd className="font-mono break-all">{account}</dd>
+          </>
+        )}
+        <dt className="font-medium">{t("journal.discoveredDocumentFile")}</dt>
+        <dd className="min-w-0">
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
+            params={{ ledgerOwner, ledgerName, branch: "main", _splat: file }}
+            dir="auto"
+            aria-label={t("journal.openDocumentInFiles", { file })}
+            className="block w-fit max-w-full rounded-sm font-mono text-primary underline underline-offset-2 [overflow-wrap:anywhere] hover:text-primary/80 outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
+            onClick={() => onNavigate?.()}
+          >
+            {file}
+          </Link>
+        </dd>
+      </dl>
+    </div>
   );
 }
 
@@ -763,6 +827,17 @@ export function EntryContextPanel({
   }
   if (loading && !data) {
     return <EntryContextLoading />;
+  }
+  const context = data?.getLedgerEntryContext;
+  if (context?.document_file) {
+    return (
+      <DiscoveredDocument
+        entry={context.entry}
+        file={context.document_file}
+        ledgerId={ledgerId}
+        onNavigate={onSourceNavigate}
+      />
+    );
   }
   if (data?.getLedgerEntryContext) {
     return (

@@ -25,6 +25,9 @@ import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
  * w21/443: an entry a plugin generated shares its source's text and checksum,
  * so its context names the source on every surface. A client that edits or
  * deletes "the copy" changes the source and every other copy.
+ *
+ * w5/m15: a document an `option "documents"` folder supplies has no text at
+ * all; its context names its file on every surface.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -50,12 +53,26 @@ const H = {
   older: "b2".repeat(16),
   stale: "d3".repeat(16),
   duplicate: `${"e4".repeat(16)}:1`,
+  document: "f5".repeat(16),
 };
-const contexts: Record<string, { generated_from?: string | null }> = {
+const DOCUMENT_FILE = "docs/Expenses/Food/Coffee/2026-08-05.receipt.txt";
+type Context = {
+  generated_from?: string | null;
+  document_file?: string | null;
+  slice?: string;
+  sha256sum?: string;
+};
+const contexts: Record<string, Context> = {
   [H.copy]: { generated_from: "template-hash" },
   [H.own]: { generated_from: null },
   [H.older]: {},
   [H.duplicate]: { generated_from: "duplicate-of-e4" },
+  [H.document]: {
+    generated_from: null,
+    document_file: DOCUMENT_FILE,
+    slice: "",
+    sha256sum: "",
+  },
 };
 
 let resolver: LedgerJournalQueryResolver;
@@ -138,43 +155,41 @@ async function fixture() {
   const client = new Client({ name: "entry-context-parity", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(a), server.connect(b)]);
-  return {
-    generatedFrom: async (
-      surface: string,
-      entryHash: string,
-      key = "entryHash",
-    ) => {
-      if (surface === "rest") {
-        const response = await fetch(
-          `${rest.url}/api-gateway/v1/ledgers/alice/main/entry-context?${key}=${entryHash}`,
-        );
-        expect(response.status).toBe(200);
-        const body = await response.json();
-        return (body.data ?? body).generated_from;
-      }
-      if (surface === "gql") {
-        const response = await graphql({
-          schema,
-          source: `query { getLedgerEntryContext(ledgerId:"alice/main",${key}:"${entryHash}") { generated_from slice } }`,
-          contextValue: { identity, getCurrentIdentity: () => identity },
-        });
-        expect(response.errors).toBeUndefined();
-        return (
-          response.data as {
-            getLedgerEntryContext: { generated_from: string | null };
-          }
-        ).getLedgerEntryContext.generated_from;
-      }
-      const response = await client.callTool({
-        name: "getEntryContext",
-        arguments: { [key]: entryHash },
+  /** Each surface's read of an entry's context, as that surface returns it. */
+  const read = async (
+    surface: string,
+    entryHash: string,
+    key = "entryHash",
+  ): Promise<Context | undefined> => {
+    if (surface === "rest") {
+      const response = await fetch(
+        `${rest.url}/api-gateway/v1/ledgers/alice/main/entry-context?${key}=${entryHash}`,
+      );
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      return body.data ?? body;
+    }
+    if (surface === "gql") {
+      const response = await graphql({
+        schema,
+        source: `query { getLedgerEntryContext(ledgerId:"alice/main",${key}:"${entryHash}") { generated_from document_file slice sha256sum } }`,
+        contextValue: { identity, getCurrentIdentity: () => identity },
       });
-      expect(response.isError).toBeFalsy();
-      const content = response.structuredContent as {
-        result?: { generated_from?: string | null };
-      };
-      return content.result?.generated_from;
-    },
+      expect(response.errors).toBeUndefined();
+      return (response.data as { getLedgerEntryContext: Context })
+        .getLedgerEntryContext;
+    }
+    const response = await client.callTool({
+      name: "getEntryContext",
+      arguments: { [key]: entryHash },
+    });
+    expect(response.isError).toBeFalsy();
+    return (response.structuredContent as { result?: Context }).result;
+  };
+  return {
+    read,
+    generatedFrom: async (surface: string, entryHash: string, key?: string) =>
+      (await read(surface, entryHash, key))?.generated_from,
     journal,
     /** Two different hashes in one call refuse before the ledger read. */
     conflictRefused: async (surface: string) => {
@@ -290,6 +305,25 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
       expect(await f.generatedFrom(surface, H.own)).toBeNull();
       // An older ledger service omits the field: read as "not a copy".
       expect(await f.generatedFrom(surface, H.older)).toBeNull();
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w5/m15: the journal lists a document the documents folder supplies, and
+  // reading it answered NOT_FOUND with advice to refresh a hash that was not
+  // stale. Its context names its file, with no text to edit.
+  it("names the file of a document the documents folder supplies", async () => {
+    const f = await fixture();
+    try {
+      expect(await f.read(surface, H.document)).toMatchObject({
+        document_file: DOCUMENT_FILE,
+        slice: "",
+        sha256sum: "",
+        generated_from: null,
+      });
+      // A ledger answer without the field reads as "not a document".
+      expect((await f.read(surface, H.older))?.document_file).toBeNull();
     } finally {
       await f.close();
     }

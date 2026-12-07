@@ -752,6 +752,22 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Brongeboeking openen",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Dit document komt uit de documentenmap van het grootboek. Het heeft geen regel in de bestanden van het grootboek, dus het kan hier niet worden bewerkt of verwijderd; het verandert als het bestand wordt hernoemd, verplaatst of verwijderd.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Bestand",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "{file} openen in Bestanden",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default nlJournal;

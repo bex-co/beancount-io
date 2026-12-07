@@ -772,6 +772,22 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Ouvrir l'écriture source",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Ce document provient du dossier de documents du registre. Il n'a aucune ligne dans les fichiers du registre ; il ne peut donc pas être modifié ni supprimé ici. Renommer, déplacer ou supprimer le fichier le modifie.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Fichier",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Ouvrir {file} dans Fichiers",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default frJournal;

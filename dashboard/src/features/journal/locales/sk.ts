@@ -791,6 +791,22 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Otvoriť zdrojový záznam",
     description: "Link from a plugin copy to the entry it was made from.",
   },
+  "journal.discoveredDocumentExplanation": {
+    message:
+      "Tento dokument pochádza z priečinka dokumentov knihy. Nemá žiadny riadok v súboroch knihy, preto ho tu nemožno upraviť ani odstrániť; zmení sa premenovaním, presunutím alebo odstránením súboru.",
+    description:
+      'Shown in Entry Context on a document that Beancount\'s option "documents" found in a folder, instead of the source editor.',
+  },
+  "journal.discoveredDocumentFile": {
+    message: "Súbor",
+    description:
+      "Label for the repository path of a document found in the ledger's documents folder.",
+  },
+  "journal.openDocumentInFiles": {
+    message: "Otvoriť {file} v Súboroch",
+    description:
+      "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
+  },
 };
 
 export default skJournal;
