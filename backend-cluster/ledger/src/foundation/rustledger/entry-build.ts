@@ -354,8 +354,10 @@ function toDirective(input: LedgerEntryInput): DirectiveJson {
  * custom values including the budget case) followed by the trailing blank line
  * that `format_entries` appends after every entry.
  *
- * The orchestrator groups inputs by target file and concatenates each group's
- * `entryInputToText` outputs onto the file's existing contents.
+ * The bulk-entries handler groups inputs by target file and appends each
+ * group's outputs to the file with `appendBlocks`, which keeps one blank line
+ * between entries and ends the file with a single newline, as Fava's
+ * `insert_entry` does (w5/1260).
  */
 export function entryInputToText(input: LedgerEntryInput): string {
   // The caller's meta values are strings by contract: written as given.

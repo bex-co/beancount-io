@@ -27,6 +27,7 @@ import { entryIdFor, hashEntry } from "../entry-hash";
 import { withDeclarationsAsRead } from "../parseable-files";
 import { bookedBlockParserFromModule } from "../booked-block-parser";
 import { strayQuoteTokens } from "../stray-quotes";
+import { appendBlocks } from "@/features/ledger/utils/line-ending";
 import golden from "./source-slice.golden.json";
 
 /**
@@ -1596,6 +1597,19 @@ describe("deleteSliceFromFile — add then delete restores the file", () => {
   it.each([
     ["one entry at the end", `${ORIGINAL}\n${TX1}\n`, [TX1]],
     ["two entries at the end", `${ORIGINAL}\n${TX1}\n${TX2}\n`, [TX1, TX2]],
+    // What the add writes since w5/1260: no blank line after the last entry.
+    ["one entry appended", appendBlocks(ORIGINAL, [`${TX1}\n`]).text, [TX1]],
+    [
+      "two entries appended one add at a time",
+      appendBlocks(appendBlocks(ORIGINAL, [`${TX1}\n`]).text, [`${TX2}\n`])
+        .text,
+      [TX1, TX2],
+    ],
+    [
+      "two entries appended in one batch",
+      appendBlocks(ORIGINAL, [`${TX1}\n`, `${TX2}\n`]).text,
+      [TX1, TX2],
+    ],
     [
       "one entry between two",
       `2026-01-01 open Assets:Cash\n\n${TX1}\n2026-01-02 open Expenses:Food\n`,
