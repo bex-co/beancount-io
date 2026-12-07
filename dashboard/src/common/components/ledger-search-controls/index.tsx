@@ -43,6 +43,8 @@ interface SearchControlComboboxProps {
   allowCustom?: boolean;
   hierarchical?: boolean;
   triggerOn?: "change" | "blur";
+  /** `term` completes the word at the caret (see `Combobox`). */
+  completion?: "field" | "term";
   /**
    * A leading glyph naming what the field filters by. With it the field also
    * takes a quiet filled look, so a row of empty filters in the header reads
@@ -63,6 +65,7 @@ export const SearchControlCombobox = ({
   allowCustom = true,
   hierarchical = false,
   triggerOn = "change",
+  completion,
   icon: Icon,
 }: SearchControlComboboxProps) => {
   const { t } = useTranslations();
@@ -96,6 +99,7 @@ export const SearchControlCombobox = ({
         allowCustom={allowCustom}
         emptyText={t("component.combobox.noMatchesFound")}
         triggerOn={triggerOn}
+        completion={completion}
         className={
           Icon
             ? // An edge that says "field" (3:1), not a grey patch.
@@ -273,6 +277,9 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={false}
             triggerOn="blur"
+            // Filter terms compose (`#trip payee:"…"`): suggestions complete
+            // the term at the caret, so a second term gets them too.
+            completion="term"
           />
         )}
       </div>

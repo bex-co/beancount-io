@@ -22,6 +22,17 @@ export interface ComboboxOption {
   searchText?: string;
 }
 
+/**
+ * The word that ends at the caret (`/\S*$/` of the text before `start`) and
+ * the span a picked suggestion replaces: from that word's first character to
+ * the selection's end, so a selected range is replaced as typing would.
+ */
+function termAtCaret(text: string, start: number, end = start) {
+  const before = text.slice(0, start);
+  const word = /\S*$/.exec(before)?.[0] ?? "";
+  return { word, from: before.length - word.length, to: Math.max(start, end) };
+}
+
 /** Native input identity/ARIA props FormControl (Radix Slot) expects to reach. */
 export type ComboboxFieldProps = Pick<
   React.ComponentPropsWithoutRef<"input">,
@@ -44,6 +55,15 @@ interface ComboboxProps extends ComboboxFieldProps {
    * keystroke or ArrowDown instead of covering the rest of the form.
    */
   openOnFocus?: boolean;
+  /**
+   * What the suggestions complete. `field` (the default) matches the whole
+   * text and a pick replaces it. `term` serves a field of space-separated
+   * terms, such as the ledger filter: suggestions match the word that ends at
+   * the caret, and a pick replaces only that word, keeping the text around it
+   * (as Fava's filter field does). Enter without a highlighted option and
+   * blur still apply the whole text.
+   */
+  completion?: "field" | "term";
   /** Rendered under the field, e.g. a failed-suggestions notice. */
   notice?: React.ReactNode;
 }
@@ -59,6 +79,7 @@ export function Combobox({
   disabled = false,
   triggerOn = "change",
   openOnFocus = true,
+  completion = "field",
   notice,
   id,
   "aria-describedby": ariaDescribedBy,
@@ -104,18 +125,48 @@ export function Combobox({
   const listboxId = `${instanceId}-listbox`;
   const optionId = (index: number) => `${instanceId}-option-${index}`;
 
+  // In term mode, where the caret is (null: the end of the text). Kept in
+  // state so the list follows the caret as the reader moves it.
+  const [caret, setCaret] = React.useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const trackCaret = (input: HTMLInputElement) => {
+    if (completion !== "term") return;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    setCaret((prev) =>
+      prev?.start === start && prev.end === end ? prev : { start, end },
+    );
+  };
+  // Where a term pick leaves the caret once the new text is rendered:
+  // rendering a controlled value moves the caret to the end of the field.
+  const pendingCaretRef = React.useRef<number | null>(null);
+  React.useLayoutEffect(() => {
+    const position = pendingCaretRef.current;
+    if (position === null) return;
+    pendingCaretRef.current = null;
+    inputRef.current?.setSelectionRange(position, position);
+  });
+
+  const search = (
+    completion === "term"
+      ? termAtCaret(inputValue, caret?.start ?? inputValue.length, caret?.end)
+          .word
+      : inputValue
+  ).toLowerCase();
+
   // Filter options based on input value
   const filteredOptions = React.useMemo(() => {
-    if (!inputValue) return options;
+    if (!search) return options;
 
-    const search = inputValue.toLowerCase();
     return options.filter(
       (option) =>
         option.label.toLowerCase().includes(search) ||
         option.value.toLowerCase().includes(search) ||
         option.searchText?.toLowerCase().includes(search),
     );
-  }, [options, inputValue]);
+  }, [options, search]);
 
   const handleSelect = (selectedValue: string) => {
     committedRef.current = selectedValue;
@@ -125,6 +176,28 @@ export function Combobox({
     }
     setOpen(false);
     setHighlightedIndex(-1);
+  };
+
+  // A click or Enter on an option. In term mode it completes the word at the
+  // caret and keeps the rest of the text.
+  const pickOption = (optionValue: string) => {
+    if (completion !== "term") {
+      handleSelect(optionValue);
+      return;
+    }
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? inputValue.length;
+    const { from, to } = termAtCaret(
+      inputValue,
+      start,
+      input?.selectionEnd ?? start,
+    );
+    const position = from + optionValue.length;
+    pendingCaretRef.current = position;
+    setCaret({ start: position, end: position });
+    handleSelect(
+      inputValue.slice(0, from) + optionValue + inputValue.slice(to),
+    );
   };
 
   const reconcileOption = (selectSoleOption = false) => {
@@ -151,6 +224,7 @@ export function Combobox({
     e.stopPropagation();
     if (!allowCustom) committedRef.current = "";
     setInputValue("");
+    setCaret(null);
     send("");
     inputRef.current?.focus();
   };
@@ -159,6 +233,7 @@ export function Combobox({
     const newValue = e.target.value;
     committedRef.current = null;
     setInputValue(newValue);
+    trackCaret(e.target);
 
     // If allowCustom is true and triggerOn is "change", immediately update the value
     if (allowCustom && triggerOn === "change") {
@@ -209,7 +284,7 @@ export function Combobox({
       e.preventDefault();
       if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
         // Select the highlighted option
-        handleSelect(filteredOptions[highlightedIndex].value);
+        pickOption(filteredOptions[highlightedIndex].value);
       } else if (allowCustom) {
         // Use custom value
         committedRef.current = inputValue;
@@ -251,6 +326,7 @@ export function Combobox({
     }
     sentRef.current = [];
     setInputValue(value);
+    setCaret(null);
   }, [value]);
 
   // Reset highlighted index when filtered options change
@@ -309,6 +385,7 @@ export function Combobox({
                 if (!open) setOpen(true);
               }}
               onBlur={handleInputBlur}
+              onSelect={(e) => trackCaret(e.currentTarget)}
               onKeyDown={handleKeyDown}
               placeholder={defaultPlaceholder}
               disabled={disabled}
@@ -411,7 +488,7 @@ export function Combobox({
                   id={optionId(index)}
                   role="option"
                   aria-selected={highlightedIndex === index}
-                  onClick={() => handleSelect(option.value)}
+                  onClick={() => pickOption(option.value)}
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   data-combobox-item-index={`${instanceId}-${index}`}
