@@ -1,6 +1,14 @@
-import { act, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 import {
   DirectiveType,
   type JournalDocument,
@@ -17,11 +25,6 @@ import { JournalTable } from "../journal-table";
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("@/i18n");
-
-const fileNavigate = vi.hoisted(() => vi.fn());
-vi.mock("@/common/hooks/use-file-navigate", () => ({
-  useFileNavigate: () => fileNavigate,
-}));
 
 function transaction(
   id: string,
@@ -98,10 +101,11 @@ const entries = [
   ),
 ];
 
+// w5/1238: the attachment is a link, so ⌘/Ctrl-click and middle-click open the
+// file in a new tab and leave the Journal and its filters where they were.
 it.each(LAYOUTS)(
-  "opens the Document attachment from the %s journal row",
+  "links the Document attachment from the %s journal row",
   async (layout) => {
-    fileNavigate.mockClear();
     const user = userEvent.setup();
     const localization = createLocalization();
     await localization.changeLanguage("en");
@@ -116,30 +120,87 @@ it.each(LAYOUTS)(
       links: ["may"],
       meta: {},
     };
-    renderJournal(localization, layout, {
-      data: [{ directive }],
-      showMetadata: false,
-      showPostings: false,
-      ledgerOwner: "alice",
-      ledgerName: "books",
-      onEntryClick,
-    });
+    const { router } = await renderLedgerNavigation(
+      <LocalizationProvider localization={localization}>
+        <LedgerProviderContext.Provider value={ledger}>
+          <JournalTable
+            layout={layout}
+            money={money}
+            data={[{ directive }]}
+            showMetadata={false}
+            showPostings={false}
+            ledgerOwner="alice"
+            ledgerName="books"
+            onEntryClick={onEntryClick}
+          />
+        </LedgerProviderContext.Provider>
+      </LocalizationProvider>,
+      "journal",
+      "?time=2026-05",
+    );
+    const fileHref =
+      "/ledger/alice/books/files/blob/main/qa/docs/May%20statement%20%231.txt?time=2026-05";
 
     const opener = screen.getByRole("button", { name: /^Open entry / });
-    const attachment = screen.getByRole("button", {
+    const attachment = screen.getByRole("link", {
       name: "May statement #1.txt",
     });
+    expect(attachment).toHaveAttribute("href", fileHref);
+    expect(attachment).toHaveAttribute("title", directive.filename);
+    expect(attachment).toHaveAttribute("dir", "auto");
+
+    // A new-tab click is the browser's: the Journal stays, no Entry Context.
+    fireEvent.click(attachment, { metaKey: true });
+    fireEvent.click(attachment, { ctrlKey: true });
+    fireEvent.click(attachment, { button: 1 });
+    expect(router.state.location.href).toBe(
+      "/ledger/alice/books/journal?time=2026-05",
+    );
+    expect(onEntryClick).not.toHaveBeenCalled();
+
+    // Enter and a plain click open the file, never Entry Context.
     opener.focus();
     await user.tab();
     expect(attachment).toHaveFocus();
     await user.keyboard("{Enter}");
-    await user.click(attachment);
-    expect(fileNavigate.mock.calls).toEqual([
-      ["alice/books", "file", directive.filename],
-      ["alice/books", "file", directive.filename],
-    ]);
+    await waitFor(() => expect(router.state.location.href).toBe(fileHref));
     expect(onEntryClick).not.toHaveBeenCalled();
+    await act(() => router.navigate({ to: "/ledger/alice/books/journal" }));
+    await user.click(
+      screen.getByRole("link", { name: "May statement #1.txt" }),
+    );
+    await waitFor(() => expect(router.state.location.href).toBe(fileHref));
+    expect(onEntryClick).not.toHaveBeenCalled();
+  },
+);
 
+it.each(LAYOUTS)(
+  "opens Entry Context, not the file, from the %s Document row's opener",
+  async (layout) => {
+    const user = userEvent.setup();
+    const localization = createLocalization();
+    await localization.changeLanguage("en");
+    const onEntryClick = vi.fn();
+    const directive: JournalDocument = {
+      directive_type: DirectiveType.DOCUMENT,
+      entry_hash: "statement",
+      date: "2026-05-03",
+      account: "Assets:Qa:Fifo",
+      filename: "statement.pdf",
+      tags: [],
+      links: [],
+      meta: {},
+    };
+    renderJournal(localization, layout, {
+      data: [{ directive }],
+      showMetadata: false,
+      showPostings: false,
+      onEntryClick,
+    });
+    // Without a ledger to link into, the filename is plain text.
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("statement.pdf")).toBeInTheDocument();
+    const opener = screen.getByRole("button", { name: /^Open entry / });
     await user.click(opener);
     expect(onEntryClick).toHaveBeenCalledWith(directive, opener);
   },

@@ -3,7 +3,7 @@ import { RelatedLinks } from "@/common/components/related-links";
 import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerErrorsDocument } from "@/graphql/definitions";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import {
   Table,
   TableBody,
@@ -14,8 +14,6 @@ import {
 } from "@/common/components/ui/table";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { AlertCircle, FileText, Hash } from "lucide-react";
-import { useFileNavigate } from "@/common/hooks/use-file-navigate";
-import { useCallback } from "react";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedger } from "@/common/hooks/use-ledger";
@@ -28,19 +26,11 @@ export default function LedgerErrorsPage() {
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
   const { ledgerName: ledgerDisplayName } = useLedger();
-  const fileNavigate = useFileNavigate();
   const { data, loading, error, refetch } = useQuery(GetLedgerErrorsDocument, {
     variables: {
       ledgerId: ledgerId,
     },
   });
-
-  const handleGoToFile = useCallback(
-    (filename: string, lineNumber: number) => {
-      fileNavigate(ledgerId, "file", filename, { lineNumber, editMode: true });
-    },
-    [fileNavigate, ledgerId],
-  );
 
   const rows = data?.getLedgerErrors ?? [];
 
@@ -139,21 +129,25 @@ export default function LedgerErrorsPage() {
                         <FileText className="h-4 w-4" />
                         {err.filename ? (
                           // The source location is the row's only action, so it
-                          // lives on a real button: the whole row used to be
-                          // pointer-only and unreachable by keyboard.
-                          <button
-                            type="button"
+                          // is a real link: keyboard users reach it, and
+                          // ⌘/Ctrl-click opens it in a new tab (w5/1238).
+                          <Link
+                            to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
+                            params={{
+                              ledgerOwner,
+                              ledgerName,
+                              branch: "main",
+                              _splat: err.filename,
+                            }}
+                            search={{
+                              editMode: true,
+                              lineNumber: err.lineno || undefined,
+                            }}
                             dir="auto"
-                            className="cursor-pointer truncate underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                            onClick={() =>
-                              handleGoToFile(
-                                err.filename || "",
-                                err.lineno || 0,
-                              )
-                            }
+                            className="truncate underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                           >
                             {err.filename}
-                          </button>
+                          </Link>
                         ) : (
                           <span className="truncate">
                             {t("page.errors.unknownFile")}

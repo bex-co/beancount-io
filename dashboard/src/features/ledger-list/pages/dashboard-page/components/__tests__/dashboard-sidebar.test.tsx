@@ -8,6 +8,14 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as apolloClient from "@apollo/client/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { toast } from "sonner";
 import { DashboardSidebar } from "../dashboard-sidebar";
 import { SidebarProvider } from "@/common/components/ui/sidebar.tsx";
@@ -33,9 +41,24 @@ import {
 // Mock dependencies
 const mockUseNavigate = vi.fn();
 
-vi.mock("@tanstack/react-router", () => ({
+// Links stay real, so their hrefs and new-tab clicks are the browser's
+// (w5/1238); only the dialogs' programmatic navigation is mocked.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => mockUseNavigate(),
 }));
+
+function createDashboardRouter() {
+  const root = createRootRoute({ component: Outlet });
+  const routes = ["/ledger", "/ledger/$ledgerOwner/$ledgerName"].map((path) =>
+    createRoute({ getParentRoute: () => root, path }),
+  );
+  return createRouter({
+    routeTree: root.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ["/ledger"] }),
+    isServer: false,
+  });
+}
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
@@ -151,6 +174,7 @@ describe("DashboardSidebar", () => {
   const mockDeleteMutation = vi.fn();
 
   let originalMatchMedia: typeof window.matchMedia;
+  let router: ReturnType<typeof createDashboardRouter>;
 
   function setLedgerQueryResult(
     overrides: Partial<ListLedgersQueryResult> = {},
@@ -170,11 +194,18 @@ describe("DashboardSidebar", () => {
   }
 
   function renderSidebar() {
+    router = createDashboardRouter();
     return render(
-      <SidebarProvider>
-        <DashboardSidebar />
-      </SidebarProvider>,
+      <RouterContextProvider router={router}>
+        <SidebarProvider>
+          <DashboardSidebar />
+        </SidebarProvider>
+      </RouterContextProvider>,
     );
+  }
+
+  function ledgerRow(name: string) {
+    return screen.getByText(name).closest("a") as HTMLAnchorElement;
   }
 
   beforeEach(() => {
@@ -376,20 +407,34 @@ describe("DashboardSidebar", () => {
       expect(tooltip).toHaveTextContent("personal");
     });
 
-    it("navigates to the ledger when a row is clicked", async () => {
+    // w5/1238: each row is a link, so ⌘/Ctrl-click and middle-click open the
+    // ledger in a new tab and leave the dashboard where it was.
+    it("links each row to its ledger and leaves new-tab clicks to the browser", async () => {
       const user = userEvent.setup();
       setLedgerQueryResult({
-        data: { listLedgers: [adminLedger] },
+        data: { listLedgers: [adminLedger, viewerLedger] },
         loading: false,
       });
 
       renderSidebar();
 
-      await user.click(screen.getByText("personal"));
+      const row = ledgerRow("personal");
+      expect(row).toHaveAttribute("href", "/ledger/alice/personal");
+      expect(ledgerRow("shared-books")).toHaveAttribute(
+        "href",
+        "/ledger/bob/shared-books",
+      );
 
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/alice/personal",
-      });
+      fireEvent.click(row, { metaKey: true });
+      fireEvent.click(row, { ctrlKey: true });
+      fireEvent.click(row, { button: 1 });
+      expect(router.state.location.pathname).toBe("/ledger");
+
+      await user.click(screen.getByText("personal"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/ledger/alice/personal"),
+      );
+      expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it("renders the settings dropdown only for ledgers with admin permission", () => {
@@ -562,7 +607,7 @@ describe("DashboardSidebar", () => {
         // behind a modal has pointer-events: none, so dispatch it directly.
         async () => {
           fireEvent.pointerDown(
-            screen.getByRole("button", {
+            screen.getByRole("link", {
               name: "Go to dashboard",
               hidden: true,
             }),
@@ -698,13 +743,15 @@ describe("DashboardSidebar", () => {
 
       renderSidebar();
 
-      const homeButton = screen.getByRole("button", {
+      // A link, so it opens in a new tab like the ledger layout's (w5/1238).
+      const homeLink = screen.getByRole("link", {
         name: "Go to dashboard",
       });
-      expect(homeButton.querySelector("img")).toHaveAttribute("alt", "");
+      expect(homeLink).toHaveAttribute("href", "/ledger");
+      expect(homeLink.querySelector("img")).toHaveAttribute("alt", "");
     });
 
-    it("keeps the settings trigger out of the row navigation button", () => {
+    it("keeps the settings trigger out of the row navigation link", () => {
       setLedgerQueryResult({
         data: { listLedgers: [adminLedger] },
         loading: false,
@@ -712,12 +759,10 @@ describe("DashboardSidebar", () => {
 
       renderSidebar();
 
-      // No interactive element is nested inside the row button
-      const rowButton = screen.getByText("personal").closest("button");
-      expect(rowButton).not.toBeNull();
-      expect(
-        within(rowButton as HTMLElement).queryByRole("button"),
-      ).not.toBeInTheDocument();
+      // No interactive element is nested inside the row link
+      const rowLink = ledgerRow("personal");
+      expect(rowLink).not.toBeNull();
+      expect(within(rowLink).queryByRole("button")).not.toBeInTheDocument();
 
       // The settings trigger is a sibling within the same list item
       const row = screen.getByText("personal").closest("li");
@@ -726,7 +771,7 @@ describe("DashboardSidebar", () => {
       ).toBeInTheDocument();
     });
 
-    it("puts no extra tab stop between the row button and its settings action", async () => {
+    it("puts no extra tab stop between the row link and its settings action", async () => {
       const user = userEvent.setup();
       setLedgerQueryResult({
         data: { listLedgers: [adminLedger] },
@@ -736,8 +781,7 @@ describe("DashboardSidebar", () => {
       renderSidebar();
 
       // The truncation tooltips must not make the row's text focusable
-      const rowButton = screen.getByText("personal").closest("button");
-      (rowButton as HTMLElement).focus();
+      ledgerRow("personal").focus();
       await user.tab();
 
       expect(document.activeElement).toBe(
@@ -804,13 +848,12 @@ describe("DashboardSidebar", () => {
 
       renderSidebar();
 
-      const rowButton = screen.getByText("personal").closest("button");
-      (rowButton as HTMLElement).focus();
+      ledgerRow("personal").focus();
       await user.keyboard("{Enter}");
 
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/alice/personal",
-      });
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/ledger/alice/personal"),
+      );
     });
 
     it("opens the settings dropdown by keyboard", async () => {

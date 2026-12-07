@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Plus,
   Edit,
@@ -77,6 +77,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatRelativeTime } from "@/common/hooks/use-date-locale";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
+import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 
 type ListLedgerItem = ListLedgersQuery["listLedgers"][number];
 
@@ -84,7 +85,6 @@ interface LedgerItemProps {
   ledger: ListLedgerItem;
   ledgerOwner: string;
   ledgerName: string;
-  onView: (ledgerId: string) => void;
   onEdit: (ledgerId: string, returnFocusTo?: HTMLElement | null) => void;
   onDelete: (ledgerId: string, returnFocusTo?: HTMLElement | null) => void;
 }
@@ -95,7 +95,6 @@ interface ErrorStateProps {
 
 interface LedgerListDataProps {
   ledgers: ListLedgerItem[];
-  onView: (ledgerId: string) => void;
   onEdit: (ledgerId: string, returnFocusTo?: HTMLElement | null) => void;
   onDelete: (ledgerId: string, returnFocusTo?: HTMLElement | null) => void;
   onCreateLedger: (opener: HTMLButtonElement) => void;
@@ -103,9 +102,9 @@ interface LedgerListDataProps {
 
 /**
  * Truncated text that reveals its full content in a tooltip on hover.
- * The span stays unfocusable on purpose: it lives inside the row button, so a
- * tab stop here would nest focusable content in a button and add two stops per
- * row. Keyboard and screen-reader users get the full text from the button's
+ * The span stays unfocusable on purpose: it lives inside the row link, so a
+ * tab stop here would nest focusable content in a link and add two stops per
+ * row. Keyboard and screen-reader users get the full text from the link's
  * accessible name instead.
  */
 function TruncatedText({
@@ -134,13 +133,13 @@ function TruncatedText({
  * Ledger item component for sidebar menu
  * Displays ledger name with a visibility badge, plus an owner/meta line.
  * Row navigation and the admin settings dropdown are sibling interactive
- * elements (SidebarMenuAction idiom), never nested.
+ * elements (SidebarMenuAction idiom), never nested. The row is a real link, so
+ * ⌘/Ctrl-click and middle-click open the ledger in a new tab (w5/1238).
  */
 function LedgerItem({
   ledger,
   ledgerOwner,
   ledgerName,
-  onView,
   onEdit,
   onDelete,
 }: LedgerItemProps) {
@@ -157,21 +156,26 @@ function LedgerItem({
   return (
     <SidebarMenuItem data-testid="ledger-item">
       <SidebarMenuButton
-        onClick={() => onView(ledger.id)}
+        asChild
         className="flex flex-col items-start h-auto py-2 pr-9"
       >
-        <div className="flex w-full items-center gap-1.5 min-w-0">
-          <LedgerVisibilityIcon isPrivate={ledger.private} />
+        <Link
+          to="/ledger/$ledgerOwner/$ledgerName"
+          params={{ ledgerOwner, ledgerName }}
+        >
+          <div className="flex w-full items-center gap-1.5 min-w-0">
+            <LedgerVisibilityIcon isPrivate={ledger.private} />
+            <TruncatedText
+              dir="auto"
+              text={displayName}
+              className="block min-w-0 flex-1 text-sm"
+            />
+          </div>
           <TruncatedText
-            dir="auto"
-            text={displayName}
-            className="block min-w-0 flex-1 text-sm"
+            text={metaLine}
+            className="block w-full text-xs text-muted-foreground"
           />
-        </div>
-        <TruncatedText
-          text={metaLine}
-          className="block w-full text-xs text-muted-foreground"
-        />
+        </Link>
       </SidebarMenuButton>
       {ledger.permissions?.admin && (
         <DropdownMenu>
@@ -250,7 +254,6 @@ function SidebarLedgerError({ onRetry }: ErrorStateProps) {
  */
 function LedgerListData({
   ledgers,
-  onView,
   onEdit,
   onDelete,
   onCreateLedger,
@@ -294,7 +297,6 @@ function LedgerListData({
             ledger={ledger}
             ledgerOwner={ledgerOwner}
             ledgerName={ledgerName}
-            onView={onView}
             onEdit={onEdit}
             onDelete={onDelete}
           />
@@ -405,11 +407,6 @@ export function DashboardSidebar() {
     }
   };
 
-  const handleViewLedger = (ledgerId: string) => {
-    const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
-    void navigate({ to: `/ledger/${ledgerOwner}/${ledgerName}` });
-  };
-
   const handleEditLedger = (
     ledgerId: string,
     returnFocusTo?: HTMLElement | null,
@@ -441,8 +438,9 @@ export function DashboardSidebar() {
         <SidebarNavigation label={t("common.dashboardNavigation")}>
           <SidebarHeader className="h-12 md:h-14 shrink-0 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60 flex flex-row items-center p-2">
             {/* Logo + "Dashboard" text (clickable) */}
-            <button
-              onClick={() => navigate({ to: "/ledger" })}
+            <Link
+              to="/ledger"
+              {...EXACT_PAGE_LINK}
               aria-label={t("page.dashboard.goToDashboard")}
               className="flex items-center gap-2 min-w-0 hover:opacity-80 transition-opacity cursor-pointer"
             >
@@ -456,7 +454,7 @@ export function DashboardSidebar() {
               <span className="font-semibold truncate">
                 {t("page.dashboard.dashboard")}
               </span>
-            </button>
+            </Link>
           </SidebarHeader>
 
           <SidebarContent>
@@ -489,7 +487,6 @@ export function DashboardSidebar() {
                 {!isLoading && !error && (
                   <LedgerListData
                     ledgers={ledgers}
-                    onView={handleViewLedger}
                     onEdit={handleEditLedger}
                     onDelete={handleSetDeletingLedger}
                     onCreateLedger={openCreateDialog}
