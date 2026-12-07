@@ -2,7 +2,6 @@ import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import type { IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import type { UsageReservation } from "@/features/feature-usage/service/feature-usage-service";
 import type { AppConfig } from "@/config/config";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import type { Identity } from "@/server/api/identity";
@@ -35,11 +34,8 @@ import {
 } from "../utils/media-type-utils";
 import { parseLedgerId } from "@/shared/str";
 import { DirectiveType } from "@/foundation/fava";
-import {
-  ResourceLimitReachedError,
-  BadUserInputError,
-  ConfigurationError,
-} from "@/shared/errors";
+import { BadUserInputError, ConfigurationError } from "@/shared/errors";
+import { assertAssistedQuota, withAssistedQuota } from "./assisted-ai-quota";
 import type { RecentTransactionExample } from "../types";
 import { logger } from "@/shared/logger";
 
@@ -148,23 +144,6 @@ export interface ILLMService {
   ): Promise<unknown>;
 }
 
-/** The refusal for a spent assisted-AI quota, whether checked or reserved. */
-function assistedQuotaReached({
-  maxAllowed,
-  currentCount,
-}: {
-  maxAllowed: number;
-  currentCount: number;
-}): ResourceLimitReachedError {
-  return new ResourceLimitReachedError(
-    "AI CFO Token",
-    maxAllowed,
-    currentCount,
-    undefined,
-    { limitOwner: "REQUESTER" },
-  );
-}
-
 function getFormatFromContentType(contentType: string): string {
   if (contentType === "application/pdf") return "pdf";
   if (contentType.startsWith("image/")) {
@@ -206,42 +185,7 @@ export class LLMService implements ILLMService {
     platform: "web" | "mobile",
   ): Promise<void> {
     if (platform === "mobile") return;
-
-    const usageCheck = await this.aiCfoUsageService.check(userId);
-    if (!usageCheck.allowed) throw assistedQuotaReached(usageCheck);
-  }
-
-  /**
-   * Hold a model call's estimated tokens against the quota, or refuse when
-   * the quota is spent. The hold is atomic, so calls in flight together pass
-   * the quota by at most one reservation. Mobile is not gated (null).
-   */
-  private async reserveAssistedTokens(
-    userId: string,
-    platform: "web" | "mobile",
-    estimatedTokens: number,
-  ): Promise<UsageReservation | null> {
-    if (platform === "mobile") return null;
-
-    const reservation = await this.aiCfoUsageService.reserve(
-      userId,
-      estimatedTokens,
-    );
-    if (!reservation.allowed) throw assistedQuotaReached(reservation);
-    return reservation;
-  }
-
-  /** Record what the call really used, settling its reservation if it had one. */
-  private async settleAssistedTokens(
-    userId: string,
-    reservation: UsageReservation | null,
-    usedTokens: number,
-  ): Promise<void> {
-    if (reservation) {
-      await this.aiCfoUsageService.settle(userId, reservation, usedTokens);
-    } else if (usedTokens > 0) {
-      await this.aiCfoUsageService.addTokenUsage(userId, usedTokens);
-    }
+    await assertAssistedQuota(this.aiCfoUsageService, userId);
   }
 
   async parseFile(
@@ -483,31 +427,31 @@ export class LLMService implements ILLMService {
       recentExamples: recentExamples.slice(0, 30),
       autoAccounts,
     };
-    const reservation = await this.reserveAssistedTokens(
-      userId,
-      platform,
-      estimateCategorizationTokens(request),
-    );
+    // The web holds the call's estimate against the quota and settles it to
+    // the real usage (0 when the call fails); mobile is not gated and is
+    // charged for what a completed call used.
+    const call = () => categorizeTransactions(this.llmClient, request);
+    const { suggestions } =
+      platform === "mobile"
+        ? await call().then(async (result) => {
+            const { inputTokens, outputTokens } = result.tokenUsage;
+            await this.recordUsage(userId, inputTokens + outputTokens);
+            return result;
+          })
+        : await withAssistedQuota(
+            this.aiCfoUsageService,
+            userId,
+            estimateCategorizationTokens(request),
+            call,
+          );
 
-    // A failed call settles to 0, releasing its reservation.
-    let usedTokens = 0;
-    try {
-      const { suggestions, tokenUsage } = await categorizeTransactions(
-        this.llmClient,
-        request,
-      );
-      usedTokens = tokenUsage.inputTokens + tokenUsage.outputTokens;
-
-      return suggestions.map((s) => ({
-        rowIndex: s.rowIndex,
-        targetAccount: s.targetAccount,
-        confidence: s.confidence,
-        source: "llm" as const,
-        reasoning: s.reasoning,
-      }));
-    } finally {
-      await this.settleAssistedTokens(userId, reservation, usedTokens);
-    }
+    return suggestions.map((s) => ({
+      rowIndex: s.rowIndex,
+      targetAccount: s.targetAccount,
+      confidence: s.confidence,
+      source: "llm" as const,
+      reasoning: s.reasoning,
+    }));
   }
 
   async invokeOpenAI(
@@ -529,7 +473,7 @@ export class LLMService implements ILLMService {
       { Authorization: `Bearer ${this.config.openai.apiKey}` },
     );
     const usage = (response as { usage?: { total_tokens?: number } }).usage;
-    await this.recordProxyUsage(identity.userId, usage?.total_tokens ?? 0);
+    await this.recordUsage(identity.userId, usage?.total_tokens ?? 0);
     return response;
   }
 
@@ -568,7 +512,8 @@ export class LLMService implements ILLMService {
     return upstream.json();
   }
 
-  private async recordProxyUsage(
+  /** Charge what a completed, ungated call used, when it used anything. */
+  private async recordUsage(
     userId: string,
     totalTokens: number,
   ): Promise<void> {

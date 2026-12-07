@@ -62,6 +62,7 @@ describe("Plaid services authorize as the caller, not as a session", () => {
       {
         authorizeOrThrow,
       } as never,
+      {} as never,
     );
   });
 

@@ -19,7 +19,7 @@ const transactionToCategorizeSchema = z
   })
   .strict();
 
-const categorySuggestionSchema = z.object({
+export const categorySuggestionSchema = z.object({
   rowIndex: z.number().int(),
   targetAccount: z.string(),
   confidence: z.number(),

@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.bank_category_suggestion import BankCategorySuggestion
 from ...models.v1_error import V1Error
 from ...types import UNSET, Response, Unset
 
@@ -35,9 +36,17 @@ def _get_kwargs(
     return _kwargs
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Any | V1Error | None:
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> V1Error | list[BankCategorySuggestion] | None:
     if response.status_code == 200:
-        response_200 = response.json()
+        response_200 = []
+        _response_200 = response.json()
+        for response_200_item_data in _response_200:
+            response_200_item = BankCategorySuggestion.from_dict(response_200_item_data)
+
+            response_200.append(response_200_item)
+
         return response_200
 
     if response.status_code == 400:
@@ -91,7 +100,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
         return None
 
 
-def _build_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Response[Any | V1Error]:
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[V1Error | list[BankCategorySuggestion]]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -106,11 +117,13 @@ def sync_detailed(
     *,
     client: AuthenticatedClient,
     account_id: str | Unset = UNSET,
-) -> Response[Any | V1Error]:
+) -> Response[V1Error | list[BankCategorySuggestion]]:
     """Suggest a ledger account per unsynced transaction
 
-     Category suggestions drawn from the ledger's own history — what an importer should propose before
-    asking.
+     An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
+    — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
+    The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -123,7 +136,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[V1Error | list[BankCategorySuggestion]]
     """
 
     kwargs = _get_kwargs(
@@ -145,11 +158,13 @@ def sync(
     *,
     client: AuthenticatedClient,
     account_id: str | Unset = UNSET,
-) -> Any | V1Error | None:
+) -> V1Error | list[BankCategorySuggestion] | None:
     """Suggest a ledger account per unsynced transaction
 
-     Category suggestions drawn from the ledger's own history — what an importer should propose before
-    asking.
+     An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
+    — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
+    The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -162,7 +177,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        V1Error | list[BankCategorySuggestion]
     """
 
     return sync_detailed(
@@ -179,11 +194,13 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
     account_id: str | Unset = UNSET,
-) -> Response[Any | V1Error]:
+) -> Response[V1Error | list[BankCategorySuggestion]]:
     """Suggest a ledger account per unsynced transaction
 
-     Category suggestions drawn from the ledger's own history — what an importer should propose before
-    asking.
+     An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
+    — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
+    The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -196,7 +213,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[V1Error | list[BankCategorySuggestion]]
     """
 
     kwargs = _get_kwargs(
@@ -216,11 +233,13 @@ async def asyncio(
     *,
     client: AuthenticatedClient,
     account_id: str | Unset = UNSET,
-) -> Any | V1Error | None:
+) -> V1Error | list[BankCategorySuggestion] | None:
     """Suggest a ledger account per unsynced transaction
 
-     Category suggestions drawn from the ledger's own history — what an importer should propose before
-    asking.
+     An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
+    — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
+    The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -233,7 +252,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        V1Error | list[BankCategorySuggestion]
     """
 
     return (

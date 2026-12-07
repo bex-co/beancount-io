@@ -28,8 +28,20 @@ import { mapToCategorizationFormat } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import { LLMClient } from "@/features/llm/utils/llm-client";
 import { categorizeTransactions } from "@/features/llm/utils/categorize-transactions";
-import { suggestAccountMapping as suggestAccountMappingWithLLM } from "@/features/llm/utils/suggest-account-mapping";
+import { estimateCategorizationTokens } from "@/features/llm/utils/categorize-transactions/estimate-tokens";
+import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categories-cap";
+import {
+  suggestAccountMapping as suggestAccountMappingWithLLM,
+  type SuggestAccountMappingParams,
+} from "@/features/llm/utils/suggest-account-mapping";
+import { estimateAccountMappingTokens } from "@/features/llm/utils/suggest-account-mapping/estimate-tokens";
+import {
+  assertAssistedQuota,
+  withAssistedQuota,
+  type AssistedAiAllowance,
+} from "@/features/llm/service/assisted-ai-quota";
 import type { CategorySuggestion } from "@/features/llm/api/ai-categorization-resolver.types";
+import type { BankAccountToMap } from "@/features/llm/types";
 import type { PlaidAccountMappingSuggestion } from "../api/resolvers/plaid-resolver.types";
 import type { PlaidTransaction } from "../data/plaid-transaction-model/types";
 import type { PlaidAccount } from "../data/plaid-account-model/types";
@@ -277,6 +289,9 @@ export class PlaidItemService implements IPlaidItemService {
     >,
     private readonly db: DbExecutor,
     private readonly authorization: IAuthorizationService,
+    // Bank Sync's three model calls are held against the caller's AI
+    // allowance like Smart Import's (ADR 0011 D4).
+    private readonly aiAllowance: AssistedAiAllowance,
   ) {}
 
   /**
@@ -518,8 +533,8 @@ export class PlaidItemService implements IPlaidItemService {
   }
 
   /** Shared by getUnsyncedTransactions/suggestCategories so both see the same
-   * transaction order for a given scope — the frontend maps AI suggestions
-   * back onto rows purely by array index. */
+   * transaction order for a given scope; a suggestion's `rowIndex` is a
+   * position in this read, and its `transactionId` names the row outright. */
   private async getUnsyncedTransactionsForScope(
     identity: Identity,
     ledgerId: string,
@@ -688,8 +703,9 @@ export class PlaidItemService implements IPlaidItemService {
     if (transactions.length === 0) {
       return [];
     }
+    await assertAssistedQuota(this.aiAllowance, userId);
 
-    const txsForCategorization = mapToCategorizationFormat(transactions);
+    const rows = mapToCategorizationFormat(transactions);
     const existingAccounts = await this.getOpenLedgerAccounts(
       ledgerId,
       identity,
@@ -701,13 +717,43 @@ export class PlaidItemService implements IPlaidItemService {
       userId,
       ledgerId,
       accountId,
+      transactionsCount: rows.length,
     });
 
-    const { suggestions } = await categorizeTransactions(this.llmClient, {
-      transactions: txsForCategorization,
-      existingAccounts,
-      autoAccounts: false,
-    });
+    // One prompt per MAX_SUGGEST_TRANSACTIONS rows, in turn, each held against
+    // the allowance and settled on its own: a first sync's thousands of rows
+    // are not one oversized prompt, and a spent allowance stops the next batch.
+    const suggestions: CategorySuggestion[] = [];
+    for (
+      let start = 0;
+      start < rows.length;
+      start += MAX_SUGGEST_TRANSACTIONS
+    ) {
+      const end = Math.min(start + MAX_SUGGEST_TRANSACTIONS, rows.length);
+      const request = {
+        transactions: rows.slice(start, end),
+        existingAccounts,
+        autoAccounts: false,
+      };
+      const result = await withAssistedQuota(
+        this.aiAllowance,
+        userId,
+        estimateCategorizationTokens(request),
+        () => categorizeTransactions(this.llmClient, request),
+      );
+      for (const suggestion of result.suggestions) {
+        // `rowIndex` counts the rows read above, so the server pairs it with
+        // its transaction now; one outside this batch names no row it sent.
+        const { rowIndex } = suggestion;
+        if (!Number.isInteger(rowIndex) || rowIndex < start || rowIndex >= end)
+          continue;
+        suggestions.push({
+          ...suggestion,
+          transactionId: transactions[rowIndex].transactionId,
+          source: "ai" as const,
+        });
+      }
+    }
 
     itemServiceLogger.info("AI categorization completed", {
       userId,
@@ -715,10 +761,7 @@ export class PlaidItemService implements IPlaidItemService {
       suggestionsCount: suggestions.length,
     });
 
-    return suggestions.map((suggestion) => ({
-      ...suggestion,
-      source: "ai" as const,
-    }));
+    return suggestions;
   }
 
   async suggestAccountMapping(
@@ -751,6 +794,7 @@ export class PlaidItemService implements IPlaidItemService {
     if (unmappedAccounts.length === 0) {
       return [];
     }
+    await assertAssistedQuota(this.aiAllowance, userId);
 
     const existingAccounts = await this.getOpenLedgerAccounts(
       ledgerId,
@@ -771,15 +815,9 @@ export class PlaidItemService implements IPlaidItemService {
       itemId,
     });
 
-    const { suggestions } = await suggestAccountMappingWithLLM(this.llmClient, {
+    const { suggestions } = await this.mapAccountsWithLLM(userId, {
       institutionName: item.institutionName,
-      accounts: unmappedAccounts.map((a) => ({
-        accountId: a.id,
-        accountName: a.accountName,
-        accountType: a.accountType,
-        accountSubtype: a.accountSubtype,
-        mask: a.mask,
-      })),
+      accounts: unmappedAccounts.map(toAccountToMap),
       existingAccounts,
       autoAccounts,
     });
@@ -940,6 +978,19 @@ export class PlaidItemService implements IPlaidItemService {
     };
   }
 
+  /** One account-mapping model call, held against the caller's AI allowance. */
+  private mapAccountsWithLLM(
+    userId: string,
+    params: SuggestAccountMappingParams,
+  ) {
+    return withAssistedQuota(
+      this.aiAllowance,
+      userId,
+      estimateAccountMappingTokens(params),
+      () => suggestAccountMappingWithLLM(this.llmClient, params),
+    );
+  }
+
   /**
    * Ask the LLM for a ledger account per newly discovered Plaid account and
    * persist whatever it returns. Never throws — accounts simply stay unmapped
@@ -959,6 +1010,9 @@ export class PlaidItemService implements IPlaidItemService {
         action: AUTHORIZATION_ACTIONS.BANK_ACCOUNT_MAPPING_SUGGEST,
         resource: bankConnectionResource(ledgerId, itemId),
       });
+      // A spent allowance is refused here and caught below like any other
+      // failure: the accounts stay unmapped for the user to map by hand.
+      await assertAssistedQuota(this.aiAllowance, userId);
       const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
       const existingAccounts = await this.getOpenLedgerAccounts(
         ledgerId,
@@ -978,21 +1032,12 @@ export class PlaidItemService implements IPlaidItemService {
         itemId,
       });
 
-      const { suggestions } = await suggestAccountMappingWithLLM(
-        this.llmClient,
-        {
-          institutionName,
-          accounts: accounts.map((a) => ({
-            accountId: a.id,
-            accountName: a.accountName,
-            accountType: a.accountType,
-            accountSubtype: a.accountSubtype,
-            mask: a.mask,
-          })),
-          existingAccounts,
-          autoAccounts,
-        },
-      );
+      const { suggestions } = await this.mapAccountsWithLLM(userId, {
+        institutionName,
+        accounts: accounts.map(toAccountToMap),
+        existingAccounts,
+        autoAccounts,
+      });
 
       for (const suggestion of suggestions) {
         await this.models.plaidAccount.updateForItem(
@@ -1359,5 +1404,16 @@ function toAccountResult(account: {
     enabled: account.enabled,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
+  };
+}
+
+/** A bank account as the account-mapping prompt names it. */
+function toAccountToMap(account: PlaidAccount): BankAccountToMap {
+  return {
+    accountId: account.id,
+    accountName: account.accountName,
+    accountType: account.accountType,
+    accountSubtype: account.accountSubtype,
+    mask: account.mask,
   };
 }

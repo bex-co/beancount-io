@@ -227,6 +227,7 @@ export function buildServiceLayer(input: {
       input.database.models,
       input.database.db,
       authorization,
+      aiCfoUsage,
     ),
     plaidSync: new PlaidSyncService(
       input.clients.plaidClient,

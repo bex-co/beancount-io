@@ -199,6 +199,7 @@ async function fixture(identity: Identity) {
     models as never,
     {} as never,
     authorization,
+    {} as never,
   );
   currentResolver = new PlaidQueryResolver(service);
   currentMutation = new PlaidMutationResolver(service, {} as never);

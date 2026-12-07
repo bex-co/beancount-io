@@ -5,6 +5,8 @@ from .accessible_ledgers_response_200_item_permissions import AccessibleLedgersR
 from .api_key import ApiKey
 from .bank_account_currency import BankAccountCurrency
 from .bank_account_mapping import BankAccountMapping
+from .bank_category_suggestion import BankCategorySuggestion
+from .bank_category_suggestion_source import BankCategorySuggestionSource
 from .bank_connection import BankConnection
 from .bank_connection_last_sync_type_0 import BankConnectionLastSyncType0
 from .bank_transaction_discard import BankTransactionDiscard
@@ -542,6 +544,8 @@ __all__ = (
     "ApiKey",
     "BankAccountCurrency",
     "BankAccountMapping",
+    "BankCategorySuggestion",
+    "BankCategorySuggestionSource",
     "BankConnection",
     "BankConnectionLastSyncType0",
     "BankTransactionDiscard",

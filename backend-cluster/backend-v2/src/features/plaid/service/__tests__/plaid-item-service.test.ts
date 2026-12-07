@@ -22,6 +22,9 @@ jest.mock("../../utils/encryption", () => ({
 jest.mock("@/features/llm/utils/suggest-account-mapping", () => ({
   suggestAccountMapping: jest.fn(),
 }));
+jest.mock("@/features/llm/utils/categorize-transactions", () => ({
+  categorizeTransactions: jest.fn(),
+}));
 
 import { PlaidItemService } from "../plaid-item-service";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
@@ -29,8 +32,12 @@ import {
   BadUserInputError,
   ForbiddenError,
   NotFoundError,
+  ResourceLimitReachedError,
 } from "@/shared/errors";
 import { suggestAccountMapping as mockSuggestAccountMappingLLM } from "@/features/llm/utils/suggest-account-mapping";
+import { categorizeTransactions } from "@/features/llm/utils/categorize-transactions";
+import { estimateCategorizationTokens } from "@/features/llm/utils/categorize-transactions/estimate-tokens";
+import { estimateAccountMappingTokens } from "@/features/llm/utils/suggest-account-mapping/estimate-tokens";
 import {
   AUTHORIZATION_ACTIONS,
   bankConnectionResource,
@@ -135,6 +142,56 @@ const mockAuthorization = {
   }),
 } as any;
 
+// The caller's AI allowance: room to spare unless a test spends it.
+const mockAiAllowance = {
+  check: jest.fn(),
+  reserve: jest.fn(),
+  settle: jest.fn(async () => undefined),
+};
+function allowAiUse() {
+  mockAiAllowance.check.mockResolvedValue({
+    allowed: true,
+    currentCount: 0,
+    maxAllowed: 20_000,
+    billingMonth: "2026-12",
+  });
+  mockAiAllowance.reserve.mockImplementation(
+    async (_userId: string, tokens: number) => ({
+      allowed: true,
+      currentCount: tokens,
+      maxAllowed: 20_000,
+      billingMonth: "2026-12",
+      reservedTokens: tokens,
+    }),
+  );
+}
+
+/** The allowance's refusal, as `check` or `reserve` reports a spent one. */
+const SPENT = {
+  allowed: false,
+  currentCount: 20_000,
+  maxAllowed: 20_000,
+  billingMonth: "2026-12",
+};
+const RESERVATION = {
+  allowed: true,
+  currentCount: 900,
+  maxAllowed: 20_000,
+  billingMonth: "2026-12",
+  reservedTokens: 900,
+};
+
+function expectAllowanceRefusal(error: unknown) {
+  expect(error).toBeInstanceOf(ResourceLimitReachedError);
+  expect(error).toMatchObject({
+    category: "RESOURCE_LIMIT_REACHED",
+    metadata: expect.objectContaining({
+      resource: "AI CFO Token",
+      limitOwner: "REQUESTER",
+    }),
+  });
+}
+
 function makeItem(overrides: Record<string, unknown> = {}) {
   const now = new Date();
   return {
@@ -157,6 +214,7 @@ describe("PlaidItemService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    allowAiUse();
     authorizedLedgerRepoId = 42;
     mockDb.transaction.mockImplementation(
       async (cb: (tx: unknown) => Promise<unknown>) => cb(mockDb),
@@ -181,6 +239,7 @@ describe("PlaidItemService", () => {
       mockModels,
       mockDb,
       mockAuthorization,
+      mockAiAllowance,
     );
   });
 
@@ -830,6 +889,104 @@ describe("PlaidItemService", () => {
       expect(mockPlaidAccountModel.update).not.toHaveBeenCalled();
     });
 
+    describe("AI allowance (w4/m62)", () => {
+      const ACCOUNT = {
+        id: "pacc_1",
+        accountName: "USD account",
+        accountType: "depository",
+      };
+      beforeEach(() => {
+        mockPlaidClient.getAccounts.mockResolvedValue([
+          { accountId: "ext_acc_1", name: "USD account", type: "depository" },
+        ]);
+        mockPlaidAccountModel.create.mockResolvedValue(ACCOUNT);
+        mockFavaClientFactory.getPublicApiClient = jest.fn().mockResolvedValue({
+          reports: {
+            getLedgerAccounts: jest.fn().mockResolvedValue({
+              data: {
+                success: true,
+                data: { "Assets:Cash": { close_date: null } },
+              },
+            }),
+            getLedgerPlugins: jest.fn().mockResolvedValue({
+              data: { success: true, data: [] },
+            }),
+          },
+        });
+        (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
+          suggestions: [
+            {
+              accountId: "pacc_1",
+              suggestedAccount: "Assets:Cash",
+              confidence: 0.9,
+              reasoning: "r",
+            },
+          ],
+          tokenUsage: { inputTokens: 250, outputTokens: 50 },
+        });
+      });
+
+      it("holds the account-mapping call against the caller's allowance and settles what it used", async () => {
+        mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+        await service.exchangePublicToken(
+          systemIdentity("user_owner"),
+          "owner/ledger",
+          "public-token",
+        );
+
+        expect(mockAiAllowance.check).toHaveBeenCalledWith("user_owner");
+        expect(mockAiAllowance.reserve).toHaveBeenCalledWith(
+          "user_owner",
+          estimateAccountMappingTokens({
+            institutionName: "Test Bank",
+            accounts: [
+              {
+                accountId: "pacc_1",
+                accountName: "USD account",
+                accountType: "depository",
+                accountSubtype: undefined,
+                mask: undefined,
+              },
+            ],
+            existingAccounts: ["Assets:Cash"],
+            autoAccounts: false,
+          }),
+        );
+        expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+          "user_owner",
+          RESERVATION,
+          300,
+        );
+        expect(mockPlaidAccountModel.update).toHaveBeenCalledWith(
+          mockDb,
+          "pacc_1",
+          { ledgerAccount: "Assets:Cash" },
+        );
+      });
+
+      it.each([
+        ["checked", () => mockAiAllowance.check.mockResolvedValue(SPENT)],
+        ["reserved", () => mockAiAllowance.reserve.mockResolvedValue(SPENT)],
+      ])(
+        "links the bank and leaves its accounts unmapped when the allowance is spent (%s)",
+        async (_when, spend) => {
+          spend();
+
+          const result = await service.exchangePublicToken(
+            systemIdentity("user_owner"),
+            "owner/ledger",
+            "public-token",
+          );
+
+          expect(result).toBeDefined();
+          expect(mockSuggestAccountMappingLLM).not.toHaveBeenCalled();
+          expect(mockAiAllowance.settle).not.toHaveBeenCalled();
+          expect(mockPlaidAccountModel.update).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it("skips the AI mapping step entirely when no accounts are returned from Plaid", async () => {
       mockPlaidClient.getAccounts.mockResolvedValue([]);
       mockFavaClientFactory.getPublicApiClient = jest.fn();
@@ -1229,8 +1386,232 @@ describe("PlaidItemService", () => {
         expect(
           mockPlaidTransactionModel.getUnsyncedByAccountIds,
         ).toHaveBeenCalledWith(mockDb, []);
+        // Nothing staged, nothing to ask the model: the allowance is untouched.
+        expect(mockAiAllowance.check).not.toHaveBeenCalled();
+        expect(mockAiAllowance.reserve).not.toHaveBeenCalled();
       },
     );
+
+    describe("rows named by transactionId, inside the AI allowance (w4/m62)", () => {
+      const LEDGER_ACCOUNTS = ["Expenses:Food:Coffee", "Income:Salary"];
+      let getLedgerAccounts: jest.Mock;
+
+      /** `count` staged rows across the ledger, newest first as the model reads them. */
+      function stage(count: number) {
+        const rows = Array.from({ length: count }, (_, i) => ({
+          id: `ptxn_${i}`,
+          plaidAccountId: "pacc_1",
+          transactionId: `plaid_tx_${i}`,
+          date: new Date("2026-12-04T00:00:00Z"),
+          amount: "4.50",
+          merchantName: `Shop ${i}`,
+          name: `SHOP ${i}`,
+          isPending: false,
+          syncedToLedger: false,
+          createdAt: new Date("2026-12-04T00:00:00Z"),
+        }));
+        mockPlaidAccountModel.getEnabledByLedgerRepoIdAndUserId.mockResolvedValue(
+          [{ id: "pacc_1", accountName: "Checking", institutionName: "Bank" }],
+        );
+        mockPlaidTransactionModel.getUnsyncedByAccountIds.mockResolvedValue(
+          rows,
+        );
+        getLedgerAccounts = jest.fn().mockResolvedValue({
+          data: {
+            success: true,
+            data: Object.fromEntries(
+              LEDGER_ACCOUNTS.map((a) => [a, { close_date: null }]),
+            ),
+          },
+        });
+        mockFavaClientFactory.getPublicApiClient = jest
+          .fn()
+          .mockResolvedValue({ reports: { getLedgerAccounts } });
+        return rows;
+      }
+
+      /** The model answers every row it was sent, echoing its rowIndex. */
+      function modelAnswersEveryRow() {
+        jest
+          .mocked(categorizeTransactions)
+          .mockImplementation(async (_client, { transactions }) => ({
+            suggestions: transactions.map((t) => ({
+              rowIndex: t.rowIndex,
+              targetAccount: "Expenses:Food:Coffee",
+              confidence: 0.9,
+              reasoning: "r",
+            })),
+            tokenUsage: { inputTokens: 300, outputTokens: 100 },
+          }));
+      }
+
+      const suggest = () =>
+        service.suggestCategories(
+          systemIdentity("user_owner"),
+          "owner/ledger",
+          undefined,
+        );
+
+      beforeEach(() => {
+        jest.mocked(categorizeTransactions).mockReset();
+      });
+
+      it("names each suggestion's transaction and drops one for a row the model was not sent", async () => {
+        stage(3);
+        jest.mocked(categorizeTransactions).mockResolvedValue({
+          suggestions: [
+            {
+              rowIndex: 2,
+              targetAccount: "Income:Salary",
+              confidence: 0.95,
+              reasoning: "payroll",
+            },
+            {
+              rowIndex: 7,
+              targetAccount: "Expenses:Food:Coffee",
+              confidence: 0.9,
+              reasoning: "made up",
+            },
+            {
+              rowIndex: -1,
+              targetAccount: "Expenses:Food:Coffee",
+              confidence: 0.9,
+              reasoning: "made up",
+            },
+            {
+              rowIndex: 0.5,
+              targetAccount: "Expenses:Food:Coffee",
+              confidence: 0.9,
+              reasoning: "made up",
+            },
+            {
+              rowIndex: 0,
+              targetAccount: "Expenses:Food:Coffee",
+              confidence: 0.2,
+              reasoning: "coffee",
+            },
+          ],
+          tokenUsage: { inputTokens: 300, outputTokens: 100 },
+        });
+
+        await expect(suggest()).resolves.toEqual([
+          {
+            rowIndex: 2,
+            transactionId: "plaid_tx_2",
+            targetAccount: "Income:Salary",
+            confidence: 0.95,
+            reasoning: "payroll",
+            source: "ai",
+          },
+          {
+            rowIndex: 0,
+            transactionId: "plaid_tx_0",
+            targetAccount: "Expenses:Food:Coffee",
+            confidence: 0.2,
+            reasoning: "coffee",
+            source: "ai",
+          },
+        ]);
+      });
+
+      it("holds the model call against the caller's allowance and settles the tokens it used", async () => {
+        const rows = stage(3);
+        modelAnswersEveryRow();
+        mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+        await suggest();
+
+        expect(mockAiAllowance.check).toHaveBeenCalledWith("user_owner");
+        expect(mockAiAllowance.reserve).toHaveBeenCalledWith(
+          "user_owner",
+          estimateCategorizationTokens({
+            transactions: rows.map((row, rowIndex) => ({
+              rowIndex,
+              date: "2026-12-04",
+              payee: row.merchantName,
+              description: row.name,
+              amount: 4.5,
+            })),
+            existingAccounts: LEDGER_ACCOUNTS,
+            autoAccounts: false,
+          }),
+        );
+        expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+          "user_owner",
+          RESERVATION,
+          400,
+        );
+      });
+
+      it("refuses a spent allowance before the ledger read or the model", async () => {
+        stage(3);
+        mockAiAllowance.check.mockResolvedValue(SPENT);
+
+        const error = await suggest().catch((e: unknown) => e);
+
+        expectAllowanceRefusal(error);
+        expect(getLedgerAccounts).not.toHaveBeenCalled();
+        expect(mockAiAllowance.reserve).not.toHaveBeenCalled();
+        expect(categorizeTransactions).not.toHaveBeenCalled();
+      });
+
+      it("refuses when the reservation finds the allowance spent", async () => {
+        stage(3);
+        mockAiAllowance.reserve.mockResolvedValue(SPENT);
+
+        expectAllowanceRefusal(await suggest().catch((e: unknown) => e));
+        expect(categorizeTransactions).not.toHaveBeenCalled();
+        expect(mockAiAllowance.settle).not.toHaveBeenCalled();
+      });
+
+      it("releases the hold when the model call fails", async () => {
+        stage(3);
+        jest
+          .mocked(categorizeTransactions)
+          .mockRejectedValue(new Error("model down"));
+        mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+        await expect(suggest()).rejects.toThrow("model down");
+        expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+          "user_owner",
+          RESERVATION,
+          0,
+        );
+      });
+
+      it("sends 1,200 staged rows as prompts of at most 500, each held and settled, and answers every row by its transactionId", async () => {
+        stage(1200);
+        modelAnswersEveryRow();
+
+        const suggestions = await suggest();
+
+        const prompts = jest
+          .mocked(categorizeTransactions)
+          .mock.calls.map(([, request]) => request.transactions);
+        expect(prompts.map((rows) => rows.length)).toEqual([500, 500, 200]);
+        expect(mockAiAllowance.reserve).toHaveBeenCalledTimes(3);
+        expect(mockAiAllowance.settle).toHaveBeenCalledTimes(3);
+        expect(suggestions).toHaveLength(1200);
+        suggestions.forEach((suggestion, i) => {
+          expect(suggestion).toMatchObject({
+            rowIndex: i,
+            transactionId: `plaid_tx_${i}`,
+          });
+        });
+      });
+
+      it("stops at the batch the allowance refuses", async () => {
+        stage(1200);
+        modelAnswersEveryRow();
+        mockAiAllowance.reserve
+          .mockResolvedValueOnce(RESERVATION)
+          .mockResolvedValueOnce(SPENT);
+
+        expectAllowanceRefusal(await suggest().catch((e: unknown) => e));
+        expect(categorizeTransactions).toHaveBeenCalledTimes(1);
+        expect(mockAiAllowance.settle).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   describe("suggestAccountMapping", () => {
@@ -1369,6 +1750,89 @@ describe("PlaidItemService", () => {
         expect.anything(),
         expect.objectContaining({ autoAccounts: false }),
       );
+    });
+
+    describe("AI allowance (w4/m62)", () => {
+      let getLedgerAccounts: jest.Mock;
+      beforeEach(() => {
+        mockItemAndAccounts([
+          {
+            id: "pacc_1",
+            accountName: "USD account",
+            accountType: "depository",
+          },
+        ]);
+        getLedgerAccounts = jest.fn().mockResolvedValue({
+          data: {
+            success: true,
+            data: { "Assets:Cash": { close_date: null } },
+          },
+        });
+        mockFavaClientFactory.getPublicApiClient = jest.fn().mockResolvedValue({
+          reports: {
+            getLedgerAccounts,
+            getLedgerPlugins: jest.fn().mockResolvedValue({
+              data: { success: true, data: [] },
+            }),
+          },
+        });
+        (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
+          suggestions: [],
+          tokenUsage: { inputTokens: 120, outputTokens: 30 },
+        });
+      });
+      const suggest = () =>
+        service.suggestAccountMapping(
+          systemIdentity("user_owner"),
+          "owner/ledger",
+          "pitm_1",
+        );
+
+      it("holds the model call against the caller's allowance and settles the tokens it used", async () => {
+        mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+        await suggest();
+
+        expect(mockAiAllowance.check).toHaveBeenCalledWith("user_owner");
+        expect(mockAiAllowance.reserve).toHaveBeenCalledWith(
+          "user_owner",
+          estimateAccountMappingTokens({
+            institutionName: "Wise (US)",
+            accounts: [
+              {
+                accountId: "pacc_1",
+                accountName: "USD account",
+                accountType: "depository",
+                accountSubtype: undefined,
+                mask: undefined,
+              },
+            ],
+            existingAccounts: ["Assets:Cash"],
+            autoAccounts: false,
+          }),
+        );
+        expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+          "user_owner",
+          RESERVATION,
+          150,
+        );
+      });
+
+      it("refuses a spent allowance before the ledger read or the model", async () => {
+        mockAiAllowance.check.mockResolvedValue(SPENT);
+
+        expectAllowanceRefusal(await suggest().catch((e: unknown) => e));
+        expect(getLedgerAccounts).not.toHaveBeenCalled();
+        expect(mockSuggestAccountMappingLLM).not.toHaveBeenCalled();
+      });
+
+      it("refuses when the reservation finds the allowance spent", async () => {
+        mockAiAllowance.reserve.mockResolvedValue(SPENT);
+
+        expectAllowanceRefusal(await suggest().catch((e: unknown) => e));
+        expect(mockSuggestAccountMappingLLM).not.toHaveBeenCalled();
+        expect(mockAiAllowance.settle).not.toHaveBeenCalled();
+      });
     });
 
     it("rejects when the item belongs to a different ledger than the one resolved", async () => {
@@ -1641,6 +2105,7 @@ describe("PlaidItemService", () => {
         suggestions: [
           { accountId: "pacc_acc_2", suggestedAccount: "Assets:New" },
         ],
+        tokenUsage: { inputTokens: 0, outputTokens: 0 },
       });
 
       await service.reconcileItemAccounts(

@@ -116,6 +116,7 @@ async function fixture(options?: { allowLedgerWideRead?: boolean }) {
     models as never,
     {} as never,
     authorization as never,
+    untouchable("aiAllowance") as never,
   );
   const plaidSync = new PlaidSyncService(
     untouchable("plaidClient") as never,

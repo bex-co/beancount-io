@@ -83,6 +83,7 @@ describe("unlink dry_run changes nothing", () => {
       { plaidItem, plaidAccount } as never,
       {} as never,
       authorization as never,
+      {} as never,
     );
     return { service, plaidItem, plaidClient, authorization };
   }

@@ -102,7 +102,8 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Suggest a ledger account per bank account
 
-     Which ledger account each of this bank's accounts most likely corresponds to.
+     Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -140,7 +141,8 @@ def sync(
 ) -> Any | V1Error | None:
     """Suggest a ledger account per bank account
 
-     Which ledger account each of this bank's accounts most likely corresponds to.
+     Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -173,7 +175,8 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Suggest a ledger account per bank account
 
-     Which ledger account each of this bank's accounts most likely corresponds to.
+     Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -209,7 +212,8 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Suggest a ledger account per bank account
 
-     Which ledger account each of this bank's accounts most likely corresponds to.
+     Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

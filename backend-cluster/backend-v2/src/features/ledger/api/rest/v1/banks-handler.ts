@@ -3,6 +3,7 @@ import { paginationSchema } from "@/server/rest/v1-schemas";
 import { ledgerIdOf, ledgerPathSchema } from "./schemas";
 import { booleanQuery, json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
+import { categorySuggestionSchema } from "@/features/llm/api/suggest-categories-route";
 import { UnauthenticatedError } from "@/shared/errors";
 import {
   DRY_RUN_NAMES,
@@ -122,6 +123,17 @@ const bankConnectionSchema = z
   })
   .openapi("BankConnection");
 
+/** One staged row's AI suggestion, as every surface returns it (w4/m62). */
+const bankCategorySuggestionSchema = categorySuggestionSchema
+  .extend({
+    transactionId: z.string().openapi({
+      description:
+        "The staged row's Plaid `transactionId`, the id `POST …/bank-transactions/submit` takes; pair suggestions with rows by it, not by `rowIndex`, since the staging queue can change between reads",
+    }),
+    source: z.literal("ai"),
+  })
+  .openapi("BankCategorySuggestion");
+
 /**
  * The caller, as a value the Plaid services will accept.
  *
@@ -225,10 +237,12 @@ export const BANK_ROUTES = [
     path: `${V1}/bank-transactions/suggested-categories`,
     summary: "Suggest a ledger account per unsynced transaction",
     description:
-      "Category suggestions drawn from the ledger's own history — what an importer should propose before asking.",
+      "An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts — what an importer should propose before asking. Each suggestion names its row's `transactionId`. The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.",
     params: ledgerPathSchema,
     query: bankAccountQuery,
-    responses: { 200: json("Category suggestions") },
+    responses: {
+      200: json("Category suggestions", z.array(bankCategorySuggestionSchema)),
+    },
     handler: async ({ layers }, { identity, params, query }) =>
       layers.services.plaidItem.suggestCategories(
         callerOf(identity),
@@ -241,7 +255,7 @@ export const BANK_ROUTES = [
     path: `${V1}/banks/{itemId}/suggested-mapping`,
     summary: "Suggest a ledger account per bank account",
     description:
-      "Which ledger account each of this bank's accounts most likely corresponds to.",
+      "Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.",
     params: itemPath,
     responses: { 200: json("Account mapping suggestions") },
     handler: async ({ layers }, { identity, params }) =>

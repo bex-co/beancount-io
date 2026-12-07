@@ -99,7 +99,7 @@ export class PlaidQueryResolver {
   @Authenticated()
   @Query(() => [CategorySuggestion], {
     description:
-      "Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Each suggestion names its row's `transactionId`. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.",
   })
   async suggestPlaidTransactionCategories(
     @Arg("ledgerId", () => String) ledgerId: string,
@@ -118,7 +118,7 @@ export class PlaidQueryResolver {
   @Authenticated()
   @Query(() => [PlaidAccountMappingSuggestion], {
     description:
-      "Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.",
   })
   async suggestPlaidAccountMapping(
     @Arg("ledgerId", () => String) ledgerId: string,

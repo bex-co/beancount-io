@@ -971,3 +971,26 @@ returns, so they have no listing twin. REST and MCP order directories first and
 then by name; GraphQL keeps the ledger service's order.
 `directory-listing-parity.test.ts` compares every field across the three
 surfaces, with one entry that has no last commit.
+
+## Bank category suggestions name their row (w4/m62)
+
+GraphQL `suggestPlaidTransactionCategories`, REST
+`GET …/bank-transactions/suggested-categories` and the `bankSuggestedCategories`
+resource return the same suggestions from `PlaidItemService.suggestCategories`:
+`rowIndex`, `transactionId`, `targetAccount`, `confidence`, `source` (`ai`) and
+`reasoning`. `rowIndex` is the row's position in the staged rows the server
+read, newest first, and `transactionId` is that row's Plaid id, the one the
+import and discard take; a client pairs suggestions with rows by it, since the
+staging queue can change between reads. A suggestion the model made for a row
+it was not sent is dropped. Smart Import's `suggestTransactionCategories`
+shares the GraphQL type and leaves `transactionId` null. Bank Sync's three
+model calls (these suggestions, `suggestPlaidAccountMapping` and its
+`bankSuggestedMapping` / `GET …/banks/{itemId}/suggested-mapping` twins, and
+the account mapping that runs when a bank is linked or reconciled) check,
+reserve and settle the caller's AI allowance like Smart Import's (ADR 0011
+D4); categorization sends the staged rows to the model 500 at a time, each
+batch reserved and settled in turn. A spent allowance is
+`RESOURCE_LIMIT_REACHED` (`limitOwner: REQUESTER`) on every surface, and the
+automatic mapping skips it, leaving the accounts for the user to map.
+`bank-suggested-categories-parity.test.ts` compares the suggestions and both
+refusals (checked and reserved) across the three surfaces.

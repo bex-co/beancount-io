@@ -105,6 +105,7 @@ async function fixture() {
     models as never,
     {} as never,
     authorization,
+    {} as never,
   );
   resolver = new PlaidQueryResolver(service);
   const rest = await startV1TestServer(

@@ -105,6 +105,7 @@ async function fixture() {
     models as never,
     {} as never,
     authorization,
+    {} as never,
   );
   const plaidSync = new PlaidSyncService(
     {} as never,

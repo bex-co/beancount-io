@@ -395,7 +395,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bankSuggestedCategories",
     title: "Suggested Categories For Unsynced Transactions",
     description:
-      "A ledger account suggested for each staged transaction, drawn from the ledger's own history. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts: `{rowIndex, transactionId, targetAccount, confidence, source, reasoning?}`. Pair each with its row by `transactionId`, the id `importStagedBankTransactions` takes. Counts against the plan's AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/bank-transactions/suggested-categories`,
     queryNames: Object.keys(bankAccountQuery.shape),
@@ -412,7 +412,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bankSuggestedMapping",
     title: "Suggested Ledger Account Per Bank Account",
     description:
-      "Which ledger account each of a bank's accounts most likely corresponds to. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "Which ledger account each of a bank's accounts most likely corresponds to, as an AI guess. Counts against the plan's AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/banks/{itemId}/suggested-mapping`,
     read: async (ctx, vars) =>

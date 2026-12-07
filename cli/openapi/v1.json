@@ -1418,6 +1418,40 @@
           "updatedAt"
         ]
       },
+      "BankCategorySuggestion": {
+        "type": "object",
+        "properties": {
+          "rowIndex": {
+            "type": "integer"
+          },
+          "targetAccount": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai"
+            ]
+          },
+          "reasoning": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string",
+            "description": "The staged row's Plaid `transactionId`, the id `POST …/bank-transactions/submit` takes; pair suggestions with rows by it, not by `rowIndex`, since the staging queue can change between reads"
+          }
+        },
+        "required": [
+          "rowIndex",
+          "targetAccount",
+          "confidence",
+          "source",
+          "transactionId"
+        ]
+      },
       "BankTransactionSubmission": {
         "type": "object",
         "properties": {
@@ -20611,7 +20645,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/bank-transactions/suggested-categories": {
       "get": {
         "summary": "Suggest a ledger account per unsynced transaction",
-        "description": "Category suggestions drawn from the ledger's own history — what an importer should propose before asking.",
+        "description": "An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts — what an importer should propose before asking. Each suggestion names its row's `transactionId`. The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.",
         "tags": [
           "Ledger v1"
         ],
@@ -20665,7 +20699,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "nullable": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankCategorySuggestion"
+                  }
                 }
               }
             }
@@ -20766,7 +20803,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks/{itemId}/suggested-mapping": {
       "get": {
         "summary": "Suggest a ledger account per bank account",
-        "description": "Which ledger account each of this bank's accounts most likely corresponds to.",
+        "description": "Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.",
         "tags": [
           "Ledger v1"
         ],

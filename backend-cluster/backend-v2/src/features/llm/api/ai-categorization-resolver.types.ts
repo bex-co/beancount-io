@@ -20,8 +20,18 @@ export class TransactionToCategorizeInput {
 
 @ObjectType()
 export class CategorySuggestion {
-  @Field(() => Int)
+  @Field(() => Int, {
+    description:
+      "The row's position: in the transactions sent, or for a Bank Sync suggestion in the staged rows the server read, newest first.",
+  })
   rowIndex: number;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "For a Bank Sync suggestion, the staged row's Plaid `transactionId`, the id the import takes; pair suggestions with rows by it, since the staging queue can change between reads. Null for a Smart Import suggestion, whose rows the caller sent.",
+  })
+  transactionId?: string | null;
 
   @Field(() => String)
   targetAccount: string;

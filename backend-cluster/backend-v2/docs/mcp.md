@@ -1123,7 +1123,13 @@ After linking:
    pages; imported and discarded rows leave the list, so read page 1 again
    after each import rather than the next page). Select the
    transactions and accounts to
-   book; the suggestion resources can help categorize them.
+   book; the suggestion resources can help categorize them. Each
+   `bank-transactions/suggested-categories` suggestion names its row's
+   `transactionId`: pair suggestions with rows by it, not by `rowIndex`, since
+   the staging area can change between reads. The model reads at most 500
+   staged rows per call, and both suggestion resources count against the
+   plan's AI allowance; a spent allowance is refused with
+   `RESOURCE_LIMIT_REACHED`.
 4. Call `importStagedBankTransactions` with
    `transactions: [{ transactionId, targetAccount, sourceAccount? }]`.
    Optional `filename` selects an existing ledger file.
