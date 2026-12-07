@@ -3301,7 +3301,14 @@ Every report lists `unrooted_accounts`: posted accounts outside the root
 ledger's five account roots. They arise when an include sets its own
 `option "name_assets"` and its siblings, which Beancount applies only while
 parsing that file. No report section can hold them, so stderr names them;
-`query` still lists their balances.
+`query` still lists their balances. The trial balance and the balance sheet
+total them on a line of their own, valued like the trees and in Beancount
+signs: `Accounts outside the roots:` in text (after the rounding line on a
+trial balance, after total equity on a balance sheet, shown when it is not
+zero), `unrooted_balance` in JSON, and an `unrooted_balance` row in CSV when
+there are any. Neither residual line holds that balance and total equity
+leaves it out, so the sections, the derived lines and it net to zero. It is
+`null` wherever the derived lines are.
 
 Reports convert what has a price and keep the rest in units. Each interval
 row is valued at its own date, so a later quote cannot value an earlier

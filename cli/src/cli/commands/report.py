@@ -316,6 +316,11 @@ def _residual_lines(
     return valuation, residual
 
 
+#: The line that totals the accounts the `Not shown:` note names: in Beancount
+#: signs, as the sections are, never as a residual (w3-routine/685).
+_UNROOTED_LINE = "Accounts outside the roots:"
+
+
 def _print_trial_balance(data: dict[str, Any]) -> None:
     """The five trees, with the valuation adjustment and rounding lines that net them after Equity (w1/287).
 
@@ -324,7 +329,9 @@ def _print_trial_balance(data: dict[str, Any]) -> None:
     exactly without the second (w1/304), and JSON and CSV still carry the zero.
     The two lines printed are what nets the printed lines, so a text trial
     balance foots to zero digit for digit (w1/358); a cent display rounding
-    leaves goes on the rounding line where nothing was valued (w1/447).
+    leaves goes on the rounding line where nothing was valued (w1/447). What
+    the accounts outside the five roots hold is a third line, which the
+    stderr note names (w3-routine/685).
     """
     conversion = str(data["conversion"])
     _heading("Trial Balance", data)
@@ -332,17 +339,19 @@ def _print_trial_balance(data: dict[str, Any]) -> None:
     names = ("assets", "liabilities", "equity", "income", "expenses")
     adjustment = data.get("valuation_adjustment")
     exact = data.get("rounding_residual") or {}
+    unrooted = data.get("unrooted_balance") or {}
     plug: dict[str, Any] = {}
     rounding: dict[str, Any] = dict(exact)
     if adjustment is not None:
         # Withheld (None), the adjustment nets nothing, so nothing is plugged.
         roots = [_negated(data[name]["balance_children"]) for name in names if data[name] is not None]
-        footed = _footed(adjustment, [*roots, _negated(exact)], precision)
+        footed = _footed(adjustment, [*roots, _negated(exact), _negated(unrooted)], precision)
         plug, rounding = _residual_lines(adjustment, footed, exact, precision)
     lines = [
         # A footed line that is not zero shows even where its exact figure is zero.
         ("Valuation/translation adjustment:", plug, _nonzero(adjustment or {}) or _nonzero(plug)),
         ("Rounding residual:", rounding, _nonzero(exact) or _nonzero(rounding)),
+        (_UNROOTED_LINE, unrooted, _nonzero(unrooted)),
     ]
     for name in names:
         tree = data[name]
@@ -740,10 +749,13 @@ def balance_sheet(
     typer.echo(f"  {'Current-period earnings (credit):':<46}  {_amounts(earnings, conversion, precision)}")
     if data.get("equity_reconciled"):
         exact = data["rounding_residual"] or {}
+        # Not equity: the accounts the `Not shown:` note names, which the
+        # sections leave out and neither residual line holds (w3-routine/685).
+        unrooted = data.get("unrooted_balance") or {}
         # The two lines are what nets the printed lines, the rounding line
         # taking the display cent where nothing was valued (w1/447); total
         # equity sums them.
-        others = map(_negated, [*sections.values(), earnings, exact])
+        others = map(_negated, [*sections.values(), earnings, exact, unrooted])
         valuation = data["valuation_adjustment"] or {}
         adjustment, rounding = _residual_lines(valuation, _footed(valuation, others, precision), exact, precision)
         label = "Valuation/translation adjustment (credit):"
@@ -754,6 +766,8 @@ def balance_sheet(
         equity_parts = [sections.get("equity"), earnings, adjustment, rounding]
         equity_total = _footed(data["equity_total"], equity_parts, precision)
         typer.echo(f"  {'Total equity (credit):':<46}  {_amounts(equity_total, conversion, precision)}")
+        if _nonzero(unrooted):
+            typer.echo(f"  {_UNROOTED_LINE:<46}  {_amounts(unrooted, conversion, precision)}")
     # The credit lines above carry the opposite sign to the income statement's
     # Net Profit, which is the same quantity. Say so, and say what it equals.
     profit = _amounts(_footed(data["net_profit"], [_negated(earnings)], precision), conversion, precision)

@@ -100,6 +100,7 @@ def _balance_sheet(data: Mapping[str, Any]) -> Table:
         rows += _amount_rows(["valuation_adjustment", "valuation_adjustment", ""], data["valuation_adjustment"])
         rows += _amount_rows(["rounding_residual", "rounding_residual", ""], data["rounding_residual"])
         rows += _amount_rows(["equity_total", "equity_total", ""], data["equity_total"])
+        rows += _unrooted_rows(data)
     rows += _amount_rows(["net_worth", "net_worth", ""], data["net_worth"])
     for point in data["net_worth_series"]:
         rows += _amount_rows(["net_worth_series", "net_worth", _text(point["date"])], point["balance"])
@@ -114,7 +115,14 @@ def _trial_balance(data: Mapping[str, Any]) -> Table:
     for name in ("valuation_adjustment", "rounding_residual"):
         if data.get(name) is not None:
             rows += _amount_rows([name, name, ""], data[name])
-    return BALANCE_COLUMNS, rows
+    return BALANCE_COLUMNS, rows + _unrooted_rows(data)
+
+
+def _unrooted_rows(data: Mapping[str, Any]) -> list[Row]:
+    """What the accounts outside the five roots hold, where the report has any and derived the line (w3-routine/685)."""
+    if not data.get("unrooted_accounts") or data.get("unrooted_balance") is None:
+        return []
+    return _amount_rows(["unrooted_balance", "unrooted_balance", ""], data["unrooted_balance"])
 
 
 def _cash_flow(data: Mapping[str, Any]) -> Table:

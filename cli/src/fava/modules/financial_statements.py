@@ -15,6 +15,7 @@ from beancount.parser.options import get_previous_accounts
 from .chart import ChartModule, DateAndBalance, DateAndBalanceWithAccountBalance
 from ..core.conversion import AT_COST, UNITS, cost_or_value
 from ..core.inventory import CounterInventory, SimpleCounterInventory
+from ..core.tree import Tree
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -116,6 +117,23 @@ def priced_exchange(entry: Transaction) -> bool:
     return any(price_weighted(posting) for posting in entry.postings)
 
 
+def _unrooted(filtered: FilteredLedger) -> CounterInventory:
+    """Beancount.io change: what the accounts outside the five roots hold, which no tree shows.
+
+    Beancount applies an include's `option "name_assets"` only while it parses
+    that include, so `Vermögen:X` can be opened and posted to with the ledger
+    loading cleanly. Left out of every tree, its balance was the trees'
+    residual and read as accepted rounding though its transaction balanced
+    exactly (w3-routine/685). The reports net it on its own line instead.
+    """
+    roots = set(filtered.ledger.root_accounts)
+    held = CounterInventory()
+    for node in Tree(filtered.entries).get("").children:
+        if node.name not in roots:
+            held.add_inventory(node.balance_children)
+    return held
+
+
 def _residual(balances: Iterable[SimpleCounterInventory]) -> SimpleCounterInventory:
     """What `balances` leave unbalanced, signed so that adding it nets them to zero."""
     residual = SimpleCounterInventory()
@@ -202,6 +220,9 @@ class TrialBalanceData:
     #: The rest of that residual, the rounding the ledger's tolerance
     #: accepted (w1/304); None under `units`.
     rounding_residual: SimpleCounterInventory | None
+    #: What the accounts outside the five roots hold, kept out of both lines
+    #: (w3-routine/685); None under `units`.
+    unrooted_balance: SimpleCounterInventory | None
 
 
 @dataclass(frozen=True)
@@ -223,6 +244,9 @@ class BalanceSheetData:
     valuation_adjustment: SimpleCounterInventory
     rounding_residual: SimpleCounterInventory
     equity_total: SimpleCounterInventory
+    #: What the accounts outside the five roots hold: neither equity nor a
+    #: residual (w3-routine/685).
+    unrooted_balance: SimpleCounterInventory
 
 
 @dataclass(frozen=True)
@@ -281,7 +305,9 @@ class FinancialStatementsModule:
         is returned on its own (w1/304). The period clamp's conversion booking
         and opening plugs fold into it, as on the balance sheet, so a `-t`
         report splits equity as the unclamped one does (w1/287, w1/296).
-        `units` keeps those bookings and has no residual.
+        `units` keeps those bookings and has no residual. What the accounts
+        outside the five roots hold is returned on its own too, never as
+        either line (w3-routine/685).
         """
         chart = ChartModule()
         options = filtered.ledger.options
@@ -295,16 +321,20 @@ class FinancialStatementsModule:
             }
 
         trees = roots(conversion)
-        adjustment = rounding = None
+        adjustment = rounding = unrooted = None
         if valued:
-            at_cost = trees if conversion in ("at_cost", AT_COST) else roots(AT_COST)
-            adjustment, rounding = _split_residual(
-                filtered,
-                conversion,
-                _residual(tree.balance_children for tree in trees.values()),
-                _residual(tree.balance_children for tree in at_cost.values()),
-                kept,
-            )
+            held = _unrooted(filtered)
+
+            def residual(
+                valued_as: str | Conversion, trees: dict[str, SerialisedTreeNode]
+            ) -> tuple[SimpleCounterInventory, SimpleCounterInventory]:
+                """What the unrooted accounts hold, and what they and the five trees leave unbalanced."""
+                hidden = cost_or_value(held, valued_as, filtered.ledger.prices, filtered.end_date)
+                return hidden, _residual((*(tree.balance_children for tree in trees.values()), hidden))
+
+            unrooted, total = residual(conversion, trees)
+            at_cost = total if conversion in ("at_cost", AT_COST) else residual(AT_COST, roots(AT_COST))[1]
+            adjustment, rounding = _split_residual(filtered, conversion, total, at_cost, kept)
         return TrialBalanceData(
             income_hierarchy=trees["income"],
             liabilities_hierarchy=trees["liabilities"],
@@ -313,6 +343,7 @@ class FinancialStatementsModule:
             assets_hierarchy=trees["assets"],
             valuation_adjustment=adjustment,
             rounding_residual=rounding,
+            unrooted_balance=unrooted,
         )
 
     def balance_sheet(
@@ -325,7 +356,9 @@ class FinancialStatementsModule:
 
         Beancount.io change: the residual that nets assets, liabilities,
         equity and earnings is split into the valuation adjustment and the
-        rounding the ledger's tolerance accepted (w1/304).
+        rounding the ledger's tolerance accepted (w1/304). What the accounts
+        outside the five roots hold is neither, and is returned on its own
+        (w3-routine/685).
         """
         chart = ChartModule()
         options = filtered.ledger.options
@@ -337,22 +370,27 @@ class FinancialStatementsModule:
                 for name in ("name_assets", "name_liabilities", "name_equity", "name_income", "name_expenses")
             )
 
-        def residual(trees: tuple[SerialisedTreeNode, ...]) -> tuple[SimpleCounterInventory, SimpleCounterInventory]:
-            """The period's earnings, and what assets, liabilities, equity and earnings leave unbalanced."""
+        held = _unrooted(filtered)
+
+        def residual(
+            valued_as: str | Conversion, trees: tuple[SerialisedTreeNode, ...]
+        ) -> tuple[SimpleCounterInventory, SimpleCounterInventory, SimpleCounterInventory]:
+            """The period's earnings, what the unrooted accounts hold, and what those and the sections leave unbalanced."""
             earnings = SimpleCounterInventory()
             for tree in trees[3:]:
                 for currency, amount in tree.balance_children.items():
                     earnings.add(currency, amount)
-            return earnings, _residual((*(tree.balance_children for tree in trees[:3]), earnings))
+            hidden = cost_or_value(held, valued_as, filtered.ledger.prices, filtered.end_date)
+            return earnings, hidden, _residual((*(tree.balance_children for tree in trees[:3]), earnings, hidden))
 
         valued = roots(conversion)
         assets, liabilities, equity = valued[:3]
         # Valid books balance at their booking weights. The difference after
         # market conversion is separate from the period's booked P&L.
-        earnings, total = residual(valued)
+        earnings, unrooted, total = residual(conversion, valued)
         adjustment, rounding = total, SimpleCounterInventory()
         if conversion not in ("units", UNITS):
-            at_cost = total if conversion in ("at_cost", AT_COST) else residual(roots(AT_COST))[1]
+            at_cost = total if conversion in ("at_cost", AT_COST) else residual(AT_COST, roots(AT_COST))[2]
             adjustment, rounding = _split_residual(filtered, conversion, total, at_cost, kept)
         equity_total = SimpleCounterInventory(equity.balance_children)
         for balance in (earnings, total):
@@ -371,6 +409,7 @@ class FinancialStatementsModule:
             valuation_adjustment=adjustment,
             rounding_residual=rounding,
             equity_total=equity_total,
+            unrooted_balance=unrooted,
         )
 
     def overview(

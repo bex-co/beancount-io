@@ -739,7 +739,11 @@ def _balance_sheet(
     # still unvalued at the report date withholds them, not an earlier row's
     # gap. Earnings are valued day by day, so they are judged by their total
     # here and dated by their days below (w1/m49).
-    incomplete = _unvalued(earnings, conversion) or any(_unvalued(balance, conversion) for _, balance in balances)
+    incomplete = (
+        _unvalued(earnings, conversion)
+        or _unvalued(data.unrooted_balance, conversion)
+        or any(_unvalued(balance, conversion) for _, balance in balances)
+    )
     balances.extend(_flow_dates(filtered, conversion))
     balances.extend((point.date, point.balance) for point in data.net_worth_data)
     valuation = _valuation(conversion, balances, allow_errors, filtered.ledger, ledger_errors, _tree_accounts(trees))
@@ -755,7 +759,10 @@ def _balance_sheet(
     # `at_cost` leaves cost-less holdings (foreign cash) in their own units, so
     # an "adjustment" across unlike commodities was just the FX trade, claimed
     # as reconciled (w5/505): only a single-commodity view reconciles.
-    single = len(_sum(assets, liabilities)) <= 1 and len(_sum(data.valuation_adjustment, data.rounding_residual)) <= 1
+    single = (
+        len(_sum(assets, liabilities)) <= 1
+        and len(_sum(data.valuation_adjustment, data.rounding_residual, data.unrooted_balance)) <= 1
+    )
     reconciled = (
         not incomplete and not filtered.ledger.load_errors and conversion != "units" and single and not filtered.account
     )
@@ -777,6 +784,9 @@ def _balance_sheet(
         # What the ledger's tolerance accepted, kept out of the valuation line (w1/304).
         "rounding_residual": _headline(data.rounding_residual, conversion) if reconciled else None,
         "equity_total": _headline(data.equity_total, conversion) if reconciled else None,
+        # What the accounts outside the five roots hold: not equity, and not
+        # rounding, though the residual held it (w3-routine/685).
+        "unrooted_balance": _headline(data.unrooted_balance, conversion) if reconciled else None,
         "equity_reconciled": reconciled,
         "net_worth": worth,
         "net_worth_series": _summary_series_json(data.net_worth_data, conversion),
@@ -823,16 +833,20 @@ def _trial_lines(
     balance holds a commodity the report could not value. Unlike the sheet's,
     the valuation line may span commodities: at cost it is the conversions a
     priced exchange leaves, which a trial balance must show to net.
+
+    What the accounts outside the five roots hold (`unrooted_accounts`) is
+    neither: no tree shows it, so it is its own line, withheld with the other
+    two, and not rounding the ledger accepted (w3-routine/685).
     """
     withheld = (
         data.valuation_adjustment is None
         or scoped
         or filtered.ledger.load_errors
-        or any(_unvalued(balance, conversion) for balance in balances)
+        or any(_unvalued(balance, conversion) for balance in (*balances, data.unrooted_balance))
     )
     return {
         name: None if withheld else _headline(getattr(data, name), conversion)
-        for name in ("valuation_adjustment", "rounding_residual")
+        for name in ("valuation_adjustment", "rounding_residual", "unrooted_balance")
     }
 
 
