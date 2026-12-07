@@ -146,6 +146,85 @@ describe("balances.discrepancy through the shell", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
+  it("fills a quoted alias the pipeline unquotes into the supported form", async () => {
+    queryMock.mockResolvedValue({
+      columns: ["d", "date", "account", "amount"],
+      rows: [
+        [
+          null,
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+        [null, "2024-01-06", "Assets:Bank", { number: "10", currency: "USD" }],
+      ],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params('SELECT discrepancy AS "d" FROM balances'),
+    );
+
+    expect(queryMock.mock.calls[0]?.[2]).toBe(
+      "SELECT discrepancy AS d, date, account, amount FROM balances",
+    );
+    expect(result.table!.rows).toEqual([[{ USD: "-989.00" }], [null]]);
+  });
+
+  it("fills a projection a block comment annotates", async () => {
+    queryMock.mockResolvedValue({
+      columns: ["discrepancy", "date", "account", "amount"],
+      rows: [
+        [
+          null,
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+        [null, "2024-01-06", "Assets:Bank", { number: "10", currency: "USD" }],
+      ],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params("SELECT /* failed-scale audit */ discrepancy FROM balances"),
+    );
+
+    // The comment blanks keep their width (offset-preserving strip), exactly
+    // as the engine receives every other comment-carrying query.
+    expect(queryMock.mock.calls[0]?.[2]).toBe(
+      "SELECT                          discrepancy, date, account, amount FROM balances",
+    );
+    expect(result.table!.rows).toEqual([[{ USD: "-989.00" }], [null]]);
+  });
+
+  it("fills a quoted balances table exactly like the bare one", async () => {
+    queryMock.mockResolvedValue({
+      columns: ["discrepancy", "date", "account", "amount"],
+      rows: [
+        [
+          null,
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+        [null, "2024-01-06", "Assets:Bank", { number: "10", currency: "USD" }],
+      ],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params('SELECT discrepancy FROM "balances"'),
+    );
+
+    // The quote blanks keep their width (offset-preserving unquote), exactly
+    // as the engine receives every other quoted-table query.
+    expect(queryMock.mock.calls[0]?.[2]).toBe(
+      "SELECT discrepancy, date, account, amount FROM  balances ",
+    );
+    expect(result.table!.rows).toEqual([[{ USD: "-989.00" }], [null]]);
+  });
+
   it("refuses discrepancy as a filter instead of answering over NULL", async () => {
     const error = await service()
       .queryShell(params("SELECT account FROM balances WHERE discrepancy"))
