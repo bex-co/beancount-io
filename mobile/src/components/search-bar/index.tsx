@@ -14,6 +14,7 @@ import { fontSizes, space, useTheme } from "@/common/theme";
 import { iconActionSize } from "@/common/theme/spacing";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { leadingInputTextAlign } from "@/common/rtl";
 import { ColorTheme } from "@/types/theme-props";
 import {
   SEARCH_BAR_RADIUS,
@@ -60,6 +61,7 @@ const getStyles = (theme: ColorTheme) =>
       flex: 1,
       fontSize: fontSizes.lg,
       color: theme.black90,
+      textAlign: leadingInputTextAlign(),
     },
     // RN gives a bare TextInput its own vertical padding on Android, which
     // pushes the text off-centre inside the field. Scoped to Android: on iOS
