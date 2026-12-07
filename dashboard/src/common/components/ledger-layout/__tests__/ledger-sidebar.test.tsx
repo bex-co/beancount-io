@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { format } from "date-fns";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
 import { LedgerSidebar } from "../ledger-sidebar";
 
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   eventsDocument: {},
   errors: [] as Array<{ message: string }>,
   events: [] as Array<{ date: string }>,
+  upcomingEventsDays: 7,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -68,7 +70,7 @@ vi.mock("@/common/lib/utils/encode.ts", () => ({
 }));
 
 vi.mock("@/common/lib/fava-options", () => ({
-  getUpcomingEventsDays: () => 7,
+  getUpcomingEventsDays: () => mocks.upcomingEventsDays,
 }));
 
 vi.mock("@/common/hooks/use-ledger.ts", () => ({
@@ -105,6 +107,7 @@ describe("LedgerSidebar", () => {
     vi.clearAllMocks();
     mocks.errors = [];
     mocks.events = [];
+    mocks.upcomingEventsDays = 7;
   });
 
   it("shows core workflows and keeps specialist destinations collapsed", async () => {
@@ -225,6 +228,50 @@ describe("LedgerSidebar", () => {
     await user.click(statusButton);
     expect(screen.getByRole("link", { name: "Errors" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Events" })).toBeInTheDocument();
+  });
+
+  /**
+   * Fava's help says to set `upcoming-events` to 0 to turn the reminder off,
+   * but an inclusive window still counted an event on its own day (w5/1228).
+   */
+  describe("with upcoming-events set to 0", () => {
+    beforeEach(() => {
+      mocks.upcomingEventsDays = 0;
+      mocks.events = [{ date: format(new Date(), "yyyy-MM-dd") }];
+    });
+
+    it("hides Events on the event's own day", () => {
+      render(
+        <LedgerSidebar
+          ledgerId="alice/book"
+          currentPath="/ledger/alice/book"
+        />,
+      );
+
+      expect(
+        screen.queryByRole("link", { name: /Events/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("leaves the event out of the Status badge and the Events row", () => {
+      mocks.errors = [{ message: "one" }, { message: "two" }];
+
+      // The Events page keeps its own link, which opens the Status group.
+      render(
+        <LedgerSidebar
+          ledgerId="alice/book"
+          currentPath="/ledger/alice/book/events"
+        />,
+      );
+
+      expect(screen.getByRole("button", { name: /Status/ })).toHaveTextContent(
+        "2",
+      );
+      const eventsRow = screen
+        .getByRole("link", { name: "Events" })
+        .closest("li");
+      expect(eventsRow).toHaveTextContent(/^Events$/);
+    });
   });
 
   it("exposes a labelled Ledger navigation landmark", () => {

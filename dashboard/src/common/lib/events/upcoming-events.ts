@@ -1,8 +1,10 @@
 import { format } from "date-fns";
 
 /**
- * How many events fall inside the inclusive window from today to
- * `upcomingEventsDays` days ahead.
+ * How many events are less than `upcomingEventsDays` days away, as Fava's
+ * `upcoming-events` option counts them: today through today + N - 1. So 7
+ * covers a week starting today, and 0 counts nothing, which is how Fava's help
+ * says to turn the reminder off.
  *
  * Events carry a plain calendar date, so the window has to be the viewer's
  * calendar days too. `toISOString()` converts local midnight to UTC first,
@@ -24,6 +26,6 @@ export function countUpcomingEvents(
   const endDateString = format(endDate, "yyyy-MM-dd");
 
   return events.filter(
-    (event) => event.date >= todayString && event.date <= endDateString,
+    (event) => event.date >= todayString && event.date < endDateString,
   ).length;
 }
