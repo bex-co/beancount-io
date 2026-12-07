@@ -12,7 +12,7 @@ from beancount.core.account import is_valid as is_valid_account
 from beancount.core.amount import Amount
 
 from fava.helpers import BeancountError
-from fava.util.date import INTERVALS, days_in_daterange
+from fava.util.date import days_in_daterange, get_interval
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -21,7 +21,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from fava.beans.abc import Custom
     from fava.ledger import FavaLedger
-    from fava.util.date import Interval
+    from fava.util.date import FiscalYearEnd, Interval
 
 
 class Budget(NamedTuple):
@@ -54,6 +54,7 @@ class BudgetModule:
     def load_file(self) -> None:
         self._budget_entries, self.errors = parse_budgets(
             self.ledger.all_entries_by_type.Custom,
+            self.ledger.fava_options.fiscal_year_end,
         )
 
     @property
@@ -111,11 +112,14 @@ class BudgetModule:
 
 def parse_budgets(
     custom_entries: Sequence[Custom],
+    fye: FiscalYearEnd,
 ) -> tuple[BudgetDict, Sequence[BudgetError]]:
     """Parse budget directives from custom entries.
 
     Args:
         custom_entries: the Custom entries to parse budgets from.
+        fye: the ledger's fiscal year end, under which `fiscal_year` and
+            `fiscal_quarter` are budget intervals, as in Fava 1.31.
 
     Returns:
         A dict of accounts to lists of budgets.
@@ -140,7 +144,7 @@ def parse_budgets(
                     ),
                 )
                 continue
-            interval = INTERVALS.get(str(entry.values[1].value).lower())
+            interval = get_interval(str(entry.values[1].value), fye)
             if not interval:
                 errors.append(
                     BudgetError(

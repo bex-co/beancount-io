@@ -499,7 +499,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
 
     entry = writer.custom_entry(directive)
     # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-    budgets, errors = parse_budgets([cast(Any, entry)])
+    budgets, errors = parse_budgets([cast(Any, entry)], _budget_year_end(file, entry))
     if errors:
         subject, why = budget_refusal(errors[0])
         raise protocol.UsageError(
@@ -549,6 +549,35 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         )
     answered["warnings"] = [*resigned, *answered["warnings"], *unmatched]
     return answered | _FRESH
+
+
+def _budget_year_end(file: Path, entry: Any) -> Any:
+    """The fiscal year end a budget line's interval is read under, as the report reads it (w3-routine/687).
+
+    `fiscal_year` and `fiscal_quarter` are budget intervals only under the
+    ledger's own `fiscal-year-end`, so only a line naming one reads the
+    ledger's files for it; every other interval means the same under any.
+    """
+    from beancount.core.data import Custom
+
+    from bea_engine.ledger.reader import authored_entries
+    from bea_engine.report import FISCAL_INTERVALS
+    from fava.util.date import END_OF_YEAR
+
+    values = entry.values
+    if len(values) < 2 or str(values[1].value).lower() not in FISCAL_INTERVALS:
+        return END_OF_YEAR
+    return _fiscal_year_end_of(authored_entries(write.LedgerSnapshot.capture(file), Custom))
+
+
+def _fiscal_year_end_of(entries: list[Any]) -> Any:
+    """The fiscal year end Fava reads from a ledger's `fava-option` lines: the last valid one, in ledger order."""
+    from beancount.core.data import Custom, entry_sortkey
+
+    from fava.core.fava_options import parse_options
+
+    customs = sorted((entry for entry in entries if isinstance(entry, Custom)), key=entry_sortkey)
+    return parse_options(cast(Any, customs))[0].fiscal_year_end
 
 
 def _signed_budget(directive: Any, budget: Any, income_root: str) -> tuple[Any, list[str]]:
@@ -1042,10 +1071,11 @@ def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]
         return lambda account: budget_end(account, opens, closes)
 
     lines: dict[str, list[Any]] = {}
+    year_end = _fiscal_year_end_of(after)
     for entry in after:
         if isinstance(entry, Custom) and entry.type == "budget":
             # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-            budgets, _ = parse_budgets([cast(Any, entry)])
+            budgets, _ = parse_budgets([cast(Any, entry)], year_end)
             for account in budgets:
                 lines.setdefault(account, []).append(entry)
     then, now = ends(before), ends(after)

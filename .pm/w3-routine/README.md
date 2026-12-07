@@ -102,7 +102,6 @@
 
 ## Inbox
 
-- [687](./687.md) — `bea report budget` skips `fiscal_year` and `fiscal_quarter` budget lines on a ledger that sets a fiscal year end (≤1h, cli) ← routine `dashboard-qa` 2026-12-06
 - [650](./done/650.md) — Saving a file shows "Out of date — click to refresh" for the user's own write (≤1h) ← user report 2026-11-01 — **done** 2026-11-01 (`2ef426039`)
 - [648](./done/648.md) — Fix the web Starter copy promising an example transaction and rename the create button from Save (≤1h) ← `/pm-brainstorm w3-routine` 2026-10-20 candidate 7, from ADR021 — **done** 2026-10-20 (`2f11faa72`)
 

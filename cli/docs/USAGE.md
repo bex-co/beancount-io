@@ -3032,8 +3032,10 @@ bea add custom --date 2026-01-01 -t budget \
 
 It refuses (exit **2**, nothing written), in the words the report would use for
 the line, a budget the report would ignore: a first value that is not an
-account, an interval other than daily, weekly, monthly, quarterly or yearly, or
-a third value that is not an `amount:NUMBER CURRENCY`. It also refuses a budget
+account, an interval other than daily, weekly, monthly, quarterly or yearly
+(or, as in Fava, `fiscal_year` and `fiscal_quarter` on a ledger whose
+`fiscal-year-end` is not 12-31; see fiscal periods below), or a third value
+that is not an `amount:NUMBER CURRENCY`. It also refuses a budget
 on an account the ledger does not open, directly or as the parent of an opened
 account (`Expenses:Home` while only `Expenses:Home:Rent` is open is accepted),
 naming the nearest opened accounts, because no spending would ever match it.
@@ -3093,7 +3095,10 @@ written.
   closed account out; nothing else needs writing to end it. It is spread by
   day, so a period shorter than its
   interval (the ledger's first or last month, or `--time` starting or ending
-  mid-month) gets its share; exact day shares are accumulated before one final half-up rounding,
+  mid-month) gets its share; a `"fiscal_year"` or `"fiscal_quarter"` line is
+  spread over the ledger's fiscal periods, so under `"06-30"` a 21,600.00
+  fiscal-year budget dated 2026-01-01 reads 10,711.23 for FY2026 (181 of its
+  365 days) and 21,600.00 for FY2027; exact day shares are accumulated before one final half-up rounding,
   using at least the fractional digits of its declared budget. A whole month
   reads as declared even when actuals use whole units. Explicit display
   precision still controls human tables;
