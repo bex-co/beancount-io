@@ -14,6 +14,7 @@ import de from "@/i18n/locales/de";
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
+  isMobile: false,
   language: null as "en" | "de" | null,
   fileNavigate: vi.fn(),
   queryOptions: [] as Array<{ skip?: boolean }>,
@@ -94,7 +95,7 @@ vi.mock("@/common/hooks/use-theme", () => ({
 }));
 
 vi.mock("@/common/hooks/use-mobile", () => ({
-  useIsMobile: () => false,
+  useIsMobile: () => mocks.isMobile,
 }));
 
 vi.mock("@/common/lib/errors/error-message", () => ({
@@ -140,6 +141,7 @@ const entry = {
 describe("EntryContextDialog", () => {
   beforeEach(() => {
     mocks.canWrite = true;
+    mocks.isMobile = false;
     mocks.language = null;
     mocks.loading = false;
     mocks.error = undefined;
@@ -473,11 +475,22 @@ describe("EntryContextDialog", () => {
       ],
     } as never;
 
-    it("renders the read-only generated panel instead of querying for a source", () => {
-      // A generated entry has no source directive, so the context query could
-      // only answer NOT_FOUND and the dialog used to be a dead end.
-      mocks.contextData = null;
+    // A generated entry has no source directive, so its context read answers
+    // NOT_FOUND; the dialog explains that instead of a dead-end error.
+    const notFound = (message = "Entry with ID 'hash-pad' not found") =>
+      new CombinedGraphQLErrors({
+        errors: [{ message, extensions: { code: "NOT_FOUND" } }],
+      });
+    const readWasMade = () =>
+      mocks.queryOptions.length > 0 &&
+      mocks.queryOptions.every((options) => !options.skip);
 
+    beforeEach(() => {
+      mocks.contextData = null;
+      mocks.error = notFound();
+    });
+
+    it("renders the read-only generated panel when the source read finds none", () => {
       render(
         <EntryContextDialog
           open
@@ -487,7 +500,7 @@ describe("EntryContextDialog", () => {
         />,
       );
 
-      expect(mocks.queryOptions.every((options) => options.skip)).toBe(true);
+      expect(readWasMade()).toBe(true);
       expect(
         screen.getByText("journal.generatedEntryTitle"),
       ).toBeInTheDocument();
@@ -511,6 +524,10 @@ describe("EntryContextDialog", () => {
       expect(
         screen.queryByText("journal.noEntryContext"),
       ).not.toBeInTheDocument();
+      // No "could not be found" error, and no Try Again that could never
+      // find a source.
+      expect(screen.queryByText("error.generic")).not.toBeInTheDocument();
+      expect(screen.queryByText("common.tryAgain")).not.toBeInTheDocument();
     });
 
     it("offers no source, edit, or delete affordances even for writers", () => {
@@ -638,7 +655,7 @@ describe("EntryContextDialog", () => {
 
     for (const language of ["en", "de"] as const) {
       it.each(generatedCases)(
-        `names the generated $flag table and its columns in ${language} without a source read`,
+        `names the generated $flag table and its columns in ${language} when its read finds no source`,
         ({ entry: generated, explanation, rows: byLanguage }) => {
           mocks.language = language;
           const rows = byLanguage[language];
@@ -687,8 +704,9 @@ describe("EntryContextDialog", () => {
             expect(isolated).toHaveStyle({ unicodeBidi: "isolate" });
           }
           expect(screen.getByText(messages[explanation])).toBeVisible();
-          expect(mocks.queryOptions).toHaveLength(0);
-          expect(mocks.mutationCallCount).toBe(0);
+          expect(readWasMade()).toBe(true);
+          expect(mocks.deleteMutation).not.toHaveBeenCalled();
+          expect(mocks.updateMutation).not.toHaveBeenCalled();
           expect(mocks.fileNavigate).not.toHaveBeenCalled();
           for (const name of [
             messages["journal.openEntrySource"],
@@ -725,7 +743,6 @@ describe("EntryContextDialog", () => {
         />,
       );
       const table = screen.getByRole("table", { name: "Postings" });
-      const headingId = table.getAttribute("aria-labelledby");
       const row = within(table).getAllByRole("row")[1];
       expect(
         within(row)
@@ -733,20 +750,23 @@ describe("EntryContextDialog", () => {
           .map((cell) => cell.textContent),
       ).toEqual(["Assets:Brokerage:ACME", ""]);
 
+      // Another entry remounts the panel, so the table is named by the new
+      // entry's own Postings heading.
       rerender(<EntryContextDialog {...props} entry={conversionEntry} />);
       expect(screen.getByRole("table", { name: "Postings" })).toHaveAttribute(
         "aria-labelledby",
-        headingId,
+        screen.getByRole("heading", { name: "Postings", level: 3 }).id,
       );
       expect(screen.getByText("0.01663 USD")).toBeInTheDocument();
       expect(
         screen.queryByText("Assets:Brokerage:ACME"),
       ).not.toBeInTheDocument();
-      expect(mocks.queryOptions).toHaveLength(0);
-      expect(mocks.mutationCallCount).toBe(0);
+      expect(readWasMade()).toBe(true);
+      expect(mocks.deleteMutation).not.toHaveBeenCalled();
+      expect(mocks.updateMutation).not.toHaveBeenCalled();
     });
 
-    it("returns focus to the generated opening control after Escape without a source read", async () => {
+    it("returns focus to the generated opening control after Escape", async () => {
       const user = userEvent.setup();
       const opener = document.createElement("button");
       opener.textContent = "2025-08-31";
@@ -765,16 +785,14 @@ describe("EntryContextDialog", () => {
         rerender(<EntryContextDialog {...props} open={false} />);
         await waitFor(() => expect(opener).toHaveFocus());
         expect(screen.queryByRole("table")).not.toBeInTheDocument();
-        expect(mocks.queryOptions).toHaveLength(0);
-        expect(mocks.mutationCallCount).toBe(0);
+        expect(mocks.deleteMutation).not.toHaveBeenCalled();
+        expect(mocks.updateMutation).not.toHaveBeenCalled();
       } finally {
         opener.remove();
       }
     });
 
-    it("explains a generated opening balance without querying for a source", () => {
-      mocks.contextData = null;
-
+    it("explains a generated opening balance its read finds no source for", () => {
       render(
         <EntryContextDialog
           open
@@ -784,7 +802,7 @@ describe("EntryContextDialog", () => {
         />,
       );
 
-      expect(mocks.queryOptions.every((options) => options.skip)).toBe(true);
+      expect(readWasMade()).toBe(true);
       expect(
         screen.getByText("journal.generatedOpeningExplanation"),
       ).toBeInTheDocument();
@@ -824,8 +842,6 @@ describe("EntryContextDialog", () => {
     });
 
     it("explains a generated conversion in its own words", () => {
-      mocks.contextData = null;
-
       render(
         <EntryContextDialog
           open
@@ -835,7 +851,7 @@ describe("EntryContextDialog", () => {
         />,
       );
 
-      expect(mocks.queryOptions.every((options) => options.skip)).toBe(true);
+      expect(readWasMade()).toBe(true);
       expect(
         screen.getByText("journal.generatedConversionExplanation"),
       ).toBeInTheDocument();
@@ -848,10 +864,7 @@ describe("EntryContextDialog", () => {
       expect(screen.getByText("0.01663 USD")).toBeInTheDocument();
     });
 
-    it("leaves an unknown flag on the ordinary source path", () => {
-      mocks.contextData = null;
-      mocks.error = new Error("boom");
-
+    it("reports a missing source as missing for any other flag", () => {
       render(
         <EntryContextDialog
           open
@@ -861,10 +874,163 @@ describe("EntryContextDialog", () => {
         />,
       );
 
-      // Only P, S and C are claimed; anything else must still be fetched, so a
-      // genuinely missing source is still reported as missing.
-      expect(mocks.queryOptions.some((options) => options.skip)).toBe(false);
+      // Only P, S and C are explained as generated; for anything else a
+      // NOT_FOUND is a genuinely missing source and keeps its error.
+      expect(readWasMade()).toBe(true);
       expect(screen.getByText("error.generic")).toBeInTheDocument();
+      expect(
+        screen.queryByText("journal.generatedEntryTitle"),
+      ).not.toBeInTheDocument();
+    });
+
+    // w5/1254: the API accepts any capital letter as a flag (w21/652), so a
+    // reader may write an S, P or C entry. The flag alone hid its source,
+    // Save and Delete behind "This opening balance was generated…".
+    const writtenCases = [
+      {
+        flag: "S",
+        entry: summarizationEntry,
+        explanation: "journal.generatedOpeningExplanation",
+      },
+      {
+        flag: "P",
+        entry: generatedEntry,
+        explanation: "journal.generatedEntryExplanation",
+      },
+      {
+        flag: "C",
+        entry: conversionEntry,
+        explanation: "journal.generatedConversionExplanation",
+      },
+    ];
+
+    it.each(writtenCases)(
+      "opens a $flag entry the reader wrote with its source, Save and Delete",
+      async ({ flag, entry: written, explanation }) => {
+        const user = userEvent.setup();
+        const slice = `2026-11-20 ${flag} "written with flag ${flag}"\n  Assets:Cash  -9.00 EUR\n  Income:Dividends  9.00 EUR\n`;
+        mocks.error = undefined;
+        mocks.contextData = {
+          entry: { meta: { filename: "main.bean", lineno: 95 } },
+          slice,
+          sha256sum: "sha-written",
+          balances_before: null,
+          balances_after: null,
+          generated_from: null,
+        };
+
+        render(
+          <EntryContextDialog
+            open
+            onOpenChange={vi.fn()}
+            entry={written}
+            ledgerId="open_ledger/example"
+          />,
+        );
+
+        expect(readWasMade()).toBe(true);
+        expect(screen.getByText("main.bean:95")).toBeInTheDocument();
+        expect(screen.getByLabelText("entry-source")).toHaveValue(slice);
+        expect(screen.getByLabelText("entry-source")).not.toHaveAttribute(
+          "readonly",
+        );
+        expect(screen.getByText("common.save")).toBeInTheDocument();
+        expect(screen.queryByText(explanation)).not.toBeInTheDocument();
+        expect(
+          screen.queryByText("journal.generatedEntryTitle"),
+        ).not.toBeInTheDocument();
+
+        await user.click(screen.getByText("common.delete"));
+        await user.click(await screen.findByText("journal.entryDeleteConfirm"));
+        await waitFor(() => {
+          expect(mocks.deleteMutation).toHaveBeenCalledWith({
+            variables: {
+              ledgerId: "open_ledger/example",
+              input: {
+                entryHash: (written as { entry_hash: string }).entry_hash,
+                sha256sum: "sha-written",
+              },
+            },
+          });
+        });
+      },
+    );
+
+    it.each(writtenCases)(
+      "shows the usual loading state, not a generated verdict, while a $flag entry's read is pending",
+      ({ entry: pending, explanation }) => {
+        mocks.error = undefined;
+        mocks.loading = true;
+
+        render(
+          <EntryContextDialog
+            open
+            onOpenChange={vi.fn()}
+            entry={pending}
+            ledgerId="open_ledger/example"
+          />,
+        );
+
+        expect(
+          screen.getByText("journal.loadingEntryContext"),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(explanation)).not.toBeInTheDocument();
+        expect(
+          screen.queryByText("journal.generatedEntryTitle"),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(writtenCases)(
+      "explains a $flag row a plugin ledger refuses to find a source for",
+      ({ entry: refused, explanation }) => {
+        // A ledger with a rewriting plugin words its "not found" as a refusal
+        // (`entryNotResolvableError` in the ledger service).
+        mocks.error = new CombinedGraphQLErrors({
+          errors: [
+            {
+              message:
+                "Operation 'edit' not allowed: this entry is generated or modified by a fava plugin",
+              extensions: { code: "OPERATION_NOT_ALLOWED" },
+            },
+          ],
+        });
+
+        render(
+          <EntryContextDialog
+            open
+            onOpenChange={vi.fn()}
+            entry={refused}
+            ledgerId="open_ledger/example"
+          />,
+        );
+
+        expect(screen.getByText(explanation)).toBeInTheDocument();
+        expect(screen.queryByText("error.generic")).not.toBeInTheDocument();
+      },
+    );
+
+    it("lists a generated entry's postings once on a phone, in the preview", () => {
+      mocks.isMobile = true;
+      try {
+        render(
+          <EntryContextDialog
+            open
+            onOpenChange={vi.fn()}
+            entry={generatedEntry}
+            ledgerId="open_ledger/example"
+          />,
+        );
+
+        expect(
+          screen.getByText("journal.generatedEntryExplanation"),
+        ).toBeInTheDocument();
+        expect(screen.getAllByText("Assets:Cash")).toHaveLength(1);
+        expect(screen.getAllByText("10.00 USD")).toHaveLength(1);
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      } finally {
+        mocks.isMobile = false;
+      }
     });
 
     it("leaves an ordinary row with no metadata on the source path", () => {

@@ -47,15 +47,16 @@ interface EntryContextDialogProps {
 }
 
 /**
- * Flags the report generates rather than reads from a source directive. `P`
- * comes from a `pad`; `S` and `C` are produced when an account journal is
- * clamped to a time range — the opening balance carried in, and the conversion
- * that clears the residual cost balance. None of them exists in the ledger
- * text, so none has a source line to fetch, edit or delete, and asking for one
- * is what produced "The requested resource could not be found."
+ * Flags a report gives the entries it generates rather than reads from a
+ * source directive. `P` comes from a `pad`; `S` and `C` are produced when an
+ * account journal is clamped to a time range — the opening balance carried in,
+ * and the conversion that clears the residual cost balance. None of those
+ * exists in the ledger text, so its context read finds no source.
  *
- * Only these three are claimed. An unknown flag still takes the ordinary path,
- * so a genuinely missing source is still reported as missing.
+ * The flag alone decides nothing: the API accepts any capital letter, so a
+ * reader may write an `S` entry of their own, and it has a source to edit
+ * (w5/1254). The read decides; the flag picks the explanation when it finds
+ * no source. Any other flag keeps the read's own error.
  */
 const GENERATED_FLAGS = {
   P: "journal.generatedEntryExplanation",
@@ -66,7 +67,7 @@ const GENERATED_FLAGS = {
 type GeneratedFlag = keyof typeof GENERATED_FLAGS;
 
 /** Narrowed to transactions — only `JournalTransaction` carries `flag`. */
-function isGeneratedEntry(
+function mayBeGenerated(
   entry: JournalDirectiveType | null,
 ): entry is JournalTransaction & { flag: GeneratedFlag } {
   return (
@@ -80,11 +81,14 @@ function isGeneratedEntry(
 /**
  * Read-only panel for a generated entry, built from the journal row the caller
  * already has. No source, edit, or delete actions exist for generated entries.
+ * `postings` is off where the phone preview above already lists them.
  */
 function GeneratedEntryPanel({
   entry,
+  postings: showPostings,
 }: {
   entry: JournalTransaction & { flag: GeneratedFlag };
+  postings: boolean;
 }) {
   const { t } = useTranslations();
   const postingsHeadingId = useId();
@@ -109,41 +113,43 @@ function GeneratedEntryPanel({
           <span>{entry.narration || "—"}</span>
         </div>
       </div>
-      <div className="space-y-1">
-        <h3 id={postingsHeadingId} className="text-sm font-semibold">
-          {t("journal.postings")}
-        </h3>
-        <Table aria-labelledby={postingsHeadingId}>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">{t("common.accountColumn")}</TableHead>
-              <TableHead scope="col" className="text-end">
-                {t("journal.unitsHeader")}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {postings.map((posting, index) => (
-              <TableRow
-                key={`${posting.account}-${index}`}
-                className="border-border"
-              >
-                <TableCell className="font-mono text-sm py-2">
-                  {posting.account}
-                </TableCell>
-                <TableCell className="font-mono text-sm text-end py-2">
-                  {posting.units && (
-                    <LedgerAmount
-                      number={posting.units.number}
-                      currency={posting.units.currency}
-                    />
-                  )}
-                </TableCell>
+      {showPostings && (
+        <div className="space-y-1">
+          <h3 id={postingsHeadingId} className="text-sm font-semibold">
+            {t("journal.postings")}
+          </h3>
+          <Table aria-labelledby={postingsHeadingId}>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">{t("common.accountColumn")}</TableHead>
+                <TableHead scope="col" className="text-end">
+                  {t("journal.unitsHeader")}
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {postings.map((posting, index) => (
+                <TableRow
+                  key={`${posting.account}-${index}`}
+                  className="border-border"
+                >
+                  <TableCell className="font-mono text-sm py-2">
+                    {posting.account}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm text-end py-2">
+                    {posting.units && (
+                      <LedgerAmount
+                        number={posting.units.number}
+                        currency={posting.units.currency}
+                      />
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
@@ -187,7 +193,7 @@ export function EntryContextDialog({
   const { t, i18n } = useTranslations();
   // Below `md` the entry reads as postings first, its source behind a tap.
   const phonePreview = useIsMobile();
-  const generatedEntry = isGeneratedEntry(entry) ? entry : null;
+  const generatedEntry = mayBeGenerated(entry) ? entry : null;
   const entryHash = entry?.entry_hash ?? "";
   const skipFocusRestoreRef = useRef(false);
   const entryLabel = describeEntry(entry);
@@ -267,42 +273,39 @@ export function EntryContextDialog({
           )}
         </DialogHeader>
         <div className="flex-1 overflow-y-auto">
-          {generatedEntry ? (
-            <GeneratedEntryPanel entry={generatedEntry} />
-          ) : (
-            <>
-              {phonePreview && entry && isJournalTransaction(entry) && (
-                // What the entry did, readable at a phone's width; its
-                // source stays one tap away.
-                <div className="mb-4 overflow-hidden rounded-lg border">
-                  <JournalPostings
-                    directive={entry}
-                    showPostings
-                    compact
-                    card
-                  />
-                </div>
-              )}
-              <EntryContextPanel
-                key={`${ledgerId}:${entryHash}`}
-                entryHash={entryHash}
-                ledgerId={ledgerId}
-                entry={entry}
-                collapseSource={phonePreview}
-                skip={!open || !entryHash}
-                onSourceNavigate={() => {
-                  skipFocusRestoreRef.current = true;
-                }}
-                onDirtyChange={setDirty}
-                onPendingChange={setWriting}
-                confirmLeave={requestLeave}
-                onSuccess={() => {
-                  onOpenChange(false);
-                  onSuccess?.();
-                }}
-              />
-            </>
+          {phonePreview && entry && isJournalTransaction(entry) && (
+            // What the entry did, readable at a phone's width; its source
+            // stays one tap away.
+            <div className="mb-4 overflow-hidden rounded-lg border">
+              <JournalPostings directive={entry} showPostings compact card />
+            </div>
           )}
+          <EntryContextPanel
+            key={`${ledgerId}:${entryHash}`}
+            entryHash={entryHash}
+            ledgerId={ledgerId}
+            entry={entry}
+            collapseSource={phonePreview}
+            skip={!open || !entryHash}
+            notFound={
+              generatedEntry && (
+                <GeneratedEntryPanel
+                  entry={generatedEntry}
+                  postings={!phonePreview}
+                />
+              )
+            }
+            onSourceNavigate={() => {
+              skipFocusRestoreRef.current = true;
+            }}
+            onDirtyChange={setDirty}
+            onPendingChange={setWriting}
+            confirmLeave={requestLeave}
+            onSuccess={() => {
+              onOpenChange(false);
+              onSuccess?.();
+            }}
+          />
         </div>
         <Dialog
           open={pendingLeave !== null}

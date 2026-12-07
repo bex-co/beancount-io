@@ -1,4 +1,4 @@
-import { useState, useEffect, useId, useRef } from "react";
+import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
@@ -106,16 +106,33 @@ export interface EntryContextPanelProps {
    * for editing, not reading.
    */
   collapseSource?: boolean;
+  /**
+   * Shown in place of the error when the first read finds no source for the
+   * entry: one a report generated (a pad's, a time range's opening or
+   * conversion) has none, so no Try Again would find it (w5/1254).
+   */
+  notFound?: ReactNode;
+}
+
+function hasErrorCode(error: unknown, codes: readonly string[]): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some((item) => codes.includes(String(item.extensions?.code)))
+  );
 }
 
 /** A save that missed because the entry changed or vanished since loading. */
 function isStaleEntry(error: unknown): boolean {
-  return (
-    CombinedGraphQLErrors.is(error) &&
-    error.errors.some((item) =>
-      ["NOT_FOUND", "CONFLICT"].includes(String(item.extensions?.code)),
-    )
-  );
+  return hasErrorCode(error, ["NOT_FOUND", "CONFLICT"]);
+}
+
+/**
+ * A read that found no source text for the entry. A ledger with a plugin
+ * that rewrites entries words that as a refusal, since the entry may be one
+ * the plugin made.
+ */
+function foundNoSource(error: unknown): boolean {
+  return hasErrorCode(error, ["NOT_FOUND", "OPERATION_NOT_ALLOWED"]);
 }
 
 function EntryContextLoading() {
@@ -710,6 +727,7 @@ export function EntryContextPanel({
   confirmLeave,
   onSaved,
   collapseSource,
+  notFound,
 }: EntryContextPanelProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -834,6 +852,7 @@ export function EntryContextPanel({
   // A refresh keeps the shown entry, and any draft in it, mounted; only a
   // first read swaps in the error or loading view (dashboard AGENTS.md).
   if (firstRead.failure && !data) {
+    if (notFound && foundNoSource(firstRead.failure)) return notFound;
     return (
       <EntryContextError
         error={firstRead.failure}
