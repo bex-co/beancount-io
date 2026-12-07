@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { changePercent, formatChangePercent } from "../d3/change-percent";
+import { setNumberLocale } from "../number-locale";
 
 const pct = (baseline: number, value: number) =>
   changePercent(baseline, value)?.toFixed(2) ?? null;
@@ -184,6 +185,45 @@ describe("describeChange", () => {
     });
   });
 
+  // w23-routine/278: Persian amounts use U+06F0–U+06F9 digits, so testing
+  // `/[1-9]/` directly collapsed every zero-baseline or sign-crossing change
+  // to flat unsigned "$۰٫۰۰".
+  it("keeps non-zero Persian changes signed and coloured while preserving genuine zeros", () => {
+    setNumberLocale("fa");
+    try {
+      expect(describeChange(17108.51, null, money)).toEqual({
+        amount: "+$۱۷٬۱۰۸٫۵۱",
+        flat: false,
+      });
+      expect(describeChange(-49.75, null, money)).toEqual({
+        amount: "-$۴۹٫۷۵",
+        flat: false,
+      });
+      expect(describeChange(0, null, money)).toEqual({
+        amount: "$۰٫۰۰",
+        flat: true,
+      });
+      expect(describeChange(0.001, null, money)).toEqual({
+        amount: "$۰٫۰۰",
+        flat: true,
+      });
+      expect(describeChange(-0.002, null, money)).toEqual({
+        amount: "$۰٫۰۰",
+        flat: true,
+      });
+      expect(describeChange(3924, { flat: false }, money)).toEqual({
+        amount: "+$۳٬۹۲۴٫۰۰",
+        flat: false,
+      });
+      expect(describeChange(5, { flat: true }, money)).toEqual({
+        amount: "+$۵٫۰۰",
+        flat: true,
+      });
+    } finally {
+      setNumberLocale("en");
+    }
+  });
+
   it("is what the change row uses for its colour and text", () => {
     const src = require("fs")
       .readFileSync(
@@ -220,6 +260,21 @@ describe("changeReadsFlat", () => {
     // -0.005% rounds to -0.01% half away from zero, matching +0.005% -> +0.01%.
     expect(changeReadsFlat(20000, 19999, money)).toBe(false);
     expect(changeReadsFlat(20000, 20001, money)).toBe(false);
+  });
+
+  // w23-routine/278: Persian zero-baseline and sign-crossing ranges read flat
+  // and painted the chart line and fill neutral grey.
+  it("keeps non-zero Persian moves coloured and genuine zeros flat", () => {
+    setNumberLocale("fa");
+    try {
+      expect(changeReadsFlat(0, 17108.51, money)).toBe(false);
+      expect(changeReadsFlat(0, -49.75, money)).toBe(false);
+      expect(changeReadsFlat(-100, 50, money)).toBe(false);
+      expect(changeReadsFlat(0, 0, money)).toBe(true);
+      expect(changeReadsFlat(0, 0.001, money)).toBe(true);
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("is what the chart's line colour follows at rest", () => {

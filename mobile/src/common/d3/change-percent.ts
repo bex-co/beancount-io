@@ -1,3 +1,4 @@
+import { toAsciiNumerals } from "../ascii-numerals";
 import { parseDecimal, roundDecimal } from "../decimal-number";
 import { percentSign } from "../number-locale";
 import { groupThousands } from "../number-utils";
@@ -68,7 +69,9 @@ export function describeChange(
   format: (value: number, includePlus?: boolean) => string,
 ): { amount: string; flat: boolean } {
   const amount = format(change, true);
-  const roundsToNothing = !/[1-9]/.test(amount);
+  // Localized locales (e.g. Persian `۰–۹`) emit non-ASCII digits, so fold them
+  // before checking for a non-zero digit (w23-routine/278).
+  const roundsToNothing = !/[1-9]/.test(toAsciiNumerals(amount));
   if (pct !== null) return { amount, flat: pct.flat };
   return roundsToNothing
     ? { amount: format(0), flat: true }

@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { en } from "../../../translations/en";
 import { translationLocales } from "../../../translations/__tests__/locale-parity";
+import { setNumberLocale } from "../../number-locale";
+import { formatSignedMoneyWithCurrency } from "../../number-utils";
 import {
   CHART_STEP_REST_MS,
   chartPointText,
@@ -81,6 +83,33 @@ describe("the chart's accessibility text", () => {
     expect(chartPointText({ ...series, baseline: 0 }, 0)).toBe(
       "Jan 2026, $1000.00, +$1000.00 since start",
     );
+  });
+
+  // w23-routine/278: VoiceOver read "$۰٫۰۰" for every Persian zero-baseline
+  // or neutral chart point because describeChange tested only ASCII digits.
+  it("announces the signed Persian change from a zero baseline rather than $۰٫۰۰", () => {
+    setNumberLocale("fa");
+    try {
+      const faMoney = (value: number, includePlus?: boolean) =>
+        formatSignedMoneyWithCurrency(value, "USD", includePlus);
+      const faSeries: ChartAccessibilitySeries = {
+        ...series,
+        numbers: [0, 17108.51, 17251.76],
+        baseline: 0,
+        format: faMoney,
+      };
+      expect(chartPointText(faSeries, 1)).toBe(
+        "Feb 2026, $۱۷٬۱۰۸٫۵۱, +$۱۷٬۱۰۸٫۵۱ since start",
+      );
+      expect(chartPointText(faSeries, 0)).toBe(
+        "Jan 2026, $۰٫۰۰, $۰٫۰۰ since start",
+      );
+      expect(
+        chartPointText({ ...faSeries, baseline: 100, neutral: true }, 1),
+      ).toBe("Feb 2026, $۱۷٬۱۰۸٫۵۱, +$۱۷٬۰۰۸٫۵۱ since start");
+    } finally {
+      setNumberLocale("en");
+    }
   });
 });
 
