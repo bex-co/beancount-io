@@ -132,6 +132,83 @@ function typeOf(
   return undefined;
 }
 
+/** Stock's types for a value made of amounts. */
+type AmountKind = "Amount" | "Position" | "Inventory";
+
+const AMOUNT_KINDS: ReadonlySet<string> = new Set([
+  "Amount",
+  "Position",
+  "Inventory",
+]);
+
+/** Aggregates whose value is one of their argument's (stock's `Any` signature). */
+const SAME_KIND_AGGREGATES = new Set(["first", "last", "min", "max"]);
+
+/**
+ * What stock beanquery 0.2.0 (`query_env.py`) returns for each function over
+ * amounts, positions and inventories, by its first argument's type. A type
+ * the function does not take is missing, so it reads `undefined`.
+ */
+const AMOUNT_KIND_CALLS: ReadonlyMap<
+  string,
+  Partial<Record<AmountKind, AmountKind>>
+> = new Map([
+  ["units", { Position: "Amount", Inventory: "Inventory" }],
+  ["cost", { Position: "Amount", Inventory: "Inventory" }],
+  ["value", { Position: "Amount", Inventory: "Inventory" }],
+  ["convert", { Amount: "Amount", Position: "Amount", Inventory: "Inventory" }],
+  ["neg", { Amount: "Amount", Position: "Position", Inventory: "Inventory" }],
+  [
+    "possign",
+    { Amount: "Amount", Position: "Position", Inventory: "Inventory" },
+  ],
+  ["abs", { Position: "Position", Inventory: "Inventory" }],
+  ["filter_currency", { Position: "Position", Inventory: "Inventory" }],
+  [
+    "sum",
+    { Amount: "Inventory", Position: "Inventory", Inventory: "Inventory" },
+  ],
+]);
+
+/**
+ * Stock's type for a SELECT item made of amounts, positions or inventories:
+ * `Amount`, `Position` or `Inventory`, or `undefined` for anything else or
+ * anything it cannot read (w5/1247). The engine's cell does not say: it
+ * answers `convert(sum(position), 'USD')` and `cost(sum(position))`, stock
+ * Inventories, with one Amount. `leafType` types a bare column (the name
+ * rule), and only `only()` is typed without its arguments.
+ */
+export function amountKindOfSelectExpression(
+  columnText: string,
+  leafType: (leaf: string) => string,
+): AmountKind | undefined {
+  return amountKindOf(columnText.trim().toLowerCase(), leafType, 0);
+}
+
+function amountKindOf(
+  text: string,
+  leafType: (leaf: string) => string,
+  depth: number,
+): AmountKind | undefined {
+  const expr = text.trim();
+  if (expr === "" || depth > MAX_DEPTH) return undefined;
+  const inner = unwrapParens(expr);
+  if (inner !== undefined) return amountKindOf(inner, leafType, depth + 1);
+  if (IDENT_RE.test(expr)) {
+    const leaf = leafType(expr);
+    return AMOUNT_KINDS.has(leaf) ? (leaf as AmountKind) : undefined;
+  }
+  const call = parseCall(expr);
+  if (call === undefined) return undefined;
+  if (call.head === "only") return "Amount";
+  const [first] = splitTopLevel(call.argsText, ",");
+  const arg =
+    first === undefined ? undefined : amountKindOf(first, leafType, depth + 1);
+  if (arg === undefined) return undefined;
+  if (SAME_KIND_AGGREGATES.has(call.head)) return arg;
+  return AMOUNT_KIND_CALLS.get(call.head)?.[arg];
+}
+
 /** Whole-text literals. A NULL literal reports `str`, as unfiltered NULL cells do. */
 function typeOfLiteral(expr: string): string | undefined {
   if (isQuoted(expr)) return "str";

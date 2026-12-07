@@ -112,6 +112,27 @@ beanquery prints a set. An empty set reads `""`. The dtype still says `set`
 while the value is a string; returning real JSON arrays is a three-surface
 contract change, still undecided (w23-routine/119).
 
+Amount and Inventory cells are both `{currency: number}` maps in the structured
+result, and they differ on zero (w5/1247). An Amount is one stated quantity, so
+its zero is a value: a `balance … 0 IRAUSD` assertion's `amount` reads
+`{"IRAUSD": "0"}` and `units(position)` of a `0.00 IRAUSD` posting reads
+`{"IRAUSD": "0.00"}`, as written, which is what the text table and stock print.
+An Inventory drops a currency that nets to zero, as Fava's `simple_units` does,
+so a zero-net `sum(units(position))` or an empty running `balance` reads `{}`
+(w23-routine/022, w23-routine/200). The engine's cell cannot tell the two
+apart, because it answers some stock Inventories with one Amount
+(`convert(sum(position), 'USD')`, `cost(sum(position))`). So the column's
+SELECT item decides, typed by stock's signatures
+(`amountKindOfSelectExpression` in `bql-expression-typer.ts`): an Amount
+column (`amount`, `discrepancy`, `price`, `weight`, `units()`, `cost()`,
+`value()` or `convert()` of a position or an amount, `neg()` of an amount,
+`only()`, and `first`, `last`, `min` or `max` of one) keeps its zero, bare or
+aliased. Every other column, and an item the typer cannot read (a subquery's
+column, for one), drops it as before. The oracle queries
+`zero-amount-*` (fixture `zero-amounts.bean`) pin both rules against stock. One
+difference stays: the engine's `neg()` of a zero writes `-0.00`, in the text
+table and now in the structured cell too, where stock writes `0.00`.
+
 REST, GraphQL and MCP share this query producer and its limitations. Reliable
 expression types independent of aliases, including empty or entirely null
 columns, require a supported engine schema. The service does not reconstruct
@@ -1211,12 +1232,10 @@ unaliased call keeps its column name.
 
 A selected `only()` column shows the zero as `{"USD": "0"}` in the structured
 result (REST, MCP `runBqlQueryStructured`, GraphQL `queryShell`) and as
-`0 USD` in the text table. Every other amount cell still shows a zero as `{}`,
-because the engine also answers with an amount where stock's value is an
-inventory: `convert(sum(position), 'USD')` of a settled account reads
-`0.00 USD`, where stock reads an empty inventory. An expression over the call,
-such as `neg(only('USD', x))`, follows that rule too. Three things still read
-otherwise:
+`0 USD` in the text table, as every Amount column does (see "BQL column
+types"). `convert(sum(position), 'USD')` of a settled account still reads `{}`:
+the engine answers `0.00 USD`, but stock's value is an empty inventory. Three
+things still read otherwise:
 
 - An inventory argument that reads NULL reads `0 <currency>`, not NULL,
   because the engine's `convert()` reads NULL as an empty inventory. Stock's
@@ -1236,8 +1255,8 @@ stock: a settled balance, a currency an account never held, cancelled lots,
 `number()`, `currency()`, `coalesce()`, `HAVING`, `ORDER BY`, a currency
 column, a NULL currency, a subquery and a `WHERE` over one.
 `yarn verify:rustledger` fails its "raw engine no longer reads only() of a zero
-sum as NULL" check once an engine bump reads the zero itself. The rewrite and
-the `only()` column rule can go then.
+sum as NULL" check once an engine bump reads the zero itself. The rewrite can
+go then.
 
 ## BQL `BETWEEN`
 

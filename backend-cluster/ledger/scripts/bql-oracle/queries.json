@@ -2505,5 +2505,35 @@
     "ledger": "meta-compare.bean",
     "source": "w31-routine/372",
     "query": "SELECT narration, account WHERE entry_meta('check') BETWEEN '1000' AND '2000'"
+  },
+  {
+    "id": "zero-amount-balances",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1247",
+    "query": "SELECT date, account, amount, convert(amount, 'USD') AS usd FROM #balances ORDER BY date, account"
+  },
+  {
+    "id": "zero-amount-postings",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1247",
+    "query": "SELECT date, account, units(position) AS u, cost(position) AS c, weight, convert(position, 'USD') AS cv, value(position) WHERE number = 0 ORDER BY date, account"
+  },
+  {
+    "id": "zero-amount-first",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1247",
+    "query": "SELECT account, first(units(position)) AS f WHERE account ~ 'PreTax401k' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "zero-amount-inventory-sum",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1247",
+    "query": "SELECT sum(units(position)) AS s, currency WHERE account ~ 'PreTax401k' GROUP BY currency"
+  },
+  {
+    "id": "zero-amount-running-balance",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1247",
+    "query": "SELECT date, account, balance WHERE account ~ 'PreTax401k'"
   }
 ]

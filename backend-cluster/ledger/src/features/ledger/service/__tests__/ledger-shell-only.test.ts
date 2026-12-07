@@ -49,9 +49,9 @@ const usd = (number: string) => ({ number, currency: "USD" });
 /**
  * w31-routine/254: stock's `only(c, x)` is an Amount, `0 c` when the inventory holds
  * none of `c`; the query path fills that zero in where the engine reads NULL
- * (`stock-only.ts`). A structured Amount cell drops a zero, because the engine
- * also answers with an Amount where stock's value is an inventory, so an
- * `only()` column keeps it, on MCP, REST and GraphQL alike.
+ * (`stock-only.ts`). An `only()` column is an Amount column, so it keeps the
+ * zero on MCP, REST and GraphQL alike (w5/1247), where an inventory the
+ * engine answers with an Amount drops it.
  */
 describe("LedgerShellService only() columns", () => {
   beforeEach(() => queryLedgerFilesResult.mockReset());
@@ -75,13 +75,14 @@ describe("LedgerShellService only() columns", () => {
     ]);
   });
 
-  it("keeps a NULL NULL and drops the zero of another amount", async () => {
+  it("keeps a NULL NULL and drops the zero of an inventory", async () => {
     const result = await answer(
       "SELECT only(cost_currency, balance) AS b, convert(sum(position), 'USD') AS c, neg(only('USD', balance)) AS n",
       ["b", "c", "n"],
       [[null, usd("0.00"), usd("0")]],
     );
     // Stock reads convert(sum(position), 'USD') as an inventory: empty, `{}`.
-    expect(result.structured).toEqual([[null, {}, {}]]);
+    // neg() of an amount is an amount, so its zero stays (w5/1247).
+    expect(result.structured).toEqual([[null, {}, { USD: "0" }]]);
   });
 });

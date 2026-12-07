@@ -1,0 +1,45 @@
+; A zero amount is a value (w5/1247): a balance assertion of 0 IRAUSD and a
+; payroll posting of 0.00 IRAUSD read 0 IRAUSD and 0.00 IRAUSD in stock, while
+; an inventory that nets to zero, the brokerage after its sale and the 401k
+; after its reset, holds nothing.
+option "operating_currency" "USD"
+
+2026-01-01 commodity IRAUSD
+2026-01-01 open Assets:Bank:Checking        USD
+2026-01-01 open Assets:PreTax401k           IRAUSD
+2026-01-01 open Expenses:Taxes:PreTax401k   IRAUSD
+2026-01-01 open Income:Salary               USD
+2026-01-01 open Income:Gains                USD
+2026-01-01 open Assets:Brokerage            QAVTI
+
+2026-01-01 balance Assets:PreTax401k 0 IRAUSD
+
+2026-01-15 * "Payroll"
+  Assets:Bank:Checking        1000.00 USD
+  Income:Salary              -1000.00 USD
+  Assets:PreTax401k              0.00 IRAUSD
+  Expenses:Taxes:PreTax401k      0.00 IRAUSD
+
+2026-01-31 * "Payroll"
+  Assets:Bank:Checking        1000.00 USD
+  Income:Salary              -1000.00 USD
+  Assets:PreTax401k            -50.00 IRAUSD
+  Expenses:Taxes:PreTax401k     50.00 IRAUSD
+
+2026-02-01 * "Buy"
+  Assets:Brokerage         2 QAVTI {100.00 USD}
+  Assets:Bank:Checking  -200.00 USD
+
+2026-03-01 price QAVTI 110.00 USD
+
+2026-03-01 * "Sell"
+  Assets:Brokerage        -2 QAVTI {100.00 USD} @ 110.00 USD
+  Assets:Bank:Checking   220.00 USD
+  Income:Gains           -20.00 USD
+
+2026-03-02 * "Reset"
+  Assets:PreTax401k             50.00 IRAUSD
+  Expenses:Taxes:PreTax401k    -50.00 IRAUSD
+
+2026-04-01 balance Assets:PreTax401k 0 IRAUSD
+2026-04-01 balance Assets:Bank:Checking 2020.00 USD

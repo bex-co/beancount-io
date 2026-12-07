@@ -15632,6 +15632,259 @@
       "rows": [],
       "source": "w23-routine/169"
     },
+    "zero-amount-balances": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        },
+        {
+          "dtype": "Amount",
+          "name": "usd"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT date, account, amount, convert(amount, 'USD') AS usd FROM #balances ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-01",
+          "Assets:PreTax401k",
+          [
+            "0",
+            "IRAUSD"
+          ],
+          [
+            "0",
+            "IRAUSD"
+          ]
+        ],
+        [
+          "2026-04-01",
+          "Assets:Bank:Checking",
+          [
+            "2020.00",
+            "USD"
+          ],
+          [
+            "2020.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-04-01",
+          "Assets:PreTax401k",
+          [
+            "0",
+            "IRAUSD"
+          ],
+          [
+            "0",
+            "IRAUSD"
+          ]
+        ]
+      ],
+      "source": "w5/1247"
+    },
+    "zero-amount-first": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "f"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT account, first(units(position)) AS f WHERE account ~ 'PreTax401k' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ]
+        ],
+        [
+          "Expenses:Taxes:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ]
+        ]
+      ],
+      "source": "w5/1247"
+    },
+    "zero-amount-inventory-sum": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "s"
+        },
+        {
+          "dtype": "str",
+          "name": "currency"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT sum(units(position)) AS s, currency WHERE account ~ 'PreTax401k' GROUP BY currency",
+      "rows": [
+        [
+          [],
+          "IRAUSD"
+        ]
+      ],
+      "source": "w5/1247"
+    },
+    "zero-amount-postings": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "u"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        },
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        },
+        {
+          "dtype": "Amount",
+          "name": "cv"
+        },
+        {
+          "dtype": "Amount",
+          "name": "value(position)"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT date, account, units(position) AS u, cost(position) AS c, weight, convert(position, 'USD') AS cv, value(position) WHERE number = 0 ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-15",
+          "Assets:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ]
+        ],
+        [
+          "2026-01-15",
+          "Expenses:Taxes:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          [
+            "0.00",
+            "IRAUSD"
+          ]
+        ]
+      ],
+      "source": "w5/1247"
+    },
+    "zero-amount-running-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "balance"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT date, account, balance WHERE account ~ 'PreTax401k'",
+      "rows": [
+        [
+          "2026-01-15",
+          "Assets:PreTax401k",
+          []
+        ],
+        [
+          "2026-01-15",
+          "Expenses:Taxes:PreTax401k",
+          []
+        ],
+        [
+          "2026-01-31",
+          "Assets:PreTax401k",
+          [
+            "-50.00 IRAUSD"
+          ]
+        ],
+        [
+          "2026-01-31",
+          "Expenses:Taxes:PreTax401k",
+          []
+        ],
+        [
+          "2026-03-02",
+          "Assets:PreTax401k",
+          [
+            "50.00 IRAUSD"
+          ]
+        ],
+        [
+          "2026-03-02",
+          "Expenses:Taxes:PreTax401k",
+          []
+        ]
+      ],
+      "source": "w5/1247"
+    },
     "zero-scale-balance": {
       "columns": [
         {
@@ -15816,5 +16069,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "d08cf8cd104d24ca94c9b3e1e91912869da48a9c92c3508011aa1c0b71b6f3a8"
+  "sourceHash": "dcd5410392b1b07b1678f67f92775d6979edf766d7c5e38bad42229a53c3b8c8"
 }

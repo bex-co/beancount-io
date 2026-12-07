@@ -1,7 +1,6 @@
 import type { AmountValue, CellValue, QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import { formatCellValue } from "@/foundation/rustledger";
-import { type ArgSpan, callSpans } from "@/foundation/rustledger/bql-call-args";
 import {
   bookedNumber,
   decimalTextWithPythonContext,
@@ -9,6 +8,7 @@ import {
 import type { ShellQueryResult } from "./ledger-shell-types";
 import { STRING_LITERAL_ROOT } from "./bql-select-aliases";
 import {
+  amountKindOfSelectExpression,
   IDENT_RE,
   STRING_FUNCTIONS,
   typeOfSelectExpression,
@@ -335,8 +335,9 @@ function withPythonDecimalContext(
  * - `Inventory` (`{ positions }`) → `{ currency: number }` map (fava
  *   `InventoryColumn` → `simple_units`).
  * - `Amount` (`{ number, currency }`) → a single-entry `{ currency: number }`
- *   map (rustledger types some Inventory columns as a bare Amount; fava would
- *   still show a `<number> <currency>` line).
+ *   map read as a one-position inventory, so a zero reads `{}` (rustledger
+ *   types some Inventory columns as a bare Amount). A column that is an
+ *   Amount in stock keeps its zero before it gets here (`isAmountColumn`).
  * - `Position` (`{ units, cost? }`) → its string form (fava `PositionColumn` →
  *   `str`), e.g. `"2 GLD {205.78 USD}"`.
  * - string arrays (set-typed columns: tags/links/other_accounts/...) → the
@@ -482,23 +483,26 @@ function withStockStrings(
 }
 
 /**
- * Whether a result column is one `only()` call, bare or aliased (w31-routine/254).
- * Stock's `only(c, x)` is an Amount, and `0 c` when the inventory holds none
- * of `c`, which the query path fills in where the engine reads NULL
- * (`stock-only.ts`). A structured Amount cell otherwise reads as a
- * one-position inventory and drops a zero, because the engine also answers
- * with an Amount where stock's value is an inventory
- * (`convert(sum(position), 'USD')`). This column keeps it. An expression
- * over the call (`neg(only(…))`) does not.
+ * Whether a result column's SELECT item is an Amount in stock, bare or
+ * aliased (w5/1247): the `amount` of a balance, `units(position)`, `weight`,
+ * `only(…)` (w31-routine/254). An Amount is one stated quantity, so its zero
+ * is a value: `0 IRAUSD` reads `{"IRAUSD": "0"}`, as the text table and stock
+ * print it. The cell's shape cannot say this, because the engine also
+ * answers with an Amount where stock's value is an inventory
+ * (`convert(sum(position), 'USD')`), and an inventory that nets to zero holds
+ * nothing. Those cells, and any item the typer cannot read, keep reading as a
+ * one-position inventory.
  */
-function isOnlyColumn(
+function isAmountColumn(
   name: string,
   heads: ReadonlyMap<string, string>,
 ): boolean {
-  const source = selectItemSource(name, heads).trim();
-  const [call] = callSpans(source, "only");
-  if (call?.start !== 0 || call.args.length !== 2) return false;
-  return (call.args[1] as ArgSpan).end + 1 === source.length;
+  return (
+    amountKindOfSelectExpression(
+      selectItemSource(name, heads),
+      dtypeFromColumnName,
+    ) === "Amount"
+  );
 }
 
 /**
@@ -515,7 +519,7 @@ export function queryResultToShellResult(
     name,
     dtype: classifyColumnDtype(result.rows, index, name, aliases, heads),
   }));
-  const amounts = result.columns.map((name) => isOnlyColumn(name, heads));
+  const amounts = result.columns.map((name) => isAmountColumn(name, heads));
   return {
     resultType: "table",
     table: {
