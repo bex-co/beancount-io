@@ -1,0 +1,201 @@
+import http from "node:http";
+import Koa from "koa";
+import Router from "@koa/router";
+import bodyParser from "koa-bodyparser";
+import { setEntriesHandler } from "@/api/entries";
+import { restErrorMiddleware } from "@/server/error-middleware";
+
+// w5/1260: every add ended the file with a blank line, and the next add put
+// its own separator after it, so a ledger kept through the app grew two blank
+// lines before each entry. Fava's insert_entry appends "\n" + the entry: one
+// blank line between entries and a single newline at the end of the file.
+// The engine is scripted here (unit tests are WASM-free); what is under test
+// is the text the handler commits, add after add.
+const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
+const fromB64 = (text: string) => Buffer.from(text, "base64").toString("utf8");
+
+// The repository's files; a commit writes back, so the next add reads it.
+let repo = new Map<string, string>();
+// The first line each returned range starts on, per write.
+let located: string[][] = [];
+
+jest.mock("@/server/auth", () => ({
+  authMiddleware: async (_ctx: unknown, next: () => Promise<void>) => next(),
+  directiveLimitExempt: () => true,
+  giteaClientForRequest: () => ({
+    repos: {
+      repoGetContents: async (_owner: string, _repo: string, path: string) => {
+        const content = repo.get(decodeURIComponent(path));
+        if (content === undefined)
+          throw Object.assign(new Error("404"), { status: 404 });
+        return { data: { content: b64(content), sha: `sha-${path}` } };
+      },
+      repoChangeFiles: async (
+        _owner: string,
+        _repo: string,
+        body: { files: { path: string; content: string }[] },
+      ) => {
+        for (const { path, content } of body.files) {
+          repo.set(path, fromB64(content));
+        }
+        return { data: {} };
+      },
+    },
+  }),
+}));
+
+jest.mock("@/core/directive-limit", () => ({
+  checkDirectiveLimitForFileChanges: async () => undefined,
+}));
+
+jest.mock("../service-context", () => ({
+  ...jest.requireActual("../service-context"),
+  servicesForRequest: () => ({
+    data: {
+      getErrors: async () => [],
+      checkProjectedErrors: async () => [],
+      projectedSourceFiles: async ({
+        overlays,
+      }: {
+        overlays: { path: string }[];
+      }) => ["main.bean", ...overlays.map(({ path }) => path)],
+      // Each range's first line, so a test sees where the hashes are read.
+      projectedEntryIds: async ({
+        overlays,
+        ranges,
+      }: {
+        overlays: { path: string; content: string }[];
+        ranges: { file: string; startLine: number }[];
+      }) => {
+        const lines = ranges.map(({ file, startLine }) => {
+          const overlay = overlays.find(({ path }) => path === file);
+          return fromB64(overlay!.content).split(/\r?\n/u)[startLine]!;
+        });
+        located.push(lines);
+        return lines.map((_line, index) => `hash-${index}`);
+      },
+    },
+  }),
+}));
+
+async function listen(server: http.Server): Promise<string> {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+}
+
+const MAIN = "2026-01-01 open Assets:Cash\n";
+const open = (account: string) => ({
+  type: "open",
+  item: { date: "2026-11-27", account },
+});
+const close = (account: string) => ({
+  type: "close",
+  item: { date: "2026-11-28", account },
+});
+
+describe("bulk entries append the way Fava does", () => {
+  let server: http.Server;
+  let url: string;
+
+  beforeAll(async () => {
+    const app = new Koa();
+    const router = new Router();
+    setEntriesHandler(router);
+    app.use(restErrorMiddleware());
+    app.use(bodyParser());
+    app.use(router.routes());
+    server = http.createServer(app.callback());
+    url = await listen(server);
+  });
+
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  beforeEach(() => {
+    repo = new Map([["main.bean", MAIN]]);
+    located = [];
+  });
+
+  const add = async (
+    entries: Record<string, unknown>[],
+    extra: Record<string, unknown> = {},
+  ) => {
+    const response = await fetch(`${url}/entries/alice/books/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ entries, ...extra }),
+    });
+    const body = (await response.json()) as Record<string, any>;
+    expect(response.status).toBe(200);
+    return body;
+  };
+
+  it("leaves one blank line between two single-entry adds and one newline at the end", async () => {
+    await add([open("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(`${MAIN}\n2026-11-27 open Assets:Qa\n`);
+
+    await add([close("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(
+      `${MAIN}\n2026-11-27 open Assets:Qa\n\n2026-11-28 close Assets:Qa\n`,
+    );
+    expect(located).toEqual([
+      ["2026-11-27 open Assets:Qa"],
+      ["2026-11-28 close Assets:Qa"],
+    ]);
+  });
+
+  it("keeps one blank line between the entries of one batch", async () => {
+    await add([open("Assets:Qa"), close("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(
+      `${MAIN}\n2026-11-27 open Assets:Qa\n\n2026-11-28 close Assets:Qa\n`,
+    );
+    expect(located).toEqual([
+      ["2026-11-27 open Assets:Qa", "2026-11-28 close Assets:Qa"],
+    ]);
+  });
+
+  it("adds no second blank line to a file that already ends with one", async () => {
+    repo.set("main.bean", `${MAIN}\n\n`);
+    await add([open("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(`${MAIN}\n2026-11-27 open Assets:Qa\n`);
+    expect(located).toEqual([["2026-11-27 open Assets:Qa"]]);
+  });
+
+  it("starts an empty routed file with the entry, not a blank line", async () => {
+    repo.set("txns/2026.bean", "");
+    await add([{ ...open("Assets:Qa"), filename: "txns/2026.bean" }]);
+    expect(repo.get("txns/2026.bean")).toBe("2026-11-27 open Assets:Qa\n");
+    expect(located).toEqual([["2026-11-27 open Assets:Qa"]]);
+  });
+
+  it("separates the entry from a last line that has no newline", async () => {
+    repo.set("main.bean", "2026-01-01 open Assets:Cash");
+    await add([open("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(`${MAIN}\n2026-11-27 open Assets:Qa\n`);
+  });
+
+  it("keeps a CRLF file CRLF, add after add", async () => {
+    repo.set("main.bean", "2026-01-01 open Assets:Cash\r\n");
+    await add([open("Assets:Qa")]);
+    await add([close("Assets:Qa")]);
+    expect(repo.get("main.bean")).toBe(
+      "2026-01-01 open Assets:Cash\r\n\r\n2026-11-27 open Assets:Qa\r\n\r\n2026-11-28 close Assets:Qa\r\n",
+    );
+    expect(located).toEqual([
+      ["2026-11-27 open Assets:Qa"],
+      ["2026-11-28 close Assets:Qa"],
+    ]);
+  });
+
+  it("previews the entries without the file's separator or a trailing blank line", async () => {
+    const body = await add([open("Assets:Qa"), close("Assets:Qa")], {
+      dryRun: true,
+    });
+    expect(body.data.preview).toEqual([
+      {
+        path: "main.bean",
+        text: "2026-11-27 open Assets:Qa\n\n2026-11-28 close Assets:Qa\n",
+      },
+    ]);
+    expect(repo.get("main.bean")).toBe(MAIN);
+  });
+});

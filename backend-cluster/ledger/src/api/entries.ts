@@ -49,10 +49,7 @@ import {
   addIncludes,
   assertLiteralIncludePath,
 } from "@/features/ledger/utils/routed-includes";
-import {
-  lineEndingOf,
-  withLineEnding,
-} from "@/features/ledger/utils/line-ending";
+import { appendBlocks } from "@/features/ledger/utils/line-ending";
 import { logger } from "@/shared/logger";
 
 const log = logger.child({ module: "entries-api" });
@@ -527,29 +524,23 @@ export function setEntriesHandler(router: Router): void {
         if (!cached) {
           throw new NotFoundDetailError(`File ${path} not found`);
         }
-        // Python: current + "\n" + format_entries(directives); the engine's
-        // entryInputToText is the format_entries block for one entry.
-        const eol = lineEndingOf(cached.current);
-        let newContents = cached.current + eol;
-        let appended = "";
-        for (const { index, text: block } of written) {
-          // The file's own line ending, so a CRLF file stays CRLF (w21/673).
-          const text = withLineEnding(block, eol);
-          ranges[index] = {
-            file: path,
-            startLine: newlines(newContents),
-            lineCount: newlines(text.replace(/\n$/, "")) + 1,
-          };
-          newContents += text;
-          appended += text;
-        }
+        // Fava's insert_entry: one blank line before each entry and a single
+        // newline at the end of the file (w5/1260).
+        const appended = appendBlocks(
+          cached.current,
+          written.map(({ text }) => text),
+        );
+        written.forEach(({ index }, position) => {
+          ranges[index] = { file: path, ...appended.blocks[position]! };
+        });
+        const newContents = appended.text;
         refuseTakenIntoString(
           path,
           newContents,
-          cached.current.length,
+          appended.from,
           includeEdits.get(path) ?? [],
         );
-        preview.push({ path, text: appended });
+        preview.push({ path, text: newContents.slice(appended.from) });
         updates.push({
           path,
           content: Buffer.from(newContents, "utf8").toString("base64"),
