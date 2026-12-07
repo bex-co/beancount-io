@@ -16,9 +16,12 @@ import { FIRST_PARTY_OPERATION_NAMES } from "../first-party-operations";
 // __tests__ → metrics → src → backend-v2 → backend-cluster → repository root
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 const CLIENT_SOURCE_DIRS = ["dashboard/src", "mobile/src"];
+// `dashboard/src/test` is test support (setup, mocks, cache priming): its
+// documents never reach the API.
 const SKIPPED_DIRS = new Set([
   "node_modules",
   "__tests__",
+  "test",
   "generated-graphql",
 ]);
 
