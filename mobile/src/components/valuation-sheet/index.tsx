@@ -11,7 +11,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withAppMarker } from "@/common/site-url";
-import { useTheme } from "@/common/theme";
+import { headerActionMaxFontSizeMultiplier, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDateShort } from "@/common/date-format";
@@ -43,6 +43,7 @@ const getStyles = (theme: ColorTheme) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
+      gap: 12,
       paddingHorizontal: 16,
       paddingVertical: 14,
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -54,6 +55,9 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: "600",
       color: theme.text01,
       textAlign: LEADING_TEXT_ALIGN,
+    },
+    closeAction: {
+      flexShrink: 0,
     },
     close: {
       fontSize: 16,
@@ -106,6 +110,7 @@ const getStyles = (theme: ColorTheme) =>
       gap: 4,
     },
     staleText: {
+      flexShrink: 1,
       fontSize: 14,
       color: theme.warningText,
     },
@@ -236,24 +241,36 @@ export function ValuationSheet({
           onAccessibilityEscape={onClose}
         >
           <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole="header">
+            <Text
+              key={`title-${fontScale}`}
+              style={styles.title}
+              accessibilityRole="header"
+            >
               {t("valuationDetailsTitle")}
             </Text>
             <Pressable
               onPress={onClose}
               hitSlop={8}
+              style={styles.closeAction}
               accessibilityRole="button"
               accessibilityLabel={t("done")}
             >
-              <Text style={styles.close}>{t("done")}</Text>
+              <Text
+                key={`close-${fontScale}`}
+                style={styles.close}
+                maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
+              >
+                {t("done")}
+              </Text>
             </Pressable>
           </View>
           <ScrollView>
             {entries.map(({ kind, holding, detail, stale: behind }) => {
               const label = holdingLabel(holding);
+              const rowKey = `${kind}-${holding.currency}-${holding.costCurrency ?? ""}`;
               return (
                 <View
-                  key={`${kind}-${holding.currency}-${holding.costCurrency ?? ""}`}
+                  key={rowKey}
                   style={[styles.row, stacked && styles.rowStacked]}
                   accessible
                   accessibilityLabel={[
@@ -265,6 +282,7 @@ export function ValuationSheet({
                     .join(", ")}
                 >
                   <Text
+                    key={`holding-${rowKey}-${fontScale}`}
                     style={[styles.holding, stacked && styles.holdingStacked]}
                   >
                     {label}
@@ -272,7 +290,10 @@ export function ValuationSheet({
                   <View
                     style={[styles.detail, stacked && styles.detailStacked]}
                   >
-                    <Text style={[styles.date, stacked && styles.dateStacked]}>
+                    <Text
+                      key={`date-${rowKey}-${fontScale}`}
+                      style={[styles.date, stacked && styles.dateStacked]}
+                    >
                       {detail}
                     </Text>
                     {behind && (
@@ -282,7 +303,10 @@ export function ValuationSheet({
                           size={14}
                           color={theme.warning}
                         />
-                        <Text style={styles.staleText}>
+                        <Text
+                          key={`stale-${rowKey}-${fontScale}`}
+                          style={styles.staleText}
+                        >
                           {t("valuationNotUpdated")}
                         </Text>
                       </View>

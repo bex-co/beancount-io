@@ -1108,6 +1108,188 @@ describe("MenuButton live font-scale remeasurement", () => {
   });
 });
 
+describe("ValuationSheet live font-scale remeasurement", () => {
+  const HEADER_CAP = 1.4;
+  const { ValuationSheet } = load("components/valuation-sheet/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      StyleSheet: {
+        create: (styles: unknown) => styles,
+        hairlineWidth: 1,
+        absoluteFill: { position: "absolute", inset: 0 },
+      },
+      Modal: "Modal",
+      Pressable: "Pressable",
+    },
+    "@/common/theme": partial({
+      headerActionMaxFontSizeMultiplier: HEADER_CAP,
+      useTheme: () => ({ colorTheme: {} }),
+    }),
+    "@/common/theme/dynamic-type": dynamicType,
+    "@/common/hooks/use-theme-style": themeHooks,
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({
+        t: (key: string, opts?: Record<string, string>) =>
+          key === "valuationDetailsTitle"
+            ? "Holdings and prices"
+            : key === "done"
+              ? "Done"
+              : key === "valuationNotUpdated"
+                ? "Not updated"
+                : key === "valuationPriceDate"
+                  ? `Price ${opts?.date ?? ""}`
+                  : key === "valuationNotInTotalTag"
+                    ? "Not in total"
+                    : key,
+        locale: "en",
+      }),
+    },
+    "@/common/date-format": { formatLedgerDateShort: (date: string) => date },
+    "@/common/balance-display": {
+      formatHolding: (holding: { number: number; currency: string }) =>
+        `${holding.number} ${holding.currency}`,
+    },
+    "@/common/valuation": {
+      stalePrices: (valuation: { priced: { stale: boolean }[] }) =>
+        valuation.priced.filter((holding) => holding.stale),
+    },
+    "@/common/guest/guest-context": { useGuest: () => null },
+    "@/common/content-column": { sheetColumn: {} },
+    "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+    "@/components/button": { Button: "Button" },
+    "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "react-native-safe-area-context": {
+      useSafeAreaInsets: () => ({ bottom: 34 }),
+    },
+  });
+
+  const baseProps = {
+    valuation: {
+      priced: [
+        {
+          number: 1,
+          currency: "BTC",
+          stale: true,
+          managed: false,
+          priceDate: "2026-08-01",
+        },
+        {
+          number: 10,
+          currency: "VTI",
+          stale: false,
+          managed: false,
+          priceDate: "2026-12-01",
+        },
+      ],
+      atCostNoPrice: [],
+      notInTotal: [{ number: -45, currency: "EUR" }],
+    },
+    ledgerId: "owner/qa-20261102-units-by-cost",
+    canWrite: true,
+    onClose() {},
+  };
+
+  const flat = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flat))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  it("remounts title, close, holding, date, and staleText with distinct keys across scale changes while Modal and ScrollView stay mounted", () => {
+    const before = render(ValuationSheet, baseProps);
+    fontScale = 1.5;
+    const ax1 = render(ValuationSheet, baseProps);
+    fontScale = 2.143;
+    const ax2 = render(ValuationSheet, baseProps);
+    fontScale = 1;
+    const restored = render(ValuationSheet, baseProps);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsAx1 = findAll(ax1, ofType("Text"));
+    const textsAx2 = findAll(ax2, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Holdings and prices",
+      "Done",
+      "1 BTC",
+      "Price 2026-08-01",
+      "Not updated",
+      "10 VTI",
+      "Price 2026-12-01",
+      "-45 EUR",
+      "Not in total",
+    ]);
+    expect(textsAx2.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    const keysBefore = textsBefore.map((node) => node.props.key);
+    const keysAx1 = textsAx1.map((node) => node.props.key);
+    const keysAx2 = textsAx2.map((node) => node.props.key);
+    expect(new Set(keysBefore).size).toBe(textsBefore.length);
+    expect(new Set(keysAx1).size).toBe(textsAx1.length);
+    expect(new Set(keysAx2).size).toBe(textsAx2.length);
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsAx1[index].props.key).not.toEqual(node.props.key);
+      // Same-side stacked transition (AX1 -> AX2) also remounts every Text.
+      expect(textsAx2[index].props.key).not.toEqual(textsAx1[index].props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Modal and ScrollView stay mounted so scroll position survives live changes.
+    for (const type of ["Modal", "ScrollView"]) {
+      for (const node of findAll(ax2, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    const rowKeys = (tree: Node) =>
+      findAll(tree, (node) => node.props.accessible === true).map(
+        (node) => node.props.key,
+      );
+    expect(rowKeys(ax2)).toEqual(rowKeys(before));
+  });
+
+  it("separates header title and Done, caps Done, and lets title and staleText wrap at AX2", () => {
+    fontScale = 2.143;
+    const tree = render(ValuationSheet, baseProps);
+
+    const title = findAll(
+      tree,
+      (node) =>
+        node.type === "Text" && node.props.accessibilityRole === "header",
+    )[0];
+    expect(flat(title.props.style).flex).toBe(1);
+    expect(title.props.numberOfLines).toBe(undefined);
+
+    const doneButton = findAll(
+      tree,
+      (node) =>
+        node.type === "Pressable" && node.props.accessibilityLabel === "Done",
+    )[0];
+    expect(flat(doneButton.props.style).flexShrink).toBe(0);
+
+    const doneText = findAll(doneButton, ofType("Text"))[0];
+    expect(doneText.props.maxFontSizeMultiplier).toBe(HEADER_CAP);
+
+    const header = findAll(
+      tree,
+      (node) =>
+        node.type === "View" &&
+        node.children.includes(title) &&
+        node.children.includes(doneButton),
+    )[0];
+    expect((flat(header.props.style).gap as number) >= 12).toBe(true);
+
+    const staleText = findAll(
+      tree,
+      (node) => node.type === "Text" && textOf(node) === "Not updated",
+    )[0];
+    expect(flat(staleText.props.style).flexShrink).toBe(1);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -1457,6 +1639,18 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "components/menu-button/index.tsx",
     ["{styles.title}", "{styles.description}", "{styles.itemLabel}"],
+  ],
+  // The shared ValuationSheet (Holdings and prices): header title, Done,
+  // holding, price date, and stale-price warning (w23-routine/254).
+  [
+    "components/valuation-sheet/index.tsx",
+    [
+      "{styles.title}",
+      "{styles.close}",
+      "{[styles.holding, stacked && styles.holdingStacked]}",
+      "{[styles.date, stacked && styles.dateStacked]}",
+      "{styles.staleText}",
+    ],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

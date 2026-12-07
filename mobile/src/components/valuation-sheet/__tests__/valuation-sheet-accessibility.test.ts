@@ -51,7 +51,10 @@ function load(): (props: Record<string, unknown>) => Node | null {
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ bottom: 34 }),
     },
-    "@/common/theme": { useTheme: () => ({ colorTheme: {} }) },
+    "@/common/theme": {
+      headerActionMaxFontSizeMultiplier: 1.4,
+      useTheme: () => ({ colorTheme: {} }),
+    },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
