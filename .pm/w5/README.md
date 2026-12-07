@@ -33,11 +33,11 @@
 
 ## Dropped
 
-- ~~**1450**~~ — Holdings fails on a zero-cost lot or an all-zero account, and so does every hosted holdings read — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t001), with the full report kept as [source-w5-1450.md](../w4/m59/source-w5-1450.md); user routed it to w4 via `/pmx`.
+- ~~**1450**~~ — Holdings fails on a zero-cost lot or an all-zero account, and so does every hosted holdings read — dropped 2026-12-06: promoted to [w4/m59](../w4/blocked/m59/README.md) (t001), with the full report kept as [source-w5-1450.md](../w4/blocked/m59/source-w5-1450.md); user routed it to w4 via `/pmx`.
 
-- ~~**1477**~~ — A managed price include loses every feed price once two files hold same-day lots, pads or balances — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t002), with the full report kept as [source-w5-1477.md](../w4/m59/source-w5-1477.md); user routed it to w4 via `/pmx`.
+- ~~**1477**~~ — A managed price include loses every feed price once two files hold same-day lots, pads or balances — dropped 2026-12-06: promoted to [w4/m59](../w4/blocked/m59/README.md) (t002), with the full report kept as [source-w5-1477.md](../w4/blocked/m59/source-w5-1477.md); user routed it to w4 via `/pmx`.
 
-- ~~**1231**~~ — Holdings prices a lot from the ledger's own purchases — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t003), with the full report kept as [source-w5-1231.md](../w4/m59/source-w5-1231.md); user routed it to w4 via `/pmx`.
+- ~~**1231**~~ — Holdings prices a lot from the ledger's own purchases — dropped 2026-12-06: promoted to [w4/m59](../w4/blocked/m59/README.md) (t003), with the full report kept as [source-w5-1231.md](../w4/blocked/m59/source-w5-1231.md); user routed it to w4 via `/pmx`.
 
 - ~~**1473**~~ — Comma-decimal languages book an ambiguous `1.234` as 1.234 — dropped 2026-12-06: promoted to [w4/m60](../w4/m60/README.md) (t001), with the full report kept as [source-w5-1473.md](../w4/m60/source-w5-1473.md); user routed it to w4 via `/pmx`.
 
