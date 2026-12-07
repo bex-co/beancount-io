@@ -12,8 +12,8 @@ describe("the Files breadcrumb", () => {
 
   it("keeps the current folder visible by cutting the head", () => {
     expect(
-      source.includes(
-        '<Textstyle={styles.breadcrumbText}numberOfLines={1}ellipsizeMode="head">',
+      /<Text[^>]*style=\{styles\.breadcrumbText\}[^>]*numberOfLines=\{1\}[^>]*ellipsizeMode="head"[^>]*>/.test(
+        source,
       ),
     ).toBe(true);
   });

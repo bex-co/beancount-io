@@ -31,6 +31,7 @@ import { ColorTheme } from "@/types/theme-props";
 import {
   fontSizes,
   gutter,
+  relaxLineHeights,
   rowMinHeight,
   rowPaddingVertical,
   sectionHeaderPaddingVertical,
@@ -131,6 +132,7 @@ const getStyles = (theme: ColorTheme) =>
       justifyContent: "center",
     },
     breadcrumbText: {
+      flex: 1,
       fontSize: 13,
       color: theme.black80,
       fontWeight: "500",
@@ -274,11 +276,15 @@ function FileRow({
 }): JSX.Element {
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
   // A row's name and note keep their first native measurement when the text
   // size changes while the screen is open (w22/008); keying only the Texts
   // remounts them without touching the list's scroll or selection.
   const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const isDir = entry.type === "dir";
   const editable = !isDir && isOpenableTextEntry(entry);
   const isLink = entry.type === "symlink" || entry.type === "submodule";
@@ -404,7 +410,12 @@ export function LedgerFileBrowserScreen(): JSX.Element {
 
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const ledgerId = useLedgerGuard();
   const guest = useGuest();
   const { canWrite } = useLedgerAccess();
@@ -953,6 +964,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
             />
           </TouchableOpacity>
           <Text
+            key={`breadcrumb-${fontScale}`}
             style={styles.breadcrumbText}
             numberOfLines={1}
             ellipsizeMode="head"
@@ -994,10 +1006,13 @@ export function LedgerFileBrowserScreen(): JSX.Element {
                   size={40}
                   color={error ? theme.error : theme.black40}
                 />
-                <Text style={error ? styles.errorText : styles.emptyText}>
+                <Text
+                  key={`state-title-${fontScale}`}
+                  style={error ? styles.errorText : styles.emptyText}
+                >
                   {error ? t("ledgerLoadError") : t("ledgerEmpty")}
                 </Text>
-                <Text style={styles.stateHint}>
+                <Text key={`state-hint-${fontScale}`} style={styles.stateHint}>
                   {error
                     ? t("ledgerRefreshHint")
                     : t(canWrite ? "ledgerEmptyHint" : "ledgerEmptyHintReader")}
@@ -1019,7 +1034,10 @@ export function LedgerFileBrowserScreen(): JSX.Element {
                       size={18}
                       color={theme.white}
                     />
-                    <Text style={styles.emptyActionText}>
+                    <Text
+                      key={`empty-action-${fontScale}`}
+                      style={styles.emptyActionText}
+                    >
                       {t("ledgerCreateFile")}
                     </Text>
                   </TouchableOpacity>

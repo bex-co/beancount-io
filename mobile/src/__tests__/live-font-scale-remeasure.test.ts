@@ -13,6 +13,7 @@ import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-ro
 import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
 import * as flattenRowsModule from "../components/account-table/flatten-rows";
 import * as accountUtil from "../common/account-util";
+import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -6273,6 +6274,305 @@ describe("AccountTable and AccountTableRow live font-scale remeasurement", () =>
   });
 });
 
+describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
+  type QueryEntry = {
+    name: string;
+    path: string;
+    type: string;
+    size: number;
+    sha: string;
+  };
+  let queryState: {
+    data?: { getLedgerDirContent: QueryEntry[] };
+    loading: boolean;
+    error?: Error;
+  } = {
+    data: { getLedgerDirContent: [] },
+    loading: false,
+    error: undefined,
+  };
+  let canWrite = true;
+
+  const { LedgerFileBrowserScreen } = load(
+    "screens/ledger-file-browser-screen/index.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        Alert: { alert() {} },
+        BackHandler: { addEventListener: () => ({ remove() {} }) },
+        FlatList: "FlatList",
+      },
+      "expo-router": {
+        router: { push() {} },
+        useFocusEffect: () => {},
+        useNavigation: () => ({
+          addListener: () => () => {},
+          isFocused: () => true,
+        }),
+        useScrollToTop: () => {},
+      },
+      "@apollo/client": {
+        useApolloClient: () => ({ query: async () => ({ data: undefined }) }),
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/bidi": bidi,
+      "@/common/guest/guest-context": { useGuest: () => false },
+      "@/common/hooks/use-ledger-access": {
+        useLedgerAccess: () => ({ canWrite }),
+      },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) => key,
+        }),
+      },
+      "@/common/hooks/use-toast": {
+        useToast: () => ({ showToast() {} }),
+      },
+      "@/common/hooks/use-is-here": {
+        useIsHere: () => () => true,
+      },
+      "@/common/theme": partial({
+        fontSizes: { sm: 12 },
+        gutter: 16,
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        rowMinHeight: 44,
+        rowPaddingVertical: 10,
+        sectionHeaderPaddingVertical: 8,
+        space: { xs: 4, sm: 8, md: 12, xl: 20 },
+        useTheme: () => ({ colorTheme: {} }),
+      }),
+      "@/common/theme/spacing": { iconActionSize: 44 },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        directionalIcon: (name: string) => name,
+      },
+      "@/common/ledger-file-types": {
+        isOpenableTextEntry: (entry: { type: string }) => entry.type === "file",
+      },
+      "@/generated-graphql/graphql": partial({
+        useGetLedgerDirContentQuery: () => ({
+          ...queryState,
+          refetch: async () => undefined,
+        }),
+        useCreateLedgerFileMutation: () => [
+          async () => ({ data: undefined }),
+          { loading: false },
+        ],
+        useDeleteLedgerFileMutation: () => [async () => undefined],
+        useUpdateLedgerFileMutation: () => [async () => undefined],
+      }),
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components/ledger-drawer": {
+        LedgerDrawerHeader: "LedgerDrawerHeader",
+      },
+      "@/components/ledger-guard": {
+        useLedgerGuard: () => "qa/mcp-agent-eval",
+      },
+      "@/components/text-input-modal": { TextInputModal: "TextInputModal" },
+      "./utils": ledgerFileBrowserUtils,
+    },
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  afterEach(() => {
+    queryState = {
+      data: { getLedgerDirContent: [] },
+      loading: false,
+      error: undefined,
+    };
+    canWrite = true;
+  });
+
+  it("remounts the subfolder breadcrumb on live large -> AX2, large -> XXXL, and AX1 -> AX2 while preserving the folder stack and create dialog", () => {
+    const folderEntry: QueryEntry = {
+      name: "qa-20261207-sub",
+      path: "qa-20261207-sub",
+      type: "dir",
+      size: 0,
+      sha: "dir-sha",
+    };
+    queryState = {
+      data: { getLedgerDirContent: [folderEntry] },
+      loading: false,
+      error: undefined,
+    };
+
+    const rootTree = render(LedgerFileBrowserScreen, {});
+    const rootList = findAll(rootTree, ofType("FlatList"))[0];
+    const rowWrapper: Node = rootList.props.renderItem({
+      item: folderEntry,
+      index: 0,
+    });
+    const fileRow = rowWrapper.children[0] as Node;
+    fileRow.props.onPress();
+
+    // Open the create-file dialog as well to ensure modal state survives live scale updates.
+    const header = findAll(rootTree, ofType("LedgerDrawerHeader"))[0];
+    header.props.action.onPress();
+
+    queryState = {
+      data: {
+        getLedgerDirContent: [
+          {
+            name: "qa-20261207-probe.bean",
+            path: "qa-20261207-sub/qa-20261207-probe.bean",
+            type: "file",
+            size: 12,
+            sha: "file-sha",
+          },
+        ],
+      },
+      loading: false,
+      error: undefined,
+    };
+
+    const breadcrumbOf = (tree: Node) =>
+      findAll(tree, ofType("Text")).find(
+        (node) => node.props.ellipsizeMode === "head",
+      );
+
+    fontScale = 1;
+    const atLarge = render(LedgerFileBrowserScreen, {});
+    fontScale = 2.143;
+    const atAx2 = render(LedgerFileBrowserScreen, {});
+    fontScale = 1.353;
+    const atXxxl = render(LedgerFileBrowserScreen, {});
+    fontScale = 1.786;
+    const atAx1 = render(LedgerFileBrowserScreen, {});
+    fontScale = 2.143;
+    const atAx2Again = render(LedgerFileBrowserScreen, {});
+    fontScale = 1;
+    const restoredLarge = render(LedgerFileBrowserScreen, {});
+
+    const crumbLarge = breadcrumbOf(atLarge)!;
+    const crumbAx2 = breadcrumbOf(atAx2)!;
+    const crumbXxxl = breadcrumbOf(atXxxl)!;
+    const crumbAx1 = breadcrumbOf(atAx1)!;
+    const crumbAx2Again = breadcrumbOf(atAx2Again)!;
+    const crumbRestored = breadcrumbOf(restoredLarge)!;
+
+    expect(textOf(crumbLarge)).toBe(bidi.isolatePath("qa-20261207-sub"));
+    expect(textOf(crumbAx2)).toBe(bidi.isolatePath("qa-20261207-sub"));
+    expect(textOf(crumbXxxl)).toBe(bidi.isolatePath("qa-20261207-sub"));
+    expect(textOf(crumbAx1)).toBe(bidi.isolatePath("qa-20261207-sub"));
+    expect(textOf(crumbRestored)).toBe(bidi.isolatePath("qa-20261207-sub"));
+
+    expect(crumbLarge.props.numberOfLines).toBe(1);
+    expect(flatStyle(crumbLarge.props.style).flex).toBe(1);
+    expect(flatStyle(crumbAx2.props.style).flex).toBe(1);
+
+    expect(typeof crumbLarge.props.key).toBe("string");
+    expect(crumbAx2.props.key).not.toEqual(crumbLarge.props.key);
+    expect(crumbXxxl.props.key).not.toEqual(crumbLarge.props.key);
+    expect(crumbAx2Again.props.key).not.toEqual(crumbAx1.props.key);
+    expect(crumbAx2Again.props.key).toEqual(crumbAx2.props.key);
+    expect(crumbRestored.props.key).toEqual(crumbLarge.props.key);
+
+    // FlatList stays unkeyed and createModalVisible stays open across scale changes.
+    for (const tree of [atLarge, atAx2, atXxxl, atAx1, restoredLarge]) {
+      const list = findAll(tree, ofType("FlatList"))[0];
+      expect(list.props.key).toBe(undefined);
+      const modal = findAll(tree, ofType("TextInputModal"))[0];
+      expect(modal.props.visible).toBe(true);
+    }
+  });
+
+  it("remounts all three ListEmptyComponent texts and relaxes stateHint lineHeight in empty and error states", () => {
+    const emptyTextsOf = (tree: Node) => {
+      const list = findAll(tree, ofType("FlatList"))[0];
+      return findAll(list.props.ListEmptyComponent, ofType("Text"));
+    };
+
+    // Empty state (writable): heading + stateHint + New File button label.
+    queryState = {
+      data: { getLedgerDirContent: [] },
+      loading: false,
+      error: undefined,
+    };
+    canWrite = true;
+
+    fontScale = 1;
+    const emptyLarge = render(LedgerFileBrowserScreen, {});
+    fontScale = 2.143;
+    const emptyAx2 = render(LedgerFileBrowserScreen, {});
+    fontScale = 1;
+    const emptyRestored = render(LedgerFileBrowserScreen, {});
+
+    const largeNodes = emptyTextsOf(emptyLarge);
+    const ax2Nodes = emptyTextsOf(emptyAx2);
+    const restoredNodes = emptyTextsOf(emptyRestored);
+
+    expect(largeNodes.map(textOf)).toEqual([
+      "ledgerEmpty",
+      "ledgerEmptyHint",
+      "ledgerCreateFile",
+    ]);
+    expect(ax2Nodes.map(textOf)).toEqual(largeNodes.map(textOf));
+    expect(new Set(largeNodes.map((node) => node.props.key)).size).toBe(3);
+    expect(new Set(ax2Nodes.map((node) => node.props.key)).size).toBe(3);
+    largeNodes.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(ax2Nodes[index].props.key).not.toEqual(node.props.key);
+      expect(restoredNodes[index].props.key).toEqual(node.props.key);
+    });
+
+    // Fixed lineHeight: 18 on stateHint holds at 1x and relaxes above 1x.
+    expect(flatStyle(largeNodes[1].props.style).lineHeight).toBe(18);
+    expect(flatStyle(ax2Nodes[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(restoredNodes[1].props.style).lineHeight).toBe(18);
+
+    // Load-error state: heading + refresh hint (no New File button).
+    queryState = {
+      data: undefined,
+      loading: false,
+      error: new Error("network"),
+    };
+
+    fontScale = 1;
+    const errLarge = render(LedgerFileBrowserScreen, {});
+    fontScale = 1.786;
+    const errAx1 = render(LedgerFileBrowserScreen, {});
+    fontScale = 2.143;
+    const errAx2 = render(LedgerFileBrowserScreen, {});
+    fontScale = 1;
+    const errRestored = render(LedgerFileBrowserScreen, {});
+
+    const errLargeNodes = emptyTextsOf(errLarge);
+    const errAx1Nodes = emptyTextsOf(errAx1);
+    const errAx2Nodes = emptyTextsOf(errAx2);
+    const errRestoredNodes = emptyTextsOf(errRestored);
+
+    expect(errLargeNodes.map(textOf)).toEqual([
+      "ledgerLoadError",
+      "ledgerRefreshHint",
+    ]);
+    expect(new Set(errLargeNodes.map((node) => node.props.key)).size).toBe(2);
+    errLargeNodes.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(errAx1Nodes[index].props.key).not.toEqual(node.props.key);
+      expect(errAx2Nodes[index].props.key).not.toEqual(
+        errAx1Nodes[index].props.key,
+      );
+      expect(errRestoredNodes[index].props.key).toEqual(node.props.key);
+    });
+    expect(flatStyle(errLargeNodes[1].props.style).lineHeight).toBe(18);
+    expect(flatStyle(errAx2Nodes[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(errRestoredNodes[1].props.style).lineHeight).toBe(18);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -6301,9 +6601,18 @@ const KEYED_TEXTS: [string, string[]][] = [
     ["{styles.title}", "{styles.metaText}", "{styles.metaText}"],
   ],
   [
-    // A file row's name, and the note a dimmed row adds under it (w22/008).
+    // A file row's name and dimmed note (w22/008), plus the subfolder
+    // breadcrumb and ListEmptyComponent heading, hint, and New File label
+    // (w23-routine/272).
     "screens/ledger-file-browser-screen/index.tsx",
-    ["{styles.rowLabel}", "{styles.rowNote}"],
+    [
+      "{styles.rowLabel}",
+      "{styles.rowNote}",
+      "{styles.breadcrumbText}",
+      "{error ? styles.errorText : styles.emptyText}",
+      "{styles.stateHint}",
+      "{styles.emptyActionText}",
+    ],
   ],
   // "Showing through <month>…" under the range pills (w22/008).
   ["screens/reports-screen/reports-screen.tsx", ["{styles.anchorNote}"]],
