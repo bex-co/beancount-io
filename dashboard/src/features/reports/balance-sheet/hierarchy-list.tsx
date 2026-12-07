@@ -34,6 +34,12 @@ interface HierarchyListProps {
   ariaLabel?: string;
   /** Prefer associating the table with an existing localized heading. */
   ariaLabelledBy?: string;
+  /**
+   * Set when an enclosing landmark (a card's `<section aria-labelledby>`)
+   * already carries this table's name. The scroll container is then a named
+   * group, not a second region of the same name (w5/1240).
+   */
+  withinNamedSection?: boolean;
 }
 
 interface TreeNodeProps {
@@ -502,6 +508,7 @@ export function HierarchyList({
   summaryRows = [],
   ariaLabel,
   ariaLabelledBy,
+  withinNamedSection = false,
 }: HierarchyListProps) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = useLedger();
@@ -570,12 +577,14 @@ export function HierarchyList({
 
       {/* The Account column gives way first, so the amounts fit a half-width
           card. When they cannot (a deep row on a phone, or amounts alone
-          wider than the card), a named, focusable region lets keyboard users
-          scroll to them even when the table has no links, as in summary-only
-          cards (w0/014). */}
+          wider than the card), a named, focusable container lets keyboard
+          users scroll to them even when the table has no links, as in
+          summary-only cards (w0/014). It is a region only when nothing around
+          it is one already: inside a card's named section it is a group, so
+          landmark navigation meets each card once (w5/1240). */}
       <div className="relative">
         <div
-          role="region"
+          role={withinNamedSection ? "group" : "region"}
           tabIndex={0}
           aria-label={tableLabel}
           aria-labelledby={ariaLabelledBy}

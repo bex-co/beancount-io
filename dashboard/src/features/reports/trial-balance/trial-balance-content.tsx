@@ -390,6 +390,7 @@ export function TrialBalanceContent({
             collapsePatterns={collapsePatterns}
             summaryRows={trialBalanceSummaryRows}
             ariaLabelledBy="trial-balance-hierarchy-heading"
+            withinNamedSection
           />
         </section>
       ) : (

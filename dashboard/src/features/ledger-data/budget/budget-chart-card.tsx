@@ -507,8 +507,14 @@ export function BudgetChartCard({
         )}
 
         {/* The dated targets the dashed line is drawn from: what a reader
-            comes to change, named as such. */}
-        <section aria-labelledby={targetsId} className="mt-5">
+            comes to change, named as such. The landmark also names its
+            account and currency, since every card has a Targets section and
+            landmark navigation would otherwise list "Targets, Targets"
+            (w5/1240). */}
+        <section
+          aria-labelledby={`${targetsId} ${titleId} ${currencyId}`}
+          className="mt-5"
+        >
           <h3 id={targetsId} className="text-sm font-semibold">
             {t("page.budget.budgetTargetsHeading")}
           </h3>

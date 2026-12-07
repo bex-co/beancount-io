@@ -401,6 +401,19 @@ describe("TrialBalanceContent", () => {
     });
   });
 
+  it("lets only the card be the Trial Balance landmark (w5/1240)", () => {
+    hierarchyListMock.mockClear();
+    renderContent();
+
+    const card = screen.getByRole("region", { name: "Trial Balance" });
+    // The table shares the card's heading as its name, so its scroll
+    // container must not become a second region of that name.
+    expect(hierarchyListMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      ariaLabelledBy: card.getAttribute("aria-labelledby"),
+      withinNamedSection: true,
+    });
+  });
+
   it("shows the assets chart by default", () => {
     renderContent();
 

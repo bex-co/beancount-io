@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HierarchyList } from "../hierarchy-list";
+import { HierarchyListCard } from "../hierarchy-list-card";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { copiedPlainText } from "@/test/plain-text-copy";
 import { compileAppCss, parseRules } from "@/test/tailwind";
@@ -1307,5 +1308,38 @@ describe("HierarchyList scroll region (w0/014)", () => {
 
     await user.tab();
     expect(region).toHaveFocus();
+  });
+});
+
+describe("HierarchyListCard landmarks (w5/1240)", () => {
+  it("is one landmark named by its heading, scrolled through a named group", async () => {
+    const user = userEvent.setup();
+    render(
+      <HierarchyListCard
+        title="Assets List"
+        description="Balances by account"
+        data={{
+          __typename: "SerializableTreeNode",
+          account: "Assets",
+          balance: {},
+          balanceChildren: { USD: 10 },
+          cost: null,
+          costChildren: null,
+          children: [],
+          hasTxns: false,
+        }}
+      />,
+    );
+    // The card's section and its table's scroll container both took the
+    // heading's name, so landmark navigation listed every card twice.
+    const cards = screen.getAllByRole("region", { name: "Assets List" });
+    expect(cards).toHaveLength(1);
+
+    // The scroll container keeps its name and its tab stop (w0/014).
+    const scroller = screen.getByRole("group", { name: "Assets List" });
+    expect(scroller).toHaveClass("overflow-x-auto");
+    expect(cards[0]).toContainElement(scroller);
+    await user.tab();
+    expect(scroller).toHaveFocus();
   });
 });

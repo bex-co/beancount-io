@@ -73,6 +73,7 @@ export function HierarchyListCard({
           collapsePatterns={collapsePatterns}
           summaryRows={rows}
           ariaLabelledBy={titleId}
+          withinNamedSection
         />
       </div>
     </section>

@@ -142,6 +142,28 @@ describe("budget history tables", () => {
     const table = screen.getByRole("table", { name: "Expenses:Rent USD" });
     expect(within(table).getAllByRole("row")).toHaveLength(3);
   });
+
+  it("names each card's Targets landmark apart (w5/1240)", () => {
+    const groups = groupBudgetEntries(
+      [
+        budgetEntry("Expenses:Food:Groceries", "USD", "2025-01-01", "300"),
+        ...TWO_CURRENCIES,
+      ],
+      "2025-06-01",
+    );
+    expect(groups).toHaveLength(3);
+    render(<>{groups.map(budgetCard)}</>);
+    // Named by the heading alone, landmark navigation read
+    // "Targets, Targets, Targets". getByRole also fails on a repeated name.
+    expect(screen.getAllByRole("region")).toHaveLength(3);
+    for (const name of [
+      "Targets Expenses:Food:Groceries USD",
+      "Targets Expenses:Travel USD",
+      "Targets Expenses:Travel EUR",
+    ]) {
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    }
+  });
 });
 
 const acmeUsd: CommodityPairWithPrices = {
