@@ -68,7 +68,7 @@ export function seedPostingsFromPayee(
 ): Posting[] | null {
   const isUntouched = untouched(current, initial);
   if (!isUntouched && !unchangedSinceSeed(current, lastSeed)) return null;
-  const seeded = fill(current, history, isOpen);
+  const seeded = fill(current, initial, history, isOpen);
   if (seeded) return seeded;
   // Nothing to fill: an earlier fill's accounts do not outlive its payee.
   if (isUntouched || current.length !== initial.length) return null;
@@ -80,6 +80,7 @@ export function seedPostingsFromPayee(
 
 function fill(
   current: readonly Posting[],
+  initial: readonly DraftPosting[],
   history: PayeeHistory,
   isOpen: (account: string) => boolean,
 ): Posting[] | null {
@@ -87,15 +88,23 @@ function fill(
   const to = history.to.autoFill;
   // Never fill the same account on both sides: a self-transfer saves with no
   // warning (w21/412).
-  if (!from || !to || from === to || current.length !== 2) return null;
+  if (
+    !from ||
+    !to ||
+    from === to ||
+    current.length !== 2 ||
+    initial.length !== 2
+  ) {
+    return null;
+  }
   const fromOpen = isOpen(from);
   const toOpen = isOpen(to);
   if (!fromOpen && !toOpen) return null;
   const seeded = [
-    { ...current[0]!, account: fromOpen ? from : current[0]!.account },
-    { ...current[1]!, account: toOpen ? to : current[1]!.account },
+    { ...current[0]!, account: fromOpen ? from : initial[0]!.account },
+    { ...current[1]!, account: toOpen ? to : initial[1]!.account },
   ];
-  // A closed side keeps the form's account, which may be the other side's fill:
-  // the same self-transfer the guard above refuses (w21/834).
+  // A closed side reverts to the form's opening account, which may equal the
+  // other side's fill: the same self-transfer the guard above refuses (w21/834).
   return seeded[0]!.account === seeded[1]!.account ? null : seeded;
 }

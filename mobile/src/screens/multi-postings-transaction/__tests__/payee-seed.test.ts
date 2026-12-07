@@ -132,26 +132,156 @@ describe("seedPostingsFromPayee: closed usual accounts", () => {
         (account) => account !== "Liabilities:OldVisa",
       ),
     ).toBe(null);
-    // The same, after another payee filled the form: the earlier fill goes
-    // back to the opening accounts rather than staying (w21/922).
-    const filled = createInitialPostings(
-      "Assets:Bank:Checking",
-      "Liabilities:Visa",
-    );
+    // The same, after another payee filled the form: when the closed side's
+    // opening default equals the other side's fill, the earlier fill goes back
+    // to the opening accounts rather than staying (w21/922).
+    const filled = createInitialPostings("Assets:Cash", "Expenses:Transport");
     expect(
       accounts(
         seedPostingsFromPayee(
           filled,
           initial,
           {
-            from: { autoFill: "Liabilities:Visa" },
+            from: { autoFill: "Expenses:Clothing" },
             to: { autoFill: "Expenses:OldHobby" },
           },
           (account) => account !== "Expenses:OldHobby",
-          ["Assets:Bank:Checking", "Liabilities:Visa"],
+          ["Assets:Cash", "Expenses:Transport"],
         ),
       ),
     ).toEqual(accounts(initial));
+  });
+
+  // w23-routine/276: switching from Payee A to Payee B whose usual account is
+  // closed on one side retained Payee A's account instead of reverting that
+  // side to the form's opening default.
+  it("reverts a closed from-side to the opening default when switching payees", () => {
+    const initial = opened();
+    const afterA = seedPostingsFromPayee(
+      initial,
+      initial,
+      history("CITY BUS"),
+    )!;
+    const lastSeedA = accounts(afterA)!;
+    const payeeB = {
+      from: { autoFill: "Liabilities:CreditCard:OldCard" },
+      to: { autoFill: "Expenses:Food:Coffee" },
+    };
+    const isOpen = (account: string) =>
+      account !== "Liabilities:CreditCard:OldCard";
+
+    const afterB = seedPostingsFromPayee(
+      afterA,
+      initial,
+      payeeB,
+      isOpen,
+      lastSeedA,
+    );
+    const directB = seedPostingsFromPayee(initial, initial, payeeB, isOpen);
+
+    expect(accounts(afterB)).toEqual([
+      "Assets:Bank:Checking",
+      "Expenses:Food:Coffee",
+    ]);
+    expect(accounts(afterB)).toEqual(accounts(directB));
+
+    // A third payee switch still recognizes the form as untouched by the user.
+    const afterC = seedPostingsFromPayee(
+      afterB!,
+      initial,
+      history("TRADER JOES"),
+      isOpen,
+      accounts(afterB)!,
+    );
+    expect(accounts(afterC)).toEqual([
+      "Liabilities:CreditCard:Visa",
+      "Expenses:Food:Groceries",
+    ]);
+  });
+
+  it("reverts a closed to-side to the opening default when switching payees", () => {
+    const initial = opened();
+    const afterA = seedPostingsFromPayee(
+      initial,
+      initial,
+      history("CITY BUS"),
+    )!;
+    const payeeB = {
+      from: { autoFill: "Liabilities:CreditCard:Visa" },
+      to: { autoFill: "Expenses:OldCategory" },
+    };
+    const isOpen = (account: string) => account !== "Expenses:OldCategory";
+
+    const afterB = seedPostingsFromPayee(
+      afterA,
+      initial,
+      payeeB,
+      isOpen,
+      accounts(afterA)!,
+    );
+    expect(accounts(afterB)).toEqual([
+      "Liabilities:CreditCard:Visa",
+      "Expenses:Food:Groceries",
+    ]);
+  });
+
+  it("does not collide with the previous payee's stale account on a closed side", () => {
+    const initial = createInitialPostings(
+      "Assets:Bank:Checking",
+      "Expenses:Clothing",
+    );
+    const filled = createInitialPostings(
+      "Assets:Bank:Checking",
+      "Liabilities:Visa",
+    );
+    const afterB = seedPostingsFromPayee(
+      filled,
+      initial,
+      {
+        from: { autoFill: "Liabilities:Visa" },
+        to: { autoFill: "Expenses:OldHobby" },
+      },
+      (account) => account !== "Expenses:OldHobby",
+      ["Assets:Bank:Checking", "Liabilities:Visa"],
+    );
+    expect(accounts(afterB)).toEqual(["Liabilities:Visa", "Expenses:Clothing"]);
+  });
+
+  it("keeps typed amounts and manual edits when switching to a partially closed payee", () => {
+    const initial = opened();
+    const afterA = seedPostingsFromPayee(
+      initial,
+      initial,
+      history("CITY BUS"),
+    )!;
+    const lastSeedA = accounts(afterA)!;
+    const payeeB = {
+      from: { autoFill: "Liabilities:CreditCard:OldCard" },
+      to: { autoFill: "Expenses:Food:Coffee" },
+    };
+    const isOpen = (account: string) =>
+      account !== "Liabilities:CreditCard:OldCard";
+
+    const typed = updatePostingAmount(afterA, 0, "-6.50");
+    const afterB = seedPostingsFromPayee(
+      typed,
+      initial,
+      payeeB,
+      isOpen,
+      lastSeedA,
+    )!;
+    expect(accounts(afterB)).toEqual([
+      "Assets:Bank:Checking",
+      "Expenses:Food:Coffee",
+    ]);
+    expect(afterB.map((p) => p.amountInput)).toEqual(
+      typed.map((p) => p.amountInput),
+    );
+
+    const edited = updatePostingAccount(afterA, 0, "Assets:Savings");
+    expect(
+      seedPostingsFromPayee(edited, initial, payeeB, isOpen, lastSeedA),
+    ).toBe(null);
   });
 
   it("changes nothing when both usual accounts are closed", () => {
