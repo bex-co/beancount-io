@@ -39,8 +39,17 @@ const hooks = {
   },
   useCallback: (fn: unknown) => fn,
   useMemo: (fn: () => unknown) => fn(),
-  useEffect: (fn: () => void) => {
-    effects.push(fn);
+  useEffect: (fn: () => void, deps?: unknown[]) => {
+    const cell = slot<unknown[] | undefined>(() => undefined);
+    const changed =
+      deps === undefined ||
+      cell.value === undefined ||
+      deps.length !== cell.value.length ||
+      deps.some((dep, i) => !Object.is(dep, cell.value![i]));
+    if (changed) {
+      cell.value = deps;
+      effects.push(fn);
+    }
   },
 };
 function render<P>(component: (props: P) => Node, props: P): Node {
@@ -536,6 +545,203 @@ describe("Button disabled look", () => {
   });
 });
 
+describe("TextInputModal live font-scale remeasurement", () => {
+  const sharedValue = (initial: number) => ({ value: initial });
+  const { TextInputModal } = load("components/text-input-modal/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      StyleSheet: {
+        create: (styles: unknown) => styles,
+        hairlineWidth: 1,
+        absoluteFill: { position: "absolute", inset: 0 },
+      },
+      Modal: "Modal",
+      Pressable: "Pressable",
+      TextInput: "TextInput",
+      KeyboardAvoidingView: "KeyboardAvoidingView",
+      Switch: "Switch",
+      Platform: { OS: "ios" },
+    },
+    "react-native-reanimated": {
+      __esModule: true,
+      default: { View: "Animated.View" },
+      useSharedValue: (initial: number) =>
+        hooks.useRef(sharedValue(initial)).current,
+      useAnimatedStyle: (fn: () => unknown) => fn,
+      withTiming: (target: number) => target,
+    },
+    "@/components/inline-error": { InlineError: "InlineError" },
+    "@/common/theme": partial({
+      durations: { fast: 150 },
+      useTheme: () => ({ colorTheme: {} }),
+    }),
+    "@/common/theme/motion-easing": { easeStandard: {} },
+    "@/common/theme/switch-colors": { switchTrackProps: () => ({}) },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+  });
+
+  const baseProps = {
+    visible: true,
+    title: "New Ledger File",
+    message: "Enter a unique .bean or .beancount filename.",
+    placeholder: "investments.bean",
+    cancelButtonText: "Cancel",
+    confirmButtonText: "Create file",
+    onConfirm() {},
+    onCancel() {},
+    validateInput: (text: string) =>
+      text === "bad" ? "Invalid filename" : text.length > 0,
+    toggle: {
+      label: "Add to main.bean so its entries count",
+      value: true,
+      onValueChange() {},
+    },
+  };
+  const modal = (overrides: Record<string, unknown> = {}): Node =>
+    render(TextInputModal, { ...baseProps, ...overrides });
+
+  it("remounts every Text on fontScale changes while keeping TextInput and typed text intact", () => {
+    const initial = modal();
+    const inputBefore = findAll(initial, ofType("TextInput"))[0];
+    inputBefore.props.onChangeText("portfolio.bean");
+
+    const before = modal();
+    expect(findAll(before, ofType("TextInput"))[0].props.value).toBe(
+      "portfolio.bean",
+    );
+
+    fontScale = 2;
+    const enlarged = modal();
+
+    fontScale = 1;
+    const restored = modal();
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "New Ledger File",
+      "Enter a unique .bean or .beancount filename.",
+      "Add to main.bean so its entries count",
+      "Cancel",
+      "Create file",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Neither the modal container nor the input unmounts across scale changes,
+    // so typed text and keyboard focus survive live Dynamic Type updates.
+    for (const type of [
+      "Modal",
+      "ScrollView",
+      "KeyboardAvoidingView",
+      "TextInput",
+      "Switch",
+    ]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    expect(findAll(enlarged, ofType("TextInput"))[0].props.value).toBe(
+      "portfolio.bean",
+    );
+    expect(findAll(restored, ofType("TextInput"))[0].props.value).toBe(
+      "portfolio.bean",
+    );
+  });
+
+  it("keeps validation errors and typed input intact across live scale changes", () => {
+    const initial = modal();
+    findAll(initial, ofType("TextInput"))[0].props.onChangeText("bad");
+
+    const before = modal();
+    expect(findAll(before, ofType("InlineError"))[0].props.message).toBe(
+      "Invalid filename",
+    );
+
+    fontScale = 2;
+    const enlarged = modal();
+    expect(findAll(enlarged, ofType("TextInput"))[0].props.value).toBe("bad");
+    expect(findAll(enlarged, ofType("InlineError"))[0].props.message).toBe(
+      "Invalid filename",
+    );
+  });
+
+  it("pads and centers action buttons so enlarged labels clear the divider", () => {
+    fontScale = 2;
+    const tree = modal();
+    const buttons = findAll(tree, ofType("TouchableOpacity"));
+    expect(buttons.length).toBe(2);
+    for (const btn of buttons) {
+      expect(btn.props.style.paddingHorizontal >= 8).toBe(true);
+      const label = findAll(btn, ofType("Text"))[0];
+      expect(label.props.style.textAlign).toBe("center");
+    }
+  });
+});
+
+describe("InlineError live font-scale remeasurement", () => {
+  const announcements: string[] = [];
+  const { InlineError } = load("components/inline-error/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      Platform: { OS: "ios" },
+      AccessibilityInfo: {
+        announceForAccessibility: (msg: string) => announcements.push(msg),
+      },
+    },
+  });
+
+  afterEach(() => {
+    announcements.length = 0;
+  });
+
+  it("remounts its Text when fontScale changes without re-announcing the same error", () => {
+    const before = render(InlineError, {
+      message: "Invalid filename",
+      testID: "text-input-modal-error",
+    });
+    expect(announcements).toEqual(["Invalid filename"]);
+
+    fontScale = 2;
+    const enlarged = render(InlineError, {
+      message: "Invalid filename",
+      testID: "text-input-modal-error",
+    });
+    expect(enlarged.type).toBe("Text");
+    expect(enlarged.props.key).not.toEqual(before.props.key);
+    expect(textOf(enlarged)).toBe("Invalid filename");
+    expect(enlarged.props.accessibilityRole).toBe("alert");
+    expect(enlarged.props.accessibilityLiveRegion).toBe("polite");
+    // VoiceOver must not repeat the same error just because fontScale changed.
+    expect(announcements).toEqual(["Invalid filename"]);
+
+    fontScale = 1;
+    const restored = render(InlineError, {
+      message: "Invalid filename",
+      testID: "text-input-modal-error",
+    });
+    expect(restored.props.key).toEqual(before.props.key);
+    expect(announcements).toEqual(["Invalid filename"]);
+
+    // A genuinely new error message still announces.
+    render(InlineError, {
+      message: "File already exists",
+      testID: "text-input-modal-error",
+    });
+    expect(announcements).toEqual(["Invalid filename", "File already exists"]);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -855,6 +1061,20 @@ const KEYED_TEXTS: [string, string[]][] = [
     "components/account-table/account-table.tsx",
     ["{styles.columnLabel}", "{styles.columnLabelRight}"],
   ],
+  // The shared TextInputModal: title, message, toggle label, Cancel and
+  // Confirm labels (w23-routine/250).
+  [
+    "components/text-input-modal/index.tsx",
+    [
+      "{styles.title}",
+      "{styles.message}",
+      "{styles.toggleLabel}",
+      "{styles.cancelButton}",
+      "{isConfirmDisabled ? styles.confirmButtonDisabled : destructive ? styles.confirmButtonDestructive : styles.confirmButton}",
+    ],
+  ],
+  // InlineError's alert text (w23-routine/250).
+  ["components/inline-error/index.tsx", ["{style}"]],
 ];
 for (const [file, styles] of KEYED_TEXTS)
   describe(`${file} live font-scale remeasurement`, () => {

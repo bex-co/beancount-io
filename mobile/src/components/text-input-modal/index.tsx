@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
   Switch,
+  useWindowDimensions,
 } from "react-native";
 import { InlineError } from "@/components/inline-error";
 import Animated, {
@@ -94,6 +95,7 @@ const getStyles = (theme: ColorTheme) =>
     button: {
       flex: 1,
       paddingVertical: 14,
+      paddingHorizontal: 8,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -104,16 +106,19 @@ const getStyles = (theme: ColorTheme) =>
     cancelButton: {
       color: theme.black80,
       fontSize: 16,
+      textAlign: "center",
     },
     confirmButton: {
       color: theme.primary,
       fontSize: 16,
       fontWeight: "600",
+      textAlign: "center",
     },
     confirmButtonDestructive: {
       color: theme.error,
       fontSize: 16,
       fontWeight: "600",
+      textAlign: "center",
     },
     toggleRow: {
       flexDirection: "row",
@@ -138,6 +143,7 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black40,
       fontSize: 16,
       fontWeight: "600",
+      textAlign: "center",
     },
   });
 
@@ -182,6 +188,9 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
   toggle,
 }) => {
   const theme = useTheme().colorTheme;
+  // Key only the Text labels on fontScale so iOS re-measures them across a live
+  // Dynamic Type change without unmounting the modal or TextInput (w23-routine/250).
+  const { fontScale } = useWindowDimensions();
   // Translated defaults, never English ones (w21/178).
   const { t } = useTranslations();
   confirmButtonText ??= t("confirm");
@@ -260,10 +269,18 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
           >
             <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
               <View style={styles.header}>
-                <Text style={styles.title} accessibilityRole="header">
+                <Text
+                  key={`title-${fontScale}`}
+                  style={styles.title}
+                  accessibilityRole="header"
+                >
                   {title}
                 </Text>
-                {message && <Text style={styles.message}>{message}</Text>}
+                {message && (
+                  <Text key={`message-${fontScale}`} style={styles.message}>
+                    {message}
+                  </Text>
+                )}
               </View>
               <View style={styles.inputContainer}>
                 <TextInput
@@ -291,7 +308,9 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
               </View>
               {toggle ? (
                 <View style={styles.toggleRow}>
-                  <Text style={styles.toggleLabel}>{toggle.label}</Text>
+                  <Text key={`toggle-${fontScale}`} style={styles.toggleLabel}>
+                    {toggle.label}
+                  </Text>
                   <Switch
                     value={toggle.value}
                     onValueChange={toggle.onValueChange}
@@ -308,7 +327,9 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
                 onPress={onCancel}
                 activeOpacity={0.6}
               >
-                <Text style={styles.cancelButton}>{cancelButtonText}</Text>
+                <Text key={`cancel-${fontScale}`} style={styles.cancelButton}>
+                  {cancelButtonText}
+                </Text>
               </TouchableOpacity>
               <View style={styles.buttonDivider} />
               <TouchableOpacity
@@ -320,6 +341,7 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
                 accessibilityState={{ disabled: isConfirmDisabled, busy }}
               >
                 <Text
+                  key={`confirm-${fontScale}`}
                   style={
                     isConfirmDisabled
                       ? styles.confirmButtonDisabled

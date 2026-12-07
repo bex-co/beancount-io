@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Platform,
   Text,
+  useWindowDimensions,
   type TextStyle,
 } from "react-native";
 import type { StyleProp } from "react-native";
@@ -22,12 +23,14 @@ export function InlineError({
   style?: StyleProp<TextStyle>;
   testID?: string;
 }) {
+  const { fontScale } = useWindowDimensions();
   useEffect(() => {
     if (Platform.OS === "ios")
       AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
   return (
     <Text
+      key={`error-${fontScale}`}
       style={style}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"

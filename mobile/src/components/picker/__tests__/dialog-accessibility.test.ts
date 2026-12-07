@@ -26,7 +26,7 @@ describe("the Picker and the text-input modal for VoiceOver", () => {
     const src = read("components/text-input-modal/index.tsx");
     expect(src.includes("onAccessibilityEscape={onCancel}")).toBe(true);
     expect(
-      src.includes('<Textstyle={styles.title}accessibilityRole="header">'),
+      src.includes('style={styles.title}accessibilityRole="header">'),
     ).toBe(true);
   });
 });
