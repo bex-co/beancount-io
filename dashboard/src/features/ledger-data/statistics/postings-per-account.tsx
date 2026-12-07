@@ -20,7 +20,12 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useAccountReportEligibility } from "@/common/hooks/use-account-report-eligibility";
-import { StatisticsErrorState, StatisticsSection } from "./statistics-section";
+import {
+  ACCOUNT_CELL_CLASS,
+  StatisticsErrorState,
+  StatisticsSection,
+} from "./statistics-section";
+import { AccountPath } from "@/common/components/account-name";
 
 /**
  * Loading state component for postings per account query
@@ -118,7 +123,7 @@ function PostingsPerAccountTable({
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.account}>
-            <TableCell className="font-medium font-mono text-xs sm:text-sm break-all max-w-[200px] sm:max-w-none px-2 sm:px-3 py-1.5 sm:py-2">
+            <TableCell className={ACCOUNT_CELL_CLASS}>
               {hasReport(row.account) ? (
                 <Link
                   to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
@@ -129,10 +134,10 @@ function PostingsPerAccountTable({
                   }}
                   className="text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                 >
-                  {row.account}
+                  <AccountPath account={row.account} />
                 </Link>
               ) : (
-                row.account
+                <AccountPath account={row.account} />
               )}
             </TableCell>
             <TableCell className="text-end font-mono text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">

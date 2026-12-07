@@ -20,7 +20,12 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { formatDecimalCell } from "@/common/lib/format/inventory-cell";
-import { StatisticsErrorState, StatisticsSection } from "./statistics-section";
+import {
+  ACCOUNT_CELL_CLASS,
+  StatisticsErrorState,
+  StatisticsSection,
+} from "./statistics-section";
+import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 
@@ -134,7 +139,7 @@ function AccountLastEntriesTable({
           const date = formatDateISO(entry.date);
           return (
             <TableRow key={entry.account}>
-              <TableCell className="font-medium font-mono text-xs sm:text-sm break-all max-w-[200px] sm:max-w-none px-2 sm:px-3 py-1.5 sm:py-2">
+              <TableCell className={ACCOUNT_CELL_CLASS}>
                 <Link
                   to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
                   params={{
@@ -144,7 +149,7 @@ function AccountLastEntriesTable({
                   }}
                   className={LINK_CLASS}
                 >
-                  {entry.account}
+                  <AccountPath account={entry.account} />
                 </Link>
               </TableCell>
               <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">

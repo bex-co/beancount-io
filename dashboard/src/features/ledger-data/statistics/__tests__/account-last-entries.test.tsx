@@ -134,6 +134,33 @@ describe("AccountLastEntries", () => {
     });
   });
 
+  // `break-all` broke "Assets:Crypto:Coinbase:USD" as "Asset / s:Cryp / to:Coi
+  // / nbase: / USD" in a narrow column (w5/1241): a name wraps after a colon.
+  it("breaks an account name only after a colon", () => {
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      createAccountEntriesMockData([
+        {
+          account: "Assets:Crypto:Wallet:MetaMask:ETH",
+          date: "2026-09-16",
+          balance: { ETH: "4.00995" },
+        },
+      ]),
+    );
+
+    render(<AccountLastEntries ledgerId="open_ledger/crypto-example" />);
+
+    const link = screen.getByRole("link", {
+      name: "Assets:Crypto:Wallet:MetaMask:ETH",
+    });
+    const cell = link.closest("td");
+    expect(cell).not.toHaveClass("break-all");
+    const breaks = [...link.querySelectorAll("wbr")];
+    expect(breaks).toHaveLength(4);
+    for (const wbr of breaks) {
+      expect(wbr.previousSibling?.textContent).toMatch(/:$/);
+    }
+  });
+
   it("links each last-entry date to that entry's page, as Fava links it to the entry", () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue(
       createAccountEntriesMockData([

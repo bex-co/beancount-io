@@ -5,6 +5,14 @@ import { Table } from "@/common/components/ui/table";
 import { useTranslations } from "@/common/hooks/use-translations";
 
 /**
+ * The cell an account name sits in. The name (an `AccountPath`) wraps after a
+ * colon; a single segment too long for its line is the only thing that breaks
+ * mid-word. `break-all` here broke every name at any letter (w5/1241).
+ */
+export const ACCOUNT_CELL_CLASS =
+  "font-medium font-mono text-xs sm:text-sm [overflow-wrap:anywhere] px-2 sm:px-3 py-1.5 sm:py-2";
+
+/**
  * The shell every statistics table sits in: heading, description, and the
  * scroll wrappers around the table.
  *

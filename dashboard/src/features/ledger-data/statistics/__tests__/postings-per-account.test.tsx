@@ -243,6 +243,29 @@ describe("PostingsPerAccount", () => {
     });
   });
 
+  // `break-all` split "Assets:Crypto:Wallet:MetaMask:COMP" as "…:CO / MP"
+  // (w5/1241): linked or not, a name wraps only after a colon.
+  it.each([
+    ["an opened account", ["Assets:Crypto:Wallet:MetaMask:COMP"]],
+    ["a generated label", []],
+  ])("breaks %s only after a colon", (_, accounts) => {
+    mockPostingsWithAccounts(
+      [{ account: "Assets:Crypto:Wallet:MetaMask:COMP", count: 3 }],
+      accounts,
+    );
+
+    render(<PostingsPerAccount ledgerId="open_ledger/crypto-example" />);
+
+    const cell = screen.getAllByRole("cell")[0];
+    expect(cell).toHaveTextContent("Assets:Crypto:Wallet:MetaMask:COMP");
+    expect(cell).not.toHaveClass("break-all");
+    const breaks = [...cell.querySelectorAll("wbr")];
+    expect(breaks).toHaveLength(4);
+    for (const wbr of breaks) {
+      expect(wbr.previousSibling?.textContent).toMatch(/:$/);
+    }
+  });
+
   describe("Card component removal refactoring", () => {
     it("should use div wrapper instead of Card component", () => {
       vi.mocked(apolloClient.useQuery).mockReturnValue(

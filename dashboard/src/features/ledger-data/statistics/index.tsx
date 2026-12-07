@@ -28,15 +28,17 @@ export default function LedgerStatisticsPage() {
           ledgerName: ledgerDisplayName ?? ledgerName,
         })}
       />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Postings per Account Table */}
+      {/* Postings per Account, one row per account, runs down one column; the
+          two shorter tables stack in the wider one, so Account Last Entries
+          fits a name, its last date and its whole balance. In a third of the
+          page its names broke four to six lines tall and the balances were
+          cut off (w5/1241). */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6">
         <PostingsPerAccount ledgerId={ledgerId} />
-
-        {/* Account Last Entries Table */}
-        <AccountLastEntries ledgerId={ledgerId} />
-
-        {/* Entries Count by Type Table */}
-        <EntriesCountByType ledgerId={ledgerId} />
+        <div className="space-y-6">
+          <AccountLastEntries ledgerId={ledgerId} />
+          <EntriesCountByType ledgerId={ledgerId} />
+        </div>
       </div>
 
       <RelatedLinks
