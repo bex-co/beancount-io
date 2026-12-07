@@ -2,24 +2,27 @@ import { Fragment } from "react";
 import { hasRtlLetters } from "@/common/lib/bidi/rtl-source";
 import { cn } from "@/common/lib/utils/utils";
 
-/** A root-first account path whose segments each read in their own direction. */
+/**
+ * A root-first account path whose segments each read in their own direction.
+ * It may wrap after any colon; with `wrap={false}` it stays one run of text,
+ * which a `truncate` box can cut with an ellipsis (Chromium breaks at `<wbr>`
+ * even under `white-space: nowrap`).
+ */
 export function AccountPath({
   account,
   className,
+  wrap = true,
 }: {
   account: string;
   className?: string;
+  wrap?: boolean;
 }) {
   const isolateSegments = hasRtlLetters(account);
   return (
     <span dir="ltr" className={cn("[unicode-bidi:isolate]", className)}>
       {account.split(":").map((segment, index) => (
         <Fragment key={index}>
-          {index > 0 && (
-            <>
-              :<wbr />
-            </>
-          )}
+          {index > 0 && <>:{wrap && <wbr />}</>}
           {isolateSegments ? (
             <span dir="auto" className="[unicode-bidi:isolate]">
               {segment}
@@ -71,6 +74,7 @@ export function AccountName({
         {path && (
           <AccountPath
             account={path}
+            wrap={false}
             className="min-w-0 truncate text-muted-foreground"
           />
         )}
