@@ -44,4 +44,39 @@
   [data-ledger-layout] tr {
     break-inside: avoid;
   }
+
+  /* A chart keeps its screen width on paper: print layout fires neither
+     resize nor ResizeObserver, and ECharts fixes its wrapper and canvases in
+     inline pixels. A chart wider than the page then cut off at its card or
+     shrank the whole printout. Fit the wrapper to the chart's box (a pixel
+     width would still widen a content-sized grid track) and cap the canvases
+     at it, height following, so the chart prints as a scaled picture of the
+     screen. The first canvas joins the flow to give the wrapper its height;
+     later layers still stack over it. The tooltip and hover layer stay off
+     paper. */
+  [data-ledger-layout] [_echarts_instance_] {
+    height: auto !important;
+  }
+
+  [data-ledger-layout] [_echarts_instance_] > div:first-child {
+    width: auto !important;
+    height: auto !important;
+  }
+
+  [data-ledger-layout] [_echarts_instance_] > div:first-child > canvas {
+    max-width: 100%;
+    height: auto !important;
+  }
+
+  [data-ledger-layout]
+    [_echarts_instance_]
+    > div:first-child
+    > canvas:first-child {
+    position: static !important;
+  }
+
+  [data-ledger-layout] [_echarts_instance_] > :not(:first-child),
+  [data-ledger-layout] [_echarts_instance_] [data-zr-dom-id="zr_100000"] {
+    display: none !important;
+  }
 }
