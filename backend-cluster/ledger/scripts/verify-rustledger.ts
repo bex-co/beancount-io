@@ -479,6 +479,36 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
     "✓ the holdings price query keeps one direction's same-day quotes in line order (w31/166)",
   );
 
+  // w5/1231: the dashboard's Holdings reads the same table through its own
+  // statement, cut at today in the query: the same rows, the rate as a plain
+  // decimal, and a quote dated after today left out.
+  const dashboardShell = new LedgerShellService(
+    singleFileRepoFactory(`${source}2099-01-01 price AAA 1000 USD\n`) as never,
+    {} as never,
+  );
+  deepStrictEqual(
+    (
+      await dashboardShell.queryShell({
+        ledgerId: "synthetic/holdings-prices-dashboard",
+        userId: undefined,
+        query:
+          "SELECT date, currency, number(amount) AS rate, currency(amount) AS quote FROM prices WHERE date <= today() ORDER BY date",
+      })
+    ).table?.rows,
+    [
+      ["2026-08-31", "USD", "0.90", "EUR"],
+      ["2026-09-01", "AAA", "2", "USD"],
+      ["2026-09-01", "EUR", "1.30", "USD"],
+      ["2026-09-01", "EUR", "1.10", "USD"],
+      ["2026-09-01", "EUR", "1.20", "USD"],
+      ["2026-09-01", "USD", "0.80", "EUR"],
+    ],
+    "the dashboard's Holdings price read keeps the day order and leaves out a later-dated quote",
+  );
+  console.log(
+    "✓ the dashboard's Holdings price read lists the directives up to today, in the same order (w5/1231)",
+  );
+
   // w31/177: across an include, stock orders a day by line number alone
   // (`entry_sortkey` holds no file name), so the later line wins whichever
   // file it is in. The engine lists a day's prices in load order: the entry
