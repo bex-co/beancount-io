@@ -38,10 +38,10 @@ Control: Smart Import's AI Fill keeps a target changed while it is pending (w4/3
 
 ## Blast radius
 
-`TransactionReviewTable` is used only by the Bank Sync page (`/link`, `plaid-management-state.tsx:105`). Smart Import's AI Fill is the working control and is not changed. **Adjacent:** [w5/1412](source-w5-1412.md) covers Submit and Delete in the same table.
+`TransactionReviewTable` is used only by the Bank Sync page (`/link`, `plaid-management-state.tsx:105`). Smart Import's AI Fill is the working control and is not changed. **Adjacent:** [w5/1412](./source-w5-1412.md) covers Submit and Delete in the same table.
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for AI Fill, `rowIndex`, `suggestPlaidTransactionCategories`, `transaction-review-table` and Bank Sync with suggestion or categor. w4/323 and w4/324 (done) fixed the same three behaviors in Smart Import only. [w22/m10](../../w22/blocked/m10/README.md) (blocked) added Set for selected and keeps AI Fill as it is. No item covers Bank Sync's AI Fill.
+Searched `.pm/**`, including `done/` and `blocked/`, for AI Fill, `rowIndex`, `suggestPlaidTransactionCategories`, `transaction-review-table` and Bank Sync with suggestion or categor. w4/323 and w4/324 (done) fixed the same three behaviors in Smart Import only. [w22/m10](../../../w22/blocked/m10/README.md) (blocked) added Set for selected and keeps AI Fill as it is. No item covers Bank Sync's AI Fill.
 
 **Unverified:** a real Plaid connection and a real AI answer (simulated as described), 390px, right-to-left locales.

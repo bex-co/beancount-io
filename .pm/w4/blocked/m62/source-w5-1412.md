@@ -4,7 +4,7 @@
 
 **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-04 (23:55–00:05 UTC) against `https://beancount.io`, production entry chunk `main-BBmi61Hs.js`, isolated headless Chromium, 1440×1000, English, signed in as the QA account (Growth). Local HEAD `a3f2f654a`; the cited lines are on `main` and were shipped before that build, so this is not deployment lag.
 
-**What was real and what was simulated.** As in [w5/1411](source-w5-1411.md): the real `/ledger/<qa-owner>/mcp-agent-eval/link` page and the ledger's real accounts, with the Plaid reads answered in the browser by synthetic rows (no bank may be connected on the QA ledgers). `SubmitPlaidTransactionsToLedger` and `DeletePlaidTransactions` were held in the browser for 4–5 s and then answered with a GraphQL `BAD_USER_INPUT` refusal of the kind the server sends; neither reached the server. Each action was started by focusing its button and pressing Enter.
+**What was real and what was simulated.** As in [w5/1411](./source-w5-1411.md): the real `/ledger/<qa-owner>/mcp-agent-eval/link` page and the ledger's real accounts, with the Plaid reads answered in the browser by synthetic rows (no bank may be connected on the QA ledgers). `SubmitPlaidTransactionsToLedger` and `DeletePlaidTransactions` were held in the browser for 4–5 s and then answered with a GraphQL `BAD_USER_INPUT` refusal of the kind the server sends; neither reached the server. Each action was started by focusing its button and pressing Enter.
 
 ## Repro (simulation, one load each)
 
@@ -45,10 +45,10 @@ Controls: Smart Import locks its source, currency, row checkboxes, targets and A
 
 ## Blast radius
 
-`TransactionReviewTable` is used only on the Bank Sync page (`plaid-management-state.tsx:105`). The success path (selection reset and refetch) is unchanged. [w5/1411](source-w5-1411.md) changes AI Fill in the same file; [w22/m10](../../w22/blocked/m10/README.md) (blocked) owns Set for selected and its browser check. Not checked: Manage accounts (`plaid-connections`) and Sync, which have their own handlers.
+`TransactionReviewTable` is used only on the Bank Sync page (`plaid-management-state.tsx:105`). The success path (selection reset and refetch) is unchanged. [w5/1411](./source-w5-1411.md) changes AI Fill in the same file; [w22/m10](../../../w22/blocked/m10/README.md) (blocked) owns Set for selected and its browser check. Not checked: Manage accounts (`plaid-connections`) and Sync, which have their own handlers.
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for `transaction-review-table`, Bank Sync or Plaid with submit, delete, pending, focus, indeterminate and "Failed to submit". w4/280 (pending lock) and w3-routine/136 (partial Select all) are done for Smart Import only; [w5/1276](../done/m61/source-w5-1276.md) (open) is Smart Import's "Import Failed" screen. No item covers the Bank Sync table's writes.
+Searched `.pm/**`, including `done/` and `blocked/`, for `transaction-review-table`, Bank Sync or Plaid with submit, delete, pending, focus, indeterminate and "Failed to submit". w4/280 (pending lock) and w3-routine/136 (partial Select all) are done for Smart Import only; [w5/1276](../../done/m61/source-w5-1276.md) (open) is Smart Import's "Import Failed" screen. No item covers the Bank Sync table's writes.
 
 **Unverified:** a real Plaid connection and real refusals (simulated as described), the success path, 390px, right-to-left locales, screen readers (the `aria-checked` value was read from the DOM).
