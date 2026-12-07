@@ -173,10 +173,12 @@ const getStyles = (theme: ColorTheme) =>
       width: SIGN_TOGGLE_SIZE,
       height: SIGN_TOGGLE_SIZE,
     },
+    // No fixed lineHeight: with a scaled glyph inside the 28pt circle, a fixed
+    // lineHeight pushes −/+ onto the bottom rim at AX2 (w23-routine/277).
     signToggleText: {
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.medium,
-      lineHeight: 18,
+      includeFontPadding: false,
     },
     // TextInput can't be an AmountText; compose the tokens directly.
     postingAmountInput: {
@@ -434,6 +436,9 @@ const PostingRow = ({
             >
               <Text
                 key={`sign-${fontScale}`}
+                // Matches the adjacent amount input so −/+ stays centered
+                // inside the 28pt circle at AX2 (w23-routine/277).
+                maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
                 style={[styles.signToggleText, { color: amountColor }]}
               >
                 {isNegative ? "−" : "+"}

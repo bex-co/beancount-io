@@ -1,6 +1,10 @@
 import fs from "fs";
 import path from "path";
 import { prefersStackedLayout } from "../../../common/theme/dynamic-type";
+import {
+  amountMaxFontSizeMultiplier,
+  fontSizes,
+} from "../../../common/theme/typography";
 
 /**
  * At AX2 a New Transaction posting shared its row with the amount controls and
@@ -49,5 +53,31 @@ describe("New Transaction posting row at large text sizes", () => {
       block("postingAmountWrapStacked").includes('alignSelf: "flex-end"'),
     ).toBe(true);
     expect(source.includes("key={`posting-account-${fontScale}`}")).toBe(true);
+  });
+
+  // w23-routine/277: at AX2 the uncapped sign glyph + fixed lineHeight: 18
+  // pushed −/+ down onto and past the bottom rim of the fixed 28×28 circle.
+  it("caps the sign toggle glyph to the amount cap without a fixed lineHeight", () => {
+    const keyIdx = source.indexOf("key={`sign-${fontScale}`}");
+    expect(keyIdx >= 0).toBe(true);
+    const tagStart = source.lastIndexOf("<Text", keyIdx);
+    const tagEnd = source.indexOf(">", keyIdx);
+    const signTextTag = source.slice(tagStart, tagEnd + 1);
+    expect(
+      signTextTag.includes(
+        "maxFontSizeMultiplier={amountMaxFontSizeMultiplier}",
+      ),
+    ).toBe(true);
+
+    const signStyle = block("signToggleText");
+    expect(signStyle.includes("lineHeight")).toBe(false);
+
+    const sizeMatch = source.match(/const SIGN_TOGGLE_SIZE = (\d+);/);
+    expect(sizeMatch !== null).toBe(true);
+    const circleSize = Number(sizeMatch![1]);
+    expect(fontSizes.lg * amountMaxFontSizeMultiplier < circleSize).toBe(true);
+    expect(block("signTogglePlaceholder").includes("SIGN_TOGGLE_SIZE")).toBe(
+      true,
+    );
   });
 });
