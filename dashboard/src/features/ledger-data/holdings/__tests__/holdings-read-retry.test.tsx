@@ -215,6 +215,33 @@ describe("Holdings read failure", () => {
     expect(reads).toHaveLength(4);
   });
 
+  it("retries only a failed price read, keeping the grouping's own (w5/1231)", async () => {
+    const user = userEvent.setup();
+    const { reads, held, client } = await mountHoldings("by-account", [
+      holdingsPricesStatement,
+    ]);
+    clients.push(client);
+
+    // Without the prices, no figure can be valued: the view says so.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Connection problem/,
+    );
+    expect(screen.queryByRole("table")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try Again" }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(held[0]!.variables.query).toBe(holdingsPricesStatement);
+
+    held.shift()!.settle(true);
+    const table = await screen.findByRole("table", {
+      name: "Holdings by Account",
+    });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(statementReads(reads).map((read) => read.variables.query)).toEqual([
+      holdingsStatementByAccount,
+    ]);
+  });
+
   it("keeps each grouping's own query, so another grouping loads beside a failed one", async () => {
     const user = userEvent.setup();
     const { reads, client } = await mountHoldings("by-currency", [
