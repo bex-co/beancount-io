@@ -38,7 +38,16 @@ async function renderCard(
   time?: string,
   urlTime: string | null = time ?? null,
   showMovement = false,
+  urlMonth: string | null = null,
 ) {
+  const search = new URLSearchParams();
+  if (urlTime) search.set("time", urlTime);
+  if (urlMonth) search.set("month", urlMonth);
+  if (showMovement) {
+    search.set("account", "Assets");
+    search.set("filter", "sample");
+  }
+  const query = search.toString();
   const root = createRootRoute({ component: () => <Outlet /> });
   const ledger = createRoute({
     getParentRoute: () => root,
@@ -98,9 +107,7 @@ async function renderCard(
   const router = createRouter({
     routeTree: root.addChildren([ledger.addChildren([overview, ...leaves])]),
     history: createMemoryHistory({
-      initialEntries: [
-        `/ledger/alice/books/${urlTime ? `?time=${urlTime}` : ""}${showMovement ? "&account=Assets&filter=sample" : ""}`,
-      ],
+      initialEntries: [`/ledger/alice/books/${query ? `?${query}` : ""}`],
     }),
   });
   await act(async () => {
@@ -161,6 +168,38 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
         name: "Open the balance sheet for this period",
       }),
     ).toHaveAttribute("href", "/ledger/alice/books/balance-sheet?time=2026-05");
+  });
+
+  it("opens an account on the stepped month its balance is for (w5/1256)", async () => {
+    // The Overview keeps the stepped month in `month`, which the account
+    // page ignores; only `time` ends its register on the clicked balance.
+    const router = await renderCard("2016-08", null, false, "2016-08");
+    const link = screen.getByRole("link", { name: /Assets:Checking/ });
+    const url = "/ledger/alice/books/account/Assets%3AChecking?time=2016-08";
+    expect(link).toHaveAttribute("href", url);
+    await userEvent.click(link);
+    await waitFor(() => expect(router.state.location.href).toBe(url));
+  });
+
+  it("opens an account on the card's month, not the whole Time filter (w5/1256)", async () => {
+    await renderCard("2016-08", "2016-Q3", false, "2016-08");
+
+    expect(
+      screen.getByRole("link", { name: /Assets:Checking/ }),
+    ).toHaveAttribute(
+      "href",
+      "/ledger/alice/books/account/Assets%3AChecking?time=2016-08",
+    );
+  });
+
+  it("opens an account on today's balance when the card has no period", async () => {
+    // The latest month is today's position: no `time`, and no `month` left
+    // behind for the account page to ignore.
+    await renderCard(undefined, null, false, "2026-07");
+
+    expect(
+      screen.getByRole("link", { name: /Assets:Checking/ }),
+    ).toHaveAttribute("href", "/ledger/alice/books/account/Assets%3AChecking");
   });
 
   it("keeps current balances and the Accounts link without a filter", async () => {

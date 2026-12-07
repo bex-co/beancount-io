@@ -76,6 +76,7 @@ function BalanceSide({
   onActive,
   ledgerOwner,
   ledgerName,
+  periodSearch,
   className,
 }: {
   kind: Side;
@@ -87,6 +88,11 @@ function BalanceSide({
   onActive: (account: string | null) => void;
   ledgerOwner: string;
   ledgerName: string;
+  /** The search that opens an account on the day these balances are for. */
+  periodSearch: {
+    month: undefined;
+    time?: ReturnType<typeof toLedgerFilterSearchParam>;
+  };
   className?: string;
 }) {
   const { t } = useTranslations();
@@ -196,7 +202,7 @@ function BalanceSide({
                   onMouseLeave={() => onActive(null)}
                   onFocus={() => onActive(row.account)}
                   onBlur={() => onActive(null)}
-                  search={(prev) => prev}
+                  search={(prev) => ({ ...prev, ...periodSearch })}
                 >
                   {charted && (
                     // The row's key to its part of the bar.
@@ -311,6 +317,14 @@ export function AccountBalancesCard({
       shares: sharesByAccount(input, kind === "liability", primaryCurrency),
     };
   });
+  // The account page and the Balance Sheet read their period from the shared
+  // `time` filter, never the Overview's `month`: carry the card's own period
+  // there, so a drill-down ends on the balance it was opened from (w5/1147,
+  // w5/1256).
+  const periodSearch = {
+    month: undefined,
+    ...(filtered ? { time: toLedgerFilterSearchParam(time ?? "") } : {}),
+  };
   const accountsLink = filtered
     ? "/ledger/$ledgerOwner/$ledgerName/balance-sheet"
     : "/ledger/$ledgerOwner/$ledgerName/accounts";
@@ -362,6 +376,7 @@ export function AccountBalancesCard({
               onActive={setActive}
               ledgerOwner={ledgerOwner}
               ledgerName={ledgerName}
+              periodSearch={periodSearch}
               className={cn(
                 index > 0 && "mt-2 border-t",
                 index > 0 &&
@@ -375,18 +390,10 @@ export function AccountBalancesCard({
 
       <div className="flex justify-end border-t px-3 py-2">
         <Button variant="ghost" size="sm" asChild>
-          {/* The Balance Sheet reads its period from the shared `time`
-          filter. Carry the card's effective period there (w5/1147). */}
           <Link
             to={accountsLink}
             params={{ ledgerOwner, ledgerName }}
-            search={(prev) => ({
-              ...prev,
-              month: undefined,
-              ...(filtered
-                ? { time: toLedgerFilterSearchParam(time ?? "") }
-                : {}),
-            })}
+            search={(prev) => ({ ...prev, ...periodSearch })}
           >
             {filtered
               ? t("page.overview.viewPeriodBalanceSheet")
