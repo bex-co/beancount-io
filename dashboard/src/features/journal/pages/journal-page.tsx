@@ -467,7 +467,7 @@ const JournalContent = () => {
           });
         }}
         ledgerId={ledgerId}
-        onSuccess={({ leftErrors }) => {
+        onSuccess={({ leftErrors, type }) => {
           if (!pageAliveRef.current) return;
           // A write that broke the ledger already warned with its error.
           void leftErrors.then((left) => {
@@ -475,6 +475,17 @@ const JournalContent = () => {
               toast.success(t("journal.entryCreatedSuccess"));
             }
           });
+          // A kind of entry the Entry types leave out (a note, an Open) joins
+          // them, as the picker would add it: the reader returns to the entry
+          // they made, not to an unchanged count (w5/1248). An empty choice
+          // lists every kind. Listing it queries the journal afresh.
+          if (
+            selectedDirectiveTypes.length > 0 &&
+            !selectedDirectiveTypes.includes(type)
+          ) {
+            setSelectedDirectiveTypes([...selectedDirectiveTypes, type]);
+            return;
+          }
           // Evict journal query cache and refetch to ensure fresh data
           void refetch();
         }}

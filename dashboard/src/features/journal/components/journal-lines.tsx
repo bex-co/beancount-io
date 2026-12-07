@@ -5,6 +5,7 @@ import {
   type JournalDirectiveType,
   isJournalBalance,
   isJournalDocument,
+  isJournalNote,
   isJournalTransaction,
 } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -96,8 +97,13 @@ function LineRows({
   const transaction = isJournalTransaction(directive) ? directive : null;
   const balance = isJournalBalance(directive) ? directive : null;
   const document = isJournalDocument(directive) ? directive : null;
+  const note = isJournalNote(directive) ? directive : null;
   // Descriptive entries can use the empty columns before the register balance.
   const hasStatementColumns = transaction !== null || balance !== null;
+  // The account a balance or a note is for: in the Account column, and on a
+  // line of its own where there is none (w5/1248).
+  const entryAccount = balance?.account ?? note?.account;
+  const hasAccountColumn = hasStatementColumns || note !== null;
   const entryLabel = useJournalEntryLabel(directive, balanceStatus);
   const showBalanceDetails =
     balanceStatus === "off" || balanceStatus === "unchecked";
@@ -210,7 +216,7 @@ function LineRows({
           </span>
         </td>
         <td
-          colSpan={hasStatementColumns ? undefined : register ? 2 : 3}
+          colSpan={hasAccountColumn ? undefined : register ? 2 : 3}
           className="py-1.5 pe-2 ps-2 align-top text-[15px] leading-5 sm:ps-1 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6"
         >
           <div className="flex min-w-0 items-baseline gap-2">
@@ -398,14 +404,14 @@ function LineRows({
               </span>
             </p>
           )}
-          {balance && (
-            // The account the statement is for, in full, breaking only
-            // between its names; and what it is off by, if it is.
+          {entryAccount && (
+            // The account the statement or note is for, in full, breaking
+            // only between its names; and what a balance is off by, if it is.
             <div className="mt-0.5 space-y-0.5 @4xl/journal:hidden">
               <p className="text-[13px] leading-5 text-muted-foreground">
-                <AccountPath account={balance.account} />
+                <AccountPath account={entryAccount} />
               </p>
-              {showBalanceDetails && (
+              {balance && showBalanceDetails && (
                 <BalanceCheck
                   directive={balance}
                   status={balanceStatus}
@@ -417,14 +423,18 @@ function LineRows({
             </div>
           )}
         </td>
-        {hasStatementColumns && (
-          <td className="p-0 align-top text-[13px] leading-5 text-muted-foreground @4xl/journal:py-2 @4xl/journal:pe-4 pointer-coarse:@4xl/journal:py-2.5 pointer-coarse:@4xl/journal:leading-6">
-            {balance && (
-              // The account the statement is for, where transactions show
-              // theirs.
+        {hasAccountColumn && (
+          <td
+            // A note has no amount: its account takes that column too.
+            colSpan={hasStatementColumns || register ? undefined : 2}
+            className="p-0 align-top text-[13px] leading-5 text-muted-foreground @4xl/journal:py-2 @4xl/journal:pe-4 pointer-coarse:@4xl/journal:py-2.5 pointer-coarse:@4xl/journal:leading-6"
+          >
+            {entryAccount && (
+              // The account the statement or note is for, where
+              // transactions show theirs.
               <AccountName
-                account={balance.account}
-                title={balance.account}
+                account={entryAccount}
+                title={entryAccount}
                 className="hidden text-[13px] @4xl/journal:block"
               />
             )}

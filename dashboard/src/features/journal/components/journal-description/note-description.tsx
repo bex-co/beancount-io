@@ -1,4 +1,5 @@
 import type { JournalNote } from "@/common/types/journal";
+import { AccountPath } from "@/common/components/account-name";
 import { DescriptionParts } from "./description-parts";
 
 interface NoteDescriptionProps {
@@ -33,7 +34,20 @@ export function NoteDescription({ directive, compact }: NoteDescriptionProps) {
   return (
     <DescriptionParts
       compact={compact}
-      primary={<span className="text-sm break-words">{directive.comment}</span>}
+      primary={
+        <span className="text-sm break-words">
+          {/* The account the note is for, as every other account entry
+              names its account. A compact line gives it the Account
+              column instead (w5/1248). */}
+          {!compact && (
+            <>
+              <AccountPath account={directive.account} className="font-mono" />
+              {" · "}
+            </>
+          )}
+          <span dir="auto">{directive.comment}</span>
+        </span>
+      }
       detail={marks}
     />
   );

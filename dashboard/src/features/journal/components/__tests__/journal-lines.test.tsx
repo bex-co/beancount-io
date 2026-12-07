@@ -200,6 +200,41 @@ describe("the Journal's compact lines", () => {
     );
   });
 
+  // w5/1248: a note's account appeared nowhere on its line, though the
+  // balance beneath it named its own.
+  it("names a note's account in the Account column, and under the note where that column is gone", async () => {
+    await renderLines([
+      {
+        entry_hash: "note",
+        directive_type: DirectiveType.NOTE,
+        date: "2026-11-27",
+        account: "Assets:Cash",
+        comment: "Called the bank about the duplicate charge",
+      },
+      balance("ok", null),
+    ]);
+
+    const line = screen
+      .getByRole("button", { name: /^Open entry .* Note / })
+      .closest("tr")!;
+    const [, , entry, account, ...rest] = within(line).getAllByRole("cell");
+    expect(entry).toHaveTextContent(
+      "NoteCalled the bank about the duplicate charge",
+    );
+    // The Account column, as a balance has it; a note has no amount, so its
+    // account takes that column too.
+    expect(rest).toEqual([]);
+    expect(account).toHaveAttribute("colspan", "2");
+    expect(within(account).getByTitle("Assets:Cash")).toHaveClass(
+      "hidden",
+      "@4xl/journal:block",
+    );
+    // Narrower, where the Account column is gone, a second line names it.
+    const secondLine = entry.querySelector("p")!;
+    expect(secondLine).toHaveTextContent(/^Assets:Cash$/);
+    expect(secondLine.parentElement).toHaveClass("@4xl/journal:hidden");
+  });
+
   it("localizes the balance label and the cleared transaction tooltip in Persian", async () => {
     await renderLines(
       [balance("ok", null), { ...dinner, flag: "*" }],

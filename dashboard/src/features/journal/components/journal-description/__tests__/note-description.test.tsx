@@ -33,13 +33,26 @@ describe("JournalDescription of a note", () => {
     );
   });
 
-  it("shows the comment alone when the note has none, or the row predates them", () => {
+  it("shows no marks when the note has none, or the row predates them", () => {
     const { container, rerender } = render(
       <JournalDescription directive={{ ...tagged, tags: [], links: [] }} />,
     );
-    expect(container.textContent).toBe("card dispute filed");
+    expect(container.textContent).toBe("Assets:Cash · card dispute filed");
     const { tags: _tags, links: _links, ...older } = tagged;
     rerender(<JournalDescription directive={older} compact />);
     expect(container.textContent).toBe("card dispute filed");
+  });
+
+  // w5/1248: every other account entry names its account; a note read only
+  // its comment. The compact line gives the account its own column instead.
+  it("names the note's account before the comment, which reads in its own direction", () => {
+    const { container } = render(<JournalDescription directive={tagged} />);
+    expect(container.textContent).toMatch(
+      /^Assets:Cash · card dispute filed#dispute/,
+    );
+    expect(screen.getByText("card dispute filed")).toHaveAttribute(
+      "dir",
+      "auto",
+    );
   });
 });

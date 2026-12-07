@@ -454,6 +454,31 @@ describe("an account's compact lines", () => {
     ]);
   });
 
+  it("puts a note's account in the Account column and leaves its amount empty (w5/1248)", async () => {
+    await renderRegister("lines", [
+      {
+        directive: {
+          directive_type: DirectiveType.NOTE,
+          entry_hash: "synthetic-note",
+          date: "2026-11-04",
+          account,
+          comment: "Called the bank about the duplicate charge",
+        },
+        change: {},
+        balance: { USD: "2754.06" },
+      },
+    ]);
+
+    const row = screen
+      .getByRole("button", { name: /^Open entry 2026-11-04 Note/ })
+      .closest("tr")!;
+    const cells = within(row).getAllByRole("cell");
+    // Every column its own cell, as a transaction's line has them.
+    expect(cells).toHaveLength(5);
+    expect(within(cells[3]).getByTitle(account)).toBeInTheDocument();
+    expect(cells[4].textContent).toBe("");
+  });
+
   it("leaves the heading's currency off each figure on a phone, still read out", async () => {
     await renderRegister("lines", [
       {

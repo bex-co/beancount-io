@@ -171,6 +171,27 @@ describe("the Journal as a ledger of days", () => {
     expect(screen.getByText("Balance")).toBeInTheDocument();
   });
 
+  // w5/1248: a note read only its comment, while every other account entry
+  // named its account.
+  it("names a note's account before its comment", async () => {
+    await renderDays([
+      {
+        entry_hash: "note",
+        directive_type: DirectiveType.NOTE,
+        date: "2017-09-02",
+        account: "Assets:US:BofA:Checking",
+        comment: "Called the bank about the duplicate charge",
+      },
+    ]);
+
+    const row = screen
+      .getByRole("button", { name: /^Open entry .* Note / })
+      .closest("tr")!;
+    expect(row).toHaveTextContent(
+      "Assets:US:BofA:Checking · Called the bank about the duplicate charge",
+    );
+  });
+
   it("lists postings under the entry, account names breaking only between segments", async () => {
     await renderDays([dinner], { showPostings: true });
 
