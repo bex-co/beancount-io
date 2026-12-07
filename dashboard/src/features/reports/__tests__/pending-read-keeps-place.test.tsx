@@ -126,8 +126,12 @@ function tree(account: string, children: unknown[] = []) {
 
 /** Each report's answer, built from the variables it was read with. */
 const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
+  GetLedgerStatementAccounts: () => ({
+    getLedgerAccountDirectives: [
+      { account: "Assets:Bank:Checking", closedAt: null },
+    ],
+  }),
   GetLedgerBalanceSheet: (v) => ({
-    getLedgerAccounts: [],
     getLedgerBalanceSheet: {
       netWorthData: series(v),
       assetsData: series(v),
@@ -139,7 +143,6 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
     },
   }),
   GetLedgerIncomeStatement: (v) => ({
-    getLedgerAccounts: [],
     getLedgerIncomeStatement: {
       netProfitData: series(v),
       incomeData: series(v, "Income:Salary"),
@@ -184,7 +187,6 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
     ],
   }),
   GetLedgerTrialBalance: () => ({
-    getLedgerAccounts: [],
     getLedgerTrialBalance: {
       assetsHierarchyData: tree("Assets"),
       liabilitiesHierarchyData: tree("Liabilities"),

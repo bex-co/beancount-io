@@ -6,7 +6,6 @@ query GetLedgerIncomeStatement(
   $time: String
   $interval: String
 ) {
-  getLedgerAccounts(ledgerId: $ledgerId, status: "closed")
   getLedgerIncomeStatement(
     ledgerId: $ledgerId
     conversion: $conversion

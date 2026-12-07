@@ -120,7 +120,8 @@ function renderContent() {
       showZeroBalance={false}
       showZeroTransactions
       showClosedAccounts
-      closedAccountNames={new Set<string>()}
+      accountCloseDates={new Map()}
+      periodEnd={null}
       collapsePatterns={[]}
       filters={{ time: "2026-01-01 - 2026-06-30", account: "", filter: "" }}
       fiscalYearEnd={{ month: 12, day: 31 }}

@@ -135,7 +135,8 @@ function Harness({
       showZeroBalance
       showZeroTransactions
       showClosedAccounts={false}
-      closedAccountNames={new Set<string>()}
+      accountCloseDates={new Map()}
+      periodEnd={null}
       collapsePatterns={[]}
     />
   );

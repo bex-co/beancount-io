@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   filterAccountHierarchy,
-  filterClosedAccounts,
   filterEmptyTreeNodes,
   filterNoTxnTreeNodes,
+  statementPeriodEnd,
+  type AccountCloseDates,
 } from "../utils";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 
@@ -285,7 +286,8 @@ describe("Balance Sheet Utils", () => {
         showZeroBalance: false,
         showZeroTransactions: true,
         showClosedAccounts: true,
-        closedAccountNames: new Set(),
+        accountCloseDates: new Map([["ZeroChild", null]]),
+        periodEnd: null,
       });
 
       expect(result.children).toHaveLength(0);
@@ -305,7 +307,13 @@ describe("Balance Sheet Utils", () => {
         ],
       });
 
-      const result = filterClosedAccounts(node, new Set(["Dead"]));
+      const result = filterAccountHierarchy(node, {
+        showZeroBalance: true,
+        showZeroTransactions: true,
+        showClosedAccounts: false,
+        accountCloseDates: new Map([["Dead", "2020-01-01"]]),
+        periodEnd: null,
+      });
 
       expect(result.children).toHaveLength(0);
     });
@@ -585,5 +593,153 @@ describe("Balance Sheet Utils", () => {
       expect(result.children).toHaveLength(1);
       expect(asTreeNode(result.children[0]).account).toBe("ActiveLeaf");
     });
+  });
+
+  /**
+   * w5/1261: the ledger opens Assets:Bank and Assets:Old:Box (nothing opens
+   * Assets:Old), Box nets to zero over 2023, and closes on 2026-11-18. The
+   * server sends Box under an Old with no balance, for every period.
+   */
+  describe("closed accounts relative to the statement's period", () => {
+    const sheet = (box: Partial<SerializableTreeNode> = {}) =>
+      createNode({
+        account: "Assets",
+        balanceChildren: { USD: "100" },
+        children: [
+          toChild(
+            createNode({
+              account: "Assets:Bank",
+              balance: { USD: "100" },
+              balanceChildren: { USD: "100" },
+              hasTxns: true,
+            }),
+          ),
+          toChild(
+            createNode({
+              account: "Assets:Old",
+              balanceChildren: box.balanceChildren ?? {},
+              children: [
+                toChild(
+                  createNode({
+                    account: "Assets:Old:Box",
+                    hasTxns: true,
+                    ...box,
+                  }),
+                ),
+              ],
+            }),
+          ),
+        ],
+      });
+    const closes = (closedAt: string | null): AccountCloseDates =>
+      new Map([
+        ["Assets:Bank", null],
+        ["Assets:Old:Box", closedAt],
+      ]);
+    const accountsShown = (
+      node: SerializableTreeNode,
+      accountCloseDates: AccountCloseDates,
+      periodEnd: string | null,
+      showClosedAccounts = false,
+    ) => {
+      const shown: string[] = [];
+      const walk = (n: SerializableTreeNode) => {
+        shown.push(n.account);
+        n.children.forEach((child) => walk(asTreeNode(child)));
+      };
+      walk(
+        filterAccountHierarchy(node, {
+          showZeroBalance: true,
+          showZeroTransactions: true,
+          showClosedAccounts,
+          accountCloseDates,
+          periodEnd,
+        }),
+      );
+      return shown;
+    };
+
+    it("keeps an account closed after the period ends, under its parent", () => {
+      expect(
+        accountsShown(sheet(), closes("2026-11-18"), "2023-12-31"),
+      ).toEqual(["Assets", "Assets:Bank", "Assets:Old", "Assets:Old:Box"]);
+    });
+
+    it("hides an account closed before the period ends, and the parent nothing opens", () => {
+      expect(
+        accountsShown(sheet(), closes("2023-09-30"), "2023-12-31"),
+      ).toEqual(["Assets", "Assets:Bank"]);
+    });
+
+    it("counts a close on the period's last day, as Fava's exclusive end does", () => {
+      expect(
+        accountsShown(sheet(), closes("2023-12-31"), "2023-12-31"),
+      ).toEqual(["Assets", "Assets:Bank"]);
+      expect(
+        accountsShown(sheet(), closes("2024-01-01"), "2023-12-31"),
+      ).toEqual(["Assets", "Assets:Bank", "Assets:Old", "Assets:Old:Box"]);
+    });
+
+    it("hides any closed account with no time filter", () => {
+      expect(accountsShown(sheet(), closes("2026-11-18"), null)).toEqual([
+        "Assets",
+        "Assets:Bank",
+      ]);
+    });
+
+    it("keeps a closed account that still holds a balance", () => {
+      const holding = sheet({
+        balance: { USD: "5" },
+        balanceChildren: { USD: "5" },
+      });
+      expect(
+        accountsShown(holding, closes("2023-09-30"), "2023-12-31"),
+      ).toEqual(["Assets", "Assets:Bank", "Assets:Old", "Assets:Old:Box"]);
+    });
+
+    it("keeps a parent the ledger opens itself once its closed child is hidden", () => {
+      const opened = new Map(closes("2023-09-30")).set("Assets:Old", null);
+      expect(accountsShown(sheet(), opened, "2023-12-31")).toEqual([
+        "Assets",
+        "Assets:Bank",
+        "Assets:Old",
+      ]);
+    });
+
+    it("lists every account with show-closed-accounts on", () => {
+      expect(accountsShown(sheet(), closes("2026-11-18"), null, true)).toEqual([
+        "Assets",
+        "Assets:Bank",
+        "Assets:Old",
+        "Assets:Old:Box",
+      ]);
+    });
+  });
+
+  describe("statementPeriodEnd", () => {
+    const calendar = { month: 12, day: 31 };
+
+    it.each([
+      ["2023", "2023-12-31"],
+      ["2023-12", "2023-12-31"],
+      ["2023-Q2", "2023-06-30"],
+      ["2023-03-15", "2023-03-15"],
+      ["2022 - 2023-06", "2023-06-30"],
+    ])("ends %s on %s", (time, end) => {
+      expect(statementPeriodEnd(time, calendar)).toBe(end);
+    });
+
+    it("ends a fiscal year on the ledger's fiscal year end", () => {
+      expect(statementPeriodEnd("FY2023", { month: 3, day: 31 })).toBe(
+        "2023-03-31",
+      );
+    });
+
+    it.each([undefined, "", "year-1"])(
+      "has no end for %o, so any close counts",
+      (time) => {
+        expect(statementPeriodEnd(time, calendar)).toBeNull();
+      },
+    );
   });
 });

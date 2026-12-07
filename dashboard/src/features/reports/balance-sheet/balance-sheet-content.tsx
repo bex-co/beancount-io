@@ -23,7 +23,7 @@ import { ConversionSelect } from "@/common/components/conversion-select";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { cn } from "@/common/lib/utils/utils";
-import { filterAccountHierarchy } from "./utils";
+import { filterAccountHierarchy, type AccountCloseDates } from "./utils";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
 import { StatementExportMenu } from "../export/statement-export-menu";
 import {
@@ -80,7 +80,9 @@ interface BalanceSheetContentProps {
   showZeroBalance: boolean;
   showZeroTransactions: boolean;
   showClosedAccounts: boolean;
-  closedAccountNames: Set<string>;
+  accountCloseDates: AccountCloseDates;
+  /** The statement's last day, from its time filter; null for all time. */
+  periodEnd: string | null;
   collapsePatterns: string[];
   filters: LedgerSearchParams;
   fiscalYearEnd: FiscalYearEnd;
@@ -110,7 +112,8 @@ export function BalanceSheetContent({
   showZeroBalance,
   showZeroTransactions,
   showClosedAccounts,
-  closedAccountNames,
+  accountCloseDates,
+  periodEnd,
   collapsePatterns,
   filters,
   fiscalYearEnd,
@@ -146,13 +149,15 @@ export function BalanceSheetContent({
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
-      closedAccountNames,
+      accountCloseDates,
+      periodEnd,
     }),
     [
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
-      closedAccountNames,
+      accountCloseDates,
+      periodEnd,
     ],
   );
 

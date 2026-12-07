@@ -1,5 +1,7 @@
 import type { SerializableTreeNode } from "@/graphql/definitions";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
+import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
 
 /**
  * Checks if all values in an object are empty or zero
@@ -137,37 +139,67 @@ export function filterEmptyTreeNodes(
   return filterEmptyTreeNodesRecursive(node, true) as SerializableTreeNode;
 }
 
+/**
+ * Every account the ledger opens, mapped to the day its `close` directive
+ * takes effect, or `null` while it stays open.
+ */
+export type AccountCloseDates = ReadonlyMap<string, string | null>;
+
+/**
+ * The last day a statement covers (`YYYY-MM-DD`), from its time filter:
+ * `2023` ends on 2023-12-31. `null` with no time filter, and for a selection
+ * the dashboard cannot date (a relative `year-1`), which then hides every
+ * closed account as an all-time statement does.
+ */
+export function statementPeriodEnd(
+  timeFilter: string | undefined,
+  fiscalYearEnd: FiscalYearEnd,
+): string | null {
+  return (
+    parseConcreteTimeFilter(timeFilter ?? "", fiscalYearEnd)?.endDate ?? null
+  );
+}
+
 export interface AccountHierarchyFilterOptions {
   showZeroBalance: boolean;
   showZeroTransactions: boolean;
   showClosedAccounts: boolean;
-  closedAccountNames: Set<string>;
+  accountCloseDates: AccountCloseDates;
+  /** The statement's last day (`statementPeriodEnd`); null for all time. */
+  periodEnd: string | null;
 }
 
+/**
+ * Fava's rule (`get_not_shown`, `is_closed_account`): an account counts as
+ * closed for a statement whose last day falls on or after its close date, and
+ * for an all-time statement whenever it has one. A node no `open` names (a
+ * parent like `Assets:US` above the accounts) stands for nothing once the
+ * accounts under it are hidden. Either goes only when it holds no balance and
+ * no child stays.
+ */
 function filterClosedTreeNodesRecursive(
   node: SerializableTreeNode,
-  closedAccountNames: Set<string>,
+  isHidden: (account: string) => boolean,
   isTopLevel: boolean = false,
 ): SerializableTreeNode | null {
   const filteredChildren = node.children
     .map((child) =>
       filterClosedTreeNodesRecursive(
         child as unknown as SerializableTreeNode,
-        closedAccountNames,
+        isHidden,
         false,
       ),
     )
     .filter((child): child is SerializableTreeNode => child !== null);
 
-  const isClosed = closedAccountNames.has(node.account);
   const hasNoBalance =
     isObjectEmpty(node.balance) && isObjectEmpty(node.balanceChildren);
 
   if (
     !isTopLevel &&
-    isClosed &&
     hasNoBalance &&
-    filteredChildren.length === 0
+    filteredChildren.length === 0 &&
+    isHidden(node.account)
   ) {
     return null;
   }
@@ -178,13 +210,19 @@ function filterClosedTreeNodesRecursive(
   };
 }
 
-export function filterClosedAccounts(
+function filterClosedAccounts(
   node: SerializableTreeNode,
-  closedAccountNames: Set<string>,
+  accountCloseDates: AccountCloseDates,
+  periodEnd: string | null,
 ): SerializableTreeNode {
   return filterClosedTreeNodesRecursive(
     node,
-    closedAccountNames,
+    (account) => {
+      const closedAt = accountCloseDates.get(account);
+      // `undefined`: the ledger opens no such account.
+      if (closedAt === undefined) return true;
+      return closedAt !== null && (periodEnd === null || closedAt <= periodEnd);
+    },
     true,
   ) as SerializableTreeNode;
 }
@@ -197,6 +235,10 @@ export function filterAccountHierarchy(
   if (!options.showZeroBalance) result = filterEmptyTreeNodes(result);
   if (!options.showZeroTransactions) result = filterNoTxnTreeNodes(result);
   if (!options.showClosedAccounts)
-    result = filterClosedAccounts(result, options.closedAccountNames);
+    result = filterClosedAccounts(
+      result,
+      options.accountCloseDates,
+      options.periodEnd,
+    );
   return result;
 }

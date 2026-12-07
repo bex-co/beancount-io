@@ -1,0 +1,10 @@
+# Every account the ledger opens, with its close date: a statement hides an
+# account only when its period ends after the close, and hides a parent no
+# `open` names once nothing under it shows (w5/1261). Read apart from the
+# statement, so a new period or interval reuses the cached list.
+query GetLedgerStatementAccounts($ledgerId: String!) {
+  getLedgerAccountDirectives(ledgerId: $ledgerId) {
+    account
+    closedAt
+  }
+}

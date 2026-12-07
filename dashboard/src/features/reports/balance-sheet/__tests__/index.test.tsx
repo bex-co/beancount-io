@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { GetLedgerStatementAccountsDocument } from "@/graphql/definitions";
 import LedgerBalanceSheetPage from "../index";
 
 const { captureProps } = vi.hoisted(() => ({ captureProps: vi.fn() }));
@@ -47,9 +48,11 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   }),
 }));
 
+const searchTime = vi.hoisted(() => ({ current: "" }));
+
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
   useLedgerSearchParams: () => ({
-    searchParams: { account: "", filter: "", time: "" },
+    searchParams: { account: "", filter: "", time: searchTime.current },
   }),
 }));
 
@@ -76,6 +79,75 @@ vi.mock("@/features/reports/components/use-report-conversion", () => ({
 beforeEach(() => {
   routerSearch.current = {};
   routerSearch.listeners.clear();
+  searchTime.current = "";
+});
+
+/**
+ * The closed-account filter reads every account's close date apart from the
+ * statement, and the time filter's last day (w5/1261).
+ */
+describe("LedgerBalanceSheetPage closed accounts", () => {
+  const accountsRefetch = vi.fn(() => Promise.resolve());
+  const answer = (accounts: Record<string, unknown>) =>
+    vi.mocked(useQuery).mockImplementation(
+      (query) =>
+        (query === GetLedgerStatementAccountsDocument
+          ? { refetch: accountsRefetch, ...accounts }
+          : {
+              data: { getLedgerBalanceSheet: { assetsHierarchyData: {} } },
+              loading: false,
+              refetch: vi.fn(),
+            }) as never,
+    );
+
+  it("hands the content each account's close date and the period's last day", () => {
+    searchTime.current = "2023";
+    answer({
+      data: {
+        getLedgerAccountDirectives: [
+          { account: "Assets:Bank", closedAt: null },
+          { account: "Assets:Old:Box", closedAt: "2026-11-18" },
+        ],
+      },
+      loading: false,
+    });
+
+    render(<LedgerBalanceSheetPage />);
+
+    expect(useQuery).toHaveBeenCalledWith(GetLedgerStatementAccountsDocument, {
+      variables: { ledgerId: "demo/books" },
+      fetchPolicy: "cache-first",
+    });
+    const props = captureProps.mock.calls.at(-1)![0];
+    expect(props.periodEnd).toBe("2023-12-31");
+    expect([...props.accountCloseDates]).toEqual([
+      ["Assets:Bank", null],
+      ["Assets:Old:Box", "2026-11-18"],
+    ]);
+  });
+
+  it("stays pending until the close dates arrive", () => {
+    answer({ data: undefined, loading: true });
+
+    render(<LedgerBalanceSheetPage />);
+
+    expect(screen.queryByText("balance-sheet-content")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("retries the close dates when they fail to load", () => {
+    answer({
+      data: undefined,
+      loading: false,
+      error: new Error("offline"),
+    });
+
+    render(<LedgerBalanceSheetPage />);
+    act(() => screen.getByRole("button", { name: "Try Again" }).click());
+
+    expect(screen.queryByText("balance-sheet-content")).not.toBeInTheDocument();
+    expect(accountsRefetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("LedgerBalanceSheetPage", () => {
@@ -138,7 +210,7 @@ describe("LedgerBalanceSheetPage chart selection lifetime", () => {
     mock({
       data: {
         getLedgerBalanceSheet: { assetsHierarchyData: {} },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
     });
   // An uncached interval or conversion change: loading with no data, which
@@ -208,7 +280,7 @@ describe("LedgerBalanceSheetPage interval across a shared scope change (w4/m57)"
     vi.mocked(useQuery).mockReturnValue({
       data: {
         getLedgerBalanceSheet: { assetsHierarchyData: {} },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
       loading: false,
     } as never);
@@ -238,7 +310,7 @@ describe("LedgerBalanceSheetPage interval across a shared scope change (w4/m57)"
     vi.mocked(useQuery).mockReturnValue({
       data: {
         getLedgerBalanceSheet: { assetsHierarchyData: {} },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
       loading: false,
     } as never);

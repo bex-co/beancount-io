@@ -1,6 +1,9 @@
 import type { RouteLoader } from "@/common/types/route-loader";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
-import { GetLedgerTrialBalanceDocument } from "@/graphql/definitions";
+import {
+  GetLedgerStatementAccountsDocument,
+  GetLedgerTrialBalanceDocument,
+} from "@/graphql/definitions";
 import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
@@ -14,8 +17,8 @@ export const trialBalanceLoader: RouteLoader<
   const conversions =
     conversion === "at_cost" ? [conversion] : [conversion, "at_cost"];
   await whileOnPage(signal, () =>
-    Promise.allSettled(
-      conversions.map((conversion) =>
+    Promise.allSettled([
+      ...conversions.map((conversion) =>
         context.client.query({
           query: GetLedgerTrialBalanceDocument,
           variables: {
@@ -27,6 +30,10 @@ export const trialBalanceLoader: RouteLoader<
           },
         }),
       ),
-    ),
+      context.client.query({
+        query: GetLedgerStatementAccountsDocument,
+        variables: { ledgerId },
+      }),
+    ]),
   );
 };

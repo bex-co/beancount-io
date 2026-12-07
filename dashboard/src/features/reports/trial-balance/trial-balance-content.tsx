@@ -20,7 +20,10 @@ import {
 import { useChartsVisibility } from "../components/use-charts-visibility";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { cn } from "@/common/lib/utils/utils";
-import { filterAccountHierarchy } from "../balance-sheet/utils";
+import {
+  filterAccountHierarchy,
+  type AccountCloseDates,
+} from "../balance-sheet/utils";
 import type { HierarchySummaryRow } from "../balance-sheet/hierarchy-list-types";
 import {
   computeTrialBalanceReconciliation,
@@ -65,7 +68,9 @@ interface TrialBalanceContentProps {
   showZeroBalance: boolean;
   showZeroTransactions: boolean;
   showClosedAccounts: boolean;
-  closedAccountNames: Set<string>;
+  accountCloseDates: AccountCloseDates;
+  /** The statement's last day, from its time filter; null for all time. */
+  periodEnd: string | null;
   collapsePatterns: string[];
 }
 
@@ -86,7 +91,8 @@ export function TrialBalanceContent({
   showZeroBalance,
   showZeroTransactions,
   showClosedAccounts,
-  closedAccountNames,
+  accountCloseDates,
+  periodEnd,
   collapsePatterns,
 }: TrialBalanceContentProps) {
   const { t } = useTranslations();
@@ -106,7 +112,8 @@ export function TrialBalanceContent({
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
-      closedAccountNames,
+      accountCloseDates,
+      periodEnd,
     };
     return {
       assets: filterAccountHierarchy(
@@ -135,7 +142,8 @@ export function TrialBalanceContent({
     showZeroBalance,
     showZeroTransactions,
     showClosedAccounts,
-    closedAccountNames,
+    accountCloseDates,
+    periodEnd,
   ]);
 
   const hierarchyData = useMemo(

@@ -20,6 +20,7 @@ import {
   GetLedgerCashFlowDocument,
   GetLedgerDocument,
   GetLedgerIncomeStatementDocument,
+  GetLedgerStatementAccountsDocument,
   GetLedgerTrialBalanceDocument,
 } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
@@ -174,11 +175,13 @@ async function prefetchReports(
     await trialBalanceLoader(input);
   });
   // Cash Flow also reads the ledger for its root names (w4/1022) and its
-  // cash membership (w4/m56).
+  // cash membership (w4/m56); the statements read the accounts' close dates
+  // (w5/1261). None of those takes a conversion.
   const reports = query.mock.calls.filter(
     ([options]) =>
       options.query !== GetLedgerDocument &&
-      options.query !== GetLedgerCashFlowAccountsDocument,
+      options.query !== GetLedgerCashFlowAccountsDocument &&
+      options.query !== GetLedgerStatementAccountsDocument,
   );
   expect(reports.map(([options]) => options.query)).toEqual([
     GetLedgerBalanceSheetDocument,

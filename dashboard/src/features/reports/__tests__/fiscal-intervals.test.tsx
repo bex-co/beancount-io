@@ -10,7 +10,10 @@ import {
 import { loaderReportInterval } from "@/common/lib/navigation/report-interval";
 import type { RouterContext } from "@/common/types/router-context";
 import type { ChartInterval } from "@/common/types/chart";
-import { GetLedgerDocument } from "@/graphql/definitions";
+import {
+  GetLedgerDocument,
+  GetLedgerIncomeStatementDocument,
+} from "@/graphql/definitions";
 import LedgerIncomeStatementPage from "../income-statement";
 import { DateBalanceChart } from "../income-statement/date-balance-chart";
 import { LineChart } from "../balance-sheet/line-chart";
@@ -99,7 +102,12 @@ const CALENDAR = { month: 12, day: 31 };
 /** The interval the page's latest report read asked for. */
 const requestedInterval = () =>
   (
-    vi.mocked(useQuery).mock.calls.at(-1)![1] as {
+    vi
+      .mocked(useQuery)
+      .mock.calls.filter(
+        ([query]) => query === GetLedgerIncomeStatementDocument,
+      )
+      .at(-1)![1] as {
       variables: { interval: string };
     }
   ).variables.interval;
@@ -112,7 +120,7 @@ beforeEach(() => {
   vi.mocked(useQuery).mockReturnValue({
     data: {
       getLedgerIncomeStatement: { netProfitData: [] },
-      getLedgerAccounts: [],
+      getLedgerAccountDirectives: [],
     },
     loading: false,
   } as never);

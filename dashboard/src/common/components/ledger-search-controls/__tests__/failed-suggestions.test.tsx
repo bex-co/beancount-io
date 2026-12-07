@@ -83,7 +83,6 @@ function statement(): GetLedgerIncomeStatementQuery {
     children: [],
   });
   return {
-    getLedgerAccounts: ["Expenses"],
     getLedgerIncomeStatement: {
       __typename: "IncomeStatementData",
       incomeData: [],

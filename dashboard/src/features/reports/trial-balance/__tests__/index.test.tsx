@@ -143,7 +143,7 @@ describe("TrialBalancePage", () => {
           expensesHierarchyData: null,
           equityHierarchyData: null,
         },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
     });
 
@@ -202,7 +202,7 @@ describe("TrialBalancePage chart selection lifetime", () => {
           expensesHierarchyData: null,
           equityHierarchyData: null,
         },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
     });
   // An uncached interval or conversion change: loading with no data, which

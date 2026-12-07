@@ -3,7 +3,10 @@ import {
   loaderReportInterval,
   type ReportLoaderDeps,
 } from "@/common/lib/navigation/report-interval";
-import { GetLedgerIncomeStatementDocument } from "@/graphql/definitions";
+import {
+  GetLedgerIncomeStatementDocument,
+  GetLedgerStatementAccountsDocument,
+} from "@/graphql/definitions";
 import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
@@ -28,6 +31,10 @@ export const incomeStatementLoader: RouteLoader<
           interval,
           conversion: storedReportConversion(ledgerId),
         },
+      }),
+      context.client.query({
+        query: GetLedgerStatementAccountsDocument,
+        variables: { ledgerId },
       }),
     ]),
   );

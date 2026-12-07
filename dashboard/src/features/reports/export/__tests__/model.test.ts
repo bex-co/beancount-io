@@ -105,7 +105,11 @@ describe("statement export model", () => {
       showZeroBalance: true,
       showZeroTransactions: true,
       showClosedAccounts: false,
-      closedAccountNames: new Set(["Assets:Closed"]),
+      accountCloseDates: new Map([
+        ["Assets:Open", null],
+        ["Assets:Closed", "2024-06-30"],
+      ]),
+      periodEnd: null,
     });
 
     expect(

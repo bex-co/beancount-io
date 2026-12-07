@@ -474,9 +474,20 @@ function fixture(
           file("imports", "dir", null),
         ],
       };
+    case "GetLedgerStatementAccounts":
+      return {
+        getLedgerAccountDirectives: [
+          "Assets:Bank",
+          "Assets:Cash",
+          "Liabilities:Card",
+          "Equity:Opening",
+          "Income:Salary",
+          "Expenses:Food",
+          "Expenses:Rent",
+        ].map((account) => ({ account, closedAt: null })),
+      };
     case "GetLedgerBalanceSheet":
       return {
-        getLedgerAccounts: [],
         getLedgerBalanceSheet: {
           assetsHierarchyData: assets,
           equityHierarchyData: equity,
@@ -489,7 +500,6 @@ function fixture(
       };
     case "GetLedgerIncomeStatement":
       return {
-        getLedgerAccounts: [],
         getLedgerIncomeStatement: {
           incomeData: flows("-1000"),
           expensesData: flows("800"),
@@ -500,7 +510,6 @@ function fixture(
       };
     case "GetLedgerTrialBalance":
       return {
-        getLedgerAccounts: [],
         getLedgerTrialBalance: {
           incomeHierarchyData: income,
           liabilitiesHierarchyData: liabilities,

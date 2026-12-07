@@ -23,7 +23,10 @@ import { cn } from "@/common/lib/utils/utils";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { HierarchyVisualizationCard } from "../balance-sheet/hierarchy-visualization-card";
 import { HierarchyListCard } from "../balance-sheet/hierarchy-list-card";
-import { filterAccountHierarchy } from "../balance-sheet/utils";
+import {
+  filterAccountHierarchy,
+  type AccountCloseDates,
+} from "../balance-sheet/utils";
 import { ChartModeSelect, type ChartMode } from "./chart-mode-select";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
 import { StatementExportMenu } from "../export/statement-export-menu";
@@ -68,7 +71,9 @@ interface IncomeStatementContentProps {
   showZeroBalance: boolean;
   showZeroTransactions: boolean;
   showClosedAccounts: boolean;
-  closedAccountNames: Set<string>;
+  accountCloseDates: AccountCloseDates;
+  /** The statement's last day, from its time filter; null for all time. */
+  periodEnd: string | null;
   collapsePatterns: string[];
   onConversionChange: (value: ConversionOption) => void;
   /**
@@ -108,7 +113,8 @@ export function IncomeStatementContent({
   showZeroBalance,
   showZeroTransactions,
   showClosedAccounts,
-  closedAccountNames,
+  accountCloseDates,
+  periodEnd,
   collapsePatterns,
   onConversionChange,
   selectedTab,
@@ -180,13 +186,15 @@ export function IncomeStatementContent({
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
-      closedAccountNames,
+      accountCloseDates,
+      periodEnd,
     }),
     [
       showZeroBalance,
       showZeroTransactions,
       showClosedAccounts,
-      closedAccountNames,
+      accountCloseDates,
+      periodEnd,
     ],
   );
 

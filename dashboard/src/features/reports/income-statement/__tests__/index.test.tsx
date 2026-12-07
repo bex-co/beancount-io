@@ -116,7 +116,7 @@ describe("LedgerIncomeStatementPage chart selection lifetime", () => {
     mock({
       data: {
         getLedgerIncomeStatement: { netProfitData: [] },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
     });
   // An uncached interval or conversion change: loading with no data, which
@@ -237,7 +237,7 @@ describe("LedgerIncomeStatementPage interval across a shared scope change (w4/m5
     vi.mocked(useQuery).mockReturnValue({
       data: {
         getLedgerIncomeStatement: { netProfitData: [] },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
       loading: false,
     } as never);
@@ -267,7 +267,7 @@ describe("LedgerIncomeStatementPage interval across a shared scope change (w4/m5
     vi.mocked(useQuery).mockReturnValue({
       data: {
         getLedgerIncomeStatement: { netProfitData: [] },
-        getLedgerAccounts: [],
+        getLedgerAccountDirectives: [],
       },
       loading: false,
     } as never);

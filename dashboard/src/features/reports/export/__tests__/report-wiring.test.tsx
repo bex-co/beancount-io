@@ -98,7 +98,8 @@ const sharedProps = {
   showZeroBalance: true,
   showZeroTransactions: true,
   showClosedAccounts: true,
-  closedAccountNames: new Set<string>(),
+  accountCloseDates: new Map<string, string | null>(),
+  periodEnd: null,
   collapsePatterns: ["^Assets:LongTerm"],
   filters: {
     time: "2026-01-01 - 2026-06-30",

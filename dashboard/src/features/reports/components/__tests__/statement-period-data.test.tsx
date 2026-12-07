@@ -105,7 +105,8 @@ const common = {
   showZeroBalance: true,
   showZeroTransactions: true,
   showClosedAccounts: true,
-  closedAccountNames: new Set<string>(),
+  accountCloseDates: new Map<string, string | null>(),
+  periodEnd: null,
   collapsePatterns: [],
   fiscalYearEnd: { month: 12, day: 31 },
 };

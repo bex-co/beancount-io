@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { TrendingUp } from "lucide-react";
 import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
@@ -20,6 +20,8 @@ import {
   getShowClosedAccounts,
 } from "@/common/lib/fava-options";
 import { IncomeStatementContent } from "./income-statement-content";
+import { statementPeriodEnd } from "../balance-sheet/utils";
+import { useStatementAccounts } from "@/features/reports/lib/use-statement-accounts";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
@@ -106,16 +108,20 @@ export default function LedgerIncomeStatementPage() {
     },
     fetchPolicy: "cache-first",
   });
-  const { failure, retrying, retry } = useQueryRetry(error, refetch);
-
-  const settled = selectSettledReportData(
-    isLoading,
-    data?.getLedgerIncomeStatement,
+  const accounts = useStatementAccounts(ledgerId);
+  const { failure, retrying, retry } = useQueryRetry(
+    accounts.error ?? error,
+    accounts.error ? accounts.refetch : refetch,
   );
 
-  const closedAccountNames = useMemo(
-    () => new Set(data?.getLedgerAccounts ?? []),
-    [data?.getLedgerAccounts],
+  const settled = selectSettledReportData(
+    isLoading || accounts.loading,
+    data?.getLedgerIncomeStatement,
+  );
+  const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;
+  const periodEnd = statementPeriodEnd(
+    ledgerFilters.searchParams.time,
+    fiscalYearEnd,
   );
 
   const invertIncomeLiabilitiesEquity =
@@ -190,10 +196,11 @@ export default function LedgerIncomeStatementPage() {
         showZeroBalance={showZeroBalance}
         showZeroTransactions={showZeroTransactions}
         showClosedAccounts={getShowClosedAccounts(ledgerData)}
-        closedAccountNames={closedAccountNames}
+        accountCloseDates={accounts.accountCloseDates}
+        periodEnd={periodEnd}
         collapsePatterns={collapsePatterns}
         filters={ledgerFilters.searchParams}
-        fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
+        fiscalYearEnd={fiscalYearEnd}
         exportReady
       />
     </PeriodDataDisclosures>

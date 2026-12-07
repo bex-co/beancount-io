@@ -5,7 +5,6 @@ query GetLedgerTrialBalance(
   $filter: String
   $account: String
 ) {
-  getLedgerAccounts(ledgerId: $ledgerId, status: "closed")
   getLedgerTrialBalance(
     ledgerId: $ledgerId
     conversion: $conversion
