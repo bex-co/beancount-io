@@ -914,3 +914,46 @@ describe("entryInputToText — headers stock reads", () => {
     }
   });
 });
+
+/**
+ * w3-routine/691: Fava's `insert_entry` aligns a new entry to the ledger's
+ * `currency-column`; every write aligned to 61. The expected text is
+ * `bea format -c 50` of the same entries.
+ */
+describe("entryInputToText — the ledger's currency-column", () => {
+  const input = (name: string) => cases.find((c) => c.name === name)!.input;
+
+  it("aligns postings, a balance and a price to the column", () => {
+    expect(entryInputToText(input("transaction_full"), 50)).toBe(
+      '2024-01-15 * "Employer" "Salary" #income ^ref-1\n' +
+        "  Assets:Checking                        3000.00 USD\n" +
+        "  Income:Salary                         -3000.00 USD\n\n",
+    );
+    expect(entryInputToText(input("balance"), 50)).toBe(
+      "2024-01-01 balance Assets:Checking       1000.00 USD\n\n",
+    );
+    expect(entryInputToText(input("price"), 50)).toBe(
+      "2024-01-01 price AAPL                     150.25 USD\n\n",
+    );
+  });
+
+  it("writes Fava's 61 when the ledger sets no column", () => {
+    for (const { name, input: entry } of cases) {
+      expect(entryInputToText(entry, 61)).toBe(goldenText[name]);
+      expect(entryInputToText(entry, undefined)).toBe(goldenText[name]);
+    }
+  });
+
+  it("keeps two spaces before an amount the column is too narrow for", () => {
+    expect(entryInputToText(input("transaction_full"), 10)).toContain(
+      "\n  Assets:Checking  3000.00 USD\n",
+    );
+  });
+
+  it("pads to at most column 200", () => {
+    const wide = entryInputToText(input("transaction_full"), 1_000_000_000);
+    expect(wide).toBe(entryInputToText(input("transaction_full"), 200));
+    const posting = wide.split("\n")[1]!;
+    expect(posting.indexOf("USD")).toBe(199);
+  });
+});

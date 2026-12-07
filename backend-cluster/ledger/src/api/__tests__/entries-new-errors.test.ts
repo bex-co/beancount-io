@@ -90,6 +90,8 @@ jest.mock("../service-context", () => ({
   ...jest.requireActual("../service-context"),
   servicesForRequest: () => ({
     data: {
+      // A ledger that sets no `currency-column`: Fava's 61.
+      getFavaOptions: async () => ({ currency_column: 61 }),
       getErrors: async () => {
         baselineReads += 1;
         return errorsOf(mainContent);

@@ -653,7 +653,14 @@ export function matchesJournalDisplayFilters(
 
 // --- directiveToText (plaintext journal) ----------------------------------
 
-const CURRENCY_COLUMN = 61;
+/** Fava's default `currency-column`, for a ledger that sets none. */
+const DEFAULT_CURRENCY_COLUMN = 61;
+/**
+ * The widest `currency-column` honored, as `bea format -c` allows: a ledger
+ * can set any number, and padding to it would build one string that long
+ * per posting in the shared service.
+ */
+const MAX_CURRENCY_COLUMN = 200;
 const INDENT = "  ";
 const META_IGNORE = new Set(["filename", "lineno"]);
 // Matches `fava.core.misc.ALIGN_RE`.
@@ -714,6 +721,12 @@ export interface DirectiveTextOptions {
    * back: BQL `PRINT` (w31-routine/322). The stream the engine reads keeps its own.
    */
   readonly stockFigures?: boolean;
+  /**
+   * The 1-based column currencies line up at: the ledger's Fava
+   * `currency-column` for a written entry, as Fava's `insert_entry` aligns
+   * one (w3-routine/691). 61, Fava's default, when absent; at most 200.
+   */
+  readonly currencyColumn?: number;
 }
 
 /** Port of beancount `EntryPrinter.write_metadata` (excluding filename/lineno/dunder). */
@@ -895,8 +908,9 @@ function renderTransaction(
 
 /**
  * Per-directive plaintext — parity for `fava.beans.str.to_string(entry, _indent=2)`
- * (a beancount `EntryPrinter` render + `fava.core.misc.align` to column 61, with
- * trailing whitespace stripped per line). See PARITY NOTES on number formatting.
+ * (a beancount `EntryPrinter` render + `fava.core.misc.align` to
+ * `options.currencyColumn`, 61 by default, with trailing whitespace stripped
+ * per line). See PARITY NOTES on number formatting.
  */
 export function directiveToText(
   directive: DirectiveJson,
@@ -1001,7 +1015,13 @@ export function directiveToText(
         `Unknown directive type: ${(directive as { type: string }).type}`,
       );
   }
-  return stripAndAlign(raw);
+  return stripAndAlign(
+    raw,
+    Math.min(
+      options.currencyColumn ?? DEFAULT_CURRENCY_COLUMN,
+      MAX_CURRENCY_COLUMN,
+    ),
+  );
 }
 
 /**
@@ -1035,7 +1055,7 @@ function renderCustomValueText(value: TypedValueJson): string {
 }
 
 /** Port of `fava.core.misc.align` + the per-line rstrip in `to_string`. */
-function stripAndAlign(raw: string): string {
+function stripAndAlign(raw: string, currencyColumn: number): string {
   const lines = raw.split("\n");
   // `splitlines()` drops the trailing empty produced by a final "\n"; but the
   // printer always ends with "\n" and `align` re-appends one per input line and
@@ -1056,7 +1076,7 @@ function stripAndAlign(raw: string): string {
     const match = ALIGN_RE.exec(line);
     if (match) {
       const [, prefix, number, rest] = match;
-      const numSpaces = CURRENCY_COLUMN - prefix.length - number.length - 4;
+      const numSpaces = currencyColumn - prefix.length - number.length - 4;
       const spaces = numSpaces > 0 ? " ".repeat(numSpaces) : "";
       return `${prefix}${spaces}  ${number} ${rest}`;
     }

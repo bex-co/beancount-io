@@ -13,6 +13,7 @@ import type {
   PostingsPerAccountPublic,
   AccountReportPublic,
   DateAndBalanceWithAccountBalancePublic,
+  FavaOptionsPublic,
   ManagedPriceSourcePublic,
 } from "@/foundation/ledger-api-types";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
@@ -44,6 +45,7 @@ import {
   linechartSeries,
   ledgerFiscalYearEnd,
   parseDateRange,
+  parseFavaOptions,
   parseLedgerFiles,
   collectLedgerCommodities,
   resolveConversion,
@@ -119,6 +121,13 @@ interface ILedgerDataService {
   getPayeeAccounts(params: BaseParams & { payee: string }): Promise<string[]>;
 
   getErrors(params: BaseParams): Promise<BeancountErrorPublic[]>;
+
+  /**
+   * The committed ledger's Fava options, as `GET .../fava-options` reports
+   * them: what a write reads its `currency-column` from, as Fava's
+   * `insert_entry` does (w3-routine/691).
+   */
+  getFavaOptions(params: BaseParams): Promise<FavaOptionsPublic>;
 
   /** Status of every managed price include the ledger names (ADR 015 §8). */
   getManagedPrices(params: BaseParams): Promise<ManagedPriceSourcePublic[]>;
@@ -492,6 +501,12 @@ export class LedgerDataService implements ILedgerDataService {
     const { ledgerId, userId } = params;
     const snapshot = await this.loadSnapshot(ledgerId, userId);
     return toBeancountErrorsPublic(snapshot.errors);
+  }
+
+  async getFavaOptions(params: BaseParams): Promise<FavaOptionsPublic> {
+    const { ledgerId, userId } = params;
+    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    return parseFavaOptions(snapshot.directives);
   }
 
   /**

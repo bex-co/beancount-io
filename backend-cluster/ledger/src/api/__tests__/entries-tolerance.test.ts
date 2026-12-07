@@ -58,6 +58,8 @@ jest.mock("../service-context", () => ({
   ...jest.requireActual("../service-context"),
   servicesForRequest: () => ({
     data: {
+      // A ledger that sets no `currency-column`: Fava's 61.
+      getFavaOptions: async () => ({ currency_column: 61 }),
       getErrors: async () => [],
       checkProjectedErrors: async () => projected,
       // The entry point and what its `include` lines name, as projected.

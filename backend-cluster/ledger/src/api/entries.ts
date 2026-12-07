@@ -437,12 +437,21 @@ export function setEntriesHandler(router: Router): void {
         });
       }
 
+      const { data } = servicesForRequest(ctx);
+      const ledgerId = ledgerIdOf(ctx);
+      // Fava's insert_entry aligns a new entry to the ledger's
+      // `currency-column`, as the editor does (w3-routine/691).
+      const { currency_column: currencyColumn } = await data.getFavaOptions({
+        ledgerId,
+        userId: undefined,
+      });
+
       // Build each entry's text (Python: build_directive → 400 "entry {idx}: {e}")
       const byFile = new Map<string, { index: number; text: string }[]>();
       rows.forEach((row, idx) => {
         let text: string;
         try {
-          text = entryInputToText(toEngineInput(row));
+          text = entryInputToText(toEngineInput(row), currencyColumn);
         } catch (err) {
           throw new BadUserInputError(
             `entry ${idx}: ${(err as Error).message}`,
@@ -465,8 +474,6 @@ export function setEntriesHandler(router: Router): void {
       // per-year includes — whose entries would commit unseen by any report.
       // The entry point gains the include in the same commit, ahead of any
       // entry text, so the check below loads it too (w23-routine/062).
-      const { data } = servicesForRequest(ctx);
-      const ledgerId = ledgerIdOf(ctx);
       const loaded = new Set(
         await data.projectedSourceFiles({
           ledgerId,

@@ -18,6 +18,9 @@ const fromB64 = (text: string) => Buffer.from(text, "base64").toString("utf8");
 let repo = new Map<string, string>();
 // The first line each returned range starts on, per write.
 let located: string[][] = [];
+// The committed ledger's `currency-column`, and the ledgers it was read for.
+let currencyColumn = 61;
+let optionReads: string[] = [];
 
 jest.mock("@/server/auth", () => ({
   authMiddleware: async (_ctx: unknown, next: () => Promise<void>) => next(),
@@ -52,6 +55,10 @@ jest.mock("../service-context", () => ({
   ...jest.requireActual("../service-context"),
   servicesForRequest: () => ({
     data: {
+      getFavaOptions: async ({ ledgerId }: { ledgerId: string }) => {
+        optionReads.push(ledgerId);
+        return { currency_column: currencyColumn };
+      },
       getErrors: async () => [],
       checkProjectedErrors: async () => [],
       projectedSourceFiles: async ({
@@ -113,6 +120,8 @@ describe("bulk entries append the way Fava does", () => {
   beforeEach(() => {
     repo = new Map([["main.bean", MAIN]]);
     located = [];
+    currencyColumn = 61;
+    optionReads = [];
   });
 
   const add = async (
@@ -196,6 +205,61 @@ describe("bulk entries append the way Fava does", () => {
         text: "2026-11-27 open Assets:Qa\n\n2026-11-28 close Assets:Qa\n",
       },
     ]);
+    expect(repo.get("main.bean")).toBe(MAIN);
+  });
+
+  // w3-routine/691: every structured write aligned to column 61, so on a
+  // ledger that sets `currency-column 50` the editor and New Entry or an
+  // agent left one file with two alignments. Fava's insert_entry aligns to
+  // the ledger's option; the text below is `bea format -c 50` (and `-c 61`).
+  const groceries = {
+    type: "transaction",
+    item: {
+      date: "2026-11-27",
+      flag: "*",
+      payee: "Grocer",
+      narration: "Weekly shop",
+      postings: [
+        {
+          account: "Expenses:Food",
+          units: { number: "12.50", currency: "USD" },
+        },
+        {
+          account: "Assets:Cash",
+          units: { number: "-12.50", currency: "USD" },
+        },
+      ],
+    },
+  };
+
+  it("aligns a written entry to the ledger's currency-column", async () => {
+    currencyColumn = 50;
+    await add([groceries]);
+    expect(repo.get("main.bean")).toBe(
+      `${MAIN}\n` +
+        '2026-11-27 * "Grocer" "Weekly shop"\n' +
+        "  Expenses:Food                            12.50 USD\n" +
+        "  Assets:Cash                             -12.50 USD\n",
+    );
+    expect(optionReads).toEqual(["alice/books"]);
+  });
+
+  it("keeps column 61 on a ledger that sets no currency-column", async () => {
+    await add([groceries]);
+    expect(repo.get("main.bean")).toBe(
+      `${MAIN}\n` +
+        '2026-11-27 * "Grocer" "Weekly shop"\n' +
+        "  Expenses:Food                                       12.50 USD\n" +
+        "  Assets:Cash                                        -12.50 USD\n",
+    );
+  });
+
+  it("previews a dry run at the ledger's column too", async () => {
+    currencyColumn = 50;
+    const body = await add([groceries], { dryRun: true });
+    expect(body.data.preview[0].text).toContain(
+      "  Expenses:Food                            12.50 USD\n",
+    );
     expect(repo.get("main.bean")).toBe(MAIN);
   });
 });

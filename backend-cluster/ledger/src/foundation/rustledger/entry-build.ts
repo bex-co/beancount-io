@@ -18,7 +18,8 @@ import { BadUserInputError } from "@/shared/errors";
  * per directive. `to_string` in turn runs beancount's `EntryPrinter`
  * (`beancount.parser.printer.format_entry`, prefix `"  "`) and then
  * `fava.core.misc.align` to currency column 61, with a trailing per-line
- * rstrip.
+ * rstrip. A ledger that sets Fava's `currency-column` is aligned to that
+ * column instead, as Fava's own `insert_entry` does (see `entryInputToText`).
  *
  * Rather than re-port that printer + align pipeline, this module maps the input
  * onto the equivalent rustledger `DirectiveJson` shape and delegates the render
@@ -358,8 +359,19 @@ function toDirective(input: LedgerEntryInput): DirectiveJson {
  * group's outputs to the file with `appendBlocks`, which keeps one blank line
  * between entries and ends the file with a single newline, as Fava's
  * `insert_entry` does (w5/1260).
+ *
+ * `currencyColumn` is the ledger's Fava `currency-column`, which Fava's
+ * `insert_entry` aligns a new entry to. The Python service always wrote 61;
+ * with it decommissioned, a ledger that sets the option gets its own column
+ * here as in the dashboard's editor (w3-routine/691). Absent, it is 61.
  */
-export function entryInputToText(input: LedgerEntryInput): string {
+export function entryInputToText(
+  input: LedgerEntryInput,
+  currencyColumn?: number,
+): string {
   // The caller's meta values are strings by contract: written as given.
-  return `${directiveToText(toDirective(input), { literalStringMeta: true })}\n`;
+  return `${directiveToText(toDirective(input), {
+    literalStringMeta: true,
+    currencyColumn,
+  })}\n`;
 }
