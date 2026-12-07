@@ -7,6 +7,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -17,6 +18,7 @@ import {
   fontSizes,
   fontWeights,
   gutter,
+  relaxLineHeights,
   space,
   useTheme,
 } from "@/common/theme";
@@ -100,7 +102,12 @@ const getStyles = (theme: ColorTheme) =>
 const CARD_SKELETON_HEIGHT = 320;
 
 function BudgetScreenImpl(): JSX.Element {
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   // `.name` is the *resolved* theme — `themeVar` itself can hold "system".
   const { colorTheme: theme, name: themeName } = useTheme();
   const isDark = themeName === "dark";
@@ -250,7 +257,9 @@ function BudgetScreenImpl(): JSX.Element {
             ListEmptyComponent={
               error ? (
                 <View style={styles.stateContainer}>
-                  <Text style={styles.stateText}>{t("budgetLoadFailed")}</Text>
+                  <Text key={`state-${fontScale}`} style={styles.stateText}>
+                    {t("budgetLoadFailed")}
+                  </Text>
                   <CardLoadFailure onRetry={() => onRefresh()} />
                 </View>
               ) : (
@@ -263,10 +272,16 @@ function BudgetScreenImpl(): JSX.Element {
                     color={theme.black60}
                     style={styles.emptyIcon}
                   />
-                  <Text style={styles.emptyTitle}>
+                  <Text
+                    key={`empty-title-${fontScale}`}
+                    style={styles.emptyTitle}
+                  >
                     {t("budgetNoBudgetsFound")}
                   </Text>
-                  <Text style={styles.emptyBody}>
+                  <Text
+                    key={`empty-body-${fontScale}`}
+                    style={styles.emptyBody}
+                  >
                     {t(
                       canWrite
                         ? "budgetNoBudgetsFoundDescription"

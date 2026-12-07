@@ -2664,6 +2664,371 @@ describe("TransactionsEmptyState live font-scale remeasurement", () => {
   });
 });
 
+describe("BudgetScreen live font-scale remeasurement", () => {
+  let canWrite = true;
+  let budgetState: {
+    groups: unknown[];
+    loading: boolean;
+    error: Error | undefined;
+    refetch: () => Promise<unknown>;
+  } = {
+    groups: [],
+    loading: false,
+    error: undefined,
+    refetch: async () => undefined,
+  };
+  const pushed: unknown[] = [];
+  const tokens = {
+    white: "#ffffff",
+    black: "#000000",
+    black60: "#666666",
+    black80: "#333333",
+    text01: "#111111",
+  };
+  const labels: Record<string, string> = {
+    budget: "Budget",
+    budgetAdd: "Add budget",
+    budgetLoadFailed: "Couldn't load budgets.",
+    budgetNoBudgetsFound: "No budgets found",
+    budgetNoBudgetsFoundDescription:
+      "Set a spending target for any account to start tracking against it.",
+    budgetNoBudgetsFoundReader: "This ledger has no budgets yet.",
+    budgetEmptyStateCta: "Add your first budget",
+  };
+  const { BudgetScreenImpl } = load(
+    "screens/budget-screen/budget-screen.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        FlatList: "FlatList",
+      },
+      "react-native-safe-area-context": {
+        SafeAreaView: "SafeAreaView",
+      },
+      "expo-router": {
+        Stack: { Screen: "Stack.Screen" },
+        useRouter: () => ({ push: (arg: unknown) => pushed.push(arg) }),
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@apollo/client": {
+        useApolloClient: () => ({ refetchQueries: async () => [] }),
+      },
+      "@/common/theme": {
+        fontSizes: { md: 14, xl: 20 },
+        fontWeights: { medium: "500" },
+        gutter: 16,
+        space: { sm: 8, lg: 16, xl: 24, xxl: 32 },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        useTheme: () => ({ colorTheme: tokens, name: "light" }),
+      },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/hooks": themeHooks,
+      "@/common/hooks/use-ledger-access": {
+        useLedgerAccess: () => ({ canWrite }),
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+      },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/components": {
+        Button: "Button",
+        DashboardCard: "DashboardCard",
+        TimeRangePills: "TimeRangePills",
+      },
+      "@/components/ledger-guard": {
+        LedgerGuard: "LedgerGuard",
+        useLedgerGuard: () => "ledger-1",
+      },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/screens/budget-screen/hooks/use-budget-groups": {
+        useBudgetGroups: () => budgetState,
+      },
+      "@/screens/budget-screen/selectors/budget-labels": {
+        BUDGET_TIME_SPANS: ["6M"],
+        DEFAULT_BUDGET_SPAN: "6M",
+        TIME_SPAN_LABEL_KEYS: { "6M": "6M" },
+        timeSpanToFilter: () => "6M",
+      },
+      "@/screens/budget-screen/selectors/budget-selectors": {
+        budgetCurrenciesByAccount: () => new Map(),
+        budgetInEffectDate: () => "2026-01-01",
+      },
+    },
+    "exports.BudgetScreenImpl = BudgetScreenImpl;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+
+  afterEach(() => {
+    canWrite = true;
+    budgetState = {
+      groups: [],
+      loading: false,
+      error: undefined,
+      refetch: async () => undefined,
+    };
+    pushed.length = 0;
+  });
+
+  it("remounts emptyTitle and emptyBody with distinct fontScale keys and relaxes emptyBody lineHeight at AX2 while keeping FlatList and Button mounted", () => {
+    const before = render(BudgetScreenImpl, {});
+    fontScale = 2.143;
+    const enlarged = render(BudgetScreenImpl, {});
+    fontScale = 1;
+    const restored = render(BudgetScreenImpl, {});
+
+    const flatListBefore = findAll(before, ofType("FlatList"))[0];
+    const flatListEnlarged = findAll(enlarged, ofType("FlatList"))[0];
+    const flatListRestored = findAll(restored, ofType("FlatList"))[0];
+    expect(flatListEnlarged.props.key).toBe(undefined);
+
+    const emptyBefore = flatListBefore.props.ListEmptyComponent as Node;
+    const emptyEnlarged = flatListEnlarged.props.ListEmptyComponent as Node;
+    const emptyRestored = flatListRestored.props.ListEmptyComponent as Node;
+
+    const textsBefore = findAll(emptyBefore, ofType("Text"));
+    const textsEnlarged = findAll(emptyEnlarged, ofType("Text"));
+    const textsRestored = findAll(emptyRestored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "No budgets found",
+      "Set a spending target for any account to start tracking against it.",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));
+
+    expect(new Set(textsBefore.map((node) => node.props.key)).size).toBe(2);
+    expect(new Set(textsEnlarged.map((node) => node.props.key)).size).toBe(2);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Fixed lineHeight (22) on emptyBody holds at 1x and relaxes above 1x.
+    expect(flatStyle(textsBefore[1].props.style).lineHeight).toBe(22);
+    expect(flatStyle(textsEnlarged[1].props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(textsRestored[1].props.style).lineHeight).toBe(22);
+
+    // Button and container Views stay mounted across live scale changes.
+    for (const type of ["View", "Button"]) {
+      for (const node of findAll(emptyEnlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    const button = findAll(emptyEnlarged, ofType("Button"))[0];
+    button.props.onPress();
+    expect(pushed.length).toBe(1);
+  });
+
+  it("remounts reader emptyBody and error stateText with distinct fontScale keys", () => {
+    canWrite = false;
+    const readerBefore = render(BudgetScreenImpl, {});
+    fontScale = 2.143;
+    const readerEnlarged = render(BudgetScreenImpl, {});
+
+    const readerTextsBefore = findAll(
+      findAll(readerBefore, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node,
+      ofType("Text"),
+    );
+    const readerTextsEnlarged = findAll(
+      findAll(readerEnlarged, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node,
+      ofType("Text"),
+    );
+    expect(readerTextsBefore.map(textOf)).toEqual([
+      "No budgets found",
+      "This ledger has no budgets yet.",
+    ]);
+    expect(readerTextsEnlarged[0].props.key).not.toEqual(
+      readerTextsBefore[0].props.key,
+    );
+    expect(readerTextsEnlarged[1].props.key).not.toEqual(
+      readerTextsBefore[1].props.key,
+    );
+    expect(flatStyle(readerTextsEnlarged[1].props.style).lineHeight).toBe(
+      undefined,
+    );
+
+    fontScale = 1;
+    budgetState = {
+      groups: [],
+      loading: false,
+      error: new Error("boom"),
+      refetch: async () => undefined,
+    };
+    const errorBefore = render(BudgetScreenImpl, {});
+    fontScale = 2.143;
+    const errorEnlarged = render(BudgetScreenImpl, {});
+    fontScale = 1;
+    const errorRestored = render(BudgetScreenImpl, {});
+
+    const errorTextBefore = findAll(
+      findAll(errorBefore, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node,
+      ofType("Text"),
+    )[0];
+    const errorTextEnlarged = findAll(
+      findAll(errorEnlarged, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node,
+      ofType("Text"),
+    )[0];
+    const errorTextRestored = findAll(
+      findAll(errorRestored, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(errorTextBefore)).toBe("Couldn't load budgets.");
+    expect(typeof errorTextBefore.props.key).toBe("string");
+    expect(errorTextEnlarged.props.key).not.toEqual(errorTextBefore.props.key);
+    expect(errorTextRestored.props.key).toEqual(errorTextBefore.props.key);
+    // Error text key is distinct from emptyTitle and emptyBody keys.
+    expect(errorTextBefore.props.key).not.toEqual(
+      readerTextsBefore[0].props.key,
+    );
+    expect(errorTextBefore.props.key).not.toEqual(
+      readerTextsBefore[1].props.key,
+    );
+  });
+});
+
+describe("RecentTransactionsCard live font-scale remeasurement", () => {
+  let newestDate: string | undefined;
+  const labels: Record<string, string> = {
+    recentTransactions: "Recent Transactions",
+    recentTransactionsEmpty: "No transactions yet",
+    recentTransactionsUpcoming: "No transactions yet — only upcoming entries.",
+    addTransaction: "Add Transaction",
+  };
+  const { RecentTransactionsCard } = load(
+    "screens/home-screen/components/recent-transactions-card.tsx",
+    {
+      "react-native": reactNative,
+      "expo-router": { useRouter: () => ({ navigate: () => {} }) },
+      "@/common/theme": { fontSizes: { md: 14 } },
+      "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/common/guest/guest-context": { useGuest: () => null },
+      "@/generated-graphql/graphql": {
+        useGetLedgerJournalQuery: (options: {
+          variables: { query: { limit: number } };
+        }) => {
+          if (options.variables.query.limit === 1) {
+            return {
+              data: {
+                getLedgerJournal: {
+                  data: newestDate ? [{ date: newestDate }] : [],
+                },
+              },
+              loading: false,
+              error: undefined,
+              refetch: async () => undefined,
+            };
+          }
+          return {
+            data: { getLedgerJournal: { data: [] } },
+            loading: false,
+            error: undefined,
+            refetch: async () => undefined,
+          };
+        },
+      },
+      "@/screens/transactions-screen/utils/merge-journal-page": {
+        journalRowKeys: () => new Map(),
+      },
+      "../selectors/recent-window": {
+        RECENT_FUTURE_BUFFER: 10,
+        pageEndedBeforeToday: () => false,
+        recentTransactionsUpTo: () => [],
+        recentTransactionsWindow: () => "window",
+        recentTransactionsWindowToToday: () => "window-today",
+        selectRecentCardState: () => "ready",
+      },
+      "@/components/crossfade": { FadeInView: "FadeInView" },
+      "@/components": { DashboardCard: "DashboardCard" },
+      "@/components/button": { Button: "Button" },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "@/screens/transactions-screen/types": {
+        DirectiveType: { TRANSACTION: "TRANSACTION" },
+        isJournalTransaction: () => true,
+      },
+    },
+  );
+
+  afterEach(() => {
+    newestDate = undefined;
+  });
+
+  it("remounts emptyText on live fontScale changes while keeping DashboardCard and Button mounted", () => {
+    let added = 0;
+    const props = {
+      ledgerId: "ledger-1",
+      onAddTransaction: () => {
+        added += 1;
+      },
+    };
+    const before = render(RecentTransactionsCard, props);
+    fontScale = 2.143;
+    const enlarged = render(RecentTransactionsCard, props);
+    fontScale = 1;
+    const restored = render(RecentTransactionsCard, props);
+
+    const textBefore = findAll(before, ofType("Text"))[0];
+    const textEnlarged = findAll(enlarged, ofType("Text"))[0];
+    const textRestored = findAll(restored, ofType("Text"))[0];
+
+    expect(textOf(textBefore)).toBe("No transactions yet");
+    expect(textOf(textEnlarged)).toBe("No transactions yet");
+    expect(typeof textBefore.props.key).toBe("string");
+    expect(textEnlarged.props.key).not.toEqual(textBefore.props.key);
+    expect(textRestored.props.key).toEqual(textBefore.props.key);
+
+    for (const type of ["DashboardCard", "FadeInView", "View", "Button"]) {
+      for (const node of findAll(enlarged, ofType(type))) {
+        expect(node.props.key).toBe(undefined);
+      }
+    }
+    const button = findAll(enlarged, ofType("Button"))[0];
+    button.props.onPress();
+    expect(added).toBe(1);
+  });
+
+  it("remounts upcoming-only emptyText on live fontScale changes without rendering the Add button", () => {
+    newestDate = "2027-01-15";
+    const props = {
+      ledgerId: "ledger-1",
+      onAddTransaction: () => {},
+    };
+    const before = render(RecentTransactionsCard, props);
+    fontScale = 2.143;
+    const enlarged = render(RecentTransactionsCard, props);
+
+    const textBefore = findAll(before, ofType("Text"))[0];
+    const textEnlarged = findAll(enlarged, ofType("Text"))[0];
+
+    expect(textOf(textBefore)).toBe(
+      "No transactions yet — only upcoming entries.",
+    );
+    expect(textEnlarged.props.key).not.toEqual(textBefore.props.key);
+    expect(findAll(enlarged, ofType("Button"))).toEqual([]);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -3088,6 +3453,16 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.instructionText}",
       "{styles.finalMessage}",
     ],
+  ],
+  // BudgetScreen error and empty states, and Home RecentTransactionsCard empty
+  // state (w23-routine/261).
+  [
+    "screens/budget-screen/budget-screen.tsx",
+    ["{styles.stateText}", "{styles.emptyTitle}", "{styles.emptyBody}"],
+  ],
+  [
+    "screens/home-screen/components/recent-transactions-card.tsx",
+    ["{styles.emptyText}"],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

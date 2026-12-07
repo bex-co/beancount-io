@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { ColorTheme } from "@/types/theme-props";
 import { fontSizes } from "@/common/theme";
@@ -58,6 +58,7 @@ export function RecentTransactionsCard({
   onAddTransaction,
 }: RecentTransactionsCardProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
   const { t } = useTranslations();
   const router = useRouter();
   // The day each row's date is judged against, kept current past midnight.
@@ -194,7 +195,7 @@ export function RecentTransactionsCard({
         <FadeInView>
           {entries.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>
+              <Text key={`empty-${fontScale}`} style={styles.emptyText}>
                 {upcomingOnly
                   ? t("recentTransactionsUpcoming")
                   : t("recentTransactionsEmpty")}
