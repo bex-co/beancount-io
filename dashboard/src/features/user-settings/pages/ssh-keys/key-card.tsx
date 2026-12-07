@@ -95,7 +95,11 @@ export function KeyCard({ keyData }: KeyCardProps) {
                 {t("userSettings.added")} {formatDateISO(keyData.createdAt)}
               </p>
               <span className="hidden sm:inline text-muted-foreground">•</span>
-              <Badge variant={lastUsedStatus.variant} className="text-xs w-fit">
+              {/* The status may wrap, so a narrow card keeps Delete on screen. */}
+              <Badge
+                variant={lastUsedStatus.variant}
+                className="text-xs w-fit whitespace-normal"
+              >
                 {lastUsedStatus.text}
               </Badge>
             </div>

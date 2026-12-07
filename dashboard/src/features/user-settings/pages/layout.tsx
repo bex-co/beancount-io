@@ -1,5 +1,6 @@
 import { BillingStatusBanner } from "@/common/components/billing/billing-status-banner";
 import { FailedRenewalBanner } from "@/common/components/billing/failed-renewal-banner";
+import { useEffect, useRef } from "react";
 import { Outlet, Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { DashboardBackLink } from "@/common/components/dashboard-back-link";
@@ -35,6 +36,10 @@ function LayoutHeader() {
   );
 }
 
+function revealTab(tab: Element | null | undefined) {
+  tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 /**
  * Navigation tabs for settings pages
  */
@@ -55,9 +60,21 @@ function TopBarNavigation() {
     { label: t("userSettings.dangerZone"), path: "/settings/danger-zone" },
   ];
 
+  // On a phone the tabs are wider than the screen and the strip scrolls:
+  // bring the current tab, and a tab reached by Tab, wholly into view, so
+  // Danger Zone is not hidden off its end.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    revealTab(strip.current?.querySelector('[aria-current="page"]'));
+  }, [currentPath]);
+
   return (
     <nav className="border-b bg-background">
-      <div className="flex h-12 items-center gap-6 overflow-x-auto px-4 md:px-6">
+      <div
+        ref={strip}
+        onFocus={(event) => revealTab(event.target)}
+        className="flex h-12 items-center gap-6 overflow-x-auto px-4 scroll-px-4 md:px-6 md:scroll-px-6"
+      >
         {navItems.map((item) => {
           const isActive = currentPath === item.path;
           return (
@@ -67,7 +84,8 @@ function TopBarNavigation() {
               replace
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative h-full flex items-center text-sm font-medium transition-colors hover:text-foreground",
+                // Each label keeps one line; the strip scrolls instead.
+                "relative h-full flex shrink-0 items-center whitespace-nowrap text-sm font-medium transition-colors hover:text-foreground",
                 isActive ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -91,7 +109,8 @@ export function SettingsLayout() {
   return (
     <div className="flex h-[var(--visual-viewport-height,100vh)] w-full">
       {/* <SettingsSidebar currentPath={location.pathname} /> */}
-      <main className="flex flex-1 flex-col max-w-7xl mx-auto ">
+      {/* min-w-0: no page's content can widen the layout past the screen. */}
+      <main className="flex min-w-0 flex-1 flex-col max-w-7xl mx-auto">
         <LayoutHeader />
         <BillingStatusBanner />
         <FailedRenewalBanner />

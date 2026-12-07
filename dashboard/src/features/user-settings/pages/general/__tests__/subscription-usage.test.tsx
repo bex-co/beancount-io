@@ -356,6 +356,26 @@ describe("Usage Overview - app language", () => {
     ).toBeInTheDocument();
   });
 
+  // At 320px "AI Tokens" broke to "AI / Toke / ns" beside its count (w5/1235).
+  it("drops each count under its label when the row runs out of room", () => {
+    render(
+      <UsageOverview
+        limits={{ ...limits, ledgersUsed: 6, ledgersMax: 20 }}
+        aiCfoTokensUsed={3131}
+        aiCfoTokensMax={2000000}
+        t={t}
+      />,
+    );
+
+    for (const label of ["userSettings.aiCfoUsage", "userSettings.ledgers"]) {
+      const row = screen.getByText(label).parentElement?.parentElement;
+      expect(row).toHaveClass("flex", "flex-wrap");
+      expect(row?.firstElementChild?.querySelector("svg")).toHaveClass(
+        "shrink-0",
+      );
+    }
+  });
+
   it("formats unlimited AI usage in the app language", () => {
     mockAppLanguage.current = "de";
     render(

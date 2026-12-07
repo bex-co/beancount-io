@@ -57,11 +57,12 @@ export function UsageOverview({
         {t("userSettings.usage")}
       </h3>
 
-      {/* AI Tokens */}
+      {/* AI Tokens. Each row wraps its count under the label on a narrow
+          card, instead of squeezing the label to a few letters a line. */}
       <div ref={aiTokens} tabIndex={-1} className="space-y-2 outline-none">
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
           <div className="flex items-center gap-2">
-            <Bot className="h-4 w-4 text-muted-foreground" />
+            <Bot className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="text-muted-foreground">
               {t("userSettings.aiCfoUsage")}
             </span>
@@ -121,9 +122,9 @@ export function UsageOverview({
       {/* Ledgers — only meaningful when max > 1 (binary 0/1 adds no signal) */}
       {(isLedgersUnlimited || ledgersMax > 1) && (
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
             <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-muted-foreground" />
+              <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
                 {t("userSettings.ledgers")}
               </span>

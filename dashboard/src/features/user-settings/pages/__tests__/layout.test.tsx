@@ -41,7 +41,12 @@ const settingsPages = [
 
 afterEach(() => {
   mockReactNative.isReactNative = false;
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
 });
+
+/** The elements `scrollIntoView` was called on, in order. */
+const revealed = () =>
+  vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[];
 
 async function setup(entry = "/settings/general") {
   const root = createRootRoute({ component: Outlet });
@@ -114,6 +119,47 @@ describe("SettingsLayout", () => {
     );
     expect(screen.getByRole("link", { name: "SSH Keys" })).not.toHaveAttribute(
       "aria-current",
+    );
+  });
+
+  // At 320-390px the labels used to break mid-word ("Gen / eral") and SSH
+  // Keys widened the whole page past the screen (w5/1235).
+  it("keeps each tab on one line in a strip that scrolls, inside the screen", async () => {
+    await setup("/settings/danger-zone");
+
+    const tabs = settingsPages.map(([, label]) =>
+      screen.getByRole("link", { name: label }),
+    );
+    for (const tab of tabs) {
+      expect(tab).toHaveClass("shrink-0", "whitespace-nowrap");
+      expect(tab.parentElement).toHaveClass("overflow-x-auto");
+    }
+    expect(screen.getByRole("main")).toHaveClass("min-w-0");
+
+    const dangerZone = screen.getByRole("link", { name: "Danger Zone" });
+    expect(revealed()).toEqual([dangerZone]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+  });
+
+  it("brings a tab reached by Tab, and the next page's tab, into view", async () => {
+    const { user } = await setup();
+    const general = screen.getByRole("link", { name: "General" });
+    expect(revealed()).toEqual([general]);
+
+    screen.getByRole("link", { name: "Back" }).focus();
+    await user.tab();
+    await user.tab();
+    const billing = screen.getByRole("link", { name: "Billing" });
+    expect(billing).toHaveFocus();
+    expect(revealed()).toEqual([general, general, billing]);
+
+    await user.click(screen.getByRole("link", { name: "Danger Zone" }));
+    await screen.findByRole("heading", { name: "Danger Zone settings" });
+    expect(revealed().at(-1)).toBe(
+      screen.getByRole("link", { name: "Danger Zone" }),
     );
   });
 

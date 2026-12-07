@@ -69,21 +69,16 @@ vi.mock("@/common/components/ui/button", () => ({
   ),
 }));
 
-vi.mock("@/common/components/ui/badge", () => ({
-  Badge: ({
-    children,
-    variant,
-    className,
-  }: {
-    children?: React.ReactNode;
-    variant?: string;
-    className?: string;
-  }) => (
-    <span data-testid="badge" data-variant={variant} className={className}>
-      {children}
-    </span>
-  ),
-}));
+// The real badge, so its own classes merge with the card's as in the app.
+vi.mock("@/common/components/ui/badge", async (importOriginal) => {
+  const { Badge } =
+    await importOriginal<typeof import("@/common/components/ui/badge")>();
+  return {
+    Badge: (props: React.ComponentProps<typeof Badge>) => (
+      <Badge data-testid="badge" data-variant={props.variant} {...props} />
+    ),
+  };
+});
 
 describe("KeyCard", () => {
   const baseKeyData: PublicKey = {
@@ -273,6 +268,23 @@ describe("KeyCard", () => {
 
       const button = screen.getByTestId("button");
       expect(button).toHaveAttribute("data-size", "sm");
+    });
+  });
+
+  describe("Narrow screens", () => {
+    // The badge's own nowrap held a 320px card at about 380px, which widened
+    // the page and pushed Delete off the screen (w5/1235).
+    it("lets the last-used status wrap instead of widening the card", () => {
+      render(
+        <KeyCard
+          keyData={{ ...baseKeyData, lastUsedAt: "2023-11-21T10:00:00Z" }}
+        />,
+      );
+
+      const badge = screen.getByTestId("badge");
+      expect(badge).toHaveTextContent("Used within 3 months");
+      expect(badge).toHaveClass("whitespace-normal");
+      expect(badge).not.toHaveClass("whitespace-nowrap");
     });
   });
 
