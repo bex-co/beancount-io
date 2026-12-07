@@ -3952,6 +3952,327 @@ describe("ReceiptCaptureScreen RevealView live font-scale remeasurement", () => 
   });
 });
 
+describe("LoadMoreFailed live font-scale remeasurement", () => {
+  const { LoadMoreFailed } = load("components/load-more-failed/index.tsx", {
+    "react-native": {
+      ...reactNative,
+      Pressable: "Pressable",
+    },
+    "@/common/hooks/use-theme-style": themeHooks,
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({
+        t: (key: string) =>
+          key === "loadMoreFailed"
+            ? "Couldn't load more entries."
+            : key === "discoveryRetry"
+              ? "Retry"
+              : key,
+      }),
+    },
+    "@/common/theme": {
+      fontSizes: { md: 14 },
+    },
+  });
+
+  it("remounts message and retry texts with distinct fontScale keys while keeping View and Pressable mounted", () => {
+    let retries = 0;
+    const props = { onRetry: () => retries++ };
+
+    const before = render(LoadMoreFailed, props);
+    fontScale = 2.143;
+    const enlarged = render(LoadMoreFailed, props);
+    fontScale = 1;
+    const restored = render(LoadMoreFailed, props);
+
+    const textsBefore = findAll(before, ofType("Text"));
+    const textsEnlarged = findAll(enlarged, ofType("Text"));
+    const textsRestored = findAll(restored, ofType("Text"));
+
+    expect(textsBefore.map(textOf)).toEqual([
+      "Couldn't load more entries.",
+      "Retry",
+    ]);
+    expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
+    expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));
+    expect(textsEnlarged[0].props.key).not.toEqual(textsEnlarged[1].props.key);
+    textsBefore.forEach((node, index) => {
+      expect(typeof node.props.key).toBe("string");
+      expect(textsEnlarged[index].props.key).not.toEqual(node.props.key);
+      expect(textsRestored[index].props.key).toEqual(node.props.key);
+    });
+
+    // Outer container and Retry Pressable stay unkeyed and interactive.
+    expect(enlarged.props.key).toBe(undefined);
+    const pressable = findAll(enlarged, ofType("Pressable"))[0];
+    expect(pressable.props.key).toBe(undefined);
+    pressable.props.onPress();
+    expect(retries).toBe(1);
+  });
+});
+
+describe("TransactionsScreen footer and load-error live font-scale remeasurement", () => {
+  type JournalState = {
+    data?: { getLedgerJournal: { data: any[]; total: number } };
+    loading: boolean;
+    error?: Error;
+    networkStatus: number;
+  };
+  let queryState: JournalState = {
+    data: { getLedgerJournal: { data: [], total: 0 } },
+    loading: false,
+    networkStatus: 7,
+  };
+  const { TransactionList } = load(
+    "screens/transactions-screen/transactions-screen.tsx",
+    {
+      "react-native": {
+        ...reactNative,
+        ActivityIndicator: "ActivityIndicator",
+      },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "expo-router": { useRouter: () => ({}), useScrollToTop() {} },
+      "@apollo/client": {
+        NetworkStatus: { fetchMore: 3 },
+        useApolloClient: () => ({ refetchQueries: async () => undefined }),
+        useReactiveVar: (read: any) =>
+          typeof read === "function" ? read() : read,
+      },
+      "@/generated-graphql/graphql": {
+        useGetLedgerJournalQuery: () => ({
+          ...queryState,
+          refetch: async () => undefined,
+          fetchMore: async () => undefined,
+        }),
+      },
+      "@/common/loaded-depth": { useLoadedDepth: () => () => {} },
+      "@/common/guest/guest-context": { useGuest: () => null },
+      "@/common/format-util": { parseFormatDate: (d: string) => new Date(d) },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
+      "@/common/hooks/use-ledger-access": {
+        useLedgerAccess: () => ({ canWrite: true }),
+      },
+      "@/common/hooks/use-ledger-root-names": {
+        useLedgerRootNames: () => ({}),
+      },
+      "@/common/theme": {
+        fontSizes: { md: 14, lg: 16 },
+        fontWeights: { medium: "500" },
+        relaxLineHeights: dynamicType.relaxLineHeights,
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/content-column": { contentColumn: {} },
+      "@/common/hooks": {
+        ...themeHooks,
+        useDebouncedValue: <T>(value: T) => value,
+      },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string) => {
+            const copy: Record<string, string> = {
+              transactions: "Transactions",
+              quickAdd: "Quick add",
+              transactionsLoadError: "Failed to load transactions",
+              loadingMore: "Loading more…",
+              noMoreEntries: "No more entries",
+            };
+            return copy[key] ?? key;
+          },
+          locale: "en",
+        }),
+      },
+      "@/components/ledger-guard": {
+        LedgerGuard: "LedgerGuard",
+        useLedgerGuard: () => "qa/mcp-agent-eval",
+      },
+      "@/components/dashboard-scroll-view": {
+        ThemedRefreshControl: "ThemedRefreshControl",
+      },
+      "@/components": {
+        LedgerDrawerHeader: "LedgerDrawerHeader",
+        StaleDataBanner: "StaleDataBanner",
+      },
+      "@/components/load-more-failed": { LoadMoreFailed: "LoadMoreFailed" },
+      "@/common/apollo/stale-data": {
+        isShowingStaleDataFromQueries: () => false,
+      },
+      "@/common/globalFnFactory": {
+        AddTransactionCallback: { setFn() {} },
+      },
+      "./transactions-header": { TransactionsHeader: "TransactionsHeader" },
+      "./entry-row": { EntryRow: "EntryRow" },
+      "./date-section-header": { DateSectionHeader: "DateSectionHeader" },
+      "./transactions-empty-state": {
+        TransactionsEmptyState: "TransactionsEmptyState",
+      },
+      "./no-results-state": { NoResultsState: "NoResultsState" },
+      "./transactions-list-skeleton": {
+        TransactionsListSkeleton: "TransactionsListSkeleton",
+      },
+      "./types": {
+        DirectiveType: { TRANSACTION: "Transaction" },
+        isJournalTransaction: () => true,
+      },
+      "./utils/transaction-display-utils": {
+        groupToSections: (txs: any[]) =>
+          txs.length ? [{ displayDate: "2026-12-07", data: txs }] : [],
+      },
+      "./utils/plain-search-filter": {
+        toWordsSearchFilter: (q: string) => q || undefined,
+      },
+      "./filters/scoped-search": {
+        searchForLedger: (scoped: { text: string }) => scoped.text,
+      },
+      "./utils/merge-journal-page": {
+        journalListKey: () => "list-key",
+        journalRowKeys: () => new Map(),
+        mergeJournalPage: (prev: any[]) => ({ data: prev, overlapped: false }),
+      },
+      "./filters/select-filter-query": {
+        countActiveFilters: () => 0,
+        selectFiltersForLedger: () => ({
+          statuses: [],
+          range: "all",
+          account: "Expenses:Food:Coffee",
+        }),
+        toFilterQuery: () => ({ account: "^Expenses:Food:Coffee(:|$)" }),
+      },
+      "./filters/var": {
+        transactionFiltersVar: () => ({}),
+        transactionSearchResetVar: () => 0,
+      },
+    },
+    "exports.TransactionList = TransactionList;",
+  );
+
+  const flatStyle = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flatStyle))
+      : style && typeof style === "object"
+        ? (style as Record<string, unknown>)
+        : {};
+  const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
+  const sampleTx = { entry_hash: "tx-1", date: "2026-12-07" };
+
+  it("remounts noMoreEntries and loadingMore footers with distinct keys while preserving SectionList and search state", () => {
+    queryState = {
+      data: { getLedgerJournal: { data: [sampleTx], total: 1 } },
+      loading: false,
+      networkStatus: 7,
+    };
+
+    const initial = render(TransactionList, {});
+    const header = listOf(initial).props.ListHeaderComponent as Node;
+    header.props.onSearchChange("coffee");
+
+    const before = render(TransactionList, {});
+    fontScale = 2.143;
+    const enlarged = render(TransactionList, {});
+    fontScale = 1;
+    const restored = render(TransactionList, {});
+
+    const noMoreBefore = findAll(
+      listOf(before).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const noMoreEnlarged = findAll(
+      listOf(enlarged).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const noMoreRestored = findAll(
+      listOf(restored).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(noMoreBefore)).toBe("No more entries");
+    expect(textOf(noMoreEnlarged)).toBe("No more entries");
+    expect(typeof noMoreBefore.props.key).toBe("string");
+    expect(noMoreEnlarged.props.key).not.toEqual(noMoreBefore.props.key);
+    expect(noMoreRestored.props.key).toEqual(noMoreBefore.props.key);
+
+    // SectionList stays unkeyed and keeps the user's search query across AX2.
+    expect(listOf(enlarged).props.key).toBe(undefined);
+    expect(
+      (listOf(enlarged).props.ListHeaderComponent as Node).props.searchQuery,
+    ).toBe("coffee");
+
+    // Loading-more footer uses a distinct fontScale key and keeps its spinner unkeyed.
+    queryState = {
+      data: { getLedgerJournal: { data: [sampleTx], total: 40 } },
+      loading: false,
+      networkStatus: 3,
+    };
+    const loadingBefore = render(TransactionList, {});
+    fontScale = 2.143;
+    const loadingEnlarged = render(TransactionList, {});
+    fontScale = 1;
+    const loadingRestored = render(TransactionList, {});
+
+    const loadingTextBefore = findAll(
+      listOf(loadingBefore).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const loadingTextEnlarged = findAll(
+      listOf(loadingEnlarged).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+    const loadingTextRestored = findAll(
+      listOf(loadingRestored).props.ListFooterComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(loadingTextBefore)).toBe("Loading more…");
+    expect(loadingTextEnlarged.props.key).not.toEqual(
+      loadingTextBefore.props.key,
+    );
+    expect(loadingTextRestored.props.key).toEqual(loadingTextBefore.props.key);
+    expect(loadingTextEnlarged.props.key).not.toEqual(noMoreEnlarged.props.key);
+    expect(
+      findAll(
+        listOf(loadingEnlarged).props.ListFooterComponent,
+        ofType("ActivityIndicator"),
+      )[0].props.key,
+    ).toBe(undefined);
+  });
+
+  it("remounts transactionsLoadError and relaxes its fixed lineHeight at AX2", () => {
+    queryState = {
+      data: undefined,
+      loading: false,
+      error: new Error("Network failure"),
+      networkStatus: 8,
+    };
+
+    const before = render(TransactionList, {});
+    fontScale = 2.143;
+    const enlarged = render(TransactionList, {});
+    fontScale = 1;
+    const restored = render(TransactionList, {});
+
+    const errorBefore = findAll(
+      listOf(before).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    const errorEnlarged = findAll(
+      listOf(enlarged).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+    const errorRestored = findAll(
+      listOf(restored).props.ListEmptyComponent,
+      ofType("Text"),
+    )[0];
+
+    expect(textOf(errorBefore)).toBe("Failed to load transactions");
+    expect(typeof errorBefore.props.key).toBe("string");
+    expect(errorEnlarged.props.key).not.toEqual(errorBefore.props.key);
+    expect(errorRestored.props.key).toEqual(errorBefore.props.key);
+
+    expect(flatStyle(errorBefore.props.style).lineHeight).toBe(24);
+    expect(flatStyle(errorEnlarged.props.style).lineHeight).toBe(undefined);
+    expect(flatStyle(errorRestored.props.style).lineHeight).toBe(24);
+    expect(listOf(enlarged).props.ListEmptyComponent.props.key).toBe(undefined);
+  });
+});
+
 // Home's lower cards (w21/015): Spending's subtitle, Budget's rows and empty
 // line, and Latest Updates' rows clipped or left blank bands after a live
 // text-size change. The Files rows and the Reports note (w22/008) did the same.
@@ -4444,6 +4765,20 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.date}",
       "{styles.hint}",
     ],
+  ],
+  // TransactionsScreen load error and loading / no-more footers, plus shared
+  // LoadMoreFailed pagination retry footer (w23-routine/266).
+  [
+    "screens/transactions-screen/transactions-screen.tsx",
+    [
+      "{styles.errorText}",
+      "{styles.loadingFooterText}",
+      "{styles.loadingFooterText}",
+    ],
+  ],
+  [
+    "components/load-more-failed/index.tsx",
+    ["{styles.message}", "{styles.retry}"],
   ],
 ];
 for (const [file, styles] of KEYED_TEXTS)

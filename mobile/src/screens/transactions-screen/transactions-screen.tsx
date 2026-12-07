@@ -18,9 +18,15 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { fontSizes, fontWeights, useTheme } from "@/common/theme";
+import {
+  fontSizes,
+  fontWeights,
+  relaxLineHeights,
+  useTheme,
+} from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle, useDebouncedValue } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -104,12 +110,15 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      paddingHorizontal: 16,
       paddingVertical: 20,
       gap: 8,
     },
     loadingFooterText: {
       fontSize: fontSizes.md,
       color: theme.black80,
+      flexShrink: 1,
+      textAlign: "center",
     },
   });
 
@@ -122,7 +131,12 @@ const TransactionList = () => {
   const { canWrite } = useLedgerAccess();
   const router = useRouter();
   const guest = useGuest();
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const theme = useTheme().colorTheme;
   const { t, locale } = useTranslations();
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -410,13 +424,11 @@ const TransactionList = () => {
           isInitialLoading ? (
             TransactionsListSkeleton
           ) : loadFailed ? (
-            () => (
-              <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>
-                  {t("transactionsLoadError")}
-                </Text>
-              </View>
-            )
+            <View style={styles.errorContainer}>
+              <Text key={`error-${fontScale}`} style={styles.errorText}>
+                {t("transactionsLoadError")}
+              </Text>
+            </View>
           ) : showEmptyState ? (
             <TransactionsEmptyState
               onAddTransaction={canWrite ? handleQuickAdd : undefined}
@@ -429,13 +441,23 @@ const TransactionList = () => {
           isLoadingMore ? (
             <View style={styles.loadingFooter}>
               <ActivityIndicator color={theme.primary} />
-              <Text style={styles.loadingFooterText}>{t("loadingMore")}</Text>
+              <Text
+                key={`loading-${fontScale}`}
+                style={styles.loadingFooterText}
+              >
+                {t("loadingMore")}
+              </Text>
             </View>
           ) : loadMoreFailed && hasMore ? (
             <LoadMoreFailed onRetry={() => void loadMore(true)} />
           ) : !hasMore && transactions.length > 0 ? (
             <View style={styles.loadingFooter}>
-              <Text style={styles.loadingFooterText}>{t("noMoreEntries")}</Text>
+              <Text
+                key={`no-more-${fontScale}`}
+                style={styles.loadingFooterText}
+              >
+                {t("noMoreEntries")}
+              </Text>
             </View>
           ) : null
         }
