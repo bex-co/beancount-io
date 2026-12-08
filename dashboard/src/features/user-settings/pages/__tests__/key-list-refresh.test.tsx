@@ -232,7 +232,7 @@ describe("Removing credentials", () => {
   });
 });
 
-async function setup({ Page, query }: (typeof pages)[number]) {
+async function setup({ Page, query }: (typeof pages)[number], language = "en") {
   const requests: Request[] = [];
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -253,7 +253,7 @@ async function setup({ Page, query }: (typeof pages)[number]) {
     ),
   });
   const localization = createLocalization();
-  await localization.changeLanguage("en");
+  await localization.changeLanguage(language);
   const user = userEvent.setup();
   const page = (visible: boolean) => (
     <LocalizationProvider localization={localization}>
@@ -273,9 +273,33 @@ async function setup({ Page, query }: (typeof pages)[number]) {
     user,
     nextRequest,
     requests,
+    translation: localization.i18n,
     showPage: (visible: boolean) => view.rerender(page(visible)),
   };
 }
+
+const keyTitle = 'Work laptop ("2") & <desk>';
+const isolatedTitle = `\u2068${keyTitle}\u2069`;
+
+it.each([
+  ["de", `Möchten Sie den Schlüssel „${isolatedTitle}“ wirklich löschen?`],
+  ["ja", `SSH キー「${isolatedTitle}」を削除しますか？`],
+  ["fa", `آیا می‌خواهید کلید SSH «${isolatedTitle}» را حذف کنید؟`],
+])(
+  "renders the whole SSH key deletion question in %s",
+  async (language, question) => {
+    const { user, nextRequest, translation } = await setup(ssh, language);
+    await (
+      await nextRequest()
+    ).respond({ listPublicKeys: [{ ...sshKey, title: keyTitle }] });
+    const trigger = screen.getByRole("button", { name: /Work laptop/ });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleDescription(
+      `${question} ${translation.t("userSettings.cannotBeUndone")}`,
+    );
+  },
+);
 
 describe("Credential list refreshes", () => {
   it.each(pages)("retries an initial $query failure in place", async (page) => {

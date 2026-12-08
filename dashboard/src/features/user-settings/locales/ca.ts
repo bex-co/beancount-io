@@ -134,8 +134,8 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Esteu segur que voleu eliminar la clau",
-    description: "Confirmation message for deleting SSH key",
+    message: "Voleu suprimir la clau SSH «{title}»?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Suprimeix la clau SSH {name}",

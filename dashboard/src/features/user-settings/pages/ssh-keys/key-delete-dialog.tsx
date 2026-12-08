@@ -128,9 +128,8 @@ export function KeyDeleteDialog({
       >
         <DialogHeader>
           <DialogTitle>{t("userSettings.deleteSshKey")}</DialogTitle>
-          <DialogDescription>
-            {t("userSettings.deleteSshKeyConfirmation")}{" "}
-            <bdi>{`"${keyData.title}"`}</bdi>?{" "}
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {t("userSettings.deleteSshKeyConfirmation", { title: name })}{" "}
             {t("userSettings.cannotBeUndone")}
             {showFingerprint && (
               <span className="mt-2 block [overflow-wrap:anywhere]">

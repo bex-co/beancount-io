@@ -133,8 +133,8 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Сигурни ли сте, че искате да изтриете ключа",
-    description: "Confirmation message for deleting SSH key",
+    message: "Наистина ли искате да изтриете SSH ключа „{title}“?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Изтриване на SSH ключа {name}",

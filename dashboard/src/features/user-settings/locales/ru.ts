@@ -133,8 +133,8 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Вы уверены, что хотите удалить ключ",
-    description: "Confirmation message for deleting SSH key",
+    message: "Удалить SSH-ключ «{title}»?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Удалить SSH-ключ {name}",

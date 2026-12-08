@@ -116,8 +116,8 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "このキーを削除してよろしいですか",
-    description: "Confirmation message for deleting SSH key",
+    message: "SSH キー「{title}」を削除しますか？",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "SSH キー {name} を削除",

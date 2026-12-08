@@ -120,8 +120,8 @@ const enUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Are you sure you want to delete the key",
-    description: "Confirmation message for deleting SSH key",
+    message: "Are you sure you want to delete the SSH key “{title}”?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Delete SSH key {name}",

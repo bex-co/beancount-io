@@ -134,8 +134,8 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "¿Estás seguro de que quieres eliminar la clave",
-    description: "Confirmation message for deleting SSH key",
+    message: "¿Quieres eliminar la clave SSH «{title}»?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Eliminar la clave SSH {name}",

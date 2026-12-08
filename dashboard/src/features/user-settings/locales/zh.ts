@@ -130,8 +130,8 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "你确定要删除密钥",
-    description: "Confirmation message for deleting SSH key",
+    message: "你确定要删除 SSH 密钥“{title}”吗？",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "删除 SSH 密钥 {name}",

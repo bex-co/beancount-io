@@ -132,8 +132,8 @@ const faUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "آیا مطمئن هستید که می‌خواهید این کلید را حذف کنید",
-    description: "Confirmation message for deleting SSH key",
+    message: "آیا می‌خواهید کلید SSH «{title}» را حذف کنید؟",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "حذف کلید SSH {name}",

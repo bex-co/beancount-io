@@ -14,18 +14,18 @@ vi.mock("@apollo/client/react", () => ({
 // Mock translations
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string) => {
+    t: (key: string, values?: { title?: string }) => {
       const translations: Record<string, string> = {
         "userSettings.deleteSshKey": "Delete SSH Key",
         "userSettings.deleteSshKeyConfirmation":
-          "Are you sure you want to delete",
+          "Are you sure you want to delete the SSH key “{title}”?",
         "userSettings.cannotBeUndone": "This action cannot be undone.",
         "userSettings.deletingKey": "Deleting...",
         "userSettings.deleteKey": "Delete Key",
         "common.delete": "Delete",
         "common.cancel": "Cancel",
       };
-      return translations[key] || key;
+      return (translations[key] || key).replace("{title}", values?.title ?? "");
     },
   }),
 }));
@@ -150,10 +150,9 @@ describe("KeyDeleteDialog", () => {
     it("should render confirmation message with key title", () => {
       render(<KeyDeleteDialog keyData={mockKeyData} />);
 
-      expect(
-        screen.getByText(/Are you sure you want to delete/),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/"Test SSH Key"/)).toBeInTheDocument();
+      expect(screen.getByTestId("dialog-description")).toHaveTextContent(
+        "Are you sure you want to delete the SSH key “\u2068Test SSH Key\u2069”?",
+      );
     });
 
     it("should render warning about action being irreversible", () => {
@@ -169,7 +168,9 @@ describe("KeyDeleteDialog", () => {
       const customKeyData = { ...mockKeyData, title: "My Work Laptop Key" };
       render(<KeyDeleteDialog keyData={customKeyData} />);
 
-      expect(screen.getByText(/"My Work Laptop Key"/)).toBeInTheDocument();
+      expect(screen.getByTestId("dialog-description")).toHaveTextContent(
+        "“\u2068My Work Laptop Key\u2069”?",
+      );
     });
   });
 
@@ -277,9 +278,9 @@ describe("KeyDeleteDialog", () => {
       };
       render(<KeyDeleteDialog keyData={specialKeyData} />);
 
-      expect(
-        screen.getByText(/"Key \(2024\) - Main <laptop>"/),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("dialog-description")).toHaveTextContent(
+        "“\u2068Key (2024) - Main <laptop>\u2069”?",
+      );
     });
 
     it("should handle key with very long title", () => {
@@ -296,8 +297,7 @@ describe("KeyDeleteDialog", () => {
       render(<KeyDeleteDialog keyData={emptyKeyData} />);
 
       const dialogDescription = screen.getByTestId("dialog-description");
-      // Empty title renders as just ""
-      expect(dialogDescription.textContent).toContain('""');
+      expect(dialogDescription.textContent).toContain("“\u2068\u2069”?");
     });
   });
 

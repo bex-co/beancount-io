@@ -116,8 +116,8 @@ const koUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "이 키를 삭제하시겠습니까",
-    description: "Confirmation message for deleting SSH key",
+    message: "‘{title}’ SSH 키를 삭제하시겠습니까?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "SSH 키 {name} 삭제",

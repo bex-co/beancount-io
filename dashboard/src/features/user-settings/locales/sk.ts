@@ -133,8 +133,8 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Ste si istí, že chcete vymazať klúč",
-    description: "Confirmation message for deleting SSH key",
+    message: "Chcete odstrániť kľúč SSH „{title}“?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Odstrániť kľúč SSH {name}",

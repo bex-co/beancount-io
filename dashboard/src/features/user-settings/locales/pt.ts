@@ -133,8 +133,8 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Tem certeza de que deseja excluir a chave",
-    description: "Confirmation message for deleting SSH key",
+    message: "Deseja excluir a chave SSH “{title}”?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "Excluir a chave SSH {name}",

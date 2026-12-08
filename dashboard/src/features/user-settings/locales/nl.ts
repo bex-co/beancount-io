@@ -133,8 +133,8 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Weet je zeker dat je de sleutel wilt verwijderen",
-    description: "Confirmation message for deleting SSH key",
+    message: "Wil je de SSH-sleutel ‘{title}’ verwijderen?",
+    description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
     message: "SSH-sleutel {name} verwijderen",
