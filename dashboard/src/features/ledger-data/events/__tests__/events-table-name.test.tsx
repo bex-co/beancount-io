@@ -193,6 +193,9 @@ describe("Events table identity", () => {
       ).toEqual(
         events.map((event) => [event.date, event.type, event.description]),
       );
+      expect(
+        within(table).getByRole("cell", { name: events[0].date }),
+      ).toHaveClass("whitespace-nowrap");
       expect(requests[0].variables).toEqual({
         ledgerId: "open_ledger/example",
         time: "2016",
@@ -518,6 +521,10 @@ describe("Events type filter with blank and look-alike types", () => {
       await user.click(trigger());
       await user.click(await screen.findByRole("menuitem", { name: item }));
       await waitFor(() => expect(rowsShown()).toEqual([row]));
+      const [eventRow] = within(screen.getByRole("table", { name: "Events" }))
+        .getAllByRole("row")
+        .slice(1);
+      expect(within(eventRow).getAllByRole("cell")[1]).toHaveTextContent(item);
       // The selected trigger is named by that same distinct label.
       expect(screen.getByRole("button", { name: item })).toBeInTheDocument();
     }

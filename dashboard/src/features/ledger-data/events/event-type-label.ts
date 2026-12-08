@@ -1,5 +1,5 @@
 /**
- * How an authored event type reads in the type filter.
+ * How an authored event type reads in the table and type filter.
  *
  * Most types read as written. A type that would read as blank (`" "`, a tab)
  * or exactly like the filter's own "All Types" / "(no type)" choices is shown

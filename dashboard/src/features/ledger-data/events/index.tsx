@@ -249,7 +249,7 @@ export default function LedgerEventsPage() {
                           <TableHead className="px-2 sm:px-3 py-1.5 sm:py-2">
                             {t("journal.date")}
                           </TableHead>
-                          <TableHead className="px-2 sm:px-3 py-1.5 sm:py-2">
+                          <TableHead className="min-w-22 px-2 sm:px-3 py-1.5 sm:py-2">
                             {t("page.accounts.type")}
                           </TableHead>
                           <TableHead className="px-2 sm:px-3 py-1.5 sm:py-2">
@@ -260,11 +260,16 @@ export default function LedgerEventsPage() {
                       <TableBody>
                         {filteredEvents.map((event, index) => (
                           <TableRow key={`${event.date}-${index}`}>
-                            <TableCell className="font-mono text-sm px-2 sm:px-3 py-1.5 sm:py-2">
+                            <TableCell className="font-mono text-sm whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2">
                               {formatDateISO(event.date)}
                             </TableCell>
                             <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2">
-                              <Badge variant="outline"> {event.type}</Badge>
+                              <Badge
+                                variant="outline"
+                                className="max-w-20 whitespace-normal [overflow-wrap:anywhere] sm:max-w-full"
+                              >
+                                {typeLabel(event.type)}
+                              </Badge>
                             </TableCell>
                             <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2">
                               {event.description}
