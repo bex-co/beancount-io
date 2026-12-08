@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GetLedgerJournalDocument } from "@/graphql/definitions";
 import LedgerJournalPage from "../journal-page";
 
 const mockNavigate = vi.fn();
@@ -37,15 +38,16 @@ vi.mock("@tanstack/react-router", () => ({
 
 const queryVariables = vi.hoisted(() => [] as unknown[]);
 vi.mock("@apollo/client/react", () => ({
-  useQuery: (_document: unknown, options: { variables: unknown }) => (
-    queryVariables.push(options.variables),
-    {
+  useQuery: (document: unknown, options: { variables: unknown }) => {
+    if (document === GetLedgerJournalDocument)
+      queryVariables.push(options.variables);
+    return {
       data: { getLedgerJournal: { data: [], total: 0 } },
       loading: false,
       error: undefined,
       refetch: vi.fn(),
-    }
-  ),
+    };
+  },
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

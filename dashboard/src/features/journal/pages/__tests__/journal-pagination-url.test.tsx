@@ -16,7 +16,10 @@ import { LedgerLayout } from "@/common/components/ledger-layout";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
-import { GetLedgerDocument } from "@/graphql/definitions";
+import {
+  GetLedgerAttributesDocument,
+  GetLedgerDocument,
+} from "@/graphql/definitions";
 import LedgerJournalPage from "../journal-page";
 
 interface JournalRequest {
@@ -53,6 +56,12 @@ vi.mock("@/common/components/billing/billing-status-banner", () => ({
 vi.mock("@apollo/client/react", () => ({
   useLazyQuery: () => [vi.fn()],
   useQuery: (document: unknown, options: { variables: JournalRequest }) => {
+    if (document === GetLedgerAttributesDocument) {
+      return {
+        data: { getLedgerAttributes: { accounts: [] } },
+        loading: false,
+      };
+    }
     if (document === GetLedgerDocument) {
       return {
         data: {

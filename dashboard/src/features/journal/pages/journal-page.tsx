@@ -1,7 +1,10 @@
 import { RelatedLinks } from "@/common/components/related-links";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { useQuery } from "@apollo/client/react";
-import { GetLedgerJournalDocument } from "@/graphql/definitions";
+import {
+  GetLedgerAttributesDocument,
+  GetLedgerJournalDocument,
+} from "@/graphql/definitions";
 import {
   Link,
   useParams,
@@ -48,6 +51,7 @@ import {
   JournalEmptyState,
 } from "@/features/journal/components/journal-states";
 import { createLedgerId } from "@/common/lib/utils/encode";
+import { accountReportPredicate } from "@/common/lib/navigation/account-report";
 import { cn } from "@/common/lib/utils/utils";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -561,6 +565,17 @@ function JournalScope({
   const { t } = useTranslations();
   const { searchParams, setSearchParams } = useLedgerSearchParams();
   const accountFilter = searchParams.account;
+  const { data, loading, error } = useQuery(GetLedgerAttributesDocument, {
+    variables: { ledgerId: createLedgerId(ledgerOwner, ledgerName) },
+    skip: !accountFilter,
+    fetchPolicy: "cache-first",
+  });
+  const accounts = data?.getLedgerAttributes?.accounts;
+  const hasAccountReport = useMemo(
+    () => accountReportPredicate(accounts),
+    [accounts],
+  );
+  const showRegister = !loading && !error && hasAccountReport(accountFilter);
   return (
     <>
       {(searchParams.time || accountFilter || searchParams.filter) && (
@@ -621,9 +636,8 @@ function JournalScope({
           </Button>
         </div>
       )}
-      {accountFilter && (
-        // Reconciling one account wants its balance after every entry:
-        // the account's register keeps that running total.
+      {showRegister && (
+        // Only a literal account or parent has its own running balance.
         <div className="border-b bg-primary/[0.04] px-3 py-2 text-sm sm:px-5">
           <Link
             to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"

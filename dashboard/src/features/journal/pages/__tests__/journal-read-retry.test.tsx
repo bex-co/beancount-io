@@ -74,6 +74,23 @@ async function setup() {
     link: new ApolloLink(
       (operation) =>
         new Observable((observer) => {
+          if (operation.operationName === "GetLedgerAttributes") {
+            observer.next({
+              data: {
+                getLedgerAttributes: {
+                  __typename: "LedgerAttributes",
+                  accounts: ["Assets:QaCash"],
+                  tags: [],
+                  years: [],
+                  links: [],
+                  payees: [],
+                  currencies: ["USD"],
+                },
+              },
+            });
+            observer.complete();
+            return;
+          }
           requests.push({
             operation: operation.operationName ?? "",
             variables: structuredClone(operation.variables),

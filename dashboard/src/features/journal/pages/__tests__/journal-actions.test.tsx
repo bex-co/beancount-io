@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GetLedgerAttributesDocument } from "@/graphql/definitions";
 import LedgerJournalPage from "../journal-page";
 
 const mockNavigate = vi.fn();
@@ -12,6 +13,9 @@ let actionSearch: {
 } = {};
 let canWrite = true;
 let capturedLinkSearch: unknown;
+let accountFilter = "Assets:Cash";
+let attributesLoading = false;
+let attributesError: Error | undefined;
 
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
@@ -21,11 +25,13 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     children,
     to,
+    params,
     search,
     "aria-label": ariaLabel,
   }: {
     children: React.ReactNode;
     to: string;
+    params?: { accountName?: string };
     search?: unknown;
     "aria-label"?: string;
   }) => {
@@ -33,7 +39,12 @@ vi.mock("@tanstack/react-router", () => ({
     // the one that carries a search.
     if (search !== undefined) capturedLinkSearch = search;
     return (
-      <a href="#" data-to={to} aria-label={ariaLabel}>
+      <a
+        href="#"
+        data-to={to}
+        data-account={params?.accountName}
+        aria-label={ariaLabel}
+      >
         {children}
       </a>
     );
@@ -41,12 +52,27 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@apollo/client/react", () => ({
-  useQuery: () => ({
-    data: { getLedgerJournal: { data: [], total: 0 } },
-    loading: false,
-    error: undefined,
-    refetch: vi.fn(),
-  }),
+  useQuery: (document: unknown) =>
+    document === GetLedgerAttributesDocument
+      ? {
+          data: {
+            getLedgerAttributes: {
+              accounts: [
+                "Assets:Cash",
+                "Assets:US:BofA:Checking",
+                "Expenses:Food:Coffee",
+                "Expenses:Food:Groceries",
+              ],
+            },
+          },
+          loading: attributesLoading,
+          error: attributesError,
+        }
+      : {
+          data: { getLedgerJournal: { data: [], total: 0 } },
+          loading: false,
+          refetch: vi.fn(),
+        },
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
@@ -59,7 +85,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
   useLedgerSearchParams: () => ({
-    searchParams: { account: "Assets:Cash", filter: "coffee", time: "year" },
+    searchParams: { account: accountFilter, filter: "coffee", time: "year" },
   }),
 }));
 
@@ -140,6 +166,9 @@ describe("journal action URLs", () => {
     actionSearch = {};
     canWrite = true;
     capturedLinkSearch = undefined;
+    accountFilter = "Assets:Cash";
+    attributesLoading = false;
+    attributesError = undefined;
   });
 
   it.each(["transaction", "balance", "note", "account"] as const)(
@@ -263,17 +292,45 @@ describe("journal action URLs", () => {
     });
   });
 
-  it("links a Journal filtered to one account to that account's register", () => {
-    render(<LedgerJournalPage />);
+  it.each(["Expenses:Food", "Assets:US:BofA", "Assets:Cash"])(
+    "links the exact account or implicit parent %s to its register",
+    (account) => {
+      accountFilter = account;
+      render(<LedgerJournalPage />);
 
-    // The register keeps the balance after every entry, for reconciling.
-    expect(
-      screen.getByRole("link", { name: /journal\.openRegister/ }),
-    ).toHaveAttribute(
-      "data-to",
-      "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
-    );
-  });
+      const link = screen.getByRole("link", { name: /journal\.openRegister/ });
+      expect(link).toHaveAttribute(
+        "data-to",
+        "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
+      );
+      expect(link).toHaveAttribute("data-account", account);
+    },
+  );
+
+  it.each(["Coffee", "Food", "Groceries|Coffee", "^"])(
+    "offers no register for the filter %s",
+    (pattern) => {
+      accountFilter = pattern;
+      render(<LedgerJournalPage />);
+      expect(
+        screen.queryByRole("link", { name: /journal\.openRegister/ }),
+      ).toBeNull();
+      expect(screen.getByTitle(pattern)).toHaveTextContent(pattern);
+    },
+  );
+
+  it.each(["loading", "failed"])(
+    "suppresses the register while the account list is %s",
+    (status) => {
+      attributesLoading = status === "loading";
+      attributesError =
+        status === "failed" ? new Error("read failed") : undefined;
+      render(<LedgerJournalPage />);
+      expect(
+        screen.queryByRole("link", { name: /journal\.openRegister/ }),
+      ).toBeNull();
+    },
+  );
 
   it("names the filters in force over the list, where the header folds them away", () => {
     render(<LedgerJournalPage />);
