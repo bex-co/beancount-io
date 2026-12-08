@@ -1357,14 +1357,23 @@ def example_date_format(value: str) -> str | None:
     return spelling if _parses(cell, spelling) else None
 
 
+#: Header synonyms that can name a row's text: the only roles a column of
+#: direction words is barred from (`direction_word_columns`). A candidate no
+#: such synonym names reads the same guarded as unguarded, so judging it
+#: needs no data scan.
+_TEXT_SYNONYMS = frozenset(synonym for role in _TEXT_ROLES for synonym in _HEADER_SYNONYMS[role])
+
+
 def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> tuple[int, int] | None:
     """First head record that reads as a full header, as (line, record index).
 
     Only the unread-header refusals call this: when a preamble pushed the
     header down, the index is the `--csv skip=` value that starts the header
-    there. A record counts only when it infers a complete mapping, so a data
-    row that happens to hold one synonym never qualifies. Anything unreadable
-    misses, and the refusal stands without its hint.
+    there. A record counts only when it infers a complete mapping, judged the
+    way the import judges it: a column of direction words never claims the
+    narration or payee, so a header the guard leaves incomplete is not one,
+    and one it completes still is. Anything unreadable misses, and the
+    refusal stands without its hint.
     """
     try:
         delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
@@ -1377,7 +1386,11 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                     return None
                 cells = [_normalize_header(cell) for cell in record]
                 if any(cells):
-                    inferred = infer_mapping(cells)
+                    if any(cell.strip().casefold() in _TEXT_SYNONYMS for cell in cells):
+                        directions = direction_word_columns(source, delimiter=delim, encoding=encoding, skip=index)
+                        inferred = infer_mapping(cells, directions)
+                    else:
+                        inferred = infer_mapping(cells)
                     if inferred is not None and inferred.spec is not None:
                         return start, index
                 start = reader.line_num + 1

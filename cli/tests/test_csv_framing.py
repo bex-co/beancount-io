@@ -154,6 +154,55 @@ def test_sep_line_hint_and_skip(tmp_path: Path) -> None:
     assert "Wrote 1 entry" in proc.stderr + proc.stdout
 
 
+CHASE_PREAMBLE = """Some bank preamble
+Another preamble line
+Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #
+DEBIT,09/13/2026,"Online Transfer to Savings",-2500.00,ACCT_XFER,4325.75,,
+CREDIT,09/12/2026,"Payroll Example Corp",3100.00,ACH_CREDIT,6825.75,,
+"""
+
+DETAILSONLY_PREAMBLE = """Some bank preamble
+Details,Posting Date,Amount
+DEBIT,09/13/2026,-2500.00
+CREDIT,09/12/2026,3100.00
+"""
+
+
+def test_chase_preamble_hint_names_skip_that_imports(tmp_path: Path) -> None:
+    # A direction-word column never claims the narration (t002), so the
+    # header search must judge the header the same guarded way: unguarded,
+    # Details spoils Description into an ambiguity and the hint goes missing.
+    ledger = _write(tmp_path, "main.bean", LEDGER)
+    csv = _write(tmp_path, "chase_pre.csv", CHASE_PREAMBLE)
+    hint = _bea(tmp_path, "--file", str(ledger), "import", str(csv), "--account", "Assets:Checking", "--csv", "auto")
+    assert hint.returncode == 2
+    assert "line 3 looks like the header row. Pass --csv skip=2 to start there." in hint.stderr
+    proc = _bea(
+        tmp_path,
+        "--file",
+        str(ledger),
+        "import",
+        str(csv),
+        "--account",
+        "Assets:Checking",
+        "--csv",
+        "skip=2",
+        "--apply",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "Online Transfer to Savings" in proc.stderr + proc.stdout
+
+
+def test_details_only_preamble_hint_does_not_loop(tmp_path: Path) -> None:
+    # Details is the only narration word here, so no guarded mapping reads
+    # this header: suggesting its skip would refuse again on the same file.
+    ledger = _write(tmp_path, "main.bean", LEDGER)
+    csv = _write(tmp_path, "detailsonly_pre.csv", DETAILSONLY_PREAMBLE)
+    hint = _bea(tmp_path, "--file", str(ledger), "import", str(csv), "--account", "Assets:Checking", "--csv", "auto")
+    assert hint.returncode == 2
+    assert "looks like the header row" not in hint.stderr
+
+
 def test_repeated_header_skipped_with_note(tmp_path: Path) -> None:
     ledger = _write(tmp_path, "main.bean", LEDGER)
     csv = _write(tmp_path, "repeat.csv", REPEAT)
