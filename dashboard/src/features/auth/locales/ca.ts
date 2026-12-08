@@ -571,9 +571,12 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "No s’ha pogut identificar aquesta sol·licitud. Potser ha caducat: torneu a la vostra aplicació i connecteu-vos de nou.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "És possible que aquesta sol·licitud d’autorització hagi caducat o que no s’hagi pogut completar. Torneu a començar des de l’aplicació o el servei que us ha portat aquí.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Sol·licitud d’autorització no disponible",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Tots els llibres accessibles",

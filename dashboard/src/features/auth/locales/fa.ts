@@ -565,9 +565,12 @@ const faAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "این درخواست شناسایی نشد. ممکن است منقضی شده باشد — به برنامهٔ خود برگردید و دوباره متصل شوید.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "ممکن است این درخواست مجوز منقضی شده باشد یا تکمیل نشده باشد. از برنامه یا سرویسی که شما را به اینجا هدایت کرده است دوباره شروع کنید.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "درخواست مجوز در دسترس نیست",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "همه دفترهای قابل دسترسی",

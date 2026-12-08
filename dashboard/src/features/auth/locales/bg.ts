@@ -566,9 +566,12 @@ const bgAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Тази заявка не може да бъде разпозната. Може да е изтекла — върнете се в приложението и се свържете отново.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Тази заявка за разрешение може да е изтекла или да не е могла да бъде завършена. Започнете отново от приложението или услугата, която ви изпрати тук.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Заявката за разрешение е недостъпна",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Всички достъпни книги",

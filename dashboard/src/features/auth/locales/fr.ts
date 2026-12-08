@@ -573,9 +573,12 @@ const frAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Impossible d’identifier cette demande. Elle a peut-être expiré : revenez à votre application et reconnectez-vous.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Cette demande d’autorisation a peut-être expiré ou n’a pas pu aboutir. Recommencez depuis l’application ou le service qui vous a redirigé ici.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Demande d’autorisation indisponible",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Tous les livres accessibles",

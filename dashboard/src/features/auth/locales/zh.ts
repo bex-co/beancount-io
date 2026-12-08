@@ -553,9 +553,13 @@ const zhAuth: Record<string, TranslationEntry> = {
       "OAuth consent: warning when every redirect is the user's own computer (loopback)",
   },
   "auth.oauthRequesterUnavailable": {
-    message: "无法识别此请求，可能已过期。请回到你的应用重新连接。",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+    message:
+      "此授权请求可能已过期或无法完成。请返回将你带到此页面的应用或服务重新开始。",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "授权请求不可用",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "所有可访问的账本",

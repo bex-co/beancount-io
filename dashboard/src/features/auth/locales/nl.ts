@@ -567,9 +567,12 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Dit verzoek kon niet worden herkend. Het is mogelijk verlopen — ga terug naar je app en maak opnieuw verbinding.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Dit autorisatieverzoek is mogelijk verlopen of kon niet worden voltooid. Begin opnieuw vanuit de app of dienst die je naar deze pagina heeft geleid.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Autorisatieverzoek niet beschikbaar",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Alle toegankelijke boeken",

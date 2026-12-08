@@ -4,6 +4,12 @@ import { backendBaseFromApiUrl } from "@/common/lib/oauth/forward-to-backend";
 
 const CONSENT_URL = "https://beancount.io/oauth/consent?uid=abc";
 
+function expectRecoveryRedirect(response: Response) {
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe("/oauth/request-failed");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+}
+
 describe("handleConsentPost", () => {
   const fetchMock = vi.fn();
 
@@ -20,7 +26,11 @@ describe("handleConsentPost", () => {
     fetchMock.mockResolvedValue(
       new Response(null, {
         status: 303,
-        headers: { location: "https://beancount.io/done" },
+        headers: [
+          ["location", "https://beancount.io/done"],
+          ["set-cookie", "interaction=; Max-Age=0; Path=/oauth/consent"],
+          ["set-cookie", "resume=example; HttpOnly; Path=/api-gateway/oauth"],
+        ],
       }),
     );
 
@@ -36,6 +46,53 @@ describe("handleConsentPost", () => {
     expect(init.body).toBe("consent=accept");
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("https://beancount.io/done");
+    expect(response.headers.getSetCookie()).toEqual([
+      "interaction=; Max-Age=0; Path=/oauth/consent",
+      "resume=example; HttpOnly; Path=/api-gateway/oauth",
+    ]);
+  });
+
+  it.each(["consent", "identity-consent", "mobile-consent"])(
+    "redirects expired %s submissions to the recovery page",
+    async (path) => {
+      fetchMock.mockResolvedValue(
+        Response.json({ error: "internal details" }, { status: 400 }),
+      );
+      const response = await handleConsentPost({
+        request: new Request(`https://beancount.io/oauth/${path}?uid=abc`, {
+          method: "POST",
+          body: "decision=approve",
+        }),
+      });
+      expectRecoveryRedirect(response);
+      expect(await response.text()).toBe("");
+    },
+  );
+
+  it.each([200, 303, 403, 503])(
+    "redirects an upstream %i without a usable redirect to the recovery page",
+    async (status) => {
+      fetchMock.mockResolvedValue(
+        new Response(null, {
+          status,
+          headers: status === 403 ? { location: "/backend-error" } : {},
+        }),
+      );
+      expectRecoveryRedirect(
+        await handleConsentPost({
+          request: new Request(CONSENT_URL, { method: "POST" }),
+        }),
+      );
+    },
+  );
+
+  it("redirects a failed upstream connection to the recovery page", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expectRecoveryRedirect(
+      await handleConsentPost({
+        request: new Request(CONSENT_URL, { method: "POST" }),
+      }),
+    );
   });
 
   it("preserves a reverse-proxy prefix while removing the API gateway suffix", () => {
@@ -77,7 +134,7 @@ describe("handleConsentPost", () => {
       const response = await handleConsentPost({
         request: new Request(url, { method: "POST", body: "consent=accept" }),
       });
-      expect(response.status).toBe(400);
+      expectRecoveryRedirect(response);
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
@@ -93,7 +150,7 @@ describe("handleConsentPost", () => {
 
     const response = await handleConsentPost({ request });
 
-    expect(response.status).toBe(413);
+    expectRecoveryRedirect(response);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -106,7 +163,7 @@ describe("handleConsentPost", () => {
 
     const response = await handleConsentPost({ request });
 
-    expect(response.status).toBe(413);
+    expectRecoveryRedirect(response);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -126,7 +183,7 @@ describe("handleConsentPost", () => {
 
     const response = await handleConsentPost({ request });
 
-    expect(response.status).toBe(413);
+    expectRecoveryRedirect(response);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

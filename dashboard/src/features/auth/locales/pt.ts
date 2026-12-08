@@ -568,9 +568,12 @@ const ptAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Não foi possível identificar este pedido. Ele pode ter expirado — volte ao seu app e conecte novamente.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Esta solicitação de autorização pode ter expirado ou não pôde ser concluída. Comece de novo no app ou serviço que trouxe você até aqui.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Solicitação de autorização indisponível",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Todos os livros acessíveis",

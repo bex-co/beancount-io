@@ -569,9 +569,12 @@ const ruAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Не удалось определить этот запрос. Возможно, срок его действия истёк — вернитесь в приложение и подключитесь снова.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Возможно, срок действия запроса на авторизацию истёк или не удалось его выполнить. Начните заново в приложении или сервисе, который направил вас сюда.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Запрос на авторизацию недоступен",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Все доступные книги",

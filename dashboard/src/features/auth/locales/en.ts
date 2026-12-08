@@ -563,9 +563,12 @@ const enAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "This request could not be identified. It may have expired — go back to your app and connect again.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "This authorization request may have expired or could not be completed. Start again from the app or service that sent you here.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Authorization request unavailable",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "All accessible ledgers",

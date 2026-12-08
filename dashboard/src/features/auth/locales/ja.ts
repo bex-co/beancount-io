@@ -563,9 +563,12 @@ const jaAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "このリクエストを識別できませんでした。期限切れの可能性があります。アプリに戻って接続し直してください。",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "この認可リクエストは期限が切れたか、完了できなかった可能性があります。元のアプリまたはサービスからやり直してください。",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "認可リクエストを利用できません",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "アクセス可能なすべての帳簿",

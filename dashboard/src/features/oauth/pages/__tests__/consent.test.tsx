@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OAuthConsentPage from "../consent";
+import IdentityOAuthConsentPage from "../identity-consent";
+import MobileOAuthConsentPage from "../mobile-consent";
 
 const state = vi.hoisted(() => ({
   scope: "openid ledger.read",
@@ -18,11 +20,15 @@ const CURSOR = {
 vi.mock("@apollo/client/react", () => ({
   useQuery: () => ({ data: { listLedgers: state.ledgers }, loading: false }),
   useApolloClient: () => ({}),
+  useMutation: () => [vi.fn()],
 }));
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({
+  getRouteApi: (path: string) => ({
     useSearch: () => ({ uid: "interaction-1", scope: state.scope }),
-    useLoaderData: () => ({ initialStep: "ledger" }),
+    useLoaderData: () =>
+      path === "/oauth/mobile-consent"
+        ? { initialState: { step: "approve", email: "ada@example.com" } }
+        : { initialStep: path === "/oauth/consent" ? "ledger" : "approve" },
   }),
   Link: ({
     children,
@@ -57,7 +63,9 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      expect(url).toBe("/oauth/consent/requester?uid=interaction-1");
+      expect(url).toMatch(
+        /^\/oauth\/(consent|identity-consent|mobile-consent)\/requester\?uid=interaction-1$/,
+      );
       return state.requester
         ? Response.json(state.requester)
         : Response.json(null, { status: 404 });
@@ -202,16 +210,44 @@ describe("MCP consent names who is asking (ADR 019 D4)", () => {
       "only returns to your own computer",
     );
   });
-
-  it("keeps approval disabled when the requester cannot be identified", async () => {
-    serve(null);
-    render(<OAuthConsentPage />);
-    expect(
-      await screen.findByText(/could not be identified/),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: /Personal/ }));
-    expect(
-      screen.getByRole("button", { name: "Approve access" }),
-    ).toBeDisabled();
-  });
 });
+
+const consentPages = [
+  { path: "consent", Page: OAuthConsentPage },
+  { path: "identity-consent", Page: IdentityOAuthConsentPage },
+  { path: "mobile-consent", Page: MobileOAuthConsentPage },
+];
+
+describe.each(consentPages)(
+  "/oauth/$path requester verification",
+  ({ path, Page }) => {
+    it("offers recovery when the interaction is unavailable", async () => {
+      state.requester = null;
+      const { container } = render(<Page />);
+      expect(container.querySelector("form")).toBeNull();
+      expect(
+        await screen.findByRole("heading", {
+          name: "Authorization request unavailable",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/start again from the app/i)).toBeInTheDocument();
+      expect(container.querySelector("form")).toBeNull();
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledWith(
+        `/oauth/${path}/requester?uid=interaction-1`,
+        expect.objectContaining({ credentials: "same-origin" }),
+      );
+    });
+
+    it("shows the decision form after the interaction is verified", async () => {
+      const { container } = render(<Page />);
+      expect(container.querySelector("form")).toBeNull();
+      const approve = await screen.findByRole("button", {
+        name: "Approve access",
+      });
+      expect(approve.closest("form")?.getAttribute("action")).toMatch(
+        new RegExp(`^/oauth/${path}\\?uid=interaction-1(?:&|$)`),
+      );
+    });
+  },
+);

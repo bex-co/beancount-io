@@ -565,9 +565,12 @@ const skAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Túto požiadavku sa nepodarilo identifikovať. Možno vypršala — vráťte sa do aplikácie a pripojte sa znova.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Platnosť tejto žiadosti o autorizáciu možno vypršala alebo sa ju nepodarilo dokončiť. Začnite znova v aplikácii alebo službe, ktorá vás sem presmerovala.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Žiadosť o autorizáciu nie je dostupná",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Všetky dostupné knihy",

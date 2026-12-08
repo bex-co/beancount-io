@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
+import { ConsentRequest } from "@/features/oauth/components/consent-request";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -172,36 +173,37 @@ export default function MobileOAuthConsentPage() {
 
   if (state.step === "choose_account" || state.step === "approve") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-6 shadow-sm">
-          <div className="text-xl font-bold">Beancount</div>
-          {state.step === "choose_account" && (
-            <ChooseAccountStep
-              email={state.email}
-              alternative={state.alternative}
-              onContinue={() =>
-                dispatch({ type: "authenticated", email: state.email })
-              }
-              onSwitch={() =>
-                switchAccount({
-                  type:
-                    state.alternative === "register"
-                      ? "show_register"
-                      : "show_login",
-                })
-              }
-            />
-          )}
-          {state.step === "approve" && (
-            <ApproveStep
-              uid={uid}
-              email={state.email}
-              scope={scope}
-              onSwitchAccount={() => switchAccount({ type: "show_login" })}
-            />
-          )}
-        </div>
-      </div>
+      <ConsentRequest key={uid} path="/oauth/mobile-consent" uid={uid}>
+        {() => (
+          <>
+            {state.step === "choose_account" && (
+              <ChooseAccountStep
+                email={state.email}
+                alternative={state.alternative}
+                onContinue={() =>
+                  dispatch({ type: "authenticated", email: state.email })
+                }
+                onSwitch={() =>
+                  switchAccount({
+                    type:
+                      state.alternative === "register"
+                        ? "show_register"
+                        : "show_login",
+                  })
+                }
+              />
+            )}
+            {state.step === "approve" && (
+              <ApproveStep
+                uid={uid}
+                email={state.email}
+                scope={scope}
+                onSwitchAccount={() => switchAccount({ type: "show_login" })}
+              />
+            )}
+          </>
+        )}
+      </ConsentRequest>
     );
   }
 

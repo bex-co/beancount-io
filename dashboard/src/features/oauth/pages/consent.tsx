@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@apollo/client/react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ListLedgersDocument } from "@/graphql/definitions";
@@ -8,6 +8,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
+import { ConsentRequest } from "@/features/oauth/components/consent-request";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -24,56 +25,14 @@ type OAuthState =
   | { step: "login" | "forgot_password" | "register" | "ledger" }
   | { step: "otp"; sessionId: string; email: string };
 
-type RequesterState =
-  | { status: "loading" }
-  | { status: "ready"; requester: ConsentRequester }
-  | { status: "unavailable" };
-
-/** Who is asking, read through the dashboard server (the interaction cookie is scoped to `/oauth/consent`). */
-function useConsentRequester(uid: string): RequesterState {
-  const [state, setState] = useState<RequesterState>({ status: "loading" });
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/oauth/consent/requester?${new URLSearchParams({ uid })}`, {
-      credentials: "same-origin",
-    })
-      .then(async (res) =>
-        res.ok ? ((await res.json()) as ConsentRequester | null) : null,
-      )
-      .catch(() => null)
-      .then((requester) => {
-        if (cancelled) return;
-        setState(
-          requester
-            ? { status: "ready", requester }
-            : { status: "unavailable" },
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [uid]);
-  return state;
-}
-
 /**
  * ADR 019 D4: before approval, say where the code goes, what the app calls
  * itself (labelled as its own claim), who vouches for a CIMD client, and warn
  * when every redirect is this computer.
  */
-function RequesterSummary({ state }: { state: RequesterState }) {
+function RequesterSummary({ requester }: { requester: ConsentRequester }) {
   const { t } = useTranslations();
-  if (state.status === "loading") return null;
-  if (state.status === "unavailable") {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          {t("auth.oauthRequesterUnavailable")}
-        </AlertDescription>
-      </Alert>
-    );
-  }
-  const { redirect, clientName, vouchedBy, loopbackOnly } = state.requester;
+  const { redirect, clientName, vouchedBy, loopbackOnly } = requester;
   return (
     <section
       aria-label={t("auth.oauthRequesterHeading")}
@@ -103,14 +62,20 @@ function RequesterSummary({ state }: { state: RequesterState }) {
   );
 }
 
-function LedgerStep({ uid, scope }: { uid: string; scope?: string }) {
+function LedgerStep({
+  uid,
+  scope,
+  requester,
+}: {
+  uid: string;
+  scope?: string;
+  requester: ConsentRequester;
+}) {
   const { t } = useTranslations();
   const [selected, setSelected] = useState<string | null>(null);
   const [accountWide, setAccountWide] = useState(false);
   const [error, setError] = useState("");
   const { data, loading } = useQuery(ListLedgersDocument);
-  const requester = useConsentRequester(uid);
-  const identified = requester.status === "ready";
 
   const ledgers = data?.listLedgers ?? [];
 
@@ -122,7 +87,7 @@ function LedgerStep({ uid, scope }: { uid: string; scope?: string }) {
           {t("auth.oauthSelectLedger")}
         </p>
       </div>
-      <RequesterSummary state={requester} />
+      <RequesterSummary requester={requester} />
       {loading ? (
         <p className="text-sm text-muted-foreground">
           {t("page.dashboard.loadingLedgers")}
@@ -215,10 +180,6 @@ function LedgerStep({ uid, scope }: { uid: string; scope?: string }) {
           method="POST"
           action={`/oauth/consent?${new URLSearchParams({ uid })}`}
           onSubmit={(e) => {
-            if (!identified) {
-              e.preventDefault();
-              return;
-            }
             if (!selected && !accountWide) {
               e.preventDefault();
               setError(t("auth.oauthLedgerRequired"));
@@ -233,7 +194,7 @@ function LedgerStep({ uid, scope }: { uid: string; scope?: string }) {
           {scope && <input type="hidden" name="scope" value={scope} />}
           <Button
             type="submit"
-            disabled={!identified || (!selected && !accountWide)}
+            disabled={!selected && !accountWide}
             className="w-full"
           >
             {t("auth.oauthApproveAccess")}
@@ -266,12 +227,11 @@ export default function OAuthConsentPage() {
 
   if (state.step === "ledger") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-6 shadow-sm">
-          <div className="text-xl font-bold">Beancount</div>
-          <LedgerStep uid={uid} scope={scope} />
-        </div>
-      </div>
+      <ConsentRequest key={uid} path="/oauth/consent" uid={uid}>
+        {(requester) => (
+          <LedgerStep uid={uid} scope={scope} requester={requester} />
+        )}
+      </ConsentRequest>
     );
   }
 

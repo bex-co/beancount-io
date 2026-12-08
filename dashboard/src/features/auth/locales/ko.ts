@@ -559,9 +559,12 @@ const koAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "이 요청을 확인할 수 없습니다. 만료되었을 수 있습니다. 앱으로 돌아가 다시 연결하세요.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "이 승인 요청이 만료되었거나 완료되지 않았을 수 있습니다. 이 페이지로 이동시킨 앱 또는 서비스에서 다시 시작하세요.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "승인 요청을 사용할 수 없음",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "접근 가능한 모든 장부",

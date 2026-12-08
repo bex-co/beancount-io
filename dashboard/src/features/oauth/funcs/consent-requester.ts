@@ -53,9 +53,8 @@ export function toConsentRequester(details: unknown): ConsentRequester | null {
 }
 
 /**
- * `GET /oauth/consent/requester?uid=…`. It lives under `/oauth/consent` because
- * oidc-provider scopes the interaction cookie to that path, so this is the one
- * place the browser sends it; the backend reads the interaction only with it.
+ * Each consent page mounts this handler under its own path so the browser sends
+ * the interaction cookie that the backend needs to read the request.
  */
 export async function handleConsentRequesterGet({
   request,

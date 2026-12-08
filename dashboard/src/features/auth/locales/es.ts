@@ -573,9 +573,12 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "No se pudo identificar esta solicitud. Puede que haya caducado: vuelve a tu aplicación y conéctate de nuevo.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Es posible que esta solicitud de autorización haya caducado o que no se haya podido completar. Vuelve a empezar desde la aplicación o el servicio que te trajo aquí.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Solicitud de autorización no disponible",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Todos los libros accesibles",

@@ -569,9 +569,12 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Diese Anfrage konnte nicht zugeordnet werden. Sie ist möglicherweise abgelaufen – kehren Sie zu Ihrer App zurück und verbinden Sie erneut.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Diese Autorisierungsanfrage ist möglicherweise abgelaufen oder konnte nicht abgeschlossen werden. Starten Sie den Vorgang erneut in der App oder dem Dienst, von dem Sie hierher gelangt sind.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Autorisierungsanfrage nicht verfügbar",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Alle zugänglichen Bücher",

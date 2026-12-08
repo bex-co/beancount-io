@@ -4,6 +4,7 @@ import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
+import { ConsentRequest } from "@/features/oauth/components/consent-request";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -57,12 +58,9 @@ export default function IdentityOAuthConsentPage() {
 
   if (state.step === "approve") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-6 shadow-sm">
-          <div className="text-xl font-bold">Beancount</div>
-          <ApproveStep uid={uid} email={approvedEmail} />
-        </div>
-      </div>
+      <ConsentRequest key={uid} path="/oauth/identity-consent" uid={uid}>
+        {() => <ApproveStep uid={uid} email={approvedEmail} />}
+      </ConsentRequest>
     );
   }
 

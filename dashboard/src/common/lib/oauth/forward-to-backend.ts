@@ -24,8 +24,6 @@ export function getBackendBase(): string {
   return backendBaseFromApiUrl(serverConfig.apiUrl);
 }
 
-// The consent form is a handful of small fields; capping the proxied body
-// keeps an unauthenticated client from buffering arbitrary memory here.
 /**
  * The headers that let the backend resolve a forwarded OAuth interaction: the
  * browser's interaction cookie, and the public host and scheme it pins the
@@ -42,7 +40,10 @@ export function interactionForwardHeaders(
   };
 }
 
+// The consent form is a handful of small fields; capping the proxied body
+// keeps an unauthenticated client from buffering arbitrary memory here.
 const MAX_CONSENT_BODY_BYTES = 64 * 1024;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 async function readBodyWithinLimit(
   request: Request,
@@ -88,22 +89,25 @@ export function isOauthInteractionUid(uid: string): boolean {
   return uid.length > 0 && uid.length <= 128 && !/[^A-Za-z0-9_-]/.test(uid);
 }
 
+function consentFailureResponse(headers = new Headers()): Response {
+  headers.set("cache-control", "no-store");
+  headers.set("location", "/oauth/request-failed");
+  return new Response(null, { status: 303, headers });
+}
+
 /** Proxies the OIDC login POST, preserving cookies, the form, and Set-Cookie headers. */
 export async function proxyOauthInteractionLogin(
   request: Request,
 ): Promise<Response> {
   const uid = new URL(request.url).searchParams.get("uid") ?? "";
   if (!isOauthInteractionUid(uid)) {
-    return new Response(null, {
-      status: 400,
-      headers: { "cache-control": "no-store" },
-    });
+    return consentFailureResponse();
   }
   const backendBase = getBackendBase();
 
   const body = await readBodyWithinLimit(request, MAX_CONSENT_BODY_BYTES);
   if (body === null) {
-    return new Response(null, { status: 413 });
+    return consentFailureResponse();
   }
 
   const upstream = await fetch(
@@ -122,11 +126,10 @@ export async function proxyOauthInteractionLogin(
       body,
       redirect: "manual",
     },
-  );
+  ).catch(() => null);
+  if (!upstream) return consentFailureResponse();
 
-  const responseHeaders = new Headers();
-  const location = upstream.headers.get("location");
-  if (location) responseHeaders.set("location", location);
+  const responseHeaders = new Headers({ "cache-control": "no-store" });
   const setCookies =
     "getSetCookie" in upstream.headers
       ? (
@@ -139,8 +142,13 @@ export async function proxyOauthInteractionLogin(
         );
   for (const c of setCookies) responseHeaders.append("set-cookie", c);
 
+  const location = upstream.headers.get("location");
+  if (!location || !REDIRECT_STATUSES.has(upstream.status)) {
+    return consentFailureResponse(responseHeaders);
+  }
+  responseHeaders.set("location", location);
   return new Response(null, {
-    status: upstream.status || 303,
+    status: upstream.status,
     headers: responseHeaders,
   });
 }

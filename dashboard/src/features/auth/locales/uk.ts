@@ -567,9 +567,12 @@ const ukAuth: Record<string, TranslationEntry> = {
   },
   "auth.oauthRequesterUnavailable": {
     message:
-      "Не вдалося визначити цей запит. Можливо, термін його дії минув — поверніться до застосунку й підключіться знову.",
-    description:
-      "OAuth consent: the requesting app could not be identified; approval is disabled",
+      "Можливо, термін дії цього запиту на авторизацію минув або його не вдалося завершити. Почніть знову в застосунку чи сервісі, який спрямував вас сюди.",
+    description: "OAuth consent: recovery instructions when the request fails",
+  },
+  "auth.oauthRequestFailedTitle": {
+    message: "Запит на авторизацію недоступний",
+    description: "OAuth consent: heading when the request cannot continue",
   },
   "auth.oauthAllLedgers": {
     message: "Усі доступні книги",
