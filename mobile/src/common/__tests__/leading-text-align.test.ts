@@ -117,6 +117,9 @@ const SURFACES: [string, string][] = [
   // delete failure banner beneath the mirrored toggle row (w23-routine/301).
   ["screens/budget-screen/components/budget-history-rows.tsx", "date"],
   ["screens/budget-screen/components/budget-history-rows.tsx", "error"],
+  // Shared StaleDataBanner copy beside its leading border and cloud-offline
+  // icon across all nine screens (w23-routine/304).
+  ["components/stale-data-banner/index.tsx", "text"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {

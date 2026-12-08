@@ -7589,6 +7589,9 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.basis, stacked && styles.basisStacked]}",
     ],
   ],
+  // Shared StaleDataBanner notice text across all nine screens
+  // (w23-routine/304).
+  ["components/stale-data-banner/index.tsx", ["{styles.text}"]],
 ];
 for (const [file, styles] of KEYED_TEXTS)
   describe(`${file} live font-scale remeasurement`, () => {

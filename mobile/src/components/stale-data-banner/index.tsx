@@ -1,7 +1,9 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useMemo } from "react";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { gutter, useTheme } from "@/common/theme";
+import { gutter, relaxLineHeights, useTheme } from "@/common/theme";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks";
 
@@ -25,6 +27,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: 13,
       lineHeight: 18,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 
@@ -36,7 +39,12 @@ const getStyles = (theme: ColorTheme) =>
 export function StaleDataBanner(): JSX.Element {
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
 
   return (
     <View
@@ -47,7 +55,9 @@ export function StaleDataBanner(): JSX.Element {
       accessibilityLabel={t("staleDataNotice")}
     >
       <Ionicons name="cloud-offline-outline" size={16} color={theme.warning} />
-      <Text style={styles.text}>{t("staleDataNotice")}</Text>
+      <Text key={fontScale} style={styles.text}>
+        {t("staleDataNotice")}
+      </Text>
     </View>
   );
 }
