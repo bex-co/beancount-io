@@ -74,8 +74,10 @@ const getStyles = (theme: ColorTheme) =>
     },
     date: {
       width: 96,
+      marginEnd: space.sm,
       fontSize: fontSizes.sm,
       color: theme.text01,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     interval: {
       flex: 1,
@@ -102,6 +104,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingBottom: space.sm,
       fontSize: fontSizes.sm,
       color: theme.error,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 

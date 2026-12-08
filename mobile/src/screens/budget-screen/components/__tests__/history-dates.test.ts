@@ -29,4 +29,17 @@ describe("budget history dates", () => {
     expect(src.includes("date:formatLedgerDate(date,locale),")).toBe(true);
     expect(/date:row\.date|\{row\.date\}/.test(src)).toBe(false);
   });
+
+  // w23-routine/301: date sits in a fixed-width column directly ahead of the
+  // interval label, so it keeps trailing spacing even when a localized date
+  // fills the column.
+  it("keeps trailing spacing between the date column and the interval label", () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, "../budget-history-rows.tsx"),
+      "utf8",
+    );
+    const match = src.match(/\n\s+date:\s*\{([^}]*)\}/);
+    expect(match !== null).toBe(true);
+    expect(match![1].includes("marginEnd:")).toBe(true);
+  });
 });

@@ -113,6 +113,10 @@ const SURFACES: [string, string][] = [
   // messages beneath mirrored card headers (w23-routine/300).
   ["screens/reports-screen/components/category-breakdown.tsx", "empty"],
   ["screens/reports-screen/components/account-transactions-card.tsx", "empty"],
+  // BudgetHistoryRows entry dates (fixed-width column beside interval) and
+  // delete failure banner beneath the mirrored toggle row (w23-routine/301).
+  ["screens/budget-screen/components/budget-history-rows.tsx", "date"],
+  ["screens/budget-screen/components/budget-history-rows.tsx", "error"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
