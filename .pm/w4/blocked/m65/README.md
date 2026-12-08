@@ -1,6 +1,6 @@
 # w4 · m65 — Smart Import takes the bank CSV you actually have
 
-**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** todo (t001–t003, t005–t007 done)
+**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production deploy)
 
 **Severity:** minor each, but together they close the free path to most bank exports at a newcomer's first import. **Estimate:** ~2½h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -11,11 +11,11 @@
 | [t001](./done/t001.md) | Smart Import reads the common bank date spellings and takes day or month order from the column (w5/1481) — **DONE** | 60m | — |
 | [t002](./done/t002.md) | A recognized header with extra columns, or a trailing `,` or `;`, imports on the free path (w5/1446) — **DONE** | 45m | — |
 | [t003](./done/t003.md) | Unreadable image types are refused when picked, and a refused file can be chosen again once fixed (w5/1480, w5/1313) — **DONE** | 50m | — |
-| [t004](./t004.md) | Production check after the dashboard deploy | 20m | t001, t002, t003 |
+| [t004](./t004.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
-| [t008](./t008.md) | Closeout | 15m | t004, t007 |
+| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
 
 ## Definition of done
 
@@ -23,6 +23,22 @@
 - A CSV with the four columns plus a `Balance` column, or a trailing `,` or `;`, reaches Preview on the free path; an extra currency, direction or amount column is refused with the column named.
 - HEIC, TIFF and SVG are refused in the page before any upload; a server refusal of the format doesn't say "try again"; a file refused as too large can be chosen again once fixed, on Smart Import and Upload Receipt.
 - Tests fail on the pre-fix code, dashboard gates pass, and the fixtures behave this way on production.
+
+## Blocked
+
+**Blocked 2026-12-07.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
+
+- **Blocker:** production does not carry the change. Production does not deploy from `main` automatically. On 2026-12-08 at 02:43 UTC, `https://beancount.io` still served the entry chunk `main-ieMZqlva.js`. That is the build the w5/1481 and w5/1480 repros ran against. The milestone landed after it, in `d5d8e7811`.
+- **Landed on `main`:** the dashboard change in `d5d8e7811` (t001–t003), with the closing tasks t005–t007 recorded in the same commit. The tests run the source notes' fixtures through the real parser and components; no browser run against a local build was made.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `d5d8e7811`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t004 as written:
+  - Check that the served entry chunk is no longer `main-ieMZqlva.js`, and that the import chunk carries a new string, such as "gives each row its own currency".
+  - On the QA owner's disposable ledger, signed in, upload each fixture in headless Chromium at 1440×1000 and 390×844, with mutations and AI calls aborted as in the source notes.
+  - Date fixtures: month first, day first, dotted with `;`, and `2026/08/02` / `2026-8-3`. Each must show every row valid with the control's amounts. Then the all-ambiguous `03/04/2026`: switch the order and see the dates change. Then the mixed column: refused, naming both dates.
+  - Column fixtures: `Balance`, trailing `,` and trailing `;`, each with 2 valid rows. Then the `Currency` and DEBIT/CREDIT `Type` files: the offer names the column.
+  - Images: `.heic`, `.tiff` and `.svg` are refused with no `GenerateTempAssetUploadUrl`.
+  - Re-pick: on Smart Import and on Upload Receipt, choose a too-large file, then the fixed file at the same path. Set the files through Chromium's `DOM.setFileInputFiles`, not Playwright's `setInputFiles`.
+  - Delete anything imported, record the evidence in t004, then run t008.
 
 ## Source + Goal linkage
 

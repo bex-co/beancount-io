@@ -78,13 +78,13 @@
 
 - ~~**1286**~~ — Hierarchy charts say "No Data Available" when a section has money but none in the main currency — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t003), with the full report kept as [source-w5-1286.md](../w4/blocked/m64/source-w5-1286.md); user routed it to w4 via `/pmx`.
 
-- ~~**1481**~~ — Smart Import reads only `YYYY-MM-DD` dates — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t001), with the full report kept as [source-w5-1481.md](../w4/m65/source-w5-1481.md); user routed it to w4 via `/pmx`.
+- ~~**1481**~~ — Smart Import reads only `YYYY-MM-DD` dates — dropped 2026-12-07: promoted to [w4/m65](../w4/blocked/m65/README.md) (t001), with the full report kept as [source-w5-1481.md](../w4/blocked/m65/source-w5-1481.md); user routed it to w4 via `/pmx`.
 
-- ~~**1446**~~ — Smart Import refuses a bank CSV with any column beyond Date, Payee, Description and Amount — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t002), with the full report kept as [source-w5-1446.md](../w4/m65/source-w5-1446.md); user routed it to w4 via `/pmx`.
+- ~~**1446**~~ — Smart Import refuses a bank CSV with any column beyond Date, Payee, Description and Amount — dropped 2026-12-07: promoted to [w4/m65](../w4/blocked/m65/README.md) (t002), with the full report kept as [source-w5-1446.md](../w4/blocked/m65/source-w5-1446.md); user routed it to w4 via `/pmx`.
 
-- ~~**1480**~~ — Smart Import takes any image type and answers a refused format with "try again" — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t003), with the full report kept as [source-w5-1480.md](../w4/m65/source-w5-1480.md); user routed it to w4 via `/pmx`.
+- ~~**1480**~~ — Smart Import takes any image type and answers a refused format with "try again" — dropped 2026-12-07: promoted to [w4/m65](../w4/blocked/m65/README.md) (t003), with the full report kept as [source-w5-1480.md](../w4/blocked/m65/source-w5-1480.md); user routed it to w4 via `/pmx`.
 
-- ~~**1313**~~ — After a too-large refusal, choosing the fixed file again does nothing — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t003), with the full report kept as [source-w5-1313.md](../w4/m65/source-w5-1313.md); user routed it to w4 via `/pmx`.
+- ~~**1313**~~ — After a too-large refusal, choosing the fixed file again does nothing — dropped 2026-12-07: promoted to [w4/m65](../w4/blocked/m65/README.md) (t003), with the full report kept as [source-w5-1313.md](../w4/blocked/m65/source-w5-1313.md); user routed it to w4 via `/pmx`.
 
 - ~~**1292**~~ — Exporting the Journal again can save the old file — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t001), with the full report kept as [source-w5-1292.md](../w4/m66/source-w5-1292.md); user routed it to w4 via `/pmx`.
 
