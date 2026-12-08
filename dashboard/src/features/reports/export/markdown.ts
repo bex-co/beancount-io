@@ -234,9 +234,11 @@ export function statementToMarkdown(
         : !period.asOfDate
           ? t("reports.export.asOfDateUnavailableNotice")
           : null
-      : !period.isExplicit && period.startDate && period.endDate
+      : // No selection runs from the first entry, which the export cannot
+        // date (w5/1290); only a selection it cannot resolve leaves the end
+        // unknown too, and that statement stays a draft (w4/114).
+        !period.isExplicit && period.endDate
         ? t("reports.export.inferredPeriodNotice", {
-            startDate: formatStatementDate(period.startDate, locale),
             endDate: formatStatementDate(period.endDate, locale),
           })
         : !period.isExplicit

@@ -53,7 +53,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "보고 주체 또는 원본 원장에 예시 데이터가 포함된 것으로 보입니다. 외부 사용 전에 교체하세요.",
   inferredPeriodNotice:
-    "이 보고서는 {startDate}부터 {endDate}까지의 원장 활동을 포함합니다. 날짜는 사용 가능한 보고서 데이터에서 산출되었습니다.",
+    "기간이 선택되지 않았습니다. 이 보고서에는 {endDate}까지의 모든 원장 활동이 포함됩니다.",
   periodNotExplicitNotice:
     "전체 보고 기간을 확인할 수 없습니다. 이 보고서는 내부 초안입니다.",
   inferredAsOfDateNotice:

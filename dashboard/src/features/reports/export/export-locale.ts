@@ -274,7 +274,7 @@ export function createExportLocale(messages: ExportLocaleMessages) {
     "reports.export.inferredPeriodNotice": {
       message: messages.inferredPeriodNotice,
       description:
-        "Notice that the displayed period was derived from available report data",
+        "Notice that no period was selected, so the income or cash flow statement includes all ledger activity through the date shown",
     },
     "reports.export.periodNotExplicitNotice": {
       message: messages.periodNotExplicitNotice,

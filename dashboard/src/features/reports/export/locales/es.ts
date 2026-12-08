@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "La entidad informante o el libro de origen parece contener datos de ejemplo. Sustitúyelos antes del uso externo.",
   inferredPeriodNotice:
-    "Este informe abarca la actividad del libro desde {startDate} hasta {endDate}. Las fechas se derivaron de los datos disponibles del informe.",
+    "No se seleccionó ningún período. Este informe incluye toda la actividad del libro hasta el {endDate}.",
   periodNotExplicitNotice:
     "No se pudo determinar un período de informe completo. Este informe sigue siendo un borrador interno.",
   inferredAsOfDateNotice:

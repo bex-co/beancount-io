@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "L’entité déclarante ou le grand livre source semble contenir des données d’exemple. Remplacez-les avant tout usage externe.",
   inferredPeriodNotice:
-    "Ce rapport couvre l’activité du grand livre du {startDate} au {endDate}. Les dates ont été déduites des données disponibles du rapport.",
+    "Aucune période n’a été sélectionnée. Ce rapport inclut toute l’activité du grand livre jusqu’au {endDate}.",
   periodNotExplicitNotice:
     "Une période de reporting complète n’a pas pu être déterminée. Ce rapport reste un brouillon interne.",
   inferredAsOfDateNotice:

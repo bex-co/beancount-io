@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "Vykazujúci subjekt alebo zdrojová kniha zrejme obsahuje ukážkové údaje. Pred externým použitím ich nahraďte.",
   inferredPeriodNotice:
-    "Tento výkaz zahŕňa účtovnú aktivitu od {startDate} do {endDate}. Dátumy boli odvodené z dostupných údajov výkazu.",
+    "Nebolo zvolené žiadne vykazované obdobie. Výkaz zahŕňa všetky účtovné pohyby do {endDate} vrátane.",
   periodNotExplicitNotice:
     "Úplné vykazované obdobie nebolo možné určiť. Tento výkaz zostáva interným návrhom.",
   inferredAsOfDateNotice:

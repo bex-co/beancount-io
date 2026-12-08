@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "A entidade relatora ou o livro de origem parece conter dados de exemplo. Substitua-os antes da utilização externa.",
   inferredPeriodNotice:
-    "Este relatório abrange a atividade do livro de {startDate} a {endDate}. As datas foram derivadas dos dados disponíveis do relatório.",
+    "Não foi selecionado nenhum período. Este relatório inclui toda a atividade do livro até {endDate}.",
   periodNotExplicitNotice:
     "Não foi possível determinar um período de relato completo. Este relatório continua a ser um rascunho interno.",
   inferredAsOfDateNotice:

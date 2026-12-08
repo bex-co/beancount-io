@@ -22,7 +22,6 @@ interface DateRange {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_RETURNED_INTERVALS = 100;
 
 /**
  * `Date.UTC` without its remap of years 0–99 to 1900–1999, which made a real
@@ -293,7 +292,6 @@ export function resolveReportingPeriod({
   const fye = fiscalYearEnd ?? END_OF_YEAR;
   const explicit = parseConcreteTimeFilter(selection, fye);
   const validDates = validReportDates(reportDates);
-  const earliestDate = validDates.at(0) ?? null;
   const throughDate = implicitThroughDate(
     validDates.at(-1) ?? null,
     generatedOn,
@@ -330,15 +328,15 @@ export function resolveReportingPeriod({
     };
   }
 
-  const inferredStartDate =
-    explicit === null &&
-    earliestDate !== null &&
-    validDates.length < MAX_RETURNED_INTERVALS
-      ? intervalStart(earliestDate, interval, fye)
-      : null;
-
+  /**
+   * Report dates are chart buckets, and the API sends only each bucket's end,
+   * so the first one says which period the first entry falls in, not the day
+   * it is dated: the start it gave moved with the chart interval, up to a year
+   * early (w5/1290). With no selection the statement starts with the ledger's
+   * first entry, which the page's data cannot date, so leave it unknown.
+   */
   return {
-    startDate: explicit?.startDate ?? inferredStartDate,
+    startDate: explicit?.startDate ?? null,
     endDate: explicit?.endDate ?? throughDate,
     asOfDate: null,
     isExplicit: explicit !== null,

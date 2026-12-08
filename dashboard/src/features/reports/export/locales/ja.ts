@@ -53,7 +53,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "報告主体または元帳にサンプルデータが含まれているようです。外部利用前に置き換えてください。",
   inferredPeriodNotice:
-    "この報告書は {startDate} から {endDate} までの帳簿活動を対象としています。日付は利用可能な報告データから算出されています。",
+    "期間が選択されていません。この報告書には{endDate}までのすべての帳簿取引が含まれます。",
   periodNotExplicitNotice:
     "完全な報告期間を特定できませんでした。この報告書は社内用の草案です。",
   inferredAsOfDateNotice:

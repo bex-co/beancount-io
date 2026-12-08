@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "Das berichtende Unternehmen oder Quellbuch scheint Beispieldaten zu enthalten. Ersetzen Sie diese vor externer Verwendung.",
   inferredPeriodNotice:
-    "Dieser Bericht umfasst Buchungsaktivitäten vom {startDate} bis zum {endDate}. Die Daten wurden aus den verfügbaren Berichtsdaten abgeleitet.",
+    "Es wurde kein Zeitraum gewählt. Dieser Bericht umfasst alle Buchungen bis einschließlich {endDate}.",
   periodNotExplicitNotice:
     "Ein vollständiger Berichtszeitraum konnte nicht bestimmt werden. Dieser Bericht bleibt ein interner Entwurf.",
   inferredAsOfDateNotice:

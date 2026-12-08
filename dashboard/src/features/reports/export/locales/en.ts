@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "The reporting entity or source ledger appears to contain example data. Replace it before external use.",
   inferredPeriodNotice:
-    "This report covers ledger activity from {startDate} through {endDate}. The dates were derived from the available report data.",
+    "No period was selected. This report includes all ledger activity through {endDate}.",
   periodNotExplicitNotice:
     "A complete reporting period could not be determined. This statement remains an internal draft.",
   inferredAsOfDateNotice:

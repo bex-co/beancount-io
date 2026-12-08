@@ -92,11 +92,9 @@ export function PrintableStatement({
         : !reportingPeriod.asOfDate
           ? t("reports.export.asOfDateUnavailableNotice")
           : null
-      : !reportingPeriod.isExplicit &&
-          reportingPeriod.startDate &&
-          reportingPeriod.endDate
+      : // As in Markdown: no selection is dated only by its end (w5/1290).
+        !reportingPeriod.isExplicit && reportingPeriod.endDate
         ? t("reports.export.inferredPeriodNotice", {
-            startDate: formatDate(reportingPeriod.startDate),
             endDate: formatDate(reportingPeriod.endDate),
           })
         : !reportingPeriod.isExplicit

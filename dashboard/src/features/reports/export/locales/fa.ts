@@ -53,7 +53,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "شخصیت گزارشگر یا دفتر منبع ظاهراً شامل داده‌های نمونه است. پیش از استفاده خارجی آن را جایگزین کنید.",
   inferredPeriodNotice:
-    "این گزارش فعالیت دفتر را از {startDate} تا {endDate} پوشش می‌دهد. تاریخ‌ها از داده‌های موجود گزارش استخراج شده‌اند.",
+    "هیچ دوره‌ای انتخاب نشده است. این گزارش همه فعالیت‌های دفتر تا {endDate} را در بر می‌گیرد.",
   periodNotExplicitNotice:
     "دوره کامل گزارش قابل تعیین نبود. این گزارش همچنان پیش‌نویس داخلی است.",
   inferredAsOfDateNotice:

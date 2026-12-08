@@ -53,7 +53,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "报告主体或来源账本看起来包含示例数据；对外使用前请替换。",
   inferredPeriodNotice:
-    "本报表涵盖 {startDate} 至 {endDate} 的账本活动；日期由现有报表数据推导得出。",
+    "未选择报告期间；本报表包含截至{endDate}的全部账本活动。",
   periodNotExplicitNotice: "无法确定完整的报告期间；本报表仍属于内部草稿。",
   inferredAsOfDateNotice:
     "未明确选择截止日期；本报表包含截至{asOfDate}的全部账本活动。",

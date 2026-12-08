@@ -97,7 +97,9 @@ describe("statement reporting period", () => {
         interval: "monthly",
       }),
     ).toEqual({
-      startDate: "2025-12-01",
+      // The first bucket ends 2025-12-31; the entry in it can be dated any
+      // day of December, so no start is named (w5/1290).
+      startDate: null,
       endDate: "2026-09-13",
       asOfDate: null,
       isExplicit: false,
@@ -130,26 +132,47 @@ describe("statement reporting period", () => {
     },
   );
 
-  // A fiscal bucket starts where the ledger's fiscal year (or quarter)
-  // does, not on January 1 (w31-routine/223).
-  it.each<[ChartInterval, { month: number; day: number }, string]>([
-    ["fiscal_year", { month: 3, day: 31 }, "2024-04-01"],
-    ["fiscal_quarter", { month: 3, day: 31 }, "2025-01-01"],
-    ["fiscal_year", { month: 4, day: 5 }, "2024-04-06"],
-    ["fiscal_year", { month: 15, day: 31 }, "2024-04-01"],
-  ])(
-    "starts an unfiltered %s statement on its first bucket's first day under %o",
-    (interval, fiscalYearEnd, startDate) => {
+  /**
+   * The chart buckets for one tag whose entries run 2017-05-20 to 2017-06-10:
+   * the API sends each bucket's end, so the first one only says which week,
+   * month, quarter or year the first entry falls in. The start these used to
+   * give moved with the interval, from May 20 back to January 1 (w5/1290).
+   */
+  const BUCKETS_BY_INTERVAL: Record<ChartInterval, string[]> = {
+    daily: ["2017-05-20", "2017-05-27", "2017-06-03", "2017-06-10"],
+    weekly: ["2017-05-21", "2017-05-28", "2017-06-04", "2017-06-11"],
+    monthly: ["2017-05-31", "2017-06-30"],
+    quarterly: ["2017-06-30"],
+    yearly: ["2017-12-31"],
+    fiscal_year: ["2018-03-31"],
+    fiscal_quarter: ["2017-06-30"],
+  };
+
+  it.each(["profit_and_loss", "cash_flow"] as const)(
+    "dates an unfiltered %s statement the same way at every chart interval",
+    (kind) => {
+      const periods = Object.entries(BUCKETS_BY_INTERVAL).map(
+        ([interval, reportDates]) =>
+          resolveReportingPeriod({
+            kind,
+            timeFilter: "",
+            reportDates,
+            generatedOn: "2026-12-01",
+            fiscalYearEnd: { month: 3, day: 31 },
+            interval: interval as ChartInterval,
+          }),
+      );
+
       expect(
-        resolveReportingPeriod({
-          kind: "profit_and_loss",
-          timeFilter: "",
-          reportDates: ["2025-03-31", "2026-03-31"],
-          generatedOn: "2026-09-13",
-          fiscalYearEnd,
-          interval,
-        }),
-      ).toMatchObject({ startDate, endDate: "2026-09-13" });
+        new Set(periods.map((period) => JSON.stringify(period))).size,
+      ).toBe(1);
+      expect(periods[0]).toEqual({
+        startDate: null,
+        endDate: "2026-12-01",
+        asOfDate: null,
+        isExplicit: false,
+        selection: "",
+      });
     },
   );
 
@@ -205,30 +228,48 @@ describe("statement reporting period", () => {
     ).toMatchObject({ asOfDate: null, isExplicit: false });
   });
 
-  it("does not infer a start when the server interval limit may truncate it", () => {
-    const reportDates = Array.from({ length: 100 }, (_, index) => {
-      const value = new Date(Date.UTC(2017, index, 1));
-      return new Date(
-        Date.UTC(value.getUTCFullYear(), value.getUTCMonth() + 1, 0),
-      )
-        .toISOString()
-        .slice(0, 10);
-    });
+  /**
+   * The server once sent only the latest 100 buckets, so from 100 on the
+   * start went unknown while 99 named one: a long history alone turned the
+   * statement into a draft. The server returns every bucket now (79c91aaa2),
+   * and a statement's dates must not depend on how many there are.
+   */
+  it.each(["profit_and_loss", "cash_flow"] as const)(
+    "dates an unfiltered %s statement the same way at 99, 100 and 101 monthly buckets",
+    (kind) => {
+      const monthEnds = (count: number, fromMonth: number) =>
+        Array.from({ length: count }, (_, index) =>
+          new Date(Date.UTC(2018, fromMonth + index + 1, 0))
+            .toISOString()
+            .slice(0, 10),
+        );
+      // Each history ends with September 2026: 2018-07, -06 and -05 onward.
+      const periods = [
+        monthEnds(99, 6),
+        monthEnds(100, 5),
+        monthEnds(101, 4),
+      ].map((reportDates) =>
+        resolveReportingPeriod({
+          kind,
+          timeFilter: "",
+          reportDates,
+          generatedOn: "2026-12-01",
+          interval: "monthly",
+        }),
+      );
 
-    expect(
-      resolveReportingPeriod({
-        kind: "profit_and_loss",
-        timeFilter: "",
-        reportDates,
-        generatedOn: "2026-09-13",
-        interval: "monthly",
-      }),
-    ).toMatchObject({
-      startDate: null,
-      endDate: "2026-09-13",
-      isExplicit: false,
-    });
-  });
+      expect(periods.map((period) => period.startDate)).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(periods.map((period) => period.endDate)).toEqual([
+        "2026-12-01",
+        "2026-12-01",
+        "2026-12-01",
+      ]);
+    },
+  );
 
   /**
    * The backend substitutes relative tokens before filtering, so the numbers

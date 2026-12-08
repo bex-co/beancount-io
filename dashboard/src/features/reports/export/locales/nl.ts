@@ -54,7 +54,7 @@ export default createExportLocale({
   placeholderDataNotice:
     "De rapporterende entiteit of het brongrootboek lijkt voorbeeldgegevens te bevatten. Vervang deze vóór extern gebruik.",
   inferredPeriodNotice:
-    "Dit rapport omvat grootboekactiviteiten van {startDate} tot en met {endDate}. De datums zijn afgeleid uit de beschikbare rapportgegevens.",
+    "Er is geen periode geselecteerd. Dit rapport omvat alle grootboekactiviteit tot en met {endDate}.",
   periodNotExplicitNotice:
     "Een volledige rapportperiode kon niet worden vastgesteld. Dit rapport blijft een intern concept.",
   inferredAsOfDateNotice:
