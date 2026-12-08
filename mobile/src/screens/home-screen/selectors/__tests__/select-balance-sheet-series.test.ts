@@ -1,8 +1,10 @@
 import {
+  resolveNetWorthFootnote,
   selectNetWorthSeries,
   selectAssetsSeries,
   selectLiabilitiesSeries,
   selectSeriesValuation,
+  type SettledCostBasisState,
 } from "../select-balance-sheet-series";
 import {
   BalanceSheetBasisQuery,
@@ -373,5 +375,181 @@ describe("selectSeriesValuation: future-dated prices", () => {
     expect(valuation.atCostNoPrice).toEqual([
       { currency: "QACUTOFF", costCurrency: "EUR", number: 1, scale: 0 },
     ]);
+  });
+});
+
+// w23-routine/285: BalanceSheet and BalanceSheetBasis refetch independently.
+describe("resolveNetWorthFootnote", () => {
+  const t = (key: string, params?: Record<string, unknown>) =>
+    params ? `${key}(${JSON.stringify(params)})` : key;
+  const scope = "open_ledger/example|USD|en|2026-12-08";
+  const prices = [
+    { base: "RGAGX", quote: "USD", prices: [{ date: "2026-12-07" }] },
+  ];
+  const makeValuation = (marketUsd: string, costUsd: string) =>
+    selectSeriesValuation(
+      "USD",
+      "netWorthData",
+      createBalanceSheet({
+        netWorthData: [{ date: "2026-12-08", balance: { USD: marketUsd } }],
+      }),
+      {
+        cost: {
+          netWorthData: [{ date: "2026-12-08", balance: { USD: costUsd } }],
+          assetsData: [],
+          liabilitiesData: [],
+        },
+        units: {
+          netWorthData: [
+            { date: "2026-12-08", balance: { USD: "900", RGAGX: "500" } },
+          ],
+          assetsData: [],
+          liabilitiesData: [],
+        },
+        byCost: {
+          netWorthData: [
+            {
+              date: "2026-12-08",
+              balance: { "USD {}": "900", "RGAGX {USD}": "500" },
+            },
+          ],
+          assetsData: [],
+          liabilitiesData: [],
+        },
+      } as unknown as BalanceSheetBasisQuery,
+      prices,
+      "2026-12-08",
+    );
+
+  it("holds the last settled footnote while either read is in flight, then updates once both settle", () => {
+    const empty: SettledCostBasisState = { scope, footnote: undefined };
+    const settled = resolveNetWorthFootnote(empty, {
+      scope,
+      valuation: makeValuation("117649.49", "106826.05"),
+      currency: "USD",
+      t,
+      marketLoading: false,
+      basisLoading: false,
+      marketError: undefined,
+      basisError: undefined,
+    });
+    expect(settled.footnote).toBe(
+      'costBasisLine({"cost":"\u2066$106,826.05\u2069","gain":"\u2066+\u2060$10,823.44\u2069"})',
+    );
+
+    // Market returns +$15 before basis settles: keep the settled footnote
+    // instead of shifting unrealized gain to +$10,838.44.
+    const marketAhead = resolveNetWorthFootnote(settled, {
+      scope,
+      valuation: makeValuation("117664.49", "106826.05"),
+      currency: "USD",
+      t,
+      marketLoading: false,
+      basisLoading: true,
+      marketError: undefined,
+      basisError: undefined,
+    });
+    expect(marketAhead.footnote).toBe(settled.footnote);
+
+    // Basis returns +$15 before market settles: keep the settled footnote
+    // instead of shifting unrealized gain to +$10,808.44.
+    const basisAhead = resolveNetWorthFootnote(settled, {
+      scope,
+      valuation: makeValuation("117649.49", "106841.05"),
+      currency: "USD",
+      t,
+      marketLoading: true,
+      basisLoading: false,
+      marketError: undefined,
+      basisError: undefined,
+    });
+    expect(basisAhead.footnote).toBe(settled.footnote);
+
+    // Once both reads settle, update to the matched cost and gain.
+    const resettled = resolveNetWorthFootnote(marketAhead, {
+      scope,
+      valuation: makeValuation("117664.49", "106841.05"),
+      currency: "USD",
+      t,
+      marketLoading: false,
+      basisLoading: false,
+      marketError: undefined,
+      basisError: undefined,
+    });
+    expect(resettled.footnote).toBe(
+      'costBasisLine({"cost":"\u2066$106,841.05\u2069","gain":"\u2066+\u2060$10,823.44\u2069"})',
+    );
+  });
+
+  it("omits the footnote when either read errors rather than pairing stale and fresh snapshots", () => {
+    const settled = resolveNetWorthFootnote(
+      { scope, footnote: undefined },
+      {
+        scope,
+        valuation: makeValuation("117649.49", "106826.05"),
+        currency: "USD",
+        t,
+        marketLoading: false,
+        basisLoading: false,
+        marketError: undefined,
+        basisError: undefined,
+      },
+    );
+    expect(settled.footnote).toBeTruthy();
+
+    const onBasisError = resolveNetWorthFootnote(settled, {
+      scope,
+      valuation: makeValuation("117664.49", "106826.05"),
+      currency: "USD",
+      t,
+      marketLoading: false,
+      basisLoading: false,
+      marketError: undefined,
+      basisError: new Error("basis failed"),
+    });
+    expect(onBasisError.footnote).toBe(undefined);
+
+    const onMarketError = resolveNetWorthFootnote(settled, {
+      scope,
+      valuation: makeValuation("117649.49", "106841.05"),
+      currency: "USD",
+      t,
+      marketLoading: false,
+      basisLoading: false,
+      marketError: new Error("market failed"),
+      basisError: undefined,
+    });
+    expect(onMarketError.footnote).toBe(undefined);
+  });
+
+  it("drops a retained footnote immediately when the ledger or currency scope changes", () => {
+    const settled = resolveNetWorthFootnote(
+      { scope, footnote: undefined },
+      {
+        scope,
+        valuation: makeValuation("117649.49", "106826.05"),
+        currency: "USD",
+        t,
+        marketLoading: false,
+        basisLoading: false,
+        marketError: undefined,
+        basisError: undefined,
+      },
+    );
+    const otherScope = "owner/cash-only|USD|en|2026-12-08";
+    const switchedWhileLoading = resolveNetWorthFootnote(settled, {
+      scope: otherScope,
+      valuation: makeValuation("17108.51", "17108.51"),
+      currency: "USD",
+      t,
+      marketLoading: true,
+      basisLoading: true,
+      marketError: undefined,
+      basisError: undefined,
+    });
+    expect(switchedWhileLoading).toEqual({
+      scope: otherScope,
+      footnote: undefined,
+    });
   });
 });

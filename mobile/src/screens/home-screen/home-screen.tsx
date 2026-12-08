@@ -1,7 +1,7 @@
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { carryBalanceToToday } from "@/common/series-util";
 import { StyleSheet, View } from "react-native";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
@@ -9,17 +9,15 @@ import { useBalanceSheet } from "@/screens/home-screen/hooks/use-balance-sheet";
 import { useBalanceSheetBasis } from "@/screens/home-screen/hooks/use-balance-sheet-basis";
 import { useLedgerPrices } from "@/common/hooks/use-ledger-prices";
 import {
+  resolveNetWorthFootnote,
   selectAssetsSeries,
   selectLiabilitiesSeries,
   selectNetWorthSeries,
   selectSeriesValuation,
+  type SettledCostBasisState,
   type SheetSeries,
 } from "@/screens/home-screen/selectors/select-balance-sheet-series";
-import {
-  costBasisLine,
-  valuationStatus,
-  type Valuation,
-} from "@/common/valuation";
+import { valuationStatus, type Valuation } from "@/common/valuation";
 import { ValuationSheet } from "@/components/valuation-sheet";
 import { useToday } from "@/common/hooks/use-today";
 import {
@@ -120,7 +118,7 @@ const HomeScreenImpl = (): JSX.Element => {
     refetch: pricesRefetch,
     error: pricesError,
   } = useLedgerPrices(ledgerId);
-  const { valuations, chartCaptions, chartFootnotes } = useMemo(() => {
+  const { valuations, chartCaptions } = useMemo(() => {
     const valuationOf = (series: SheetSeries) =>
       selectSeriesValuation(
         currency,
@@ -147,9 +145,6 @@ const HomeScreenImpl = (): JSX.Element => {
         assets: caption("assets"),
         liabilities: caption("liabilities"),
       },
-      chartFootnotes: {
-        netWorth: costBasisLine(pages.netWorth, currency, t) ?? undefined,
-      },
     };
   }, [
     t,
@@ -161,6 +156,28 @@ const HomeScreenImpl = (): JSX.Element => {
     managed,
     today,
   ]);
+  const footnoteScope = `${ledgerId}|${currency}|${locale}|${today}`;
+  const settledFootnoteRef = useRef<SettledCostBasisState>({
+    scope: footnoteScope,
+    footnote: undefined,
+  });
+  const settledFootnote = resolveNetWorthFootnote(settledFootnoteRef.current, {
+    scope: footnoteScope,
+    valuation: valuations.netWorth,
+    currency,
+    t,
+    marketLoading: balanceSheetLoading,
+    basisLoading,
+    marketError: balanceSheetError,
+    basisError,
+  });
+  useEffect(() => {
+    settledFootnoteRef.current = settledFootnote;
+  }, [settledFootnote]);
+  const chartFootnotes = useMemo(
+    () => ({ netWorth: settledFootnote.footnote }),
+    [settledFootnote.footnote],
+  );
   // The page whose holdings the detail sheet shows; null while it is closed.
   const [detailPage, setDetailPage] = useState<ChartKey | null>(null);
   const [refreshing, setRefreshing] = useState(false);

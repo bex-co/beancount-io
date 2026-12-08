@@ -503,16 +503,21 @@ export function valuationNotes(
 
 /**
  * The cost basis beside a market total — "Cost $106,826.05 · Unrealized
- * +$10,823.44" — or null when the two agree to the cent or the cost is
- * unknown.
+ * +$10,823.44" — or null when the total values no costed holdings, the two
+ * agree to the cent, or the cost is unknown.
  */
 export function costBasisLine(
   valuation: Valuation,
   currency: string,
   t: Translate,
 ): string | null {
-  const { cost, unrealized } = valuation;
-  if (cost === null || unrealized === null || Math.abs(unrealized) < 0.005) {
+  const { cost, unrealized, valuesHoldings } = valuation;
+  if (
+    !valuesHoldings ||
+    cost === null ||
+    unrealized === null ||
+    Math.abs(unrealized) < 0.005
+  ) {
     return null;
   }
   // Isolated so a Persian sentence keeps each amount's sign in place (w21/095),

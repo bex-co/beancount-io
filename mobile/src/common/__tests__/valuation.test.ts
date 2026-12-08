@@ -445,6 +445,36 @@ describe("costBasisLine", () => {
     });
     expect(costBasisLine(valuation, "USD", t)).toBe(null);
   });
+
+  // w23-routine/285: a cash-only total converts no costed holdings, so even if
+  // market and cost come from different revisions it has no unrealized gain.
+  it("returns null when the total values no holdings even if market and cost differ", () => {
+    const cashAhead = selectValuation({
+      market: { USD: "17108.51" },
+      cost: { USD: "17096.17" },
+      units: { USD: "17096.17" },
+      unitsByCost: { "USD {}": "17096.17" },
+      currency: "USD",
+      date: "2026-12-08",
+      today: "2026-12-08",
+      prices: [],
+    });
+    expect(cashAhead.valuesHoldings).toBe(false);
+    expect(costBasisLine(cashAhead, "USD", t)).toBe(null);
+
+    const costAhead = selectValuation({
+      market: { USD: "17093.51" },
+      cost: { USD: "17108.51" },
+      units: { USD: "17108.51" },
+      unitsByCost: { "USD {}": "17108.51" },
+      currency: "USD",
+      date: "2026-12-08",
+      today: "2026-12-08",
+      prices: [],
+    });
+    expect(costAhead.valuesHoldings).toBe(false);
+    expect(costBasisLine(costAhead, "USD", t)).toBe(null);
+  });
 });
 
 describe("balanceNotes", () => {

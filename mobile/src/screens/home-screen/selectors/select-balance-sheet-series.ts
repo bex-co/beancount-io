@@ -2,12 +2,14 @@ import {
   BalanceSheetBasisQuery,
   BalanceSheetQuery,
 } from "@/generated-graphql/graphql";
+import type { Translate } from "../../../common/balance-display";
 import {
   SeriesPoint,
   latestBalance,
   pointsToMonthlySeries,
 } from "../../../common/series-util";
 import {
+  costBasisLine,
   selectValuation,
   type ManagedSource,
   type PricePair,
@@ -16,6 +18,64 @@ import {
 
 /** Home's three curves, named the way both balance-sheet reads name them. */
 export type SheetSeries = "netWorthData" | "assetsData" | "liabilitiesData";
+
+/**
+ * Last settled Net Worth cost-basis footnote for one ledger/currency/locale
+ * scope, so Home never computes `market - cost` across two queries from
+ * different ledger revisions (w23-routine/285).
+ */
+export type SettledCostBasisState = {
+  scope: string;
+  footnote: string | undefined;
+};
+
+/**
+ * Resolves Home's Net Worth cost-basis footnote across independent
+ * `BalanceSheet` and `BalanceSheetBasis` reads:
+ * - While either read is errored, omit the line rather than subtracting stale
+ *   cached data from a fresher read.
+ * - While either read is still in flight, retain the last settled footnote for
+ *   this scope so a cash-only ledger never flashes a fabricated line and an
+ *   investment ledger neither blinks nor shows a shifted unrealized figure.
+ * - Once both reads settle without error, compute the line from the matched
+ *   valuation (which itself requires `valuesHoldings`).
+ */
+export function resolveNetWorthFootnote(
+  previous: SettledCostBasisState,
+  input: {
+    scope: string;
+    valuation: Valuation;
+    currency: string;
+    t: Translate;
+    marketLoading: boolean;
+    basisLoading: boolean;
+    marketError: unknown;
+    basisError: unknown;
+  },
+): SettledCostBasisState {
+  const {
+    scope,
+    valuation,
+    currency,
+    t,
+    marketLoading,
+    basisLoading,
+    marketError,
+    basisError,
+  } = input;
+  const scoped =
+    previous.scope === scope ? previous : { scope, footnote: undefined };
+  if (marketError || basisError) {
+    return { scope, footnote: undefined };
+  }
+  if (marketLoading || basisLoading) {
+    return scoped;
+  }
+  return {
+    scope,
+    footnote: costBasisLine(valuation, currency, t) ?? undefined,
+  };
+}
 
 /**
  * What the latest point of one Home curve discloses (see `selectValuation`):

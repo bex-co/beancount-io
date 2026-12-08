@@ -15,6 +15,9 @@ export const useBalanceSheet = (ledgerId: string, time?: string) => {
     variables: { ledgerId, time, conversion: VALUATION_CONVERSION },
     skip: !ledgerId,
     fetchPolicy: BALANCE_SHEET_FETCH_POLICY,
+    // Report refetch loading transitions so Home never subtracts a refetched
+    // market total from an in-flight cost basis read (w23-routine/285).
+    notifyOnNetworkStatusChange: true,
   });
   return { loading, data, error, refetch };
 };

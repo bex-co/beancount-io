@@ -22,6 +22,9 @@ export const useBalanceSheetBasis = (ledgerId: string) => {
     },
     skip: !ledgerId,
     fetchPolicy: BALANCE_SHEET_BASIS_FETCH_POLICY,
+    // Report refetch loading transitions so Home never pairs an in-flight
+    // basis read with a freshly refetched market total (w23-routine/285).
+    notifyOnNetworkStatusChange: true,
   });
   return { loading, data, error, refetch };
 };
