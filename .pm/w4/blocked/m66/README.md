@@ -1,6 +1,6 @@
 # w4 · m66 — What you write is never silently lost
 
-**Worker:** worker1 **Goal:** when a write can't land as the reader expects (the target changed or was deleted elsewhere, the session ended, another tab saved), the reader keeps what they typed and is told what happened; and an export always saves the ledger as it is now. **Status:** todo (t001–t005, t007–t009 done; t006 and t010 wait on the production deploy)
+**Worker:** worker1 **Goal:** when a write can't land as the reader expects (the target changed or was deleted elsewhere, the session ended, another tab saved), the reader keeps what they typed and is told what happened; and an export always saves the ledger as it is now. **Status:** blocked (t001–t005, t007–t009 done; t006 and t010 wait on the production deploy)
 
 **Severity:** minor (w5/1292 is major: a stale file reported as a successful export). **Estimate:** ~3¼h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -13,11 +13,11 @@
 | [t003](./done/t003.md) | Saving a file deleted elsewhere keeps the draft and offers to save it as a new file (w5/1396) — **DONE** | 45m | — |
 | [t004](./done/t004.md) | Deleting an entry that changed elsewhere says so and offers Reload (w5/1397) — **DONE** | 35m | — |
 | [t005](./done/t005.md) | An ended session keeps what was typed on Query, Ledger Settings, Ask, Overview's Ask box and Upload Files (w5/1441) — **DONE** | 45m | — |
-| [t006](./t006.md) | Production check after the dashboard deploy | 25m | t001, t002, t003, t004, t005 |
+| [t006](./t006.md) | Production check after the dashboard deploy — **blocked** | 25m | t001, t002, t003, t004, t005 |
 | [t007](./done/t007.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004, t005 |
 | [t008](./done/t008.md) | Simplify — **DONE** | 20m | t007 |
 | [t009](./done/t009.md) | Test coverage — **DONE** | 40m | t007 |
-| [t010](./t010.md) | Closeout | 15m | t006, t009 |
+| [t010](./t010.md) | Closeout — **blocked** | 15m | t006, t009 |
 
 ## Definition of done
 
@@ -27,6 +27,23 @@
 - Deleting an entry changed elsewhere closes the confirmation and offers Reload, with no generic "could not be found".
 - An ended session leaves Query, Ledger Settings, Ask, Overview's Ask box and Upload Files in place with the input kept and a signed-out notice.
 - Tests fail on the pre-fix code, dashboard gates pass, and each repro shows the fixed behaviour on production.
+
+## Blocked
+
+**Blocked 2026-12-07.** Every implementation and closing task that can run here is done. What is left is the production check, t006, and the Closeout, t010, which depends on it.
+
+- **Blocker:** production does not carry the change. Production does not deploy from `main` automatically. On 2026-12-08 at 03:44 UTC, `https://beancount.io` still served the entry chunk `main-ieMZqlva.js`. That build predates this milestone, which landed in `16875c094`.
+- **Landed on `main`:** the dashboard change in `16875c094` (t001–t005), with the closing tasks t007–t009 recorded in the same commit. The tests render the real components against the source notes' cases. No browser run against a local build was made.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `16875c094`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t006 as written:
+  - Check that the served entry chunk is no longer `main-ieMZqlva.js`. Check that the file editor's chunk carries "deleted or moved since you opened it" and the journal chunk "so it wasn't deleted".
+  - On the QA owner's disposable ledger, signed in, in headless Chromium:
+    - **w5/1292:** export, commit an entry with a separate HTTP client, return to the Journal, export again. Expect one `GetLedgerPlaintextJournal` and 13 entries, at 1440px and 390px; the reverse case saves 12. After an export, Out of date → Refresh sends no `GetLedgerPlaintextJournal`.
+    - **w5/1301:** with the source note's half-typed transaction, save an Account at 1440px and a Note at 390px. New Entry stays on the transaction with every value, and "Entry created successfully" shows.
+    - **w5/1396:** with a typed line in a file deleted in another tab, ⌘S and then Refresh each show the deleted-file notice and keep the text. Save as new file commits once with exactly that text.
+    - **w5/1397:** delete an entry whose narration changed in another tab. The confirmation closes, the notice offers Reload, and no "could not be found" toast appears.
+    - **w5/1441:** on Query, Ledger Settings, Ask, Overview's Ask box and Upload Files, type, clear the cookies, and wait 45 s. The page stays with the input and the signed-out notice. With nothing typed, it goes to sign-in with `next`.
+  - Undo every write, record the evidence in t006, then run t010.
 
 ## Source + Goal linkage
 
@@ -38,4 +55,4 @@
 
 ## Scope and dedupe
 
-w5/1230 and w5/1248 were part of the brainstorm candidate and are already done in w5. [w5/1414](../../w5/1414.md) (Refresh drops focus) stays in w5.
+w5/1230 and w5/1248 were part of the brainstorm candidate and are already done in w5. [w5/1414](../../../w5/1414.md) (Refresh drops focus) stays in w5.

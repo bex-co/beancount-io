@@ -51,7 +51,7 @@ Pressing the page's own button after the session ended does the same at once: **
 ## Blast radius
 
 - Same mechanism, by source and not tested here: Upload Receipt's review (`features/receipt/components/receipt-review-form.tsx`) and Bank Sync's review (`features/plaid/components/transaction-review-table.tsx`). Receipts spend shared AI quota, and Bank Sync needs a linked bank. Check both while fixing.
-- Smart Import has the same gap. [w5/1311](../done/m61/source-w5-1311.md) (open) covers it together with leaving the page. Fix both with the same pattern.
+- Smart Import has the same gap. [w5/1311](../../done/m61/source-w5-1311.md) (open) covers it together with leaving the page. Fix both with the same pattern.
 - An Ask conversation already on screen was not tested, because sending a question spends AI quota.
 
 ## Adjacent states
@@ -63,11 +63,11 @@ Pressing the page's own button after the session ended does the same at once: **
 
 Searched `.pm/**`, including `done/` and `blocked/`, for `registerProtectedDraft`, `DraftSessionNotice`, `notifySignedOutDraft`, "signed out", "session ends" and "sign-in" near Query, Ask, Ledger Settings, Upload Files and draft loss.
 
-- [w5/1167](../../w5/done/1167.md) (done, `de0cba08c`, live in this build) fixed New Entry and the file editor and added the registry. It does not name these pages.
-- [w5/1311](../done/m61/source-w5-1311.md) (open) is Smart Import only.
-- [w5/1437](../../w5/1437.md) (open) loses input typed into Overview's Ask box and Ledger Settings before the page has hydrated. That is a different cause.
-- [w5/1376](../../w5/1376.md) (open) loses a typed query when an offline hover reloads the page. Also a different cause.
-- [w5/1367](../../w5/1367.md) (open) loses a signed-out visitor's Ask question at sign-in on a public ledger. That visitor was never signed in, so the registry does not apply.
+- [w5/1167](../../../w5/done/1167.md) (done, `de0cba08c`, live in this build) fixed New Entry and the file editor and added the registry. It does not name these pages.
+- [w5/1311](../../done/m61/source-w5-1311.md) (open) is Smart Import only.
+- [w5/1437](../../../w5/1437.md) (open) loses input typed into Overview's Ask box and Ledger Settings before the page has hydrated. That is a different cause.
+- [w5/1376](../../../w5/1376.md) (open) loses a typed query when an offline hover reloads the page. Also a different cause.
+- [w5/1367](../../../w5/1367.md) (open) loses a signed-out visitor's Ask question at sign-in on a public ledger. That visitor was never signed in, so the registry does not apply.
 
 Not deployment lag: none of the five pages mounts `DraftSessionNotice` at HEAD `866fbbbbb`.
 

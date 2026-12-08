@@ -39,7 +39,7 @@ Only the file editor edits a whole file. Entry Context edits a slice and already
 
 ## Dedupe
 
-Searched every board state for `deleted elsewhere`, `File not found`, `requested resource could not be found`, `Out of date` with `draft`, and `NOT_FOUND` with `save`. [w4/done/m46](../done/m46/FINDINGS.md) fixed Refresh for a file that changed, not one that was deleted. `w2/done/110` handles `CONFLICT` only. `w21/done/378` and `w21/done/468` fixed the mobile editor and the ledger service's `NOT_FOUND` (which production now returns). `w5/done/1167` covers drafts when the session ends. No open item covers the dashboard editor's deleted-file case.
+Searched every board state for `deleted elsewhere`, `File not found`, `requested resource could not be found`, `Out of date` with `draft`, and `NOT_FOUND` with `save`. [w4/done/m46](../../done/m46/FINDINGS.md) fixed Refresh for a file that changed, not one that was deleted. `w2/done/110` handles `CONFLICT` only. `w21/done/378` and `w21/done/468` fixed the mobile editor and the ledger service's `NOT_FOUND` (which production now returns). `w5/done/1167` covers drafts when the session ends. No open item covers the dashboard editor's deleted-file case.
 
 ## Unverified
 
