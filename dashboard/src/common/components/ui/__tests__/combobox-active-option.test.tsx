@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Combobox } from "../combobox";
@@ -119,6 +119,53 @@ describe("Combobox active option", () => {
 
     expect(input().getAttribute("aria-activedescendant")).toBeNull();
     expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
+  it("announces the empty list and custom value, then clears the status when options return", async () => {
+    const user = userEvent.setup();
+    const { onValueChange } = renderCombobox();
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    await user.type(input(), "zzqx");
+    await waitFor(() => {
+      expect(status).toHaveTextContent(
+        "common.noResultsFound component.combobox.useCustomValue:zzqx",
+      );
+    });
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(input()).not.toHaveAttribute("aria-controls");
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+
+    await user.clear(input());
+    await user.type(input(), "2016");
+    expect(status).toBeEmptyDOMElement();
+    const list = screen.getByRole("listbox", { name: "Time" });
+    expect([...list.children]).toEqual(within(list).getAllByRole("option"));
+    expect(input()).toHaveAttribute("aria-controls", list.id);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onValueChange).toHaveBeenLastCalledWith("2016");
+
+    await user.clear(input());
+    await user.type(input(), "another year");
+    await user.keyboard("{Enter}");
+    expect(onValueChange).toHaveBeenLastCalledWith("another year");
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it("announces the field's empty text without a custom-value hint when only options are allowed", async () => {
+    const user = userEvent.setup();
+    renderCombobox({ allowCustom: false, emptyText: "No years found" });
+
+    await user.type(input(), "no match");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/^No years found$/),
+    );
+    expect(screen.getByRole("dialog", { name: "Time" })).toHaveTextContent(
+      "No years found",
+    );
   });
 
   it("drops both references when the popup closes", async () => {

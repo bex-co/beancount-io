@@ -8,6 +8,7 @@ import {
   PopoverAnchor,
 } from "@/common/components/ui/popover.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { useDebounce } from "@/common/hooks/use-debounce";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 
@@ -175,6 +176,19 @@ export function Combobox({
         option.searchText?.toLowerCase().includes(search),
     );
   }, [options, search]);
+  const hasOptions = filteredOptions.length > 0;
+  const listboxOpen = open && hasOptions;
+  const customHint =
+    !hasOptions && allowCustom && inputValue
+      ? t("component.combobox.useCustomValue", { value: inputValue })
+      : "";
+  const emptyMessage =
+    open && !hasOptions
+      ? [defaultEmptyText, customHint].filter(Boolean).join(" ")
+      : "";
+  // The literal value changes as the reader types. Announce it after a pause
+  // and clear the old message as soon as the selection state changes.
+  const announcement = useDebounce(emptyMessage);
 
   const handleSelect = (selectedValue: string) => {
     committedRef.current = selectedValue;
@@ -404,9 +418,9 @@ export function Combobox({
               className={cn("pr-8", className)}
               autoComplete="off"
               role="combobox"
-              aria-expanded={open}
+              aria-expanded={listboxOpen}
               aria-autocomplete="list"
-              aria-controls={open ? listboxId : undefined}
+              aria-controls={listboxOpen ? listboxId : undefined}
               aria-activedescendant={
                 open &&
                 highlightedIndex >= 0 &&
@@ -473,25 +487,19 @@ export function Combobox({
             well as respecting the shared 300px cap.
           */}
           <div
-            id={listboxId}
-            role="listbox"
-            aria-label={popupName}
+            id={hasOptions ? listboxId : undefined}
+            role={hasOptions ? "listbox" : undefined}
+            aria-label={hasOptions ? popupName : undefined}
             className="overflow-x-hidden overflow-y-auto p-1"
             style={{
               maxHeight:
                 "min(300px, var(--radix-popover-content-available-height))",
             }}
           >
-            {filteredOptions.length === 0 ? (
-              <div className="py-6 text-center text-sm">
+            {!hasOptions ? (
+              <div className="py-6 text-center text-sm" aria-hidden="true">
                 {defaultEmptyText}
-                {allowCustom && inputValue && (
-                  <div className="mt-2 text-xs">
-                    {t("component.combobox.useCustomValue", {
-                      value: inputValue,
-                    })}
-                  </div>
-                )}
+                {customHint && <div className="mt-2 text-xs">{customHint}</div>}
               </div>
             ) : (
               filteredOptions.map((option, index) => (
@@ -525,6 +533,14 @@ export function Combobox({
           </div>
         </PopoverContent>
       </Popover>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {announcement === emptyMessage ? announcement : ""}
+      </div>
       {notice}
     </div>
   );

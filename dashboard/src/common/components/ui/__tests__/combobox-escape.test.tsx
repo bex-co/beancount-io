@@ -41,13 +41,15 @@ describe("Combobox Escape", () => {
     await user.click(input);
     await user.clear(input);
     await user.type(input, "2026-02-30");
-    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "common.noResultsFound",
+    );
 
     await user.keyboard("{Escape}");
 
     // The popup is gone, the draft survives, focus stays put, and nothing was
     // applied — Escape is a dismissal, not a commit.
-    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(input).toHaveValue("2026-02-30");
     expect(input).toHaveFocus();
     expect(onValueChange).not.toHaveBeenCalled();

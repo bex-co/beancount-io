@@ -138,10 +138,12 @@ describe("the filter field completes the term at the caret", () => {
 
     await user.click(screen.getByPlaceholderText("Account"));
     await user.keyboard("{End} Exp");
-    expect(shownOptions()).toEqual([]);
+    expect(screen.getByRole("dialog", { name: "Account" })).toBeVisible();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
     await user.click(screen.getByPlaceholderText("Time"));
     await user.keyboard("{End} 2017");
-    expect(shownOptions()).toEqual([]);
+    expect(screen.getByRole("dialog", { name: "Time" })).toBeVisible();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
