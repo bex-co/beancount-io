@@ -141,9 +141,11 @@ const getStyles = (theme: ColorTheme) =>
       gap: 8,
     },
     emptyText: {
+      flex: 1,
       fontSize: 14,
       color: theme.black80,
       lineHeight: 20,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     olderRow: {
       paddingHorizontal: 16,

@@ -28,9 +28,10 @@ const SURFACES: [string, string][] = [
   // date (w22/047).
   ["components/valuation-sheet/index.tsx", "title"],
   ["components/valuation-sheet/index.tsx", "holding"],
-  // Notifications' section headers and the commit detail's message, author line
-  // and section labels (w22/046).
+  // Notifications' section headers and empty-state copy, and the commit
+  // detail's message, author line and section labels (w22/046, w23-routine/288).
   ["screens/notifications-screen/notifications-screen.tsx", "sectionHeader"],
+  ["screens/notifications-screen/notifications-screen.tsx", "emptyText"],
   ["screens/commit-detail-screen/commit-detail-screen.tsx", "sectionLabel"],
   ["screens/commit-detail-screen/commit-detail-screen.tsx", "messageLine"],
   ["screens/commit-detail-screen/commit-detail-screen.tsx", "messageBody"],
