@@ -1,3 +1,5 @@
+import { downloadBlob } from "./download-blob";
+
 // Cells starting with =, @, tab, or CR — or +/- unless the whole cell is a
 // plain number — may be executed as formulas by spreadsheet applications.
 const FORMULA_PREFIX = /^[\t\r]|^\s*[=+\-@]/;
@@ -67,26 +69,5 @@ export function createCSVBlob(csvContent: string): Blob {
 }
 
 export function downloadCSV(csvContent: string, filename: string): void {
-  const blob = createCSVBlob(csvContent);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.setAttribute("href", url);
-  link.setAttribute("download", filename);
-  link.style.visibility = "hidden";
-
-  let appended = false;
-  try {
-    document.body.appendChild(link);
-    appended = true;
-    link.click();
-  } finally {
-    try {
-      if (appended) {
-        document.body.removeChild(link);
-      }
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }
+  downloadBlob(createCSVBlob(csvContent), filename);
 }

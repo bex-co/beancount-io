@@ -10,7 +10,7 @@ import { PasswordInput } from "@/features/auth/components/password-input";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ScriptRequiredNotice } from "@/features/auth/components/script-required-notice";
-import { useHydrated } from "@/features/auth/lib/use-hydrated";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import type { RegisterFormData } from "@/features/auth/hooks/use-register-form";
 import {
   USERNAME_CHARACTERS,
