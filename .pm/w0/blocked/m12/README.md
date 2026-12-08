@@ -1,6 +1,6 @@
 # w0 · m12 — Reconcile against a statement: a refused balance says why, and every ledger error shows its fix
 
-**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** in progress (t001, t002, t004–t006 done; t003 waits on the dashboard deploy)
+**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** blocked (t001, t002, t004–t006 done; t003 and t007 wait on the production deploy)
 
 ## Tasks (in order)
 
@@ -8,11 +8,27 @@
 | --- | --- | --- | --- |
 | [t001](./done/t001.md) | The Balance form says a balance is checked at the start of its date, and offers the next day after a refusal (w5/1415) — **DONE** | 45m | — |
 | [t002](./done/t002.md) | Errors, the editor and the save warning show the ledger's fix hint (w5/1380) — **DONE** | 45m | — |
-| [t003](./t003.md) | Production check after the dashboard deploy | 20m | t001, t002 |
+| [t003](./t003.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002 |
 | [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t001, t002 |
 | [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
 | [t006](./done/t006.md) | Test coverage — **DONE** | 30m | t004 |
-| [t007](./t007.md) | Closeout | 15m | t003, t006 |
+| [t007](./t007.md) | Closeout — **blocked** | 15m | t003, t006 |
+
+## Blocked
+
+**Blocked 2026-12-08.** Every implementation and closing task that can run here is done. What is left is the production check, t003, and the Closeout, t007, which depends on it.
+
+- **Blocker:** production does not carry the change. Production does not deploy from `main` automatically, and the dashboard change lands in `79502d99d`. Every bullet of the definition of done is checked on production.
+- **Landed on `main`:** `79502d99d` (dashboard; t001, t002 and the closing tasks t004–t006).
+  - The Balance tab's description, linked to the Date and Amount inputs, and the "Use the next day, <date>" action after a ledger refusal, in all 15 locales.
+  - `GetLedgerErrors` selects `hint`. The Errors page, the editor marker, the errors strip above the editor and the save warning show it.
+  - Rendered tests cover each part and fail on the pre-change code. The dashboard gates pass. No browser run against a local build was made, so the 390×844 layout is unchecked until t003.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `79502d99d`. This can be the same deploy that m11 waits on, if it is taken at or after this commit. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t003 as written.
+  - Check that the served journal chunk carries "A balance is checked at the start of its date".
+  - On the QA owner's disposable ledger, at 1440×1000 and 390×844, repeat [source-w5-1415.md](./source-w5-1415.md)'s steps 2–4. Step 3 must still be refused with the description beside it, and **Use the next day, 2026-08-21** must change only the date. Create must then save `2026-08-21 balance Assets:Bank:Checking 6702.01 USD`.
+  - Repeat [source-w5-1380.md](./source-w5-1380.md)'s repro. The save warning, both Errors rows, the strip above the editor and the line-95 hover must each show their hint, and `Included file not found` must look as before.
+  - Restore every file you changed, record the evidence in t003, and run t007.
 
 ## Definition of done
 
