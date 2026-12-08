@@ -6,6 +6,10 @@ const ukDirectoryBrowse: Record<
     message: "Клонувати репозиторій",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Увійдіть, щоб клонувати через Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Завантажити ZIP",
     description: "Menu item to download as ZIP",

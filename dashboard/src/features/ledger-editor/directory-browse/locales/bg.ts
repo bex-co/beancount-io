@@ -6,6 +6,10 @@ const bgDirectoryBrowse: Record<
     message: "Клониране на хранилище",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Влезте, за да клонирате с Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Изтегляне като ZIP",
     description: "Menu item to download as ZIP",

@@ -9,14 +9,42 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+const viewer = vi.hoisted(() => ({
+  authStatus: "signed-in",
+  signUpOpen: true,
+  next: "/ledger/alice/books/files/tree/main/statements?lang=fa#L4",
+}));
+
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <span>{children}</span>
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    search?: { next: string };
+  }) => (
+    <a href={search ? `${to}?${new URLSearchParams(search)}` : to}>
+      {children}
+    </a>
   ),
 }));
 
-vi.mock("@/common/components/authenticated", () => ({
-  Authenticated: ({ children }: { children: React.ReactNode }) => children,
+vi.mock("@/common/hooks/use-is-authenticated", () => ({
+  useIsAuthenticated: () => viewer.authStatus === "signed-in",
+}));
+
+vi.mock("@/common/hooks/use-auth-status", () => ({
+  useAuthStatus: () => viewer.authStatus,
+}));
+
+vi.mock("@/common/hooks/use-deployment-info", () => ({
+  useDeploymentInfo: () => ({ signUpOpen: viewer.signUpOpen }),
+}));
+
+vi.mock("@/common/hooks/use-safe-return-path", () => ({
+  useSafeReturnPath: () => viewer.next,
 }));
 
 const ledgerUrls = vi.hoisted(() => ({
@@ -174,7 +202,47 @@ describe("LedgerCloneUrlMenu download ZIP failures", () => {
 describe("LedgerCloneUrlMenu clone addresses", () => {
   afterEach(() => {
     ledgerUrls.sshUrl = "git@example.com:alice/books.git";
+    viewer.authStatus = "signed-in";
+    viewer.signUpOpen = true;
   });
+
+  it.each([true, false])(
+    "offers guests an archive and a sign-in path when sign-up is %s",
+    async (signUpOpen) => {
+      viewer.authStatus = "signed-out";
+      viewer.signUpOpen = signUpOpen;
+      const user = userEvent.setup();
+      render(
+        <MockedProvider mocks={[]}>
+          <LedgerCloneUrlMenu ledgerId={LEDGER_ID} />
+        </MockedProvider>,
+      );
+      expect(await openDownloadMenu(user)).toBeEnabled();
+
+      const signIn = screen.getByRole("link", {
+        name: "Sign in to clone with Git",
+      });
+      const signInUrl = new URL(
+        signIn.getAttribute("href")!,
+        window.location.origin,
+      );
+      expect(signInUrl.pathname).toBe("/auth/login");
+      expect(signInUrl.searchParams.get("next")).toBe(viewer.next);
+      const signUp = screen.queryByRole("link", { name: "Sign Up" });
+      if (signUpOpen) {
+        const signUpUrl = new URL(
+          signUp!.getAttribute("href")!,
+          window.location.origin,
+        );
+        expect(signUpUrl.pathname).toBe("/auth/sign-up");
+        expect(signUpUrl.searchParams.get("next")).toBe(viewer.next);
+      } else {
+        expect(signUp).not.toBeInTheDocument();
+      }
+      expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    },
+  );
 
   it("opens on the SSH address when the deployment serves one", async () => {
     const user = userEvent.setup();

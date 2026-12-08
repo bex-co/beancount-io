@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { Authenticated } from "@/common/components/authenticated";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
+import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 
 interface LedgerCloneUrlMenuProps {
   ledgerId: string;
@@ -132,15 +133,45 @@ function HttpsCredentialHint() {
         </>
       )}
       {t("ledgerEditor.httpsCredentialHint")}{" "}
-      <Authenticated>
-        <Link
-          to="/settings/api-keys"
-          className="underline underline-offset-2 hover:text-foreground"
-        >
-          {t("ledgerEditor.createAccessToken")}
-        </Link>
-      </Authenticated>
+      <Link
+        to="/settings/api-keys"
+        className="underline underline-offset-2 hover:text-foreground"
+      >
+        {t("ledgerEditor.createAccessToken")}
+      </Link>
     </p>
+  );
+}
+
+function GuestCloneAccess() {
+  const { t } = useTranslations();
+  const { signUpOpen } = useDeploymentInfo();
+  const next = useSafeReturnPath();
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+      <Button
+        asChild
+        size="sm"
+        className="h-auto min-h-8 max-w-full whitespace-normal pointer-coarse:min-h-11"
+      >
+        <Link to="/auth/login" search={{ next }}>
+          {t("ledgerEditor.signInToClone")}
+        </Link>
+      </Button>
+      {signUpOpen && (
+        <Button
+          asChild
+          size="sm"
+          variant="ghost"
+          className="pointer-coarse:min-h-11"
+        >
+          <Link to="/auth/sign-up" search={{ next }}>
+            {t("auth.signUp")}
+          </Link>
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -246,9 +277,9 @@ export default function LedgerCloneUrlMenu({
             </h2>
           </div>
 
-          {/* Tabs and Input */}
-          <div className="p-4 space-y-3">
+          <Authenticated fallback={<GuestCloneAccess />}>
             <Tabs
+              className="p-4"
               value={sshUrl ? activeTab : "https"}
               onValueChange={setActiveTab}
             >
@@ -282,7 +313,7 @@ export default function LedgerCloneUrlMenu({
                 </TabsContent>
               )}
             </Tabs>
-          </div>
+          </Authenticated>
 
           {/* Footer */}
           <div className="border-t px-4 py-3 space-y-1">

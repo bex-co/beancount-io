@@ -6,6 +6,10 @@ const ruDirectoryBrowse: Record<
     message: "Клонировать репозиторий",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Войдите, чтобы клонировать с помощью Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Скачать ZIP",
     description: "Menu item to download as ZIP",

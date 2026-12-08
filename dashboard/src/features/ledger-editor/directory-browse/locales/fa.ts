@@ -6,6 +6,10 @@ const faDirectoryBrowse: Record<
     message: "کپی مخزن",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "برای کلون کردن با Git وارد شوید",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "دانلود ZIP",
     description: "Menu item to download as ZIP",

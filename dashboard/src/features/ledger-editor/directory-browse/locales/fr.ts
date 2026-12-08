@@ -6,6 +6,10 @@ const frDirectoryBrowse: Record<
     message: "Cloner le dépôt",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Connectez-vous pour cloner avec Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Télécharger en ZIP",
     description: "Menu item to download as ZIP",

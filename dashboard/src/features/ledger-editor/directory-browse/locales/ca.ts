@@ -6,6 +6,10 @@ const caDirectoryBrowse: Record<
     message: "Clonar repositori",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Inicia la sessió per clonar amb Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Descarregar ZIP",
     description: "Menu item to download as ZIP",

@@ -6,6 +6,10 @@ const skDirectoryBrowse: Record<
     message: "Klonovať repozitár",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Prihláste sa, ak chcete klonovať pomocou Gitu",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Stiahnuť ZIP",
     description: "Menu item to download as ZIP",

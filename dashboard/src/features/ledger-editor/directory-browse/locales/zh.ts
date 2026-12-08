@@ -6,6 +6,10 @@ const zhDirectoryBrowse: Record<
     message: "克隆仓库",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "登录以使用 Git 克隆",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "下载 ZIP",
     description: "Menu item to download as ZIP",

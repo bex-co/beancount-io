@@ -6,6 +6,10 @@ const koDirectoryBrowse: Record<
     message: "저장소 복제",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Git으로 복제하려면 로그인하세요",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "ZIP 다운로드",
     description: "Menu item to download as ZIP",

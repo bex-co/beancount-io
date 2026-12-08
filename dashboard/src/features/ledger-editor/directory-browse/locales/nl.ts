@@ -6,6 +6,10 @@ const nlDirectoryBrowse: Record<
     message: "Repository klonen",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Meld je aan om met Git te klonen",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "ZIP downloaden",
     description: "Menu item to download as ZIP",

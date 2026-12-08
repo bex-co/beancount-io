@@ -6,6 +6,10 @@ const esDirectoryBrowse: Record<
     message: "Clonar repositorio",
     description: "Header for clone repository dialog",
   },
+  "ledgerEditor.signInToClone": {
+    message: "Inicia sesión para clonar con Git",
+    description: "Sign-in action in the Git Clone menu for a guest",
+  },
   "ledgerEditor.downloadZip": {
     message: "Descargar ZIP",
     description: "Menu item to download as ZIP",
