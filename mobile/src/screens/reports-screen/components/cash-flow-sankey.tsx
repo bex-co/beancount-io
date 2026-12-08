@@ -17,6 +17,7 @@ import { ColorTheme } from "@/types/theme-props";
 import { fontSizes, gutter, space, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { isolateParts } from "@/common/bidi";
 import { LEADING_TEXT_ALIGN, LTR_PLOT } from "@/common/rtl";
 import { LoadingTile } from "@/components/loading-tile";
 import type { AccountNode } from "@/components/account-list/select-account-list";
@@ -344,104 +345,101 @@ function CashFlowSankeyPlot({
   ].join(". ");
 
   return (
-    <View
-      style={styles.plot}
-      onLayout={onLayout}
-      accessible
-      accessibilityLabel={spokenSummary}
-    >
-      <Svg width={width} height={SANKEY_HEIGHT}>
-        {graph?.links.map((link, index) => {
-          if (!isLayoutNode(link.source) || !isLayoutNode(link.target)) {
-            return null;
-          }
-          const d = sankeyRibbonPath(link);
-          if (!d) {
-            return null;
-          }
-          const colorNode =
-            link.target.role !== "hub" ? link.target : link.source;
-          const key = `${link.source.id}->${link.target.id}`;
-          return (
-            <AnimatedRibbon
-              key={`link-${index}`}
-              d={d}
-              color={nodeColor(colorNode)}
-              progress={entrance}
-              dimmed={pressed !== null && pressed !== key}
-              onPressIn={() => setPressed(key)}
-              onPressOut={() => setPressed(null)}
-            />
-          );
-        })}
-        {graph?.nodes.map((node) => {
-          const box = nodeBox(node);
-          if (!box) {
-            return null;
-          }
-          return (
-            <AnimatedNodeRect
-              key={`node-${node.id}`}
-              x={box.x0}
-              y={box.y0}
-              width={Math.max(0, box.x1 - box.x0)}
-              height={Math.max(0, box.y1 - box.y0)}
-              fill={nodeColor(node)}
-              progress={entrance}
-            />
-          );
-        })}
-        {graph?.nodes.map((node) => {
-          if (node.role === "hub") {
-            return null;
-          }
-          const box = nodeBox(node);
-          if (!box) {
-            return null;
-          }
-          // A node shorter than one line of label text can't host a readable
-          // caption — drawing one just stacks "Health" / "Transport" on top
-          // of each other when the range is long and the tail is thin.
-          if (box.y1 - box.y0 < fontSizes.xs) {
-            return null;
-          }
-          const isSource = (node.targetLinks?.length ?? 0) === 0;
-          const x = isSource ? box.x0 - LABEL_GAP : box.x1 + LABEL_GAP;
-          const y = (box.y0 + box.y1) / 2;
-          // The name and its "(income)" / "(expenses)" suffix on a line each
-          // when the node is tall enough, so two groups of one name differ
-          // (w21/540); a short node keeps one cut line.
-          // Cut by width alone: ten characters cut "(Einnahmen)" (w21/768).
-          const lines = sankeyLabelLines(node.label, Infinity);
-          const twoLines =
-            lines.length === 2 && box.y1 - box.y0 >= LABEL_TWO_LINE_HEIGHT;
-          // Cut to the label column too, which a node's label runs into
-          // from the card's edge (w21/749).
-          const shown = (twoLines ? lines : [node.label]).map((text) =>
-            fitSankeyLabel(text, LABEL_COL - LABEL_GAP, fontSizes.xs),
-          );
-          return shown.map((text, index) => (
-            <SvgText
-              key={`label-${node.id}-${index}`}
-              x={x}
-              y={y + (index - (shown.length - 1) / 2) * LABEL_LINE_HEIGHT}
-              fontSize={fontSizes.xs}
-              fill={theme.text01}
-              textAnchor={isSource ? "end" : "start"}
-              alignmentBaseline="middle"
-            >
-              {text}
-            </SvgText>
-          ));
-        })}
-      </Svg>
+    <View onLayout={onLayout} accessible accessibilityLabel={spokenSummary}>
+      <View style={styles.plot}>
+        <Svg width={width} height={SANKEY_HEIGHT}>
+          {graph?.links.map((link, index) => {
+            if (!isLayoutNode(link.source) || !isLayoutNode(link.target)) {
+              return null;
+            }
+            const d = sankeyRibbonPath(link);
+            if (!d) {
+              return null;
+            }
+            const colorNode =
+              link.target.role !== "hub" ? link.target : link.source;
+            const key = `${link.source.id}->${link.target.id}`;
+            return (
+              <AnimatedRibbon
+                key={`link-${index}`}
+                d={d}
+                color={nodeColor(colorNode)}
+                progress={entrance}
+                dimmed={pressed !== null && pressed !== key}
+                onPressIn={() => setPressed(key)}
+                onPressOut={() => setPressed(null)}
+              />
+            );
+          })}
+          {graph?.nodes.map((node) => {
+            const box = nodeBox(node);
+            if (!box) {
+              return null;
+            }
+            return (
+              <AnimatedNodeRect
+                key={`node-${node.id}`}
+                x={box.x0}
+                y={box.y0}
+                width={Math.max(0, box.x1 - box.x0)}
+                height={Math.max(0, box.y1 - box.y0)}
+                fill={nodeColor(node)}
+                progress={entrance}
+              />
+            );
+          })}
+          {graph?.nodes.map((node) => {
+            if (node.role === "hub") {
+              return null;
+            }
+            const box = nodeBox(node);
+            if (!box) {
+              return null;
+            }
+            // A node shorter than one line of label text can't host a readable
+            // caption — drawing one just stacks "Health" / "Transport" on top
+            // of each other when the range is long and the tail is thin.
+            if (box.y1 - box.y0 < fontSizes.xs) {
+              return null;
+            }
+            const isSource = (node.targetLinks?.length ?? 0) === 0;
+            const x = isSource ? box.x0 - LABEL_GAP : box.x1 + LABEL_GAP;
+            const y = (box.y0 + box.y1) / 2;
+            // The name and its "(income)" / "(expenses)" suffix on a line each
+            // when the node is tall enough, so two groups of one name differ
+            // (w21/540); a short node keeps one cut line.
+            // Cut by width alone: ten characters cut "(Einnahmen)" (w21/768).
+            const lines = sankeyLabelLines(node.label, Infinity);
+            const twoLines =
+              lines.length === 2 && box.y1 - box.y0 >= LABEL_TWO_LINE_HEIGHT;
+            // Cut to the label column too, which a node's label runs into
+            // from the card's edge (w21/749).
+            const shown = (twoLines ? lines : [node.label]).map((text) =>
+              fitSankeyLabel(text, LABEL_COL - LABEL_GAP, fontSizes.xs),
+            );
+            return shown.map((text, index) => (
+              <SvgText
+                key={`label-${node.id}-${index}`}
+                x={x}
+                y={y + (index - (shown.length - 1) / 2) * LABEL_LINE_HEIGHT}
+                fontSize={fontSizes.xs}
+                fill={theme.text01}
+                textAnchor={isSource ? "end" : "start"}
+                alignmentBaseline="middle"
+              >
+                {text}
+              </SvgText>
+            ));
+          })}
+        </Svg>
+      </View>
       {unlabeled.length > 0 ? (
         <Text
           key={`unlabeled-${fontScale}`}
           style={styles.unlabeled}
           testID="sankey-unlabeled-nodes"
         >
-          {unlabeled.join(" · ")}
+          {isolateParts(unlabeled, " · ")}
         </Text>
       ) : null}
       <ChartLegend>

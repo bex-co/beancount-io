@@ -3100,6 +3100,7 @@ describe("CashFlowSankey live font-scale remeasurement", () => {
       "@/common/hooks/use-ledger-root-names": {
         useLedgerRootNames: () => ({}),
       },
+      "@/common/bidi": bidi,
       "@/common/rtl": { LEADING_TEXT_ALIGN: "left", LTR_PLOT: {} },
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/common/d3/chart-chrome": {
