@@ -13,6 +13,7 @@ import {
   type MockLazyQueryTuple,
 } from "@/test/apollo-test-utils";
 import type { QueryShellQuery } from "@/graphql/definitions";
+import { BQL_QUERY_SNIPPETS } from "../../lib/bql-completion-snippets";
 
 const mockNavigate = vi.fn();
 const mockExecuteQuery = vi.fn();
@@ -31,7 +32,38 @@ const monacoHarness = vi.hoisted(() => ({
   // Holds the editor's mount, as the real wrapper does until Monaco's
   // stylesheet has loaded.
   mountGate: null as null | Promise<void>,
+  options: null as null | Record<string, unknown>,
+  completionProvider: null as null | CompletionProvider,
+  trigger: null as null | ((...args: unknown[]) => void),
 }));
+
+type Position = { lineNumber: number; column: number };
+type CompletionProvider = {
+  provideCompletionItems: (
+    model: ReturnType<typeof textModel>,
+    position: Position,
+  ) => {
+    suggestions: Array<{
+      label: string;
+      filterText?: string;
+      insertText: string;
+      range: unknown;
+    }>;
+  };
+};
+
+/** The text-model calls a completion provider makes, over `text`. */
+function textModel(text: string) {
+  const lines = text.split("\n");
+  return {
+    getValue: () => text,
+    getLineContent: (lineNumber: number) => lines[lineNumber - 1],
+    getWordUntilPosition: ({ lineNumber, column }: Position) => {
+      const word = /\w*$/.exec(lines[lineNumber - 1].slice(0, column - 1))![0];
+      return { word, startColumn: column - word.length, endColumn: column };
+    },
+  };
+}
 
 vi.mock("@tanstack/react-router", () => ({
   // The page guards unsaved input with a router blocker (w3-routine/675).
@@ -123,8 +155,10 @@ vi.mock("@/common/components/monaco-editor", () => ({
     value,
     onChange,
     onMount,
+    options,
   }: {
     value: string;
+    options?: Record<string, unknown>;
     onChange?: (value: string | undefined) => void;
     onMount?: (
       editor: {
@@ -132,6 +166,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
         addCommand: (keybinding: number, handler: () => void) => void;
         focus: () => void;
         onDidDispose: (handler: () => void) => void;
+        trigger: (...args: unknown[]) => void;
       },
       monaco: {
         KeyMod: { CtrlCmd: number };
@@ -141,12 +176,16 @@ vi.mock("@/common/components/monaco-editor", () => ({
           register: () => void;
           setMonarchTokensProvider: () => void;
           setLanguageConfiguration: () => void;
-          registerCompletionItemProvider: () => void;
+          registerCompletionItemProvider: (
+            language: string,
+            provider: CompletionProvider,
+          ) => { dispose: () => void };
           CompletionItemKind: { Snippet: number };
         };
       },
     ) => void;
   }) => {
+    monacoHarness.options = options ?? null;
     const input = useRef<HTMLTextAreaElement>(null);
     useEffect(() => {
       const editor = {
@@ -159,6 +198,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
         // Production disposes Monaco providers on editor dispose
         // (index.tsx). The mock must expose it or onMount throws.
         onDidDispose: vi.fn(),
+        trigger: (...args: unknown[]) => monacoHarness.trigger?.(...args),
       };
       const monaco = {
         KeyMod: { CtrlCmd: monacoHarness.KeyModCtrlCmd },
@@ -168,7 +208,13 @@ vi.mock("@/common/components/monaco-editor", () => ({
           register: vi.fn(),
           setMonarchTokensProvider: vi.fn(),
           setLanguageConfiguration: vi.fn(),
-          registerCompletionItemProvider: vi.fn(),
+          registerCompletionItemProvider: (
+            _language: string,
+            provider: CompletionProvider,
+          ) => {
+            monacoHarness.completionProvider = provider;
+            return { dispose: vi.fn() };
+          },
           CompletionItemKind: { Snippet: 27 },
         },
       };
@@ -256,6 +302,9 @@ describe("LedgerQueryPage", () => {
     monacoHarness.registeredKeybinding = null;
     monacoHarness.editorValue = "select * from accounts";
     monacoHarness.mountGate = null;
+    monacoHarness.options = null;
+    monacoHarness.completionProvider = null;
+    monacoHarness.trigger = vi.fn();
     seenStorageKeys.length = 0;
     rootProfile.profile = null;
     mockExecuteQuery.mockReset();
@@ -723,6 +772,96 @@ describe("LedgerQueryPage", () => {
       "Assets:Current:Cash",
     );
     expect(screen.queryByText("Assets:US:BofA")).not.toBeInTheDocument();
+  });
+
+  describe("the editor keeps what the reader types (w5/1324, w5/1325)", () => {
+    /** Suggestions with the cursor at the end of `text`. */
+    async function suggestionsFor(text: string) {
+      await waitFor(() => {
+        expect(monacoHarness.completionProvider).not.toBeNull();
+      });
+      const lines = text.split("\n");
+      return monacoHarness.completionProvider!.provideCompletionItems(
+        textModel(text),
+        { lineNumber: lines.length, column: lines.at(-1)!.length + 1 },
+      ).suggestions;
+    }
+
+    it("opens a typed-into suggestion list with no row chosen, so Enter adds a line", () => {
+      renderPage();
+      expect(monacoHarness.options).toMatchObject({
+        suggest: { selectionMode: "never" },
+      });
+    });
+
+    it("lets Tab and Shift+Tab leave the editor instead of indenting", () => {
+      renderPage();
+      expect(monacoHarness.options).toMatchObject({ tabFocusMode: true });
+    });
+
+    it("offers whole queries for an empty editor and a first word", async () => {
+      renderPage();
+      const labels = BQL_QUERY_SNIPPETS.map((snippet) => snippet.label);
+      expect((await suggestionsFor("")).map((s) => s.label)).toEqual(labels);
+      const typed = await suggestionsFor("sel");
+      expect(typed.map((s) => s.label)).toEqual(labels);
+      // A chosen one replaces the word typed, and only that word.
+      expect(typed[0]).toMatchObject({
+        insertText: "select * from accounts",
+        range: {
+          startLineNumber: 1,
+          endLineNumber: 1,
+          startColumn: 1,
+          endColumn: 4,
+        },
+      });
+    });
+
+    it("offers none on a later line of a query under way", async () => {
+      renderPage();
+      expect(
+        await suggestionsFor("SELECT account, sum(position)\nFROM"),
+      ).toEqual([]);
+      expect(
+        await suggestionsFor("SELECT account, sum(position)\naccount"),
+      ).toEqual([]);
+    });
+
+    it("closes a list with no row chosen on Tab, so focus does not stop on it", () => {
+      renderPage();
+      const editor = screen.getByTestId("bql-editor");
+      // Monaco renders its suggestion list inside the editor.
+      const list = document.createElement("div");
+      list.className = "suggest-widget visible";
+      list.innerHTML =
+        '<div class="monaco-list-row">select * from accounts</div>';
+      editor.after(list);
+
+      fireEvent.keyDown(editor, { key: "Tab" });
+      expect(monacoHarness.trigger).toHaveBeenCalledWith(
+        "keyboard",
+        "hideSuggestWidget",
+        null,
+      );
+
+      // A chosen row keeps Tab, which inserts it.
+      vi.mocked(monacoHarness.trigger!).mockClear();
+      list.firstElementChild!.classList.add("focused");
+      fireEvent.keyDown(editor, { key: "Tab" });
+      expect(monacoHarness.trigger).not.toHaveBeenCalled();
+
+      // With no list open, Tab is left to the browser.
+      list.remove();
+      fireEvent.keyDown(editor, { key: "Tab" });
+      expect(monacoHarness.trigger).not.toHaveBeenCalled();
+    });
+
+    it("matches them on text with no space, so a second word closes the list", async () => {
+      renderPage();
+      for (const suggestion of await suggestionsFor("")) {
+        expect(suggestion.filterText).toMatch(/^select_from_[a-z]+$/);
+      }
+    });
   });
 
   describe("editor focus when Monaco finishes loading (w4/974)", () => {

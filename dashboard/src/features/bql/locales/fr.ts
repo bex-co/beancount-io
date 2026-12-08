@@ -21,6 +21,12 @@ const frBql: Record<string, TranslationEntry> = {
       "Appuyez sur Cmd+Entrée (Mac) ou Ctrl+Entrée (Windows/Linux) pour exécuter la requête",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Cette requête est trop longue pour l'adresse de la page : un favori ou un lien vers cette page ne la contiendra pas. Elle est enregistrée dans l'historique des requêtes.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Historique des requêtes",
     description: "Section title for query history",

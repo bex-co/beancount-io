@@ -21,6 +21,12 @@ const ptBql: Record<string, TranslationEntry> = {
       "Pressione Cmd+Enter (Mac) ou Ctrl+Enter (Windows/Linux) para executar a consulta",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Esta consulta é longa demais para o endereço da página, então um favorito ou link para esta página não a incluirá. Ela está salva no histórico de consultas.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Histórico de consultas",
     description: "Section title for query history",

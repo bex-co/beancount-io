@@ -8,6 +8,7 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
+  type KeyboardEvent,
 } from "react";
 import { QueryShellDocument } from "@/graphql/definitions";
 import {
@@ -30,11 +31,22 @@ import { useRootContext } from "@/common/hooks/use-root-context";
 import { track } from "@/common/analytics";
 import {
   BQL_QUERY_SNIPPETS,
+  bqlQuerySnippetFilterText,
   bqlQuerySnippetRange,
   shouldOfferBqlQuerySnippets,
 } from "../lib/bql-completion-snippets";
 
 const DEFAULT_QUERY = "select * from accounts";
+
+/**
+ * The longest query, URI-encoded, that the page keeps in its address. The
+ * dashboard's server refuses a request line and headers over 16 KiB with 431,
+ * and the proxies in front answer 502 or 520, so a longer query left an
+ * address that no longer loaded; this leaves room for cookies (w5/1431).
+ */
+const ADDRESS_QUERY_LIMIT = 8000;
+const fitsAddress = (query: string) =>
+  encodeURIComponent(query).length <= ADDRESS_QUERY_LIMIT;
 
 export default function LedgerQueryPage() {
   const { t } = useTranslations();
@@ -60,6 +72,10 @@ export default function LedgerQueryPage() {
   const [pageQuery, setPageQuery] = useState(openingQuery);
   const typedQuery =
     queryText.trim() !== "" && queryText.trim() !== pageQuery.trim();
+  // The query the page last put in the editor was too long for the address,
+  // which then holds no query.
+  const queryOutOfAddress =
+    !fitsAddress(pageQuery) && pageQuery.trim() !== urlQuery?.trim();
   const isDarkTheme = useIsDarkTheme();
   // Signed-in history is keyed by user id: one browser can serve several
   // users in turn, and sign-out must not leak queries to the next visitor.
@@ -202,15 +218,21 @@ export default function LedgerQueryPage() {
       if (!rawQuery.trim()) return;
 
       const q = rawQuery.trim();
-      // Mark as executed so the URL useEffect won't re-execute it
-      executedQueriesRef.current.add(q);
+      // Too long a query leaves the address bare rather than unloadable: it
+      // still runs and heads the history, which a reload opens instead. The
+      // previous query stays out too, or a reload would run what was not
+      // just run.
+      const inAddress = fitsAddress(q);
+      // Mark as executed so the URL useEffect won't re-execute it; a query
+      // kept out of the address never reaches that effect.
+      if (inAddress) executedQueriesRef.current.add(q);
       setPageQuery(q);
 
       // Update URL for bookmarkability. The page stays, with the editor and
       // whatever is typed next, so this is no departure to ask about.
       void navigate({
         to: ".",
-        search: { query: q },
+        search: inAddress ? { query: q } : {},
         replace: true,
         ignoreBlocker: true,
       });
@@ -257,6 +279,19 @@ export default function LedgerQueryPage() {
     submitQuery(text);
   };
 
+  // Tab leaves the editor (tabFocusMode), but with the suggestion list open
+  // and no row chosen it stopped on the list first. Close the list, so Tab
+  // goes straight to the next control; a chosen row still takes Tab
+  // (w5/1325).
+  const closeUnchosenSuggestions = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey)
+      return;
+    const list = event.currentTarget.querySelector(".suggest-widget.visible");
+    if (list && !list.querySelector(".monaco-list-row.focused")) {
+      editorRef.current?.trigger("keyboard", "hideSuggestWidget", null);
+    }
+  };
+
   // Returned, so a card's retry stays busy until its read settles.
   const handleExecuteFromHistory = (query: string) =>
     executeQueryAndCache(query);
@@ -300,7 +335,10 @@ export default function LedgerQueryPage() {
         })}
       />
       <div className="overflow-clip rounded-xl border bg-card shadow-sm">
-        <div className="overflow-hidden">
+        <div
+          className="overflow-hidden"
+          onKeyDownCapture={closeUnchosenSuggestions}
+        >
           <Editor
             ariaLabel={t("bql.queryEditorLabel")}
             height="200px"
@@ -330,10 +368,12 @@ export default function LedgerQueryPage() {
                   {
                     provideCompletionItems: (model, position) => {
                       const word = model.getWordUntilPosition(position);
-                      const lineContent = model.getLineContent(
-                        position.lineNumber,
-                      );
-                      if (!shouldOfferBqlQuerySnippets(lineContent, word)) {
+                      if (
+                        !shouldOfferBqlQuerySnippets(
+                          model.getValue(),
+                          word.word,
+                        )
+                      ) {
                         return { suggestions: [] };
                       }
                       const range = bqlQuerySnippetRange(
@@ -342,6 +382,7 @@ export default function LedgerQueryPage() {
                       );
                       const suggestions = BQL_QUERY_SNIPPETS.map((snippet) => ({
                         label: snippet.label,
+                        filterText: bqlQuerySnippetFilterText(snippet.label),
                         kind: monaco.languages.CompletionItemKind.Snippet,
                         insertText: snippet.insertText,
                         documentation: snippet.documentation,
@@ -376,6 +417,11 @@ export default function LedgerQueryPage() {
               if (!active || active === document.body) editor.focus();
             }}
             options={{
+              // Tab and Shift+Tab leave the editor for the controls around
+              // it, as in Entry Context (w5/1145); the page focuses the
+              // editor on load, where Tab used to indent and trap the
+              // keyboard (w5/1325).
+              tabFocusMode: true,
               minimap: { enabled: false },
               scrollBeyondLastLine: false,
               wordWrap: "on",
@@ -395,6 +441,11 @@ export default function LedgerQueryPage() {
               suggest: {
                 showKeywords: true,
                 showSnippets: true,
+                // A list that opens as the reader types has no row chosen,
+                // so Enter adds a new line instead of replacing the query
+                // with its first row; Arrow Down or Ctrl+Space chooses one
+                // (w5/1324).
+                selectionMode: "never",
               },
               quickSuggestions: {
                 other: true,
@@ -411,6 +462,11 @@ export default function LedgerQueryPage() {
           <div className="border-t px-4 pt-3 empty:hidden">
             <DraftSessionNotice />
           </div>
+        )}
+        {queryOutOfAddress && (
+          <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+            {t("bql.queryTooLongForAddress")}
+          </p>
         )}
         <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="hidden text-xs text-muted-foreground pointer-fine:block">

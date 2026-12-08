@@ -495,6 +495,56 @@ describe("BQL query navigation through LedgerLayout", () => {
     ]);
   });
 
+  it("runs a query too long for the address without writing it there (w5/1431)", async () => {
+    const app = await mountQueryPage();
+    await app.resolve(LEDGER_A, QUERY_A, 303);
+    const editor = screen.getByRole("textbox", { name: "BQL editor" });
+    const execute = screen.getByRole("button", { name: "Execute Query" });
+    // About 12 KB, the size that made a reload answer 431.
+    const LONG = `SELECT date, payee, narration, account, position WHERE year = 2016 AND (account ~ '^Expenses:Food'${"\n  OR account ~ '^Expenses:Category000:Subcategory'".repeat(230)}) ORDER BY date DESC`;
+    const note = /too long to keep in the page address/;
+
+    fireEvent.change(editor, { target: { value: LONG } });
+    fireEvent.click(execute);
+    await waitFor(() =>
+      expect(app.pending.has(operationKey(LEDGER_A, LONG))).toBe(true),
+    );
+    // The address holds no query at all, not the shorter one before it,
+    // which a reload would otherwise run.
+    await waitFor(() =>
+      expect(app.router.state.location.search).not.toHaveProperty("query"),
+    );
+    expect(app.router.state.location.href).not.toContain("query=");
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    // It ran with its full text and heads the history.
+    await app.resolve(LEDGER_A, LONG, 184);
+    const cards = document.querySelectorAll("summary pre");
+    expect(cards[0].textContent).toBe(LONG);
+    await waitFor(() =>
+      expect(
+        within(cards[0].closest("details")!).getByRole("cell"),
+      ).toHaveTextContent("184"),
+    );
+    expect(editor).toHaveValue(LONG);
+
+    // A later short query still writes its own and runs exactly once.
+    fireEvent.change(editor, { target: { value: QUERY_B } });
+    fireEvent.click(execute);
+    await waitFor(() =>
+      expect(app.router.state.location.search).toMatchObject({
+        query: QUERY_B,
+      }),
+    );
+    await app.resolve(LEDGER_A, QUERY_B, 404);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(app.requests).toEqual([
+      operationKey(LEDGER_A, QUERY_A),
+      operationKey(LEDGER_A, LONG),
+      operationKey(LEDGER_A, QUERY_B),
+    ]);
+  });
+
   it("ignores a previous ledger's delayed result after switching ledgers", async () => {
     const app = await mountQueryPage();
     const previousEditor = screen.getByRole("textbox", { name: "BQL editor" });

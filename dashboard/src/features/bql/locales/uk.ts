@@ -21,6 +21,12 @@ const ukBql: Record<string, TranslationEntry> = {
       "Натисніть Cmd+Enter (Mac) або Ctrl+Enter (Windows/Linux) для виконання запиту",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Цей запит задовгий для адреси сторінки, тож закладка чи посилання на цю сторінку не міститиме його. Його збережено в історії запитів.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Історія запитів",
     description: "Section title for query history",

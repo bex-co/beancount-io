@@ -21,6 +21,12 @@ const bgBql: Record<string, TranslationEntry> = {
       "Натиснете Cmd+Enter (Mac) или Ctrl+Enter (Windows/Linux), за да изпълните заявка",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Тази заявка е твърде дълга, за да се запази в адреса на страницата, затова отметка или връзка към тази страница няма да я съдържа. Тя е запазена в историята на заявките.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "История на заявките",
     description: "Section title for query history",

@@ -20,6 +20,7 @@ import { Amount } from "@/common/components/amount";
 import {
   formatInventoryEntries,
   formatInventoryLikeCell,
+  isInventoryLikeDtype,
 } from "@/common/lib/format/inventory-cell";
 import { parseQueryChart } from "../lib/chart-utils";
 import { QueryResultChart } from "./query-result-chart";
@@ -31,6 +32,10 @@ import {
   getQueryErrorFeedback,
   isRetryableQueryError,
 } from "../lib/query-error";
+import {
+  resultRowsForClipboard,
+  selectedResultRows,
+} from "../lib/result-clipboard";
 
 /** Height of an ordinary one-line row, and the starting guess for measurement. */
 const ROW_HEIGHT = 36;
@@ -68,6 +73,18 @@ interface QueryResultCardProps {
 const NUMERIC_DTYPES = new Set(["Decimal", "int", "float"]);
 
 /**
+ * What a result cell shows, as text: the copy a clipboard gets. The units of
+ * an inventory are joined with ", ", not the CSV's line breaks.
+ */
+function queryCellText(cell: unknown, dtype: string | null | undefined) {
+  const inventoryText = formatInventoryLikeCell(cell, dtype);
+  if (inventoryText !== null) return inventoryText.replace(/\r\n/g, ", ");
+  // Unrecognized object shapes stay readable without crashing.
+  if (typeof cell === "object" && cell !== null) return JSON.stringify(cell);
+  return String(cell ?? "");
+}
+
+/**
  * One result cell. Numbers and every amount run read left to right inside an
  * RTL page, so a Persian result keeps "-1.25" rather than "1.25-" (w4/1052);
  * text, accounts and dates keep the page's direction.
@@ -76,18 +93,13 @@ function renderQueryCell(
   cell: unknown,
   dtype: string | null | undefined,
 ): ReactNode {
-  const inventoryText = formatInventoryLikeCell(cell, dtype);
-  if (inventoryText !== null) {
-    if (inventoryText === "") return inventoryText;
-    if (cell === null || typeof cell !== "object" || Array.isArray(cell)) {
-      return <Amount>{inventoryText}</Amount>;
-    }
+  const text = queryCellText(cell, dtype);
+  if (text === "") return text;
+  if (typeof cell === "object" && cell !== null) {
+    if (!isInventoryLikeDtype(dtype) || Array.isArray(cell)) return text;
     const entries = formatInventoryEntries(cell);
-    if (entries.length <= 1) {
-      return <Amount>{inventoryText.replace(/\r\n/g, ", ")}</Amount>;
-    }
-    // One element per unit, as Holdings renders the same data: the CRLF-joined
-    // text from the formatter is the CSV's shape, not the screen's.
+    if (entries.length <= 1) return <Amount>{text}</Amount>;
+    // One element per unit, as Holdings renders the same data.
     return (
       <span className="inline-flex flex-col leading-tight">
         {entries.map(({ currency, amount }) => (
@@ -98,14 +110,7 @@ function renderQueryCell(
       </span>
     );
   }
-
-  if (typeof cell === "object" && cell !== null) {
-    // Unrecognized object shapes stay readable without crashing.
-    return JSON.stringify(cell);
-  }
-
-  const text = String(cell ?? "");
-  return text !== "" && dtype != null && NUMERIC_DTYPES.has(dtype) ? (
+  return dtype != null && NUMERIC_DTYPES.has(dtype) ? (
     <Amount>{text}</Amount>
   ) : (
     text
@@ -196,6 +201,7 @@ function QueryResultTable({ table }: { table: ResultTable }) {
   const releaseEnd = () => {
     pinnedToEnd.current = false;
   };
+
   const trackEnd = (event: KeyboardEvent<HTMLDivElement>) => {
     pinnedToEnd.current = event.key === "End";
     if (pinnedToEnd.current) {
@@ -206,6 +212,41 @@ function QueryResultTable({ table }: { table: ResultTable }) {
       });
     }
   };
+
+  // A copy starts wherever the selection does, often above the table, so
+  // listen on the document; a copy that covers this table's cells writes
+  // its rows and columns (w5/1444).
+  const tableRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const copyRows = (event: ClipboardEvent) => {
+      if (!tableRef.current || !event.clipboardData || event.defaultPrevented)
+        return;
+      const selected = selectedResultRows(
+        tableRef.current,
+        document.getSelection(),
+      );
+      if (!selected) return;
+      // Rows carry aria-rowindex: 1 for the header, then index + 2.
+      const indexes = selected.map(
+        (row) => Number(row.getAttribute("aria-rowindex")) - 2,
+      );
+      const { text, html } = resultRowsForClipboard(
+        indexes[0] < 0 ? headers : null,
+        indexes
+          .filter((index) => index >= 0)
+          .map((index) =>
+            rows[index].map((cell, column) =>
+              queryCellText(cell, dtypes[column]),
+            ),
+          ),
+      );
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", text);
+      event.clipboardData.setData("text/html", html);
+    };
+    document.addEventListener("copy", copyRows);
+    return () => document.removeEventListener("copy", copyRows);
+  }, [headers, rows, dtypes]);
 
   if (rows.length === 0) {
     return (
@@ -233,6 +274,7 @@ function QueryResultTable({ table }: { table: ResultTable }) {
       {/* One horizontal scroll owner wraps header + body so columns stay aligned. */}
       <div className="overflow-x-auto border rounded-lg">
         <div
+          ref={tableRef}
           role="table"
           aria-label={t("page.bql.queryResult")}
           aria-rowcount={rows.length + 1}

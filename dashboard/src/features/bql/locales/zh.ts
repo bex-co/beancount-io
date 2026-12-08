@@ -20,6 +20,12 @@ const zhBql: Record<string, TranslationEntry> = {
     message: "按 Cmd+Enter（Mac）或 Ctrl+Enter（Windows/Linux）执行查询",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "此查询太长，无法保留在页面地址中，因此此页面的书签或链接不会包含它。它已保存在查询历史中。",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "查询历史",
     description: "Section title for query history",

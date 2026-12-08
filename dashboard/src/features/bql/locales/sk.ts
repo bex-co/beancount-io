@@ -21,6 +21,12 @@ const skBql: Record<string, TranslationEntry> = {
       "Stlačte Cmd+Enter (Mac) alebo Ctrl+Enter (Windows/Linux) pre vykonanie dotazu",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Tento dotaz je príliš dlhý na adresu stránky, takže ho záložka ani odkaz na túto stránku nebude obsahovať. Je uložený v histórii dotazov.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "História dotazov",
     description: "Section title for query history",

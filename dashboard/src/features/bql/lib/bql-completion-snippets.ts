@@ -35,17 +35,30 @@ export const BQL_QUERY_SNIPPETS = [
 ] as const;
 
 /**
- * Whole-query snippets replace the typed word (e.g. `sel` → full SELECT), not
- * insert at the cursor. Suppress them when the line already has other statement
- * text so we do not splice a SELECT into the middle of a query.
+ * Whole-query snippets stand in for the whole query, so they are offered only
+ * while the word being typed is all the editor holds. Any other text, on this
+ * line or another, is a query under way: `FROM` alone on line 2 continues the
+ * SELECT above it and must not become a second query (w5/1324). A word holds
+ * no whitespace, so this is the trimmed text being that word.
  */
 export function shouldOfferBqlQuerySnippets(
-  lineContent: string,
-  word: BqlSnippetWord,
+  query: string,
+  word: string,
 ): boolean {
-  const before = lineContent.slice(0, word.startColumn - 1);
-  const after = lineContent.slice(word.endColumn - 1);
-  return before.trim() === "" && after.trim() === "";
+  return query.trim() === word;
+}
+
+/**
+ * What the suggestion list matches the typed text against. Monaco keeps an
+ * open list's items when the reader starts a new word and matches them against
+ * everything typed since the snippet's range began, so `SELECT account` still
+ * matched `select * from accounts`, and choosing it replaced both words. With
+ * no space to match, the list closes at the first space and the next word asks
+ * the provider again; underscores keep each word's start, so `bal` still finds
+ * `select * from balances`.
+ */
+export function bqlQuerySnippetFilterText(label: string): string {
+  return label.replace(/[\s*]+/g, "_");
 }
 
 export function bqlQuerySnippetRange(

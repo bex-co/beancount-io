@@ -21,6 +21,12 @@ const nlBql: Record<string, TranslationEntry> = {
       "Druk op Cmd+Enter (Mac) of Ctrl+Enter (Windows/Linux) om de query uit te voeren",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Deze query is te lang voor het paginaadres, dus een bladwijzer of link naar deze pagina bevat hem niet. Hij is bewaard in de querygeschiedenis.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Query geschiedenis",
     description: "Section title for query history",

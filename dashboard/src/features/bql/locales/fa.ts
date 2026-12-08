@@ -21,6 +21,12 @@ const faBql: Record<string, TranslationEntry> = {
       "برای اجرای پرسمان Cmd+Enter (مک) یا Ctrl+Enter (ویندوز/لینوکس) را فشار دهید",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "این پرسمان برای نگه‌داشتن در نشانی صفحه بیش از حد طولانی است، پس نشانک یا پیوند این صفحه آن را در بر نخواهد داشت. این پرسمان در تاریخچه پرسمان‌ها ذخیره شده است.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "تاریخچه پرسمان‌ها",
     description: "Section title for query history",

@@ -1,6 +1,6 @@
 # w4 · m67 — Write BQL on the Query page without it being rewritten
 
-**Worker:** worker1 **Goal:** someone writing BQL types a multi-line query and keeps exactly what they typed, can leave the editor with Tab, can reload a long query, and can paste results into a spreadsheet as a table. **Status:** todo
+**Worker:** worker1 **Goal:** someone writing BQL types a multi-line query and keeps exactly what they typed, can leave the editor with Tab, can reload a long query, and can paste results into a spreadsheet as a table. **Status:** todo (t001–t004, t006–t008 done; t005 and t009 wait on the production deploy)
 
 **Severity:** w5/1324 and w5/1325 are major (Enter overwrites what the reader typed; Tab is a keyboard trap); w5/1431 and w5/1444 are minor. **Estimate:** ~2¾h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -8,14 +8,14 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Enter adds a new line unless a suggestion was chosen, and snippets judge the whole statement (w5/1324) | 60m | — |
-| [t002](./t002.md) | Tab leaves the Query editor (w5/1325) | 30m | t001 |
-| [t003](./t003.md) | A long query runs and reloads without a 431 (w5/1431) | 30m | — |
-| [t004](./t004.md) | Copied results paste into a spreadsheet as rows and columns, empty cells kept (w5/1444) | 50m | — |
+| [t001](./done/t001.md) | Enter adds a new line unless a suggestion was chosen, and snippets judge the whole statement (w5/1324) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | Tab leaves the Query editor (w5/1325) — **DONE** | 30m | t001 |
+| [t003](./done/t003.md) | A long query runs and reloads without a 431 (w5/1431) — **DONE** | 30m | — |
+| [t004](./done/t004.md) | Copied results paste into a spreadsheet as rows and columns, empty cells kept (w5/1444) — **DONE** | 50m | — |
 | [t005](./t005.md) | Production check after the dashboard deploy | 20m | t001, t002, t003, t004 |
-| [t006](./t006.md) | Adoption surface | 15m | t001, t002, t003, t004 |
-| [t007](./t007.md) | Simplify | 20m | t006 |
-| [t008](./t008.md) | Test coverage | 40m | t006 |
+| [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
+| [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
+| [t008](./done/t008.md) | Test coverage — **DONE** | 40m | t006 |
 | [t009](./t009.md) | Closeout | 15m | t005, t008 |
 
 ## Definition of done

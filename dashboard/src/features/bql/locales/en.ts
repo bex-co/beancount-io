@@ -21,6 +21,12 @@ const enBql: Record<string, TranslationEntry> = {
       "Press Cmd+Enter (Mac) or Ctrl+Enter (Windows/Linux) to execute query",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "This query is too long to keep in the page address, so a bookmark or link to this page won't include it. It's saved in Query History.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Query History",
     description: "Section title for query history",

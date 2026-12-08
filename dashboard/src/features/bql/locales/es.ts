@@ -21,6 +21,12 @@ const esBql: Record<string, TranslationEntry> = {
       "Presiona Cmd+Enter (Mac) o Ctrl+Enter (Windows/Linux) para ejecutar la consulta",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Esta consulta es demasiado larga para la dirección de la página, así que un marcador o un enlace a esta página no la incluirá. Está guardada en el historial de consultas.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Historial de consultas",
     description: "Section title for query history",

@@ -17,6 +17,12 @@ const koBql: Record<string, TranslationEntry> = {
     message: "Cmd+Enter(Mac) 또는 Ctrl+Enter(Windows/Linux)로 쿼리 실행",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "이 쿼리는 페이지 주소에 담기에는 너무 길어서 이 페이지의 북마크나 링크에 포함되지 않습니다. 쿼리 기록에 저장되어 있습니다.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "쿼리 기록",
     description: "Section title for query history",

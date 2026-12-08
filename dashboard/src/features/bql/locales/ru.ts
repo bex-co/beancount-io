@@ -21,6 +21,12 @@ const ruBql: Record<string, TranslationEntry> = {
       "Нажмите Cmd+Enter (Mac) или Ctrl+Enter (Windows/Linux) для выполнения запроса",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Этот запрос слишком длинный для адреса страницы, поэтому закладка или ссылка на эту страницу не будет его содержать. Он сохранён в истории запросов.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "История запросов",
     description: "Section title for query history",

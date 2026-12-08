@@ -21,6 +21,12 @@ const caBql: Record<string, TranslationEntry> = {
       "Premeu Cmd+Enter (Mac) o Ctrl+Enter (Windows/Linux) per executar la consulta",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Aquesta consulta és massa llarga per a l'adreça de la pàgina, de manera que un marcador o un enllaç a aquesta pàgina no la inclourà. Queda desada a l'historial de consultes.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Historial de consultes",
     description: "Section title for query history",

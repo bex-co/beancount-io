@@ -17,6 +17,12 @@ const jaBql: Record<string, TranslationEntry> = {
     message: "Cmd+Enter（Mac）またはCtrl+Enter（Windows/Linux）でクエリを実行",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "このクエリはページのアドレスに保持するには長すぎるため、このページのブックマークやリンクには含まれません。クエリ履歴に保存されています。",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "クエリ履歴",
     description: "Section title for query history",

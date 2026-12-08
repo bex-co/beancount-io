@@ -21,6 +21,12 @@ const deBql: Record<string, TranslationEntry> = {
       "Drücken Sie Cmd+Enter (Mac) oder Strg+Enter (Windows/Linux), um die Abfrage auszuführen",
     description: "Hint text for query keyboard shortcut",
   },
+  "bql.queryTooLongForAddress": {
+    message:
+      "Diese Abfrage ist zu lang für die Seitenadresse, daher enthalten Lesezeichen und Links zu dieser Seite sie nicht. Im Abfrageverlauf ist sie gespeichert.",
+    description:
+      "Note below the query editor after running a query too long for the page address; Query History is the section heading below",
+  },
   "bql.queryHistory": {
     message: "Abfrageverlauf",
     description: "Section title for query history",
