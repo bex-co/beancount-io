@@ -318,12 +318,12 @@ export function useBudgetSnapshot({
     return budgetVariance(latestActual, comparisonBudgetValue);
   }, [latestActual, comparisonBudgetValue]);
 
-  // A period that ends after the summarised day is still running (a month
-  // in progress, a year not over, a ledger that stopped part-way through
-  // it). It gets no verdict until one is certain: spending already past
-  // the whole period's target is over it; income already past it has met
-  // it. Otherwise it is in progress.
-  const inProgress = headline !== null && headline.end > asOf;
+  // The budget can stop within a calendar period when its account closes.
+  // Until then the variance has a verdict only once the actual is above target.
+  const inProgress =
+    headline !== null &&
+    headline.end > asOf &&
+    (endsOn === null || endsOn > asOf);
   const varianceStatus = useMemo((): BudgetVarianceStatus | null => {
     if (variance === null) return null;
     const above = isPositiveDecimalNumber(variance);

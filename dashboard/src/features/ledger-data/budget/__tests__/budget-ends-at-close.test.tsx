@@ -42,7 +42,7 @@ import {
   groupBudgetEntries,
 } from "../budget-utils";
 import type { BudgetEntry } from "../types";
-import { periodRows, valueAfter } from "./budget-card-readouts";
+import { periodRows, valueAfter, variance } from "./budget-card-readouts";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -80,6 +80,15 @@ const DINING: BudgetEntry = {
   directive_type: "custom",
   type: "budget",
   values: ["Expenses:Dining", "monthly", { number: "300.00", currency: "USD" }],
+};
+const STREAMING: BudgetEntry = {
+  ...DINING,
+  entry_hash: "streaming",
+  values: [
+    "Expenses:Entertainment:Streaming",
+    "yearly",
+    { number: "180.00", currency: "USD" },
+  ],
 };
 const history = [
   {
@@ -119,9 +128,16 @@ const intervalTotals = MONTH_ENDS.map((date) => ({
 
 let i18n = createInstance();
 let accountDirectives: unknown[] = [];
+let budgetEntry: BudgetEntry;
+let lastEntryDate: string;
+let totals: typeof intervalTotals;
 
 beforeEach(async () => {
   permission.canWrite = false;
+  accountDirectives = [];
+  budgetEntry = DINING;
+  lastEntryDate = "2026-05-15";
+  totals = intervalTotals;
   query.mockReset();
   query.mockImplementation((document: unknown, options: unknown) => {
     if (document === GetLedgerJournalDocument) {
@@ -131,13 +147,13 @@ beforeEach(async () => {
       // The budgets, or the ledger's last transaction, which keeps the
       // summary on today (2026-05-20).
       const data = directiveTypes.includes("Custom")
-        ? [DINING]
-        : [{ date: "2026-05-15" }];
+        ? [budgetEntry]
+        : [{ date: lastEntryDate }];
       return { data: { getLedgerJournal: { total: 1, data } }, loading: false };
     }
     if (document === GetLedgerIntervalTotalsDocument) {
       return {
-        data: { getLedgerIntervalTotals: intervalTotals },
+        data: { getLedgerIntervalTotals: totals },
         loading: false,
       };
     }
@@ -257,11 +273,19 @@ describe("the Budget card of an account closed on March 15", () => {
     ]);
   });
 
-  it("headlines March's share through the close while March runs", () => {
-    vi.setSystemTime(new Date(2026, 2, 20, 12));
-    renderCard(CLOSED);
-    expect(valueAfter("Current budget")).toBe("145.16 USD");
-  });
+  it.each([
+    [10, "In progress"],
+    [15, "Below target"],
+    [20, "Below target"],
+  ])(
+    "headlines the prorated March target with the verdict on the %i",
+    (day, verdict) => {
+      vi.setSystemTime(new Date(2026, 2, day, 12));
+      renderCard(CLOSED);
+      expect(valueAfter("Current budget")).toBe("145.16 USD");
+      expect(screen.getByText(verdict)).toBeVisible();
+    },
+  );
 
   it("runs on while the account is open, or its closes are unknown", async () => {
     renderCard(OPEN);
@@ -391,6 +415,39 @@ async function mountPage() {
 }
 
 describe("the Budget page", () => {
+  it.each([
+    ["2026-06-30", "89.26 USD", "Below target"],
+    ["2026-09-30", "134.63 USD", "In progress"],
+  ])(
+    "uses the yearly account close on %s in the summary and card",
+    async (close, target, verdict) => {
+      vi.setSystemTime(new Date(2026, 11, 3, 12));
+      budgetEntry = STREAMING;
+      accountDirectives = [opened("Expenses:Entertainment:Streaming", close)];
+      lastEntryDate = "2026-08-28";
+      totals = [
+        { date: "2026-12-31", balance: { USD: "15.49" }, accountBalances: {} },
+      ];
+      await mountPage();
+
+      const row = await screen.findByRole("row", {
+        name: /Expenses:Entertainment:Streaming/,
+      });
+      expect(row).toHaveTextContent(target);
+      expect(row).toHaveTextContent("15.49 USD");
+      expect(row).toHaveTextContent(verdict);
+      expect(valueAfter("Budget")).toBe(target);
+      const cardVariance = screen.getByText("Variance", {
+        selector: "p",
+      }).parentElement!;
+      expect(within(cardVariance).getByText(verdict)).toBeVisible();
+      if (close === "2026-06-30") {
+        expect(row).toHaveTextContent("-73.77 USD");
+        expect(variance()).toContain("-73.77 USD");
+      }
+    },
+  );
+
   it("ends a budget at the close the ledger's accounts read reports", async () => {
     accountDirectives = CLOSED;
     await mountPage();
