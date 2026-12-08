@@ -57,6 +57,12 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
   // The main tokenizer - matching Prism.js patterns from beancount-cms
   tokenizer: {
     root: [
+      // A line Beancount skips whole (org headings and other non-directives),
+      // so a `"` on it opens no string. `#` and a tag character is a tag,
+      // which Beancount reads. The hosted ledger's `SKIPPED_LINE`
+      // (backend-cluster/ledger, tag-lines.ts).
+      [/^(?:[*:!&?%]|#(?![A-Za-z0-9_/.-])).*$/, "comment.beancount"],
+
       // Comments
       [/;.*/, "comment.beancount"],
 
@@ -75,8 +81,8 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
         "constant.language.beancount",
       ],
 
-      // String (double-quoted, with escapes)
-      [/"([^"\\]|\\.)*$/, "string.invalid.beancount"], // incomplete string
+      // String (double-quoted, with escapes). It may span lines: `@string`
+      // carries over to the next line until the closing quote.
       [/"/, { token: "string.beancount", bracket: "@open", next: "@string" }],
 
       // Currency (commodities) - alias: symbol
@@ -141,7 +147,6 @@ const beancountDarkThemeRules: monaco.editor.ITokenThemeRule[] = [
   // string - orange
   { token: "string.beancount", foreground: "CE9178" },
   { token: "string.escape.beancount", foreground: "D7BA7D" },
-  { token: "string.invalid.beancount", foreground: "F44747" },
 
   // symbol (currency, tags, links) - teal/yellow
   { token: "symbol.beancount", foreground: "DCDCAA" },
@@ -179,7 +184,6 @@ const beancountLightThemeRules: monaco.editor.ITokenThemeRule[] = [
   // string - dark red
   { token: "string.beancount", foreground: "A31515" },
   { token: "string.escape.beancount", foreground: "EE0000" },
-  { token: "string.invalid.beancount", foreground: "CD3131" },
 
   // symbol (currency, tags, links) - brown
   { token: "symbol.beancount", foreground: "795E26" },

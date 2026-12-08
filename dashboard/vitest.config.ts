@@ -38,13 +38,18 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-      // Mock monaco-editor for tests
-      "monaco-editor": path.resolve(
-        __dirname,
-        "./src/test/mocks/monaco-editor.ts",
-      ),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      // Mock the monaco-editor entry for tests. Only the bare import: a test
+      // may still load one of Monaco's own modules by its full path, such as
+      // the Monarch tokenizer.
+      {
+        find: /^monaco-editor$/,
+        replacement: path.resolve(
+          __dirname,
+          "./src/test/mocks/monaco-editor.ts",
+        ),
+      },
+    ],
   },
 });
