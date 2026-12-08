@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import type {
   EChartsOption,
@@ -37,6 +38,7 @@ export function StackDateBalanceChart({
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
+  const isDark = useIsDarkTheme();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -72,7 +74,7 @@ export function StackDateBalanceChart({
     // Series name = currency so the legend shows currencies and toggling a currency
     // hides/shows all its account segments at once.
     // The stack key is the currency name, grouping bars by currency.
-    const chartColors = getChartColors();
+    const chartColors = getChartColors(isDark);
     const seriesData: BarSeriesOption[] = [];
     const periodSeries: ChartPeriodSeries[] = [];
     currencyList.forEach((currency) => {
@@ -183,6 +185,7 @@ export function StackDateBalanceChart({
         tooltip,
         legendData: currencyList,
         series: seriesData,
+        isDark,
       }),
     };
   }, [
@@ -193,6 +196,7 @@ export function StackDateBalanceChart({
     primarySeries,
     inverted,
     formatNum,
+    isDark,
   ]);
 
   return (

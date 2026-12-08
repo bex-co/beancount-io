@@ -46,6 +46,7 @@ export function createStatementChartOption({
   tooltip,
   legendData,
   series,
+  isDark,
 }: {
   dates: string[];
   /** The reader's language, for the value axis' ticks. */
@@ -55,6 +56,8 @@ export function createStatementChartOption({
   tooltip: TooltipComponentOption;
   legendData: string[];
   series: BarSeriesOption[];
+  /** The resolved theme (`useIsDarkTheme()`), for the series colors. */
+  isDark: boolean;
 }): EChartsOption {
   const { xAxis, yAxis } = createCommonAxisConfig(
     dates,
@@ -81,7 +84,7 @@ export function createStatementChartOption({
     },
     yAxis,
     series,
-    color: getChartColors(),
+    color: getChartColors(isDark),
     animation: true,
     animationDuration: 1000,
     animationEasing: "cubicOut",

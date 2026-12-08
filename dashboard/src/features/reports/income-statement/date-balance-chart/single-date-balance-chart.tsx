@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import type {
@@ -35,6 +36,7 @@ export function SingleDateBalanceChart({
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
+  const isDark = useIsDarkTheme();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -142,6 +144,7 @@ export function SingleDateBalanceChart({
         tooltip,
         legendData: commodityList,
         series: seriesData,
+        isDark,
       }),
     };
   }, [
@@ -152,6 +155,7 @@ export function SingleDateBalanceChart({
     primarySeries,
     inverted,
     formatNum,
+    isDark,
   ]);
 
   return (

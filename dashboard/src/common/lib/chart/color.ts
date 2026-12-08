@@ -1,19 +1,5 @@
 import { formatHex, formatRgb, parse } from "culori";
 
-// convert oklch(0.52 0.17 138) string to hex string hex #2b7e00
-const convertOklchToHex = (oklch: string): string => {
-  // Parse OKLCH string using culori
-  const color = parse(oklch);
-
-  // If parsing fails, return default black color
-  if (!color) return "#000000";
-
-  // Convert to hex using culori's formatHex
-  const hex = formatHex(color);
-
-  return hex || "#000000";
-};
-
 /**
  * Apply opacity to a color
  * @param color - Color string in any format (hex, rgb, hsl, oklch, etc.)
@@ -38,163 +24,8 @@ export const opacity = (color: string, opacity: number): string => {
 };
 
 /**
- * Theme tokens interface
- */
-interface ShadcnThemeTokens {
-  primary: string;
-  primaryForeground: string;
-  secondary: string;
-  secondaryForeground: string;
-  muted: string;
-  mutedForeground: string;
-  accent: string;
-  accentForeground: string;
-  destructive: string;
-  destructiveForeground: string;
-  background: string;
-  foreground: string;
-  card: string;
-  cardForeground: string;
-  popover: string;
-  popoverForeground: string;
-  border: string;
-  input: string;
-  ring: string;
-  radius: string;
-}
-
-// Get all theme tokens
-function getShadcnTokens(): ShadcnThemeTokens {
-  // Check if we're in a browser environment
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    // Return default tokens for SSR/test environments
-    return {
-      primary: "#000000",
-      primaryForeground: "",
-      secondary: "",
-      secondaryForeground: "",
-      muted: "",
-      mutedForeground: "",
-      accent: "",
-      accentForeground: "",
-      destructive: "",
-      destructiveForeground: "",
-      background: "",
-      foreground: "",
-      card: "",
-      cardForeground: "",
-      popover: "",
-      popoverForeground: "",
-      border: "",
-      input: "",
-      ring: "",
-      radius: "",
-    };
-  }
-
-  const root = document.documentElement;
-  const styles = getComputedStyle(root);
-
-  const tokens: ShadcnThemeTokens = {
-    primary: convertOklchToHex(styles.getPropertyValue("--primary").trim()),
-    primaryForeground: convertOklchToHex(
-      styles.getPropertyValue("--primary-foreground").trim(),
-    ),
-    secondary: convertOklchToHex(styles.getPropertyValue("--secondary").trim()),
-    secondaryForeground: convertOklchToHex(
-      styles.getPropertyValue("--secondary-foreground").trim(),
-    ),
-    muted: convertOklchToHex(styles.getPropertyValue("--muted").trim()),
-    mutedForeground: convertOklchToHex(
-      styles.getPropertyValue("--muted-foreground").trim(),
-    ),
-    accent: convertOklchToHex(styles.getPropertyValue("--accent").trim()),
-    accentForeground: convertOklchToHex(
-      styles.getPropertyValue("--accent-foreground").trim(),
-    ),
-    destructive: convertOklchToHex(
-      styles.getPropertyValue("--destructive").trim(),
-    ),
-    destructiveForeground: convertOklchToHex(
-      styles.getPropertyValue("--destructive-foreground").trim(),
-    ),
-    background: convertOklchToHex(
-      styles.getPropertyValue("--background").trim(),
-    ),
-    foreground: convertOklchToHex(
-      styles.getPropertyValue("--foreground").trim(),
-    ),
-    card: convertOklchToHex(styles.getPropertyValue("--card").trim()),
-    cardForeground: convertOklchToHex(
-      styles.getPropertyValue("--card-foreground").trim(),
-    ),
-    popover: convertOklchToHex(styles.getPropertyValue("--popover").trim()),
-    popoverForeground: convertOklchToHex(
-      styles.getPropertyValue("--popover-foreground").trim(),
-    ),
-    border: convertOklchToHex(styles.getPropertyValue("--border").trim()),
-    input: convertOklchToHex(styles.getPropertyValue("--input").trim()),
-    ring: convertOklchToHex(styles.getPropertyValue("--ring").trim()),
-    radius: styles.getPropertyValue("--radius").trim(),
-  };
-
-  return tokens;
-}
-
-let cachedTokens: ShadcnThemeTokens | null = null;
-
-/**
- * Reset cached tokens (for testing purposes)
- * @internal
- */
-export const resetTokenCache = (): void => {
-  cachedTokens = null;
-};
-
-/**
- * Get Shadcn theme tokens with lazy initialization
- * @returns Theme tokens object
- */
-export const getShadcnThemeTokens = (): ShadcnThemeTokens => {
-  if (!cachedTokens) {
-    cachedTokens = getShadcnTokens();
-  }
-  return cachedTokens;
-};
-
-/**
- * Get primary color from theme tokens
- * @returns Primary color as hex string
- */
-export const getPrimaryColor = (): string => {
-  return getShadcnThemeTokens().primary;
-};
-
-/**
- * Number of chart series colors defined as --chart-N in style.css
- */
-const CHART_SERIES_COUNT = 9;
-
-/**
- * Light-theme values of --chart-1..9, used when the CSS variables cannot be
- * read (SSR and unit tests). --chart-1 is the brand primary, so it falls back
- * to getPrimaryColor() rather than a literal.
- */
-const CHART_COLOR_FALLBACK: (string | null)[] = [
-  null, // --chart-1: brand primary, resolved via getPrimaryColor()
-  "#008455", // --chart-2: sea green
-  "#a46e00", // --chart-3: gold
-  "#ad36a7", // --chart-4: magenta
-  "#c25500", // --chart-5: orange
-  "#007f7f", // --chart-6: teal
-  "#426ec2", // --chart-7: blue
-  "#d40924", // --chart-8: red
-  "#b14f69", // --chart-9: rose
-];
-
-/**
  * Read a CSS custom property off :root and convert it to hex
- * @param name - Custom property name, e.g. "--chart-2"
+ * @param name - Custom property name, e.g. "--loss"
  * @returns Hex color string, or null when unavailable (SSR) or unparseable
  */
 function readCssColor(name: string): string | null {
@@ -301,24 +132,6 @@ export const getLossColor = (): string => {
 };
 
 /**
- * Get the chart series colors, resolved from the --chart-N design tokens so
- * charts track the brand palette and the active light/dark theme.
- *
- * Read fresh on every call (not cached like getShadcnThemeTokens) so a theme
- * switch is reflected the next time a chart builds its options.
- * @returns Array of hex color strings for charts, starting with the primary
- */
-export const getChartColors = (): string[] => {
-  return Array.from(
-    { length: CHART_SERIES_COUNT },
-    (_, index) =>
-      readCssColor(`--chart-${index + 1}`) ??
-      CHART_COLOR_FALLBACK[index] ??
-      getPrimaryColor(),
-  );
-};
-
-/**
  * --chart-N series numbers in the order a categorical chart (pie slices,
  * unrelated series) should use them: the brand first, every neighbour at
  * least ~70° apart on the hue wheel, and --chart-8 — the loss red — last, so
@@ -357,6 +170,19 @@ export const CHART_PALETTE = {
     "#f07f9a",
   ],
 } as const;
+
+/**
+ * The chart series colors, --chart-1..9 in order, for the theme the app has
+ * resolved (`useIsDarkTheme()`). A chart passes `isDark` and lists it among
+ * its option's memo inputs, so a theme switch rebuilds the option with the
+ * new colors. Not read from the CSS variables: on a live switch a chart
+ * re-renders before the `dark` class lands, and read colors would be the old
+ * theme's (w5/1299).
+ * @returns A fresh array of hex colors, starting with the brand primary
+ */
+export const getChartColors = (isDark: boolean): string[] => [
+  ...CHART_PALETTE[isDark ? "dark" : "light"],
+];
 
 /** Reorder a --chart-1..9 list into categorical order. */
 export function toCategoricalOrder(colors: readonly string[]): string[] {

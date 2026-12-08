@@ -25,12 +25,9 @@ import {
 import { ReactECharts } from "@/common/components/react-echarts";
 import { AccountName } from "@/common/components/account-name";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
+import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
-import {
-  getChartColors,
-  getShadcnThemeTokens,
-  opacity,
-} from "@/common/lib/chart/color";
+import { getChartColors, opacity } from "@/common/lib/chart/color";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { cn } from "@/common/lib/utils/utils";
 import type { ConversionOption } from "@/common/types/chart";
@@ -113,6 +110,7 @@ export function BudgetChartCard({
   const showPeriods = periodsOpen.ledgerId === ledgerId && periodsOpen.open;
   const { t, i18n } = useTranslations();
   const { language } = i18n;
+  const isDark = useIsDarkTheme();
   const currentInterval = toIntervalEnum(group.interval);
   const intervalLabels = useMemo(
     () => ({
@@ -182,11 +180,19 @@ export function BudgetChartCard({
   // (w21/624); a close still ahead keeps it.
   const ended = endsOn !== null && endsOn <= today;
 
+  // The labels, not `t`, feed the option: `t` is new on every render, so an
+  // option memoized on it was rebuilt on every render and redrawn whether or
+  // not its inputs, the theme among them, had changed (w5/1299).
+  const noDataLabel = t("page.budget.budgetNoDataAvailable");
+  const budgetLabel = t("page.budget.budget");
+  const spendingLabel = t("page.budget.budgetSpending");
+  const missedLabel = t("page.budget.budgetLegendMissed");
+  const notJudgedLabel = t("page.budget.budgetLegendNotJudged");
   const chartOption = useMemo((): EChartsOption => {
     if (chartData.length === 0) {
       return {
         title: {
-          text: t("page.budget.budgetNoDataAvailable"),
+          text: noDataLabel,
           left: "center",
           top: "center",
           textStyle: { color: "#999", fontSize: 14 },
@@ -195,8 +201,9 @@ export function BudgetChartCard({
     }
 
     const dates = periodRows.map((row) => row.date);
-    const colors = getChartColors();
-    const overColor = getShadcnThemeTokens().destructive || "#dc2626";
+    const colors = getChartColors(isDark);
+    // The palette's red (--chart-8), for a missed target and its key.
+    const overColor = colors[7];
     // A period's bar is red when its actual is on the wrong side of its
     // target: over it for spending, short of it for income.
     const unfavorable = (row: (typeof periodRows)[number]) =>
@@ -245,14 +252,14 @@ export function BudgetChartCard({
         data: [
           // The target's key is a dash, as its line is.
           {
-            name: t("page.budget.budget"),
+            name: budgetLabel,
             icon: "path://M0,4 h5 v2 h-5 z M7,4 h5 v2 h-5 z",
           },
-          { name: t("page.budget.budgetSpending"), icon: "roundRect" },
+          { name: spendingLabel, icon: "roundRect" },
           // Every bar colour has a key: red is a missed target; pale is a
           // period with no target yet or still running, so not judged.
-          { name: t("page.budget.budgetLegendMissed"), icon: "roundRect" },
-          { name: t("page.budget.budgetLegendNotJudged"), icon: "roundRect" },
+          { name: missedLabel, icon: "roundRect" },
+          { name: notJudgedLabel, icon: "roundRect" },
         ],
         // A key here explains a colour; it is not a switch.
         selectedMode: false,
@@ -282,7 +289,7 @@ export function BudgetChartCard({
         {
           // A target holds from the day it is set until the next one: a
           // step, never a ramp, and nothing before the first.
-          name: t("page.budget.budget"),
+          name: budgetLabel,
           type: "line",
           data: budgetValues,
           // A lone period has no line to draw: its target is a short dash.
@@ -297,7 +304,7 @@ export function BudgetChartCard({
           connectNulls: false,
         },
         {
-          name: t("page.budget.budgetSpending"),
+          name: spendingLabel,
           type: "bar",
           data: actualValues,
           emphasis: { focus: "series" },
@@ -319,13 +326,13 @@ export function BudgetChartCard({
         },
         // Keys only: no data, so they draw nothing and take no bar's room.
         {
-          name: t("page.budget.budgetLegendMissed"),
+          name: missedLabel,
           type: "line",
           data: [],
           color: overColor,
         },
         {
-          name: t("page.budget.budgetLegendNotJudged"),
+          name: notJudgedLabel,
           type: "line",
           data: [],
           color: opacity(colors[1], 0.35),
@@ -340,8 +347,13 @@ export function BudgetChartCard({
     chartInterval,
     displayDirection,
     language,
-    t,
+    noDataLabel,
+    budgetLabel,
+    spendingLabel,
+    missedLabel,
+    notJudgedLabel,
     showAmount,
+    isDark,
   ]);
 
   const stat = "text-base font-semibold tabular-nums sm:text-lg";

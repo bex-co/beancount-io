@@ -16,12 +16,13 @@ import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerCommoditiesDocument } from "@/graphql/definitions";
 import type { CommodityPairWithPrices } from "@/graphql/definitions";
-import { getPrimaryColor, opacity } from "@/common/lib/chart/color";
+import { CHART_PALETTE, opacity } from "@/common/lib/chart/color";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { calendarTimeAxis } from "@/common/lib/chart/calendar-time-axis";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { EmptyState } from "@/common/components/empty-state";
 import { QueryView } from "@/common/components/query-view";
 import { useLedger } from "@/common/hooks/use-ledger";
@@ -68,6 +69,7 @@ function priceAxisEnds(values: readonly number[]): {
 function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
   const pairLabel = commodityPairLabel(commodity);
   const { language } = useTranslations().i18n;
+  const isDark = useIsDarkTheme();
   const { chartData, formatTooltip, formatAxisTick } =
     buildCommodityChartLabels(
       commodity.prices,
@@ -86,7 +88,9 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
     },
   };
 
-  const primaryColor = getPrimaryColor();
+  // The resolved theme's brand color, so a theme switch redraws the line and
+  // its fill in the new one (w5/1299).
+  const primaryColor = CHART_PALETTE[isDark ? "dark" : "light"][0];
   const timeAxis = calendarTimeAxis();
 
   const option: EChartsOption = {

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EChartsOption } from "echarts";
+import { CHART_PALETTE } from "@/common/lib/chart/color";
 import { ReportChartFrame } from "../report-chart-frame";
 import {
   createEmptyStatementChart,
@@ -39,6 +40,7 @@ describe("createStatementChartOption", () => {
       tooltip: { ...tooltip },
       legendData: ["USD", "EUR"],
       series: [...series],
+      isDark: false,
     });
 
     expect(option.tooltip).toEqual({ trigger: "axis" });
@@ -54,10 +56,25 @@ describe("createStatementChartOption", () => {
     ).toMatchObject({ hideOverlap: true });
     expect(option.yAxis).toBeDefined();
     expect(option.series).toEqual([{ name: "USD", type: "bar", data: [1, 2] }]);
-    expect(option.color).toBeDefined();
+    expect(option.color).toEqual([...CHART_PALETTE.light]);
     expect(option.animation).toBe(true);
     expect(option.animationDuration).toBe(1000);
     expect(option.animationEasing).toBe("cubicOut");
+  });
+
+  it("colors the series from the theme it is given (w5/1299)", () => {
+    const colorsFor = (isDark: boolean) =>
+      createStatementChartOption({
+        dates: ["2026-01-01"],
+        language: "en",
+        tooltip: { ...tooltip },
+        legendData: ["USD"],
+        series: [...series],
+        isDark,
+      }).color;
+
+    expect(colorsFor(true)).toEqual([...CHART_PALETTE.dark]);
+    expect(colorsFor(false)).toEqual([...CHART_PALETTE.light]);
   });
 });
 
@@ -86,6 +103,7 @@ describe("ReportChartFrame", () => {
         tooltip: { ...tooltip },
         legendData: ["USD", "EUR"],
         series: [...series],
+        isDark: false,
       })}
       units={["USD", "EUR"]}
       primarySeries="USD"

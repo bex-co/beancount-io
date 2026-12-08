@@ -1,22 +1,31 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { readFileSync } from "fs";
+import { resolve } from "path";
+import { formatHex, parse } from "culori";
+import { describe, it, expect } from "vitest";
 import {
   opacity,
-  getShadcnThemeTokens,
-  getPrimaryColor,
   getChartColors,
   getLossColor,
-  resetTokenCache,
   hclColorRange,
   getTreeMapColors,
 } from "../color";
 
-describe("Color Utils", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    // Reset token cache after any tests that may have modified globals
-    resetTokenCache();
-  });
+const css = readFileSync(resolve(__dirname, "../../../../style.css"), "utf-8");
 
+/** The --chart-1..9 values of one rule block (`:root` or `.dark`), as hex. */
+function chartTokenHexes(selector: string): string[] {
+  const start = css.indexOf(`${selector} {`);
+  const block = css.slice(start, css.indexOf("}", start));
+  return Array.from({ length: 9 }, (_, index) => {
+    const match = block.match(
+      new RegExp(`--chart-${index + 1}:\\s*(oklch\\([^)]+\\))`),
+    );
+    if (!match) throw new Error(`--chart-${index + 1} missing in ${selector}`);
+    return formatHex(parse(match[1]));
+  });
+}
+
+describe("Color Utils", () => {
   describe("opacity", () => {
     it("should apply opacity to a hex color", () => {
       const result = opacity("#ff0000", 0.5);
@@ -81,124 +90,36 @@ describe("Color Utils", () => {
     });
   });
 
-  describe("getShadcnThemeTokens", () => {
-    it("should return default tokens in non-browser environment", () => {
-      // Use vi.stubGlobal to simulate non-browser environment
-      // This makes typeof document === "undefined" return true
-      vi.stubGlobal("document", undefined);
-      vi.stubGlobal("window", undefined);
-      resetTokenCache();
-
-      try {
-        const tokens = getShadcnThemeTokens();
-
-        expect(tokens).toHaveProperty("primary");
-        expect(tokens.primary).toBe("#000000");
-        expect(tokens).toHaveProperty("primaryForeground");
-        expect(tokens).toHaveProperty("secondary");
-      } finally {
-        // Restore globals (afterEach will also call vi.unstubAllGlobals())
-        vi.unstubAllGlobals();
-        resetTokenCache();
-      }
-    });
-
-    it("should cache tokens across multiple calls", () => {
-      // Test caching behavior in default environment
-      resetTokenCache();
-
-      const tokens1 = getShadcnThemeTokens();
-      const tokens2 = getShadcnThemeTokens();
-
-      expect(tokens1).toBe(tokens2); // Should be the same object due to caching
-    });
-
-    it("should reset cache when resetTokenCache is called", () => {
-      resetTokenCache();
-      const tokens1 = getShadcnThemeTokens();
-
-      resetTokenCache();
-      const tokens2 = getShadcnThemeTokens();
-
-      // After reset, we get a new object (though with same values)
-      expect(tokens1).not.toBe(tokens2);
-      expect(tokens1.primary).toBe(tokens2.primary); // But same values
-    });
-  });
-
-  describe("getPrimaryColor", () => {
-    it("should return primary color from tokens", () => {
-      const color = getPrimaryColor();
-      expect(color).toBeDefined();
-      expect(typeof color).toBe("string");
-      expect(color).toMatch(/^#[0-9a-f]{6}$/i);
-    });
-  });
-
   describe("getChartColors", () => {
-    it("should return an array of color strings", () => {
-      const colors = getChartColors();
-      expect(Array.isArray(colors)).toBe(true);
-      expect(colors.length).toBeGreaterThan(0);
-    });
-
-    it("should include primary color as first element", () => {
-      const colors = getChartColors();
-      const primaryColor = getPrimaryColor();
-      expect(colors[0]).toBe(primaryColor);
-    });
-
-    it("should fall back to the brand palette when the CSS tokens are unavailable", () => {
-      // jsdom loads no stylesheet, so --chart-N resolve to "" and the
-      // hardcoded light-theme brand values stand in.
-      const colors = getChartColors();
-      expect(colors).toContain("#008455"); // sea green
-      expect(colors).toContain("#a46e00"); // gold
-      expect(colors).toContain("#ad36a7"); // magenta
-      expect(colors).toContain("#c25500"); // orange
-      expect(colors).toContain("#007f7f"); // teal
-      expect(colors).toContain("#426ec2"); // blue
-      expect(colors).toContain("#d40924"); // red
-      expect(colors).toContain("#b14f69"); // rose
-    });
-
-    it("should resolve colors from the --chart-N tokens when they are set", () => {
+    it("returns the theme it is given, whatever the page's CSS says (w5/1299)", () => {
+      // On a live switch a chart rebuilds before the `dark` class lands, so
+      // the colors must follow the argument, not the stylesheet.
       const root = document.documentElement;
       root.style.setProperty("--chart-1", "oklch(0.52 0.17 138)");
-      root.style.setProperty("--chart-2", "oklch(0.53 0.14 164)");
-
       try {
-        const colors = getChartColors();
-        expect(colors[0]).toBe("#2b7e00"); // brand green (light)
-        expect(colors[1]).toBe("#008455"); // sea green
-      } finally {
-        root.style.removeProperty("--chart-1");
-        root.style.removeProperty("--chart-2");
-      }
-    });
-
-    it("should render the brand token as exactly #5FC535 in dark mode", () => {
-      // The dark --primary/--chart-1 must round-trip to the literal brand hex.
-      const root = document.documentElement;
-      root.style.setProperty("--chart-1", "oklch(0.7344 0.2016 138.3122)");
-
-      try {
-        expect(getChartColors()[0]).toBe("#5fc535");
+        expect(getChartColors(true)[0]).toBe("#5fc535");
+        expect(getChartColors(false)[0]).toBe("#2b7e00");
       } finally {
         root.style.removeProperty("--chart-1");
       }
     });
 
-    it("should return exactly 9 colors", () => {
-      const colors = getChartColors();
-      expect(colors.length).toBe(9);
-    });
+    it.each([
+      [false, ":root"],
+      [true, ".dark"],
+    ] as const)(
+      "keeps the exact --chart-1..9 colors of style.css (isDark %s)",
+      (isDark, selector) => {
+        // The colors charts read from these tokens before w5/1299: a chart
+        // whose theme does not change keeps every series' color.
+        expect(getChartColors(isDark)).toEqual(chartTokenHexes(selector));
+      },
+    );
 
-    it("should return all hex color strings", () => {
-      const colors = getChartColors();
-      colors.forEach((color) => {
-        expect(color).toMatch(/^#[0-9a-f]{6}$/i);
-      });
+    it("returns a fresh array each call", () => {
+      const first = getChartColors(false);
+      first.reverse();
+      expect(getChartColors(false)[0]).toBe("#2b7e00");
     });
   });
 
@@ -210,7 +131,7 @@ describe("Color Utils", () => {
     it("should match the palette's red so callers can filter it out", () => {
       // DistributionBar reserves this color for negative bars and removes it
       // from the series palette; that only works if the two agree.
-      expect(getChartColors()).toContain(getLossColor());
+      expect(getChartColors(false)).toContain(getLossColor());
     });
 
     it("should resolve from the --loss token when it is set", () => {

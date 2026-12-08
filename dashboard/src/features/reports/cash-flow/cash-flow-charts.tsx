@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import type {
   EChartsOption,
   BarSeriesOption,
@@ -56,6 +57,7 @@ export function NetCashFlowChart({
   const formatNum = useFormatNumber();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
+  const isDark = useIsDarkTheme();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -124,9 +126,18 @@ export function NetCashFlowChart({
         tooltip,
         legendData: currencyList,
         series: seriesData,
+        isDark,
       }),
     };
-  }, [data, interval, fiscalYearEnd, language, primarySeries, formatNum]);
+  }, [
+    data,
+    interval,
+    fiscalYearEnd,
+    language,
+    primarySeries,
+    formatNum,
+    isDark,
+  ]);
 
   return (
     <ReportChartFrame
@@ -159,6 +170,7 @@ export function ActivityBreakdownChart({
   const fiscalYearEnd = useFiscalYearEnd();
   const { t, i18n } = useTranslations();
   const { language } = i18n;
+  const isDark = useIsDarkTheme();
   // The labels, not `t`, feed the option: `t` is new on every render, and an
   // option rebuilt on every render never settles its legend choice (w4/1024).
   const operating = t("page.cashFlow.operating");
@@ -187,7 +199,7 @@ export function ActivityBreakdownChart({
 
     // Series name = currency so the legend toggles whole currencies; the
     // stack key is the currency so activities accumulate within each group.
-    const chartColors = getChartColors();
+    const chartColors = getChartColors(isDark);
     const seriesData: BarSeriesOption[] = [];
     currencyList.forEach((currency) => {
       CASH_FLOW_ACTIVITIES.forEach((activity, activityIndex) => {
@@ -277,6 +289,7 @@ export function ActivityBreakdownChart({
         tooltip,
         legendData: currencyList,
         series: seriesData,
+        isDark,
       }),
     };
   }, [
@@ -289,6 +302,7 @@ export function ActivityBreakdownChart({
     operating,
     investing,
     financing,
+    isDark,
   ]);
 
   return (
