@@ -26,6 +26,10 @@ import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useCookieStorageState } from "@/common/hooks/use-cookie-storage-state";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close.ts";
 import {
+  isPlatformShortcut,
+  shortcutOverlay,
+} from "@/common/lib/keyboard-shortcuts";
+import {
   SIDEBAR_STATE_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
   SIDEBAR_COOKIE_OPTIONS,
@@ -210,13 +214,18 @@ function SidebarProvider({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isPlatformShortcut(event, SIDEBAR_KEYBOARD_SHORTCUT)) return;
+
+      const overlay = shortcutOverlay(event.target);
       if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
+        overlay &&
+        !overlay.matches('[data-slot="sidebar"][data-mobile="true"]')
       ) {
-        event.preventDefault();
-        toggleSidebar();
+        return;
       }
+
+      event.preventDefault();
+      toggleSidebar();
     };
 
     window.addEventListener("keydown", handleKeyDown);

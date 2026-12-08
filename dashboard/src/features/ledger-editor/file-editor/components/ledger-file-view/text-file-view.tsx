@@ -10,6 +10,10 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
+import {
+  isPlatformShortcut,
+  shortcutOverlay,
+} from "@/common/lib/keyboard-shortcuts";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -223,12 +227,25 @@ export const TextFileView = ({
   useEffect(() => {
     if (effectiveEditMode || !canEdit) return;
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === "e" || e.key === "E") && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        e.stopPropagation();
-        handleEditClick();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isPlatformShortcut(event, "e")) return;
+
+      // Keep Edit available from the file's action menu.
+      const overlay = shortcutOverlay(event.target);
+      if (overlay && !overlay.matches('[role="menu"]')) return;
+
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.matches("input, textarea") || target.isContentEditable) &&
+        !editorRef.current?.getDomNode()?.contains(target)
+      ) {
+        return;
       }
+
+      event.preventDefault();
+      event.stopPropagation();
+      handleEditClick();
     };
 
     document.addEventListener("keydown", handleKeyDown, { capture: true });

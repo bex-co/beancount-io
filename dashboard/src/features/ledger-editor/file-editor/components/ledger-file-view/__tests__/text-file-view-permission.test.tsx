@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TextFileView } from "../text-file-view";
 
 const mocks = vi.hoisted(() => ({
@@ -118,7 +118,10 @@ describe("TextFileView write permission", () => {
 
   beforeEach(() => {
     mocks.canWrite = true;
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("lets writers enter edit mode via shortcut and edit the buffer", () => {
     const { onEnterEditMode } = renderView({ isEditMode: false });

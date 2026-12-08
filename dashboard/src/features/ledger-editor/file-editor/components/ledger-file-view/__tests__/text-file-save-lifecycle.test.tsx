@@ -19,6 +19,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TextFileView } from "../text-file-view";
 
+const mockFind = vi.hoisted(() => vi.fn());
+
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
@@ -68,6 +70,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
             getModel: () => null,
             getValue: () => inputRef.current?.value ?? "",
             hasTextFocus: () => document.activeElement === inputRef.current,
+            trigger: mockFind,
             layout: vi.fn(),
             onDidCompositionStart: vi.fn(),
             onDidCompositionEnd: vi.fn(),
@@ -116,15 +119,22 @@ function setup(
       const [read, setRead] = useState(OPENED);
       reads.next = setRead;
       return (
-        <TextFileView
-          filePath="notes.txt"
-          fileContent={read as never}
-          onSave={onSave as never}
-          onDelete={vi.fn()}
-          isEditMode={editMode}
-          onEnterEditMode={() => void navigate({ search: { editMode: true } })}
-          onExitEditMode={() => void navigate({ search: { editMode: false } })}
-        />
+        <>
+          <input aria-label="Search ledgers" />
+          <TextFileView
+            filePath="notes.txt"
+            fileContent={read as never}
+            onSave={onSave as never}
+            onDelete={vi.fn()}
+            isEditMode={editMode}
+            onEnterEditMode={() =>
+              void navigate({ search: { editMode: true } })
+            }
+            onExitEditMode={() =>
+              void navigate({ search: { editMode: false } })
+            }
+          />
+        </>
       );
     },
   });
@@ -141,9 +151,17 @@ function setup(
 const editor = () => screen.getByLabelText("file-source");
 
 describe("TextFileView edit focus", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    mockFind.mockClear();
+  });
+
   it.each(["click", "Enter", "Meta+E", "Ctrl+E"])(
     "lets the reader type immediately after entering edit mode with %s",
     async (action) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(
+        action === "Ctrl+E" ? "Win32" : "MacIntel",
+      );
       const user = userEvent.setup();
       const { onSave } = setup(async () => {}, false);
       const viewInput = await screen.findByLabelText("file-source");
@@ -182,6 +200,90 @@ describe("TextFileView edit focus", () => {
       expect(onSave).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    {
+      platform: "MacIntel",
+      primary: { metaKey: true },
+      native: { ctrlKey: true },
+    },
+    {
+      platform: "Win32",
+      primary: { ctrlKey: true },
+      native: { metaKey: true },
+    },
+  ])(
+    "keeps search text in its field and edits from the file on $platform",
+    async ({ platform, primary, native }) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      const { router } = setup(async () => {}, false);
+      const source = await screen.findByLabelText("file-source");
+      const search = screen.getByRole("textbox", { name: "Search ledgers" });
+      search.focus();
+      for (const modifier of [primary, native]) {
+        expect(fireEvent.keyDown(search, { key: "e", ...modifier })).toBe(true);
+        expect(router.state.location.search.editMode).toBe(false);
+        expect(source).toHaveAttribute("readonly");
+        expect(search).toHaveFocus();
+      }
+      source.focus();
+      expect(fireEvent.keyDown(source, { key: "e", ...primary })).toBe(false);
+      await waitFor(() => expect(source).not.toHaveAttribute("readonly"));
+      expect(source).toHaveFocus();
+    },
+  );
+
+  it.each([
+    {
+      platform: "MacIntel",
+      primary: { metaKey: true },
+      native: { ctrlKey: true },
+      edit: false,
+    },
+    {
+      platform: "MacIntel",
+      primary: { metaKey: true },
+      native: { ctrlKey: true },
+      edit: true,
+    },
+    {
+      platform: "Linux x86_64",
+      primary: { ctrlKey: true },
+      native: { metaKey: true },
+      edit: true,
+    },
+  ])(
+    "uses the primary Find shortcut on $platform with edit=$edit",
+    async ({ platform, primary, native, edit }) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      setup(async () => {}, edit);
+      const source = await screen.findByLabelText("file-source");
+      source.focus();
+      expect(fireEvent.keyDown(source, { key: "f", ...native })).toBe(true);
+      expect(mockFind).not.toHaveBeenCalled();
+      expect(fireEvent.keyDown(source, { key: "f", ...primary })).toBe(false);
+      expect(mockFind).toHaveBeenCalledExactlyOnceWith(
+        "keyboard",
+        "actions.find",
+        {},
+      );
+    },
+  );
+
+  it("starts editing from the file's open More actions menu", async () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    const user = userEvent.setup();
+    setup(async () => {}, false);
+    const source = await screen.findByLabelText("file-source");
+    await user.click(
+      screen.getByRole("button", { name: "common.moreActions" }),
+    );
+    const menu = await screen.findByRole("menu");
+    fireEvent.keyDown(menu, { key: "e", metaKey: true });
+
+    await waitFor(() => expect(source).not.toHaveAttribute("readonly"));
+    expect(source).toHaveFocus();
+  });
 
   it("goes back to reading the saved text once the edits are discarded", async () => {
     const user = userEvent.setup();

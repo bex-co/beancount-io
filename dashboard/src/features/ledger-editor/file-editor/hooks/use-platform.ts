@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { usesCommandKey } from "@/common/lib/keyboard-shortcuts";
 
 /**
  * Custom hook to detect the user's platform
@@ -6,8 +7,7 @@ import { useMemo } from "react";
  */
 export function usePlatform() {
   return useMemo(() => {
-    const isMac =
-      typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+    const isMac = usesCommandKey();
     const isWindows =
       typeof navigator !== "undefined" && /Win/.test(navigator.platform);
     const isLinux =
@@ -22,8 +22,7 @@ export function usePlatform() {
 }
 
 /**
- * Custom hook to check if the user is on macOS
- * @returns true if on macOS, false otherwise
+ * Whether the platform uses Command for the file editor's shortcut labels.
  */
 export function useIsMac(): boolean {
   return usePlatform().isMac;

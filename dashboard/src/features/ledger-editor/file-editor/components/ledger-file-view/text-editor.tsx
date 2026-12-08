@@ -10,6 +10,7 @@ import { EditorLinesSkeleton } from "./file-loading-error-views";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import type * as monaco from "monaco-editor";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { isPlatformShortcut } from "@/common/lib/keyboard-shortcuts";
 import { EditorKeyboardHint } from "../../../shared/components/editor-keyboard-hint";
 import { useEditorKeyboardExit } from "../../../shared/hooks/use-editor-keyboard-exit";
 import { useFileEditorOptions } from "../../../shared/hooks/use-file-editor-options";
@@ -175,9 +176,7 @@ export const TextEditor = ({
   //   Cmd+S  — save file (edit mode only)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isMod = e.ctrlKey || e.metaKey;
-
-      if (isMod && (e.key === "f" || e.key === "F")) {
+      if (isPlatformShortcut(e, "f")) {
         if (!editorRef.current?.hasTextFocus()) return;
         e.preventDefault();
         e.stopPropagation();
@@ -187,7 +186,11 @@ export const TextEditor = ({
 
       if (readOnly) return;
 
-      if (isMod && (e.key === "s" || e.key === "S") && onSave) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "s" || e.key === "S") &&
+        onSave
+      ) {
         e.preventDefault();
         e.stopPropagation();
         const currentContent = editorRef.current?.getValue();
