@@ -51,6 +51,35 @@ describe("RegisterForm with the username hidden", () => {
 });
 
 describe("RegisterForm username validation focus", () => {
+  it("focuses Email before Username when both are invalid", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <RegisterForm
+        onSubmit={onSubmit}
+        isLoading={false}
+        serverError=""
+        showSignInLink={false}
+      />,
+    );
+
+    const email = screen.getByLabelText("Email address");
+    const username = screen.getByLabelText("Username");
+    await user.type(email, "alex@example");
+    await user.type(username, "alex smith");
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.type(screen.getByLabelText("Confirm Password"), "secret123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => expect(email).toHaveFocus());
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription(
+      "Please enter a valid email address",
+    );
+    expect(username).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("focuses Username and associates its error after an invalid submit", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);

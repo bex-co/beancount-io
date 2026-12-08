@@ -95,6 +95,10 @@ export function RegisterForm({
     defaultValues: { username: defaultUsername },
   });
 
+  // The form focuses the first invalid field in registration order.
+  const firstNameField = register("firstName");
+  const lastNameField = register("lastName");
+  const emailField = register("email");
   const usernameField = register("username");
 
   /**
@@ -149,7 +153,7 @@ export function RegisterForm({
             autoComplete="given-name"
             placeholder={t("auth.enterFirstName")}
             className="w-full bg-muted"
-            {...register("firstName")}
+            {...firstNameField}
             aria-invalid={errors.firstName ? true : undefined}
             aria-describedby={errors.firstName ? "firstName-error" : undefined}
           />
@@ -173,7 +177,7 @@ export function RegisterForm({
             autoComplete="family-name"
             placeholder={t("auth.enterLastName")}
             className="w-full bg-muted"
-            {...register("lastName")}
+            {...lastNameField}
             aria-invalid={errors.lastName ? true : undefined}
             aria-describedby={errors.lastName ? "lastName-error" : undefined}
           />
@@ -199,7 +203,7 @@ export function RegisterForm({
           autoComplete="email"
           placeholder={t("auth.enterYourEmail")}
           className="w-full bg-muted"
-          {...register("email")}
+          {...emailField}
           aria-invalid={errors.email ? true : undefined}
           aria-describedby={errors.email ? "email-error" : undefined}
         />
