@@ -38,10 +38,13 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string) => {
+    t: (key: string, values?: { sectionName?: string }) => {
       if (key === "common.netProfit") return "Net Profit";
       if (key === "common.income") return "Income";
       if (key === "common.expenses") return "Expenses";
+      if (key === "page.reports.hierarchyListTitle") {
+        return `${values?.sectionName} List`;
+      }
       if (key === "common.noDataFound") return "No data found.";
       return key;
     },
@@ -145,7 +148,7 @@ describe("Income Statement Net Profit summary", () => {
     vi.clearAllMocks();
   });
 
-  it("renders Net Profit as an unlinked summary with real account links intact", () => {
+  it("renders Net Profit after the detail lists, with real account links intact", () => {
     const data = {
       incomeHierarchyData: node("Income", "-1000", [
         node("Income:US:Hoogle:Salary", "-1000"),
@@ -166,7 +169,13 @@ describe("Income Statement Net Profit summary", () => {
       <IncomeStatementContent {...sharedProps} incomeStatementData={data} />,
     );
 
-    expect(screen.getAllByText("Net Profit").length).toBeGreaterThanOrEqual(1);
+    const headings = ["Income List", "Expenses List", "Net Profit"];
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent ?? "")
+        .filter((title) => headings.includes(title)),
+    ).toEqual(headings);
     expect(
       screen.queryByRole("link", { name: "Net Profit" }),
     ).not.toBeInTheDocument();

@@ -23,6 +23,7 @@ import { cn } from "@/common/lib/utils/utils";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { HierarchyVisualizationCard } from "../balance-sheet/hierarchy-visualization-card";
 import { HierarchyListCard } from "../balance-sheet/hierarchy-list-card";
+import { StatementDetailsGrid } from "../components/statement-details-grid";
 import {
   filterAccountHierarchy,
   type AccountCloseDates,
@@ -431,12 +432,9 @@ export function IncomeStatementContent({
         </div>
       </CollapsibleChartsSection>
 
-      {/* 2 Column Grid: Summary + Income List (left) | Expenses List (right) */}
       {hierarchies ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Left Column: Net Profit Summary + Income List */}
-          <div className="space-y-4">
-            {/* Income List */}
+        <StatementDetailsGrid
+          primary={
             <HierarchyListCard
               data={hierarchies.income}
               branchTable="income"
@@ -451,8 +449,24 @@ export function IncomeStatementContent({
               inverted={invertIncomeLiabilitiesEquity}
               collapsePatterns={collapsePatterns}
             />
-            {/* Net Profit Summary */}
-            {netProfitSummaryRows && (
+          }
+          secondary={
+            <HierarchyListCard
+              data={hierarchies.expenses}
+              branchTable="expenses"
+              title={t("page.reports.hierarchyListTitle", {
+                sectionName: t("common.expenses"),
+              })}
+              description={t("page.reports.hierarchyListDescription", {
+                ledgerName: ledgerDisplayName,
+                sectionName: t("common.expenses"),
+              })}
+              primaryCurrency={primaryCurrency}
+              collapsePatterns={collapsePatterns}
+            />
+          }
+          summary={
+            netProfitSummaryRows && (
               <HierarchyListCard
                 data={[]}
                 title={t("common.netProfit")}
@@ -462,24 +476,9 @@ export function IncomeStatementContent({
                 collapsePatterns={collapsePatterns}
                 summaryRows={netProfitSummaryRows}
               />
-            )}
-          </div>
-
-          {/* Right Column: Expenses List */}
-          <HierarchyListCard
-            data={hierarchies.expenses}
-            branchTable="expenses"
-            title={t("page.reports.hierarchyListTitle", {
-              sectionName: t("common.expenses"),
-            })}
-            description={t("page.reports.hierarchyListDescription", {
-              ledgerName: ledgerDisplayName,
-              sectionName: t("common.expenses"),
-            })}
-            primaryCurrency={primaryCurrency}
-            collapsePatterns={collapsePatterns}
-          />
-        </div>
+            )
+          }
+        />
       ) : (
         renderStatus?.(chartsVisible)
       )}

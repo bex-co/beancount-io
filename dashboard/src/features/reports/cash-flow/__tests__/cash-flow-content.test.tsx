@@ -60,7 +60,10 @@ vi.mock("@/common/hooks/use-format-number", () => ({
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string) => key,
+    t: (key: string, values?: { sectionName?: string }) =>
+      key === "page.reports.hierarchyListTitle"
+        ? `${values?.sectionName} List`
+        : key,
     i18n: { language: "en", dir: () => "ltr" },
   }),
 }));
@@ -173,6 +176,23 @@ function renderContent(
 }
 
 describe("CashFlowContent declared/inferred indicators", () => {
+  it("places the net change after all three activity lists in reading order", () => {
+    renderContent();
+
+    const headings = [
+      "page.cashFlow.operating List",
+      "page.cashFlow.investing List",
+      "page.cashFlow.financing List",
+      "page.cashFlow.netChangeInCash",
+    ];
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent ?? "")
+        .filter((title) => headings.includes(title)),
+    ).toEqual(headings);
+  });
+
   it("marks declared rows and leaves heuristic rows unmarked", () => {
     renderContent();
 

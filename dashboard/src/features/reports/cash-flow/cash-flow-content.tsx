@@ -13,6 +13,7 @@ import {
   CollapsibleChartsSection,
 } from "../components/collapsible-charts-section";
 import { useChartsVisibility } from "../components/use-charts-visibility";
+import { StatementDetailsGrid } from "../components/statement-details-grid";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { docsUrl } from "@/common/lib/docs-url";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
@@ -393,12 +394,17 @@ export function CashFlowContent({
         </div>
       </CollapsibleChartsSection>
 
-      {/* 2 Column Grid: Operating + bottom line (left) | Investing + Financing (right) */}
       {statement && activityForests ? (
         <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="space-y-4">
-              {activitySection("operating", statement, activityForests)}
+          <StatementDetailsGrid
+            primary={activitySection("operating", statement, activityForests)}
+            secondary={
+              <>
+                {activitySection("investing", statement, activityForests)}
+                {activitySection("financing", statement, activityForests)}
+              </>
+            }
+            summary={
               <HierarchyListCard
                 data={cashAccountForest}
                 branchTable="closing-cash"
@@ -442,12 +448,8 @@ export function CashFlowContent({
                     : []),
                 ]}
               />
-            </div>
-            <div className="space-y-4">
-              {activitySection("investing", statement, activityForests)}
-              {activitySection("financing", statement, activityForests)}
-            </div>
-          </div>
+            }
+          />
 
           <CashAccountStatusPanel
             rows={cashAccountRows}
