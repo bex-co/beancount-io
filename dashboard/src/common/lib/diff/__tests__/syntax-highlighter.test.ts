@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { parseDiff } from "react-diff-view";
-import type { HunkData } from "react-diff-view";
+import type { HunkData, TokenNode } from "react-diff-view";
 import {
   shouldHighlightDiff,
   isBeancountFile,
@@ -101,5 +101,111 @@ describe("tokenizeBeancountDiff", () => {
     const tokens = tokenizeBeancountDiff([]);
     // Either null (graceful failure) or an empty array-like structure is acceptable
     expect(tokens === null || tokens !== undefined).toBe(true);
+  });
+});
+
+interface Token {
+  classes: string[];
+  text: string;
+}
+
+function textOf(node: TokenNode): string {
+  return node.type === "text"
+    ? String(node.value)
+    : (node.children ?? []).map(textOf).join("");
+}
+
+// Each line added by one diff, as the top-level tokens the diff viewer draws.
+function highlightAddedLines(lines: string[]): Token[][] {
+  const diff = [
+    "diff --git a/main.bean b/main.bean",
+    "--- a/main.bean",
+    "+++ b/main.bean",
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    "",
+  ].join("\n");
+  const tokens = tokenizeBeancountDiff(parseHunks(diff));
+  expect(tokens).not.toBeNull();
+  return lines.map((_, index) =>
+    (tokens?.new[index] ?? [])
+      .map((node) => ({
+        classes: (node.properties?.className as string[] | undefined) ?? [],
+        text: textOf(node),
+      }))
+      .filter((token) => token.text !== ""),
+  );
+}
+
+const account = (text: string): Token => ({
+  classes: ["token", "variable", "account"],
+  text,
+});
+
+describe("tokenizeBeancountDiff colours", () => {
+  // Root words, currencies, numbers, keywords and dates inside an account
+  // name used to split it, leaving only the root coloured (w5/1295).
+  it.each([
+    "Assets:US:BofA:Checking",
+    "Expenses:Taxes:Y2016:US:Federal:PreTax401k",
+    "Assets:Current-Assets:Cash-2016",
+    "Assets:Pre-open",
+    "Assets:CD-2016-01-02",
+  ])("colours %s as one account name", (name) => {
+    const [posting, open] = highlightAddedLines([
+      `  ${name}  -1,200.50 USD`,
+      `2016-01-01 open ${name} USD`,
+    ]);
+    expect(posting).toEqual([
+      { classes: [], text: "  " },
+      account(name),
+      { classes: [], text: "  " },
+      { classes: ["token", "number"], text: "-1,200.50" },
+      { classes: [], text: " " },
+      { classes: ["token", "symbol", "currency"], text: "USD" },
+    ]);
+    expect(open).toContainEqual(account(name));
+  });
+
+  it("keeps the date, keyword, number and currency around an account", () => {
+    const [balance] = highlightAddedLines([
+      "2016-01-02 balance Assets:Cash 5 USD",
+    ]);
+    expect(balance).toEqual([
+      { classes: ["token", "constant", "date"], text: "2016-01-02" },
+      { classes: [], text: " " },
+      { classes: ["token", "keyword"], text: "balance" },
+      { classes: [], text: " " },
+      account("Assets:Cash"),
+      { classes: [], text: " " },
+      { classes: ["token", "number"], text: "5" },
+      { classes: [], text: " " },
+      { classes: ["token", "symbol", "currency"], text: "USD" },
+    ]);
+  });
+
+  it("colours a bare root word as a root", () => {
+    const [root] = highlightAddedLines(["Assets"]);
+    expect(root).toEqual([
+      {
+        classes: ["token", "constant-language", "account-root"],
+        text: "Assets",
+      },
+    ]);
+  });
+
+  it("keeps a string and a comment that mention an account whole", () => {
+    const [line] = highlightAddedLines([
+      '2016-01-02 * "Move to Assets:Cash" ; from Assets:Cash',
+    ]);
+    expect(line).toContainEqual({
+      classes: ["token", "string"],
+      text: '"Move to Assets:Cash"',
+    });
+    expect(line).toContainEqual({
+      classes: ["token", "comment"],
+      text: "; from Assets:Cash",
+    });
+    expect(line.some((token) => token.classes.includes("account"))).toBe(false);
   });
 });

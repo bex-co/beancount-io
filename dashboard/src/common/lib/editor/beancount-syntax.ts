@@ -4,6 +4,11 @@
  * This mirrors the Monaco tokenization in monaco-beancount-language-vscode.ts
  * but uses Prism's pattern structure instead of Monaco's Monarch language.
  *
+ * Prism tries the rules in this order, and a rule without `greedy` cannot match
+ * text an earlier rule already took. Whole account names therefore come before
+ * dates, keywords, roots, currencies and numbers, or those split a name such as
+ * `Assets:US:CD-2016-01-02` and only its root is coloured as an account.
+ *
  * Reference:
  * - Prism language patterns: https://prismjs.com/extending.html
  * - Monaco language: /src/common/lib/editor/monaco-beancount-language-vscode.ts
@@ -13,6 +18,13 @@ export const beancountGrammar = {
   comment: {
     pattern: /;.*/,
     greedy: true,
+  },
+
+  // Full account names (hierarchical with colons)
+  variable: {
+    pattern:
+      /\b(?:Assets|Liabilities|Equity|Income|Expenses)(?::[A-Z0-9][A-Za-z0-9_-]*)+\b/,
+    alias: "account",
   },
 
   // Date (YYYY-MM-DD at line start or after whitespace)
@@ -31,13 +43,6 @@ export const beancountGrammar = {
   "constant-language": {
     pattern: /\b(?:Assets|Liabilities|Equity|Income|Expenses)\b/,
     alias: "account-root",
-  },
-
-  // Full account names (hierarchical with colons)
-  variable: {
-    pattern:
-      /\b(?:Assets|Liabilities|Equity|Income|Expenses)(?::[A-Z0-9][A-Za-z0-9_-]*)+\b/,
-    alias: "account",
   },
 
   // String (double-quoted with escapes)
