@@ -117,6 +117,29 @@ describe("text input alignment under right-to-left", () => {
     }
   });
 
+  it("puts the trailing-edge inputs at the trailing edge in both directions", () => {
+    const trailing = new Set(
+      all
+        .filter((input) => input.textAlign.includes("trailingInputTextAlign()"))
+        .map((input) => input.file),
+    );
+    for (const file of [
+      "screens/add-budget-screen/add-budget-screen.tsx",
+      "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    ]) {
+      expect(trailing.has(file)).toBe(true);
+    }
+    expect(
+      all
+        .filter((input) =>
+          input.textAlign.some(
+            (align) => align === '"right"' || align === "'right'",
+          ),
+        )
+        .map((input) => input.file),
+    ).toEqual([]);
+  });
+
   it("never leaves a Text on an input's alignment", () => {
     // iOS flips a Text's "right" under right-to-left, so the input value
     // lands a Text on the trailing edge: Profile's read-only email did.
@@ -126,7 +149,8 @@ describe("text input alignment under right-to-left", () => {
         .filter(
           (text) =>
             text.tag === "Text" &&
-            last(text.textAlign) === "leadingInputTextAlign()",
+            (last(text.textAlign) === "leadingInputTextAlign()" ||
+              last(text.textAlign) === "trailingInputTextAlign()"),
         )
         .map((text) => `${text.file} ${text.styleKeys.join("+")}`),
     ).toEqual([]);

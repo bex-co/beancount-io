@@ -80,4 +80,26 @@ describe("New Transaction posting row at large text sizes", () => {
       true,
     );
   });
+
+  // w23-routine/282: under Persian RTL, mirroring [signToggle, postingAmountInput]
+  // placed (−)/(+) to the right of the digits and left a blank placeholder gap
+  // before 0.00 at the trailing edge.
+  it("keeps the sign button leading the amount in LTR while autoToggle stays trailing", () => {
+    const signedStyle = block("postingSignedAmount");
+    expect(signedStyle.includes('direction: "ltr"')).toBe(true);
+    expect(signedStyle.includes("minHeight: SIGN_TOGGLE_SIZE")).toBe(true);
+
+    const signedOpen = source.indexOf(
+      "<View style={styles.postingSignedAmount}>",
+    );
+    expect(signedOpen >= 0).toBe(true);
+    const autoMarker = source.indexOf("{autoToggle.rendered ?", signedOpen);
+    expect(autoMarker > signedOpen).toBe(true);
+    const signedBlock = source.slice(signedOpen, autoMarker);
+    const toggleIdx = signedBlock.indexOf("styles.signToggle");
+    const inputIdx = signedBlock.indexOf("styles.postingAmountInput");
+    expect(toggleIdx >= 0 && inputIdx > toggleIdx).toBe(true);
+    expect(signedBlock.includes("!isRtlLayout()")).toBe(true);
+    expect(signedBlock.includes("</View>")).toBe(true);
+  });
 });

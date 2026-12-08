@@ -67,6 +67,16 @@ const SURFACES: [string, string][] = [
     "screens/transaction-filters-screen/transaction-filters-screen.tsx",
     "rangeError",
   ],
+  // New Transaction's posting account label and inline save/format errors
+  // (w23-routine/282).
+  [
+    "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    "postingAccount",
+  ],
+  [
+    "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    "saveError",
+  ],
 ];
 
 function styleBlocks(source: string, name: string): string[] {

@@ -5,6 +5,11 @@ import {
   currencyMinorUnits,
   ledgerPrimaryCurrency,
 } from "@/common/currency-util";
+import {
+  LEADING_TEXT_ALIGN,
+  isRtlLayout,
+  trailingInputTextAlign,
+} from "@/common/rtl";
 import { routeText } from "@/common/route-text";
 import { InlineError } from "@/components/inline-error";
 import { memo, useEffect, useRef, useState } from "react";
@@ -151,6 +156,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.medium,
       color: theme.text01,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     // The input placeholder token, not the hairline one (1.34:1, w21/128).
     postingAccountPlaceholder: {
@@ -161,6 +167,16 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+    },
+    // Keep the sign button to the physical left of its digits (− 23.50) even in
+    // RTL, while autoToggle stays outside in the mirrored row so the auto badge
+    // remains on the trailing edge (w23-routine/282).
+    postingSignedAmount: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      direction: "ltr",
+      minHeight: SIGN_TOGGLE_SIZE,
     },
     signToggle: {
       width: SIGN_TOGGLE_SIZE,
@@ -185,7 +201,7 @@ const getStyles = (theme: ColorTheme) =>
       ...amountStyle,
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.medium,
-      textAlign: "right",
+      textAlign: trailingInputTextAlign(),
       padding: 0,
       minWidth: 88,
     },
@@ -235,6 +251,7 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 18,
       marginHorizontal: 20,
       marginBottom: 12,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     balanceRow: {
       marginHorizontal: 20,
@@ -416,52 +433,56 @@ const PostingRow = ({
             stacked && styles.postingAmountWrapStacked,
           ]}
         >
-          {hasAmount ? (
-            <TouchableOpacity
-              style={[styles.signToggle, { backgroundColor: toggleBg }]}
-              onPress={handleToggleSign}
-              hitSlop={8}
-              accessibilityRole="button"
-              // Which posting, and the sign it has now as a value: every toggle
-              // sounded alike, and "Selected" was the only clue that the sign
-              // was negative (w21/561).
-              accessibilityLabel={
-                posting.account
-                  ? t("postingSignToggle", { account: posting.account })
-                  : t("toggleAmountSign")
-              }
-              accessibilityValue={{
-                text: isNegative ? t("signMinus") : t("signPlus"),
-              }}
-            >
-              <Text
-                key={`sign-${fontScale}`}
-                // Matches the adjacent amount input so −/+ stays centered
-                // inside the 28pt circle at AX2 (w23-routine/277).
-                maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
-                style={[styles.signToggleText, { color: amountColor }]}
+          <View style={styles.postingSignedAmount}>
+            {hasAmount ? (
+              <TouchableOpacity
+                style={[styles.signToggle, { backgroundColor: toggleBg }]}
+                onPress={handleToggleSign}
+                hitSlop={8}
+                accessibilityRole="button"
+                // Which posting, and the sign it has now as a value: every toggle
+                // sounded alike, and "Selected" was the only clue that the sign
+                // was negative (w21/561).
+                accessibilityLabel={
+                  posting.account
+                    ? t("postingSignToggle", { account: posting.account })
+                    : t("toggleAmountSign")
+                }
+                accessibilityValue={{
+                  text: isNegative ? t("signMinus") : t("signPlus"),
+                }}
               >
-                {isNegative ? "−" : "+"}
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.signTogglePlaceholder} />
-          )}
-          <TextInput
-            style={[styles.postingAmountInput, { color: amountColor }]}
-            maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
-            value={absValue}
-            onChangeText={handleAbsValueChange}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
-            placeholderTextColor={theme.controlPlaceholder}
-            selectTextOnFocus
-            accessibilityLabel={amountA11y.label}
-            accessibilityValue={{ text: amountA11y.value }}
-            accessibilityHint={
-              unparsed ? t("multiPostingsAmountFormat") : t("postingAmountHint")
-            }
-          />
+                <Text
+                  key={`sign-${fontScale}`}
+                  // Matches the adjacent amount input so −/+ stays centered
+                  // inside the 28pt circle at AX2 (w23-routine/277).
+                  maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+                  style={[styles.signToggleText, { color: amountColor }]}
+                >
+                  {isNegative ? "−" : "+"}
+                </Text>
+              </TouchableOpacity>
+            ) : !isRtlLayout() ? (
+              <View style={styles.signTogglePlaceholder} />
+            ) : null}
+            <TextInput
+              style={[styles.postingAmountInput, { color: amountColor }]}
+              maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+              value={absValue}
+              onChangeText={handleAbsValueChange}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={theme.controlPlaceholder}
+              selectTextOnFocus
+              accessibilityLabel={amountA11y.label}
+              accessibilityValue={{ text: amountA11y.value }}
+              accessibilityHint={
+                unparsed
+                  ? t("multiPostingsAmountFormat")
+                  : t("postingAmountHint")
+              }
+            />
+          </View>
           {/* Mounted for the whole life of the final row, not only while it is
               automatic: gating the mount on `isAuto` made the switch vanish the
               moment it was turned off, so the reverse transition
