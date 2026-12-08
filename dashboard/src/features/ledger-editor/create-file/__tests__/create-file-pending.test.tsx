@@ -23,6 +23,7 @@ const blockerState = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => undefined,
   useHydrated: () => true,
   useParams: () => ({
     ledgerOwner: "owner",
@@ -176,13 +177,20 @@ describe("CreateFilePage while creating", () => {
     expect(create.mutate.mock.calls[0]![0].variables.path).toBe(
       "qa-create.txt",
     );
-    // The departure is the submitted draft's own, so it is not blocked.
+    const next = {
+      current: { routeId: "r", pathname: "/f", params: {}, search: {} },
+      next: { routeId: "r", pathname: "/o", params: {}, search: {} },
+    };
+    // View errors can navigate while the saved form is still mounted.
+    expect(blockerState.shouldBlockFn?.(next)).toBe(false);
+    expect(blockerState.shouldBlockFn?.(next)).toBe(false);
+    const beforeUnload = blockerState.enableBeforeUnload;
     expect(
-      blockerState.shouldBlockFn?.({
-        current: { routeId: "r", pathname: "/f", params: {}, search: {} },
-        next: { routeId: "r", pathname: "/o", params: {}, search: {} },
-      }),
+      typeof beforeUnload === "function" ? beforeUnload() : beforeUnload,
     ).toBe(false);
+
+    fireEvent.change(text(), { target: { value: "another revision\n" } });
+    expect(blockerState.shouldBlockFn?.(next)).toBe(true);
   });
 
   it("keeps the draft editable after a failed create", async () => {

@@ -8,6 +8,7 @@ import {
 import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-transition";
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
 import { Button } from "@/common/components/ui/button";
 import { Label } from "@/common/components/ui/label";
@@ -84,6 +85,7 @@ const CreateFilePage = () => {
   const navigate = useNavigate();
   const client = useApolloClient();
   const refreshAfterWrite = useLedgerWriteRefresh();
+  const writeOutcome = useWriteOutcome(ledgerId);
   const editorTheme = useBeancountEditorTheme();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -113,8 +115,13 @@ const CreateFilePage = () => {
     failedIncludePath?: string;
   } | null>(null);
   const warning = completedCreate?.scope === scope ? completedCreate : null;
-  // Allow the post-create navigate without prompting; cleared after each leave.
-  const allowNavigationRef = useRef(false);
+  // Escape can dismiss an unconfirmed name without a second prompt.
+  const allowCancelNavigationRef = useRef(false);
+  const savedDraftRef = useRef<{
+    scope: string;
+    path: string;
+    content: string;
+  } | null>(null);
   const savingRef = useRef(false);
   // Stay, Escape and an outside dismissal keep the draft, so they hand focus
   // back to whatever asked to leave, or to the filename when nothing here did
@@ -188,17 +195,26 @@ const CreateFilePage = () => {
 
   const hasDraft =
     !warning && (normalizedFilename !== "" || content.trim() !== "");
+  const isSavedDraft = () => {
+    const saved = savedDraftRef.current;
+    return (
+      saved?.scope === scope &&
+      saved.path === fullPath &&
+      saved.content === content
+    );
+  };
 
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => {
-      if (isLanguageOnlyTransition(current, next)) return false;
-      if (allowNavigationRef.current) {
-        allowNavigationRef.current = false;
+      if (isLanguageOnlyTransition(current, next) || isSavedDraft())
+        return false;
+      if (allowCancelNavigationRef.current) {
+        allowCancelNavigationRef.current = false;
         return false;
       }
       return hasDraft;
     },
-    enableBeforeUnload: () => hasDraft,
+    enableBeforeUnload: () => hasDraft && !isSavedDraft(),
     withResolver: true,
   });
 
@@ -236,6 +252,7 @@ const CreateFilePage = () => {
     setIsSaving(true);
     setFailure(null);
     const journey = journeyRef.current;
+    const before = writeOutcome.snapshot();
     try {
       const result = await createFileMutation({
         variables: {
@@ -267,16 +284,21 @@ const CreateFilePage = () => {
       // takes it, and the include, as the reader's own (w5/1230).
       if (created) refreshAfterWrite();
 
-      // The file is written; refreshing its folder is a separate read that
-      // cannot turn this into a failed create (w4/248).
-      await refreshDirectory();
+      // Finish the error check before navigation can unmount its query.
+      await Promise.all([
+        refreshDirectory(),
+        created && !failedIncludePath && !paths.includes(fullPath)
+          ? writeOutcome.report(before)
+          : undefined,
+      ]);
       if (journey !== journeyRef.current) return;
+      // View errors can open another page while this saved form is unmounting.
+      savedDraftRef.current = { scope, path: fullPath, content };
       if (paths.length || failedIncludePath) {
         setCompletedCreate({ scope, paths, failedIncludePath });
         return;
       }
       // The new file opens where it now lives; the tree beside it marks it.
-      allowNavigationRef.current = true;
       void navigate({
         to: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
         params: { ledgerOwner, ledgerName, branch: "main", _splat: fullPath },
@@ -355,7 +377,7 @@ const CreateFilePage = () => {
         return;
       }
       // Nothing written yet: Escape leaves for the folder, as Cancel does.
-      allowNavigationRef.current = true;
+      allowCancelNavigationRef.current = true;
       navigateToTree();
     },
     onRename: () => {

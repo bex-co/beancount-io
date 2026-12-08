@@ -14,6 +14,7 @@ import {
   act,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -82,6 +83,8 @@ async function setup({
   failFirstUpload = false,
   failRefresh = false,
   holdUploads = false,
+  failSecondUpload = false,
+  errorAfterWrite = false,
 } = {}) {
   const held: Array<() => void> = [];
   access.canWrite = canWrite;
@@ -125,7 +128,10 @@ async function setup({
               });
               return;
             }
-            if (failFirstUpload && mutations.length === 1) {
+            if (
+              (failFirstUpload && mutations.length === 1) ||
+              (failSecondUpload && mutations.length === 2)
+            ) {
               observer.error(new Error("Synthetic upload failure"));
               return;
             }
@@ -145,6 +151,23 @@ async function setup({
                   lastCommitterDate: null,
                   notLoaded: null,
                 },
+              },
+            });
+          } else if (operation.operationName === "GetLedgerErrors") {
+            observer.next({
+              data: {
+                getLedgerErrors:
+                  errorAfterWrite && mutations.length > 0
+                    ? [
+                        {
+                          __typename: "BeancountError",
+                          message:
+                            "Transaction does not balance: residual 0.45 USD",
+                          filename: "bad.bean",
+                          lineno: 1,
+                        },
+                      ]
+                    : [],
               },
             });
           } else if (operation.operationName === "GetLedgerDirContent") {
@@ -235,6 +258,44 @@ const explanations = {
   en: "Remove files over 1 MB to upload",
   de: "Entfernen Sie Dateien über 1 MB, um sie hochzuladen",
 };
+
+it.each([false, true])(
+  "warns when an uploaded ledger file adds an error (partial batch=%s)",
+  async (partial) => {
+    const warning = vi.spyOn(toast, "warning");
+    const { picker, upload, mutations } = await setup({
+      dir: "imports",
+      errorAfterWrite: true,
+      failSecondUpload: partial,
+    });
+    const files = [new File(["synthetic ledger text"], "bad.bean")];
+    if (partial) files.push(new File(["another file"], "retry.bean"));
+    await userEvent.upload(picker(), files);
+    await userEvent.click(upload());
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(
+        "Saved, but your ledger now reports an error: Transaction does not balance: residual 0.45 USD",
+        expect.objectContaining({
+          action: { label: "View errors", onClick: expect.any(Function) },
+        }),
+      ),
+    );
+    expect(mutations).toHaveLength(files.length);
+    if (partial) {
+      expect(
+        await screen.findByText("retry.bean", { exact: true }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("heading", { name: "Files destination" }),
+      ).not.toBeInTheDocument();
+    } else {
+      expect(
+        await screen.findByRole("heading", { name: "Files destination" }),
+      ).toBeVisible();
+    }
+  },
+);
 const thirty = "123456789012345678901234567890";
 function mixedFiles() {
   return [

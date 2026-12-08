@@ -6,6 +6,7 @@ import type { DragEvent } from "react";
 import { useHydrated, useParams, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
 import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { Button } from "@/common/components/ui/button";
@@ -140,6 +141,7 @@ const UploadFilesPage = () => {
 
   const refreshDirectory = useRefreshDirectory(ledgerId, dirPath);
   const refreshAfterWrite = useLedgerWriteRefresh();
+  const writeOutcome = useWriteOutcome(ledgerId);
   const [createFileMutation] = useMutation<
     CreateLedgerFileMutation,
     CreateLedgerFileMutationVariables
@@ -218,6 +220,7 @@ const UploadFilesPage = () => {
     const message = commitMessage.trim() || `Upload ${batch.length} file(s)`;
     const uploaded: string[] = [];
     const warnings = new Set(notLoaded);
+    const before = writeOutcome.snapshot();
 
     // One commit per file, in order. Each created file leaves the staged list
     // at once, so a failure leaves exactly what a retry still has to send.
@@ -268,6 +271,7 @@ const UploadFilesPage = () => {
         if (uploaded.length > 0) {
           refreshAfterWrite();
           void refreshDirectory();
+          await writeOutcome.report(before);
         }
         // The page says it under its files; a toast, only once it is closed.
         if (!signedOut && journey !== journeyRef.current) {
@@ -289,7 +293,7 @@ const UploadFilesPage = () => {
     // of date takes them as the reader's own (w5/1230). A failed folder read
     // is not a failed upload.
     refreshAfterWrite();
-    await refreshDirectory();
+    await Promise.all([refreshDirectory(), writeOutcome.report(before)]);
     setIsUploading(false);
     if (journey === journeyRef.current && warnings.size === 0) navigateToTree();
   };

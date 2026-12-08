@@ -97,6 +97,11 @@ async function setup(form: "new" | "upload", lookups: Lookup[], dir = "") {
     link: new ApolloLink(
       (operation) =>
         new Observable((observer) => {
+          if (operation.operationName === "GetLedgerErrors") {
+            observer.next({ data: { getLedgerErrors: [] } });
+            observer.complete();
+            return;
+          }
           requests.push(operation.operationName ?? "");
           const next = lookups.shift() ?? "fail";
           const answer = (names: string[]) => {

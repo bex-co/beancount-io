@@ -6,6 +6,7 @@ import {
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -37,7 +38,14 @@ import {
   seedReadsBeforeWrite,
 } from "@/test/ledger-write-refresh";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+  },
+}));
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 const access = vi.hoisted(() => ({ canWrite: true }));
@@ -72,8 +80,10 @@ function PageFixture() {
   return <CreateFilePage />;
 }
 const clients: ApolloClient[] = [];
+const balanceError = "Transaction does not balance: residual 0.45 USD";
 beforeEach(() => {
   access.canWrite = true;
+  vi.clearAllMocks();
 });
 afterEach(() => {
   cleanup();
@@ -90,12 +100,15 @@ async function setup({
   folderOnSave = null as string | null,
   unloaded = false,
   failInclude = false,
+  holdPostIncludeErrors = false,
   mainText = 'include "opening.bean"\r\n\r\n; after includes\r\n',
 } = {}) {
   access.canWrite = canWrite;
   const mutations: Array<Record<string, unknown>> = [];
   const requests: Array<{ name: string; variables: Record<string, unknown> }> =
     [];
+  const errorReads: Array<(message: string | null) => void> = [];
+  let included = false;
   const file = (path: string, content: string | null = null) => ({
     __typename: "LedgerFileContent" as const,
     name: path.split("/").at(-1)!,
@@ -118,7 +131,29 @@ async function setup({
             name: operation.operationName,
             variables: operation.variables,
           });
-          if (operation.operationName === "GetLedgerDirContent") {
+          if (operation.operationName === "GetLedgerErrors") {
+            if (holdPostIncludeErrors && included) {
+              errorReads.push((message) => {
+                observer.next({
+                  data: {
+                    getLedgerErrors: message
+                      ? [
+                          {
+                            __typename: "BeancountError",
+                            message,
+                            filename: "years/2026.beancount",
+                            lineno: 1,
+                          },
+                        ]
+                      : [],
+                  },
+                });
+                observer.complete();
+              });
+              return;
+            }
+            observer.next({ data: { getLedgerErrors: [] } });
+          } else if (operation.operationName === "GetLedgerDirContent") {
             observer.next({
               data: {
                 getLedgerDirContent: [file(`${dir ? `${dir}/` : ""}main.bean`)],
@@ -182,6 +217,7 @@ async function setup({
               observer.error(new Error("Root revision changed"));
               return;
             }
+            included = true;
             observer.next({
               data: {
                 updateLedgerFile: { ...file("main.bean"), notLoaded: null },
@@ -250,6 +286,7 @@ async function setup({
     router,
     mutations,
     requests,
+    errorReads,
     localization,
     filename: () =>
       screen.getByPlaceholderText(
@@ -299,6 +336,41 @@ async function setup({
 describe("including a new ledger file", () => {
   const label = "Add to main.bean so its entries count";
   const path = "years/2026.beancount";
+
+  it.each([balanceError, null])(
+    "checks for ledger errors after including a file (%s)",
+    async (message) => {
+      const { filename, save, confirmWhenReady, errorReads } = await setup({
+        unloaded: true,
+        holdPostIncludeErrors: true,
+      });
+      fireEvent.change(filename(), { target: { value: path } });
+      await confirmWhenReady();
+      expect(screen.getByRole("switch", { name: label })).toBeChecked();
+      await userEvent.click(save());
+
+      await waitFor(() => expect(errorReads.length).toBeGreaterThan(0));
+      expect(
+        screen.queryByRole("heading", { name: "File destination" }),
+      ).not.toBeInTheDocument();
+      expect(toast.warning).not.toHaveBeenCalled();
+      await act(async () =>
+        errorReads.splice(0).forEach((respond) => respond(message)),
+      );
+      await screen.findByRole("heading", { name: "File destination" });
+
+      if (message) {
+        expect(toast.warning).toHaveBeenCalledWith(
+          `Saved, but your ledger now reports an error: ${message}`,
+          expect.objectContaining({
+            action: { label: "View errors", onClick: expect.any(Function) },
+          }),
+        );
+      } else {
+        expect(toast.warning).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("adds one include by default after the last include and preserves CRLF and the BOM", async () => {
     const mainText =

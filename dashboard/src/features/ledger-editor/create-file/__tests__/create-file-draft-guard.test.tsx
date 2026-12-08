@@ -10,6 +10,7 @@ const blockerState = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => undefined,
   useHydrated: () => true,
   useParams: () => ({
     ledgerOwner: "owner",

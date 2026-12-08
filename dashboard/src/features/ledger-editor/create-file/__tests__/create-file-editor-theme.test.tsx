@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ dark: false }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => undefined,
   useHydrated: () => true,
   useParams: () => ({ ledgerOwner: "owner", ledgerName: "books", _splat: "" }),
   useNavigate: () => vi.fn(),
