@@ -4,6 +4,7 @@ import {
   InMemoryCache,
   Observable,
 } from "@apollo/client";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { ApolloProvider } from "@apollo/client/react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -54,14 +55,17 @@ function renderSettings({
   holdFirst = false,
   refuseSecond = false,
   initialMembers = [],
+  searchFailure,
 }: {
   holdFirst?: boolean;
   refuseSecond?: boolean;
   initialMembers?: Array<[string, string | null]>;
+  searchFailure?: (keyword: string) => Error | undefined;
 } = {}) {
   const writes: Array<Record<string, unknown>> = [];
   const members = new Map(initialMembers);
   const listReads = vi.fn();
+  const searchReads = vi.fn();
   const pending: Array<() => void> = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -77,6 +81,9 @@ function renderSettings({
               return send({ userProfile: null });
             case "GetUserByExactMatch": {
               const username = String(operation.variables.keyword);
+              searchReads(username);
+              const error = searchFailure?.(username);
+              if (error) return observer.error(error);
               return send({
                 getUserByExactMatch: available.includes(username.toLowerCase())
                   ? [{ username, email: null }]
@@ -158,13 +165,86 @@ function renderSettings({
     result.focus();
     await user.keyboard("{Enter}");
   };
-  return { user, search, findUser, choose, writes, listReads, pending };
+  return {
+    user,
+    search,
+    findUser,
+    choose,
+    writes,
+    listReads,
+    searchReads,
+    pending,
+  };
 }
 
 const openInvite = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(
     await screen.findByRole("button", { name: "Invite Collaborator" }),
   );
+
+describe("Searching for collaborators", () => {
+  it.each([
+    [new TypeError("Failed to fetch"), /Connection problem/],
+    [
+      new ServerError("Upstream error", {
+        response: new Response(null, { status: 500 }),
+        bodyText: "",
+      }),
+      /temporarily unavailable/,
+    ],
+    [
+      new CombinedGraphQLErrors({
+        errors: [
+          { message: "Rate limit", extensions: { code: "RATE_LIMITED" } },
+        ],
+      }),
+      /Too many requests/,
+    ],
+  ])(
+    "shows a failed search and retries it in place ($0)",
+    async (error, message) => {
+      const failOnce = vi.fn().mockReturnValueOnce(error);
+      const { user, search, choose, searchReads, writes } = renderSettings({
+        searchFailure: (keyword) =>
+          keyword === "fixture-blair" ? failOnce() : undefined,
+      });
+      await openInvite(user);
+      await choose("fixture-alex");
+      await user.type(search(), "fixture-blair");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.queryByText(/No users found|No exact match/)).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Try Again" }));
+      expect(
+        await screen.findByRole("button", { name: /fixture-blair/ }),
+      ).toBeVisible();
+      expect(search()).toHaveFocus();
+      expect(
+        screen.getByRole("button", { name: "Remove fixture-alex" }),
+      ).toBeVisible();
+      expect(searchReads.mock.calls).toEqual([
+        ["fixture-alex"],
+        ["fixture-blair"],
+        ["fixture-blair"],
+      ]);
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it("ignores surrounding spaces while preserving the text and settled results", async () => {
+    const { user, search, searchReads } = renderSettings();
+    await openInvite(user);
+    await user.type(search(), "  fixture-alex ");
+
+    const match = await screen.findByRole("button", { name: /fixture-alex/ });
+    expect(search()).toHaveValue("  fixture-alex ");
+    expect(searchReads.mock.calls).toEqual([["fixture-alex"]]);
+    await user.type(search(), " ");
+    expect(match).toBeVisible();
+    expect(screen.queryByText("Searching...")).toBeNull();
+    expect(search()).toHaveValue("  fixture-alex  ");
+  });
+});
 
 describe("Inviting ledger collaborators", () => {
   it("writes both collaborators sequentially and refreshes the table once", async () => {
@@ -235,7 +315,11 @@ describe("Inviting ledger collaborators", () => {
     });
 
     await user.type(search(), available[0]!);
-    expect(await screen.findByText("No users found")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "This user is already included in this invitation.",
+      ),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Invite (1)" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(writes.map((write) => write.collaborator)).toEqual([
@@ -293,7 +377,11 @@ describe("Inviting ledger collaborators", () => {
       screen.getByText("Access will change from Write to Read"),
     ).toBeVisible();
     await user.type(search(), "fixture-alex");
-    expect(await screen.findByText("No users found")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "This user is already included in this invitation.",
+      ),
+    ).toBeVisible();
     expect(writes).toEqual([]);
     const submit = screen.getByRole("button", { name: "Invite (1)" });
     expect(submit).toHaveAccessibleDescription(

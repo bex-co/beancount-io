@@ -141,8 +141,9 @@ const caCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "No s'han trobat usuaris",
-    description: "Message when search returns no results",
+    message:
+      "No hi ha cap coincidència exacta. Comproveu el nom d’usuari o l’adreça electrònica.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "Treu {username}",
@@ -182,8 +183,8 @@ const caCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Escriviu per cercar usuaris...",
-    description: "Placeholder for user search input",
+    message: "Introduïu el nom d’usuari o l’adreça electrònica complets.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Usuari desconegut",
@@ -192,6 +193,11 @@ const caCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Usuari",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Aquest usuari ja està inclòs en la invitació.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

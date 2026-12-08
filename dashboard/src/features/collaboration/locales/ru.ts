@@ -149,8 +149,9 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Пользователи не найдены",
-    description: "Message when search returns no results",
+    message:
+      "Точного совпадения нет. Проверьте имя пользователя или адрес электронной почты.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "Убрать {username}",
@@ -190,8 +191,8 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Начните вводить для поиска пользователей...",
-    description: "Placeholder for user search input",
+    message: "Введите имя пользователя или адрес электронной почты целиком.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Неизвестный пользователь",
@@ -200,6 +201,11 @@ const ruCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Пользователь",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Этот пользователь уже включён в приглашение.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

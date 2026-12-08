@@ -149,8 +149,9 @@ const skCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Nenašli sa žiadni používatelia",
-    description: "Message when search returns no results",
+    message:
+      "Nenašla sa presná zhoda. Skontrolujte používateľské meno alebo e-mailovú adresu.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "Odstrániť používateľa {username}",
@@ -190,8 +191,8 @@ const skCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Začnite písať pre vyhľadávanie používateľov...",
-    description: "Placeholder for user search input",
+    message: "Zadajte celé používateľské meno alebo celú e-mailovú adresu.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Neznámy používateľ",
@@ -200,6 +201,11 @@ const skCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Používateľ",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Tento používateľ je už zahrnutý v pozvánke.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

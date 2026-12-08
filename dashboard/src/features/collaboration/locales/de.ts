@@ -133,8 +133,9 @@ const deCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Keine Benutzer gefunden",
-    description: "Message when search returns no results",
+    message:
+      "Keine exakte Übereinstimmung. Prüfen Sie den Benutzernamen oder die E-Mail-Adresse.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "{username} entfernen",
@@ -175,8 +176,9 @@ const deCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Benutzer suchen...",
-    description: "Placeholder for user search input",
+    message:
+      "Geben Sie den vollständigen Benutzernamen oder die vollständige E-Mail-Adresse ein.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Unbekannter Benutzer",
@@ -185,6 +187,11 @@ const deCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Benutzer",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Diese Person ist bereits in der Einladung enthalten.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

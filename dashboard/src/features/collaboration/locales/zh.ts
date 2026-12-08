@@ -124,8 +124,8 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "未找到用户",
-    description: "Message when search returns no results",
+    message: "没有完全匹配的用户。请检查你输入的用户名或电子邮箱地址。",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "移除 {username}",
@@ -165,8 +165,8 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "输入以搜索用户...",
-    description: "Placeholder for user search input",
+    message: "请输入完整的用户名或电子邮箱地址。",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "未知用户",
@@ -175,6 +175,11 @@ const zhCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "用户",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "此用户已在邀请名单中。",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

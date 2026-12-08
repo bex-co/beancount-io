@@ -133,8 +133,9 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Geen gebruikers gevonden",
-    description: "Message when search returns no results",
+    message:
+      "Geen exacte overeenkomst. Controleer de gebruikersnaam of het e-mailadres dat je hebt ingevoerd.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "{username} verwijderen",
@@ -174,8 +175,9 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Typ om gebruikers te zoeken...",
-    description: "Placeholder for user search input",
+    message:
+      "Voer een volledige gebruikersnaam of een volledig e-mailadres in.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Onbekende gebruiker",
@@ -184,6 +186,11 @@ const nlCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Gebruiker",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Deze gebruiker staat al op de uitnodigingslijst.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

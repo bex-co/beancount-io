@@ -40,7 +40,7 @@ describe("MultiUserSearch", () => {
   });
 
   describe("Rendering", () => {
-    it("should render search input", () => {
+    it("describes the required search input", () => {
       render(
         <MultiUserSearch
           selectedUsers={[]}
@@ -49,8 +49,8 @@ describe("MultiUserSearch", () => {
       );
 
       expect(
-        screen.getByPlaceholderText("Type to search users..."),
-      ).toBeInTheDocument();
+        screen.getByRole("textbox", { name: "Search Users" }),
+      ).toHaveAccessibleDescription("Enter a full username or email address.");
     });
 
     it("should render search icon", () => {
@@ -87,7 +87,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "test");
 
       expect(input).toHaveValue("test");
@@ -102,7 +102,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "a");
 
       // Dropdown should not be visible (message doesn't appear with less than 2 chars)
@@ -130,7 +130,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "test");
 
       // Dropdown should show searching state
@@ -150,11 +150,15 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "nonexistent");
 
       await waitFor(() => {
-        expect(screen.getByText("No users found")).toBeInTheDocument();
+        expect(
+          screen.getByText(
+            "No exact match. Check the username or email address.",
+          ),
+        ).toBeInTheDocument();
       });
     });
 
@@ -173,7 +177,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -204,7 +208,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "doe");
 
       await waitFor(() => {
@@ -235,7 +239,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -268,7 +272,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -294,7 +298,7 @@ describe("MultiUserSearch", () => {
       );
 
       await user.type(
-        screen.getByPlaceholderText("Type to search users..."),
+        screen.getByRole("textbox", { name: "Search Users" }),
         "johndoe",
       );
 
@@ -445,7 +449,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -494,7 +498,7 @@ describe("MultiUserSearch", () => {
         </div>,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -541,7 +545,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByPlaceholderText("Type to search users...");
+      const input = screen.getByRole("textbox", { name: "Search Users" });
       await user.type(input, "aa");
 
       await waitFor(() => {

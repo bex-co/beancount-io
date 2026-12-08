@@ -133,8 +133,8 @@ const faCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "کاربری یافت نشد",
-    description: "Message when search returns no results",
+    message: "مطابقت دقیقی پیدا نشد. نام کاربری یا نشانی ایمیل را بررسی کنید.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "حذف {username}",
@@ -174,8 +174,8 @@ const faCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "برای جستجوی کاربران تایپ کنید...",
-    description: "Placeholder for user search input",
+    message: "نام کاربری یا نشانی ایمیل را کامل وارد کنید.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "کاربر ناشناس",
@@ -184,6 +184,11 @@ const faCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "کاربر",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "این کاربر از قبل در این دعوت گنجانده شده است.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

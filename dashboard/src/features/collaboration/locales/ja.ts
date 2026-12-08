@@ -122,8 +122,9 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "ユーザーが見つかりません",
-    description: "Message when search returns no results",
+    message:
+      "完全に一致するユーザーが見つかりません。ユーザー名またはメールアドレスを確認してください。",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "{username} を削除",
@@ -163,8 +164,8 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "ユーザーを検索する...",
-    description: "Placeholder for user search input",
+    message: "ユーザー名またはメールアドレスを省略せずに入力してください。",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "不明なユーザー",
@@ -173,6 +174,11 @@ const jaCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "ユーザー",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "このユーザーはすでにこの招待に含まれています。",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

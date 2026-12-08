@@ -121,8 +121,9 @@ const koCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "사용자를 찾을 수 없습니다",
-    description: "Message when search returns no results",
+    message:
+      "정확히 일치하는 사용자가 없습니다. 사용자 이름이나 이메일 주소를 확인하세요.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "{username} 삭제",
@@ -162,8 +163,8 @@ const koCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "사용자 검색...",
-    description: "Placeholder for user search input",
+    message: "전체 사용자 이름 또는 이메일 주소를 입력하세요.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "알 수 없는 사용자",
@@ -172,6 +173,11 @@ const koCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "사용자",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "이 사용자는 이미 이 초대에 포함되어 있습니다.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

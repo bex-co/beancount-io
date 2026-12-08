@@ -149,8 +149,9 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Користувачів не знайдено",
-    description: "Message when search returns no results",
+    message:
+      "Точного збігу немає. Перевірте ім’я користувача або адресу електронної пошти.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "Вилучити {username}",
@@ -190,8 +191,9 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Введіть для пошуку користувачів...",
-    description: "Placeholder for user search input",
+    message:
+      "Введіть повне ім’я користувача або повну адресу електронної пошти.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Невідомий користувач",
@@ -200,6 +202,11 @@ const ukCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Користувач",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Цього користувача вже включено до запрошення.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 

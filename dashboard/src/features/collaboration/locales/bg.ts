@@ -133,8 +133,9 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     description: "Label when user has no email",
   },
   "collaboration.noUsersFound": {
-    message: "Няма намерени потребители",
-    description: "Message when search returns no results",
+    message:
+      "Няма точно съвпадение. Проверете потребителското име или имейл адреса.",
+    description: "Message when the exact user search returns no results",
   },
   "collaboration.removeSelectedUser": {
     message: "Премахване на {username}",
@@ -174,8 +175,8 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     description: "Message prompting user to enter more characters",
   },
   "collaboration.typeToSearchUsers": {
-    message: "Въведете за търсене на потребители...",
-    description: "Placeholder for user search input",
+    message: "Въведете пълно потребителско име или имейл адрес.",
+    description: "Help text for the exact user search field",
   },
   "collaboration.unknownUser": {
     message: "Неизвестен потребител",
@@ -184,6 +185,11 @@ const bgCollaboration: Record<string, TranslationEntry> = {
   "collaboration.user": {
     message: "Потребител",
     description: "Table column header for user",
+  },
+  "collaboration.userAlreadyIncluded": {
+    message: "Този потребител вече е включен в поканата.",
+    description:
+      "Message when the exact match is already part of the invitation",
   },
 };
 
