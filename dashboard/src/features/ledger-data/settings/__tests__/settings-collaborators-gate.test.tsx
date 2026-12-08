@@ -41,31 +41,40 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
 vi.mock("@/common/hooks/use-user-limits", () => ({
   useUserLimits: () => ({ limits: null, tier: "GROWTH" }),
 }));
-vi.mock("@apollo/client/react", () => ({
-  useApolloClient: () => ({}),
-  useMutation: () => [vi.fn(), { loading: false }],
-  useQuery: (
-    document: unknown,
-    options?: { variables: { ledgerId: string } },
-  ) => {
-    if (document !== ListLedgerCollaboratorsDocument) return {};
-    fixture.listCollaboratorsQuery(options?.variables.ledgerId);
-    return {
-      data: {
-        listLedgerCollaborators: fixture.withCollaborator
-          ? [
-              {
-                id: 1,
-                login: "reader",
-                fullName: "Ledger Reader",
-                permission: "read",
-              },
-            ]
-          : [],
-      },
-    };
-  },
-}));
+vi.mock("@apollo/client/react", () => {
+  const client = {
+    query: async ({
+      query,
+      variables,
+    }: {
+      query: unknown;
+      variables: { ledgerId: string; page: number };
+    }) => {
+      if (query !== ListLedgerCollaboratorsDocument) return {};
+      fixture.listCollaboratorsQuery(variables.ledgerId);
+      return {
+        data: {
+          listLedgerCollaborators:
+            fixture.withCollaborator && variables.page === 1
+              ? [
+                  {
+                    id: 1,
+                    login: "reader",
+                    fullName: "Ledger Reader",
+                    permission: "read",
+                  },
+                ]
+              : [],
+        },
+      };
+    },
+  };
+  return {
+    useApolloClient: () => client,
+    useMutation: () => [vi.fn(), { loading: false }],
+    useQuery: () => ({}),
+  };
+});
 
 async function mountSettings({
   isAdmin,
@@ -92,6 +101,13 @@ async function mountSettings({
       <LedgerSettingsContent ledger={ledger} ledgerId={ledger.id} />
     </LocalizationProvider>,
   );
+  if (isAdmin) {
+    if (withCollaborator) {
+      await screen.findByRole("table", { name: "Collaborators" });
+    } else {
+      await screen.findByRole("heading", { name: "No Collaborators" });
+    }
+  }
 }
 
 function headingOutline() {

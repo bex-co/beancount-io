@@ -21,13 +21,10 @@ import { Button } from "@/common/components/ui/button";
 import { Users, AlertCircle } from "lucide-react";
 import {
   ListLedgersDocument,
-  ListLedgerCollaboratorsDocument,
   AddLedgerCollaboratorDocument,
   DeleteLedgerCollaboratorDocument,
   LeaveLedgerDocument,
   GetCurrentUserDocument,
-  type ListLedgerCollaboratorsQuery,
-  type ListLedgerCollaboratorsQueryVariables,
   type SearchUser,
 } from "@/graphql/definitions";
 import { toast } from "sonner";
@@ -48,6 +45,7 @@ import type {
   CollaboratorPermissionType,
   InviteFailure,
 } from "@/features/collaboration/components/types";
+import { useLedgerCollaborators } from "./use-ledger-collaborators";
 
 export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const { t, i18n } = useTranslations();
@@ -56,17 +54,11 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const { limits, tier } = useUserLimits();
 
   const {
-    data: collaboratorsData,
+    collaborators,
     loading: collaboratorsLoading,
     error: collaboratorsError,
     refetch: refetchCollaborators,
-  } = useQuery<
-    ListLedgerCollaboratorsQuery,
-    ListLedgerCollaboratorsQueryVariables
-  >(ListLedgerCollaboratorsDocument, {
-    variables: { ledgerId },
-    skip: !ledgerId,
-  });
+  } = useLedgerCollaborators(ledgerId);
   // Try Again re-reads this list in place: the error and its busy button stay
   // while it runs, and another failure hands focus back (w4/1050).
   const {
@@ -139,11 +131,8 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     try {
       await deleteLedgerCollaborator({
         variables: { ledgerId, collaborator },
-        refetchQueries: [
-          { query: ListLedgerCollaboratorsDocument, variables: { ledgerId } },
-        ],
-        awaitRefetchQueries: true,
       });
+      await refetchCollaborators().catch(() => undefined);
       toast.success(t("collaboration.collaboratorRemovedSuccess"));
     } catch (error) {
       toast.error(t("collaboration.failedToRemoveCollaborator"), {
@@ -171,7 +160,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     }
   };
 
-  const collaborators = collaboratorsData?.listLedgerCollaborators || [];
   const showInvite = !collaboratorsLoading && !collaboratorsFailure;
   // Both the loading and the member tables carry the card's own title.
   const titleId = useId();

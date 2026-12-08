@@ -26,7 +26,10 @@ vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@/common/hooks/use-user-limits", () => ({
-  useUserLimits: () => ({ limits: null, tier: "GROWTH" }),
+  useUserLimits: () => ({
+    limits: { collaboratorsPerLedgerMax: 50 },
+    tier: "ORGANIZATION",
+  }),
 }));
 vi.mock("@/common/components/ledger-permission/admin", () => ({
   LedgerAdminPermission: ({ children }: { children: ReactNode }) => (
@@ -34,7 +37,9 @@ vi.mock("@/common/components/ledger-permission/admin", () => ({
   ),
 }));
 vi.mock("@/common/components/limit-indicator", () => ({
-  LimitIndicator: () => null,
+  LimitIndicator: ({ used }: { used: number }) => (
+    <span data-testid="collaborator-count">{used}</span>
+  ),
 }));
 // The member rows have their own suites; here they only name the member.
 vi.mock("@/features/collaboration/components/collaborator-row", () => ({
@@ -65,7 +70,7 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.stop());
 });
 
-function setup() {
+function setup(allMembers?: string[]) {
   const reads: Read[] = [];
   const mutations: string[] = [];
   const client = new ApolloClient({
@@ -83,7 +88,11 @@ function setup() {
             observer.error(new Error("Unexpected operation"));
             return;
           }
-          reads.push({
+          // Match the server's default page size when the caller omits it.
+          const page = Number(operation.variables.page ?? 1);
+          const limit = Number(operation.variables.limit ?? 10);
+          const start = (page - 1) * limit;
+          const read: Read = {
             variables: { ...operation.variables },
             resolve: (members) => {
               observer.next({
@@ -93,7 +102,7 @@ function setup() {
                     login,
                     lastLogin: null,
                     isAdmin: false,
-                    id: index + 1,
+                    id: start + index + 1,
                     fullName: `QA ${login}`,
                     email: null,
                     created: null,
@@ -105,21 +114,31 @@ function setup() {
               observer.complete();
             },
             reject: () => observer.error(new TypeError("Failed to fetch")),
-          });
+          };
+          reads.push(read);
+          if (allMembers) read.resolve(allMembers.slice(start, start + limit));
         }),
     ),
   });
   clients.push(client);
-  render(
+  const section = (ledgerId: string) => (
     <ApolloProvider client={client}>
-      <CollaboratorsSection ledgerId="qa-owner/qa-books" />
-    </ApolloProvider>,
+      <CollaboratorsSection ledgerId={ledgerId} />
+    </ApolloProvider>
   );
+  const { rerender } = render(section("qa-owner/qa-books"));
   const tryAgain = () =>
     screen.getByRole("button", { name: "common.tryAgain" });
   const failed = () =>
     screen.queryByText("collaboration.errorLoadingCollaborators");
-  return { reads, mutations, tryAgain, failed, user: userEvent.setup() };
+  return {
+    reads,
+    mutations,
+    tryAgain,
+    failed,
+    user: userEvent.setup(),
+    switchLedger: (ledgerId: string) => rerender(section(ledgerId)),
+  };
 }
 
 describe("Collaborators read retry", () => {
@@ -147,11 +166,17 @@ describe("Collaborators read retry", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(reads).toHaveLength(3));
     await act(async () => reads[2].resolve(["qa-member"]));
+    await waitFor(() => expect(reads).toHaveLength(4));
+    await act(async () => reads[3].resolve([]));
     expect(await screen.findByText("QA qa-member")).toBeInTheDocument();
     expect(failed()).toBeNull();
-    for (const read of reads) {
-      expect(read.variables).toEqual({ ledgerId: "qa-owner/qa-books" });
-    }
+    expect(reads.map((read) => read.variables)).toEqual(
+      [1, 1, 1, 2].map((page) => ({
+        ledgerId: "qa-owner/qa-books",
+        limit: 50,
+        page,
+      })),
+    );
     expect(mutations).toEqual([]);
   });
 
@@ -167,5 +192,94 @@ describe("Collaborators read retry", () => {
       await screen.findByText("collaboration.noCollaborators"),
     ).toBeInTheDocument();
     expect(failed()).toBeNull();
+  });
+});
+
+describe("The complete collaborator list", () => {
+  it.each([
+    { count: 12, pages: [1, 2] },
+    { count: 51, pages: [1, 2, 3] },
+  ])("lists and counts all $count collaborators", async ({ count, pages }) => {
+    const members = Array.from(
+      { length: count },
+      (_, index) => `sample-${index + 1}`,
+    );
+    const { reads } = setup(members);
+
+    expect(await screen.findByText(`QA sample-${count}`)).toBeInTheDocument();
+    expect(screen.getAllByRole("cell")).toHaveLength(count);
+    expect(screen.getByTestId("collaborator-count")).toHaveTextContent(
+      String(count),
+    );
+    expect(reads.map((read) => read.variables)).toEqual(
+      pages.map((page) => ({ ledgerId: "qa-owner/qa-books", limit: 50, page })),
+    );
+  });
+
+  it("continues after a short page and publishes only after the empty page", async () => {
+    const { reads } = setup();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await act(async () => reads[0].resolve(["sample-1"]));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(screen.queryByText("QA sample-1")).toBeNull();
+    expect(screen.queryByTestId("collaborator-count")).toBeNull();
+    await act(async () => reads[1].resolve(["sample-51"]));
+    await waitFor(() => expect(reads).toHaveLength(3));
+    expect(screen.queryByText("QA sample-51")).toBeNull();
+    await act(async () => reads[2].resolve([]));
+    expect(await screen.findByText("QA sample-51")).toBeInTheDocument();
+    expect(screen.getByTestId("collaborator-count")).toHaveTextContent("2");
+  });
+
+  it("hides a partial list on a later-page error and retries from page one", async () => {
+    const { reads, tryAgain, failed, user } = setup();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await act(async () => reads[0].resolve(["old-member"]));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => reads[1].reject());
+    expect(failed()).toBeInTheDocument();
+    expect(screen.queryByText("QA old-member")).toBeNull();
+    expect(screen.queryByTestId("collaborator-count")).toBeNull();
+    expect(screen.queryByRole("button", { name: "invite" })).toBeNull();
+
+    await user.click(tryAgain());
+    await waitFor(() => expect(reads).toHaveLength(3));
+    expect(tryAgain()).toHaveAttribute("aria-busy", "true");
+    await act(async () => reads[2].resolve(["first-member"]));
+    await waitFor(() => expect(reads).toHaveLength(4));
+    expect(tryAgain()).toHaveAttribute("aria-busy", "true");
+    await act(async () => reads[3].resolve(["last-member"]));
+    await waitFor(() => expect(reads).toHaveLength(5));
+    await act(async () => reads[4].resolve([]));
+
+    expect(await screen.findByText("QA first-member")).toBeInTheDocument();
+    expect(screen.getByText("QA last-member")).toBeInTheDocument();
+    expect(screen.queryByText("QA old-member")).toBeNull();
+    expect(failed()).toBeNull();
+    expect(reads.map(({ variables }) => variables.page)).toEqual([
+      1, 2, 1, 2, 3,
+    ]);
+  });
+
+  it("discards a pending page when switching to another ledger", async () => {
+    const { reads, switchLedger } = setup();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await act(async () => reads[0].resolve(["first-old-member"]));
+    await waitFor(() => expect(reads).toHaveLength(2));
+
+    switchLedger("qa-owner/other-books");
+    await waitFor(() => expect(reads).toHaveLength(3));
+    await act(async () => reads[1].resolve(["last-old-member"]));
+    expect(reads).toHaveLength(3);
+    await act(async () => reads[2].resolve(["new-member"]));
+    await waitFor(() => expect(reads).toHaveLength(4));
+    await act(async () => reads[3].resolve([]));
+
+    expect(await screen.findByText("QA new-member")).toBeInTheDocument();
+    expect(screen.queryByText(/old-member/)).toBeNull();
+    expect(reads.slice(2).map(({ variables }) => variables.ledgerId)).toEqual([
+      "qa-owner/other-books",
+      "qa-owner/other-books",
+    ]);
   });
 });

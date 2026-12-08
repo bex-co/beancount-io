@@ -75,21 +75,26 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
                   : [],
               });
             }
-            case "ListLedgerCollaborators":
-              listReads();
+            case "ListLedgerCollaborators": {
+              const { page = 1, limit = 10 } = operation.variables;
+              listReads(page);
+              const offset = (page - 1) * limit;
               return send({
-                listLedgerCollaborators: members.map((login, index) => ({
-                  id: index + 1,
-                  login,
-                  lastLogin: null,
-                  isAdmin: false,
-                  fullName: login,
-                  email: null,
-                  created: null,
-                  active: true,
-                  permission: "read",
-                })),
+                listLedgerCollaborators: members
+                  .slice(offset, offset + limit)
+                  .map((login, index) => ({
+                    id: offset + index + 1,
+                    login,
+                    lastLogin: null,
+                    isAdmin: false,
+                    fullName: login,
+                    email: null,
+                    created: null,
+                    active: true,
+                    permission: "read",
+                  })),
               });
+            }
             case "AddLedgerCollaborator": {
               const username = String(operation.variables.collaborator);
               writes.push(operation.variables);
@@ -184,7 +189,7 @@ describe("Inviting ledger collaborators", () => {
     expect(
       screen.getByRole("table", { name: "Collaborators" }),
     ).toHaveTextContent(available[1]!);
-    expect(listReads).toHaveBeenCalledTimes(2);
+    expect(listReads.mock.calls).toEqual([[1], [1], [2]]);
     expect(toast.success).toHaveBeenCalledWith("Added 2 collaborators");
   });
 
@@ -205,7 +210,7 @@ describe("Inviting ledger collaborators", () => {
     expect(
       screen.queryByRole("button", { name: "Remove fixture-alex" }),
     ).toBeNull();
-    expect(listReads).toHaveBeenCalledTimes(2);
+    expect(listReads.mock.calls).toEqual([[1], [1], [2]]);
     expect(toast.success).toHaveBeenCalledWith("Added 1 collaborator", {
       description: "fixture-alex",
     });

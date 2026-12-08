@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
+import type { ListLedgerCollaboratorsQuery } from "@/graphql/definitions";
 import LedgerDocumentsPage from "../documents/index";
 import LedgerErrorsPage from "../errors/index";
 import { CollaboratorsSection } from "../settings/collaborators-section";
+import { useLedgerCollaborators } from "../settings/collaborators-section/use-ledger-collaborators";
 
 /**
  * Every table in Ledger Data carries an accessible name (see
@@ -20,6 +22,9 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
   useMutation: () => [vi.fn(), { loading: false }],
+}));
+vi.mock("../settings/collaborators-section/use-ledger-collaborators", () => ({
+  useLedgerCollaborators: vi.fn(),
 }));
 vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({ ledgerName: "books" }),
@@ -54,12 +59,20 @@ vi.mock("@/features/collaboration/components/collaborator-row", () => ({
   ),
 }));
 
-const respond = (state: { data?: unknown; loading?: boolean }) =>
+const respond = (state: { data?: unknown; loading?: boolean }) => {
   vi.mocked(useQuery).mockReturnValue({
     loading: false,
     error: undefined,
     ...state,
   } as never);
+  const data = state.data as ListLedgerCollaboratorsQuery | undefined;
+  vi.mocked(useLedgerCollaborators).mockReturnValue({
+    collaborators: data?.listLedgerCollaborators ?? [],
+    loading: state.loading ?? false,
+    error: undefined,
+    refetch: async () => {},
+  });
+};
 
 beforeEach(() => vi.clearAllMocks());
 

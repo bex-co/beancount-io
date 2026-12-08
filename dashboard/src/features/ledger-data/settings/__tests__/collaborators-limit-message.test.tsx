@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,17 +13,19 @@ const { mockAdd, mockOutcome, viewer } = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@apollo/client/react", () => ({
-  useQuery: (document: unknown) =>
-    document === GetCurrentUserDocument
-      ? { data: { userProfile: { username: viewer.username } } }
-      : {
-          data: { listLedgerCollaborators: [] },
-          loading: false,
-          refetch: async () => ({}),
-        },
-  useMutation: () => [mockAdd, { loading: false }],
-}));
+vi.mock("@apollo/client/react", () => {
+  const client = {
+    query: async () => ({ data: { listLedgerCollaborators: [] } }),
+  };
+  return {
+    useApolloClient: () => client,
+    useQuery: (document: unknown) =>
+      document === GetCurrentUserDocument
+        ? { data: { userProfile: { username: viewer.username } } }
+        : {},
+    useMutation: () => [mockAdd, { loading: false }],
+  };
+});
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
@@ -83,11 +85,15 @@ describe("adding a collaborator past a plan limit (w1/181)", () => {
     mockAdd.mockRejectedValue(limitReached());
     render(<CollaboratorsSection ledgerId="bob/books" />);
 
-    await userEvent.click(screen.getByRole("button", { name: "invite" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "invite" }),
+    );
 
-    expect(mockOutcome).toHaveBeenCalledWith([
-      { username: "newcomer", reason: "collaboration.ownerPlanLimitReached" },
-    ]);
+    await waitFor(() =>
+      expect(mockOutcome).toHaveBeenCalledWith([
+        { username: "newcomer", reason: "collaboration.ownerPlanLimitReached" },
+      ]),
+    );
   });
 
   it("tells the owner their own plan's limit, as any other limit reads", async () => {
@@ -95,10 +101,14 @@ describe("adding a collaborator past a plan limit (w1/181)", () => {
     mockAdd.mockRejectedValue(limitReached());
     render(<CollaboratorsSection ledgerId="bob/books" />);
 
-    await userEvent.click(screen.getByRole("button", { name: "invite" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "invite" }),
+    );
 
-    expect(mockOutcome).toHaveBeenCalledWith([
-      { username: "newcomer", reason: "common.errors.resourceLimitReached" },
-    ]);
+    await waitFor(() =>
+      expect(mockOutcome).toHaveBeenCalledWith([
+        { username: "newcomer", reason: "common.errors.resourceLimitReached" },
+      ]),
+    );
   });
 });
