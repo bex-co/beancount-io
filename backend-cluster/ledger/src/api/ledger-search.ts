@@ -1,3 +1,5 @@
+import { BadUserInputError } from "@/shared/errors";
+
 /**
  * Helpers for `GET /ledgers/search`. Gitea's repo search matches the typed text
  * as ONE substring of the repository name (or description), so "crypto example"
@@ -8,6 +10,39 @@
 /** The words of a query: split on whitespace, empty parts dropped. */
 export function searchTerms(q: string | undefined): string[] {
   return (q ?? "").split(/\s+/).filter(Boolean);
+}
+
+/** Page size when the caller sends none, as Gitea's own default. */
+export const SEARCH_DEFAULT_LIMIT = 20;
+
+/** Page number when the caller sends none: the first page. */
+export const SEARCH_DEFAULT_PAGE = 1;
+
+/**
+ * The page a ledger search asks for, by the OpenAPI contract every catalog
+ * endpoint publishes (`page` a 1-based page number, `limit` a positive page
+ * size — the retired Python service's FastAPI schema refused the rest with
+ * 422). The multi-word path pages with
+ * `matches.slice((page - 1) * limit, page * limit)`, so `page=0` answers an
+ * empty page beside real matches, a negative page reads from the result's
+ * end, and a non-positive limit empties or shortens the page from its tail.
+ * Mirrors backend-v2's GraphQL `assertPageArgs` (w1/205) so the twins refuse
+ * the same values with the same messages; the OpenAPI maximum (100) stays
+ * unenforced here, as the single-word path leaves it to Gitea.
+ */
+export function searchPage(
+  page: number | undefined,
+  limit: number | undefined,
+): { page: number; limit: number } {
+  const pageNo = page ?? SEARCH_DEFAULT_PAGE;
+  if (!Number.isSafeInteger(pageNo) || pageNo < 1) {
+    throw new BadUserInputError("page must be a positive integer", "page");
+  }
+  const size = limit ?? SEARCH_DEFAULT_LIMIT;
+  if (!Number.isSafeInteger(size) || size < 1) {
+    throw new BadUserInputError("limit must be a positive integer", "limit");
+  }
+  return { page: pageNo, limit: size };
 }
 
 /** Lower-cased, with the characters a ledger name is hyphenated with as spaces. */

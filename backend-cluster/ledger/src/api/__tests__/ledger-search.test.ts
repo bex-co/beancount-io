@@ -6,10 +6,13 @@ import { setLedgersHandler } from "@/api/ledgers";
 import { restErrorMiddleware } from "@/server/error-middleware";
 import { clearMemoizedGiteaClients } from "@/features/gitea/service/gitea-client-factory";
 import {
+  SEARCH_DEFAULT_LIMIT,
+  SEARCH_DEFAULT_PAGE,
   mightBeOwnerName,
   normalizeSearchText,
   readMatches,
   repoMatchesTerm,
+  searchPage,
   searchTerms,
   type SearchPage,
 } from "@/api/ledger-search";
@@ -179,6 +182,20 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
     return body.data.data.map((r) => r.full_name);
   };
 
+  const searchRaw = async (
+    query: string,
+  ): Promise<{ status: number; error: string }> => {
+    const response = await fetch(`${ledgerUrl}/ledgers/search?${query}`, {
+      headers: { authorization: AUTH },
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await response.json()) as {
+      data?: unknown;
+      error?: string;
+    };
+    return { status: response.status, error: body.error ?? "" };
+  };
+
   it("finds crypto-example for the words 'crypto example'", async () => {
     expect(await search("q=crypto%20example&include_desc=true")).toEqual([
       "open_ledger/crypto-example",
@@ -228,6 +245,34 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       "bob/example-ledger",
     ]);
     expect(await search("q=crypto")).toEqual(["open_ledger/crypto-example"]);
+  });
+
+  // The OpenAPI contract pages search results by a 1-based `page` and a
+  // positive `limit` (backend-v2's GraphQL twin holds both with
+  // `assertPageArgs`, and the retired Python service's FastAPI schema refused
+  // the rest with 422). Below 1 the local window mis-slices: `page=0` answers
+  // an empty page beside real matches, a negative one reads from the result's
+  // end, and `limit=-5` drops its last matches — the same class #317 fixed on
+  // the journal reads. Both search paths refuse them alike.
+  it.each([
+    ["q=crypto%20example&page=0", "page must be a positive integer"],
+    ["q=crypto%20example&page=-1", "page must be a positive integer"],
+    ["q=crypto%20example&limit=0", "limit must be a positive integer"],
+    ["q=crypto%20example&limit=-5", "limit must be a positive integer"],
+    ["q=crypto&page=0", "page must be a positive integer"],
+    ["q=crypto&limit=0", "limit must be a positive integer"],
+    ["q=gallery&page=-1&limit=50", "page must be a positive integer"],
+  ])("refuses %p with 400", async (query, message) => {
+    expect(await searchRaw(query)).toEqual({ status: 400, error: message });
+  });
+
+  it("still pages a valid window on both search paths", async () => {
+    expect(
+      await search("q=open_ledger&include_desc=true&limit=2&page=2"),
+    ).toEqual(["open_ledger/kroger", "open_ledger/stocks-example"]);
+    expect(await search("q=example&limit=2&page=2")).toEqual([
+      "bob/example-ledger",
+    ]);
   });
 
   it("does not expand an owner the caller already pinned with uid", async () => {
@@ -410,4 +455,32 @@ describe("ledger search words", () => {
     expect(mightBeOwnerName("-x")).toBe(false);
     expect(mightBeOwnerName("a".repeat(40))).toBe(false);
   });
+});
+
+describe("searchPage", () => {
+  it("defaults to the first page of the default size", () => {
+    expect(searchPage(undefined, undefined)).toEqual({
+      page: SEARCH_DEFAULT_PAGE,
+      limit: SEARCH_DEFAULT_LIMIT,
+    });
+    expect(searchPage(2, 7)).toEqual({ page: 2, limit: 7 });
+  });
+
+  it.each([[0], [-1], [1.5], [Number.NaN]])(
+    "refuses page %p",
+    (page: number) => {
+      expect(() => searchPage(page, 20)).toThrow(
+        "page must be a positive integer",
+      );
+    },
+  );
+
+  it.each([[0], [-3], [2.5], [Number.NaN]])(
+    "refuses limit %p",
+    (limit: number) => {
+      expect(() => searchPage(1, limit)).toThrow(
+        "limit must be a positive integer",
+      );
+    },
+  );
 });

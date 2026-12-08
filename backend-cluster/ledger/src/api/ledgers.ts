@@ -14,6 +14,7 @@ import {
   mightBeOwnerName,
   readMatches,
   repoMatchesTerm,
+  searchPage,
   searchTerms,
 } from "./ledger-search";
 import {
@@ -53,8 +54,6 @@ const COMMIT_SHA_RE = /^[0-9a-f]{7,64}$/i;
 /** Gitea's largest page, and the most of them a word search reads (w21/245). */
 const SEARCH_FETCH_LIMIT = 50;
 const SEARCH_FETCH_PAGES = 6;
-/** Page size when the caller sends none, as Gitea's own default. */
-const SEARCH_DEFAULT_LIMIT = 20;
 
 export function toLedgerPublic(repo: Repository): LedgerPublic {
   return {
@@ -249,6 +248,10 @@ export function setLedgersHandler(router: Router): void {
     };
     const page = intQuery(q.page);
     const limit = intQuery(q.limit);
+    // Before either path: an out-of-contract page or size is refused here, so
+    // the word path that slices locally and the single-word path Gitea pages
+    // answer it alike.
+    const window = searchPage(page, limit);
     const terms = searchTerms(strQuery(q.q));
 
     // Owners among the words: a word naming a user or organization lists that
@@ -300,8 +303,8 @@ export function setLedgersHandler(router: Router): void {
       { ...filters, q: primary },
       ...(ownerId === undefined ? [] : [{ ...filters, uid: ownerId }]),
     ];
-    const size = limit ?? SEARCH_DEFAULT_LIMIT;
-    const start = ((page ?? 1) - 1) * size;
+    const size = window.limit;
+    const start = (window.page - 1) * size;
     const { matches, ok } = await readMatches(
       searches.length,
       async (search, upstreamPage) => {
@@ -323,9 +326,9 @@ export function setLedgersHandler(router: Router): void {
                 term,
               ),
           ),
-        // A window counted back from the end (a page or limit below 1) needs
-        // every match.
-        wanted: start >= 0 && size >= 0 ? start + size : Infinity,
+        // `searchPage` refused a page or limit below 1 above, so the window
+        // always counts forward from the result's start.
+        wanted: start + size,
         pageSize: SEARCH_FETCH_LIMIT,
         maxPages: SEARCH_FETCH_PAGES,
       },
