@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useWebStorageState } from "./use-web-storage-state";
 
 /**
  * Options for useSessionStorageState hook
@@ -27,6 +27,10 @@ export interface UseSessionStorageStateOptions<T> {
  * - Type-safe with TypeScript generics
  * - Customizable serialization/deserialization
  *
+ * The storage mechanics live in `useWebStorageState`, shared with
+ * `useLocalStorageState`; this wrapper pins the backend. Session storage is
+ * per-tab, so there is no cross-tab sync option.
+ *
  * @param key - sessionStorage key
  * @param defaultValue - default value if key doesn't exist
  * @param options - configuration options
@@ -52,67 +56,11 @@ export function useSessionStorageState<T>(
   defaultValue: T,
   options: UseSessionStorageStateOptions<T> = {},
 ): [T, (value: T | ((prev: T) => T)) => void, () => void] {
-  const { serializer = JSON.stringify, deserializer = JSON.parse } = options;
-
-  /**
-   * Read value from sessionStorage with error handling
-   */
-  const readValue = (): T => {
-    try {
-      const item = sessionStorage.getItem(key);
-      if (item === null) {
-        return defaultValue;
-      }
-      return deserializer(item) as T;
-    } catch (error) {
-      console.warn(`Failed to read sessionStorage key "${key}":`, error);
-      return defaultValue;
-    }
-  };
-
-  // Initialize state with lazy initialization
-  const [storedValue, setStoredValue] = useState<T>(readValue);
-
-  // Keep a ref to always access the latest storedValue without stale closure.
-  // Updated via useEffect (after render) to satisfy react-hooks/refs rules.
-  const storedValueRef = useRef(storedValue);
-  useEffect(() => {
-    storedValueRef.current = storedValue;
-  }, [storedValue]);
-
-  /**
-   * Write value to sessionStorage with error handling
-   */
-  const setValue = useCallback(
-    (value: T | ((prev: T) => T)) => {
-      try {
-        // Read latest value from ref to avoid stale closure
-        const valueToStore =
-          value instanceof Function ? value(storedValueRef.current) : value;
-
-        // Update state
-        setStoredValue(valueToStore);
-
-        // Persist to sessionStorage
-        sessionStorage.setItem(key, serializer(valueToStore));
-      } catch (error) {
-        console.warn(`Failed to write sessionStorage key "${key}":`, error);
-      }
-    },
-    [key, serializer],
+  return useWebStorageState(
+    sessionStorage,
+    "sessionStorage",
+    key,
+    defaultValue,
+    options,
   );
-
-  /**
-   * Remove value from sessionStorage
-   */
-  const removeValue = useCallback(() => {
-    try {
-      sessionStorage.removeItem(key);
-      setStoredValue(defaultValue);
-    } catch (error) {
-      console.warn(`Failed to remove sessionStorage key "${key}":`, error);
-    }
-  }, [key, defaultValue]);
-
-  return [storedValue, setValue, removeValue];
 }
