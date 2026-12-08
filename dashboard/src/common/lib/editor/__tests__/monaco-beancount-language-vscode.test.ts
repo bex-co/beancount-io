@@ -183,6 +183,21 @@ describe("Monaco Beancount Language (VSCode version)", () => {
       );
     });
 
+    // Every ledger editor uses these themes for any file (w5/1296): a
+    // Markdown or YAML file keeps Monaco's colours only while no rule
+    // reaches past Beancount's own tokens.
+    it("colours Beancount tokens only", () => {
+      for (const name of ["beancount-dark", "beancount-light"]) {
+        const call = mockEditor.defineTheme.mock.calls.find(
+          ([id]) => id === name,
+        );
+        const rules = (call?.[1] as monacoType.editor.IStandaloneThemeData)
+          .rules;
+        expect(rules.length).toBeGreaterThan(0);
+        for (const rule of rules) expect(rule.token).toMatch(/\.beancount$/);
+      }
+    });
+
     it("should register folding range provider", () => {
       expect(mockLanguages.registerFoldingRangeProvider).toHaveBeenCalledWith(
         "beancount",

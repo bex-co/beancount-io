@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
+  dark: false,
   fileNavigate: vi.fn(),
   queryOptions: [] as Array<{
     skip?: boolean;
@@ -83,7 +84,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
 }));
 
 vi.mock("@/common/hooks/use-theme", () => ({
-  useIsDarkTheme: () => false,
+  useIsDarkTheme: () => mocks.dark,
 }));
 
 vi.mock("@/common/hooks/use-mobile", () => ({
@@ -102,6 +103,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
     value,
     options,
     onChange,
+    theme,
   }: {
     ariaLabel: string;
     value: string;
@@ -110,10 +112,12 @@ vi.mock("@/common/components/monaco-editor", () => ({
       tabFocusMode?: boolean;
     };
     onChange?: (value: string | undefined) => void;
+    theme?: string;
   }) => (
     <textarea
       aria-label={ariaLabel}
       data-tab-focus-mode={options?.tabFocusMode}
+      data-theme={theme}
       value={value}
       readOnly={options?.readOnly}
       onChange={(event) => onChange?.(event.target.value)}
@@ -139,6 +143,7 @@ vi.mock("@/common/hooks/use-write-outcome", () => ({
 describe("EntryContextPanel", () => {
   beforeEach(() => {
     mocks.canWrite = true;
+    mocks.dark = false;
     mocks.loading = false;
     mocks.error = undefined;
     mocks.queryOptions.length = 0;
@@ -229,6 +234,22 @@ describe("EntryContextPanel", () => {
     expect(screen.getByText("transactions/sale.bean:49")).toBeInTheDocument();
     expect(screen.getByLabelText("journal.entrySource")).toHaveValue(
       '2025-11-15 * "Sale" "Dispose property — recognize gain"\n  Assets:Property  -1 HOUSE\n',
+    );
+  });
+
+  // Monaco's stock `light` drew the date red and the currency black; the
+  // Files editor's Beancount themes colour them as everywhere else (w5/1296).
+  it.each([
+    [false, "beancount-light"],
+    [true, "beancount-dark"],
+  ])("shows the source in the Beancount theme (dark: %s)", (dark, theme) => {
+    mocks.dark = dark;
+    render(
+      <EntryContextPanel entryHash="hash-1" ledgerId="open_ledger/example" />,
+    );
+    expect(screen.getByLabelText("journal.entrySource")).toHaveAttribute(
+      "data-theme",
+      theme,
     );
   });
 

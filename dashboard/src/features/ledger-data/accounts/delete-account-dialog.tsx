@@ -10,7 +10,7 @@ import {
   DeleteMultipleLedgerEntrySourceSlicesDocument,
 } from "@/graphql/definitions";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useBeancountEditorTheme } from "@/common/lib/editor/beancount-editor-theme";
 import {
   Dialog,
   DialogContent,
@@ -50,7 +50,7 @@ export function DeleteAccountDialog({
   // One in-flight deletion owns this opening: dismissal waits for it, and
   // its completion cannot land on a later account's confirmation (w4/1085).
   const { run, pending: isDeleting } = usePendingAction();
-  const isDark = useIsDarkTheme();
+  const editorTheme = useBeancountEditorTheme();
 
   const isClosed = account?.closedAt !== null;
 
@@ -233,7 +233,7 @@ export function DeleteAccountDialog({
                       height="80px"
                       language="beancount"
                       value={openCtx.slice ?? ""}
-                      theme={isDark ? "vs-dark" : "light"}
+                      theme={editorTheme}
                       beforeMount={(monaco) => {
                         registerBeancountLanguage(monaco);
                       }}
@@ -271,7 +271,7 @@ export function DeleteAccountDialog({
                       height="80px"
                       language="beancount"
                       value={closeCtx.slice ?? ""}
-                      theme={isDark ? "vs-dark" : "light"}
+                      theme={editorTheme}
                       beforeMount={(monaco) => {
                         registerBeancountLanguage(monaco);
                       }}

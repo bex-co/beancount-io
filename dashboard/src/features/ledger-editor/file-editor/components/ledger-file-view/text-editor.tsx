@@ -9,13 +9,13 @@ import { cn } from "@/common/lib/utils/utils";
 import { EditorLinesSkeleton } from "./file-loading-error-views";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import type * as monaco from "monaco-editor";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { EditorKeyboardHint } from "../../../shared/components/editor-keyboard-hint";
 import { useEditorKeyboardExit } from "../../../shared/hooks/use-editor-keyboard-exit";
 import { useFileEditorOptions } from "../../../shared/hooks/use-file-editor-options";
 import { getFileLanguage } from "../../../shared/lib/utils";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
+import { useBeancountEditorTheme } from "@/common/lib/editor/beancount-editor-theme";
 import { registerEditorShortcuts } from "@/common/lib/editor/monaco-beancount-actions";
 import {
   attachBeancountSuggestions,
@@ -99,7 +99,6 @@ export const TextEditor = ({
   errors = [],
 }: ContentEditorProps) => {
   const { t } = useTranslations();
-  const isDarkTheme = useIsDarkTheme();
   const decorationsRef = useRef<string[]>([]);
   // The linked line the editor last showed.
   const shownLineRef = useRef(lineNumber);
@@ -116,10 +115,7 @@ export const TextEditor = ({
   const isProgrammaticScrollRef = useRef(false);
 
   const language = getFileLanguage(filename);
-  // Every file sits on the app's surface: the Beancount themes set the
-  // editor's background to it and inherit Monaco's colours for other
-  // languages (a README, a config), whose stock themes read as a second panel.
-  const theme = isDarkTheme ? "beancount-dark" : "beancount-light";
+  const theme = useBeancountEditorTheme();
 
   // Mark the errors, on the lines they name.
   const showErrors = useCallback(() => {

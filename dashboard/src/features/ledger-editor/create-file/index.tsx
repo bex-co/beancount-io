@@ -21,13 +21,13 @@ import {
   DialogTitle,
 } from "@/common/components/ui/dialog";
 import { useMediaQuery } from "@/common/hooks/use-media-query";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import { FilePlus } from "lucide-react";
 import type * as monaco from "monaco-editor";
 import { CreateLedgerFileDocument } from "@/graphql/definitions";
 import { attachBeancountSuggestions } from "@/common/lib/editor/monaco-beancount-completion";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
+import { useBeancountEditorTheme } from "@/common/lib/editor/beancount-editor-theme";
 import { createLedgerId, base64Encode } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -84,7 +84,7 @@ const CreateFilePage = () => {
   const navigate = useNavigate();
   const client = useApolloClient();
   const refreshAfterWrite = useLedgerWriteRefresh();
-  const isDarkTheme = useIsDarkTheme();
+  const editorTheme = useBeancountEditorTheme();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   // False for anonymous readers and while permissions are unresolved.
@@ -530,7 +530,7 @@ const CreateFilePage = () => {
                 onChange={(value) => {
                   if (!savingRef.current) setContent(value || "");
                 }}
-                theme={isDarkTheme ? "beancount-dark" : "beancount-light"}
+                theme={editorTheme}
                 beforeMount={(monaco) => {
                   registerBeancountLanguage(monaco);
                 }}

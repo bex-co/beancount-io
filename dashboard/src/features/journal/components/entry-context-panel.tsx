@@ -38,9 +38,9 @@ import {
   type GetLedgerEntryContextQuery,
 } from "@/graphql/definitions";
 import type { JournalDirectiveType } from "@/common/types/journal";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
+import { useBeancountEditorTheme } from "@/common/lib/editor/beancount-editor-theme";
 import { cn } from "@/common/lib/utils/utils";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -378,7 +378,7 @@ function EntryContextMain({
   const { run: runDelete, pending: isDeleting } = usePendingAction();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const isDark = useIsDarkTheme();
+  const editorTheme = useBeancountEditorTheme();
   const isMobile = useIsMobile();
   const [editorHeight, setEditorHeight] = useState(isMobile ? 200 : 100);
   const [sourceOpen, setSourceOpen] = useState(!collapseSource);
@@ -595,7 +595,7 @@ function EntryContextMain({
                   if (readOnly) return;
                   setSourceText(value || "");
                 }}
-                theme={isDark ? "vs-dark" : "light"}
+                theme={editorTheme}
                 beforeMount={(monaco) => {
                   registerBeancountLanguage(monaco);
                 }}
