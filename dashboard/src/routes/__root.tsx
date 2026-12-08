@@ -76,10 +76,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   errorComponent: ErrorPage,
   shellComponent: ShellComponent,
   component: RootComponent,
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, cause }) => {
     // The router owns this instance. Complete translations before route heads
     // and SSR render; hydration awaits the same locale before rendering.
-    const profileResult = fetchUserProfile(context.client);
+    // Reuse the Apollo profile for client navigation and preloads. A cache
+    // miss still retries a profile read that failed on the previous load.
+    const profileResult = fetchUserProfile(
+      context.client,
+      import.meta.env.SSR || cause === "enter" ? "network-only" : "cache-first",
+    );
     if (import.meta.env.SSR) {
       await context.localization.changeLanguage(detectLanguage());
     }

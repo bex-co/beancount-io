@@ -110,10 +110,7 @@ export function locationAsNext(
   );
 }
 
-export const authErrorLink = new ErrorLink(({ error, operation }) => {
-  if (typeof window === "undefined") return;
-  if (!shouldRedirectForUnauthenticatedError(error, operation.operationName))
-    return;
+export function handleSignedOutSession() {
   if (notifySignedOutDraft() || redirecting) return;
 
   redirecting = true;
@@ -127,5 +124,12 @@ export const authErrorLink = new ErrorLink(({ error, operation }) => {
     setTimeout(() => {
       redirecting = false;
     }, 0);
+  }
+}
+
+export const authErrorLink = new ErrorLink(({ error, operation }) => {
+  if (typeof window === "undefined") return;
+  if (shouldRedirectForUnauthenticatedError(error, operation.operationName)) {
+    handleSignedOutSession();
   }
 });

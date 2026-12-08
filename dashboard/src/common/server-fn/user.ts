@@ -23,12 +23,13 @@ export type UserProfileResult =
 
 export async function fetchUserProfile(
   defaultClient?: ReturnType<typeof getClient>,
+  fetchPolicy: "network-only" | "cache-first" = "network-only",
 ): Promise<UserProfileResult> {
   const client = defaultClient ?? getClient();
   try {
     const result = await client.query({
       query: GetCurrentUserDocument,
-      fetchPolicy: "network-only",
+      fetchPolicy,
     });
     const profile = result.data?.userProfile ?? null;
     // The resolver is anonymous-reachable and answers null with no session.
