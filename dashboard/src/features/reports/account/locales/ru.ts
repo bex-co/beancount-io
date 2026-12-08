@@ -49,6 +49,10 @@ const ruAccountReport: Record<string, TranslationEntry> = {
     message: "Данные счёта не найдены для этого счёта.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "По текущим фильтрам не найдено данных по счёту.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Нет записей журнала",
     description: "Heading when no journal entries exist",

@@ -104,6 +104,10 @@ const koCashFlow: Record<string, TranslationEntry> = {
     message: "이 장부의 현금흐름 데이터를 찾을 수 없습니다.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "현재 필터와 일치하는 현금흐름 데이터가 없습니다.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "기초 현금 및 현금성자산",
     description: "Label for the opening cash and cash equivalents balance",

@@ -49,6 +49,10 @@ const nlAccountReport: Record<string, TranslationEntry> = {
     message: "Geen rekeninggegevens gevonden voor deze rekening.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Geen rekeninggegevens gevonden voor de huidige filters.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Geen journaalposten",
     description: "Heading when no journal entries exist",

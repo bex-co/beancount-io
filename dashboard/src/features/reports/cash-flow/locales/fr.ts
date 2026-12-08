@@ -109,6 +109,11 @@ const frCashFlow: Record<string, TranslationEntry> = {
     message: "Aucune donnée de flux de trésorerie trouvée pour ce grand livre.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "Aucune donnée de flux de trésorerie ne correspond aux filtres actuels.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Trésorerie et équivalents en début de période",
     description: "Label for the opening cash and cash equivalents balance",

@@ -49,6 +49,10 @@ const faAccountReport: Record<string, TranslationEntry> = {
     message: "هیچ داده حسابی برای این حساب یافت نشد.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "با فیلترهای فعلی هیچ داده‌ای برای این حساب یافت نشد.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "ثبت دفتر روزنامه‌ای وجود ندارد",
     description: "Heading when no journal entries exist",

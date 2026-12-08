@@ -49,6 +49,10 @@ const bgAccountReport: Record<string, TranslationEntry> = {
     message: "Няма намерени данни за тази сметка.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Няма данни за сметката при текущите филтри.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Няма записи в журнала",
     description: "Heading when no journal entries exist",

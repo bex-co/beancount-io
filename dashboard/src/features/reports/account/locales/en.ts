@@ -49,6 +49,10 @@ const enAccountReport: Record<string, TranslationEntry> = {
     message: "No account data found for this account.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "No account data found for the current filters.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "No Journal Entries",
     description: "Heading when no journal entries exist",

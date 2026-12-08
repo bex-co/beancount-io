@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/common/components/ui/card";
 import { Tabs, TabsContent } from "@/common/components/ui/tabs";
+import { Button } from "@/common/components/ui/button";
 import { IntervalSelect } from "@/common/components/interval-select";
 import type { ConversionOption } from "@/common/types/chart";
 import { ConversionSelect } from "@/common/components/conversion-select";
@@ -88,6 +89,7 @@ export function AccountJournalTable({
   accountName,
   ledgerFilters,
   conversion,
+  onClearFilters,
 }: {
   ledgerId: string;
   ledgerOwner: string;
@@ -95,6 +97,7 @@ export function AccountJournalTable({
   accountName: string;
   ledgerFilters: { time?: string; filter?: string; account?: string };
   conversion: ConversionOption;
+  onClearFilters?: () => void;
 }) {
   const { t } = useTranslations();
   const { ledgerData } = useLedger();
@@ -310,6 +313,9 @@ export function AccountJournalTable({
 
   const empty =
     !journalFailure && !journalLoading && journalTableData.length === 0;
+  const hasLedgerFilters = Boolean(
+    ledgerFilters.time || ledgerFilters.account || ledgerFilters.filter,
+  );
 
   return (
     <>
@@ -362,8 +368,22 @@ export function AccountJournalTable({
                 {t("page.accountReport.noJournalEntries")}
               </h3>
               <p className="text-muted-foreground">
-                {t("page.accountReport.noJournalEntriesForAccount")}
+                {t(
+                  hasLedgerFilters
+                    ? "journal.noJournalEntriesFound"
+                    : "page.accountReport.noJournalEntriesForAccount",
+                )}
               </p>
+              {onClearFilters && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4 pointer-coarse:h-11"
+                  onClick={onClearFilters}
+                >
+                  {t("component.searchControls.clearAll")}
+                </Button>
+              )}
             </div>
           </div>
         ) : (
@@ -432,7 +452,17 @@ export default function AccountPage() {
     from: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
-  const ledgerFilters = useLedgerSearchParams();
+  const { searchParams, setSearchParams } = useLedgerSearchParams();
+  const { time, account, filter } = searchParams;
+  const hasLedgerFilters = Boolean(time || account || filter);
+  const clearLedgerFilters = hasLedgerFilters
+    ? () => setSearchParams({ time: "", account: "", filter: "" })
+    : undefined;
+  const emptyReportMessage = t(
+    hasLedgerFilters
+      ? "page.accountReport.noDataMatchFilters"
+      : "page.accountReport.noData",
+  );
   // In the URL, not page state: a shared scope edit unmounts this page.
   const [selectedTab, setSelectedTab] = useUrlView(
     "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
@@ -473,9 +503,9 @@ export default function AccountPage() {
     ledgerId: ledgerId,
     interval: timeInterval,
     conversion: conversion,
-    time: ledgerFilters.searchParams.time,
-    filter: ledgerFilters.searchParams.filter,
-    account: ledgerFilters.searchParams.account,
+    time,
+    filter,
+    account,
   };
   const {
     data,
@@ -574,11 +604,18 @@ export default function AccountPage() {
             ledgerName: ledgerDisplayName ?? ledgerName,
           })}
         />
-        <ReportEmptyState
-          Icon={Activity}
-          title={t("component.emptyState.title")}
-          message={t("page.accountReport.noData")}
-        />
+        <ReportEmptyState Icon={Activity} message={emptyReportMessage}>
+          {clearLedgerFilters && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-coarse:h-11"
+              onClick={clearLedgerFilters}
+            >
+              {t("component.searchControls.clearAll")}
+            </Button>
+          )}
+        </ReportEmptyState>
       </LedgerPage>
     );
   }
@@ -643,7 +680,7 @@ export default function AccountPage() {
                   <ReportEmptyState
                     Icon={Activity}
                     title={t("component.emptyState.title")}
-                    message={t("page.accountReport.noData")}
+                    message={emptyReportMessage}
                   />
                 ) : (
                   <>
@@ -684,7 +721,7 @@ export default function AccountPage() {
                   <ReportEmptyState
                     Icon={Activity}
                     title={t("component.emptyState.title")}
-                    message={t("page.accountReport.noData")}
+                    message={emptyReportMessage}
                   />
                 ) : (
                   <>
@@ -727,8 +764,9 @@ export default function AccountPage() {
           ledgerOwner={ledgerOwner}
           ledgerName={ledgerName}
           accountName={accountName}
-          ledgerFilters={ledgerFilters.searchParams}
+          ledgerFilters={searchParams}
           conversion={conversion}
+          onClearFilters={clearLedgerFilters}
         />
       </Card>
 

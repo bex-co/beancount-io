@@ -104,6 +104,10 @@ const zhCashFlow: Record<string, TranslationEntry> = {
     message: "未找到此账本的现金流量数据。",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "当前筛选条件下未找到现金流量数据。",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "期初现金及现金等价物",
     description: "Label for the opening cash and cash equivalents balance",

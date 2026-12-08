@@ -106,6 +106,11 @@ const jaCashFlow: Record<string, TranslationEntry> = {
     message: "この元帳のキャッシュフローデータが見つかりません。",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "現在の絞り込み条件に一致するキャッシュフローのデータがありません。",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "期首の現金および現金同等物",
     description: "Label for the opening cash and cash equivalents balance",

@@ -49,6 +49,10 @@ const koAccountReport: Record<string, TranslationEntry> = {
     message: "이 계정의 계정 데이터를 찾을 수 없습니다.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "현재 필터와 일치하는 계정 데이터가 없습니다.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "분개 항목 없음",
     description: "Heading when no journal entries exist",

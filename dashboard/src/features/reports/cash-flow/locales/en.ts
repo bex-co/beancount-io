@@ -107,6 +107,10 @@ const enCashFlow: Record<string, TranslationEntry> = {
     message: "No cash flow data found for this ledger.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "No cash flow data found for the current filters.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Cash & equivalents at period start",
     description: "Label for the opening cash and cash equivalents balance",

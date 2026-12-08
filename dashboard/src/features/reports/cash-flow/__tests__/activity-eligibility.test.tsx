@@ -140,6 +140,9 @@ describe("Cash Flow activity eligibility", () => {
     expect(reportCall().skip).toBe(true);
     expect(screen.queryByText("cash-flow-content")).not.toBeInTheDocument();
     expect(screen.queryByText("page.cashFlow.noData")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("page.cashFlow.noDataMatchFilters"),
+    ).not.toBeInTheDocument();
   });
 
   it("offers Try Again on the membership read when it fails", async () => {
@@ -181,7 +184,9 @@ describe("Cash Flow activity eligibility", () => {
         'account:"^Assets:US:ETrade:Cash$", account:"^Assets:US:Vanguard:Cash$")',
     );
     // No cash moved, so there is no statement to show or export.
-    expect(screen.getByText("page.cashFlow.noData")).toBeInTheDocument();
+    expect(
+      screen.getByText("page.cashFlow.noDataMatchFilters"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("cash-flow-content")).not.toBeInTheDocument();
   });
 

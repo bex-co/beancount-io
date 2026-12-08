@@ -108,6 +108,10 @@ const faCashFlow: Record<string, TranslationEntry> = {
     message: "هیچ داده جریان نقدینگی برای این دفتر یافت نشد.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "با فیلترهای فعلی هیچ داده‌ای برای جریان نقدینگی یافت نشد.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "وجه نقد و معادل‌های آن در ابتدای دوره",
     description: "Label for the opening cash and cash equivalents balance",

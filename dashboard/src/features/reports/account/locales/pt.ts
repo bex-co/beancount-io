@@ -50,6 +50,10 @@ const ptAccountReport: Record<string, TranslationEntry> = {
     message: "Nenhum dado de conta encontrado para esta conta.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Não foram encontrados dados da conta para os filtros atuais.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Nenhum lançamento no diário",
     description: "Heading when no journal entries exist",

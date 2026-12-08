@@ -182,13 +182,13 @@ describe.each<[string, ComponentType, string, string, RegExp?]>([
     "Cash Flow",
     CashFlowPage,
     "GetLedgerCashFlow",
-    "No cash flow data found for this ledger.",
+    "No cash flow data found for the current filters.",
   ],
   [
     "Account Journal",
     AccountPage,
     "GetLedgerAccountJournal",
-    "No journal entries found for this account.",
+    "No journal entries found for the current filters.",
     /error loading journal data/i,
   ],
 ])("%s read failure", (_name, Page, target, success, reason) => {

@@ -110,6 +110,11 @@ const ruCashFlow: Record<string, TranslationEntry> = {
       "Данные о движении денежных средств не найдены для этой главной книги.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "По текущим фильтрам не найдено данных о движении денежных средств.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Денежные средства и эквиваленты на начало периода",
     description: "Label for the opening cash and cash equivalents balance",

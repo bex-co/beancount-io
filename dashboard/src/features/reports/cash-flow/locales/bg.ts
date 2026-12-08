@@ -109,6 +109,10 @@ const bgCashFlow: Record<string, TranslationEntry> = {
     message: "Няма намерени данни за паричен поток за тази книга.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "Няма данни за паричния поток при текущите филтри.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Парични средства и еквиваленти в началото на периода",
     description: "Label for the opening cash and cash equivalents balance",

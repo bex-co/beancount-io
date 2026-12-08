@@ -49,6 +49,10 @@ const frAccountReport: Record<string, TranslationEntry> = {
     message: "Aucune donnée de compte trouvée pour ce compte.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Aucune donnée du compte ne correspond aux filtres actuels.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Aucune écriture de journal",
     description: "Heading when no journal entries exist",

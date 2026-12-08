@@ -351,7 +351,7 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
   });
 
   it.each(["empty", "query error"] as const)(
-    "retains the normal %s state and withholds export",
+    "retains the filtered %s state and withholds export",
     async (state) => {
       noData = state === "empty";
       if (state === "query error")
@@ -363,7 +363,7 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
       await mount();
       await screen.findByText(
         state === "empty"
-          ? en["page.cashFlow.noData"]
+          ? en["page.cashFlow.noDataMatchFilters"]
           : en["common.errors.badUserInput"],
       );
       expectWithheld();

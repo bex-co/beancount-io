@@ -49,6 +49,10 @@ const skAccountReport: Record<string, TranslationEntry> = {
     message: "Pre tento účet sa nenašli žiadne údaje.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Aktuálnym filtrom nezodpovedajú žiadne údaje o účte.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Žiadne záznamy v denníku",
     description: "Heading when no journal entries exist",

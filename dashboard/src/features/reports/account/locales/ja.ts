@@ -49,6 +49,10 @@ const jaAccountReport: Record<string, TranslationEntry> = {
     message: "この口座の口座データが見つかりません。",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "現在の絞り込み条件に一致する口座データがありません。",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "仕訳エントリがありません",
     description: "Heading when no journal entries exist",

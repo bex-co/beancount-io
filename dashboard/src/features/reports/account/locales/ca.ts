@@ -51,6 +51,10 @@ const caAccountReport: Record<string, TranslationEntry> = {
     message: "No s'han trobat dades per a aquest compte.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "No s'han trobat dades del compte amb els filtres actuals.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Sense entrades de diari",
     description: "Heading when no journal entries exist",

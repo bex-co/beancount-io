@@ -109,6 +109,10 @@ const caCashFlow: Record<string, TranslationEntry> = {
     message: "No s'han trobat dades de flux de caixa per a aquest llibre.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "No s'han trobat dades de flux de caixa amb els filtres actuals.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Efectiu i equivalents a l'inici del període",
     description: "Label for the opening cash and cash equivalents balance",

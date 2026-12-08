@@ -108,6 +108,11 @@ const ptCashFlow: Record<string, TranslationEntry> = {
     message: "Nenhum dado de fluxo de caixa encontrado para este livro-razão.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "Não foram encontrados dados de fluxo de caixa para os filtros atuais.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Caixa e equivalentes no início do período",
     description: "Label for the opening cash and cash equivalents balance",

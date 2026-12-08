@@ -108,6 +108,10 @@ const skCashFlow: Record<string, TranslationEntry> = {
       "Pre tento účtovný denník sa nenašli žiadne údaje o peňažných tokoch.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "Aktuálnym filtrom nezodpovedajú žiadne údaje o peňažných tokoch.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Peňažné prostriedky a ich ekvivalenty na začiatku obdobia",
     description: "Label for the opening cash and cash equivalents balance",

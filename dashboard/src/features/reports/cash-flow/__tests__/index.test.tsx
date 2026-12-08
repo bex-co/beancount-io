@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
@@ -6,6 +6,10 @@ import LedgerCashFlowPage from "../index";
 import type { CashFlowContent } from "../cash-flow-content";
 
 const { captureProps } = vi.hoisted(() => ({ captureProps: vi.fn() }));
+const filters = vi.hoisted(() => ({
+  searchParams: { account: "", filter: "", time: "" },
+  setSearchParams: vi.fn(),
+}));
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 
@@ -54,9 +58,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 }));
 
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
-  useLedgerSearchParams: () => ({
-    searchParams: { account: "", filter: "", time: "" },
-  }),
+  useLedgerSearchParams: () => filters,
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
@@ -175,9 +177,34 @@ const populatedPayload = {
 beforeEach(() => {
   routerSearch.current = {};
   routerSearch.listeners.clear();
+  filters.searchParams = { account: "", filter: "", time: "" };
+  filters.setSearchParams.mockClear();
 });
 
 describe("LedgerCashFlowPage", () => {
+  it.each(["time", "account", "filter"] as const)(
+    "describes an empty statement scoped by %s and clears the ledger filters",
+    (field) => {
+      mockQuery(emptyPayload);
+      filters.searchParams[field] = "some-filter";
+      render(<LedgerCashFlowPage />);
+
+      expect(
+        screen.getByText("page.cashFlow.noDataMatchFilters"),
+      ).toBeVisible();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "component.searchControls.clearAll",
+        }),
+      );
+      expect(filters.setSearchParams).toHaveBeenCalledExactlyOnceWith({
+        time: "",
+        account: "",
+        filter: "",
+      });
+    },
+  );
+
   it("renders the empty state when the statement has no rows and no cash", () => {
     mockQuery(emptyPayload);
 

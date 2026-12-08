@@ -52,6 +52,7 @@ import { CASH_ACCOUNT_NAMES } from "./config";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { DocLink } from "@/common/components/doc-link";
+import { Button } from "@/common/components/ui/button";
 import { docsUrl } from "@/common/lib/docs-url";
 import type { LegendSelection } from "../lib/legend-selection";
 
@@ -73,7 +74,9 @@ export default function LedgerCashFlowPage() {
     primaryCurrency,
     conversionCurrencies,
   } = useLedger();
-  const ledgerFilters = useLedgerSearchParams();
+  const { searchParams, setSearchParams } = useLedgerSearchParams();
+  const { time, account, filter } = searchParams;
+  const hasLedgerFilters = Boolean(time || account || filter);
   const reportingEntityTitle = (ledgerData.options.title ?? "").trim();
   // In the URL too, so a shared scope edit regroups by the reader\'s choice.
   const [timeInterval, setTimeInterval] = useReportInterval(
@@ -121,10 +124,8 @@ export default function LedgerCashFlowPage() {
     [accountMeta, roots],
   );
   const activityFilter = useMemo(
-    () =>
-      directives &&
-      cashActivityFilter(ledgerFilters.searchParams.filter, cashAccounts),
-    [directives, cashAccounts, ledgerFilters.searchParams.filter],
+    () => directives && cashActivityFilter(filter, cashAccounts),
+    [directives, cashAccounts, filter],
   );
   const membershipPending = activityFilter === undefined;
 
@@ -137,11 +138,11 @@ export default function LedgerCashFlowPage() {
     variables: {
       ledgerId: ledgerId,
       conversion,
-      account: ledgerFilters.searchParams.account,
-      filter: ledgerFilters.searchParams.filter,
+      account,
+      filter,
       // Never sent as "": the read is skipped until membership is known.
       activityFilter: activityFilter ?? "",
-      time: ledgerFilters.searchParams.time,
+      time,
       interval: timeInterval,
       ...cashFlowRootVariables(ledgerData.options),
     },
@@ -290,8 +291,25 @@ export default function LedgerCashFlowPage() {
     return (
       <ReportEmptyState
         Icon={ArrowLeftRight}
-        message={t("page.cashFlow.noData")}
-      />
+        message={t(
+          hasLedgerFilters
+            ? "page.cashFlow.noDataMatchFilters"
+            : "page.cashFlow.noData",
+        )}
+      >
+        {hasLedgerFilters && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() =>
+              setSearchParams({ time: "", account: "", filter: "" })
+            }
+          >
+            {t("component.searchControls.clearAll")}
+          </Button>
+        )}
+      </ReportEmptyState>
     );
   };
 
@@ -324,7 +342,7 @@ export default function LedgerCashFlowPage() {
         onUnitSelectionChange={(view, selected) =>
           setUnitSelections((previous) => ({ ...previous, [view]: selected }))
         }
-        filters={ledgerFilters.searchParams}
+        filters={searchParams}
         fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
         collapsePatterns={getCollapsePatterns(ledgerData)}
         exportReady

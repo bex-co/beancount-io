@@ -110,6 +110,11 @@ const esCashFlow: Record<string, TranslationEntry> = {
       "No se encontraron datos de flujo de efectivo para este libro mayor.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "No se encontraron datos de flujo de efectivo con los filtros actuales.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Efectivo y equivalentes al inicio del período",
     description: "Label for the opening cash and cash equivalents balance",

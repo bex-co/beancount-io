@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import {
@@ -6,6 +6,11 @@ import {
   GetLedgerAccountReportDocument,
 } from "@/graphql/definitions";
 import AccountPage from "../index";
+
+const filters = vi.hoisted(() => ({
+  searchParams: { account: "", filter: "", time: "" },
+  setSearchParams: vi.fn(),
+}));
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 
@@ -23,9 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
-  useLedgerSearchParams: () => ({
-    searchParams: { account: "", filter: "", time: "" },
-  }),
+  useLedgerSearchParams: () => filters,
 }));
 
 vi.mock("@/common/hooks/use-ledger", () => ({
@@ -50,6 +53,8 @@ vi.mock("@/features/reports/income-statement/date-balance-chart", () => ({
 
 describe("AccountPage empty chart state", () => {
   beforeEach(() => {
+    filters.searchParams = { account: "", filter: "", time: "" };
+    filters.setSearchParams.mockClear();
     vi.mocked(useQuery).mockImplementation((document) => {
       if (document === GetLedgerAccountJournalDocument) {
         return {
@@ -98,7 +103,32 @@ describe("AccountPage empty chart state", () => {
       screen.getByRole("tab", { name: "Account Balance" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Account Journal")).toBeInTheDocument();
+    expect(
+      screen.getByText("No journal entries found for this account."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
     expect(screen.queryByTestId("line-chart")).not.toBeInTheDocument();
     expect(screen.getByTestId("related-links")).toBeInTheDocument();
   });
+
+  it.each(["time", "account", "filter"] as const)(
+    "describes charts and journal scoped by %s and offers a way back",
+    (field) => {
+      filters.searchParams[field] = "some-filter";
+      render(<AccountPage />);
+
+      expect(
+        screen.getByText("No account data found for the current filters."),
+      ).toBeVisible();
+      expect(
+        screen.getByText("No journal entries found for the current filters."),
+      ).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+      expect(filters.setSearchParams).toHaveBeenCalledExactlyOnceWith({
+        time: "",
+        account: "",
+        filter: "",
+      });
+    },
+  );
 });

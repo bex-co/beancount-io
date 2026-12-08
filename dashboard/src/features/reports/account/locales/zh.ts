@@ -49,6 +49,10 @@ const zhAccountReport: Record<string, TranslationEntry> = {
     message: "未找到此账户的数据。",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "当前筛选条件下未找到此账户的数据。",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "无日记账条目",
     description: "Heading when no journal entries exist",

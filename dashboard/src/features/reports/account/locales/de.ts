@@ -49,6 +49,10 @@ const deAccountReport: Record<string, TranslationEntry> = {
     message: "Keine Kontodaten für dieses Konto gefunden.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "Für die aktuellen Filter wurden keine Kontodaten gefunden.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Keine Journaleinträge",
     description: "Heading when no journal entries exist",

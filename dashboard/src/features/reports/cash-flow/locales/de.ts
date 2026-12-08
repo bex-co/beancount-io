@@ -107,6 +107,10 @@ const deCashFlow: Record<string, TranslationEntry> = {
     message: "Keine Cashflow-Daten für dieses Hauptbuch gefunden.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "Für die aktuellen Filter wurden keine Cashflow-Daten gefunden.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Zahlungsmittel und -äquivalente zu Periodenbeginn",
     description: "Label for the opening cash and cash equivalents balance",

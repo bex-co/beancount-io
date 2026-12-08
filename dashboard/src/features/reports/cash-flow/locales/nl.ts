@@ -109,6 +109,10 @@ const nlCashFlow: Record<string, TranslationEntry> = {
     message: "Geen kasstroomgegevens gevonden voor dit grootboek.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message: "Geen kasstroomgegevens gevonden voor de huidige filters.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Kasmiddelen en equivalenten aan het begin van de periode",
     description: "Label for the opening cash and cash equivalents balance",

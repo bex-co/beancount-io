@@ -49,6 +49,10 @@ const ukAccountReport: Record<string, TranslationEntry> = {
     message: "Для цього рахунку не знайдено даних.",
     description: "Empty state message for account data",
   },
+  "page.accountReport.noDataMatchFilters": {
+    message: "За поточними фільтрами не знайдено даних про рахунок.",
+    description: "Empty account report when ledger filters are active",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Немає записів журналу",
     description: "Heading when no journal entries exist",

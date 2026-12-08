@@ -109,6 +109,11 @@ const ukCashFlow: Record<string, TranslationEntry> = {
     message: "Для цієї книги не знайдено даних про рух грошових коштів.",
     description: "Empty state message for cash flow statement",
   },
+  "page.cashFlow.noDataMatchFilters": {
+    message:
+      "За поточними фільтрами не знайдено даних про рух грошових коштів.",
+    description: "Empty cash flow statement when ledger filters are active",
+  },
   "page.cashFlow.openingCash": {
     message: "Грошові кошти та їх еквіваленти на початок періоду",
     description: "Label for the opening cash and cash equivalents balance",
