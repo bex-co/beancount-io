@@ -253,6 +253,17 @@ describe("DiffViewer", () => {
     stylesheet.remove();
   });
 
+  it("wraps small diff lines at word boundaries while preserving indentation", () => {
+    const { container } = render(<DiffViewer diff={mixedSourceDiff(false)} />);
+    const codeCell = container.querySelector(".diff-code");
+    expect(codeCell).toBeInTheDocument();
+
+    const style = window.getComputedStyle(codeCell!);
+    expect(style.wordBreak).toBe("normal");
+    expect(style.overflowWrap).toBe("anywhere");
+    expect(style.whiteSpace).toBe("pre-wrap");
+  });
+
   it.each([
     {
       kind: "added",

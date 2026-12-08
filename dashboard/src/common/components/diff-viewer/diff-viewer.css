@@ -68,9 +68,11 @@
   user-select: none;
 }
 
-/* Ensure proper code padding */
+/* Preserve words and amounts when small diffs wrap. */
 .diff-code {
   padding: 0 6px !important;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Beancount-specific syntax colors (light mode) */
