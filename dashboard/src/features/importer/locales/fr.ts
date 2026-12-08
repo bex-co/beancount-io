@@ -286,6 +286,17 @@ const frImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} ouvre le {openedAt}, après la ligne {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} a été clôturé le {closedAt}, avant la ligne {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Date",
     description: "Table header for date column",
@@ -556,6 +567,24 @@ const frImporter: Record<string, TranslationEntry> = {
       "{count} transactions n'ont pas de comptes cibles. Veuillez attribuer des comptes cibles à toutes les lignes sélectionnées avant d'importer.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} ligne utilise un compte sur lequel le grand livre ne peut pas comptabiliser à sa date. Changez le compte ou désélectionnez la ligne avant d’importer.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} lignes utilisent des comptes sur lesquels le grand livre ne peut pas comptabiliser à leurs dates. Changez les comptes ou désélectionnez les lignes avant d’importer.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} lignes utilisent des comptes sur lesquels le grand livre ne peut pas comptabiliser à leurs dates. Changez les comptes ou désélectionnez les lignes avant d’importer.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.missingAccountAlert_many": {
     message:

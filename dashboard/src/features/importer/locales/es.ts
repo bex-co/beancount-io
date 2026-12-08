@@ -283,6 +283,18 @@ const esImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "{account} se abre el {openedAt}, después de la fila {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} se cerró el {closedAt}, antes de la fila {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Fecha",
     description: "Table header for date column",
@@ -553,6 +565,24 @@ const esImporter: Record<string, TranslationEntry> = {
       "{count} transacciones no tienen cuentas de destino. Por favor, asigna cuentas de destino a todas las filas seleccionadas antes de importar.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} fila usa una cuenta en la que el libro no puede registrar en su fecha. Cambia la cuenta o desmarca la fila antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} filas usan cuentas en las que el libro no puede registrar en sus fechas. Cambia las cuentas o desmarca las filas antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} filas usan cuentas en las que el libro no puede registrar en sus fechas. Cambia las cuentas o desmarca las filas antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.missingAccountAlert_many": {
     message:

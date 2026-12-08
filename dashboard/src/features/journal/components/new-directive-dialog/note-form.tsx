@@ -30,8 +30,8 @@ import { DatePicker } from "@/common/components/ui/date-picker";
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { AccountCombobox } from "@/common/components/ledger-comboboxes";
 import { track } from "@/common/analytics";
-import { AccountAvailabilityNotice } from "./account-availability-notice";
-import { useAccountAvailability } from "./use-account-availability";
+import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
 

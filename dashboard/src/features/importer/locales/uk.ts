@@ -298,6 +298,17 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "Рахунок {account} відкривається {openedAt}, після рядка {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message: "Рахунок {account} закрито {closedAt}, до рядка {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Дата",
     description: "Table header for date column",
@@ -589,6 +600,30 @@ const ukImporter: Record<string, TranslationEntry> = {
       "{count} транзакції не мають цільових рахунків. Будь ласка, призначте цільові рахунки для всіх вибраних рядків перед імпортом.",
     description:
       "Alert message for fractional transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} рядок використовує рахунок, на який книга не може проводити записи в його дату. Змініть рахунок або зніміть вибір із рядка перед імпортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_few": {
+    message:
+      "{count} рядки використовують рахунки, на які книга не може проводити записи в їхні дати. Змініть рахунки або зніміть вибір із рядків перед імпортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} рядків використовують рахунки, на які книга не може проводити записи в їхні дати. Змініть рахунки або зніміть вибір із рядків перед імпортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} рядка використовують рахунки, на які книга не може проводити записи в їхні дати. Змініть рахунки або зніміть вибір із рядків перед імпортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "Категоризація ШІ завершена!",

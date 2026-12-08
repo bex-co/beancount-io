@@ -11,6 +11,10 @@ import { TransactionConfigForm } from "../transaction-config-form";
 vi.mock("../../../../hooks/use-import-duplicates", () => ({
   useImportDuplicates: () => new Set<string>(),
 }));
+// No account directory: the account-availability check stays out of the way.
+vi.mock("@apollo/client/react", () => ({
+  useQuery: () => ({ data: undefined, loading: false }),
+}));
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

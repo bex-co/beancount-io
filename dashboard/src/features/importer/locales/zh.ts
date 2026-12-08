@@ -244,6 +244,16 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} 于 {openedAt} 开立，晚于第 {row} 行（{date}）。",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message: "{account} 已于 {closedAt} 关闭，早于第 {row} 行（{date}）。",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "日期",
     description: "Table header for date column",
@@ -485,6 +495,12 @@ const zhImporter: Record<string, TranslationEntry> = {
       "{count}笔交易缺少目标账户。请在导入之前为所有选定的行分配目标账户。",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} 行使用的账户在该行日期无法记账。请更换账户，或取消选择这些行，然后再导入。",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AI分类完成！",

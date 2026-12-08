@@ -114,6 +114,27 @@ const onSubmit = vi.fn<
   successCount: 1,
 }));
 
+// The ledger's other reads: both accounts are open on every row's date
+// (w5/1277), and the ledger's root names are not needed.
+const OTHER_READS: Record<string, unknown> = {
+  GetLedgerAccountDirectives: {
+    getLedgerAccountDirectives: ["Assets:Cash", "Expenses:Food"].map(
+      (account) => ({
+        __typename: "LedgerAccountItem",
+        account,
+        openedAt: "2026-01-01",
+        closedAt: null,
+        balance: null,
+        entryCount: 0,
+        referenceCount: null,
+        entryHash: account,
+        closeEntryHash: null,
+      }),
+    ),
+  },
+  GetLedger: { getLedger: null },
+};
+
 function renderForm(journal: unknown[]) {
   const reads: Array<Record<string, unknown>> = [];
   const client = new ApolloClient({
@@ -121,6 +142,12 @@ function renderForm(journal: unknown[]) {
     link: new ApolloLink(
       (operation) =>
         new Observable((observer) => {
+          const other = OTHER_READS[operation.operationName ?? ""];
+          if (other) {
+            observer.next({ data: other });
+            observer.complete();
+            return;
+          }
           reads.push(operation.variables);
           observer.next({
             data: {

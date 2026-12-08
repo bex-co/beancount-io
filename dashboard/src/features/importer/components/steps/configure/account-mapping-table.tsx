@@ -36,8 +36,11 @@ import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { AccountCombobox } from "@/common/components/ledger-comboboxes";
+import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import type { AccountAvailabilityCheck } from "@/common/hooks/use-account-availability";
 import { toast } from "sonner";
 import { formatImportDateForDisplay } from "../../../utils/format-import-date";
+import type { ImportAccountAvailability } from "../../../lib/import-account-availability";
 
 interface TransactionFormData {
   sourceAccount: string;
@@ -74,6 +77,10 @@ interface AccountMappingTableProps {
   labelledBy?: string;
   /** Rows the ledger already holds (w2/122). */
   duplicateIds?: ReadonlySet<string>;
+  /** Whether the ledger can post to each account on a given day (w5/1277). */
+  accounts?: AccountAvailabilityCheck;
+  /** The selected rows it would refuse, and when a new name would open. */
+  availability?: ImportAccountAvailability;
 }
 
 type AmountFilter = "all" | "positive" | "negative";
@@ -88,6 +95,8 @@ export function AccountMappingTable({
   disabled = false,
   labelledBy,
   duplicateIds,
+  accounts,
+  availability,
 }: AccountMappingTableProps) {
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
@@ -183,6 +192,7 @@ export function AccountMappingTable({
     (txn) =>
       txn?.selected && (!txn.targetAccount || txn.targetAccount.length === 0),
   ).length;
+  const unavailableAccountCount = availability?.refusedIds.size ?? 0;
 
   // Toggle all visible rows without remounting field-array identities.
   // One aggregate update: per-row setValue clones the whole form value on
@@ -350,6 +360,9 @@ export function AccountMappingTable({
                 const isMissingAccount =
                   txn.selected &&
                   (!txn.targetAccount || txn.targetAccount.length === 0);
+                const targetRefused =
+                  txn.selected &&
+                  !!accounts?.blocks([txn.targetAccount], txn.date);
 
                 return (
                   <TableRow
@@ -421,14 +434,28 @@ export function AccountMappingTable({
                                   "importer.accountMapping.selectAccountPlaceholder",
                                 )}
                                 disabled={disabled || !txn.selected}
+                                aria-invalid={
+                                  !!fieldState.error || targetRefused
+                                }
                                 className={cn(
-                                  isMissingAccount &&
+                                  (isMissingAccount || targetRefused) &&
                                     "border-destructive ring-destructive",
                                 )}
                               />
                             </FormControl>
                             {fieldState.error && txn.selected && (
                               <FormMessage />
+                            )}
+                            {accounts && txn.selected && (
+                              <AccountAvailabilityNotice
+                                check={accounts}
+                                account={txn.targetAccount}
+                                day={txn.date}
+                                openOn={availability?.openOn.get(
+                                  txn.targetAccount.trim(),
+                                )}
+                                disabled={disabled}
+                              />
                             )}
                           </FormItem>
                         )}
@@ -443,13 +470,24 @@ export function AccountMappingTable({
       </div>
 
       {/* Validation Alert */}
-      {missingAccountCount > 0 && (
+      {(missingAccountCount > 0 || unavailableAccountCount > 0) && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            {t("importer.accountMapping.missingAccountAlert", {
-              count: missingAccountCount,
-            })}
+            {missingAccountCount > 0 && (
+              <p>
+                {t("importer.accountMapping.missingAccountAlert", {
+                  count: missingAccountCount,
+                })}
+              </p>
+            )}
+            {unavailableAccountCount > 0 && (
+              <p>
+                {t("importer.accountMapping.unavailableAccountAlert", {
+                  count: unavailableAccountCount,
+                })}
+              </p>
+            )}
           </AlertDescription>
         </Alert>
       )}

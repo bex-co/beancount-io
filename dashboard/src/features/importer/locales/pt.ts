@@ -283,6 +283,17 @@ const ptImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} abre em {openedAt}, depois da linha {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} foi encerrada em {closedAt}, antes da linha {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Data",
     description: "Table header for date column",
@@ -552,6 +563,24 @@ const ptImporter: Record<string, TranslationEntry> = {
       "{count} transações não têm contas de destino. Por favor, atribua contas de destino a todas as linhas selecionadas antes de importar.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} linha usa uma conta na qual o livro não pode lançar na data dela. Altere a conta ou desmarque a linha antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} linhas usam contas nas quais o livro não pode lançar nas datas delas. Altere as contas ou desmarque as linhas antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} linhas usam contas nas quais o livro não pode lançar nas datas delas. Altere as contas ou desmarque as linhas antes de importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.missingAccountAlert_many": {
     message:

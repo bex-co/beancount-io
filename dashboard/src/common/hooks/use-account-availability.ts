@@ -13,8 +13,13 @@ type Availability =
   | { kind: "closed"; closedAt: string }
   | { kind: "notYetOpen"; openedAt: string };
 
+export type AccountAvailabilityCheck = ReturnType<
+  typeof useAccountAvailability
+>;
+
 /**
- * Whether a New Entry form may name each account on the entry's date.
+ * Whether an entry may name each account on its date: New Entry's forms
+ * (w3-routine/560) and Smart Import's rows (w5/1277).
  * Beancount refuses an account that was never opened, one opened after the
  * entry, and one closed before it (an entry on the close date is allowed). A
  * never-opened account with a valid name can be opened in the same batch.

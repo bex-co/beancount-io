@@ -268,6 +268,17 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "{account} wordt pas op {openedAt} geopend, na rij {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message: "{account} is op {closedAt} gesloten, vóór rij {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Datum",
     description: "Table header for date column",
@@ -527,6 +538,18 @@ const nlImporter: Record<string, TranslationEntry> = {
       "{count} transacties missen doelrekeningen. Wijs doelrekeningen toe aan alle geselecteerde rijen voordat je importeert.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} rij gebruikt een rekening waarop het grootboek op die datum niet kan boeken. Wijzig de rekening of deselecteer de rij voordat je importeert.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} rijen gebruiken rekeningen waarop het grootboek op hun datum niet kan boeken. Wijzig de rekeningen of deselecteer de rijen voordat je importeert.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AI-categorisering voltooid!",

@@ -270,6 +270,18 @@ const deImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "{account} wird erst am {openedAt} eröffnet, nach Zeile {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} wurde am {closedAt} geschlossen, vor Zeile {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Datum",
     description: "Table header for date column",
@@ -529,6 +541,18 @@ const deImporter: Record<string, TranslationEntry> = {
       "{count} Transaktionen fehlen Zielkonten. Bitte weisen Sie allen ausgewählten Zeilen Zielkonten zu, bevor Sie importieren.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} Zeile verwendet ein Konto, auf das das Hauptbuch an ihrem Datum nicht buchen kann. Ändern Sie das Konto oder heben Sie die Auswahl der Zeile auf, bevor Sie importieren.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} Zeilen verwenden Konten, auf die das Hauptbuch an ihrem Datum nicht buchen kann. Ändern Sie die Konten oder heben Sie die Auswahl der Zeilen auf, bevor Sie importieren.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "KI-Kategorisierung abgeschlossen!",

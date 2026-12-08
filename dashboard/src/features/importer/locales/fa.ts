@@ -268,6 +268,17 @@ const faImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} در {openedAt}، پس از ردیف {row} ({date})، باز می‌شود.",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} در {closedAt}، پیش از ردیف {row} ({date})، بسته شده است.",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "تاریخ",
     description: "Table header for date column",
@@ -527,6 +538,18 @@ const faImporter: Record<string, TranslationEntry> = {
       "{count} تراکنش فاقد حساب‌های مقصد هستند. لطفاً قبل از واردات، حساب‌های مقصد را برای همه ردیف‌های انتخاب‌شده اختصاص دهید.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} ردیف از حسابی استفاده می‌کند که دفتر در تاریخ آن ردیف نمی‌تواند در آن ثبت کند. پیش از واردسازی، حساب را تغییر دهید یا انتخاب ردیف را بردارید.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} ردیف از حساب‌هایی استفاده می‌کنند که دفتر در تاریخ آن ردیف‌ها نمی‌تواند در آن‌ها ثبت کند. پیش از واردسازی، حساب‌ها را تغییر دهید یا انتخاب ردیف‌ها را بردارید.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "دسته‌بندی با هوش مصنوعی کامل شد!",

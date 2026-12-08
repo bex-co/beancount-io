@@ -40,6 +40,8 @@ vi.mock("@apollo/client/react", () => ({
     query: async () => ({ data: undefined }),
   }),
   useMutation: () => [mutate, { loading: false }],
+  // No account directory: the account-availability check stays out of the way.
+  useQuery: () => ({ data: undefined, loading: false }),
 }));
 // The refresh after a write has its own suite (w5/1230).
 vi.mock("@/common/hooks/use-apollo-cache", () => ({

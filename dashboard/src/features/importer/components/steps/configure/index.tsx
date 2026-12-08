@@ -5,13 +5,17 @@ import type {
   ImportTransaction,
 } from "../../../types";
 import type { ImportConfigDraft } from "../../../lib/import-config-draft";
+import type { AddEntryInput } from "@/graphql/definitions";
 
 type ConfigureStepProps = {
   parseResult: CSVParseResult;
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
-  onSubmit: (transactions: ImportTransaction[]) => Promise<ImportResult>;
+  onSubmit: (
+    transactions: ImportTransaction[],
+    openEntries?: readonly AddEntryInput[],
+  ) => Promise<ImportResult>;
   onBack: () => void;
 };
 

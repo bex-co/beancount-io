@@ -249,6 +249,18 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "{account} は {row} 行目（{date}）より後の {openedAt} に開設されます。",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} は {row} 行目（{date}）より前の {closedAt} に閉鎖されています。",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "日付",
     description: "Table header for date column",
@@ -493,6 +505,12 @@ const jaImporter: Record<string, TranslationEntry> = {
       "{count}件のトランザクションにターゲット口座が不足しています。インポート前に選択されたすべての行にターゲット口座を割り当ててください。",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} 行で、その日付に台帳が記帳できない口座が使われています。インポートする前に口座を変更するか、行の選択を解除してください。",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AIカテゴリ分類完了！",

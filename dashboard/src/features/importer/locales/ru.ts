@@ -299,6 +299,17 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "Счёт {account} открывается {openedAt}, после строки {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message: "Счёт {account} закрыт {closedAt}, до строки {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Дата",
     description: "Table header for date column",
@@ -590,6 +601,30 @@ const ruImporter: Record<string, TranslationEntry> = {
       "{count} транзакции не имеют целевых счетов. Пожалуйста, назначьте целевые счета для всех выбранных строк перед импортом.",
     description:
       "Alert message for fractional transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} строка использует счёт, на который книга не может проводить записи в её дату. Измените счёт или снимите выбор со строки перед импортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_few": {
+    message:
+      "{count} строки используют счета, на которые книга не может проводить записи в их даты. Измените счета или снимите выбор со строк перед импортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} строк используют счета, на которые книга не может проводить записи в их даты. Измените счета или снимите выбор со строк перед импортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} строки используют счета, на которые книга не может проводить записи в их даты. Измените счета или снимите выбор со строк перед импортом.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "Категоризация ИИ завершена!",

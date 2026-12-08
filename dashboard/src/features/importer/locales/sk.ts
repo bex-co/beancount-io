@@ -298,6 +298,17 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "Účet {account} sa otvára {openedAt}, po riadku {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "Účet {account} bol zatvorený {closedAt}, pred riadkom {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Dátum",
     description: "Table header for date column",
@@ -589,6 +600,30 @@ const skImporter: Record<string, TranslationEntry> = {
       "{count} transakciám chýbajú cieľové účty. Prosím, priraďte cieľové účty všetkým vybraným riadkom pred importom.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} riadok používa účet, na ktorý kniha v jeho dátume nemôže účtovať. Pred importom zmeňte účet alebo zrušte výber riadka.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_few": {
+    message:
+      "{count} riadky používajú účty, na ktoré kniha v ich dátumoch nemôže účtovať. Pred importom zmeňte účty alebo zrušte výber riadkov.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} riadka používa účty, na ktoré kniha v ich dátumoch nemôže účtovať. Pred importom zmeňte účty alebo zrušte výber riadkov.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} riadkov používa účty, na ktoré kniha v ich dátumoch nemôže účtovať. Pred importom zmeňte účty alebo zrušte výber riadkov.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AI kategorizácia dokončená!",

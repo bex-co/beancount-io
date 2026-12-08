@@ -10,6 +10,7 @@ import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { track } from "@/common/analytics";
 import type {
+  AddEntryInput,
   LedgerTransactionInput,
   LedgerPostingInput,
 } from "@/graphql/definitions";
@@ -19,8 +20,13 @@ export type UseImportSubmitReturn = {
   /**
    * Resolves with the attempt's outcome. A refusal carries the server's
    * message, once, for the Configure form to show beside Import (w5/1276).
+   * `openEntries` open the accounts the reader chose to open, in the same
+   * all-or-nothing batch (w5/1277).
    */
-  submitImport: (transactions: ImportTransaction[]) => Promise<ImportResult>;
+  submitImport: (
+    transactions: ImportTransaction[],
+    openEntries?: readonly AddEntryInput[],
+  ) => Promise<ImportResult>;
   importResult: ImportResult | null;
   isSubmitting: boolean;
 };
@@ -50,7 +56,10 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
   }, [canWrite]);
 
   const submitImport = useCallback(
-    async (transactions: ImportTransaction[]): Promise<ImportResult> => {
+    async (
+      transactions: ImportTransaction[],
+      openEntries: readonly AddEntryInput[] = [],
+    ): Promise<ImportResult> => {
       // One outcome per attempt, reported to analytics bare: the event name
       // answers how often imports land or are refused, and no ledger content
       // leaves the browser (docs/event-taxonomy.md §4).
@@ -113,10 +122,13 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         // Built once: a retry resends the same batch under the same id.
         const variables = entryWrite.withRequestId({
           ledgerId,
-          entries: transactionInputs.map((transaction) => ({
-            type: LedgerEntryType.Transaction,
-            transaction,
-          })),
+          entries: [
+            ...openEntries,
+            ...transactionInputs.map((transaction) => ({
+              type: LedgerEntryType.Transaction,
+              transaction,
+            })),
+          ],
         });
         const result = await entryWrite.send(() => bulkEntries({ variables }));
 

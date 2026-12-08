@@ -286,6 +286,18 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message:
+      "{account} s’obre el {openedAt}, després de la fila {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} es va tancar el {closedAt}, abans de la fila {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Data",
     description: "Table header for date column",
@@ -556,6 +568,24 @@ const caImporter: Record<string, TranslationEntry> = {
       "{count} transaccions no tenen comptes de destí. Assigneu comptes de destí a totes les files seleccionades abans d'importar.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} fila fa servir un compte en què el llibre no pot registrar en la seva data. Canvieu el compte o desmarqueu la fila abans d’importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_many": {
+    message:
+      "{count} files fan servir comptes en què el llibre no pot registrar en les seves dates. Canvieu els comptes o desmarqueu les files abans d’importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} files fan servir comptes en què el llibre no pot registrar en les seves dates. Canvieu els comptes o desmarqueu les files abans d’importar.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.missingAccountAlert_many": {
     message:

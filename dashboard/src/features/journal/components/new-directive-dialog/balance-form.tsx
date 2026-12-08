@@ -38,9 +38,9 @@ import {
 } from "@/common/components/ledger-comboboxes";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { track } from "@/common/analytics";
-import { AccountAvailabilityNotice } from "./account-availability-notice";
+import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
-import { useAccountAvailability } from "./use-account-availability";
+import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";

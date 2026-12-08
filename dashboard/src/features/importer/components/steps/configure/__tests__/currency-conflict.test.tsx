@@ -12,6 +12,10 @@ import type {
 vi.mock("../../../../hooks/use-import-duplicates", () => ({
   useImportDuplicates: () => new Set<string>(),
 }));
+// No account directory: the account-availability check stays out of the way.
+vi.mock("@apollo/client/react", () => ({
+  useQuery: () => ({ data: undefined, loading: false }),
+}));
 
 /**
  * A bank file's `€-1.25` was prepared as -1.25 USD: the symbol was stripped to

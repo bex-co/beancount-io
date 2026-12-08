@@ -69,9 +69,9 @@ import {
 } from "@/common/lib/beancount/typed-amount";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { postingsFromTemplate } from "./transaction-template";
-import { AccountAvailabilityNotice } from "./account-availability-notice";
+import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
-import { useAccountAvailability } from "./use-account-availability";
+import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";

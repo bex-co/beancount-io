@@ -10,6 +10,10 @@ import type { ImportConfigDraft } from "../../../../lib/import-config-draft";
 vi.mock("../../../../hooks/use-import-duplicates", () => ({
   useImportDuplicates: () => new Set<string>(),
 }));
+// No account directory: the account-availability check stays out of the way.
+vi.mock("@apollo/client/react", () => ({
+  useQuery: () => ({ data: undefined, loading: false }),
+}));
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({

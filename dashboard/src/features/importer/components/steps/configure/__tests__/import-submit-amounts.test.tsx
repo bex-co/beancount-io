@@ -22,6 +22,8 @@ const { mutate } = vi.hoisted(() => ({
 vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => ({ refetchQueries: async () => [] }),
   useMutation: () => [mutate, { loading: false }],
+  // No account directory: the account-availability check stays out of the way.
+  useQuery: () => ({ data: undefined, loading: false }),
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

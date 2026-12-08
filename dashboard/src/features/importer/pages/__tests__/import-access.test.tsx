@@ -62,7 +62,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => ({ refetchQueries: async () => [] }),
-  useQuery: mocks.query,
+  // No account directory: the account-availability check stays out of the way.
+  useQuery: (
+    document: { definitions: { name?: { value: string } }[] },
+    options: unknown,
+  ) =>
+    document.definitions[0]?.name?.value === "GetLedgerAccountDirectives"
+      ? { data: undefined, loading: false }
+      : mocks.query(document, options),
   useMutation: mocks.useMutation,
 }));
 // The refresh after a write has its own suite (w5/1230).

@@ -269,6 +269,16 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} се открива на {openedAt}, след ред {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message: "{account} е закрита на {closedAt}, преди ред {row} ({date}).",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "Дата",
     description: "Table header for date column",
@@ -528,6 +538,18 @@ const bgImporter: Record<string, TranslationEntry> = {
       "{count} транзакции нямат целеви сметки. Моля, назначете целеви сметки за всички избрани редове преди импортиране.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_one": {
+    message:
+      "{count} ред използва сметка, по която книгата не може да осчетоводява на датата му. Променете сметката или премахнете избора на реда, преди да импортирате.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count} реда използват сметки, по които книгата не може да осчетоводява на датите им. Променете сметките или премахнете избора на редовете, преди да импортирате.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AI категоризацията завърши!",

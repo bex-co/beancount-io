@@ -247,6 +247,17 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.sourceOpensAfterRow": {
+    message: "{account} 계정은 {row}행({date}) 이후인 {openedAt}에 열립니다.",
+    description:
+      "Shown under Source Account when the ledger opens it after a selected row's date; {openedAt} is its open date, {row} the row number and {date} that row's date",
+  },
+  "importer.configure.sourceClosedBeforeRow": {
+    message:
+      "{account} 계정은 {row}행({date})보다 앞선 {closedAt}에 닫혔습니다.",
+    description:
+      "Shown under Source Account when the ledger closed it before a selected row's date; {closedAt} is its close date, {row} the row number and {date} that row's date",
+  },
   "importer.preview.date": {
     message: "날짜",
     description: "Table header for date column",
@@ -491,6 +502,12 @@ const koImporter: Record<string, TranslationEntry> = {
       "{count}건의 거래에 대상 계정이 없습니다. 가져오기 전에 선택한 모든 행에 대상 계정을 할당해 주세요.",
     description:
       "Alert message for multiple transactions missing target accounts",
+  },
+  "importer.accountMapping.unavailableAccountAlert_other": {
+    message:
+      "{count}개 행이 해당 날짜에 장부가 기록할 수 없는 계정을 사용합니다. 가져오기 전에 계정을 변경하거나 행 선택을 해제하세요.",
+    description:
+      "Alert counting selected rows whose source or target account is not open on the row's date, so the ledger would refuse the import",
   },
   "importer.accountMapping.aiSuccess": {
     message: "AI 분류 완료!",

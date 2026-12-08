@@ -52,7 +52,11 @@ import {
 import { findImportCurrencyConflicts } from "../../../lib/import-currency-conflicts";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
+import { useAccountAvailability } from "@/common/hooks/use-account-availability";
+import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import type { AddEntryInput } from "@/graphql/definitions";
 import { useImportDuplicates } from "../../../hooks/use-import-duplicates";
+import { importAccountAvailability } from "../../../lib/import-account-availability";
 
 /** Row numbers a currency conflict names before eliding the rest. */
 const CONFLICT_ROWS_SHOWN = 5;
@@ -62,8 +66,14 @@ interface TransactionConfigFormProps {
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
-  /** Sends the batch; a refusal leaves this form mounted with its draft. */
-  onSubmit: (transactions: ImportTransaction[]) => Promise<ImportResult>;
+  /**
+   * Sends the batch, with the accounts the reader chose to open; a refusal
+   * leaves this form mounted with its draft.
+   */
+  onSubmit: (
+    transactions: ImportTransaction[],
+    openEntries?: readonly AddEntryInput[],
+  ) => Promise<ImportResult>;
   onBack: () => void;
 }
 
@@ -276,6 +286,8 @@ export function TransactionConfigForm({
       conflictAlertRef.current?.focus();
       return false;
     }
+    // Import is disabled while the ledger would refuse a row's account.
+    if (availability.refusedIds.size > 0) return false;
     const selectedTransactions = data.transactions.filter(
       (txn) => txn.selected,
     );
@@ -293,7 +305,7 @@ export function TransactionConfigForm({
         currency: data.defaultCurrency,
       }),
     );
-    const result = await onSubmit(transactions);
+    const result = await onSubmit(transactions, availability.openEntries);
     if (!result.success) setRefusal(result.message);
     return result.success;
   };
@@ -310,6 +322,7 @@ export function TransactionConfigForm({
 
   const watchedTransactions = form.watch("transactions");
   const watchedCurrency = form.watch("defaultCurrency");
+  const watchedSource = form.watch("sourceAccount");
   const selectedCount = watchedTransactions.filter(
     (txn) => txn.selected,
   ).length;
@@ -318,6 +331,45 @@ export function TransactionConfigForm({
     watchedCurrency,
   );
 
+  // The ledger refuses the whole batch for one account it cannot post to on
+  // a row's date: never opened (a typo, a half-typed name), opened later, or
+  // closed before. Say so under the field before Import, as New Entry does,
+  // and offer to open a new name in the same batch (w5/1277).
+  const accounts = useAccountAvailability(ledgerId);
+  const availability = importAccountAvailability(
+    accounts,
+    watchedSource,
+    watchedTransactions,
+  );
+  const sourceRow = availability.sourceRow;
+  const sourceRefused =
+    sourceRow !== null && accounts.blocks([watchedSource], sourceRow.date);
+  const sourceMessage = (() => {
+    if (!sourceRow) return undefined;
+    const status = accounts.availability(watchedSource, sourceRow.date);
+    const account = watchedSource.trim();
+    const row = String(sourceRow.rowIndex + 1);
+    const { date } = sourceRow;
+    if (status.kind === "notYetOpen") {
+      return t("importer.configure.sourceOpensAfterRow", {
+        account,
+        openedAt: status.openedAt,
+        row,
+        date,
+      });
+    }
+    if (status.kind === "closed") {
+      return t("importer.configure.sourceClosedBeforeRow", {
+        account,
+        closedAt: status.closedAt,
+        row,
+        date,
+      });
+    }
+    // A name never opened is refused on every day: the default text says so.
+    return undefined;
+  })();
+
   // Rows the ledger already holds start unselected, so a re-upload or an
   // overlapping statement is not booked twice (w2/122); the reader can still
   // select one. Only a change in what is flagged moves a checkbox, so a
@@ -325,7 +377,7 @@ export function TransactionConfigForm({
   const duplicateIds = useImportDuplicates(
     ledgerId,
     watchedTransactions,
-    form.watch("sourceAccount"),
+    watchedSource,
     watchedCurrency,
   );
   const duplicatesKey = [...duplicateIds].sort().join("\n");
@@ -381,7 +433,7 @@ export function TransactionConfigForm({
               <FormField
                 control={form.control}
                 name="sourceAccount"
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem>
                     <FormLabel>
                       {t("importer.configure.sourceAccount")}
@@ -395,11 +447,21 @@ export function TransactionConfigForm({
                         placeholder={t(
                           "importer.configure.sourceAccountPlaceholder",
                         )}
+                        aria-invalid={!!fieldState.error || sourceRefused}
                         className={cn(
-                          !field.value && "border-destructive ring-destructive",
+                          (!field.value || sourceRefused) &&
+                            "border-destructive ring-destructive",
                         )}
                       />
                     </FormControl>
+                    <AccountAvailabilityNotice
+                      check={accounts}
+                      account={field.value}
+                      day={sourceRow?.date ?? null}
+                      openOn={availability.openOn.get(field.value.trim())}
+                      message={sourceMessage}
+                      disabled={pending}
+                    />
                     <p className="text-xs text-muted-foreground mt-1">
                       {t("importer.configure.sourceAccountHint")}
                     </p>
@@ -476,6 +538,8 @@ export function TransactionConfigForm({
                 aiLoading={aiLoading}
                 transactionCount={validRows.length}
                 disabled={pending}
+                accounts={accounts}
+                availability={availability}
               />
             </div>
 
@@ -500,7 +564,11 @@ export function TransactionConfigForm({
               </Button>
               <Button
                 type="submit"
-                disabled={selectedCount === 0 || pending}
+                disabled={
+                  selectedCount === 0 ||
+                  pending ||
+                  availability.refusedIds.size > 0
+                }
                 aria-describedby={refusal ? refusalId : undefined}
               >
                 {pending
