@@ -29,11 +29,15 @@ const getThemeFromQuery = (): Theme | null => {
 
 const getThemeFromStorage = (storageKey: string): Theme | null => {
   if (typeof window === "undefined") return null; // SSR guard
-  const storedTheme = localStorage.getItem(storageKey);
-  if (isValidTheme(storedTheme)) {
-    return storedTheme;
+  let storedTheme: string | null;
+  try {
+    // Reading `localStorage` itself throws a SecurityError when the browser
+    // blocks site data (or third-party cookies, inside an embed's iframe).
+    storedTheme = localStorage.getItem(storageKey);
+  } catch {
+    return null;
   }
-  return null;
+  return isValidTheme(storedTheme) ? storedTheme : null;
 };
 
 export function ThemeProvider({
@@ -126,7 +130,12 @@ export function ThemeProvider({
       theme,
       resolvedTheme,
       setTheme: (next: Theme) => {
-        localStorage.setItem(storageKey, next);
+        try {
+          localStorage.setItem(storageKey, next);
+        } catch {
+          // Storage is blocked: the theme still changes, it just isn't
+          // remembered after a reload.
+        }
 
         // Sync theme to cookie for SSR theme detection
         // This ensures server can detect theme on next request

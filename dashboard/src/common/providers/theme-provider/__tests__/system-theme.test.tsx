@@ -1,5 +1,6 @@
 import { render, screen, act } from "@testing-library/react";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { blockLocalStorage } from "@/test/blocked-storage";
 import { ThemeProvider, useIsDarkTheme, useTheme } from "../index";
 
 type MediaListener = (event: MediaQueryListEvent) => void;
@@ -40,13 +41,16 @@ function installMatchMedia(initialDark: boolean) {
 }
 
 function Probe() {
-  const { theme, resolvedTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const isDark = useIsDarkTheme();
   return (
     <div>
       <span data-testid="pref">{theme}</span>
       <span data-testid="resolved">{resolvedTheme}</span>
       <span data-testid="is-dark">{String(isDark)}</span>
+      <button type="button" onClick={() => setTheme("dark")}>
+        pick-dark
+      </button>
     </div>
   );
 }
@@ -140,5 +144,64 @@ describe("ThemeProvider system appearance", () => {
 
     view.unmount();
     expect(media.listenerCount()).toBe(0);
+  });
+});
+
+// Chrome blocking site data, or third-party cookies inside an embed's iframe,
+// makes reading `localStorage` throw; the page must still render (w5/1297).
+describe("ThemeProvider with storage blocked", () => {
+  let restoreStorage: () => void;
+
+  beforeEach(() => {
+    document.documentElement.classList.remove("light", "dark");
+    delete window.__THEME__;
+    restoreStorage = blockLocalStorage();
+  });
+
+  afterEach(() => {
+    restoreStorage();
+    window.history.replaceState(window.history.state, "", "/");
+    document.documentElement.classList.remove("light", "dark");
+  });
+
+  async function renderProvider() {
+    render(
+      <ThemeProvider defaultTheme="system">
+        <Probe />
+      </ThemeProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it("renders with the system theme", async () => {
+    installMatchMedia(true);
+    await renderProvider();
+
+    expect(screen.getByTestId("pref")).toHaveTextContent("system");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("renders with ?theme=dark", async () => {
+    installMatchMedia(false);
+    window.history.replaceState(window.history.state, "", "/?theme=dark");
+    await renderProvider();
+
+    expect(screen.getByTestId("pref")).toHaveTextContent("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("still changes the theme when one is chosen", async () => {
+    installMatchMedia(false);
+    await renderProvider();
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "pick-dark" }).click();
+    });
+
+    expect(screen.getByTestId("pref")).toHaveTextContent("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 });

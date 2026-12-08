@@ -6,8 +6,13 @@ import { type SupportedLanguage } from "./config";
  * - cookie: for SSR language detection (i18n-ssr.ts reads this)
  */
 export function persistLanguage(lang: SupportedLanguage): void {
-  // Save to localStorage for client-side detection
-  localStorage.setItem("i18nextLng", lang);
+  // Save to localStorage for client-side detection. Reading `localStorage`
+  // itself throws when the browser blocks site data; the cookie is still set.
+  try {
+    localStorage.setItem("i18nextLng", lang);
+  } catch {
+    // Storage is blocked: nothing to remember the language in.
+  }
 
   // Save to cookie for SSR detection (expires in 1 year)
   const expires = new Date();
