@@ -22,12 +22,6 @@ vi.mock("@/common/hooks/use-translations", () => ({
   }),
 }));
 
-vi.mock("@/common/lib/format/format", () => ({
-  formatDateISO: (date: string) => {
-    return new Date(date).toISOString().split("T")[0];
-  },
-}));
-
 vi.mock("../key-delete-dialog", () => ({
   KeyDeleteDialog: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="key-delete-dialog">{children}</div>
@@ -99,6 +93,7 @@ describe("KeyCard", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -115,11 +110,33 @@ describe("KeyCard", () => {
       expect(screen.getByText("SHA256:abc123def456")).toBeInTheDocument();
     });
 
-    it("should render the creation date", () => {
-      render(<KeyCard keyData={baseKeyData} />);
+    it.each([
+      ["America/Los_Angeles", "2026-11-30"],
+      ["UTC", "2026-12-01"],
+      ["Asia/Tokyo", "2026-12-01"],
+    ])("shows the local creation day in %s", (zone, day) => {
+      vi.stubEnv("TZ", zone);
+      render(
+        <KeyCard
+          keyData={{ ...baseKeyData, createdAt: "2026-12-01T02:30:00Z" }}
+        />,
+      );
 
-      expect(screen.getByText(/Added 2024-01-15/)).toBeInTheDocument();
+      expect(screen.getByText(`Added ${day}`)).toBeVisible();
     });
+
+    it.each([undefined, "", "invalid-date", "2026-12-01Tinvalid"])(
+      "omits an unavailable creation date (%s)",
+      (createdAt) => {
+        render(
+          <KeyCard keyData={{ ...baseKeyData, createdAt } as PublicKey} />,
+        );
+
+        expect(
+          screen.queryByText(/^Added\b|Invalid Date/),
+        ).not.toBeInTheDocument();
+      },
+    );
 
     it("should render the delete button", () => {
       render(<KeyCard keyData={baseKeyData} />);

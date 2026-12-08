@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
+import { format, isValid, parseISO } from "date-fns";
 import { Key } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { KeyDeleteDialog } from "./key-delete-dialog";
 import { type PublicKey } from "@/graphql/definitions";
-import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { cn } from "@/common/lib/utils/utils";
 
@@ -65,6 +65,9 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
 
   const lastUsedStatus = getLastUsedStatus();
   const isRecentlyUsed = lastUsedStatus.color === "text-green-600";
+  const createdAt = keyData.createdAt ? parseISO(keyData.createdAt) : null;
+  const addedDate =
+    createdAt && isValid(createdAt) ? format(createdAt, "yyyy-MM-dd") : null;
 
   return (
     <Card className="hover:shadow-md p-6 transition-shadow duration-200">
@@ -103,10 +106,16 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
 
             {/* Added Date and Status */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-              <p className="text-xs text-muted-foreground">
-                {t("userSettings.added")} {formatDateISO(keyData.createdAt)}
-              </p>
-              <span className="hidden sm:inline text-muted-foreground">•</span>
+              {addedDate && (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    {t("userSettings.added")} {addedDate}
+                  </p>
+                  <span className="hidden sm:inline text-muted-foreground">
+                    •
+                  </span>
+                </>
+              )}
               {/* The status may wrap, so a narrow card keeps Delete on screen. */}
               <Badge
                 variant={lastUsedStatus.variant}
