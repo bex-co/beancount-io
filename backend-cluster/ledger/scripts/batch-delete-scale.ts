@@ -38,13 +38,22 @@ export async function verifyBatchDeleteScale(): Promise<void> {
     {} as never,
   );
   const params = { ledgerId: "synthetic/batch-delete", userId: "usr_1" };
-  const { data } = (await journal.getJournal({
+  type JournalRow = {
+    directive_type: string;
+    entry_hash: string;
+    narration: string;
+  };
+  const firstPage = (await journal.getJournal({
     ...params,
     userId: undefined,
-    query: { limit: N + 10 },
-  })) as unknown as {
-    data: { directive_type: string; entry_hash: string; narration: string }[];
-  };
+    query: { limit: N, offset: 0 },
+  })) as unknown as { data: JournalRow[] };
+  const secondPage = (await journal.getJournal({
+    ...params,
+    userId: undefined,
+    query: { limit: 10, offset: N },
+  })) as unknown as { data: JournalRow[] };
+  const data = [...firstPage.data, ...secondPage.data];
   const entries = data
     .filter((row) => row.directive_type === "Transaction")
     .map((row) => ({

@@ -708,6 +708,47 @@ export type JournalQueryParams = {
 /** The most entries one journal page may carry with their source attached. */
 export const MAX_SOURCE_PAGE = 200;
 
+/**
+ * The page a journal read asks for, by the OpenAPI contract every journal
+ * endpoint publishes (limit an integer from 1 to 1000, offset a
+ * non-negative integer — the retired Python service's FastAPI schema
+ * refused the rest with 422). The reads page with
+ * `items.slice(offset, offset + limit)`, so a negative limit silently drops
+ * the ledger's last entries, a fraction truncates, zero answers an empty
+ * page beside a nonzero total, and a negative offset reads from the
+ * ledger's end. Mirrors backend-v2's GraphQL `journalPage` (w6/007) so the
+ * twins refuse the same values with the same messages. `maxLimit` caps the
+ * page where the endpoint caps it; without one (the plaintext export) an
+ * omitted limit holds every entry.
+ */
+function journalPage(
+  query: { limit?: number; offset?: number } | undefined,
+  opts: { defaultLimit?: number; maxLimit?: number },
+): { limit: number | undefined; offset: number } {
+  const offset = query?.offset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new BadUserInputError(
+      "offset must be a non-negative integer",
+      "offset",
+    );
+  }
+  const limit = query?.limit ?? opts.defaultLimit;
+  if (
+    limit !== undefined &&
+    (!Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      (opts.maxLimit !== undefined && limit > opts.maxLimit))
+  ) {
+    throw new BadUserInputError(
+      opts.maxLimit === undefined
+        ? "limit must be a positive integer"
+        : `limit must be an integer from 1 to ${opts.maxLimit}`,
+      "limit",
+    );
+  }
+  return { limit, offset };
+}
+
 export type AccountJournalQueryParams = {
   /** Journal target account (route /account/{name}). */
   account: string;
@@ -1143,6 +1184,10 @@ export class LedgerJournalService implements ILedgerJournalService {
         `include_source returns at most ${MAX_SOURCE_PAGE} entries per page; ask for limit ${MAX_SOURCE_PAGE} or fewer and page with offset.`,
       );
     }
+    const { limit: pageLimit, offset: pageOffset } = journalPage(query, {
+      defaultLimit: 20,
+      maxLimit: 1000,
+    });
     const snapshot = await this.loadSnapshot(ledgerId, userId);
 
     // Assign occurrence-disambiguated entry IDs over the FULL unfiltered stream
@@ -1192,9 +1237,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     );
 
     const total = items.length;
-    const offset = query?.offset ?? 0;
-    const limit = query?.limit ?? 20;
-    const page = items.slice(offset, offset + limit);
+    const page = items.slice(pageOffset, pageOffset + (pageLimit ?? 20));
     return {
       total,
       data: (query?.includeSource
@@ -1330,16 +1373,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     } & PlaintextPage;
   }): Promise<PlaintextJournalResult> {
     const { ledgerId, userId, query } = params;
-    const { limit, offset = 0 } = query ?? {};
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
-      throw new BadUserInputError("limit must be a positive integer", "limit");
-    }
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new BadUserInputError(
-        "offset must be a non-negative integer",
-        "offset",
-      );
-    }
+    const { limit, offset } = journalPage(query, {});
     const snapshot = await this.loadSnapshot(ledgerId, userId);
     const filtered = await this.clampForJournal(snapshot.directives, {
       account: query?.account || undefined,
@@ -1426,6 +1460,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     query: AccountJournalQueryParams;
   }): Promise<AccountJournalResult> {
     const { ledgerId, userId, query } = params;
+    const { limit: pageLimit, offset: pageOffset } = journalPage(query, {
+      defaultLimit: 20,
+      maxLimit: 1000,
+    });
     const conversion = query.conversion || "at_cost";
     const withChildren =
       query.with_children !== undefined ? query.with_children : true;
@@ -1493,10 +1531,8 @@ export class LedgerJournalService implements ILedgerJournalService {
       }))
       .filter((row) => matchesJournalDisplayFilters(row.entry, query));
     const total = items.length;
-    const offset = query.offset ?? 0;
-    const limit = query.limit ?? 20;
     return {
-      items: items.slice(offset, offset + limit).map((row) => ({
+      items: items.slice(pageOffset, pageOffset + (pageLimit ?? 20)).map((row) => ({
         entry: row.entry as unknown as Record<string, unknown>,
         change: row.change,
         balance: row.balance,
