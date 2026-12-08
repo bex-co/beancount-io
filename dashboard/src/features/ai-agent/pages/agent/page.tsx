@@ -448,6 +448,7 @@ export function AgentPageImpl() {
       onFilesSelected={(files) => void handleFilesSelected(files)}
       onRemoveFile={handleRemoveFile}
       inputRef={composerInputRef}
+      scrollPaneRef={messagesContainerRef}
     />
   );
 
@@ -494,8 +495,9 @@ export function AgentPageImpl() {
       {!hasConversation ? (
         <div
           ref={messagesContainerRef}
+          tabIndex={-1}
           onScroll={handleScroll}
-          className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain"
+          className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain outline-none"
         >
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-start gap-6 pb-8 pt-2 sm:justify-center sm:px-6 sm:pb-20 sm:pt-4 md:max-w-3xl md:px-0 lg:pb-24">
             <header className="flex flex-col items-start gap-2.5 sm:items-center sm:text-center">
@@ -595,8 +597,9 @@ export function AgentPageImpl() {
 
           <div
             ref={messagesContainerRef}
+            tabIndex={-1}
             onScroll={handleScroll}
-            className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain"
+            className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain outline-none"
           >
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-8 pt-4">
               {pageMetaBlocks}

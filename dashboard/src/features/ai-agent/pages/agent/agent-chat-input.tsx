@@ -2,6 +2,7 @@ import { useRef, useEffect } from "react";
 import { Button } from "@/common/components/ui/button";
 import { Textarea } from "@/common/components/ui/textarea";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import {
   ArrowUp,
   FileText,
@@ -24,32 +25,7 @@ interface AgentChatInputProps {
   onFilesSelected?: (files: File[]) => void;
   onRemoveFile?: (id: string) => void;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
-}
-
-const INTERACTIVE_TARGET_SELECTOR = [
-  "input",
-  "textarea",
-  "select",
-  "button",
-  "a[href]",
-  "[contenteditable]:not([contenteditable='false'])",
-  "[role='button']",
-  "[role='link']",
-  "[role='textbox']",
-  "[role='combobox']",
-  "[role='menuitem']",
-  "[role='option']",
-  "[role='checkbox']",
-  "[role='radio']",
-  "[role='switch']",
-  "[role='slider']",
-].join(",");
-
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    Boolean(target.closest(INTERACTIVE_TARGET_SELECTOR))
-  );
+  scrollPaneRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 function StagedFileChip({
@@ -114,6 +90,7 @@ export function AgentChatInput({
   onFilesSelected,
   onRemoveFile,
   inputRef,
+  scrollPaneRef,
 }: AgentChatInputProps) {
   const { t } = useTranslations();
   const internalTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -149,7 +126,17 @@ export function AgentChatInput({
         event.isComposing ||
         hasShortcutModifier ||
         event.key.length !== 1 ||
-        isInteractiveTarget(event.target)
+        event.key === " "
+      ) {
+        return;
+      }
+
+      // A widget can move focus as it handles the key. The original target
+      // tells us whether typing started on the page itself.
+      if (
+        event.target !== document.body &&
+        event.target !== document.getElementById(MAIN_CONTENT_ID) &&
+        event.target !== scrollPaneRef?.current
       ) {
         return;
       }
@@ -174,7 +161,7 @@ export function AgentChatInput({
 
     window.addEventListener("keydown", handleGlobalTyping);
     return () => window.removeEventListener("keydown", handleGlobalTyping);
-  }, [disabled, onValueChange, value]);
+  }, [disabled, onValueChange, scrollPaneRef, textareaRef, value]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {

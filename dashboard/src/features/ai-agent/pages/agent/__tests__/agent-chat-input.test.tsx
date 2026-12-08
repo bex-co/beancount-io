@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { AgentChatInput } from "../agent-chat-input";
 
 function AgentChatInputHarness({
   initialValue = "",
   disabled = false,
+  scrollPaneRef,
 }: {
   initialValue?: string;
   disabled?: boolean;
+  scrollPaneRef?: RefObject<HTMLDivElement | null>;
 }) {
   const [value, setValue] = useState(initialValue);
 
@@ -20,6 +23,7 @@ function AgentChatInputHarness({
       onSubmit={vi.fn()}
       disabled={disabled}
       placeholder="Ask anything"
+      scrollPaneRef={scrollPaneRef}
     />
   );
 }
@@ -72,9 +76,10 @@ describe("AgentChatInput type-to-focus", () => {
   it("appends the first typed character to an existing draft", () => {
     render(<AgentChatInputHarness initialValue="existing draft" />);
 
+    const textarea = screen.getByPlaceholderText("Ask anything");
+    textarea.blur();
     fireEvent.keyDown(document.body, { key: "!" });
 
-    const textarea = screen.getByPlaceholderText("Ask anything");
     expect(textarea).toHaveFocus();
     expect(textarea).toHaveValue("existing draft!");
   });
@@ -96,8 +101,83 @@ describe("AgentChatInput type-to-focus", () => {
     expect(screen.getByPlaceholderText("Ask anything")).toHaveValue("");
   });
 
+  it("leaves typeahead to a focused menu", () => {
+    render(
+      <>
+        <div role="menu" aria-label="Account menu" tabIndex={-1}>
+          <button type="button" role="menuitem">
+            Settings
+          </button>
+        </div>
+        <AgentChatInputHarness />
+      </>,
+    );
+
+    const menu = screen.getByRole("menu", { name: "Account menu" });
+    menu.focus();
+    expect(fireEvent.keyDown(menu, { key: "s" })).toBe(true);
+    expect(menu).toHaveFocus();
+    expect(screen.getByPlaceholderText("Ask anything")).toHaveValue("");
+  });
+
+  it("leaves Space to the browser when the page has focus", () => {
+    render(<AgentChatInputHarness />);
+
+    const textarea = screen.getByPlaceholderText("Ask anything");
+    textarea.blur();
+    expect(document.body).toHaveFocus();
+    expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+    expect(document.body).toHaveFocus();
+    expect(textarea).toHaveValue("");
+  });
+
+  it("focuses the composer from the main content target", () => {
+    render(
+      <main>
+        <div id={MAIN_CONTENT_ID} tabIndex={-1}>
+          Page content
+        </div>
+        <AgentChatInputHarness />
+      </main>,
+    );
+
+    const content = screen.getByText("Page content");
+    content.focus();
+    fireEvent.keyDown(content, { key: "q" });
+
+    const textarea = screen.getByPlaceholderText("Ask anything");
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue("q");
+  });
+
+  it("leaves Space to the scroll pane and starts a draft with a letter", () => {
+    function Page() {
+      const pane = useRef<HTMLDivElement>(null);
+      return (
+        <div ref={pane} tabIndex={-1}>
+          Conversation
+          <AgentChatInputHarness scrollPaneRef={pane} />
+        </div>
+      );
+    }
+
+    render(<Page />);
+
+    const pane = screen.getByText("Conversation");
+    const textarea = screen.getByPlaceholderText("Ask anything");
+    pane.focus();
+    expect(fireEvent.keyDown(pane, { key: " " })).toBe(true);
+    expect(pane).toHaveFocus();
+    expect(textarea).toHaveValue("");
+
+    fireEvent.keyDown(pane, { key: "q" });
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue("q");
+  });
+
   it("ignores shortcuts and disabled composers", () => {
     const { rerender } = render(<AgentChatInputHarness />);
+    screen.getByPlaceholderText("Ask anything").blur();
 
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     expect(screen.getByPlaceholderText("Ask anything")).toHaveValue("");
