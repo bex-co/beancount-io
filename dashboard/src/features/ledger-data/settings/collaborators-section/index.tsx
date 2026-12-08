@@ -1,5 +1,4 @@
 import { useId } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
 import {
   Card,
@@ -20,10 +19,8 @@ import { Skeleton } from "@/common/components/ui/skeleton";
 import { Button } from "@/common/components/ui/button";
 import { Users, AlertCircle } from "lucide-react";
 import {
-  ListLedgersDocument,
   AddLedgerCollaboratorDocument,
   DeleteLedgerCollaboratorDocument,
-  LeaveLedgerDocument,
   GetCurrentUserDocument,
   type SearchUser,
 } from "@/graphql/definitions";
@@ -51,7 +48,6 @@ import { useLedgerCollaborators } from "./use-ledger-collaborators";
 export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
-  const navigate = useNavigate();
   const { limits, tier } = useUserLimits();
 
   const {
@@ -78,7 +74,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const [deleteLedgerCollaborator] = useMutation(
     DeleteLedgerCollaboratorDocument,
   );
-  const [leaveLedger] = useMutation(LeaveLedgerDocument);
 
   const handleInvite = async (
     users: SearchUser[],
@@ -165,25 +160,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
       toast.success(t("collaboration.collaboratorRemovedSuccess"));
     } catch (error) {
       toast.error(t("collaboration.failedToRemoveCollaborator"), {
-        description: formatError(error),
-      });
-    }
-  };
-
-  const handleExit = async () => {
-    try {
-      await leaveLedger({
-        variables: { ledgerId },
-        refetchQueries: [
-          { query: ListLedgersDocument, variables: { ledgerId } },
-        ],
-        awaitRefetchQueries: true,
-      });
-      toast.success(t("collaboration.leftLedgerSuccess"));
-      // No longer this ledger's member: an unsaved settings edit is moot.
-      void navigate({ to: "/ledger", ignoreBlocker: true });
-    } catch (error) {
-      toast.error(t("collaboration.failedToLeaveLedger"), {
         description: formatError(error),
       });
     }
@@ -343,8 +319,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                         key={collaborator.id}
                         collaborator={collaborator}
                         onRemove={handleRemove}
-                        currentUserLogin={currentUserLogin}
-                        onExit={handleExit}
                       />
                     ))}
                   </TableBody>

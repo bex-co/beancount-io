@@ -14,6 +14,7 @@ import { QueryView } from "@/common/components/query-view";
 import { GeneralSettingsSection } from "./general-settings-section";
 import { VisibilitySection } from "./visibility-section";
 import { CollaboratorsSection } from "./collaborators-section";
+import { LeaveLedgerSection } from "./leave-ledger-section";
 import { BeancountOptionsSection } from "./beancount-options-section";
 import { FavaOptionsSection } from "./fava-options-section";
 import { DangerZoneSection } from "./danger-zone-section";
@@ -97,6 +98,7 @@ export function LedgerSettingsContent({
           <LedgerAdminPermission>
             <CollaboratorsSection ledgerId={ledgerId} />
           </LedgerAdminPermission>
+          <LeaveLedgerSection ledger={ledger} ledgerId={ledgerId} />
           <LedgerAdminPermission>
             <DangerZoneSection ledger={ledger} ledgerId={ledgerId} />
           </LedgerAdminPermission>

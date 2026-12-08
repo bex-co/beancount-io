@@ -47,3 +47,10 @@ mutation LeaveLedger($ledgerId: String!) {
     message
   }
 }
+
+mutation PreviewLeaveLedger($ledgerId: String!) {
+  leaveLedger(ledgerId: $ledgerId, dryRun: true) {
+    success
+    dryRun
+  }
+}

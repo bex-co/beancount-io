@@ -11,12 +11,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/common/components/ui/dialog";
-import { User, UserMinus, Shield, LogOut } from "lucide-react";
+import { User, UserMinus, Shield } from "lucide-react";
 import type { ListLedgerCollaboratorsQuery } from "@/graphql/definitions";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
-import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 
 /**
  * Remove collaborator confirmation dialog component
@@ -88,77 +87,17 @@ function RemoveCollaboratorDialog({
   );
 }
 
-function LeaveLedgerDialog({ onConfirm }: { onConfirm: () => Promise<void> }) {
-  const { t } = useTranslations();
-  const [open, setOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const handleConfirm = async () => {
-    try {
-      setIsLoading(true);
-      await onConfirm();
-      setOpen(false);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleCancel = () => {
-    setOpen(false);
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-        >
-          <LogOut className="h-4 w-4" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("collaboration.leaveLedger")}</DialogTitle>
-          <DialogDescription>
-            {t("collaboration.leaveLedgerConfirmation")}
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={handleCancel} disabled={isLoading}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleConfirm}
-            loading={isLoading}
-          >
-            {t("collaboration.confirmLeave")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /**
  * Collaborator row component
  */
 export function CollaboratorRow({
   collaborator,
   onRemove,
-  currentUserLogin,
-  onExit,
 }: {
   collaborator: ListLedgerCollaboratorsQuery["listLedgerCollaborators"][0];
   onRemove: (collaboratorId: string) => Promise<void>;
-  currentUserLogin: string | null;
-  onExit: () => Promise<void>;
 }) {
   const { t } = useTranslations();
-  const { isAdmin } = useLedgerPermission();
 
   const formatCreated = (created: string | null) => {
     if (!created) return t("common.unknown");
@@ -178,9 +117,6 @@ export function CollaboratorRow({
         return permission;
     }
   };
-
-  const isCurrentUser =
-    currentUserLogin && collaborator.login === currentUserLogin;
 
   return (
     <TableRow>
@@ -239,7 +175,6 @@ export function CollaboratorRow({
             }}
           />
         </LedgerAdminPermission>
-        {!isAdmin && isCurrentUser && <LeaveLedgerDialog onConfirm={onExit} />}
       </TableCell>
     </TableRow>
   );
