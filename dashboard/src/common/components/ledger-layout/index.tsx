@@ -172,18 +172,18 @@ export function LedgerLayout() {
               currentPath={location.pathname}
             />
             <main
-              id={MAIN_CONTENT_ID}
-              tabIndex={-1}
               aria-busy={isRoutePending || undefined}
-              className="flex flex-1 flex-col min-w-0 w-full outline-none"
+              className="flex flex-1 flex-col min-w-0 w-full"
             >
               {!isReactNative() && <LayoutHeader ledgerId={ledgerId} />}
               <BillingStatusBanner />
               <FailedRenewalBanner />
               <div
+                id={MAIN_CONTENT_ID}
+                tabIndex={-1}
                 data-scroll-restoration-id="ledger-content"
                 className={cn(
-                  "relative flex min-h-0 flex-1 flex-col has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
+                  "relative flex min-h-0 flex-1 flex-col outline-none has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
                   isCommitWorkspace || isFilesWorkspace
                     ? "overflow-hidden"
                     : "overflow-auto",

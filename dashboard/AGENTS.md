@@ -17,6 +17,7 @@ Rules for the `dashboard/` web client that its tests and lint cannot check; feat
 - Ledger dates stay `yyyy-MM-dd` strings end to end (`DatePicker`, `z.iso.date()`, `todayIsoDate()`); never local `Date` instants.
 - Truncated text the ledger or git supplies (payee, commit, file or ledger name) gets `dir="auto"` and a shrink-to-fit width (`w-fit max-w-full`) so RTL locales cut its end.
 - Each primary sidebar composes `SidebarNavigation` (the `<nav>` landmark); never put a landmark in the shared `ui/sidebar.tsx` primitive.
+- In shells with a separate scroll pane, put the skip link's `MAIN_CONTENT_ID` and `tabIndex={-1}` on the pane inside the `<main>` landmark so scrolling keys work after Skip.
 - Error reports (`ErrorDetails`) never include cookies, tokens, or request variables.
 - Gate every Stripe flow on `isBilledByStore`; `isStoreSource` only picks plan-card wording (ADR 001).
 - Offer upgrades only through `UpgradePromptLink`, decided from a refusal's `extensions.limitOwner` (never its message) and only for the ledger's owner. Sign-in destinations go through `getSafeRedirectPath`.

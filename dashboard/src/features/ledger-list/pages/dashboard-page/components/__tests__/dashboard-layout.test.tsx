@@ -62,7 +62,7 @@ describe("DashboardLayout shell accessibility", () => {
     render(<DashboardLayout />);
     // The pane is fixed to the physical left; an unreversed RTL row put its
     // gap on the right and slid the content underneath the pane.
-    const row = document.getElementById(MAIN_CONTENT_ID)?.parentElement;
+    const row = screen.getByRole("main").parentElement;
     expect(row).toHaveClass("flex", "rtl:flex-row-reverse");
   });
 
@@ -85,24 +85,33 @@ describe("DashboardLayout shell accessibility", () => {
       screen.getByRole("navigation", { name: "Related pages" }),
     ).toBeInTheDocument();
 
-    const main = document.getElementById(MAIN_CONTENT_ID);
-    expect(main).not.toBeNull();
-    expect(main).toHaveAttribute("tabindex", "-1");
+    const main = screen.getByRole("main");
+    const pane = document.getElementById(MAIN_CONTENT_ID);
+    expect(main).not.toHaveAttribute("tabindex");
+    expect(main).toContainElement(pane);
+    expect(pane).toHaveAttribute(
+      "data-scroll-restoration-id",
+      "ledger-content",
+    );
+    expect(pane).toHaveAttribute("tabindex", "-1");
   });
 
-  it("moves focus into main when the skip link is activated", async () => {
+  it("focuses the scrolling pane and tabs to its first control after Skip", async () => {
     const user = userEvent.setup();
     render(
       <DashboardLayout>
-        <p>Dashboard body</p>
+        <a href="/ledger/alice/book">Open ledger</a>
       </DashboardLayout>,
     );
 
     const skip = screen.getByRole("link", { name: "Skip to main content" });
     await user.click(skip);
 
-    expect(document.activeElement).toBe(
-      document.getElementById(MAIN_CONTENT_ID),
+    expect(document.activeElement).toHaveAttribute(
+      "data-scroll-restoration-id",
+      "ledger-content",
     );
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Open ledger" })).toHaveFocus();
   });
 });

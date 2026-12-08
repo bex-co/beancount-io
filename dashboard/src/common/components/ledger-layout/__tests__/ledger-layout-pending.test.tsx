@@ -1,10 +1,17 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps, ReactNode } from "react";
+import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { LedgerLayout } from "../index";
 
 const printStyles = readFileSync(
@@ -150,6 +157,23 @@ describe("LedgerLayout pending outlet", () => {
 
     expect(screen.getByTestId("ledger-outlet")).toBeInTheDocument();
     expect(screen.getByRole("main")).not.toHaveAttribute("aria-busy");
+  });
+
+  it("lets the skip link focus the scroll pane inside the main landmark", () => {
+    render(<LedgerLayout />);
+
+    const main = screen.getByRole("main");
+    const pane = document.getElementById(MAIN_CONTENT_ID);
+    expect(main).not.toHaveAttribute("tabindex");
+    expect(main).toContainElement(pane);
+    expect(pane).toHaveAttribute(
+      "data-scroll-restoration-id",
+      "ledger-content",
+    );
+    expect(pane).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.click(screen.getByRole("link", { name: "Skip to main content" }));
+    expect(pane).toHaveFocus();
   });
 
   it("lets the rendered ledger outlet flow across print pages and hides the chrome", () => {

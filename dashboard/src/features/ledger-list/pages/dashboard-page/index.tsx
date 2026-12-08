@@ -203,19 +203,14 @@ export default function DashboardPage() {
         noIndex
       />
       <DashboardLayout>
-        <div
-          data-scroll-restoration-id="ledger-content"
-          className="flex-1 overflow-auto p-4 md:p-6"
-        >
-          <LedgerPage className="space-y-6">
-            <LedgerPageHeading title={t("page.dashboard.dashboard")} />
-            <MobileLedgersSection />
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] lg:items-start">
-              <ActivityFeed />
-              <WhatsNew />
-            </div>
-          </LedgerPage>
-        </div>
+        <LedgerPage className="space-y-6">
+          <LedgerPageHeading title={t("page.dashboard.dashboard")} />
+          <MobileLedgersSection />
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] lg:items-start">
+            <ActivityFeed />
+            <WhatsNew />
+          </div>
+        </LedgerPage>
       </DashboardLayout>
     </>
   );

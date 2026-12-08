@@ -53,15 +53,18 @@ export function DashboardLayout({ children }: { children?: React.ReactNode }) {
       >
         <SkipToContentLink />
         <DashboardSidebar />
-        <main
-          id={MAIN_CONTENT_ID}
-          tabIndex={-1}
-          className="flex flex-1 flex-col min-w-0 w-full outline-none"
-        >
+        <main className="flex flex-1 flex-col min-w-0 w-full">
           <DashboardHeader />
           <BillingStatusBanner />
           <FailedRenewalBanner />
-          {children}
+          <div
+            id={MAIN_CONTENT_ID}
+            tabIndex={-1}
+            data-scroll-restoration-id="ledger-content"
+            className="flex-1 overflow-auto p-4 outline-none md:p-6"
+          >
+            {children}
+          </div>
         </main>
       </div>
     </SidebarProvider>
