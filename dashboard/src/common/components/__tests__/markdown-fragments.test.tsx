@@ -72,6 +72,56 @@ it("renders the same fragment href on the server", () => {
   );
 });
 
+it("links a README's headings by their text in the order they appear", () => {
+  const content = [
+    "[Close section](#monthly-close) · [Second close](#monthly-close-1) · [Help](#faq--tips)",
+    "",
+    "## Monthly *close*",
+    "",
+    "### Monthly close",
+    "",
+    "## FAQ & tips",
+    "",
+    "[Unicode heading](#caf%C3%A9-%E6%B8%85%E5%8D%95) · [Literal suffix](#monthly-close-1-1)",
+    "",
+    "## Café `清单`",
+    "",
+    "## Monthly close-1",
+    "",
+    '<h2 id="custom-heading">Authored heading</h2>',
+    "",
+    "[Custom](#custom-heading) · A footnote.[^source]",
+    "",
+    "[^source]: Read the source.",
+  ].join("\n");
+  render(
+    <MarkdownRenderer
+      content={content}
+      headingOffset={1}
+      source={{ ledgerId: "o/l", path: "README.md" }}
+    />,
+  );
+
+  const [first, second] = screen.getAllByRole("heading", {
+    name: "Monthly close",
+  });
+  expect(first).toHaveAttribute("id", "user-content-monthly-close");
+  expect(first.tagName).toBe("H3");
+  expect(second).toHaveAttribute("id", "user-content-monthly-close-1");
+  expect(second.tagName).toBe("H4");
+  expect(targetOf("Close section")).toBe(first);
+  expect(targetOf("Second close")).toBe(second);
+  expect(href("Help")).toBe("#user-content-faq--tips");
+  expect(targetOf("Help")).toHaveTextContent("FAQ & tips");
+  expect(targetOf("Unicode heading")).toHaveTextContent("Café 清单");
+  expect(targetOf("Literal suffix")).toHaveTextContent("Monthly close-1");
+  expect(targetOf("Custom")).toHaveAttribute(
+    "id",
+    "user-content-custom-heading",
+  );
+  expect(targetOf("1")).toHaveTextContent("Read the source.");
+});
+
 /**
  * The code overrides rebuilt their elements and dropped the sanitized id and
  * the authored direction: a link to a code block reached nothing, and

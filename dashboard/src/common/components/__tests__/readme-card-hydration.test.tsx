@@ -5,7 +5,13 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
-import { act, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -34,6 +40,60 @@ function Overview({ initialReadme }: { initialReadme?: InitialLedgerReadme }) {
 }
 
 describe("README hydration", () => {
+  it("expands the preview when a reader follows a fragment inside it", async () => {
+    const content = [
+      "[Jump to section](#destination)",
+      "",
+      "[Missing fragment](#missing)",
+      "",
+      '<h2 id="destination">Destination</h2>',
+    ].join("\n");
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: ApolloLink.empty(),
+    });
+    client.writeQuery({
+      query: GetLedgerFileDocument,
+      variables: { ledgerId, path: "README.md" },
+      data: {
+        getLedgerFile: {
+          __typename: "LedgerFileContent",
+          name: "README.md",
+          path: "README.md",
+          sha: "synthetic-readme",
+          size: content.length,
+          type: "file",
+          encoding: "base64",
+          content: base64Encode(content),
+          lastCommitSha: null,
+          lastAuthorDate: null,
+          lastCommitterDate: null,
+        },
+      },
+    });
+    render(
+      <ApolloProvider client={client}>
+        <ReadmeCard
+          ledgerId={ledgerId}
+          collapse={{ more: "Read more", less: "Show less" }}
+        />
+      </ApolloProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: "Jump to section" });
+    const preview = link.closest(".max-h-52");
+    expect(preview).toHaveClass("overflow-hidden");
+    fireEvent.click(screen.getByRole("link", { name: "Missing fragment" }));
+    fireEvent.click(link, { ctrlKey: true });
+    expect(preview).toHaveClass("overflow-hidden");
+    fireEvent.click(link);
+    expect(preview).not.toHaveClass("overflow-hidden");
+    expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it("keeps a late old-ledger response out of the newly selected ledger", async () => {
     const replies = new Map<string, (content: string) => void>();
     const client = new ApolloClient({

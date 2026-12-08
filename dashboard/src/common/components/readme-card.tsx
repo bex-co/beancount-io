@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useHydrated } from "@tanstack/react-router";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
 import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
@@ -58,6 +59,34 @@ export function ReadmeCard({
   }, [collapsible, content, expanded]);
 
   const displayName = path.split("/").pop() ?? path;
+
+  const expandForFragment = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest("a");
+    if (!link || link.hasAttribute("download")) return;
+    if (link.target && link.target !== "_self") return;
+    const href = link.getAttribute("href");
+    if (!href?.startsWith("#") || href.length === 1) return;
+
+    let fragment: string;
+    try {
+      fragment = decodeURIComponent(href.slice(1));
+    } catch {
+      return;
+    }
+    const target =
+      document.getElementById(fragment) ??
+      Array.from(document.getElementsByName(fragment)).find(
+        (element) => element instanceof HTMLAnchorElement,
+      );
+    if (target && event.currentTarget.contains(target)) {
+      // Make the section visible before the browser scrolls to the fragment.
+      flushSync(() => setExpanded(true));
+    }
+  };
 
   if (loading) {
     return (
@@ -126,6 +155,7 @@ export function ReadmeCard({
           ref={body}
           id={bodyId}
           className={cn("relative", collapsed && "max-h-52 overflow-hidden")}
+          onClick={collapsed ? expandForFragment : undefined}
         >
           <MarkdownRenderer
             content={content}

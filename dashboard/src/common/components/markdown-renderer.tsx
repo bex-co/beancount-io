@@ -59,6 +59,40 @@ function hastElements(node: HastNode, found: HastNode[] = []): HastNode[] {
   return found;
 }
 
+function fragmentTargets(elements: HastNode[]): string[] {
+  return elements.flatMap(({ properties }) =>
+    [properties?.id, properties?.name].filter(
+      (value): value is string => typeof value === "string",
+    ),
+  );
+}
+
+/** Give README headings GitHub-style ids before sanitizing them. */
+function rehypeAddHeadingIds() {
+  return (tree: HastNode) => {
+    const elements = hastElements(tree);
+    const used = new Map(fragmentTargets(elements).map((id) => [id, 0]));
+    for (const heading of elements) {
+      if (!/^h[1-6]$/.test(heading.tagName ?? "")) continue;
+      if (typeof heading.properties?.id === "string") continue;
+
+      const base = hastText(heading)
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Nl}\p{Pc} -]/gu, "")
+        .replaceAll(" ", "-");
+      if (!base) continue;
+
+      let id = base;
+      let suffix = used.get(base) ?? 0;
+      while (used.has(id)) id = `${base}-${++suffix}`;
+      used.set(base, suffix);
+      used.set(id, 0);
+      (heading.properties ??= {}).id = id;
+    }
+  };
+}
+
 /**
  * Sanitizing prefixes an authored `id="target"` to `user-content-target` but
  * leaves `[jump](#target)` alone, so the link went nowhere (w4/282). Point a
@@ -69,13 +103,7 @@ function hastElements(node: HastNode, found: HastNode[] = []): HastNode[] {
 function rehypeLinkSanitizedFragments() {
   return (tree: HastNode) => {
     const elements = hastElements(tree);
-    const targets = new Set(
-      elements.flatMap(({ properties }) =>
-        [properties?.id, properties?.name].filter(
-          (value): value is string => typeof value === "string",
-        ),
-      ),
-    );
+    const targets = new Set(fragmentTargets(elements));
     for (const element of elements) {
       const href = element.properties?.href;
       if (element.tagName !== "a" || typeof href !== "string") continue;
@@ -357,6 +385,7 @@ export function MarkdownRenderer({
         remarkPlugins={source ? documentRemarkPlugins : chatRemarkPlugins}
         rehypePlugins={[
           rehypeRaw,
+          ...(source ? [rehypeAddHeadingIds] : []),
           rehypeSanitize,
           rehypeLinkSanitizedFragments,
         ]}
