@@ -394,6 +394,7 @@ export function TrialBalanceContent({
           </div>
           <HierarchyList
             data={hierarchyData}
+            branchTable="balances"
             primaryCurrency={primaryCurrency}
             collapsePatterns={collapsePatterns}
             summaryRows={trialBalanceSummaryRows}

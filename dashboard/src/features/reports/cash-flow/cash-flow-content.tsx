@@ -194,8 +194,6 @@ export function CashFlowContent({
       },
     });
 
-  // Memoized: HierarchyList resets its expansion state when `data` changes
-  // identity, so the forests must survive UI-only re-renders.
   const activityForests = useMemo(
     () =>
       statement &&
@@ -238,6 +236,7 @@ export function CashFlowContent({
   ) => (
     <HierarchyListCard
       data={forests[activity]}
+      branchTable={activity}
       title={t("page.reports.hierarchyListTitle", {
         sectionName: activityTitles[activity],
       })}
@@ -402,6 +401,7 @@ export function CashFlowContent({
               {activitySection("operating", statement, activityForests)}
               <HierarchyListCard
                 data={cashAccountForest}
+                branchTable="closing-cash"
                 title={t("page.cashFlow.netChangeInCash")}
                 description={
                   hasRounding

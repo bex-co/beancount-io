@@ -438,6 +438,7 @@ export function BalanceSheetContent({
           {/* Left Column: Assets List */}
           <HierarchyListCard
             data={hierarchies.assets}
+            branchTable="assets"
             title={t("page.reports.hierarchyListTitle", {
               sectionName: t("common.assets"),
             })}
@@ -453,6 +454,7 @@ export function BalanceSheetContent({
           <div className="space-y-6">
             <HierarchyListCard
               data={hierarchies.liabilities}
+              branchTable="liabilities"
               title={t("page.reports.hierarchyListTitle", {
                 sectionName: t("common.liabilities"),
               })}
@@ -466,6 +468,7 @@ export function BalanceSheetContent({
             />
             <HierarchyListCard
               data={hierarchies.equity}
+              branchTable="equity"
               title={t("page.reports.hierarchyListTitle", {
                 sectionName: t("common.equity"),
               })}

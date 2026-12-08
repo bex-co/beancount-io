@@ -17,6 +17,7 @@ import BalanceSheetPage from "@/features/reports/balance-sheet";
 import CashFlowPage from "@/features/reports/cash-flow";
 import IncomeStatementPage from "@/features/reports/income-statement";
 import TrialBalancePage from "@/features/reports/trial-balance";
+import { StatementBranchChoices } from "@/features/reports/components/statement-branch-choices";
 
 /**
  * w5/1233. A conversion or interval the tab had not read yet swapped each
@@ -31,6 +32,10 @@ import TrialBalancePage from "@/features/reports/trial-balance";
 const search = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
   listeners: new Set<() => void>(),
+  location: {
+    pathname: "/ledger/demo/books/balance-sheet",
+    state: { __TSR_index: 0, __TSR_key: "monthly" },
+  },
 }));
 const cookies = vi.hoisted(() => new Map<string, string>());
 
@@ -38,6 +43,14 @@ vi.mock("@tanstack/react-router", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
     useHydrated: () => true,
+    useLocation: () =>
+      useSyncExternalStore(
+        (onChange: () => void) => {
+          search.listeners.add(onChange);
+          return () => search.listeners.delete(onChange);
+        },
+        () => search.location,
+      ),
     useParams: () => ({
       ledgerOwner: "demo",
       ledgerName: "books",
@@ -58,6 +71,13 @@ vi.mock("@tanstack/react-router", async () => {
         search.current = {
           ...search.current,
           ...(options.search?.(search.current) ?? {}),
+        };
+        search.location = {
+          ...search.location,
+          state: {
+            ...search.location.state,
+            __TSR_key: `view-${search.current.interval ?? "monthly"}`,
+          },
         };
         search.listeners.forEach((listener) => listener());
       },
@@ -137,7 +157,9 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
       assetsData: series(v),
       liabilitiesData: [],
       equityData: [],
-      assetsHierarchyData: tree("Assets"),
+      assetsHierarchyData: tree("Assets", [
+        tree("Assets:Bank", [tree("Assets:Bank:Checking")]),
+      ]),
       liabilitiesHierarchyData: tree("Liabilities"),
       equityHierarchyData: tree("Equity"),
     },
@@ -330,7 +352,49 @@ async function choose(
 beforeEach(() => {
   search.current = {};
   search.listeners.clear();
+  search.location = {
+    pathname: "/ledger/demo/books/balance-sheet",
+    state: { __TSR_index: 0, __TSR_key: "monthly" },
+  };
+  sessionStorage.clear();
   cookies.clear();
+});
+
+it("keeps a collapsed statement branch through an uncached interval and a cached return", async () => {
+  const user = userEvent.setup();
+  const ledger = ledgerClient("GetLedgerBalanceSheet");
+  renderPage(
+    () => (
+      <StatementBranchChoices>
+        <BalanceSheetPage />
+      </StatementBranchChoices>
+    ),
+    ledger.client,
+  );
+  const branch = () =>
+    screen.queryByRole("button", { name: "Toggle children of Assets:Bank" });
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Toggle children of Assets:Bank",
+    }),
+  );
+  expect(branch()).toHaveAttribute("aria-expanded", "false");
+
+  ledger.hold();
+  await choose(user, intervalSelect, en["component.intervalSelect.quarterly"]);
+  expect(branch()).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: en["reports.export.action"] }),
+  ).not.toBeInTheDocument();
+  await ledger.release();
+  await waitFor(() =>
+    expect(branch()).toHaveAttribute("aria-expanded", "false"),
+  );
+
+  const reads = ledger.reads.length;
+  await choose(user, intervalSelect, en["userSettings.monthly"]);
+  expect(ledger.reads).toHaveLength(reads);
+  expect(branch()).toHaveAttribute("aria-expanded", "false");
 });
 
 describe.each<[string, ComponentType, string, string]>([

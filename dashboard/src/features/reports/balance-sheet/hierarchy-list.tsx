@@ -1,14 +1,13 @@
 import {
   Fragment,
   useState,
-  useEffect,
+  useContext,
   useMemo,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link, useHydrated } from "@tanstack/react-router";
-import type { SerializableTreeNode } from "@/graphql/definitions";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
@@ -17,6 +16,10 @@ import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { cn } from "@/common/lib/utils/utils";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
+import {
+  StatementBranchContext,
+  type BranchChoices,
+} from "@/features/reports/components/statement-branch-context";
 import type {
   HierarchyListNode,
   HierarchySummaryRow,
@@ -29,6 +32,7 @@ interface HierarchyListProps {
   className?: string;
   primaryCurrency?: string;
   collapsePatterns?: string[];
+  branchTable?: string;
   summaryRows?: HierarchySummaryRow[];
   /** Accessible name when no heading id is available. */
   ariaLabel?: string;
@@ -47,13 +51,13 @@ interface TreeNodeProps {
   level: number;
   /** The rendered parent's account; labels are relative to it. */
   parentAccount?: string;
-  expandedNodes: Set<string>;
+  isAccountExpanded: (account: string) => boolean;
   onToggle: (nodePath: string) => void;
   hasReport: (account: string) => boolean;
   primaryCurrency?: string;
 }
 
-/** Stable empty forest so a null/undefined `data` doesn't churn effect deps. */
+/** Empty forest for callers without hierarchy data. */
 const NO_NODES: HierarchyListNode[] = [];
 
 const ROW_CLASS =
@@ -273,13 +277,13 @@ function TreeNode({
   node,
   level,
   parentAccount,
-  expandedNodes,
+  isAccountExpanded,
   onToggle,
   hasReport,
   primaryCurrency = "USD",
 }: TreeNodeProps) {
   const hasChildren = node.children && node.children.length > 0;
-  const isExpanded = expandedNodes.has(node.account);
+  const isExpanded = isAccountExpanded(node.account);
   const { ledgerOwner, ledgerName } = useLedger();
   const { t } = useTranslations();
   // The expander is server-rendered with the tree, but a click before
@@ -400,7 +404,7 @@ function TreeNode({
               }}
               level={level + 1}
               parentAccount={node.account}
-              expandedNodes={expandedNodes}
+              isAccountExpanded={isAccountExpanded}
               onToggle={onToggle}
               hasReport={hasReport}
               primaryCurrency={primaryCurrency}
@@ -449,57 +453,6 @@ function SummaryRow({
 }
 
 /**
- * Recursively collects all account paths from a tree node and its children
- */
-function collectAllAccountPaths(
-  node: SerializableTreeNode,
-  paths: Set<string> = new Set(),
-): Set<string> {
-  paths.add(node.account);
-  if (node.children && node.children.length > 0) {
-    node.children.forEach((child) => {
-      collectAllAccountPaths(child as SerializableTreeNode, paths);
-    });
-  }
-  return paths;
-}
-
-/**
- * Collects all account paths from an array of tree nodes
- */
-function getAllAccountPaths(nodes: HierarchyListNode[]): Set<string> {
-  const allPaths = new Set<string>();
-  nodes.forEach((node) => {
-    collectAllAccountPaths(node, allPaths);
-  });
-  return allPaths;
-}
-
-/**
- * Computes the initial set of expanded nodes, excluding accounts that match
- * any of the provided collapse patterns (regex strings).
- */
-function getInitialExpandedNodes(
-  nodes: HierarchyListNode[],
-  collapsePatterns: string[],
-): Set<string> {
-  const allPaths = getAllAccountPaths(nodes);
-  if (collapsePatterns.length === 0) return allPaths;
-  const expanded = new Set<string>();
-  for (const path of allPaths) {
-    const shouldCollapse = collapsePatterns.some((pattern) => {
-      try {
-        return new RegExp(pattern).test(path);
-      } catch {
-        return false;
-      }
-    });
-    if (!shouldCollapse) expanded.add(path);
-  }
-  return expanded;
-}
-
-/**
  * Hierarchy List Component
  * Displays hierarchical data as a collapsible native table
  */
@@ -508,6 +461,7 @@ export function HierarchyList({
   className,
   primaryCurrency = "USD",
   collapsePatterns = [],
+  branchTable,
   summaryRows = [],
   ariaLabel,
   ariaLabelledBy,
@@ -520,26 +474,34 @@ export function HierarchyList({
   );
   const data = dataProp ?? NO_NODES;
 
-  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() =>
-    getInitialExpandedNodes(data, collapsePatterns),
+  const statementBranches = useContext(StatementBranchContext);
+  const [localChoices, setLocalChoices] = useState<BranchChoices>({});
+  const choices =
+    branchTable && statementBranches
+      ? statementBranches.tables[branchTable]
+      : localChoices;
+  const patterns = useMemo(
+    () =>
+      collapsePatterns.flatMap((pattern) => {
+        try {
+          return [new RegExp(pattern)];
+        } catch {
+          return [];
+        }
+      }),
+    [collapsePatterns],
   );
 
-  // Update expanded nodes when data or collapse patterns change
-  useEffect(() => {
-    setExpandedNodes(getInitialExpandedNodes(data, collapsePatterns));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, collapsePatterns.join(",")]);
+  const isAccountExpanded = (account: string) =>
+    choices?.[account] ?? !patterns.some((pattern) => pattern.test(account));
 
-  const handleToggle = (nodePath: string) => {
-    setExpandedNodes((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(nodePath)) {
-        newSet.delete(nodePath);
-      } else {
-        newSet.add(nodePath);
-      }
-      return newSet;
-    });
+  const handleToggle = (account: string) => {
+    const open = !isAccountExpanded(account);
+    if (branchTable && statementBranches) {
+      statementBranches.setBranch(branchTable, account, open);
+    } else {
+      setLocalChoices((previous) => ({ ...previous, [account]: open }));
+    }
   };
 
   if (data.length === 0 && summaryRows.length === 0) {
@@ -635,7 +597,7 @@ export function HierarchyList({
                   key={node.account}
                   node={node}
                   level={0}
-                  expandedNodes={expandedNodes}
+                  isAccountExpanded={isAccountExpanded}
                   onToggle={handleToggle}
                   hasReport={hasReport}
                   primaryCurrency={primaryCurrency}

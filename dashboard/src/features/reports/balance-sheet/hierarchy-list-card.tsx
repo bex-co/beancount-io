@@ -19,6 +19,7 @@ interface HierarchyListCardProps {
   /** Sign-invert every row (tree and summary) — credit-side statements */
   inverted?: boolean;
   collapsePatterns?: string[];
+  branchTable?: string;
   /** Plain total/summary rows rendered below the tree rows */
   summaryRows?: HierarchySummaryRow[];
 }
@@ -37,11 +38,10 @@ export function HierarchyListCard({
   primaryCurrency = "USD",
   inverted,
   collapsePatterns,
+  branchTable,
   summaryRows,
 }: HierarchyListCardProps) {
   const titleId = useId();
-  // Stable identity: HierarchyList resets its expansion state whenever `data`
-  // changes, so only rebuild when the input actually does.
   const nodes = useMemo(
     () =>
       (Array.isArray(data) ? data : [data]).map((node) => ({
@@ -71,6 +71,7 @@ export function HierarchyListCard({
           data={nodes}
           primaryCurrency={primaryCurrency}
           collapsePatterns={collapsePatterns}
+          branchTable={branchTable}
           summaryRows={rows}
           ariaLabelledBy={titleId}
           withinNamedSection

@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HierarchyList } from "../hierarchy-list";
 import { HierarchyListCard } from "../hierarchy-list-card";
+import { StatementBranchChoices } from "@/features/reports/components/statement-branch-choices";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { copiedPlainText } from "@/test/plain-text-copy";
 import { compileAppCss, edgeFadeSides, parseRules } from "@/test/tailwind";
@@ -13,6 +14,11 @@ const accountNames = [
   "Equity:Opening-Balances",
   "Expenses:Rent",
 ];
+
+const location = vi.hoisted(() => ({
+  pathname: "/ledger/alice/book/cash-flow",
+  state: { __TSR_index: 1, __TSR_key: "original" },
+}));
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: () => ({ data: { getLedgerAccounts: accountNames } }),
@@ -25,6 +31,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
+  useLocation: () => location,
   Link: ({
     to,
     params,
@@ -633,6 +640,88 @@ describe("HierarchyList", () => {
       // Child should be visible again
       expect(screen.getByText("Bank")).toBeInTheDocument();
       expect(toggleButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("keeps clicked branches and applies defaults to untouched branches on a data change", () => {
+      const branch = (account: string, child: string) =>
+        createNode({
+          account,
+          children: [toChild(createNode({ account: `${account}:${child}` }))],
+        });
+      const rows = [
+        branch("Assets:Bank", "Checking"),
+        branch("Income:Salary", "Primary"),
+        branch("Expenses:Food", "Groceries"),
+      ];
+      const { rerender } = render(
+        <HierarchyList data={rows} collapsePatterns={["^Income:Salary$"]} />,
+      );
+      const toggles = () =>
+        screen.getAllByRole("button", { name: "common.toggleAccountChildren" });
+      fireEvent.click(toggles()[0]);
+      fireEvent.click(toggles()[1]);
+
+      rerender(
+        <HierarchyList
+          data={structuredClone(rows)}
+          collapsePatterns={["^Income:Salary$"]}
+        />,
+      );
+      expect(
+        toggles().map((button) => button.getAttribute("aria-expanded")),
+      ).toEqual(["false", "true", "true"]);
+
+      rerender(
+        <HierarchyList
+          data={[...structuredClone(rows), branch("Equity:Capital", "Opening")]}
+          collapsePatterns={["^Income:Salary$", "^Expenses:Food$"]}
+        />,
+      );
+      expect(
+        toggles().map((button) => button.getAttribute("aria-expanded")),
+      ).toEqual(["false", "true", "false", "true"]);
+    });
+
+    it("restores a branch only in its table and history entry", () => {
+      sessionStorage.clear();
+      location.pathname = "/ledger/alice/book/cash-flow";
+      location.state = { __TSR_index: 1, __TSR_key: "original" };
+      const rows = [
+        createNode({
+          account: "Assets:Bank",
+          children: [toChild(createNode({ account: "Assets:Bank:Checking" }))],
+        }),
+      ];
+      const tables = () => (
+        <StatementBranchChoices>
+          <HierarchyList data={rows} branchTable="operating" />
+          <HierarchyList data={rows} branchTable="investing" />
+        </StatementBranchChoices>
+      );
+      const toggles = () =>
+        screen.getAllByRole("button", { name: "common.toggleAccountChildren" });
+      const first = render(tables());
+      fireEvent.click(toggles()[0]);
+      expect(toggles()[0]).toHaveAttribute("aria-expanded", "false");
+      expect(toggles()[1]).toHaveAttribute("aria-expanded", "true");
+      first.unmount();
+
+      const back = render(tables());
+      expect(toggles()[0]).toHaveAttribute("aria-expanded", "false");
+      expect(toggles()[1]).toHaveAttribute("aria-expanded", "true");
+      back.unmount();
+
+      location.state = { __TSR_index: 1, __TSR_key: "another-visit" };
+      const fresh = render(tables());
+      expect(toggles()[0]).toHaveAttribute("aria-expanded", "true");
+      expect(toggles()[1]).toHaveAttribute("aria-expanded", "true");
+      fresh.unmount();
+
+      location.pathname = "/ledger/alice/another-book/cash-flow";
+      location.state = { __TSR_index: 1, __TSR_key: "original" };
+      render(tables());
+      expect(toggles()[0]).toHaveAttribute("aria-expanded", "true");
+      expect(toggles()[1]).toHaveAttribute("aria-expanded", "true");
     });
   });
 

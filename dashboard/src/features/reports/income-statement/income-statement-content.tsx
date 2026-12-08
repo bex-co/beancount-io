@@ -439,6 +439,7 @@ export function IncomeStatementContent({
             {/* Income List */}
             <HierarchyListCard
               data={hierarchies.income}
+              branchTable="income"
               title={t("page.reports.hierarchyListTitle", {
                 sectionName: t("common.income"),
               })}
@@ -467,6 +468,7 @@ export function IncomeStatementContent({
           {/* Right Column: Expenses List */}
           <HierarchyListCard
             data={hierarchies.expenses}
+            branchTable="expenses"
             title={t("page.reports.hierarchyListTitle", {
               sectionName: t("common.expenses"),
             })}
