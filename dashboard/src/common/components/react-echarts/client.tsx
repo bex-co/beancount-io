@@ -9,7 +9,24 @@ import { APP_DARK_CHART_THEME, APP_LIGHT_CHART_THEME, init } from "./runtime";
 import type { ECharts } from "echarts/core";
 import type { EChartsOption, LegendComponentOption } from "echarts";
 import { useIsDarkTheme } from "@/common/providers/theme-provider";
+import { useMediaQuery } from "@/common/hooks/use-media-query";
+import { REDUCED_MOTION_QUERY } from "@/common/lib/motion";
 import type { EChartsProps, EChartsRef } from "./types";
+
+type ChartAnimation = boolean | "auto";
+
+function configuredChartAnimation(chart: ECharts): ChartAnimation {
+  const option = chart.getOption() as
+    | { animation?: ChartAnimation }
+    | undefined;
+  return option?.animation ?? "auto";
+}
+
+function withChartAnimation(option: EChartsOption, animation: ChartAnimation) {
+  // The ECharts runtime accepts "auto" for its default animation threshold,
+  // although the public option type only declares booleans.
+  return { ...option, animation } as EChartsOption;
+}
 
 function legendNames(legend: LegendComponentOption, option: EChartsOption) {
   const series = Array.isArray(option.series)
@@ -59,6 +76,9 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
     const chartRef = useRef<HTMLDivElement>(null);
     const chartInstanceRef = useRef<ECharts | null>(null);
     const appliedOptionRef = useRef<EChartsOption | null>(null);
+    const configuredAnimationRef = useRef<ChartAnimation | undefined>(
+      undefined,
+    );
     const legendSelectionRef = useRef<{
       option: EChartsOption | null;
       selected: Array<Record<string, boolean>>;
@@ -71,6 +91,8 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
         onSurfaceClick?.(chart, point),
     );
     const isDark = useIsDarkTheme();
+    const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+    const readReducedMotion = useEffectEvent(() => reducedMotion);
     // Explicit caller theme wins; otherwise follow the resolved app appearance.
     const resolvedTheme =
       theme ?? (isDark ? APP_DARK_CHART_THEME : APP_LIGHT_CHART_THEME);
@@ -84,6 +106,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
 
       const chart = init(chartRef.current, resolvedTheme);
       chartInstanceRef.current = chart;
+      configuredAnimationRef.current = undefined;
       chart.on("legendselectchanged", (event) =>
         emitLegendSelect(
           (event as { selected: Record<string, boolean> }).selected,
@@ -115,8 +138,27 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
     }, [resolvedTheme]);
 
     useEffect(() => {
-      if (!chartInstanceRef.current) return;
-      chartInstanceRef.current.setOption(option, {
+      const chart = chartInstanceRef.current;
+      if (!chart) return;
+      const configuredAnimation = configuredAnimationRef.current;
+      let nextOption = option;
+      if (readReducedMotion()) {
+        // ECharts merges omitted options. Remember the configured value so
+        // removing our override also restores the library's automatic default.
+        configuredAnimationRef.current =
+          option.animation ??
+          (notMerge
+            ? "auto"
+            : (configuredAnimation ?? configuredChartAnimation(chart)));
+        nextOption = { ...option, animation: false };
+      } else if (configuredAnimation !== undefined) {
+        nextOption = withChartAnimation(
+          option,
+          option.animation ?? (notMerge ? "auto" : configuredAnimation),
+        );
+        configuredAnimationRef.current = undefined;
+      }
+      chart.setOption(nextOption, {
         notMerge,
         lazyUpdate,
         silent,
@@ -126,7 +168,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
       // Theme recreation may restore choices only for the same applied report.
       // New options keep their own defaults rather than an old chart's state.
       if (saved?.option === option) {
-        const current = chartInstanceRef.current.getOption() as EChartsOption;
+        const current = chart.getOption() as EChartsOption;
         const legends = Array.isArray(current.legend)
           ? current.legend
           : current.legend
@@ -138,7 +180,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
           Object.entries(saved.selected[legendIndex] ?? {}).forEach(
             ([name, selected]) => {
               if (!names.has(name)) return;
-              chartInstanceRef.current?.dispatchAction(
+              chart.dispatchAction(
                 {
                   type: selected ? "legendSelect" : "legendUnSelect",
                   name,
@@ -152,6 +194,23 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
       }
       appliedOptionRef.current = option;
     }, [option, notMerge, lazyUpdate, silent, resolvedTheme]);
+
+    useEffect(() => {
+      const chart = chartInstanceRef.current;
+      if (!chart) return;
+      const configuredAnimation = configuredAnimationRef.current;
+      // For a preference-only change, merge just the motion setting so
+      // ECharts keeps live legend choices and the reader's other chart state.
+      if (reducedMotion && configuredAnimation === undefined) {
+        configuredAnimationRef.current = configuredChartAnimation(chart);
+        chart.setOption({ animation: false }, { silent: true });
+      } else if (!reducedMotion && configuredAnimation !== undefined) {
+        chart.setOption(withChartAnimation({}, configuredAnimation), {
+          silent: true,
+        });
+        configuredAnimationRef.current = undefined;
+      }
+    }, [reducedMotion]);
 
     useEffect(() => {
       if (!chartInstanceRef.current) return;

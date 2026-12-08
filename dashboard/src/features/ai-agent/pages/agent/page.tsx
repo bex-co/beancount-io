@@ -15,6 +15,7 @@ import {
   getErrorMessageKey,
 } from "@/common/lib/errors/error-message";
 import { getConfigurationError } from "@/common/lib/errors/configuration-error";
+import { smoothScrollBehavior } from "@/common/lib/motion";
 import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
@@ -618,7 +619,7 @@ export function AgentPageImpl() {
                 setShouldAutoScroll(true);
                 messagesContainerRef.current?.scrollTo({
                   top: messagesContainerRef.current.scrollHeight,
-                  behavior: "smooth",
+                  behavior: smoothScrollBehavior(),
                 });
               }}
               variant="outline"

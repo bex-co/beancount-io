@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import type { UIMessage } from "ai";
 import { AgentPageImpl } from "../page";
 
 const sendMessage = vi.fn();
 const useSearchMock = vi.fn();
+const chatMessages = vi.fn<() => UIMessage[]>();
 
 vi.mock("@tanstack/react-router", () => ({
   // The page guards unsaved input with a router blocker (w3-routine/675).
@@ -14,7 +16,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@ai-sdk/react", () => ({
   useChat: () => ({
-    messages: [],
+    messages: chatMessages(),
     sendMessage,
     status: "ready",
     stop: vi.fn(),
@@ -72,7 +74,7 @@ vi.mock("../agent-chat-input", () => ({
 }));
 
 vi.mock("../agent-message-list", () => ({
-  AgentMessageList: () => null,
+  AgentMessageList: () => <div data-testid="agent-message-list" />,
 }));
 
 vi.mock("@/common/hooks/use-temp-asset-upload", () => ({
@@ -83,11 +85,15 @@ vi.mock("../use-temp-asset-download-url", () => ({
   useTempAssetDownloadUrl: () => ({ fetchDownloadUrl: vi.fn() }),
 }));
 
-describe("AgentPageImpl deep links", () => {
-  beforeEach(() => {
-    sendMessage.mockClear();
-  });
+beforeEach(() => {
+  sendMessage.mockClear();
+  chatMessages.mockReturnValue([]);
+  useSearchMock.mockReturnValue({});
+});
 
+afterEach(() => vi.unstubAllGlobals());
+
+describe("AgentPageImpl deep links", () => {
   it("prefills the composer from q without auto-submitting", () => {
     useSearchMock.mockReturnValue({ q: "  What is my burn rate?  " });
 
@@ -108,3 +114,42 @@ describe("AgentPageImpl deep links", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  [true, "auto"],
+  [false, "smooth"],
+])(
+  "honors reduced motion (%s) when jumping to the latest message",
+  async (reduce, behavior) => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: reduce && query.includes("prefers-reduced-motion"),
+      })),
+    );
+    chatMessages.mockReturnValue([
+      { id: "welcome", role: "assistant", parts: [] },
+      { id: "one", role: "user", parts: [{ type: "text", text: "Hello" }] },
+    ]);
+    render(<AgentPageImpl />);
+    const pane = screen
+      .getByTestId("agent-message-list")
+      .closest("[tabindex='-1']")!;
+    const scrollTo = vi.fn();
+    Object.defineProperties(pane, {
+      scrollHeight: { value: 700 },
+      clientHeight: { value: 250 },
+      scrollTo: { value: scrollTo },
+    });
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+    fireEvent.scroll(pane);
+    fireEvent.click(
+      screen.getByRole("button", { name: "aiAgent.scrollToBottom" }),
+    );
+
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 700, behavior });
+    expect(sendMessage).not.toHaveBeenCalled();
+  },
+);

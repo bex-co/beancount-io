@@ -9,6 +9,7 @@ import {
 } from "@/common/components/ui/popover.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
+import { smoothScrollBehavior } from "@/common/lib/motion";
 
 export interface ComboboxOption {
   value: string;
@@ -356,7 +357,10 @@ export function Combobox({
         `[data-combobox-item-index="${instanceId}-${highlightedIndex}"]`,
       );
       if (item && typeof item.scrollIntoView === "function") {
-        item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        item.scrollIntoView({
+          block: "nearest",
+          behavior: smoothScrollBehavior(),
+        });
       }
     }
   }, [highlightedIndex, open, instanceId]);

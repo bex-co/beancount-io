@@ -5,6 +5,7 @@ import { Skeleton } from "@/common/components/ui/skeleton";
 import { AccountName, AccountPath } from "@/common/components/account-name";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
+import { smoothScrollBehavior } from "@/common/lib/motion";
 import { cn } from "@/common/lib/utils/utils";
 import type { ConversionOption } from "@/common/types/chart";
 import { type BudgetAccountSpan, budgetPeriodName } from "./budget-utils";
@@ -298,10 +299,8 @@ function BudgetSummaryRow({
     const card = document.getElementById(anchor);
     if (!card) return;
     event.preventDefault();
-    const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)")
-      .matches;
     card.scrollIntoView({
-      behavior: smooth ? "smooth" : "auto",
+      behavior: smoothScrollBehavior(),
       block: "start",
     });
     card.focus({ preventScroll: true });

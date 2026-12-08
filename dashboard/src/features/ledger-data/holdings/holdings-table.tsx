@@ -16,6 +16,7 @@ import { downloadCSV } from "@/common/lib/utils/csv-export";
 import React from "react";
 import { tableToCSV, formatNumber } from "./utils";
 import { formatInventoryEntries } from "@/common/lib/format/inventory-cell";
+import { smoothScrollBehavior } from "@/common/lib/motion";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "@/common/lib/utils/utils";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
@@ -155,7 +156,10 @@ function ScrollableTableFrame({
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const rtl = getComputedStyle(scroller).direction === "rtl";
-    scroller.scrollBy({ left: rtl ? -260 : 260, behavior: "smooth" });
+    scroller.scrollBy({
+      left: rtl ? -260 : 260,
+      behavior: smoothScrollBehavior(),
+    });
   };
 
   return (

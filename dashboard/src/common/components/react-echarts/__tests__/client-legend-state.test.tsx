@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EChartsOption } from "echarts";
 import type { ECharts } from "echarts/core";
 import { ThemeProvider } from "@/common/providers/theme-provider";
+import { matchesViewport } from "@/test/viewport-media";
 import { ReactEChartsClient } from "../client";
 import type { EChartsRef } from "../types";
 
@@ -33,12 +34,16 @@ type MediaListener = (event: MediaQueryListEvent) => void;
 
 function installMedia() {
   let dark = false;
+  let reducedMotion = false;
   const queries = new Map<
     string,
     { matches: boolean; listeners: Set<MediaListener> }
   >();
-  const matches = (query: string) =>
-    query.includes("prefers-color-scheme") ? dark : window.innerWidth < 768;
+  const matches = (query: string) => {
+    if (query.includes("prefers-color-scheme")) return dark;
+    if (query.includes("prefers-reduced-motion")) return reducedMotion;
+    return matchesViewport(query);
+  };
   vi.stubGlobal("matchMedia", (query: string) => {
     const entry = queries.get(query) ?? {
       matches: matches(query),
@@ -69,6 +74,10 @@ function installMedia() {
   return {
     setDark(value: boolean) {
       dark = value;
+      notify();
+    },
+    setReducedMotion(value: boolean) {
+      reducedMotion = value;
       notify();
     },
     setWidth(value: number) {
@@ -139,6 +148,29 @@ afterEach(() => {
 });
 
 describe("real ECharts legend state through wrapper updates", () => {
+  it("keeps a chosen series when applying and restoring the motion preference", () => {
+    const media = installMedia();
+    const option = { ...reportOption(), animation: true, animationDuration: 1 };
+    const ref = createRef<EChartsRef>();
+    render(view(ref, option));
+    const chart = instance(ref);
+    act(() =>
+      chart.dispatchAction({ type: "legendToggleSelect", name: "IRAUSD" }),
+    );
+
+    for (const reduce of [true, false]) {
+      act(() => media.setReducedMotion(reduce));
+      expect(instance(ref)).toBe(chart);
+      expect((chart.getOption() as EChartsOption).animation).toBe(!reduce);
+      expect(selected(chart)).toEqual({
+        USD: true,
+        IRAUSD: true,
+        VACHR: false,
+      });
+    }
+    expect(option.animation).toBe(true);
+  });
+
   it("keeps a chosen IRAUSD series through System Light → Dark → Light", () => {
     const media = installMedia();
     const option = reportOption();

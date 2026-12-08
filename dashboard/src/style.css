@@ -363,14 +363,28 @@
   unicode-bidi: plaintext !important;
 }
 
-/* Monaco fades its scrollbars in and out over 800ms and animates its caret
-   and smooth scrolling; a reader who asked for reduced motion gets them
-   still. */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+
+  /* Run one near-instant cycle so a popup can finish its exit animation and
+     elements that rely on final keyframes still reach them. Keep progress
+     spinners running. */
+  :not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+
   .monaco-editor .scrollbar,
   .monaco-editor .scrollbar > .slider,
   .monaco-editor .cursor {
-    transition: none !important;
     animation: none !important;
   }
 }

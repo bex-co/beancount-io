@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { act, render } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReactEChartsClient } from "../client";
 import type { EChartsRef } from "../types";
 
@@ -46,6 +46,8 @@ beforeEach(() => {
   state.chart.dispose.mockImplementation(() => state.calls.push("dispose"));
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 it("applies the initial options once, then updates the same instance", () => {
   const option = { series: [{ type: "bar" as const, data: [1, 2] }] };
   const ref = createRef<EChartsRef>();
@@ -62,6 +64,47 @@ it("applies the initial options once, then updates the same instance", () => {
   expect(ref.current?.getEchartsInstance()).toBe(state.chart);
   view.unmount();
   expect(state.chart.dispose).toHaveBeenCalledOnce();
+});
+
+it("disables animation before the first draw and restores it when the preference changes", () => {
+  const media = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => media),
+  );
+  const option = { series: [{ type: "line" as const, data: [1, 2] }] };
+  const view = render(<ReactEChartsClient option={option} />);
+  expect(state.chart.setOption).toHaveBeenLastCalledWith(
+    { ...option, animation: false },
+    expect.anything(),
+  );
+  expect(option).not.toHaveProperty("animation");
+
+  const updated = { series: [{ type: "line" as const, data: [3, 4] }] };
+  view.rerender(<ReactEChartsClient option={updated} />);
+  expect(state.chart.setOption).toHaveBeenLastCalledWith(
+    { ...updated, animation: false },
+    expect.anything(),
+  );
+
+  act(() => {
+    media.matches = false;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(state.chart.setOption).toHaveBeenLastCalledWith(
+    { animation: "auto" },
+    { silent: true },
+  );
+  expect(state.initThemes).toEqual(["app-light"]);
+
+  act(() => {
+    media.matches = true;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(state.chart.setOption).toHaveBeenLastCalledWith(
+    { animation: false },
+    { silent: true },
+  );
 });
 
 it("defaults init to the app-dark theme when the app appearance is dark", () => {

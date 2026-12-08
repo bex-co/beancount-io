@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
+import { smoothScrollBehavior } from "@/common/lib/motion";
 import {
   useHydrated,
   useLocation,
@@ -371,7 +372,10 @@ export default function GalleryPage() {
         `[data-index="${highlightedIndex}"]`,
       );
       if (item) {
-        item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        item.scrollIntoView({
+          block: "nearest",
+          behavior: smoothScrollBehavior(),
+        });
       }
     }
   }, [highlightedIndex, isDropdownOpen]);
