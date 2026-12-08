@@ -178,6 +178,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: gutter,
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 

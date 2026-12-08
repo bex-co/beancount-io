@@ -30,6 +30,7 @@ import {
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { selectCardLoadState } from "@/common/apollo/card-load-state";
 import { useGuest } from "@/common/guest/guest-context";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 
 // Pull enough recent transactions of the report's accounts to cover the selected
 // range client-side.
@@ -42,6 +43,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: 4,
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 

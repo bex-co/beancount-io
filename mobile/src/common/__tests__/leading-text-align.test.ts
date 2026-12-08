@@ -109,6 +109,10 @@ const SURFACES: [string, string][] = [
   // Account Picker empty-state copy and closed/opens-later match notes
   // beneath the mirrored search bar (w23-routine/294).
   ["screens/account-picker-screen/account-picker-screen.tsx", "emptyText"],
+  // Reports CategoryBreakdown and AccountTransactionsCard empty-period
+  // messages beneath mirrored card headers (w23-routine/300).
+  ["screens/reports-screen/components/category-breakdown.tsx", "empty"],
+  ["screens/reports-screen/components/account-transactions-card.tsx", "empty"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
