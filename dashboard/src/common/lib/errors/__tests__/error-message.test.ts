@@ -6,7 +6,7 @@ import {
   getNewLedgerErrorDetail,
   getUnbalancedResidual,
   isBilledByStoreError,
-  isRefusedOnEveryRetry,
+  isRetryableQueryError,
   isTooManyIntervalsError,
   isUnsupportedConversionError,
   useErrorMessage,
@@ -234,23 +234,25 @@ describe("header filter diagnostics (w0/020)", () => {
     expect(isUnsupportedConversionError(badInput(unsupportedConversion))).toBe(
       true,
     );
-    expect(isRefusedOnEveryRetry(badInput(unsupportedConversion))).toBe(true);
-    expect(isRefusedOnEveryRetry(badInput(tooManyIntervals))).toBe(true);
+    expect(isRetryableQueryError(badInput(unsupportedConversion))).toBe(false);
+    expect(isRetryableQueryError(badInput(tooManyIntervals))).toBe(false);
   });
 
   it.each([
     ["another code", badInput(unsupportedConversion, "INTERNAL_SERVER_ERROR")],
-    ["another refusal", badInput("Failed to parse date: 2016-13")],
     ["a network failure", new TypeError("Failed to fetch")],
     ["no error", undefined],
   ])("keeps Try Again after a conversion for %s", (_case, error) => {
     expect(isUnsupportedConversionError(error)).toBe(false);
-    expect(isRefusedOnEveryRetry(error)).toBe(false);
+    expect(isRetryableQueryError(error)).toBe(true);
   });
 
   it("keeps the generic bad-input message for other diagnostics and codes", () => {
     expect(getErrorMessageKey(badInput("Ledger option missing"))).toBe(
       "common.errors.badUserInput",
+    );
+    expect(isRetryableQueryError(badInput("Ledger option missing"))).toBe(
+      false,
     );
     expect(
       getErrorMessageKey(

@@ -1,6 +1,6 @@
 import { useId, type ComponentType, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
-import { Button } from "@/common/components/ui/button";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { Table } from "@/common/components/ui/table";
 import { useTranslations } from "@/common/hooks/use-translations";
 
@@ -61,11 +61,13 @@ export function StatisticsSection({
  */
 export function StatisticsErrorState({
   description,
+  error,
   message,
   onRetry,
   retrying,
 }: {
   description: ReactNode;
+  error: unknown;
   message: string;
   onRetry: () => void;
   retrying: boolean;
@@ -85,15 +87,12 @@ export function StatisticsErrorState({
             {t("common.failedToLoadData")}
           </h3>
           <p className="text-muted-foreground">{message}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRetry}
-            loading={retrying}
-            className="mt-4"
-          >
-            {t("common.tryAgain")}
-          </Button>
+          <ReadErrorAction
+            error={error}
+            onRetry={onRetry}
+            retrying={retrying}
+            className="mt-4 pointer-coarse:h-11"
+          />
         </div>
       </div>
     </div>

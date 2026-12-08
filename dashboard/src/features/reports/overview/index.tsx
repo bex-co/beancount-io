@@ -304,39 +304,8 @@ export default function LedgerOverviewPage() {
   // page, so a balance is never drawn at cost and then redrawn at market.
   let reportState: ReactNode;
   if (failure) {
-    const messageKey = getErrorMessageKey(failure);
-    const filterRefused =
-      messageKey === "common.errors.invalidTimeFilter" ||
-      messageKey === "common.errors.invalidAccountFilter" ||
-      messageKey === "common.errors.invalidFilterExpression";
     reportState = (
-      <ReportErrorState
-        error={failure}
-        onRetry={
-          filterRefused || messageKey === "common.errors.badUserInput"
-            ? undefined
-            : retry
-        }
-        retrying={retrying}
-      >
-        {filterRefused && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="pointer-coarse:h-11"
-            onClick={() =>
-              ledgerFilters.setSearchParams({
-                time: "",
-                account: "",
-                filter: "",
-              })
-            }
-          >
-            {t("component.searchControls.clearAll")}
-          </Button>
-        )}
-      </ReportErrorState>
+      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
     );
   } else if (overviewLoading || valuationLoading) {
     reportState = (

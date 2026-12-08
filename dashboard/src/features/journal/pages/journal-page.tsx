@@ -356,6 +356,7 @@ const JournalContent = () => {
         {failure ? (
           <div>
             <JournalErrorState
+              error={failure}
               message={
                 // The server's own "try again later" sat above a Try Again
                 // button; here, say what a failed read leaves untouched.

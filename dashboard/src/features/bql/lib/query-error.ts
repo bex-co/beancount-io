@@ -354,15 +354,3 @@ export function getQueryErrorFeedback(
   }
   return { key: getErrorMessageKey(error) };
 }
-
-/**
- * Whether running the same query again could succeed. The engine refusing
- * the query (BAD_USER_INPUT) answers the same way every time; a network or
- * service failure may not (w2/111).
- */
-export function isRetryableQueryError(error: unknown): boolean {
-  return !(
-    CombinedGraphQLErrors.is(error) &&
-    error.errors.some((item) => item.extensions?.code === "BAD_USER_INPUT")
-  );
-}

@@ -178,6 +178,7 @@ export function PostingsPerAccount({ ledgerId }: { ledgerId: string }) {
   if (failure) {
     return (
       <StatisticsErrorState
+        error={failure}
         description={t("page.statistics.failedToLoadPostingsData")}
         message={formatError(failure)}
         onRetry={retry}

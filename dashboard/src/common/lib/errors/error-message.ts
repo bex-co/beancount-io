@@ -210,12 +210,14 @@ export function isUnsupportedConversionError(error: unknown): boolean {
 }
 
 /**
- * Whether sending the same read again would be refused the same way, so its
- * error view offers no Try Again: the reader changes the interval or the
- * conversion instead.
+ * A backend input refusal repeats until the reader changes the request.
+ * A transport or service failure can recover on the same read.
  */
-export function isRefusedOnEveryRetry(error: unknown): boolean {
-  return isTooManyIntervalsError(error) || isUnsupportedConversionError(error);
+export function isRetryableQueryError(error: unknown): boolean {
+  return !(
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some((item) => item.extensions?.code === "BAD_USER_INPUT")
+  );
 }
 
 /** Whether a refusal is a limit the ledger owner's plan sets. */

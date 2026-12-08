@@ -66,7 +66,7 @@ import { EntryContextDialog } from "@/features/journal/components/entry-context-
 import { useLedger } from "@/common/hooks/use-ledger";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import {
-  isRefusedOnEveryRetry,
+  isRetryableQueryError,
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -353,7 +353,12 @@ export function AccountJournalTable({
         {journalFailure ? (
           <div className="p-4">
             <ReportErrorState
-              message={t("page.accountReport.errorLoadingJournal")}
+              error={journalFailure}
+              message={
+                isRetryableQueryError(journalFailure)
+                  ? t("page.accountReport.errorLoadingJournal")
+                  : undefined
+              }
               onRetry={retryJournal}
               retrying={retryingJournal}
             />
@@ -554,20 +559,13 @@ export default function AccountPage() {
         />
         <PageErrorState
           title={t("page.accountReport.title")}
+          error={reportRetry.failure}
           // A fixed "error loading" subtitle hid the reason. The shared mapper
           // turns a classified failure — an unparseable date in the Time filter,
           // say — into localized correction guidance, and still falls back to a
           // safe generic message for unknown or transport failures.
           subtitle={formatError(reportRetry.failure)}
-          // A report refused for spanning too many intervals, or for a
-          // conversion the server cannot apply, is refused again; its way out
-          // is a longer interval or another conversion, not Try Again
-          // (w31-routine/394, w3-routine/688).
-          onRetry={
-            isRefusedOnEveryRetry(reportRetry.failure)
-              ? undefined
-              : reportRetry.retry
-          }
+          onRetry={reportRetry.retry}
           retrying={reportRetry.retrying}
         >
           <LongerIntervalAction

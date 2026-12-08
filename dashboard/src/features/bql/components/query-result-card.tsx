@@ -28,10 +28,8 @@ import { QueryResultExport } from "./query-result-export";
 import type { QueryShellQuery } from "@/graphql/definitions";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useTranslations } from "@/common/hooks/use-translations";
-import {
-  getQueryErrorFeedback,
-  isRetryableQueryError,
-} from "../lib/query-error";
+import { isRetryableQueryError } from "@/common/lib/errors/error-message";
+import { getQueryErrorFeedback } from "../lib/query-error";
 import {
   resultRowsForClipboard,
   selectedResultRows,

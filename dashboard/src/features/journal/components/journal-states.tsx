@@ -1,6 +1,7 @@
 import { AlertCircle, BarChart3, BookOpen, XIcon } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
 import type { ReactNode } from "react";
 
@@ -82,10 +83,12 @@ export function JournalLoadingState({
  * re-runs the failed read in place (w4/1037)
  */
 export function JournalErrorState({
+  error,
   message,
   onRetry,
   retrying = false,
 }: {
+  error: unknown;
   message: string;
   onRetry: () => void;
   retrying?: boolean;
@@ -105,15 +108,12 @@ export function JournalErrorState({
           {t("journal.errorLoadingJournalEntries")}
         </p>
         <p className="mt-1 text-sm text-muted-foreground">{message}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          loading={retrying}
+        <ReadErrorAction
+          error={error}
+          onRetry={onRetry}
+          retrying={retrying}
           className="mt-4 pointer-coarse:h-11"
-        >
-          {t("common.tryAgain")}
-        </Button>
+        />
       </div>
     </div>
   );
@@ -216,12 +216,14 @@ export function PageLoadingState({
 export function PageErrorState({
   title,
   subtitle,
+  error,
   onRetry,
   retrying = false,
   children,
 }: {
   title?: string;
   subtitle?: string;
+  error?: unknown;
   onRetry?: () => void;
   retrying?: boolean;
   children?: ReactNode;
@@ -246,17 +248,12 @@ export function PageErrorState({
               <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
               <div className="text-red-500 mb-2">{errorSubtitle}</div>
               {children}
-              {onRetry && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onRetry}
-                  loading={retrying}
-                  className="mt-2"
-                >
-                  {t("common.tryAgain")}
-                </Button>
-              )}
+              <ReadErrorAction
+                error={error}
+                onRetry={onRetry}
+                retrying={retrying}
+                className="mt-2"
+              />
             </div>
           </div>
         </CardContent>

@@ -1,7 +1,8 @@
 import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { describe, expect, it } from "vitest";
+import { isRetryableQueryError } from "@/common/lib/errors/error-message";
 import enBql from "../../locales/en";
-import { getQueryErrorFeedback, isRetryableQueryError } from "../query-error";
+import { getQueryErrorFeedback } from "../query-error";
 
 function graphQLError(message: string, code: string) {
   return new CombinedGraphQLErrors({

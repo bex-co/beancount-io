@@ -176,6 +176,7 @@ export function EntriesCountByType({ ledgerId }: { ledgerId: string }) {
   if (failure) {
     return (
       <StatisticsErrorState
+        error={failure}
         description={t("page.statistics.failedToLoadEntriesStatistics")}
         message={formatError(failure)}
         onRetry={retry}

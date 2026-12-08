@@ -208,6 +208,7 @@ export function AccountLastEntries({ ledgerId }: { ledgerId: string }) {
   if (failure) {
     return (
       <StatisticsErrorState
+        error={failure}
         description={t("page.statistics.failedToLoadAccountEntries")}
         message={formatError(failure)}
         onRetry={retry}

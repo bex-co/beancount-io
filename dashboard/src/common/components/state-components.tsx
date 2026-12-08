@@ -3,12 +3,9 @@ import type { ReactNode } from "react";
 import { FileSpreadsheet, AlertCircle } from "lucide-react";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
-import {
-  getErrorMessageKey,
-  isRefusedOnEveryRetry,
-} from "@/common/lib/errors/error-message";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { cn } from "@/common/lib/utils/utils";
-import { Button } from "@/common/components/ui/button";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 
 interface ReportLoadingStateProps {
   /** Custom loading message */
@@ -28,9 +25,8 @@ interface ReportErrorStateProps {
    */
   error?: unknown;
   /**
-   * Shows Try Again when provided, unless `error` is a refusal the same read
-   * meets every time (too many intervals, w31-routine/394; a conversion the
-   * server cannot apply, w3-routine/688).
+   * Shows Try Again for a retryable failure. A refused shared filter gets
+   * Clear all, and other input refusals keep their own guidance.
    */
   onRetry?: () => void;
   /** A retry is in flight: Try Again is busy and refuses another. */
@@ -160,8 +156,6 @@ export function ReportErrorState({
 }: ReportErrorStateProps = {}) {
   const { t } = useTranslations();
   const errorTitle = title || t("component.errorState.title");
-  // Sending a refused read again is refused again, so it offers no retry.
-  const retryable = error === undefined || !isRefusedOnEveryRetry(error);
   const errorMessage =
     message ||
     (error !== undefined
@@ -193,18 +187,12 @@ export function ReportErrorState({
               {errorMessage}
             </p>
             {children}
-            {/* Optional retry button */}
-            {onRetry && retryable && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onRetry}
-                loading={retrying}
-                className="mt-2 animate-in fade-in slide-in-from-bottom-2 duration-500 delay-200 pointer-coarse:h-11 pointer-coarse:px-5"
-              >
-                {t("common.tryAgain")}
-              </Button>
-            )}
+            <ReadErrorAction
+              error={error}
+              onRetry={onRetry}
+              retrying={retrying}
+              className="mt-2 animate-in fade-in slide-in-from-bottom-2 duration-500 delay-200 pointer-coarse:h-11 pointer-coarse:px-5"
+            />
           </div>
         </div>
       </ErrorFrame>
