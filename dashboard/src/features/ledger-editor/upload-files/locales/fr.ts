@@ -16,6 +16,12 @@ const frUploadFiles: Record<string, { message: string; description: string }> =
       message: "Glissez-déposez des fichiers ici pour les ajouter à ce dossier",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "« {name} » est un dossier. Ouvrez-le, puis déposez ici les fichiers qu’il contient.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Dépasse la limite de 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const frUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} n'a pas été téléversé : {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Impossible de lire le fichier. Sélectionnez-le à nouveau ou retirez-le de la liste.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Téléversés et retirés de la liste : {files}",

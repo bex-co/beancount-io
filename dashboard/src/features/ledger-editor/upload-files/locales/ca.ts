@@ -16,6 +16,12 @@ const caUploadFiles: Record<string, { message: string; description: string }> =
       message: "Arrossegueu fitxers aquí per afegir-los a aquesta carpeta",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "«{name}» és una carpeta. Obriu-la i arrossegueu aquí els fitxers que conté.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Supera el límit de 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const caUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} no s'ha pujat: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "No s’ha pogut llegir el fitxer. Seleccioneu-lo de nou o traieu-lo de la llista.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Pujats i trets de la llista: {files}",

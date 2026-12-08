@@ -50,6 +50,17 @@ vi.mock("@/common/providers/ledger-provider", () => ({
   }),
 }));
 const Revision = createContext(0);
+
+function draggedFile(file: File, isDirectory?: boolean) {
+  return {
+    kind: "file",
+    getAsFile: () => file,
+    ...(isDirectory === undefined
+      ? {}
+      : { webkitGetAsEntry: () => ({ isDirectory, name: file.name }) }),
+  };
+}
+
 function PageFixture() {
   useContext(Revision);
   return <UploadFilesPage />;
@@ -196,12 +207,12 @@ async function setup({
     screen.getByRole("button", {
       name: localization.i18n.t("ledgerEditor.uploadFiles"),
     });
-  const drop = (files: File[]) => {
+  const drop = (files: File[], items?: ReturnType<typeof draggedFile>[]) => {
     const target = screen
       .getByText(localization.i18n.t("ledgerEditor.dragFilesHere"))
       .closest(".border-dashed")!;
     fireEvent.dragOver(target);
-    fireEvent.drop(target, { dataTransfer: { files } });
+    fireEvent.drop(target, { dataTransfer: { files, items } });
   };
   return {
     ...view,
@@ -233,6 +244,80 @@ function mixedFiles() {
     new File([thirty], "給与 30.bean"),
   ];
 }
+
+describe("folder drops and unreadable files", () => {
+  const name = "qa-receipts-folder";
+  const folder = () => new File([new Uint8Array(96)], name);
+
+  it("explains a folder-only drop and clears the message on a file choice", async () => {
+    const { drop, picker, upload, reads, mutations } = await setup();
+    const entry = folder();
+    drop([entry], [draggedFile(entry, true)]);
+
+    expect(upload()).toBeDisabled();
+    expect(screen.queryByText(name, { exact: true })).not.toBeInTheDocument();
+    const warning = /qa-receipts-folder.*is a folder/;
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(reads).not.toHaveBeenCalled();
+    expect(mutations).toHaveLength(0);
+
+    await userEvent.setup().upload(picker(), new File(["x"], "one.txt"));
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    expect(upload()).toBeEnabled();
+  });
+
+  it.each([true, false])(
+    "uploads only the file when the folder is first=%s",
+    async (folderFirst) => {
+      const { drop, upload, reads, mutations } = await setup({ dir: "" });
+      const entry = folder();
+      const file = new File(["receipt"], "receipt.txt");
+      const folderItem = draggedFile(entry, true);
+      const fileItem = draggedFile(file, false);
+      drop(
+        folderFirst ? [entry, file] : [file, entry],
+        folderFirst ? [folderItem, fileItem] : [fileItem, folderItem],
+      );
+
+      expect(screen.queryByText(name, { exact: true })).not.toBeInTheDocument();
+      expect(screen.getByText(file.name)).toBeInTheDocument();
+      expect(
+        screen.getByText(/qa-receipts-folder.*is a folder/),
+      ).toBeInTheDocument();
+      await userEvent.setup().click(upload());
+      await screen.findByRole("heading", { name: "Files destination" });
+      expect(reads).toHaveBeenCalledExactlyOnceWith(file);
+      expect(mutations).toEqual([
+        expect.objectContaining({ path: file.name, content: btoa("receipt") }),
+      ]);
+    },
+  );
+
+  it("stages an empty file when drag items have no entry method", async () => {
+    const { drop, upload } = await setup();
+    const file = new File([], "empty.txt");
+    drop([file], [draggedFile(file)]);
+    expect(screen.getByText(file.name)).toBeInTheDocument();
+    expect(upload()).toBeEnabled();
+  });
+
+  it("names the unreadable file and leaves it staged without sending it", async () => {
+    const { drop, upload, reads, mutations } = await setup();
+    const file = new File(["receipt"], "removed.txt");
+    reads.mockImplementationOnce(function (this: FileReader) {
+      this.dispatchEvent(new ProgressEvent("error"));
+    });
+    drop([file]);
+    await userEvent.setup().click(upload());
+    expect(
+      await screen.findByText(
+        /removed\.txt wasn't uploaded: The file couldn't be read/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(file.name, { exact: true })).toBeInTheDocument();
+    expect(mutations).toHaveLength(0);
+  });
+});
 
 describe("upload size enforcement with native files and readers", () => {
   it.each(

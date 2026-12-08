@@ -16,6 +16,12 @@ const faUploadFiles: Record<string, { message: string; description: string }> =
       message: "فایل‌ها را اینجا بکشید تا به این پوشه اضافه شوند",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "«{name}» یک پوشه است. آن را باز کنید و فایل‌های داخلش را به اینجا بکشید.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "از حد 1MB تجاوز می‌کند",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const faUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} بارگذاری نشد: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "فایل قابل خواندن نبود. آن را دوباره انتخاب کنید یا از فهرست بردارید.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "بارگذاری‌شده و حذف‌شده از فهرست: {files}",

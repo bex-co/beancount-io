@@ -16,6 +16,12 @@ const skUploadFiles: Record<string, { message: string; description: string }> =
       message: "Presuňte súbory sem, aby ste ich pridali do tohto priečinka",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "„{name}“ je priečinok. Otvorte ho a presuňte sem súbory, ktoré obsahuje.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Prekračuje limit 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const skUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} sa nenahral: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Súbor sa nepodarilo prečítať. Vyberte ho znova alebo ho odstráňte zo zoznamu.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Nahrané a odstránené zo zoznamu: {files}",

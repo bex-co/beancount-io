@@ -16,6 +16,11 @@ const koUploadFiles: Record<string, { message: string; description: string }> =
       message: "파일을 여기에 드래그하여 이 폴더에 추가",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message: "폴더 “{name}”를 열고 안에 있는 파일을 여기에 끌어다 놓으세요.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "1MB 제한 초과",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +44,12 @@ const koUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName}을(를) 업로드하지 못했습니다: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "파일을 읽을 수 없습니다. 파일을 다시 선택하거나 목록에서 제거하세요.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "업로드되어 목록에서 제거됨: {files}",

@@ -16,6 +16,12 @@ const ukUploadFiles: Record<string, { message: string; description: string }> =
       message: "Перетягніть файли сюди, щоб додати їх до цієї папки",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "«{name}» — це папка. Відкрийте її та перетягніть сюди файли з неї.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Перевищує ліміт 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +45,12 @@ const ukUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} не завантажено: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Не вдалося прочитати файл. Виберіть його знову або вилучіть зі списку.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Завантажено й прибрано зі списку: {files}",

@@ -16,6 +16,11 @@ const ruUploadFiles: Record<string, { message: string; description: string }> =
       message: "Перетащите файлы сюда, чтобы добавить их в эту папку",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message: "«{name}» — папка. Откройте её и перетащите сюда файлы из неё.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Превышает лимит 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +44,12 @@ const ruUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} не загружен: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Не удалось прочитать файл. Выберите его заново или удалите из списка.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Загружены и убраны из списка: {files}",

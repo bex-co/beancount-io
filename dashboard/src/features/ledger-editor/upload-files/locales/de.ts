@@ -16,6 +16,12 @@ const deUploadFiles: Record<string, { message: string; description: string }> =
       message: "Dateien hierher ziehen, um sie zu diesem Ordner hinzuzufügen",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "„{name}“ ist ein Ordner. Öffnen Sie ihn und ziehen Sie die darin enthaltenen Dateien hierher.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Überschreitet 1MB-Limit",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const deUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} wurde nicht hochgeladen: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Die Datei konnte nicht gelesen werden. Wählen Sie sie erneut aus oder entfernen Sie sie aus der Liste.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Hochgeladen und aus der Liste entfernt: {files}",

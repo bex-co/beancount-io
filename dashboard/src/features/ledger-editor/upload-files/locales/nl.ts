@@ -16,6 +16,12 @@ const nlUploadFiles: Record<string, { message: string; description: string }> =
       message: "Sleep bestanden hierheen om ze aan deze map toe te voegen",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "‘{name}’ is een map. Open de map en sleep de bestanden hierheen.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Overschrijdt 1MB limiet",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +45,12 @@ const nlUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} is niet geüpload: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Het bestand kon niet worden gelezen. Kies het opnieuw of verwijder het uit de lijst.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Geüpload en uit de lijst verwijderd: {files}",

@@ -16,6 +16,11 @@ const bgUploadFiles: Record<string, { message: string; description: string }> =
       message: "Плъзнете файлове тук, за да ги добавите към тази папка",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message: "„{name}“ е папка. Отворете я и плъзнете файловете от нея тук.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Надхвърля лимита от 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +45,12 @@ const bgUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} не беше качен: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Файлът не може да бъде прочетен. Изберете го отново или го премахнете от списъка.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Качени и премахнати от списъка: {files}",

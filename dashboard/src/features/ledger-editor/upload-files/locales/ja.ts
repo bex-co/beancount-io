@@ -16,6 +16,12 @@ const jaUploadFiles: Record<string, { message: string; description: string }> =
       message: "ファイルをここにドラッグしてこのフォルダーに追加",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "「{name}」はフォルダーです。フォルダーを開き、中のファイルをここにドラッグしてください。",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "1MBの制限を超えています",
       description: "Warning message when file size exceeds the maximum limit",
@@ -40,6 +46,12 @@ const jaUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} はアップロードされませんでした：{reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "ファイルを読み込めませんでした。選び直すか、一覧から削除してください。",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "アップロード済みでリストから外したファイル：{files}",

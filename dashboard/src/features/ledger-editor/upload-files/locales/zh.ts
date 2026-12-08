@@ -16,6 +16,11 @@ const zhUploadFiles: Record<string, { message: string; description: string }> =
       message: "将文件拖放到此处以添加到此文件夹",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message: "“{name}”是文件夹。请打开它，然后把里面的文件拖到这里。",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "超过 1MB 限制",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +44,11 @@ const zhUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} 未上传：{reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message: "无法读取该文件。请重新选择它或将其从列表中移除。",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "已上传并从列表中移除：{files}",

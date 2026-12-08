@@ -16,6 +16,11 @@ const enUploadFiles: Record<string, { message: string; description: string }> =
       message: "Drag files here to add them to this folder",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message: "“{name}” is a folder. Open it, then drop its files here.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Exceeds 1MB limit",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +44,12 @@ const enUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} wasn't uploaded: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "The file couldn't be read. Choose it again or remove it from the list.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Uploaded and removed from the list: {files}",

@@ -77,6 +77,7 @@ const UploadFilesPage = () => {
   const { canWrite } = useLedgerPermission();
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [skippedFolders, setSkippedFolders] = useState<string[]>([]);
   const [commitMessage, setCommitMessage] = useState("");
   // Chosen files or a typed message keep the page when the session ends
   // (w5/1441). The Files workspace already says so above any file's draft.
@@ -222,8 +223,10 @@ const UploadFilesPage = () => {
     // at once, so a failure leaves exactly what a retry still has to send.
     for (const file of batch) {
       const fullPath = dirPath ? `${dirPath}/${file.name}` : file.name;
+      let reading = true;
       try {
         const content = await fileToBase64(file);
+        reading = false;
         const result = await createFileMutation({
           variables: {
             ledgerId: ledgerId,
@@ -242,13 +245,18 @@ const UploadFilesPage = () => {
         const refusal = pathRefusalOf(error);
         const failure = {
           fileName: file.name,
-          reason: twin
-            ? t("ledgerEditor.fileExistsAs", { name: twin })
-            : refusal?.kind === "fileAsFolder"
-              ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
-              : refusal?.kind === "portable"
-                ? t("ledgerEditor.portableFileName", { con: "con", nul: "nul" })
-                : formatError(error),
+          reason: reading
+            ? t("ledgerEditor.uploadFileUnreadable")
+            : twin
+              ? t("ledgerEditor.fileExistsAs", { name: twin })
+              : refusal?.kind === "fileAsFolder"
+                ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
+                : refusal?.kind === "portable"
+                  ? t("ledgerEditor.portableFileName", {
+                      con: "con",
+                      nul: "nul",
+                    })
+                  : formatError(error),
           uploaded,
         };
         // An ended session keeps the files still to send, and the notice
@@ -298,6 +306,7 @@ const UploadFilesPage = () => {
     // Allow selecting the same path again after remove/cancel.
     event.target.value = "";
     if (chosen.length > 0 && !uploadingRef.current) {
+      setSkippedFolders([]);
       setSelectedFiles((prev) => stageFiles(prev, chosen));
     }
   };
@@ -330,9 +339,28 @@ const UploadFilesPage = () => {
     setIsDragging(false);
     if (uploadingRef.current) return;
 
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      setSelectedFiles((prev) => stageFiles(prev, Array.from(files)));
+    // Read the items during the drop. A folder can also appear in files, so
+    // check the entry before staging any corresponding File.
+    const { items, files } = e.dataTransfer;
+    const fileItems = Array.from(items ?? []).filter(
+      (item) => item.kind === "file",
+    );
+    const folders = new Set<string>();
+    const dropped = fileItems.length
+      ? fileItems.flatMap((item) => {
+          const entry = item.webkitGetAsEntry?.();
+          if (entry?.isDirectory) {
+            folders.add(entry.name);
+            return [];
+          }
+          const file = item.getAsFile();
+          return file ? [file] : [];
+        })
+      : Array.from(files ?? []);
+
+    setSkippedFolders([...folders]);
+    if (dropped.length > 0) {
+      setSelectedFiles((prev) => stageFiles(prev, dropped));
     }
   };
 
@@ -498,6 +526,17 @@ const UploadFilesPage = () => {
                     {t("ledgerEditor.maximumFileSize")}
                   </p>
                 </div>
+              </div>
+              <div role="status">
+                {skippedFolders.length > 0 && (
+                  <ul className="mt-4 space-y-1 text-sm text-destructive wrap-break-word">
+                    {skippedFolders.map((name) => (
+                      <li key={name}>
+                        {t("ledgerEditor.uploadFolderSkipped", { name })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
 

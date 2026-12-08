@@ -16,6 +16,12 @@ const ptUploadFiles: Record<string, { message: string; description: string }> =
       message: "Arraste arquivos aqui para adicioná-los a esta pasta",
       description: "Instruction text in drag and drop upload area",
     },
+    "ledgerEditor.uploadFolderSkipped": {
+      message:
+        "“{name}” é uma pasta. Abra-a e arraste os arquivos dela para cá.",
+      description:
+        "Shows that a dropped folder was skipped and asks the reader to drop individual files from it",
+    },
     "ledgerEditor.exceedsFileSizeLimit": {
       message: "Excede o limite de 1MB",
       description: "Warning message when file size exceeds the maximum limit",
@@ -39,6 +45,12 @@ const ptUploadFiles: Record<string, { message: string; description: string }> =
       message: "{fileName} não foi enviado: {reason}",
       description:
         "Upload error naming the file that failed; {reason} is the localized cause",
+    },
+    "ledgerEditor.uploadFileUnreadable": {
+      message:
+        "Não foi possível ler o arquivo. Selecione-o novamente ou remova-o da lista.",
+      description:
+        "Reason in the upload error when the browser can no longer read a selected local file",
     },
     "ledgerEditor.uploadedBeforeFailure": {
       message: "Enviados e removidos da lista: {files}",
