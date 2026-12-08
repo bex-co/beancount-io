@@ -26,22 +26,104 @@ afterEach(cleanup);
 
 const side = (name: "Assets" | "Liabilities") =>
   screen.getByRole("region", { name });
+const segments = (section: HTMLElement) =>
+  section.querySelectorAll(':scope > div[aria-hidden="true"] > span');
 
 const card = (props: {
   assets: unknown;
   liabilities: unknown;
+  invertLiabilities?: boolean;
   summary?: React.ReactNode;
 }) => (
   <AccountBalancesCard
     {...props}
     primaryCurrency="USD"
-    invertLiabilities={false}
+    invertLiabilities={props.invertLiabilities ?? false}
     ledgerOwner="owner"
     ledgerName="book"
   />
 );
 
 describe("Accounts card sides", () => {
+  it("keeps an overdraft in the asset total and row without giving it a share", async () => {
+    await renderInLedger(
+      card({
+        assets: node("Assets", {}, [
+          node("Assets:Checking", { USD: "-1435.89" }),
+          node("Assets:Savings", { USD: "10500.00" }),
+          node("Assets:Cash", { USD: "140.00" }),
+        ]),
+        liabilities: undefined,
+      }),
+    );
+
+    const assets = side("Assets");
+    expect(within(assets).getByText("9,204.11 USD")).toBeInTheDocument();
+    const checking = within(assets).getByTitle("Assets:Checking");
+    expect(checking).toHaveTextContent("-1,435.89 USD");
+    expect(checking).not.toHaveTextContent("%");
+    expect(
+      checking.querySelector(':scope > span[aria-hidden="true"]'),
+    ).toHaveClass("invisible");
+    expect(within(assets).getByTitle("Assets:Savings")).toHaveTextContent(
+      "98.7%",
+    );
+    expect(within(assets).getByTitle("Assets:Cash")).toHaveTextContent("1.3%");
+    expect(segments(assets)).toHaveLength(2);
+  });
+
+  it.each([false, true])(
+    "excludes a credit balance from liability shares with invertLiabilities=%s",
+    async (invertLiabilities) => {
+      await renderInLedger(
+        card({
+          assets: undefined,
+          liabilities: node("Liabilities", {}, [
+            node("Liabilities:Loan", { USD: "-400" }),
+            node("Liabilities:Card", { USD: "-200" }),
+            node("Liabilities:Credit", { USD: "120" }),
+          ]),
+          invertLiabilities,
+        }),
+      );
+
+      const liabilities = side("Liabilities");
+      expect(
+        within(liabilities).getByText(
+          `${invertLiabilities ? "" : "-"}480.00 USD`,
+        ),
+      ).toBeInTheDocument();
+      const credit = within(liabilities).getByTitle("Liabilities:Credit");
+      expect(credit).toHaveTextContent(
+        `${invertLiabilities ? "-" : ""}120.00 USD`,
+      );
+      expect(credit).not.toHaveTextContent("%");
+      expect(
+        within(liabilities).getByTitle("Liabilities:Loan"),
+      ).toHaveTextContent("66.7%");
+      expect(
+        within(liabilities).getByTitle("Liabilities:Card"),
+      ).toHaveTextContent("33.3%");
+      expect(segments(liabilities)).toHaveLength(2);
+    },
+  );
+
+  it("preserves the shares of an all-positive asset side", async () => {
+    await renderInLedger(
+      card({
+        assets: node("Assets", {}, [
+          node("Assets:Checking", { USD: "4564.11" }),
+          node("Assets:Savings", { USD: "10500.00" }),
+          node("Assets:Cash", { USD: "140.00" }),
+        ]),
+        liabilities: undefined,
+      }),
+    );
+    expect(screen.getByTitle("Assets:Savings")).toHaveTextContent("69.1%");
+    expect(screen.getByTitle("Assets:Checking")).toHaveTextContent("30%");
+    expect(screen.getByTitle("Assets:Cash")).toHaveTextContent("0.9%");
+  });
+
   it("totals each side exactly, keeping an unpriced unit apart", async () => {
     await renderInLedger(
       card({

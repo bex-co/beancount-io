@@ -46,7 +46,7 @@ const SIDE_COLOR: Record<Side, string> = {
 /**
  * Each account's share of its side, in the one unit the distribution model
  * chooses — the same rule the charts follow, so a share never adds vacation
- * hours to dollars. An account without that unit has no share.
+ * hours to dollars. Only balances contributing to the side receive shares.
  */
 function sharesByAccount(
   input: unknown,
@@ -54,11 +54,10 @@ function sharesByAccount(
   preferredCurrency: string,
 ): Map<string, number> {
   const { items } = buildDistributionData(input, inverse, preferredCurrency);
-  const total = items.reduce((sum, item) => sum + Math.abs(item.value), 0);
+  const contributors = items.filter((item) => item.value > 0);
+  const total = contributors.reduce((sum, item) => sum + item.value, 0);
   if (total === 0) return new Map();
-  return new Map(
-    items.map((item) => [item.name, Math.abs(item.value) / total]),
-  );
+  return new Map(contributors.map((item) => [item.name, item.value / total]));
 }
 
 /**
