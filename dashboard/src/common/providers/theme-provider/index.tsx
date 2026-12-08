@@ -70,29 +70,18 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
 
-  // After first render (hydration complete), mark as hydrated
+  // After hydration, load the saved theme (URL query param > localStorage >
+  // defaultTheme) and mark as hydrated in the same effect, so React applies
+  // both in one render. Split, the render in between would apply the system
+  // theme to <html> and flash it over the class the inline script set (w5/1298).
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional for hydration tracking
-    setIsHydrated(true);
-  }, []);
-
-  // After hydration, load theme from URL query param or localStorage
-  // Priority: URL query param > localStorage > defaultTheme
-  useEffect(() => {
-    if (!isHydrated) return; // Wait for hydration to complete
-
-    const queryTheme = getThemeFromQuery();
-    if (queryTheme) {
+    const savedTheme = getThemeFromQuery() ?? getThemeFromStorage(storageKey);
+    if (savedTheme) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional theme loading after hydration
-      setTheme(queryTheme);
-      return;
+      setTheme(savedTheme);
     }
-    const storedTheme = getThemeFromStorage(storageKey);
-    if (storedTheme) {
-      setTheme(storedTheme);
-    }
-    // If neither exists, keep defaultTheme (already set)
-  }, [storageKey, isHydrated]);
+    setIsHydrated(true);
+  }, [storageKey]);
 
   // Keep system appearance reactive while the preference is "system".
   useEffect(() => {

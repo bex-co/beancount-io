@@ -1,7 +1,9 @@
 import { render, screen, act } from "@testing-library/react";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import themeScript from "@/common/components/document/theme-script.js.txt?raw";
 import { blockLocalStorage } from "@/test/blocked-storage";
 import { ThemeProvider, useIsDarkTheme, useTheme } from "../index";
+import { THEME_STORAGE_KEY } from "../utils";
 
 type MediaListener = (event: MediaQueryListEvent) => void;
 
@@ -144,6 +146,130 @@ describe("ThemeProvider system appearance", () => {
 
     view.unmount();
     expect(media.listenerCount()).toBe(0);
+  });
+});
+
+/**
+ * Records every class `<html>` takes from now on. Call the returned function
+ * to stop and get them in order.
+ */
+function recordRootClasses(): () => string[] {
+  const root = document.documentElement;
+  const records: MutationRecord[] = [];
+  const observer = new MutationObserver((batch) => records.push(...batch));
+  observer.observe(root, {
+    attributes: true,
+    attributeFilter: ["class"],
+    attributeOldValue: true,
+  });
+  return () => {
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    // The class after each change: the next change's old value, and the
+    // current class after the last one.
+    return records.map((_, index) =>
+      index + 1 < records.length
+        ? (records[index + 1].oldValue ?? "")
+        : root.className,
+    );
+  };
+}
+
+// The inline script sets the saved theme's class before the first paint; the
+// provider must keep it while it loads instead of applying the system theme
+// for a render (w5/1298).
+describe("ThemeProvider on page load", () => {
+  beforeEach(() => {
+    // The global setup's `localStorage` mock never returns what was set.
+    const items = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => items.set(key, String(value)),
+      removeItem: (key: string) => items.delete(key),
+      clear: () => items.clear(),
+    });
+    document.documentElement.classList.remove("light", "dark");
+    delete window.__THEME__;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(window.history.state, "", "/");
+    document.documentElement.classList.remove("light", "dark");
+  });
+
+  async function loadPage({
+    systemDark,
+    saved,
+    query,
+  }: {
+    systemDark: boolean;
+    saved?: string;
+    query?: string;
+  }) {
+    installMatchMedia(systemDark);
+    if (saved) localStorage.setItem(THEME_STORAGE_KEY, saved);
+    if (query) window.history.replaceState(window.history.state, "", query);
+    new Function(themeScript)();
+    const firstPaint = document.documentElement.className;
+
+    const stopRecording = recordRootClasses();
+    render(
+      <ThemeProvider>
+        <Probe />
+      </ThemeProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return { firstPaint, changes: stopRecording() };
+  }
+
+  it.each([
+    { name: "Dark saved, light system", systemDark: false, saved: "dark" },
+    { name: "Light saved, dark system", systemDark: true, saved: "light" },
+    {
+      name: "?theme=dark, light system",
+      systemDark: false,
+      query: "/?theme=dark",
+    },
+    {
+      name: "?theme=light, dark system",
+      systemDark: true,
+      query: "/?theme=light",
+    },
+  ])("keeps the class unchanged: $name", async (scenario) => {
+    const expected = scenario.saved ?? scenario.query?.split("=")[1];
+    const { firstPaint, changes } = await loadPage(scenario);
+
+    expect(firstPaint).toBe(expected);
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("pref")).toHaveTextContent(expected!);
+    expect(screen.getByTestId("resolved")).toHaveTextContent(expected!);
+  });
+
+  it("lets ?theme= win over the saved theme without showing the saved one", async () => {
+    const { firstPaint, changes } = await loadPage({
+      systemDark: false,
+      saved: "light",
+      query: "/?theme=dark",
+    });
+
+    expect(firstPaint).toBe("dark");
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("pref")).toHaveTextContent("dark");
+  });
+
+  it.each([
+    { name: "nothing saved", saved: undefined },
+    { name: "System saved", saved: "system" },
+  ])("keeps following the system theme: $name", async ({ saved }) => {
+    const { firstPaint, changes } = await loadPage({ systemDark: true, saved });
+
+    expect(firstPaint).toBe("dark");
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("pref")).toHaveTextContent("system");
+    expect(screen.getByTestId("resolved")).toHaveTextContent("dark");
   });
 });
 
