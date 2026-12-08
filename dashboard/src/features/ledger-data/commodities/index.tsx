@@ -67,13 +67,12 @@ function priceAxisEnds(values: readonly number[]): {
  * Displays a line chart for a single commodity pair
  */
 function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
-  const pairLabel = commodityPairLabel(commodity);
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
   const { chartData, formatTooltip, formatAxisTick } =
     buildCommodityChartLabels(
       commodity.prices,
-      pairLabel,
+      commodity,
       (date: string) => formatDateISO(date) ?? date,
       language,
     );

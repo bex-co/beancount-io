@@ -171,7 +171,7 @@ describe("holdings amount reading direction", () => {
         ["-0.0000000000000000000123456789", "ETH"],
         ["+4.0000", "ACME"],
         ["-33.71", "USD"],
-        ["100.2500", "EUR"],
+        ["100.25", "EUR"],
       ]) {
         const quantity = within(row).getByText(amount);
         expect(quantity.textContent).toBe(amount);
@@ -194,7 +194,7 @@ describe("holdings amount reading direction", () => {
   );
 
   it.each(["fa", "en"] as const)(
-    "preserves %s native cells, lossless CSV values, and keyboard account navigation",
+    "preserves %s native cells, matches the CSV, and supports keyboard account navigation",
     async (language) => {
       const { router, table, row, account, requests } = await setup(language);
       expect(within(table).getAllByRole("row")).toHaveLength(2);
@@ -208,7 +208,7 @@ describe("holdings amount reading direction", () => {
       ).toEqual([
         accountName,
         "-13VACHR-0.0000000000000000000123456789ETH+4.0000ACME",
-        "-33.71USD100.2500EUR",
+        "-33.71USD100.25EUR",
         "9007199254740993.0000000001",
         "-0.004",
       ]);
@@ -222,7 +222,7 @@ describe("holdings amount reading direction", () => {
       // shared CSV writer neutralizes them against formula evaluation
       // (CWE-1236); signed plain numbers stay numeric cells.
       expect(downloadCSV).toHaveBeenCalledExactlyOnceWith(
-        '"account","units","market_value","price","quantity"\n"Assets:کارگزاری","\'-13 VACHR\r\n-0.0000000000000000000123456789 ETH\r\n+4.0000 ACME","\'-33.71 USD\r\n100.2500 EUR","9007199254740993.0000000001","-0.004"',
+        '"account","units","market_value","price","quantity"\n"Assets:کارگزاری","\'-13 VACHR\r\n-0.0000000000000000000123456789 ETH\r\n+4.0000 ACME","\'-33.71 USD\r\n100.25 EUR","9007199254740993.0000000001","-0.004"',
         expect.stringMatching(/^holdings-export-\d{4}-\d{2}-\d{2}\.csv$/),
       );
       account.focus();

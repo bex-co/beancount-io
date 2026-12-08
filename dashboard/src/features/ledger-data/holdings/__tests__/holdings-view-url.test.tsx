@@ -306,7 +306,7 @@ describe("holdings grouping in the URL", () => {
     expect(rows[1]).not.toHaveAttribute("tabindex");
     expect(within(rows[1]).getAllByRole("cell")).toHaveLength(3);
     expect(within(table).getByText("0.004")).toBeInTheDocument();
-    expect(within(table).getByText("123.4500")).toBeInTheDocument();
+    expect(within(table).getByText("123.45")).toBeInTheDocument();
     const accountLink = within(table).getByRole("link", {
       name: "Assets:Brokerage",
     });

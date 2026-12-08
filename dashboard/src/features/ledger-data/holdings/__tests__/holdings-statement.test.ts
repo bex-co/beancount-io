@@ -56,6 +56,8 @@ describe("Holdings statements", () => {
       "cost_number as cost",
       "cost(sum(position)) as book_value",
       "cost_date as acquisition_date",
+      expect.stringMatching(/ as unit_places$/),
+      expect.stringMatching(/ as cost_places$/),
       "currency",
       "cost_currency",
     ]);
@@ -71,7 +73,9 @@ describe("Holdings statements", () => {
     expect(holdingsStatementByAccount).toContain(
       "GROUP BY account, cost_currency, account_sortkey(account), currency",
     );
-    expect(holdingsStatementByAccount).not.toContain("cost_number");
+    expect(selected(holdingsStatementByAccount)).not.toContain(
+      "cost_number as cost",
+    );
   });
 
   it("holdingsStatementByCurrency keeps its average cost", () => {

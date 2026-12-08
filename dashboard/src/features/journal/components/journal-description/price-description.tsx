@@ -1,5 +1,6 @@
 import type { JournalPrice } from "@/common/types/journal";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
 import { DescriptionParts } from "./description-parts";
 
 interface PriceDescriptionProps {
@@ -16,9 +17,12 @@ export function PriceDescription({
       compact={compact}
       primary={
         <LedgerAmount
-          number={directive.amount.number}
+          number={formatDerivedDecimal(
+            directive.amount.number,
+            directive.amount.currency,
+          )}
           currency={`${directive.amount.currency}/${directive.currency}`}
-          className="font-mono text-sm break-all"
+          className="font-mono text-sm whitespace-nowrap"
         />
       }
     />

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { roundDecimalString } from "@/common/lib/format/format-derived-decimal";
 import {
   tableToCSV,
   formatNumber,
@@ -10,10 +11,36 @@ import {
   unitsFirstRowsFilter,
   UNREALIZED_PROFIT_PCT_COLUMN,
   formatHoldingsCell,
-  roundDecimalString,
 } from "../utils";
 
 describe("Holdings Utils", () => {
+  it("formats derived values at the recorded currency scale on screen and in CSV", () => {
+    const totals = { USD: "99.99999999999999999999999999" };
+    const lot = { USD: "124.0000" };
+    const market = { USD: "135.3750" };
+    expect(formatHoldingsCell(totals, "book_value")).toBe("100.00 USD");
+    expect(formatHoldingsCell(lot, "book_value")).toBe("124.00 USD");
+    expect(formatHoldingsCell(market, "market_value")).toBe("135.38 USD");
+    expect(
+      formatHoldingsCell(
+        { USD: "0.004000" },
+        "market_value",
+        new Map([["USD", 4]]),
+      ),
+    ).toBe("0.0040 USD");
+    expect(
+      tableToCSV(
+        ["units", "book_value", "market_value"],
+        [
+          [{ QAWVX: "3" }, totals, lot],
+          [{ BMKT: "1.25" }, lot, market],
+        ],
+      ),
+    ).toBe(
+      '"units","book_value","market_value"\n"3 QAWVX","100.00 USD","124.00 USD"\n"1.25 BMKT","124.00 USD","135.38 USD"',
+    );
+  });
+
   describe("formatNumber", () => {
     it("preserves decimal strings including small crypto units", () => {
       expect(formatNumber("0.004")).toBe("0.004");

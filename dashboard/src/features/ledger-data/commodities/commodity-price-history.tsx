@@ -11,6 +11,7 @@ import {
 import type { CommodityPairWithPrices } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { Amount } from "@/common/components/amount";
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
 import { commodityPairLabel } from "./commodity-pair-label";
 
 /**
@@ -66,12 +67,14 @@ export function CommodityPriceHistory({
             <TableBody>
               {commodity.prices.map((price) => (
                 <TableRow key={`${price.date}-${price.value}`}>
-                  <TableCell className="font-mono text-xs tabular-nums">
+                  <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums">
                     {price.date}
                   </TableCell>
-                  <TableCell className="text-end font-mono text-xs tabular-nums">
+                  <TableCell className="whitespace-nowrap text-end font-mono text-xs tabular-nums">
                     {/* Sign before digits on a right-to-left page (w4/1055). */}
-                    <Amount>{price.value}</Amount>
+                    <Amount>
+                      {formatDerivedDecimal(price.value, commodity.quote)}
+                    </Amount>
                   </TableCell>
                 </TableRow>
               ))}

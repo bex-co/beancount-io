@@ -1,4 +1,5 @@
 import type {
+  JournalAmount,
   JournalCost,
   JournalPosting,
   JournalTransaction,
@@ -8,6 +9,7 @@ import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
 import { cn } from "@/common/lib/utils/utils";
 import {
   displayableMetadataEntries,
@@ -44,7 +46,11 @@ function PostingCost({ cost }: { cost: JournalCost }) {
   return (
     <>
       <span>{t("journal.postingCost")}:</span>{" "}
-      <LedgerAmount number={cost.number} currency={cost.currency} />
+      <LedgerAmount
+        number={formatDerivedDecimal(cost.number, cost.currency)}
+        currency={cost.currency}
+        className="whitespace-nowrap"
+      />
       {(date || cost.label) && (
         <>
           {" ("}
@@ -54,6 +60,20 @@ function PostingCost({ cost }: { cost: JournalCost }) {
           {")"}
         </>
       )}
+    </>
+  );
+}
+
+function PostingPrice({ price }: { price: JournalAmount }) {
+  const { t } = useTranslations();
+  return (
+    <>
+      <span>{t("journal.price")}:</span>{" "}
+      <LedgerAmount
+        number={formatDerivedDecimal(price.number, price.currency)}
+        currency={price.currency}
+        className="whitespace-nowrap"
+      />
     </>
   );
 }
@@ -84,7 +104,6 @@ export function JournalPostings({
   card = false,
   inset = "days",
 }: JournalPostingsProps) {
-  const { t } = useTranslations();
   if (!showPostings || !directive.postings || directive.postings.length === 0)
     return null;
 
@@ -144,15 +163,7 @@ export function JournalPostings({
                 <span className="block text-muted-foreground">
                   {posting.cost && <PostingCost cost={posting.cost} />}
                   {posting.cost && posting.price && " · "}
-                  {posting.price && (
-                    <>
-                      <span>{t("journal.price")}:</span>{" "}
-                      <LedgerAmount
-                        number={posting.price.number}
-                        currency={posting.price.currency}
-                      />
-                    </>
-                  )}
+                  {posting.price && <PostingPrice price={posting.price} />}
                 </span>
               )}
               {showMetadata && <PostingMetadata meta={posting.meta} />}
@@ -215,11 +226,7 @@ export function JournalPostings({
               )}
               {posting.price && (
                 <span className="mt-0.5 block text-muted-foreground sm:hidden">
-                  <span>{t("journal.price")}:</span>{" "}
-                  <LedgerAmount
-                    number={posting.price.number}
-                    currency={posting.price.currency}
-                  />
+                  <PostingPrice price={posting.price} />
                 </span>
               )}
               {showMetadata && <PostingMetadata meta={posting.meta} />}
@@ -236,15 +243,7 @@ export function JournalPostings({
               {posting.cost && <PostingCost cost={posting.cost} />}
             </span>
             <span className="hidden w-32 text-end font-mono text-sm [overflow-wrap:anywhere] sm:block">
-              {posting.price && (
-                <>
-                  <span>{t("journal.price")}:</span>{" "}
-                  <LedgerAmount
-                    number={posting.price.number}
-                    currency={posting.price.currency}
-                  />
-                </>
-              )}
+              {posting.price && <PostingPrice price={posting.price} />}
             </span>
           </div>
         </li>

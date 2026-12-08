@@ -11,6 +11,8 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { cn } from "@/common/lib/utils/utils";
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
+import type { ConversionOption } from "@/common/types/chart";
 import {
   accountMatchesJournalSelection,
   deriveAccountUnits,
@@ -34,6 +36,7 @@ export type JournalRegister = {
   account: string;
   /** Postings to the account's sub-accounts count as its own. */
   withChildren: boolean;
+  conversion?: ConversionOption;
 };
 
 const amountsOf = (amounts?: Record<string, string>) =>
@@ -73,36 +76,40 @@ function Figures({
   amounts,
   signed = false,
   quietCurrency,
+  converted = false,
 }: {
   amounts: ReadonlyArray<readonly [string, string]>;
   signed?: boolean;
   quietCurrency?: string;
+  converted?: boolean;
 }) {
-  return amounts.map(([currency, number]) => (
-    <span
-      key={currency}
-      className={cn(
-        // On a phone a long commodity code may take a line of its own.
-        "block sm:whitespace-nowrap",
-        signed && isPositiveDecimalNumber(number) && "text-chart-2",
-      )}
-    >
-      <LedgerAmount
-        number={number}
-        currency={currency}
-        showPositiveSign={signed}
-        currencyClassName={phoneCurrencyClass(currency, quietCurrency)}
-      />
-    </span>
-  ));
+  return amounts.map(([currency, number]) => {
+    const shown = converted ? formatDerivedDecimal(number, currency) : number;
+    return (
+      <span
+        key={currency}
+        className={cn(
+          // On a phone a long commodity code may take a line of its own.
+          "block sm:whitespace-nowrap",
+          signed && isPositiveDecimalNumber(shown) && "text-chart-2",
+        )}
+      >
+        <LedgerAmount
+          number={shown}
+          currency={currency}
+          showPositiveSign={signed}
+          currencyClassName={phoneCurrencyClass(currency, quietCurrency)}
+        />
+      </span>
+    );
+  });
 }
 
 /**
  * What the entry did to the account, signed as the Journal filtered to one
  * account writes it: money in with "+" in the money-in colour, money out with
- * "−". Every source digit stays (w2/119). Where the account holds the entry in
- * other units than the change is reported in (shares bought, shown at cost),
- * those units follow, quieter.
+ * "−". Where the account holds the entry in other units than the change is
+ * reported in (shares bought, shown at cost), those units follow, quieter.
  */
 export function RegisterChange({
   item,
@@ -130,7 +137,12 @@ export function RegisterChange({
     <span
       className={cn("block space-y-0.5 font-medium tabular-nums", className)}
     >
-      <Figures amounts={change} signed quietCurrency={quietCurrencyOnPhone} />
+      <Figures
+        amounts={change}
+        signed
+        quietCurrency={quietCurrencyOnPhone}
+        converted={register.conversion !== "units"}
+      />
       {otherUnits.length > 0 && (
         <span className="block text-xs font-normal text-muted-foreground">
           <span className="sr-only">{t("journal.unitsHeader")} </span>
@@ -218,7 +230,11 @@ export function RegisterBalance({
     >
       <span className={labelClassName}>{t("journal.balanceHeader")} </span>
       <span className="space-y-0.5">
-        <Figures amounts={balance} quietCurrency={quietCurrencyOnPhone} />
+        <Figures
+          amounts={balance}
+          quietCurrency={quietCurrencyOnPhone}
+          converted={register.conversion !== "units"}
+        />
       </span>
     </span>
   );

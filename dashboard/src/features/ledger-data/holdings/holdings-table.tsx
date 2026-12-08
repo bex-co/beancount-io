@@ -14,8 +14,7 @@ import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { ChevronRight, Download } from "lucide-react";
 import { downloadCSV } from "@/common/lib/utils/csv-export";
 import React from "react";
-import { tableToCSV, formatNumber } from "./utils";
-import { formatInventoryEntries } from "@/common/lib/format/inventory-cell";
+import { tableToCSV, formatNumber, formatHoldingsInventory } from "./utils";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "@/common/lib/utils/utils";
@@ -42,17 +41,23 @@ interface DatasetTableProps {
   valuation?: HoldingsValuation;
 }
 
-const renderObject = (obj: object) => {
-  return formatInventoryEntries(obj).map(({ currency, amount }) => {
-    return (
-      <div key={currency} className="text-sm leading-relaxed">
-        <Amount>
-          <span>{amount}</span>
-          <span className="text-muted-foreground ml-1">{currency}</span>
-        </Amount>
-      </div>
-    );
-  });
+const renderObject = (
+  obj: object,
+  column?: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
+) => {
+  return formatHoldingsInventory(obj, column, recordedPlaces).map(
+    ({ currency, amount }) => {
+      return (
+        <div key={currency} className="text-sm leading-relaxed">
+          <Amount>
+            <span>{amount}</span>
+            <span className="text-muted-foreground ml-1">{currency}</span>
+          </Amount>
+        </div>
+      );
+    },
+  );
 };
 
 function isNumericCell(value: unknown): boolean {
@@ -260,7 +265,7 @@ export const DatasetTable = React.memo(
       const { headers, rows } = table;
       if (rows.length === 0) return;
 
-      const csvContent = tableToCSV(headers, rows);
+      const csvContent = tableToCSV(headers, rows, table.recordedPlaces);
       const filename = `holdings-export-${todayIsoDate()}.csv`;
       // A refused download is reported here, with the table kept for another
       // try (w4/329).
@@ -387,7 +392,7 @@ export const DatasetTable = React.memo(
                       const num = isNumericCell(cell) ? Number(cell) : null;
                       const cellValue =
                         typeof cell === "object" && cell !== null ? (
-                          renderObject(cell)
+                          renderObject(cell, headerName, table.recordedPlaces)
                         ) : !isAccountColumn && isNumericCell(cell) ? (
                           <Amount>{formatNumber(cell, headerName)}</Amount>
                         ) : (

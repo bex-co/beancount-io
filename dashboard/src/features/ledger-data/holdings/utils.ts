@@ -1,7 +1,15 @@
 import {
   formatDecimalCell,
+  formatInventoryEntries,
   formatInventoryCellText,
 } from "@/common/lib/format/inventory-cell";
+import {
+  formatDerivedDecimal,
+  quotientFractionDigits,
+  roundDecimalString,
+  roundDecimalToScale,
+} from "@/common/lib/format/format-derived-decimal";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { rowsToCSV } from "@/common/lib/export/csv";
 
 /** Derived ratio column — rounded for display; quantity columns stay verbatim. */
@@ -15,49 +23,31 @@ export const UNREALIZED_PROFIT_PCT_COLUMN = "unrealized_profit_pct";
  */
 export const AVERAGE_COST_COLUMN = "average_cost";
 
-/** Fraction digits kept for `average_cost`: enough for crypto unit prices. */
-const AVERAGE_COST_MAX_FRACTION_DIGITS = 8;
-
-/** Significant digits a sub-unit average keeps once eight places show fewer. */
-const AVERAGE_COST_MIN_SIGNIFICANT_DIGITS = 4;
-
-/**
- * Eight places, or more for an average so small that eight would show fewer
- * than four significant digits: a 0.00000000150 USD average is 0.0000000015,
- * not 0 (w4/1007).
- */
-function averageCostFractionDigits(value: string): number {
-  const leadingZeros = /^[+-]?0*\.(0*)[1-9]/.exec(value.trim())?.[1].length;
-  return leadingZeros === undefined
-    ? AVERAGE_COST_MAX_FRACTION_DIGITS
-    : Math.max(
-        AVERAGE_COST_MAX_FRACTION_DIGITS,
-        leadingZeros + AVERAGE_COST_MIN_SIGNIFICANT_DIGITS,
-      );
+function isValueColumn(column?: string): boolean {
+  return column === "book_value" || column === "market_value";
 }
 
-/**
- * Round a plain decimal string half-up to at most `maxFraction` digits,
- * exactly (no binary floating point), and drop trailing zeros. Text that is
- * not a plain decimal passes through unchanged.
- */
-export function roundDecimalString(value: string, maxFraction: number): string {
-  const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match) return value;
-  const [, sign, whole, fraction = ""] = match;
-  if (fraction.length <= maxFraction) {
-    const trimmed = fraction.replace(/0+$/, "");
-    return `${sign}${whole}${trimmed ? `.${trimmed}` : ""}`;
-  }
-  let scaled = BigInt(whole + fraction.slice(0, maxFraction));
-  if (fraction.charCodeAt(maxFraction) >= "5".charCodeAt(0)) scaled += 1n;
-  const digits = scaled.toString().padStart(maxFraction + 1, "0");
-  const integer = digits.slice(0, digits.length - maxFraction);
-  const kept = digits.slice(digits.length - maxFraction).replace(/0+$/, "");
-  const isZero = /^0*$/.test(integer) && !kept;
-  return `${isZero ? "" : sign}${integer}${kept ? `.${kept}` : ""}`;
+export function formatHoldingsInventory(
+  value: object,
+  column?: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
+) {
+  const entries = formatInventoryEntries(value);
+  if (!isValueColumn(column)) return entries;
+  return entries.map(({ currency, amount }) => {
+    const minorDigits = currencyMinorDigits(currency);
+    return {
+      currency,
+      amount:
+        minorDigits === undefined
+          ? formatDerivedDecimal(amount, currency)
+          : roundDecimalToScale(
+              amount,
+              Math.max(minorDigits, recordedPlaces?.get(currency) ?? 0),
+            ),
+    };
+  });
 }
-
 /** Re-export for Holdings CSV callers and existing tests. */
 export const csvObjectToString = formatInventoryCellText;
 
@@ -78,6 +68,7 @@ export { formatDecimalCell };
 export function tableToCSV(
   headers: string[],
   rows: Array<Array<unknown>>,
+  recordedPlaces?: ReadonlyMap<string, number>,
 ): string {
   if (!headers || headers.length === 0 || !rows || rows.length === 0) {
     return "";
@@ -94,10 +85,7 @@ export function tableToCSV(
           if (cell === null || cell === undefined) {
             return cell;
           }
-          // For objects, convert to string representation
-          return typeof cell === "object"
-            ? formatInventoryCellText(cell)
-            : formatHoldingsCell(cell, headers[cellIndex]);
+          return formatHoldingsCell(cell, headers[cellIndex], recordedPlaces);
         }),
       ),
     ],
@@ -140,18 +128,24 @@ export function formatPercentageCell(value: unknown): string {
 }
 
 /**
- * Formats a holdings cell. Quantity/cost/price/value stay lossless; only the
- * unrealized_profit_pct ratio column is rounded for readable comparison.
+ * Formats a holdings cell in the table and CSV. Quantities keep their digits.
+ * Computed currency values use the precision of the recorded inputs.
  */
 export function formatHoldingsCell(
   value: unknown,
   columnName?: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
 ): string {
   if (columnName === UNREALIZED_PROFIT_PCT_COLUMN) {
     return formatPercentageCell(value);
   }
   if (columnName === AVERAGE_COST_COLUMN && typeof value === "string") {
-    return roundDecimalString(value, averageCostFractionDigits(value));
+    return roundDecimalString(value, quotientFractionDigits(value));
+  }
+  if (value !== null && typeof value === "object" && columnName !== undefined) {
+    return formatHoldingsInventory(value, columnName, recordedPlaces)
+      .map(({ currency, amount }) => `${amount} ${currency}`)
+      .join("\r\n");
   }
   return formatDecimalCell(value);
 }
@@ -162,8 +156,7 @@ export function formatHoldingsCell(
  * accepts a typed number + renderCommas flag; this one accepts unknown (API cells
  * can be strings, null, or booleans) and has no comma option.
  */
-export const formatNumber = (value: unknown, columnName?: string): string =>
-  formatHoldingsCell(value, columnName);
+export const formatNumber = formatHoldingsCell;
 
 /**
  * Determines if an unknown value is considered "empty"

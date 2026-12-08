@@ -124,8 +124,8 @@ export function AccountJournalTable({
   // The Journal's own rows, each reporting this account's share.
   const money = useJournalMoney(accountName);
   const register = useMemo(
-    () => ({ account: accountName, withChildren }),
-    [accountName, withChildren],
+    () => ({ account: accountName, withChildren, conversion }),
+    [accountName, withChildren, conversion],
   );
 
   // Pagination lives in the route's validated search params so opening a

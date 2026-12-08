@@ -7,6 +7,8 @@ import {
   formatCommodityAxisTick,
   formatCommodityPriceLabel,
 } from "./format-commodity-price";
+import type { CommodityPairWithPrices } from "@/graphql/definitions";
+import { commodityPairLabel } from "./commodity-pair-label";
 
 export type CommodityPricePoint = {
   date: string;
@@ -15,13 +17,13 @@ export type CommodityPricePoint = {
 
 /**
  * Shared chart label plumbing for CommodityChart tooltips and y-axis ticks.
- * Keeps source decimal strings for display while plotting with numbers.
- * Both keep their digits and take the reader's numerals: `GLD/USD: 221,08`
- * over a `300,00` tick in German, which read 221.08 and 300.00 (w5/1257).
+ * Formats source decimals for display while plotting with numbers. Both
+ * labels take the reader's numerals: `GLD/USD: 221,08` over a `300,00` tick in
+ * German, which read 221.08 and 300.00 (w5/1257).
  */
 export function buildCommodityChartLabels(
   prices: CommodityPricePoint[],
-  pairLabel: string,
+  pair: Pick<CommodityPairWithPrices, "base" | "quote">,
   formatDate: (date: string) => string,
   language: string,
 ) {
@@ -49,10 +51,10 @@ export function buildCommodityChartLabels(
     const point = prices[index];
     if (point === undefined) return "";
     const price = localizeNumberText(
-      formatCommodityPriceLabel(point.value),
+      formatCommodityPriceLabel(point.value, pair.quote),
       language,
     );
-    return `${formatDate(point.date)}<br/>${pairLabel}: ${price}`;
+    return `${formatDate(point.date)}<br/>${commodityPairLabel(pair)}: ${price}`;
   };
 
   const formatAxisTick = (value: number): string =>

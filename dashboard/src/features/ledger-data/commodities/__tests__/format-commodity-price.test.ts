@@ -38,6 +38,23 @@ describe("commodity axis formatting", () => {
 });
 
 describe("buildCommodityChartLabels", () => {
+  it("bounds an implied USD quote and preserves a recorded eight-place quote", () => {
+    const labels = buildCommodityChartLabels(
+      [
+        { date: "2026-08-21", value: "1.386435147418715767393077730" },
+        { date: "2026-08-22", value: "0.00000002" },
+      ],
+      { base: "QADQR", quote: "USD" },
+      asWritten,
+      "en",
+    );
+    expect(labels.formatTooltip(0)).toBe("2026-08-21<br/>QADQR/USD: 1.39");
+    expect(labels.formatTooltip(1)).toBe(
+      "2026-08-22<br/>QADQR/USD: 0.00000002",
+    );
+    expect(labels.numericPrices[0]).toBeCloseTo(1.3864351474187158, 12);
+  });
+
   it("formats the reproduced CUSDC tooltips from source decimals", () => {
     const labels = buildCommodityChartLabels(
       [
@@ -45,7 +62,7 @@ describe("buildCommodityChartLabels", () => {
         { date: "2024-06-01", value: "0.0227" },
         { date: "2024-12-31", value: "0.0230" },
       ],
-      "CUSDC/USD",
+      { base: "CUSDC", quote: "USD" },
       asWritten,
       "en",
     );
@@ -61,7 +78,7 @@ describe("buildCommodityChartLabels", () => {
   it("keeps BTC tooltips aligned with source quotes", () => {
     const labels = buildCommodityChartLabels(
       [{ date: "2024-08-01", value: "59000.00" }],
-      "BTC/USD",
+      { base: "BTC", quote: "USD" },
       asWritten,
       "en",
     );
@@ -80,7 +97,12 @@ describe("buildCommodityChartLabels", () => {
       { date: "2016-06-01", value: "221.08" },
       { date: "2016-12-01", value: "300.00" },
     ];
-    const de = buildCommodityChartLabels(prices, "GLD/USD", asWritten, "de");
+    const de = buildCommodityChartLabels(
+      prices,
+      { base: "GLD", quote: "USD" },
+      asWritten,
+      "de",
+    );
 
     expect(de.formatTooltip(1)).toBe("2016-06-01<br/>GLD/USD: 221,08");
     expect([150, 250, 300].map(de.formatAxisTick)).toEqual([
@@ -92,14 +114,19 @@ describe("buildCommodityChartLabels", () => {
     expect(
       buildCommodityChartLabels(
         [{ date: "2024-08-01", value: "59000.1234" }],
-        "BTC/EUR",
+        { base: "BTC", quote: "EUR" },
         asWritten,
         "de",
       ).formatTooltip(0),
     ).toBe("2024-08-01<br/>BTC/EUR: 59000,1234");
 
     // English reads as before.
-    const en = buildCommodityChartLabels(prices, "GLD/USD", asWritten, "en");
+    const en = buildCommodityChartLabels(
+      prices,
+      { base: "GLD", quote: "USD" },
+      asWritten,
+      "en",
+    );
     expect(en.formatTooltip(1)).toBe("2016-06-01<br/>GLD/USD: 221.08");
     expect(en.formatAxisTick(300)).toBe("300.00");
   });
@@ -110,7 +137,7 @@ describe("buildCommodityChartLabels", () => {
         { date: "2016-01-01", value: "0.0225" },
         { date: "2016-06-01", value: "-0.0230" },
       ],
-      "CUSDC/USD",
+      { base: "CUSDC", quote: "USD" },
       asWritten,
       "fa",
     );
@@ -129,7 +156,7 @@ describe("buildCommodityChartLabels", () => {
     const tooltip = (language: string) =>
       buildCommodityChartLabels(
         prices,
-        "QAMICRO/USD",
+        { base: "QAMICRO", quote: "USD" },
         asWritten,
         language,
       ).formatTooltip(0);
@@ -156,7 +183,7 @@ describe("tiny and exponent quotes (w4/1003)", () => {
         { date: "2016-02-01", value: "0.000000002" },
         { date: "2016-03-01", value: "0.000000003" },
       ],
-      "QAMICRO/USD",
+      { base: "QAMICRO", quote: "USD" },
       asWritten,
       "en",
     );

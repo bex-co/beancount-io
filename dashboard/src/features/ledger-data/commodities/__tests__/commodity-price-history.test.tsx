@@ -61,6 +61,39 @@ function CommodityPriceHistory({
 }
 
 describe("CommodityPriceHistory", () => {
+  it("keeps the date and rounded quote whole without rounding a written price", () => {
+    render(
+      <ControlledHistory
+        commodity={{
+          ...btcUsd,
+          prices: [
+            {
+              __typename: "PricePoint",
+              date: "2026-08-21",
+              value: "1.386435147418715767393077730",
+            },
+            {
+              __typename: "PricePoint",
+              date: "2026-08-22",
+              value: "0.00000002",
+            },
+          ],
+        }}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("cell", { name: "2026-08-21" })).toHaveClass(
+      "whitespace-nowrap",
+    );
+    expect(screen.getByRole("cell", { name: "1.39" })).toHaveClass(
+      "whitespace-nowrap",
+    );
+    expect(
+      screen.getByRole("cell", { name: "0.00000002" }),
+    ).toBeInTheDocument();
+  });
+
   it("lets keyboard users open dated prices for a pair", async () => {
     const user = userEvent.setup();
     render(<CommodityPriceHistory commodity={btcUsd} />);

@@ -1,11 +1,11 @@
-/**
- * Format commodity quote strings for tooltips without cash-style 2dp rounding.
- * Keeps the source decimal text, only stripping redundant trailing zeros —
- * from the mantissa alone, so `2.5e-10` keeps its exponent rather than
- * reading as `2.5e-1` (w4/1003).
- */
-export function formatCommodityPriceLabel(raw: string): string {
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
+
+/** Tooltips trim redundant zeros from a written quote's mantissa (w4/1003). */
+export function formatCommodityPriceLabel(raw: string, quote?: string): string {
   const trimmed = raw.trim();
+  const shown =
+    quote === undefined ? trimmed : formatDerivedDecimal(trimmed, quote);
+  if (shown !== trimmed) return shown;
   const [, mantissa, exponent = ""] = /^(.*?)([eE][+-]?\d+)?$/.exec(trimmed)!;
   if (!mantissa.includes(".")) return trimmed;
   return mantissa.replace(/0+$/, "").replace(/\.$/, "") + exponent;

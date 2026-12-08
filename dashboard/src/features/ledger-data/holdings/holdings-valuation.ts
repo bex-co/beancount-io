@@ -23,6 +23,11 @@ import {
   parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import {
+  DERIVED_FRACTION_DIGITS,
+  formatDerivedDecimal,
+} from "@/common/lib/format/format-derived-decimal";
+import { fractionDigitsOf } from "@/common/lib/format/format-number";
 
 /** A decimal as signed units of `10^-scale`. */
 type Decimal = { units: bigint; scale: number };
@@ -284,6 +289,8 @@ export interface HoldingsTable {
 export interface ValuedHoldings extends HoldingsTable {
   /** `<commodity>→<cost currency>` for each held lot with no quote, sorted. */
   missingPrices: string[];
+  /** Widest recorded scale per currency in the inputs to the statement. */
+  recordedPlaces?: ReadonlyMap<string, number>;
 }
 
 export type HoldingsValuation = (
@@ -292,7 +299,12 @@ export type HoldingsValuation = (
 ) => ValuedHoldings;
 
 /** The statements' helper columns, read here and not shown. */
-const HELPER_COLUMNS = new Set(["currency", "cost_currency"]);
+const HELPER_COLUMNS = new Set([
+  "currency",
+  "cost_currency",
+  "unit_places",
+  "cost_places",
+]);
 
 const textCell = (cell: unknown) => (typeof cell === "string" ? cell : "");
 
@@ -324,22 +336,54 @@ function holdingsValuation(options: {
 
   return ({ headers, rows }, prices) => {
     const at = (name: string) => headers.indexOf(name);
-    const [unitsAt, bookAt, currencyAt, heldAt] = [
+    const [
+      unitsAt,
+      bookAt,
+      currencyAt,
+      heldAt,
+      unitPlacesAt,
+      costPlacesAt,
+      costAt,
+    ] = [
       at("units"),
       at("book_value"),
       at("currency"),
       at("cost_currency"),
+      at("unit_places"),
+      at("cost_places"),
+      at("cost"),
     ];
     const quoteOf = directivePrices(prices);
     const missing = new Set<string>();
+    const recordedPlaces = new Map<string, number>();
+    const recordPlaces = (currency: string, places: number) => {
+      if (currency !== "" && Number.isInteger(places) && places > 0) {
+        recordedPlaces.set(
+          currency,
+          Math.max(recordedPlaces.get(currency) ?? 0, places),
+        );
+      }
+    };
+    for (const [, , rate, quote] of prices) {
+      const places = fractionDigitsOf(textCell(rate));
+      if (places <= DERIVED_FRACTION_DIGITS)
+        recordPlaces(textCell(quote), places);
+    }
     const lots = rows.map((row) => {
       const units = moneyOf(row[unitsAt]);
       const book = moneyOf(row[bookAt]);
       const commodity = textCell(row[currencyAt]);
       const heldIn = textCell(row[heldAt]);
-      const cells = row.filter(
-        (_, index) => !HELPER_COLUMNS.has(headers[index]!),
-      );
+      recordPlaces(commodity, Number(row[unitPlacesAt]));
+      recordPlaces(heldIn, Number(row[costPlacesAt]));
+      const cells = row.flatMap((cell, index) => {
+        if (HELPER_COLUMNS.has(headers[index]!)) return [];
+        return [
+          index === costAt && typeof cell === "string"
+            ? formatDerivedDecimal(cell, heldIn)
+            : cell,
+        ];
+      });
       const lot = { cells, units, heldIn, book, price: "" };
       if (heldIn === "" || commodity === "") return { ...lot, market: units };
       const held = decimalOf(units[commodity]);
@@ -352,7 +396,7 @@ function holdingsValuation(options: {
       const market = times(held, rate);
       return {
         ...lot,
-        price: textOf(rate),
+        price: formatDerivedDecimal(textOf(rate), heldIn),
         market: market.units === 0n ? {} : { [heldIn]: textOf(market) },
       };
     });
@@ -392,6 +436,7 @@ function holdingsValuation(options: {
         ),
       ),
       missingPrices: [...missing].sort(),
+      recordedPlaces,
     };
   };
 }

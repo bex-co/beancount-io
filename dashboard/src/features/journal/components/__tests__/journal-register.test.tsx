@@ -11,6 +11,7 @@ import {
   type LedgerProviderContextType,
 } from "@/common/providers/ledger-provider/context";
 import { formatSourceDecimal } from "@/common/lib/format/format-number";
+import type { ConversionOption } from "@/common/types/chart";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { JournalTable, type JournalTableItem } from "../journal-table";
@@ -76,11 +77,13 @@ async function renderRegister(
     language = "en",
     renderCommas = true,
     registerAccount = account,
+    conversion,
     onEntryClick = vi.fn(),
   }: {
     language?: Language;
     renderCommas?: boolean;
     registerAccount?: string | null;
+    conversion?: ConversionOption;
     onEntryClick?: Parameters<typeof JournalTable>[0]["onEntryClick"];
   } = {},
 ) {
@@ -104,7 +107,7 @@ async function renderRegister(
             register={
               registerAccount === null
                 ? undefined
-                : { account: registerAccount, withChildren: true }
+                : { account: registerAccount, withChildren: true, conversion }
             }
             data={data}
             showMetadata={false}
@@ -152,6 +155,32 @@ function balanceIn(row: HTMLElement, label: string) {
 }
 
 describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
+  it.each([
+    ["at_cost", "100.00"],
+    ["units", "99.99999999999999999999999999"],
+  ] as const)(
+    "displays at %s without losing raw posting units",
+    async (conversion, shown) => {
+      const exact = "99.99999999999999999999999999";
+      const { t } = await renderRegister(
+        layout,
+        [
+          {
+            directive: paycheck,
+            change: { USD: exact },
+            balance: { USD: exact },
+          },
+        ],
+        { conversion },
+      );
+      const row = rowOf("Synthetic Employer");
+      expect(amountsIn(row)).toContain(`+${shown} USD`);
+      expect(balanceIn(row, t("journal.balanceHeader"))).toEqual([
+        `${shown} USD`,
+      ]);
+    },
+  );
+
   it.each([
     ["en", "+2,550.60 USD", "2,754.06 USD"],
     ["de", "+2.550,60 USD", "2.754,06 USD"],

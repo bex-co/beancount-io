@@ -253,14 +253,14 @@ describe("the quote a lot is valued at", () => {
   });
 
   it("divides an inverse quote to 28 significant digits, half-even", () => {
-    expect(quoted([["2026-02-01", "USD", "3", "QAX"]])).toBe(
-      "0.3333333333333333333333333333",
-    );
-    // Python's 0.9220839096357768556938681420, written as the holdings read
-    // writes it, without the trailing zero.
-    expect(quoted([["2026-02-01", "USD", "1.0845", "QAX"]])).toBe(
-      "0.922083909635776855693868142",
-    );
+    const thirds = lotAt("1", "10", [["2026-02-01", "USD", "3", "QAX"]]);
+    expect(thirds.price).toBe("0.33");
+    expect(thirds.market_value?.USD).toBe("0.3333333333333333333333333333");
+    // The valuation still uses the unrounded reciprocal of the quote.
+    expect(
+      lotAt("1", "10", [["2026-02-01", "USD", "1.0845", "QAX"]]).market_value
+        ?.USD,
+    ).toBe("0.922083909635776855693868142");
   });
 
   it("settles a day quoted both ways by the direction quoted less often", () => {
