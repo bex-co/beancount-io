@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
@@ -48,6 +47,7 @@ import { AccountCombobox } from "./go-to-account.tsx";
 import { AddDirectiveButton } from "./add-directive-button.tsx";
 import { DirectiveUsageIndicator } from "./directive-usage-indicator.tsx";
 import { LedgerSidebarGroup } from "./ledger-sidebar-group";
+import { LedgerSidebarContent } from "./ledger-sidebar-content";
 import { LedgerOwnerPermission } from "@/common/components/ledger-permission/owner";
 import { useQuery } from "@apollo/client/react";
 import {
@@ -139,6 +139,7 @@ function SidebarCollapseToggle({
 
 export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
   const { setOpenMobile, isMobile, state } = useSidebar();
+  const inRail = state === "collapsed" && !isMobile;
   const navigationId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const overviewLinkRef = useRef<HTMLAnchorElement>(null);
@@ -404,7 +405,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
             <span>{item.label}</span>
             {/* The rail hides the count beside the label: a red dot on the
                 icon keeps ledger errors in sight there. */}
-            {item.railDot && state === "collapsed" && !isMobile && (
+            {item.railDot && inRail && (
               <i
                 aria-hidden="true"
                 className="absolute top-1 end-1 pointer-coarse:top-2.5 pointer-coarse:end-2.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
@@ -435,7 +436,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
         isActive={hasActiveItem}
         onNavigate={handleNavigate}
         landingPath={group.landingPath}
-        inRail={state === "collapsed" && !isMobile}
+        inRail={inRail}
         inlineOpen={isOpen}
         onInlineToggle={() => toggleGroup(group.id, isOpen)}
         badge={group.badge}
@@ -468,7 +469,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
             currentLedgerName={ledgerName}
           />
         </SidebarHeader>
-        <SidebarContent>
+        <LedgerSidebarContent inRail={inRail} currentPath={currentPath}>
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
@@ -487,7 +488,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        </SidebarContent>
+        </LedgerSidebarContent>
         <SidebarFooter>
           <SidebarMenu>
             {renderMenuItem({
