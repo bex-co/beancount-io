@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createPortal } from "react-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getClickableRowProps } from "../clickable-row";
 
 describe("getClickableRowProps", () => {
+  afterEach(() => document.getSelection()?.removeAllRanges());
+
   it("is tabbable and activates with click, Enter, and Space", async () => {
     const user = userEvent.setup();
     const onActivate = vi.fn();
@@ -82,6 +84,40 @@ describe("getClickableRowProps", () => {
     await userEvent.click(screen.getByText("Portal content"));
     expect(onActivate).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { selection: "Amount", collapsed: false, calls: 0 },
+    { selection: "Amount", collapsed: true, calls: 1 },
+    { selection: "Other row", collapsed: false, calls: 1 },
+  ])(
+    "activates $calls times with selection $selection and collapsed=$collapsed",
+    ({ selection, collapsed, calls }) => {
+      const onActivate = vi.fn();
+      render(
+        <table>
+          <tbody>
+            <tr
+              {...getClickableRowProps<HTMLTableRowElement>(onActivate, {
+                preserveTableSemantics: true,
+              })}
+            >
+              <td>Amount</td>
+            </tr>
+            <tr>
+              <td>Other row</td>
+            </tr>
+          </tbody>
+        </table>,
+      );
+      const range = document.createRange();
+      range.selectNodeContents(screen.getByRole("cell", { name: selection }));
+      if (collapsed) range.collapse();
+      document.getSelection()!.addRange(range);
+
+      fireEvent.click(screen.getByRole("cell", { name: "Amount" }));
+      expect(onActivate).toHaveBeenCalledTimes(calls);
+    },
+  );
 
   it("supports pointer-only table rows without overwriting native semantics", async () => {
     const user = userEvent.setup();

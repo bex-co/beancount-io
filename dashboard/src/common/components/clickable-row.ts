@@ -45,6 +45,14 @@ function isFromInteractiveChild(
   return control !== null && control !== row && row.contains(control);
 }
 
+function hasSelectedText(row: HTMLElement): boolean {
+  const selection = row.ownerDocument.getSelection();
+  if (!selection || selection.isCollapsed) return false;
+
+  const range = selection.getRangeAt(0);
+  return range.intersectsNode(row) && range.toString().trim() !== "";
+}
+
 export function getClickableRowProps<T extends HTMLElement>(
   onActivate: (event: MouseEvent<T> | KeyboardEvent<T>) => void,
   {
@@ -64,7 +72,8 @@ export function getClickableRowProps<T extends HTMLElement>(
       !event.metaKey &&
       !event.shiftKey &&
       !event.defaultPrevented &&
-      !isFromInteractiveChild(event)
+      !isFromInteractiveChild(event) &&
+      !hasSelectedText(event.currentTarget)
     ) {
       onActivate(event);
     }
