@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/common/components/ui/button";
 import { Label } from "@/common/components/ui/label";
 import {
@@ -27,6 +27,7 @@ import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import type { CollaboratorAccess } from "@/common/lib/beancount/collaborator-access";
 import type { SearchUser } from "@/graphql/definitions";
 import type {
   HandleInviteFunc,
@@ -40,10 +41,15 @@ import { MultiUserSearch } from "./multi-user-search";
  */
 export function InviteCollaboratorsDialog({
   onInvite,
+  existingAccess,
+  accessRetry,
 }: {
   onInvite: HandleInviteFunc;
+  existingAccess?: CollaboratorAccess | null;
+  accessRetry?: { retry: () => void; retrying: boolean };
 }) {
   const { t } = useTranslations();
+  const accessPreviewId = useId();
   const formatError = useErrorMessage();
   const [open, setOpen] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<SearchUser[]>([]);
@@ -51,6 +57,24 @@ export function InviteCollaboratorsDialog({
   const [failures, setFailures] = useState<InviteFailure[]>([]);
   const [selectedPermission, setSelectedPermission] =
     useState<CollaboratorPermissionType>("read");
+  const existingSelections: Array<{
+    username: string;
+    permission: CollaboratorPermissionType | null;
+  }> = [];
+  const actionableUsers: SearchUser[] = [];
+  for (const user of selectedUsers) {
+    const permission = existingAccess?.get(user.username.toLowerCase());
+    if (permission !== undefined) {
+      existingSelections.push({ username: user.username, permission });
+    }
+    if (
+      existingAccess !== null &&
+      permission !== null &&
+      permission !== selectedPermission
+    ) {
+      actionableUsers.push(user);
+    }
+  }
   const { run, pending } = usePendingAction();
   const { requestLeave, confirmation } = useDiscardDraftGuard(
     selectedUsers.length > 0,
@@ -66,13 +90,13 @@ export function InviteCollaboratorsDialog({
   };
 
   const handleInvite = () => {
-    if (!selectedUsers.length) return;
+    if (!actionableUsers.length) return;
     void run(async () => {
       setFailures([]);
-      const refused = await onInvite(selectedUsers, selectedPermission).catch(
+      const refused = await onInvite(actionableUsers, selectedPermission).catch(
         (error: unknown) => {
           const reason = formatError(error);
-          return selectedUsers.map(({ username }) => ({ username, reason }));
+          return actionableUsers.map(({ username }) => ({ username, reason }));
         },
       );
       if (refused.length === 0) {
@@ -81,11 +105,11 @@ export function InviteCollaboratorsDialog({
       }
       const failedUsernames = new Set(refused.map(({ username }) => username));
       setSelectedUsers(
-        selectedUsers.filter(({ username }) => failedUsernames.has(username)),
+        actionableUsers.filter(({ username }) => failedUsernames.has(username)),
       );
       setAddedUsernames((added) => [
         ...added,
-        ...selectedUsers
+        ...actionableUsers
           .map(({ username }) => username)
           .filter((username) => !failedUsernames.has(username)),
       ]);
@@ -113,9 +137,13 @@ export function InviteCollaboratorsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <fieldset className="min-w-0 py-4 space-y-4" disabled={pending}>
+        <fieldset
+          className="min-w-0 py-4 space-y-4"
+          disabled={pending || existingAccess === null}
+        >
           <MultiUserSearch
             addedUsernames={addedUsernames}
+            existingAccess={existingAccess ?? undefined}
             selectedUsers={selectedUsers}
             onUsersChange={(users) => {
               setSelectedUsers(users);
@@ -151,6 +179,50 @@ export function InviteCollaboratorsDialog({
           </div>
         </fieldset>
 
+        {existingSelections.length > 0 && (
+          <ul
+            id={accessPreviewId}
+            aria-live="polite"
+            className="space-y-1 rounded-md bg-muted px-3 py-2 text-sm"
+          >
+            {existingSelections.map(({ username, permission }) => {
+              let description = t("collaboration.accessNeedsVerification");
+              if (permission !== null) {
+                description =
+                  permission === selectedPermission
+                    ? t("collaboration.accessAlreadyMatches")
+                    : t("collaboration.accessWillChange", {
+                        current: t(`collaboration.${permission}`),
+                        requested: t(`collaboration.${selectedPermission}`),
+                      });
+              }
+              return (
+                <li key={username}>
+                  <bdi className="font-medium">{username}</bdi> {"·"}{" "}
+                  <span>{description}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {accessRetry && (
+          <Alert variant="destructive">
+            <AlertTitle>
+              {t("collaboration.errorLoadingCollaborators")}
+            </AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={accessRetry.retry}
+                loading={accessRetry.retrying}
+                disabled={pending}
+              >
+                {t("common.tryAgain")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
         {failures.length > 0 && (
           <Alert variant="destructive">
             <AlertTitle>
@@ -178,11 +250,14 @@ export function InviteCollaboratorsDialog({
           </Button>
           <Button
             onClick={handleInvite}
-            disabled={selectedUsers.length === 0}
+            disabled={actionableUsers.length === 0}
             loading={pending}
+            aria-describedby={
+              existingSelections.length ? accessPreviewId : undefined
+            }
           >
             {t("userSettings.invite")}{" "}
-            {selectedUsers.length > 0 && `(${selectedUsers.length})`}
+            {actionableUsers.length > 0 && `(${actionableUsers.length})`}
           </Button>
         </DialogFooter>
       </DialogContent>

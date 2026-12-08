@@ -20,9 +20,33 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     message: "写入",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "现有协作者，权限为{permission}",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "已拥有所选权限",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "需要核实当前权限",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "权限将从「{current}」改为「{requested}」",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_other": {
     message: "已添加 {count} 位协作者",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "已更新 {count} 位协作者的权限",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "协作者移除成功",

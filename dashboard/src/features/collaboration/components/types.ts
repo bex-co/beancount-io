@@ -1,6 +1,7 @@
 import type { SearchUser } from "@/graphql/definitions";
+import type { CollaboratorPermissionType } from "@/common/lib/beancount/collaborator-access";
 
-export type CollaboratorPermissionType = "read" | "write" | "admin";
+export type { CollaboratorPermissionType };
 
 export interface InviteFailure {
   username: string;

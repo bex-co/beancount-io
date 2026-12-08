@@ -17,9 +17,33 @@ const koCollaboration: Record<string, TranslationEntry> = {
     message: "쓰기",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "기존 협력자 · {permission} 권한",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "이미 선택한 권한이 있습니다",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "현재 권한을 확인해야 합니다",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "권한이 ‘{current}’에서 ‘{requested}’로 변경됩니다",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_other": {
     message: "협력자 {count}명을 추가했습니다",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "협력자 {count}명의 권한을 업데이트했습니다",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "협력자가 성공적으로 삭제되었습니다",

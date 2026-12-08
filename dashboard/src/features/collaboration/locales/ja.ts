@@ -17,9 +17,33 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     message: "書き込み",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "既存の共同編集者（{permission}権限）",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "選択した権限がすでに設定されています",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "現在の権限を確認する必要があります",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "権限が「{current}」から「{requested}」に変わります",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_other": {
     message: "共同編集者を {count} 人追加しました",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "共同編集者 {count} 人の権限を更新しました",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "コラボレーターが正常に削除されました",

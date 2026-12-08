@@ -20,6 +20,26 @@ const esCollaboration: Record<string, TranslationEntry> = {
     message: "Escritura",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Colaborador existente con el permiso «{permission}»",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Ya tiene el permiso seleccionado",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Hay que verificar el permiso actual",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "El permiso cambiará de «{current}» a «{requested}»",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Se ha añadido {count} colaborador",
     description: "Number of collaborators successfully added",
@@ -31,6 +51,18 @@ const esCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Se han añadido {count} colaboradores",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Se ha actualizado el permiso de {count} colaborador",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "Se ha actualizado el permiso de {count} colaboradores",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Se ha actualizado el permiso de {count} colaboradores",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Colaborador eliminado exitosamente",

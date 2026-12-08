@@ -20,6 +20,26 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     message: "Schrijven",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Bestaande medewerker met de machtiging ‘{permission}’",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Heeft de gekozen machtiging al",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "De huidige machtiging moet worden gecontroleerd",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "De machtiging verandert van ‘{current}’ naar ‘{requested}’",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "{count} medewerker toegevoegd",
     description: "Number of collaborators successfully added",
@@ -27,6 +47,14 @@ const nlCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "{count} medewerkers toegevoegd",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Machtiging van {count} medewerker bijgewerkt",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Machtiging van {count} medewerkers bijgewerkt",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Medewerker succesvol verwijderd",

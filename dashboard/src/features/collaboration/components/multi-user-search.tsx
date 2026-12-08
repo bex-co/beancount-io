@@ -12,6 +12,28 @@ import {
   type SearchUser,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type {
+  CollaboratorAccess,
+  CollaboratorPermissionType,
+} from "@/common/lib/beancount/collaborator-access";
+
+function ExistingAccess({
+  permission,
+}: {
+  permission: CollaboratorPermissionType | null | undefined;
+}) {
+  const { t } = useTranslations();
+  if (permission === undefined) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t("collaboration.existingAccess", {
+        permission: permission
+          ? t(`collaboration.${permission}`)
+          : t("common.unknown"),
+      })}
+    </p>
+  );
+}
 
 /**
  * Multi-user search component with debounced search to prevent rate limiting
@@ -20,10 +42,12 @@ export function MultiUserSearch({
   selectedUsers,
   onUsersChange,
   addedUsernames,
+  existingAccess,
 }: {
   selectedUsers: SearchUser[];
   onUsersChange: (users: SearchUser[]) => void;
   addedUsernames?: readonly string[];
+  existingAccess?: CollaboratorAccess;
 }) {
   const { t } = useTranslations();
   const [inputValue, setInputValue] = useState("");
@@ -74,10 +98,14 @@ export function MultiUserSearch({
   const availableUsers = useMemo(() => {
     if (!searchData?.getUserByExactMatch) return [];
 
-    const excluded = new Set(addedUsernames);
-    selectedUsers.forEach(({ username }) => excluded.add(username));
+    const excluded = new Set(
+      addedUsernames?.map((username) => username.toLowerCase()),
+    );
+    selectedUsers.forEach(({ username }) =>
+      excluded.add(username.toLowerCase()),
+    );
     return searchData.getUserByExactMatch.filter(
-      (user) => !excluded.has(user.username),
+      (user) => !excluded.has(user.username.toLowerCase()),
     );
   }, [searchData, selectedUsers, addedUsernames]);
 
@@ -199,6 +227,11 @@ export function MultiUserSearch({
                               {user.email}
                             </p>
                           )}
+                          <ExistingAccess
+                            permission={existingAccess?.get(
+                              user.username.toLowerCase(),
+                            )}
+                          />
                         </div>
                       </button>
                     ))}
@@ -232,6 +265,11 @@ export function MultiUserSearch({
                         {user.email}
                       </p>
                     )}
+                    <ExistingAccess
+                      permission={existingAccess?.get(
+                        user.username.toLowerCase(),
+                      )}
+                    />
                   </div>
                 </div>
                 <Button

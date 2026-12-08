@@ -20,6 +20,26 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "Zápis",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Existujúci spolupracovník s oprávnením „{permission}“",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Vybrané oprávnenie už má",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Aktuálne oprávnenie treba overiť",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "Oprávnenie sa zmení z „{current}“ na „{requested}“",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Pridaný {count} spolupracovník",
     description: "Number of collaborators successfully added",
@@ -35,6 +55,22 @@ const skCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Pridaných {count} spolupracovníkov",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Prístup sa aktualizoval pre {count} spolupracovníka",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_few": {
+    message: "Prístup sa aktualizoval pre {count} spolupracovníkov",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "Prístup sa aktualizoval pre {count} spolupracovníka",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Prístup sa aktualizoval pre {count} spolupracovníkov",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Spolupracovník bol úspešne odstránený",

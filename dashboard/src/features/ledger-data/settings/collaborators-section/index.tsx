@@ -35,6 +35,7 @@ import {
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
+import { collaboratorAccessByUsername } from "@/common/lib/beancount/collaborator-access";
 import { isLedgerOwnerName } from "@/common/hooks/use-is-ledger-owner";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
@@ -66,6 +67,8 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     retrying: collaboratorsRetrying,
     retry: retryCollaborators,
   } = useQueryRetry(collaboratorsError, refetchCollaborators, ledgerId);
+  const showInvite = !collaboratorsLoading && !collaboratorsFailure;
+  const existingAccess = collaboratorAccessByUsername(collaborators);
 
   const { data: currentUserData } = useQuery(GetCurrentUserDocument);
   const currentUserLogin = currentUserData?.userProfile?.username || null;
@@ -81,18 +84,37 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     users: SearchUser[],
     permission: CollaboratorPermissionType,
   ) => {
+    if (!showInvite) {
+      return users.map(({ username }) => ({
+        username,
+        reason: t("collaboration.errorLoadingCollaborators"),
+      }));
+    }
     const failed: InviteFailure[] = [];
-    const added: string[] = [];
+    const completed: string[] = [];
+    let added = 0;
+    let updated = 0;
     // Each add checks the ledger owner's collaborator limit. Finish one
     // before starting the next so each request sees the previous result.
     for (const { username } of users) {
+      const currentAccess = existingAccess.get(username.toLowerCase());
+      if (currentAccess === permission) continue;
+      if (currentAccess === null) {
+        failed.push({
+          username,
+          reason: t("collaboration.accessNeedsVerification"),
+        });
+        continue;
+      }
       try {
         const { data } = await addLedgerCollaborator({
           variables: { ledgerId, collaborator: username, permission },
         });
         const result = data?.addOrUpdateLedgerCollaborator;
         if (result?.success) {
-          added.push(username);
+          completed.push(username);
+          if (currentAccess === undefined) added += 1;
+          else updated += 1;
         } else {
           failed.push({
             username,
@@ -112,13 +134,20 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     }
     // Refresh once. A failed list read has its own Try Again in this card.
     await refetchCollaborators().catch(() => undefined);
-    if (added.length) {
-      const message = t("collaboration.collaboratorAddedSuccess", {
-        count: added.length,
-      });
+    if (completed.length) {
+      const messages = [];
+      if (added)
+        messages.push(
+          t("collaboration.collaboratorAddedSuccess", { count: added }),
+        );
+      if (updated)
+        messages.push(
+          t("collaboration.collaboratorUpdatedSuccess", { count: updated }),
+        );
+      const message = messages.join(" · ");
       if (failed.length) {
         toast.success(message, {
-          description: new Intl.ListFormat(i18n.language).format(added),
+          description: new Intl.ListFormat(i18n.language).format(completed),
         });
       } else {
         toast.success(message);
@@ -160,7 +189,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     }
   };
 
-  const showInvite = !collaboratorsLoading && !collaboratorsFailure;
   // Both the loading and the member tables carry the card's own title.
   const titleId = useId();
 
@@ -272,7 +300,19 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                 : undefined
             }
           >
-            <InviteCollaboratorsDialog key={ledgerId} onInvite={handleInvite} />
+            <InviteCollaboratorsDialog
+              key={ledgerId}
+              onInvite={handleInvite}
+              existingAccess={showInvite ? existingAccess : null}
+              accessRetry={
+                collaboratorsFailure
+                  ? {
+                      retry: retryCollaborators,
+                      retrying: collaboratorsRetrying,
+                    }
+                  : undefined
+              }
+            />
           </div>
         </LedgerAdminPermission>
 

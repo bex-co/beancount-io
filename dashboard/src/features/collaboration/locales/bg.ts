@@ -20,6 +20,26 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     message: "Запис",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Съществуващ сътрудник с достъп „{permission}“",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Избраният достъп вече е предоставен",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Текущият достъп трябва да се потвърди",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "Достъпът ще се промени от „{current}“ на „{requested}“",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Добавен е {count} сътрудник",
     description: "Number of collaborators successfully added",
@@ -27,6 +47,14 @@ const bgCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Добавени са {count} сътрудници",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Обновен е достъпът на {count} сътрудник",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Обновен е достъпът на {count} сътрудници",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Сътрудникът е премахнат успешно",

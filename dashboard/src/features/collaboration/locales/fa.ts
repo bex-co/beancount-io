@@ -20,6 +20,26 @@ const faCollaboration: Record<string, TranslationEntry> = {
     message: "نوشتن",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "همکار فعلی با دسترسی «{permission}»",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "دسترسی انتخاب‌شده را دارد",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "دسترسی فعلی نیاز به تأیید دارد",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "دسترسی از «{current}» به «{requested}» تغییر می‌کند",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "{count} همکار اضافه شد",
     description: "Number of collaborators successfully added",
@@ -27,6 +47,14 @@ const faCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "{count} همکار اضافه شدند",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "دسترسی {count} همکار به‌روز شد",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "دسترسی {count} همکار به‌روز شد",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "همکار با موفقیت حذف شد",

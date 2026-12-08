@@ -20,6 +20,26 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     message: "Запись",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Действующий участник с правом «{permission}»",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Выбранное право уже предоставлено",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Текущее право доступа нужно проверить",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "Право доступа изменится с «{current}» на «{requested}»",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Добавлен {count} участник",
     description: "Number of collaborators successfully added",
@@ -35,6 +55,22 @@ const ruCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Добавлено {count} участника",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Обновлён доступ для {count} участника",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_few": {
+    message: "Обновлён доступ для {count} участников",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "Обновлён доступ для {count} участников",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Обновлён доступ для {count} участника",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Соавтор успешно удален",

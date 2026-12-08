@@ -20,6 +20,26 @@ const caCollaboration: Record<string, TranslationEntry> = {
     message: "Escriptura",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Col·laborador existent amb accés «{permission}»",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Ja té l’accés seleccionat",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Cal verificar l’accés actual",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "L’accés canviarà de «{current}» a «{requested}»",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "S’ha afegit {count} col·laborador",
     description: "Number of collaborators successfully added",
@@ -31,6 +51,18 @@ const caCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "S’han afegit {count} col·laboradors",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "S’ha actualitzat l’accés de {count} col·laborador",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "S’ha actualitzat l’accés de {count} col·laboradors",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "S’ha actualitzat l’accés de {count} col·laboradors",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Col·laborador eliminat correctament",

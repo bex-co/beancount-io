@@ -50,9 +50,17 @@ afterEach(() => {
 const ledgerId = "alice/books";
 const available = ["fixture-alex", "fixture-blair"];
 
-function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
+function renderSettings({
+  holdFirst = false,
+  refuseSecond = false,
+  initialMembers = [],
+}: {
+  holdFirst?: boolean;
+  refuseSecond?: boolean;
+  initialMembers?: Array<[string, string | null]>;
+} = {}) {
   const writes: Array<Record<string, unknown>> = [];
-  const members: string[] = [];
+  const members = new Map(initialMembers);
   const listReads = vi.fn();
   const pending: Array<() => void> = [];
   const client = new ApolloClient({
@@ -70,7 +78,7 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
             case "GetUserByExactMatch": {
               const username = String(operation.variables.keyword);
               return send({
-                getUserByExactMatch: available.includes(username)
+                getUserByExactMatch: available.includes(username.toLowerCase())
                   ? [{ username, email: null }]
                   : [],
               });
@@ -80,9 +88,9 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
               listReads(page);
               const offset = (page - 1) * limit;
               return send({
-                listLedgerCollaborators: members
+                listLedgerCollaborators: Array.from(members)
                   .slice(offset, offset + limit)
-                  .map((login, index) => ({
+                  .map(([login, permission], index) => ({
                     id: offset + index + 1,
                     login,
                     lastLogin: null,
@@ -91,7 +99,7 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
                     email: null,
                     created: null,
                     active: true,
-                    permission: "read",
+                    permission,
                   })),
               });
             }
@@ -107,7 +115,10 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
                 });
               }
               const add = () => {
-                members.push(username);
+                members.set(
+                  username.toLowerCase(),
+                  String(operation.variables.permission),
+                );
                 send({
                   addOrUpdateLedgerCollaborator: {
                     success: true,
@@ -137,15 +148,17 @@ function renderSettings({ holdFirst = false, refuseSecond = false } = {}) {
   );
   const user = userEvent.setup();
   const search = () => screen.getByRole("textbox", { name: "Search Users" });
-  const choose = async (username: string) => {
+  const findUser = async (username: string) => {
+    await user.clear(search());
     await user.type(search(), username);
-    const result = await screen.findByRole("button", {
-      name: new RegExp(`${username}$`, "i"),
-    });
+    return screen.findByRole("button", { name: new RegExp(username, "i") });
+  };
+  const choose = async (username: string) => {
+    const result = await findUser(username);
     result.focus();
     await user.keyboard("{Enter}");
   };
-  return { user, search, choose, writes, listReads, pending };
+  return { user, search, findUser, choose, writes, listReads, pending };
 }
 
 const openInvite = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -155,9 +168,10 @@ const openInvite = async (user: ReturnType<typeof userEvent.setup>) =>
 
 describe("Inviting ledger collaborators", () => {
   it("writes both collaborators sequentially and refreshes the table once", async () => {
-    const { user, choose, writes, listReads, pending } = renderSettings({
-      holdFirst: true,
-    });
+    const { user, choose, findUser, writes, listReads, pending } =
+      renderSettings({
+        holdFirst: true,
+      });
     await openInvite(user);
     await choose(available[0]!);
     await choose(available[1]!);
@@ -191,6 +205,11 @@ describe("Inviting ledger collaborators", () => {
     ).toHaveTextContent(available[1]!);
     expect(listReads.mock.calls).toEqual([[1], [1], [2]]);
     expect(toast.success).toHaveBeenCalledWith("Added 2 collaborators");
+
+    await openInvite(user);
+    expect(await findUser("fixture-alex")).toHaveTextContent(
+      "Existing collaborator with Read access",
+    );
   });
 
   it("keeps only the failed user selected after refreshing the initially empty list", async () => {
@@ -250,5 +269,134 @@ describe("Inviting ledger collaborators", () => {
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(writes).toHaveLength(0);
+  });
+
+  it("previews a change for a collaborator on page two and counts it as updated", async () => {
+    const initialMembers: Array<[string, string]> = Array.from(
+      { length: 50 },
+      (_, index) => [`member-${index + 1}`, "read"],
+    );
+    initialMembers.push(["fixture-alex", "write"]);
+    const { user, search, findUser, choose, writes } = renderSettings({
+      initialMembers,
+    });
+    await openInvite(user);
+
+    const result = await findUser("FIXTURE-ALEX");
+    expect(result).toHaveTextContent("Existing collaborator with Write access");
+    result.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByText("Existing collaborator with Write access"),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Access will change from Write to Read"),
+    ).toBeVisible();
+    await user.type(search(), "fixture-alex");
+    expect(await screen.findByText("No users found")).toBeVisible();
+    expect(writes).toEqual([]);
+    const submit = screen.getByRole("button", { name: "Invite (1)" });
+    expect(submit).toHaveAccessibleDescription(
+      /Access will change from Write to Read/,
+    );
+    await user.click(submit);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Updated access for 1 collaborator",
+      ),
+    );
+    expect(writes).toEqual([
+      { ledgerId, collaborator: "FIXTURE-ALEX", permission: "read" },
+    ]);
+
+    await openInvite(user);
+    expect(await findUser("fixture-alex")).toHaveTextContent(
+      "Existing collaborator with Read access",
+    );
+    await choose("fixture-alex");
+    expect(
+      screen.getByRole("button", { name: "Invite", exact: true }),
+    ).toBeDisabled();
+  });
+
+  it("skips a collaborator who already has the chosen permission", async () => {
+    const { user, choose, writes } = renderSettings({
+      initialMembers: [["fixture-alex", "write"]],
+    });
+    await openInvite(user);
+    await choose("fixture-alex");
+    const permission = screen.getByRole("combobox", { name: "Permission" });
+    act(() => permission.focus());
+    await user.keyboard("{Enter}");
+    const write = await screen.findByRole("option", { name: "Write" });
+    act(() => write.focus());
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByText("Already has the selected access")).toBeVisible();
+    expect(
+      screen.queryByText("Access will change from Write to Read"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Invite", exact: true }),
+    ).toBeDisabled();
+    expect(writes).toEqual([]);
+  });
+
+  it("requires a known current permission for an existing collaborator", async () => {
+    const { user, choose, writes } = renderSettings({
+      initialMembers: [["fixture-alex", null]],
+    });
+    await openInvite(user);
+    await choose("fixture-alex");
+
+    expect(screen.getByText("Current access needs verification")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Invite", exact: true }),
+    ).toBeDisabled();
+    expect(writes).toEqual([]);
+  });
+
+  it("counts a new collaborator and a permission update separately", async () => {
+    const { user, choose, writes } = renderSettings({
+      initialMembers: [["fixture-alex", "write"]],
+    });
+    await openInvite(user);
+    await choose("fixture-alex");
+    await choose("fixture-blair");
+    await user.click(screen.getByRole("button", { name: "Invite (2)" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Added 1 collaborator · Updated access for 1 collaborator",
+      ),
+    );
+    expect(writes).toHaveLength(2);
+  });
+
+  it("keeps only the failed person selected after a mixed invite", async () => {
+    const { user, choose } = renderSettings({
+      initialMembers: [["fixture-alex", "write"]],
+      refuseSecond: true,
+    });
+    await openInvite(user);
+    await choose("fixture-alex");
+    await choose("fixture-blair");
+    await user.click(screen.getByRole("button", { name: "Invite (2)" }));
+
+    expect(
+      await screen.findByText("Invitation was refused", { exact: false }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove fixture-blair" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Remove fixture-alex" }),
+    ).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith(
+      "Updated access for 1 collaborator",
+      {
+        description: "fixture-alex",
+      },
+    );
   });
 });

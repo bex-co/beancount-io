@@ -20,6 +20,26 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "Write",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Existing collaborator with {permission} access",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Already has the selected access",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Current access needs verification",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "Access will change from {current} to {requested}",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Added {count} collaborator",
     description: "Number of collaborators successfully added",
@@ -27,6 +47,14 @@ const enCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Added {count} collaborators",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Updated access for {count} collaborator",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Updated access for {count} collaborators",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Collaborator removed successfully",

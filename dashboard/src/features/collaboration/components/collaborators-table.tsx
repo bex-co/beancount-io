@@ -12,6 +12,7 @@ import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
+import { collaboratorAccessByUsername } from "@/common/lib/beancount/collaborator-access";
 import {
   ListLedgersDocument,
   ListLedgerCollaboratorsDocument,
@@ -112,7 +113,10 @@ export function CollaboratorsTable({
     <div className="space-y-4">
       <LedgerAdminPermission>
         <div className="flex items-center justify-end">
-          <InviteCollaboratorsDialog onInvite={handleInvite} />
+          <InviteCollaboratorsDialog
+            onInvite={handleInvite}
+            existingAccess={collaboratorAccessByUsername(collaborators)}
+          />
         </div>
       </LedgerAdminPermission>
       <div className="rounded-md border">

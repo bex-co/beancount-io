@@ -20,6 +20,26 @@ const ptCollaboration: Record<string, TranslationEntry> = {
     message: "Escrita",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Colaborador atual com a permissão «{permission}»",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Já tem a permissão selecionada",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "É preciso verificar a permissão atual",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "A permissão mudará de «{current}» para «{requested}»",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "Foi adicionado {count} colaborador",
     description: "Number of collaborators successfully added",
@@ -31,6 +51,18 @@ const ptCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "Foram adicionados {count} colaboradores",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Permissão atualizada para {count} colaborador",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "Permissão atualizada para {count} colaboradores",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Permissão atualizada para {count} colaboradores",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Colaborador removido com sucesso",

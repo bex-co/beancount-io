@@ -20,6 +20,26 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "Écriture",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Collaborateur existant avec l’accès « {permission} »",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Dispose déjà de l’accès sélectionné",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "L’accès actuel doit être vérifié",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "L’accès passera de « {current} » à « {requested} »",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "{count} collaborateur ajouté",
     description: "Number of collaborators successfully added",
@@ -31,6 +51,18 @@ const frCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "{count} collaborateurs ajoutés",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Accès mis à jour pour {count} collaborateur",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_many": {
+    message: "Accès mis à jour pour {count} collaborateurs",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Accès mis à jour pour {count} collaborateurs",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Collaborateur supprimé avec succès",

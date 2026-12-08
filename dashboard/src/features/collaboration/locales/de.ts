@@ -20,6 +20,26 @@ const deCollaboration: Record<string, TranslationEntry> = {
     message: "Schreiben",
     description: "Write permission level",
   },
+  "collaboration.existingAccess": {
+    message: "Bestehender Mitwirkender mit der Berechtigung „{permission}“",
+    description:
+      "Current access of a collaborator in invite results and selections",
+  },
+  "collaboration.accessAlreadyMatches": {
+    message: "Hat bereits die ausgewählte Berechtigung",
+    description:
+      "Preview for a selected collaborator whose access matches the choice",
+  },
+  "collaboration.accessNeedsVerification": {
+    message: "Die aktuelle Berechtigung muss geprüft werden",
+    description:
+      "Explains why a collaborator with unknown access cannot be updated from the invite dialog",
+  },
+  "collaboration.accessWillChange": {
+    message: "Die Berechtigung ändert sich von „{current}“ zu „{requested}“",
+    description:
+      "Preview of a collaborator's current and requested permissions before saving",
+  },
   "collaboration.collaboratorAddedSuccess_one": {
     message: "{count} Mitwirkender hinzugefügt",
     description: "Number of collaborators successfully added",
@@ -27,6 +47,14 @@ const deCollaboration: Record<string, TranslationEntry> = {
   "collaboration.collaboratorAddedSuccess_other": {
     message: "{count} Mitwirkende hinzugefügt",
     description: "Number of collaborators successfully added",
+  },
+  "collaboration.collaboratorUpdatedSuccess_one": {
+    message: "Berechtigung für {count} Mitwirkenden aktualisiert",
+    description: "Number of existing collaborators whose access was updated",
+  },
+  "collaboration.collaboratorUpdatedSuccess_other": {
+    message: "Berechtigung für {count} Mitwirkende aktualisiert",
+    description: "Number of existing collaborators whose access was updated",
   },
   "collaboration.collaboratorRemovedSuccess": {
     message: "Mitarbeiter erfolgreich entfernt",

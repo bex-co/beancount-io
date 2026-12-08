@@ -15,6 +15,7 @@ export const PLURAL_BASE_KEYS = [
   "aiAgent.usedTools",
   "bql.errors.argumentCount",
   "collaboration.collaboratorAddedSuccess",
+  "collaboration.collaboratorUpdatedSuccess",
   "commits.fileCount",
   "commits.loadedOlder",
   "common.moreItemsLoaded",
