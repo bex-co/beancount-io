@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LedgerEventsPage from "../index";
 
@@ -88,6 +88,29 @@ describe("Events empty state scope", () => {
     ).not.toBeInTheDocument();
     // The read error is now classified rather than a fixed page message.
     expect(screen.getByText("common.errors.generic")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "component.errorState.title",
+      }),
+    ).toBeVisible();
+  });
+
+  it("heads the no-match search result at level two", () => {
+    state.events = [
+      { date: "2015-09-07", type: "location", description: "Chicago" },
+    ];
+    render(<LedgerEventsPage />);
+    fireEvent.change(screen.getByPlaceholderText("page.events.searchEvents"), {
+      target: { value: "qazzznomatch" },
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "page.events.noEventsFound",
+      }),
+    ).toBeVisible();
   });
 
   it("lists the records and shows no empty state when events exist", () => {

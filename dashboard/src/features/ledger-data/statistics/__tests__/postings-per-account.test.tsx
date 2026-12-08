@@ -99,6 +99,16 @@ describe("PostingsPerAccount", () => {
     vi.mocked(apolloClient.useQuery).mockClear();
   });
 
+  it("retains its section heading when the query returns no postings", () => {
+    mockPostingsWithAccounts([], []);
+    render(<PostingsPerAccount ledgerId="test-id" />);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Postings per Account" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("requests the filtered postings read with ledger search params", () => {
     searchParams.account = "Liabilities:Crypto:Binance:Margin";
     searchParams.time = "2025";
@@ -278,15 +288,17 @@ describe("PostingsPerAccount", () => {
       expect(rootDiv?.getAttribute("data-slot")).not.toBe("card");
     });
 
-    it("should use h3 heading instead of CardTitle", () => {
+    it("uses a level-two heading for the section", () => {
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createRowsMockData([{ account: "Assets:Bank:Checking", count: 150 }]),
       );
 
       render(<PostingsPerAccount ledgerId="test-id" />);
 
-      const title = screen.getByText("Postings per Account");
-      expect(title.tagName).toBe("H3");
+      const title = screen.getByRole("heading", {
+        level: 2,
+        name: "Postings per Account",
+      });
       expect(title.className).toContain("font-semibold");
       expect(title.className).toContain("mb-2");
     });
@@ -316,8 +328,9 @@ describe("PostingsPerAccount", () => {
 
       render(<PostingsPerAccount ledgerId="test-id" />);
 
-      const title = screen.getByText("Postings per Account");
-      expect(title.tagName).toBe("H3");
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Postings per Account" }),
+      ).toBeVisible();
 
       const description = screen.getByText("Loading query results...");
       expect(description.tagName).toBe("P");
@@ -336,8 +349,9 @@ describe("PostingsPerAccount", () => {
 
       render(<PostingsPerAccount ledgerId="test-id" />);
 
-      const errorTitle = screen.getByText("Error");
-      expect(errorTitle.tagName).toBe("H3");
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Error" }),
+      ).toBeVisible();
 
       const description = screen.getByText("Failed to load postings data");
       expect(description.tagName).toBe("P");

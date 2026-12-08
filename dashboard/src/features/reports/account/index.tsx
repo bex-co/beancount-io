@@ -369,9 +369,9 @@ export function AccountJournalTable({
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <Activity className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-foreground mb-2">
+              <h2 className="text-lg font-medium text-foreground mb-2">
                 {t("page.accountReport.noJournalEntries")}
-              </h3>
+              </h2>
               <p className="text-muted-foreground">
                 {t(
                   hasLedgerFilters

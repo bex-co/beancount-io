@@ -217,15 +217,17 @@ describe("EntriesCountByType", () => {
       expect(rootDiv?.getAttribute("data-slot")).not.toBe("card");
     });
 
-    it("should use h3 heading instead of CardTitle", () => {
+    it("uses a level-two heading for the section", () => {
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createEntriesMockData([{ type: "Transaction", number: 100 }]),
       );
 
       render(<EntriesCountByType ledgerId="test-id" />);
 
-      const title = screen.getByText("Entries Count by Type");
-      expect(title.tagName).toBe("H3");
+      const title = screen.getByRole("heading", {
+        level: 2,
+        name: "Entries Count by Type",
+      });
       expect(title.className).toContain("font-semibold");
       expect(title.className).toContain("mb-2");
     });
@@ -270,8 +272,12 @@ describe("EntriesCountByType", () => {
 
       render(<EntriesCountByType ledgerId="test-id" />);
 
-      const title = screen.getByText("Entries Count by Type");
-      expect(title.tagName).toBe("H3");
+      expect(
+        screen.getByRole("heading", {
+          level: 2,
+          name: "Entries Count by Type",
+        }),
+      ).toBeVisible();
 
       const description = screen.getByText("Loading entry statistics...");
       expect(description.tagName).toBe("P");
@@ -290,8 +296,9 @@ describe("EntriesCountByType", () => {
 
       render(<EntriesCountByType ledgerId="test-id" />);
 
-      const errorTitle = screen.getByText("Error");
-      expect(errorTitle.tagName).toBe("H3");
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Error" }),
+      ).toBeVisible();
 
       const description = screen.getByText("Failed to load entries statistics");
       expect(description.tagName).toBe("P");

@@ -49,6 +49,14 @@ function messageCell(message: string) {
 }
 
 describe("Errors shows the ledger's fix with each error (w5/1380)", () => {
+  it("heads the empty state at level two", async () => {
+    await renderErrors([]);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "No Errors Found" }),
+    ).toBeVisible();
+  });
+
   it("puts a hint under its message, in the same cell", async () => {
     await renderErrors([UNREALIZED, TYPO, NO_HINT]);
 

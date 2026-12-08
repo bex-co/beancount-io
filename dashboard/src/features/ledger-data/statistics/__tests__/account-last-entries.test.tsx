@@ -257,7 +257,7 @@ describe("AccountLastEntries", () => {
       expect(rootDiv?.getAttribute("data-slot")).not.toBe("card");
     });
 
-    it("should use h3 heading instead of CardTitle", () => {
+    it("uses a level-two heading for the section", () => {
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createAccountEntriesMockData([
           {
@@ -271,10 +271,10 @@ describe("AccountLastEntries", () => {
       render(<AccountLastEntries ledgerId="test-id" />);
 
       // Find the title element
-      const title = screen.getByText("Account Last Entries");
-
-      // Verify it's an h3 element, not a CardTitle component
-      expect(title.tagName).toBe("H3");
+      const title = screen.getByRole("heading", {
+        level: 2,
+        name: "Account Last Entries",
+      });
       expect(title.className).toContain("font-semibold");
       expect(title.className).toContain("mb-2");
     });
@@ -338,9 +338,10 @@ describe("AccountLastEntries", () => {
 
       render(<AccountLastEntries ledgerId="test-id" />);
 
-      // Verify h3 title in loading state
-      const title = screen.getByText("Account Last Entries");
-      expect(title.tagName).toBe("H3");
+      // The loading title has the same level.
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Account Last Entries" }),
+      ).toBeVisible();
 
       // Verify p description in loading state
       const description = screen.getByText("Loading data...");
@@ -360,9 +361,10 @@ describe("AccountLastEntries", () => {
 
       render(<AccountLastEntries ledgerId="test-id" />);
 
-      // Verify h3 title in error state
-      const errorTitle = screen.getByText("Error");
-      expect(errorTitle.tagName).toBe("H3");
+      // The error still has a level-two title.
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Error" }),
+      ).toBeVisible();
 
       // Verify p description in error state
       const description = screen.getByText("Failed to load account entries");

@@ -104,6 +104,9 @@ describe("AccountPage empty chart state", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Account Journal")).toBeInTheDocument();
     expect(
+      screen.getByRole("heading", { level: 2, name: "No Journal Entries" }),
+    ).toBeVisible();
+    expect(
       screen.getByText("No journal entries found for this account."),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();

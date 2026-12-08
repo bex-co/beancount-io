@@ -37,13 +37,13 @@ export function StatisticsSection({
 
   return (
     <div>
-      <h3
+      <h2
         id={headingId}
         className="flex items-center gap-2 text-lg font-semibold mb-2"
       >
         <Icon className="h-5 w-5" />
         {title}
-      </h3>
+      </h2>
       <p className="text-sm text-muted-foreground mb-4">{description}</p>
       <div className="overflow-hidden w-full">
         <div className="overflow-x-auto">
@@ -75,10 +75,10 @@ export function StatisticsErrorState({
   const { t } = useTranslations();
   return (
     <div>
-      <h3 className="flex items-center gap-2 text-lg font-semibold mb-2">
+      <h2 className="flex items-center gap-2 text-lg font-semibold mb-2">
         <AlertCircle className="h-5 w-5" />
         {t("page.statistics.error")}
-      </h3>
+      </h2>
       <p className="text-sm text-muted-foreground mb-4">{description}</p>
       <div className="flex items-center justify-center py-12 border rounded-md">
         <div className="text-center">

@@ -232,9 +232,9 @@ export default function LedgerEventsPage() {
                 {filteredEvents.length === 0 ? (
                   <div className="text-center py-8">
                     <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-medium mb-2">
+                    <h2 className="text-lg font-medium mb-2">
                       {t("page.events.noEventsFound")}
-                    </h3>
+                    </h2>
                     <p className="text-muted-foreground">
                       {searchTerm || selectedEventType !== "all"
                         ? t("page.events.noEventsMatchFilters")

@@ -70,8 +70,17 @@ describe("ReportLoadingState", () => {
 describe("ReportErrorState", () => {
   it("renders with default title and message", () => {
     render(<ReportErrorState />);
-    expect(screen.getByText("Error loading data")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Error loading data" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Please try again later")).toBeInTheDocument();
+  });
+
+  it("can name a state nested under an existing section", () => {
+    render(<ReportErrorState headingLevel={3} />);
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Error loading data" }),
+    ).toBeInTheDocument();
   });
 
   it("renders with custom title", () => {
@@ -142,9 +151,18 @@ describe("ReportErrorState", () => {
 describe("ReportEmptyState", () => {
   it("renders with default title and message", () => {
     render(<ReportEmptyState />);
-    expect(screen.getByText("No data available")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "No data available" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("No data found for selected filters"),
+    ).toBeInTheDocument();
+  });
+
+  it("can name a state nested under an existing section", () => {
+    render(<ReportEmptyState headingLevel={4} />);
+    expect(
+      screen.getByRole("heading", { level: 4, name: "No data available" }),
     ).toBeInTheDocument();
   });
 

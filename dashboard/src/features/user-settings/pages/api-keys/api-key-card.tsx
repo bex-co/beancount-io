@@ -46,7 +46,7 @@ export function ApiKeyCard({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">{apiKey.name}</h3>
+              <h2 className="font-semibold">{apiKey.name}</h2>
               <Badge variant={presentation.variant}>
                 {t(presentation.labelKey)}
               </Badge>

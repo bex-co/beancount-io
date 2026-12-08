@@ -86,10 +86,10 @@ function PostingsPerAccountTable({
   if (totalRows === 0) {
     return (
       <div>
-        <h3 className="flex items-center gap-2 text-lg font-semibold mb-2">
+        <h2 className="flex items-center gap-2 text-lg font-semibold mb-2">
           <Database className="h-5 w-5" />
           {t("page.statistics.postingsPerAccount")}
-        </h3>
+        </h2>
         <p className="text-sm text-muted-foreground mb-4">
           {t("page.statistics.noDataAvailableForQuery")}
         </p>

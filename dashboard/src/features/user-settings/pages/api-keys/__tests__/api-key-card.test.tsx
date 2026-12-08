@@ -50,6 +50,9 @@ describe("ApiKeyCard", () => {
     ],
   ])("renders the %s lifecycle state", (label, apiKey) => {
     render(<ApiKeyCard apiKey={apiKey} />);
+    expect(
+      screen.getByRole("heading", { level: 2, name: apiKey.name }),
+    ).toBeVisible();
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 

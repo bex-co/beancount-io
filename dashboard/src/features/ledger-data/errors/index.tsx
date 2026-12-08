@@ -86,9 +86,9 @@ export default function LedgerErrorsPage() {
             <div className="flex items-center justify-center py-12">
               <div className="text-center">
                 <AlertCircle className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-foreground mb-2">
+                <h2 className="text-lg font-medium text-foreground mb-2">
                   {t("page.errors.noErrorsFound")}
-                </h3>
+                </h2>
                 <p className="text-muted-foreground">
                   {t("page.errors.allEntriesParsedSuccessfully")}
                 </p>

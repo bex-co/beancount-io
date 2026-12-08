@@ -14,9 +14,13 @@ interface ReportLoadingStateProps {
   className?: string;
 }
 
+type ReportHeadingLevel = 2 | 3 | 4 | 5 | 6;
+
 interface ReportErrorStateProps {
   /** Error title */
   title?: string;
+  /** Use a deeper level when this state sits under its own section heading. */
+  headingLevel?: ReportHeadingLevel;
   /** Error description message (overrides `error` mapping when provided) */
   message?: string;
   /**
@@ -45,6 +49,8 @@ interface ReportErrorStateProps {
 interface ReportEmptyStateProps {
   /** Empty state title */
   title?: string;
+  /** Use a deeper level when this state sits under its own section heading. */
+  headingLevel?: ReportHeadingLevel;
   /** Empty state description message */
   message?: string;
   /** Custom icon component */
@@ -146,6 +152,7 @@ function ErrorFrame({
 
 export function ReportErrorState({
   title,
+  headingLevel = 2,
   message,
   error,
   onRetry,
@@ -155,6 +162,7 @@ export function ReportErrorState({
   children,
 }: ReportErrorStateProps = {}) {
   const { t } = useTranslations();
+  const Heading = `h${headingLevel}` as const;
   const errorTitle = title || t("component.errorState.title");
   const errorMessage =
     message ||
@@ -179,9 +187,9 @@ export function ReportErrorState({
               />
             </div>
             {/* Error title */}
-            <h3 className="text-base sm:text-lg font-semibold text-foreground">
+            <Heading className="text-base sm:text-lg font-semibold text-foreground">
               {errorTitle}
-            </h3>
+            </Heading>
             {/* Error message */}
             <p className="text-sm sm:text-base text-muted-foreground">
               {errorMessage}
@@ -207,12 +215,14 @@ export function ReportErrorState({
  */
 export function ReportEmptyState({
   title,
+  headingLevel = 2,
   message,
   Icon = FileSpreadsheet,
   className,
   children,
 }: ReportEmptyStateProps = {}) {
   const { t } = useTranslations();
+  const Heading = `h${headingLevel}` as const;
   const emptyTitle = title || t("component.emptyState.title");
   const emptyMessage = message || t("component.emptyState.noDataForFilters");
 
@@ -230,9 +240,9 @@ export function ReportEmptyState({
                 />
               </div>
               {/* Empty state title */}
-              <h3 className="text-base sm:text-lg font-semibold text-foreground">
+              <Heading className="text-base sm:text-lg font-semibold text-foreground">
                 {emptyTitle}
-              </h3>
+              </Heading>
               {/* Empty state message */}
               <p className="text-sm sm:text-base text-muted-foreground">
                 {emptyMessage}
