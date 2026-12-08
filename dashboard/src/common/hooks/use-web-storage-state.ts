@@ -32,6 +32,8 @@ export interface UseWebStorageStateOptions<T> {
   syncEventName?: string;
 }
 
+type WebStorageArea = "localStorage" | "sessionStorage";
+
 /**
  * State synced with a synchronous Web Storage area (`localStorage`,
  * `sessionStorage`). The two public hooks are thin wrappers pinning their
@@ -39,16 +41,18 @@ export interface UseWebStorageStateOptions<T> {
  * removal and the optional cross-tab sync, so a fix to any of them lands in
  * both places at once.
  *
- * @param storage - the storage area to read and write
- * @param area - the area's name, used in warning messages (e.g. "localStorage")
+ * The area is resolved lazily via `globalThis[area]` inside each try/catch so
+ * SSR (no Web Storage) and blocked-storage browsers (`SecurityError` on getter
+ * access) fall back to `defaultValue` instead of throwing during render.
+ *
+ * @param area - the Web Storage area to read and write ("localStorage" or "sessionStorage")
  * @param key - storage key
  * @param defaultValue - default value if key doesn't exist
  * @param options - configuration options
  * @returns [value, setValue, removeValue] - stateful value and setter
  */
 export function useWebStorageState<T>(
-  storage: Storage,
-  area: string,
+  area: WebStorageArea,
   key: string,
   defaultValue: T,
   options: UseWebStorageStateOptions<T> = {},
@@ -65,7 +69,7 @@ export function useWebStorageState<T>(
    */
   const readValue = (): T => {
     try {
-      const item = storage.getItem(key);
+      const item = globalThis[area].getItem(key);
       if (item === null) {
         return defaultValue;
       }
@@ -100,7 +104,7 @@ export function useWebStorageState<T>(
         setStoredValue(valueToStore);
 
         // Persist to storage
-        storage.setItem(key, serializer(valueToStore));
+        globalThis[area].setItem(key, serializer(valueToStore));
 
         // Dispatch custom event for cross-tab sync
         if (syncAcrossTabs && syncEventName) {
@@ -114,7 +118,7 @@ export function useWebStorageState<T>(
         console.warn(`Failed to write ${area} key "${key}":`, error);
       }
     },
-    [storage, area, key, serializer, syncAcrossTabs, syncEventName],
+    [area, key, serializer, syncAcrossTabs, syncEventName],
   );
 
   /**
@@ -122,7 +126,7 @@ export function useWebStorageState<T>(
    */
   const removeValue = useCallback(() => {
     try {
-      storage.removeItem(key);
+      globalThis[area].removeItem(key);
       setStoredValue(defaultValue);
 
       // Dispatch custom event for cross-tab sync
@@ -136,7 +140,7 @@ export function useWebStorageState<T>(
     } catch (error) {
       console.warn(`Failed to remove ${area} key "${key}":`, error);
     }
-  }, [storage, area, key, defaultValue, syncAcrossTabs, syncEventName]);
+  }, [area, key, defaultValue, syncAcrossTabs, syncEventName]);
 
   /**
    * Listen for storage events (cross-tab sync)

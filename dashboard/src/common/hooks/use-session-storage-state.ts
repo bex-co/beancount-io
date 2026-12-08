@@ -56,11 +56,5 @@ export function useSessionStorageState<T>(
   defaultValue: T,
   options: UseSessionStorageStateOptions<T> = {},
 ): [T, (value: T | ((prev: T) => T)) => void, () => void] {
-  return useWebStorageState(
-    sessionStorage,
-    "sessionStorage",
-    key,
-    defaultValue,
-    options,
-  );
+  return useWebStorageState("sessionStorage", key, defaultValue, options);
 }

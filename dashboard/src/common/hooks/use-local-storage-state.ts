@@ -70,7 +70,7 @@ export function useLocalStorageState<T>(
   defaultValue: T,
   options: UseLocalStorageStateOptions<T> = {},
 ): [T, (value: T | ((prev: T) => T)) => void, () => void] {
-  return useWebStorageState(localStorage, "localStorage", key, defaultValue, {
+  return useWebStorageState("localStorage", key, defaultValue, {
     ...options,
     syncEventName: LOCAL_STORAGE_CHANGE_EVENT,
   });

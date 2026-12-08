@@ -124,4 +124,37 @@ describe("useSessionStorageState", () => {
 
     consoleWarnSpy.mockRestore();
   });
+
+  it("should fall back when sessionStorage getter throws", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "sessionStorage",
+    );
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Storage access denied", "SecurityError");
+      },
+    });
+    const consoleWarnSpy = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+
+    try {
+      const { result } = renderHook(() =>
+        useSessionStorageState("test-key", "default-value"),
+      );
+
+      expect(result.current[0]).toBe("default-value");
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        'Failed to read sessionStorage key "test-key":',
+        expect.any(DOMException),
+      );
+    } finally {
+      consoleWarnSpy.mockRestore();
+      if (descriptor) {
+        Object.defineProperty(globalThis, "sessionStorage", descriptor);
+      }
+    }
+  });
 });
