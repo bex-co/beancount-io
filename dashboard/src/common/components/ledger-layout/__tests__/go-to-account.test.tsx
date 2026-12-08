@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { AccountCombobox } from "../go-to-account";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
+import { matchesViewport } from "@/test/viewport-media";
 
 // Mock dependencies
 const mockNavigate = vi.fn();
@@ -30,21 +31,12 @@ describe("AccountCombobox", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Mock window.matchMedia for mobile detection
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: vi.fn().mockImplementation((query) => ({
-        matches: query === "(max-width: 768px)", // Simulate mobile
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    });
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: matchesViewport(query),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
 
     // Default mock for useQuery
     mockUseQuery.mockReturnValue({
@@ -60,6 +52,8 @@ describe("AccountCombobox", () => {
       refetch: vi.fn(),
     });
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it("shows loading instead of empty while the first accounts read is pending", async () => {
     mockUseQuery.mockReturnValue({
@@ -240,6 +234,7 @@ describe("AccountCombobox", () => {
   });
 
   it("should close mobile sidebar when account is selected on mobile", async () => {
+    vi.stubGlobal("innerWidth", 390);
     render(
       <SidebarProvider>
         <AccountCombobox>
@@ -296,21 +291,7 @@ describe("AccountCombobox", () => {
   });
 
   it("should handle account selection on desktop", async () => {
-    // Mock desktop viewport
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: vi.fn().mockImplementation((query) => ({
-        matches: false, // Desktop
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    });
+    vi.stubGlobal("innerWidth", 1440);
 
     render(
       <SidebarProvider>

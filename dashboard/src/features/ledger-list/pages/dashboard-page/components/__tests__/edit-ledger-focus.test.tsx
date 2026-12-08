@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import {
   ApolloClient,
   ApolloLink,
@@ -59,7 +60,7 @@ const clients: ApolloClient[] = [];
 beforeEach(() => {
   // jsdom has no media-query engine; keep the real sidebar on desktop.
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
+    matches: matchesViewport(query),
     media: query,
     onchange: null,
     addListener() {},

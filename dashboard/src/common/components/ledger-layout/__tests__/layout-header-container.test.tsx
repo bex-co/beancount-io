@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import { MockedProvider } from "@apollo/client/testing/react";
 import {
   act,
@@ -115,7 +116,7 @@ beforeEach(() => {
     value: 1024,
   });
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query.includes("max-width") && window.innerWidth < 768,
+    matches: matchesViewport(query),
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),

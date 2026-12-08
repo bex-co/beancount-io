@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -37,7 +38,7 @@ describe("DashboardLayout shell accessibility", () => {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => ({
-        matches: false,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

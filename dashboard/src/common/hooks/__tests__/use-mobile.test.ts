@@ -1,31 +1,27 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { matchesViewport } from "@/test/viewport-media";
 import { useIsMobile, MOBILE_BREAKPOINT } from "../use-mobile";
 
 describe("useIsMobile Hook", () => {
   // Store original values to restore later
   let originalMatchMedia: typeof window.matchMedia;
   let listeners: Array<(event: MediaQueryListEvent) => void> = [];
+  let initialFontSize: number;
 
   beforeEach(() => {
     // Clear listeners
     listeners = [];
+    initialFontSize = 16;
 
     // Save original matchMedia
     originalMatchMedia = window.matchMedia;
 
     // Mock window.matchMedia
     const mockMatchMedia = (query: string) => {
-      // Parse the query to extract max-width value
-      const maxWidthMatch = query.match(/max-width:\s*(\d+)px/);
-      const maxWidth = maxWidthMatch
-        ? parseInt(maxWidthMatch[1], 10)
-        : MOBILE_BREAKPOINT - 1;
-
       const mql: MediaQueryList = {
         get matches() {
-          // Recalculate matches based on current window width
-          return window.innerWidth <= maxWidth;
+          return matchesViewport(query, initialFontSize);
         },
         media: query,
         onchange: null,
@@ -116,6 +112,43 @@ describe("useIsMobile Hook", () => {
 
     const { result } = renderHook(() => useIsMobile());
 
+    expect(result.current).toBe(true);
+  });
+
+  it.each([16, 20, 24])(
+    "agrees with Tailwind's md and xl edges at a %ipx browser font size",
+    (fontSize) => {
+      initialFontSize = fontSize;
+      for (const [rem, pixels] of [
+        [48, 768],
+        [80, 1280],
+      ]) {
+        for (const difference of [-1, -0.25, 0, 1]) {
+          Object.defineProperty(window, "innerWidth", {
+            configurable: true,
+            value: rem * fontSize + difference,
+          });
+          const css = window.matchMedia(`(min-width: ${rem}rem)`);
+          const hook = renderHook(() => useIsMobile(pixels));
+          expect(hook.result.current).toBe(!css.matches);
+          hook.unmount();
+        }
+      }
+    },
+  );
+
+  it("uses media query changes when the browser font size changes at a fixed width", () => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1024,
+    });
+    const { result } = renderHook(() => useIsMobile());
+    expect(result.current).toBe(false);
+
+    act(() => {
+      initialFontSize = 24;
+      listeners.forEach((listener) => listener({} as MediaQueryListEvent));
+    });
     expect(result.current).toBe(true);
   });
 

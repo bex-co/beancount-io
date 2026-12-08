@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import Cookies from "js-cookie";
+import { matchesViewport } from "@/test/viewport-media";
 import {
   Sidebar,
   SidebarContent,
@@ -41,7 +42,8 @@ function Probe() {
   );
 }
 
-function renderAt(width: number) {
+function renderAt(width: number, fontSize = 16) {
+  initialFontSize = fontSize;
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
     value: width,
@@ -64,6 +66,7 @@ const sidebar = () =>
 const trigger = () => screen.getByRole("button", { name: /sidebar/i });
 
 let originalMatchMedia: typeof window.matchMedia;
+let initialFontSize = 16;
 
 beforeEach(() => {
   Cookies.remove(SIDEBAR_STATE_COOKIE, { path: "/" });
@@ -73,7 +76,7 @@ beforeEach(() => {
     configurable: true,
     value: (query: string): MediaQueryList =>
       ({
-        matches: false,
+        matches: matchesViewport(query, initialFontSize),
         media: query,
         onchange: null,
         addListener: vi.fn(),
@@ -122,6 +125,25 @@ describe("the sidebar on a tablet (768–1279px)", () => {
     // The rail's look from the first paint, before script knows the width.
     expect(sidebar()).toHaveAttribute("data-rail", "auto");
     expect(trigger()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the mobile drawer when a larger browser font puts md past the viewport", () => {
+    renderAt(1024, 24);
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger());
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-mobile", "true");
+    expect(screen.getByRole("link", { name: "Journal" })).toBeVisible();
+  });
+
+  it("keeps the rail usable when a larger browser font puts xl past the viewport", () => {
+    renderAt(1440, 20);
+    expect(screen.getByTestId("probe")).toHaveTextContent("collapsed tablet");
+    expect(trigger()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger());
+    expect(sidebar()).toHaveAttribute("data-state", "expanded");
+    expect(sidebar()).not.toHaveAttribute("data-rail");
+    expect(trigger()).toHaveAttribute("aria-expanded", "true");
+    expect(Cookies.get(SIDEBAR_STATE_COOKIE)).toBeUndefined();
   });
 
   it("opens over the page without remembering it, and closes on Escape", () => {

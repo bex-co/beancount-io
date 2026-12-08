@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -81,8 +82,10 @@ describe("UserNav", () => {
     window.innerWidth = 1440;
     vi.stubGlobal(
       "matchMedia",
-      vi.fn(() => ({
-        matches: window.innerWidth < 768,
+      vi.fn((query: string) => ({
+        get matches() {
+          return matchesViewport(query);
+        },
         addEventListener: (_: string, listener: () => void) =>
           viewportListeners.add(listener),
         removeEventListener: (_: string, listener: () => void) =>

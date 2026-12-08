@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import {
   ApolloClient,
   ApolloLink,
@@ -87,7 +88,7 @@ async function setup(
 ) {
   vi.stubGlobal("innerWidth", 1440);
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
+    matches: matchesViewport(query),
     media: query,
     onchange: null,
     addEventListener: vi.fn(),

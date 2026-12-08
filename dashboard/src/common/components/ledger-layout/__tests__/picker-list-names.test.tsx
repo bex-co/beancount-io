@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -65,7 +66,7 @@ describe("sidebar picker list names", () => {
       writable: true,
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

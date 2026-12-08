@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -88,7 +89,7 @@ describe("LedgerSwitcher", () => {
       writable: true,
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
-        matches: false,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),
@@ -191,20 +192,6 @@ describe("LedgerSwitcher", () => {
 
   it("closes the narrow sidebar drawer after selecting another ledger", async () => {
     const user = userEvent.setup();
-    Object.defineProperty(window, "matchMedia", {
-      writable: true,
-      configurable: true,
-      value: vi.fn().mockImplementation((query: string) => ({
-        matches: query.includes("max-width"),
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    });
     Object.defineProperty(window, "innerWidth", {
       writable: true,
       configurable: true,

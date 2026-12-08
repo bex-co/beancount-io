@@ -6,7 +6,7 @@ import {
   SidebarProvider,
   useSidebar,
 } from "../sidebar";
-import { MOBILE_BREAKPOINT } from "@/common/hooks/use-mobile";
+import { matchesViewport } from "@/test/viewport-media";
 
 // Test component that uses the useSidebar hook
 function TestComponent() {
@@ -35,7 +35,7 @@ describe("Sidebar", () => {
 
     // Mock window.matchMedia
     const mockMatchMedia = (query: string) => {
-      const matches = window.innerWidth < MOBILE_BREAKPOINT;
+      const matches = matchesViewport(query);
       const mql: MediaQueryList = {
         matches,
         media: query,

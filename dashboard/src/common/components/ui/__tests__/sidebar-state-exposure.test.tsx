@@ -16,7 +16,7 @@ import {
   SIDEBAR_WIDTH_ICON_PX,
   SIDEBAR_WIDTH_STEP_PX,
 } from "../sidebar-state";
-import { MOBILE_BREAKPOINT } from "@/common/hooks/use-mobile";
+import { matchesViewport } from "@/test/viewport-media";
 
 /**
  * The rail is a window splitter and the trigger is a disclosure control, so
@@ -90,7 +90,7 @@ beforeEach(() => {
     configurable: true,
     value: (query: string): MediaQueryList =>
       ({
-        matches: window.innerWidth < MOBILE_BREAKPOINT,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

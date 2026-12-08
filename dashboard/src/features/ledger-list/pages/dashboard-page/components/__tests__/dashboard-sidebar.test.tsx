@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   fireEvent,
@@ -218,7 +219,7 @@ describe("DashboardSidebar", () => {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => ({
-        matches: false,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

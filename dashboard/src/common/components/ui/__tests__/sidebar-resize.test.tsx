@@ -10,7 +10,7 @@ import {
   SIDEBAR_DEFAULT_WIDTH_PX,
 } from "../sidebar-state";
 // SIDEBAR_COLLAPSE_AT_PX = 140; clientX 100 is below it, 160/300 above.
-import { MOBILE_BREAKPOINT } from "@/common/hooks/use-mobile";
+import { matchesViewport } from "@/test/viewport-media";
 
 // The isomorphic cookie helper resolves to its server (no-op write) branch
 // under vitest; back it with real js-cookie so persistence round-trips through
@@ -75,7 +75,7 @@ describe("SidebarRail drag-to-resize", () => {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => ({
-        matches: window.innerWidth < MOBILE_BREAKPOINT,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),
@@ -211,7 +211,7 @@ describe("SidebarProvider persistence", () => {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => ({
-        matches: false,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

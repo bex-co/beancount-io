@@ -1,3 +1,4 @@
+import { matchesViewport } from "@/test/viewport-media";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
@@ -31,7 +32,7 @@ beforeEach(() => {
     writable: true,
     configurable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
+      matches: matchesViewport(query),
       media: query,
       onchange: null,
       addListener: vi.fn(),

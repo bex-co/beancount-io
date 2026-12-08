@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { FileSpreadsheet } from "lucide-react";
 import { LedgerSidebarGroup } from "../ledger-sidebar-group";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
-import { MOBILE_BREAKPOINT } from "@/common/hooks/use-mobile";
+import { matchesViewport } from "@/test/viewport-media";
 
 // Stub the router Link as a plain anchor so the flyout can render without a
 // RouterProvider; we only care about the flyout's open/select behavior here.
@@ -74,7 +74,7 @@ describe("LedgerSidebarGroup", () => {
       writable: true,
       configurable: true,
       value: (query: string): MediaQueryList => ({
-        matches: window.innerWidth < MOBILE_BREAKPOINT,
+        matches: matchesViewport(query),
         media: query,
         onchange: null,
         addListener: vi.fn(),

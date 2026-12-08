@@ -52,16 +52,14 @@ function findSidebarTriggerOnPage(): HTMLElement | null {
 }
 
 /**
- * Three tiers by screen width. A phone (below 768px) opens the sidebar as a
- * sheet over the page. A tablet or small laptop (768–1279px) keeps it as the
- * icon rail, so navigation is always one tap away, and opens it over the page
- * rather than beside it, so the content never narrows. From 1280px it sits
- * beside the page, open by default, and the reader's open or collapsed choice
- * is kept. The rail's look before hydration comes from the `rail` variant in
- * style.css, which answers the same media query.
+ * Below 48rem the sidebar opens as a sheet. From 48rem to below 80rem it
+ * rests as an icon rail and opens over the page. From 80rem it sits beside
+ * the page and keeps the reader's open or collapsed choice. The hook uses
+ * the same rem breakpoints as Tailwind's md and xl and the `rail` variant in
+ * style.css, so these tiers follow the browser's font size from first paint.
  *
  * A workspace page (the Files editor) can ask for the tablet tier at every
- * width from 768px with `railOnly`: its own panes need the room, so the
+ * width from 48rem with `railOnly`: its own panes need the room, so the
  * sidebar rests as the rail and opens over the page. The reader's wide-screen
  * choice is not touched and returns on the next page.
  */
@@ -79,7 +77,7 @@ type SidebarContextProps = {
   setOpenMobile: React.Dispatch<React.SetStateAction<boolean>>;
   isMobile: boolean;
   /**
-   * 768–1279px, or any width from 768px on a `railOnly` page: the sidebar
+   * 48rem to below 80rem, or from 48rem on a `railOnly` page: the sidebar
    * rests as its rail and opens over the page.
    */
   isTablet: boolean;
@@ -127,7 +125,7 @@ function SidebarProvider({
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Rest as the rail at every width from 768px (see the tiers above). */
+  /** Rest as the rail at every width from 48rem (see the tiers above). */
   railOnly?: boolean;
 }) {
   const isMobile = useIsMobile(SIDEBAR_SHEET_BREAKPOINT);

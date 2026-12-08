@@ -12,7 +12,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "../sidebar";
-import { MOBILE_BREAKPOINT } from "@/common/hooks/use-mobile";
+import { matchesViewport } from "@/test/viewport-media";
 
 /**
  * The narrow sidebar is a controlled Radix Sheet with no `SheetTrigger`, so Radix
@@ -38,7 +38,7 @@ describe("narrow sidebar focus restoration", () => {
       configurable: true,
       value: (query: string): MediaQueryList =>
         ({
-          matches: window.innerWidth < MOBILE_BREAKPOINT,
+          matches: matchesViewport(query),
           media: query,
           onchange: null,
           addListener: vi.fn(),

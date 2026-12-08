@@ -10,7 +10,7 @@ function detectMobileFromUA(): boolean {
   return MOBILE_UA_REGEX.test(getUserAgent());
 }
 
-/** Narrower than `breakpoint` (768 by default) once the viewport is known. */
+/** Below a Tailwind breakpoint, expressed in pixels at a 16px font size. */
 export function useIsMobile(breakpoint = MOBILE_BREAKPOINT) {
   const [isMobile, setIsMobile] = React.useState<boolean>(detectMobileFromUA);
 
@@ -20,13 +20,12 @@ export function useIsMobile(breakpoint = MOBILE_BREAKPOINT) {
       setIsMobile(window.innerWidth < breakpoint);
       return;
     }
-    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const onChange = () => {
-      setIsMobile(window.innerWidth < breakpoint);
-    };
-    mql.addEventListener("change", onChange);
-    setIsMobile(window.innerWidth < breakpoint);
-    return () => mql.removeEventListener("change", onChange);
+    // Media-query rem units use the browser's font setting, like Tailwind.
+    const media = window.matchMedia(`(min-width: ${breakpoint / 16}rem)`);
+    const update = () => setIsMobile(!media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
   }, [breakpoint]);
 
   return isMobile;
