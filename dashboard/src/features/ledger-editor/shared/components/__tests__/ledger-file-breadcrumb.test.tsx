@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
+import { chevronDirections } from "@/test/tailwind";
 import LedgerFileBreadcrumb from "../ledger-file-breadcrumb";
 
 const rootPath = "/ledger/alice/books/files/tree/main";
@@ -78,6 +79,21 @@ describe("LedgerFileBreadcrumb", () => {
         rootPath + "/FY%202024" + filters,
       ),
     );
+  });
+
+  it("separates folders and the filename with arrows that follow the page direction", async () => {
+    const { container } = await renderLedgerNavigation(
+      <LedgerFileBreadcrumb type="file" path="accounts/2026/main.bean" />,
+      "files",
+    );
+    const arrows = container.querySelectorAll(".lucide-chevron-right");
+    expect(arrows).toHaveLength(3);
+    for (const arrow of arrows) {
+      expect(await chevronDirections(arrow)).toEqual({
+        ltr: "right",
+        rtl: "left",
+      });
+    }
   });
 
   // jsdom does no layout, so these pin the classes that keep a folder's name

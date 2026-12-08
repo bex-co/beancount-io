@@ -99,7 +99,7 @@ export function MonthSummary({
               }}
               aria-label={t("common.previous")}
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-4 rtl:rotate-180" />
             </Button>
             <span className="min-w-[9.5rem] text-center text-sm font-semibold text-foreground">
               {formatPeriodMonth(selectedDate, language)}
@@ -118,7 +118,7 @@ export function MonthSummary({
               }}
               aria-label={t("common.next")}
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-4 rtl:rotate-180" />
             </Button>
           </div>
           {lastEntry && (

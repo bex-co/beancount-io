@@ -416,7 +416,7 @@ export default function LedgerOverviewPage() {
         className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
       >
         {t("page.overview.updatePrices")}
-        <ArrowRight aria-hidden="true" className="size-4" />
+        <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />
       </Link>
     </div>
   ) : null;

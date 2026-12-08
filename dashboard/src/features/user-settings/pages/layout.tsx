@@ -27,7 +27,7 @@ function LayoutHeader() {
                 "text-muted-foreground hover:text-foreground transition-colors",
             })}
           >
-            <ArrowLeft className="h-4 w-4 mr-2" />
+            <ArrowLeft className="h-4 w-4 me-2 rtl:rotate-180" />
             <span>{t("common.back")}</span>
           </DashboardBackLink>
         </div>

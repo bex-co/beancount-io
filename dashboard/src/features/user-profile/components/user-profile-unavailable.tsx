@@ -46,7 +46,7 @@ export function UserProfileUnavailable({
         <div className="mt-6 flex justify-center gap-3">
           <Button variant="outline" asChild>
             <Link to="/ledger" {...EXACT_PAGE_LINK}>
-              <ArrowLeft aria-hidden="true" className="size-4" />
+              <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
               {t("page.dashboard.goToDashboard")}
             </Link>
           </Button>

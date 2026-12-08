@@ -83,7 +83,7 @@ function PaginationPrevious({
       className={cn("gap-1 px-2.5 sm:pl-2.5", className)}
       {...props}
     >
-      <ChevronLeftIcon />
+      <ChevronLeftIcon className="rtl:rotate-180" />
       <span className="hidden sm:block">{t("common.previous")}</span>
     </PaginationLink>
   );
@@ -102,7 +102,7 @@ function PaginationNext({
       {...props}
     >
       <span className="hidden sm:block">{t("common.nextPage")}</span>
-      <ChevronRightIcon />
+      <ChevronRightIcon className="rtl:rotate-180" />
     </PaginationLink>
   );
 }

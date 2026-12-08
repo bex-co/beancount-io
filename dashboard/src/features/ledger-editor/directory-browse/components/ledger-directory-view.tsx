@@ -457,7 +457,7 @@ export default function LedgerDirectoryView({
                 className="flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:px-4"
                 aria-label={t("common.back")}
               >
-                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <ArrowLeft className="h-4 w-4 shrink-0 rtl:rotate-180" />
                 <span>{t("common.back")}</span>
               </Button>
             )}

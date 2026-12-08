@@ -141,7 +141,7 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
                   }}
                 >
                   {t("commits.changes")}
-                  <ArrowRight className="size-4" />
+                  <ArrowRight className="size-4 rtl:rotate-180" />
                 </Link>
               </Button>
             </div>

@@ -84,7 +84,7 @@ export function JournalPostingToggle({
       {expanded ? (
         <ChevronDown className="size-3.5" />
       ) : (
-        <ChevronRight className="size-3.5" />
+        <ChevronRight className="size-3.5 rtl:rotate-180" />
       )}
       <span className="min-w-[2ch] text-left text-xs tabular-nums">
         {formatCount(amount)}

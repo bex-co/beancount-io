@@ -43,7 +43,7 @@ export function ChartDataTable({
       >
         <ChevronRight
           aria-hidden="true"
-          className="size-4 transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none"
+          className="size-4 transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none rtl:rotate-180 rtl:group-open:rotate-90"
         />
         {summary}
       </summary>

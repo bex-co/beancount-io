@@ -64,6 +64,33 @@ export function parseRules(css: string): Map<string, string> {
   return rules;
 }
 
+/**
+ * Resolve the rotate and horizontal scale of a rendered Lucide chevron.
+ * jsdom does not apply Tailwind's nested direction and open-state selectors.
+ */
+export async function chevronDirections(icon: Element) {
+  const rules = parseRules(await compileAppCss([...icon.classList]));
+  const open = icon.closest("details")?.hasAttribute("open");
+  const intrinsicRotation = icon.classList.contains("lucide-chevron-left")
+    ? 180
+    : 0;
+  const points = ["right", "down", "left", "up"];
+  const direction = (dir: "ltr" | "rtl") => {
+    let rotation = 0;
+    let flip = 0;
+    for (const [name, body] of rules) {
+      if (!icon.classList.contains(name)) continue;
+      if (body.includes(":dir(rtl)") && dir !== "rtl") continue;
+      if (body.includes("[open]") && !open) continue;
+      const degrees = /\brotate:\s*(-?\d+)deg/.exec(body)?.[1];
+      if (degrees !== undefined) rotation = Number(degrees);
+      if (/--tw-scale-x:[^;]*\* -1/.test(body)) flip = 180;
+    }
+    return points[((intrinsicRotation + rotation + flip + 360) % 360) / 90];
+  };
+  return { ltr: direction("ltr"), rtl: direction("rtl") };
+}
+
 type Side = "left" | "right";
 
 /**

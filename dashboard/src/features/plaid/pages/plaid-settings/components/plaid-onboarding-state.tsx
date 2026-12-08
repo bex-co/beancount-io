@@ -67,8 +67,8 @@ function GetStartedButton({ ledgerId }: { ledgerId: string }) {
         <>{t("plaid.connectedSuccessfully")}</>
       ) : (
         <>
-          <span className="mr-2">{t("plaid.onboarding.getStarted")}</span>
-          <ArrowRight className="h-4 w-4" />
+          <span className="me-2">{t("plaid.onboarding.getStarted")}</span>
+          <ArrowRight className="h-4 w-4 rtl:rotate-180" />
         </>
       )}
     </Button>

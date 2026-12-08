@@ -35,7 +35,7 @@ export function BillingSummaryLink() {
           className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
         >
           {t("userSettings.billing")}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-4 w-4 rtl:rotate-180" />
         </Link>
       </CardContent>
     </Card>

@@ -597,8 +597,10 @@ function FolderRow({
         <ChevronRight
           aria-hidden="true"
           className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none rtl:-scale-x-100",
-            isOpen && "rotate-90 rtl:rotate-90",
+            "size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
+            // Open points down in either direction. A mirror under the turn
+            // would point up (CSS scales before it rotates).
+            isOpen ? "rotate-90" : "rtl:rotate-180",
           )}
         />
         <Icon

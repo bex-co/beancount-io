@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { chevronDirections } from "@/test/tailwind";
 import { JournalPagination } from "../journal-pagination";
 
 const paginationLanguage = vi.hoisted(() => ({ current: "en" }));
@@ -131,6 +132,30 @@ describe("JournalPagination", () => {
   });
 
   describe("pagination navigation", () => {
+    it("points Previous and Next in the page direction", async () => {
+      render(
+        <JournalPagination
+          total={100}
+          limit={10}
+          offset={10}
+          setOffset={setOffsetMock}
+        />,
+      );
+      const previous = screen.getByRole("button", {
+        name: "Go to previous page",
+      });
+      const next = screen.getByRole("button", { name: "Go to next page" });
+
+      expect(await chevronDirections(previous.querySelector("svg")!)).toEqual({
+        ltr: "left",
+        rtl: "right",
+      });
+      expect(await chevronDirections(next.querySelector("svg")!)).toEqual({
+        ltr: "right",
+        rtl: "left",
+      });
+    });
+
     it("should call setOffset with 0 when clicking first page", () => {
       render(
         <JournalPagination

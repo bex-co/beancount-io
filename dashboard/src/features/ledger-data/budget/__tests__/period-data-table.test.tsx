@@ -7,6 +7,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as apolloClient from "@apollo/client/react";
+import { chevronDirections } from "@/test/tailwind";
 import { BudgetChartCard } from "../budget-chart-card";
 import { groupBudgetEntries } from "../budget-utils";
 import type { BudgetEntry } from "../types";
@@ -113,6 +114,22 @@ function periodTable() {
 }
 
 describe("budget period data", () => {
+  it("points its arrow down after opening in either direction", async () => {
+    renderDining();
+    const summary = screen.getByText("Period data");
+    const arrow = summary.querySelector("svg")!;
+
+    expect(await chevronDirections(arrow)).toEqual({
+      ltr: "right",
+      rtl: "left",
+    });
+    await userEvent.click(summary);
+    expect(await chevronDirections(arrow)).toEqual({
+      ltr: "down",
+      rtl: "down",
+    });
+  });
+
   it("lists each plotted period with its target and actual", async () => {
     const user = userEvent.setup();
     renderDining();

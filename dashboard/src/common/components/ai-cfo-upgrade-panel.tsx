@@ -195,7 +195,7 @@ function UpgradePlans({
                 {popular ? (
                   <Crown className="h-3.5 w-3.5" />
                 ) : (
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                 )}
                 {t("aiAgent.upgradeCta")}
               </UpgradePromptLink>

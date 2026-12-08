@@ -560,7 +560,7 @@ export function BudgetChartCard({
             >
               <ChevronRight
                 aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform group-open/periods:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-open/periods:rotate-90"
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-open/periods:rotate-90 motion-reduce:transition-none rtl:rotate-180 rtl:group-open/periods:rotate-90"
               />
               {t("page.budget.budgetPeriodData")}
             </summary>

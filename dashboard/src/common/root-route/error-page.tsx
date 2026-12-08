@@ -119,7 +119,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
                 onClick={handleGoBack}
                 className="min-w-[140px]"
               >
-                <ArrowLeft className="mr-2 h-4 w-4" />
+                <ArrowLeft className="me-2 h-4 w-4 rtl:rotate-180" />
                 {t("common.goBack")}
               </Button>
               <Button

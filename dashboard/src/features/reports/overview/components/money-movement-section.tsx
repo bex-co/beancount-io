@@ -221,7 +221,7 @@ function MovementCard({
               })}
             >
               {t("page.overview.viewAll")}
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-4 rtl:rotate-180" />
             </Link>
           </Button>
         </div>

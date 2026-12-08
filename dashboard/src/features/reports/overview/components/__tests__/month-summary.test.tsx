@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import { chevronDirections } from "@/test/tailwind";
 import { MonthSummary } from "../month-summary";
 import { useOverviewMonth } from "../../hooks/use-overview-month";
 import type { DataSeries, IntervalDataSeries } from "../../lib/overview-utils";
@@ -209,6 +210,52 @@ describe("the month summary", () => {
     await user.click(screen.getByRole("button", { name: "Previous" }));
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(summary()).toBe("July 2026");
+  });
+
+  it("points the month stepper outward in both directions", async () => {
+    await renderSummary(
+      <Summary
+        income={income}
+        expenses={expenses}
+        dataThrough="2026-09-30"
+        today="2026-10-02"
+      />,
+    );
+    const stepper = within(screen.getByRole("group", { name: "Month shown" }));
+    const previous = stepper.getByRole("button", { name: "Previous" });
+    const next = stepper.getByRole("button", { name: "Next" });
+
+    expect(await chevronDirections(previous.querySelector("svg")!)).toEqual({
+      ltr: "left",
+      rtl: "right",
+    });
+    expect(await chevronDirections(next.querySelector("svg")!)).toEqual({
+      ltr: "right",
+      rtl: "left",
+    });
+  });
+
+  it("points Period data toward the inline end when closed and down when open", async () => {
+    await renderSummary(
+      <Summary
+        income={income}
+        expenses={expenses}
+        dataThrough="2026-09-30"
+        today="2026-10-02"
+      />,
+    );
+    const disclosure = screen.getByText("Period data");
+    const arrow = disclosure.querySelector("svg")!;
+
+    expect(await chevronDirections(arrow)).toEqual({
+      ltr: "right",
+      rtl: "left",
+    });
+    await userEvent.click(disclosure);
+    expect(await chevronDirections(arrow)).toEqual({
+      ltr: "down",
+      rtl: "down",
+    });
   });
 
   it("keeps the operating currency and names the omitted units as the month changes", async () => {
