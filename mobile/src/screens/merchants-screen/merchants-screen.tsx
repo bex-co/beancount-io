@@ -57,7 +57,7 @@ import {
 } from "./selectors/merchant-sections";
 import { usePayeeRecurrence } from "./use-payee-recurrence";
 import { merchantsSortButtonLabelKey } from "./sort-button-label";
-import { letterSpacing } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, letterSpacing } from "@/common/rtl";
 import { localizeDigits } from "@/common/date-format";
 
 const getStyles = (theme: ColorTheme) =>
@@ -108,6 +108,7 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textTransform: "uppercase",
       letterSpacing: letterSpacing(0.4),
+      textAlign: LEADING_TEXT_ALIGN,
     },
     emptyContainer: {
       flex: 1,

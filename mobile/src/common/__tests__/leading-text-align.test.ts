@@ -100,6 +100,9 @@ const SURFACES: [string, string][] = [
   // Stacked day section header date on Account Detail at accessibility sizes
   // (w23-routine/292).
   ["screens/transactions-screen/date-section-header.tsx", "date"],
+  // Merchants section headers ("RECURRING" / "ALL MERCHANTS") over mirrored
+  // merchant rows (w23-routine/293).
+  ["screens/merchants-screen/merchants-screen.tsx", "sectionHeaderText"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
