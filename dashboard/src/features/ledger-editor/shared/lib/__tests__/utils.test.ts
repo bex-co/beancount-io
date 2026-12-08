@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Buffer } from "node:buffer";
 import {
   getParentPath,
-  formatFileSize,
   getFileExtension,
   isImageFile,
   isTextFile,
@@ -62,106 +61,6 @@ describe("Files Utility", () => {
     it("should handle paths with special characters", () => {
       const result = getParentPath("folder-name/sub_folder/file.txt");
       expect(result).toBe("folder-name/sub_folder");
-    });
-  });
-
-  describe("formatFileSize", () => {
-    it.each([
-      [0, "0 B"],
-      [1, "1 B"],
-      [30, "30 B"],
-      [12_000_000, "11.4 MB"],
-      [1024 * 1024, "1 MB"],
-    ] as const)(
-      "formats %s bytes with the requested single decimal precision",
-      (bytes, expected) => {
-        expect(formatFileSize(bytes, 1)).toBe(expected);
-      },
-    );
-
-    it("retains two decimal precision for existing callers that omit the option", () => {
-      expect(formatFileSize(12_000_000)).toBe("11.44 MB");
-    });
-
-    it("should format 0 bytes", () => {
-      const result = formatFileSize(0);
-      expect(result).toBe("0 B");
-    });
-
-    it("should format bytes (less than 1 KB)", () => {
-      expect(formatFileSize(1)).toBe("1 B");
-      expect(formatFileSize(512)).toBe("512 B");
-      expect(formatFileSize(1023)).toBe("1023 B");
-    });
-
-    it("should format kilobytes", () => {
-      expect(formatFileSize(1024)).toBe("1 KB");
-      expect(formatFileSize(2048)).toBe("2 KB");
-      expect(formatFileSize(1536)).toBe("1.5 KB");
-    });
-
-    it("should format megabytes", () => {
-      expect(formatFileSize(1024 * 1024)).toBe("1 MB");
-      expect(formatFileSize(1024 * 1024 * 2)).toBe("2 MB");
-      expect(formatFileSize(1024 * 1024 * 1.5)).toBe("1.5 MB");
-    });
-
-    it("should format gigabytes", () => {
-      expect(formatFileSize(1024 * 1024 * 1024)).toBe("1 GB");
-      expect(formatFileSize(1024 * 1024 * 1024 * 2)).toBe("2 GB");
-      expect(formatFileSize(1024 * 1024 * 1024 * 1.5)).toBe("1.5 GB");
-    });
-
-    it("should round to 2 decimal places", () => {
-      expect(formatFileSize(1536)).toBe("1.5 KB");
-      expect(formatFileSize(1234)).toBe("1.21 KB");
-      expect(formatFileSize(1234567)).toBe("1.18 MB");
-    });
-
-    it("should handle edge case at KB boundary", () => {
-      expect(formatFileSize(1023)).toBe("1023 B");
-      expect(formatFileSize(1024)).toBe("1 KB");
-      expect(formatFileSize(1025)).toBe("1 KB");
-    });
-
-    it("should handle edge case at MB boundary", () => {
-      const oneMB = 1024 * 1024;
-      expect(formatFileSize(oneMB - 1)).toBe("1024 KB");
-      expect(formatFileSize(oneMB)).toBe("1 MB");
-      expect(formatFileSize(oneMB + 1)).toBe("1 MB");
-    });
-
-    it("should handle edge case at GB boundary", () => {
-      const oneGB = 1024 * 1024 * 1024;
-      expect(formatFileSize(oneGB - 1)).toBe("1024 MB");
-      expect(formatFileSize(oneGB)).toBe("1 GB");
-      expect(formatFileSize(oneGB + 1)).toBe("1 GB");
-    });
-
-    it("should handle fractional kilobytes", () => {
-      expect(formatFileSize(1536)).toBe("1.5 KB");
-      expect(formatFileSize(2560)).toBe("2.5 KB");
-    });
-
-    it("should handle fractional megabytes", () => {
-      expect(formatFileSize(1024 * 1024 * 2.75)).toBe("2.75 MB");
-    });
-
-    it("should handle large file sizes", () => {
-      const result = formatFileSize(1024 * 1024 * 1024 * 10);
-      expect(result).toBe("10 GB");
-    });
-
-    it("should handle very small non-zero values", () => {
-      expect(formatFileSize(1)).toBe("1 B");
-      expect(formatFileSize(10)).toBe("10 B");
-      expect(formatFileSize(100)).toBe("100 B");
-    });
-
-    it("should handle values just under size boundaries", () => {
-      expect(formatFileSize(1023)).toBe("1023 B");
-      expect(formatFileSize(1024 * 1024 - 1)).toBe("1024 KB");
-      expect(formatFileSize(1024 * 1024 * 1024 - 1)).toBe("1024 MB");
     });
   });
 

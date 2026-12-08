@@ -23,7 +23,10 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
-  useTranslations: () => ({ t: (key: string) => key }),
+  useTranslations: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
 vi.mock("@/common/lib/utils/encode", () => ({
   base64Decode: (value: string) => value,

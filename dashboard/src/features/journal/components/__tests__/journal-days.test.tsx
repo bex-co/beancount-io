@@ -83,10 +83,14 @@ const bonus = transaction("bonus", "2017-09-07", "Hoogle", "Bonus", [
 
 async function renderDays(
   entries: JournalDirectiveType[],
-  options: { showPostings?: boolean; onEntryClick?: () => void } = {},
+  options: {
+    showPostings?: boolean;
+    onEntryClick?: () => void;
+    language?: string;
+  } = {},
 ) {
   const localization = createLocalization();
-  await localization.changeLanguage("en");
+  await localization.changeLanguage(options.language ?? "en");
   render(
     <LocalizationProvider localization={localization}>
       <LedgerProviderContext.Provider value={ledger}>
@@ -203,5 +207,31 @@ describe("the Journal as a ledger of days", () => {
     // A break opportunity after each colon, none inside a segment.
     expect(account.querySelectorAll("wbr")).toHaveLength(3);
     expect(account.closest("li")).toHaveTextContent("-33.71 USD");
+  });
+
+  // Latin `+14` and `16` sat beside Persian amounts, and the row position
+  // stayed Latin in the buttons' names (w5/1272).
+  it("writes the posting count, the accounts left out and the row in Persian digits", async () => {
+    const payroll = transaction("payroll", "2017-09-07", "Hoogle", "Payroll", [
+      posting("Assets:US:BofA:Checking", "4500.00"),
+      ...Array.from({ length: 15 }, (_, index) =>
+        posting(`Income:US:Hoogle:Line${index + 1}`, "-300.00"),
+      ),
+    ]);
+    await renderDays([dinner, payroll], { language: "fa" });
+
+    expect(
+      screen.getByRole("button", {
+        name: /^نمایش ۱۶ ردیف حسابداری برای .* \(ردیف ۲\)$/,
+      }),
+    ).toHaveTextContent(/^۱۶$/);
+    expect(screen.getByText("+۱۴")).toBeInTheDocument();
+    // Where the accounts have no column, they follow the narration (the
+    // matcher reads its no-break space as a space).
+    expect(screen.getByText(/ \+۱۴$/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/\+14|\b16\b/);
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).not.toHaveAccessibleName(/ردیف \d/);
+    }
   });
 });

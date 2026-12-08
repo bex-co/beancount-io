@@ -2,6 +2,8 @@ import { Bot, Crown, Sparkles, ArrowRight } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatPercent } from "@/common/hooks/use-format-percent";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAiCfoUsage } from "@/common/hooks/use-ai-cfo-usage";
 import { useHidesBilling } from "@/common/hooks/use-hides-billing";
@@ -21,6 +23,9 @@ import { useMoneyFormat } from "@/features/user-settings/pages/general/use-money
 
 export function AiCfoUpgradePanel({ className }: { className?: string } = {}) {
   const { t } = useTranslations();
+  // The app language's digits, not the browser's (w5/1272).
+  const formatCount = useFormatCount();
+  const formatPercent = useFormatPercent();
   const { tier, isLoading: limitsLoading } = useUserLimits();
   const {
     aiCfoTokensUsed,
@@ -67,8 +72,8 @@ export function AiCfoUpgradePanel({ className }: { className?: string } = {}) {
             </h3>
             <p className="text-xs text-muted-foreground">
               {t("aiAgent.upgradeDescription", {
-                used: aiCfoTokensUsed.toLocaleString(),
-                max: aiCfoTokensMax.toLocaleString(),
+                used: formatCount(aiCfoTokensUsed),
+                max: formatCount(aiCfoTokensMax),
               })}
             </p>
           </div>
@@ -78,13 +83,12 @@ export function AiCfoUpgradePanel({ className }: { className?: string } = {}) {
         <div className="mt-3">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[11px] font-medium text-muted-foreground">
-              {aiCfoTokensUsed.toLocaleString()} /{" "}
-              {aiCfoTokensMax.toLocaleString()}
+              {formatCount(aiCfoTokensUsed)} / {formatCount(aiCfoTokensMax)}
             </span>
             <span
               className={`text-[11px] font-semibold ${isAtLimit ? "text-destructive" : "text-amber-600 dark:text-amber-400"}`}
             >
-              {Math.round(percentage)}%
+              {formatPercent(percentage / 100, 0)}
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-amber-100 dark:bg-amber-900/30">
@@ -119,6 +123,7 @@ function UpgradePlans({
   quotas: readonly TierQuota[] | null | undefined;
 }) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const formatMoney = useMoneyFormat();
   const { storeUpgradeKey, sellsHere } = useUpgradeChannel();
 
@@ -171,7 +176,7 @@ function UpgradePlans({
 
             <p className="text-xs text-muted-foreground mb-3">
               {t("aiAgent.tokensPerMonth", {
-                count: tokens.toLocaleString(),
+                count: formatCount(tokens),
               })}
             </p>
 

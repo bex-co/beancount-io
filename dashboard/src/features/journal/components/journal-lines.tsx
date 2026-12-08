@@ -9,6 +9,7 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
 import { summarizeTransaction } from "@/common/lib/beancount/transaction-summary";
 import { getClickableRowProps } from "@/common/components/clickable-row";
@@ -93,6 +94,7 @@ function LineRows({
   register?: JournalRegister;
 }) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const directive = item.directive;
   const transaction = isJournalTransaction(directive) ? directive : null;
   const balance = isJournalBalance(directive) ? directive : null;
@@ -135,6 +137,8 @@ function LineRows({
     [item.change, money.accountFilter, register, summary, transaction],
   );
   const flowTitle = flow?.accounts.join(flow.directed ? " → " : " · ");
+  // How many more accounts, in the language's digits (w5/1272).
+  const more = flow && flow.more > 0 ? `+${formatCount(flow.more)}` : null;
   const [shortFirst, shortSecond] = shortAccountNames(flow?.accounts ?? []);
   const [firstAccount, secondAccount] = flow?.accounts ?? [];
   const postingsVisible = showPostings || expanded;
@@ -367,8 +371,8 @@ function LineRows({
                     {shortSecond}
                   </span>
                   {/* How many more accounts, kept when the names are cut. */}
-                  {flow.more > 0 && (
-                    <span className="shrink-0 max-sm:hidden">{`\u00a0+${flow.more}`}</span>
+                  {more && (
+                    <span className="shrink-0 max-sm:hidden">{`\u00a0${more}`}</span>
                   )}
                 </>
               )}
@@ -406,7 +410,7 @@ function LineRows({
                 {shortSecond &&
                   flowSeparator(flow.directed, "me-1 inline align-[-1px]")}
                 {shortSecond}
-                {flow.more > 0 && `\u00a0+${flow.more}`}
+                {more && `\u00a0${more}`}
               </span>
             </p>
           )}
@@ -464,10 +468,8 @@ function LineRows({
                     </span>
                   </>
                 )}
-                {flow.more > 0 && (
-                  <span className="shrink-0 whitespace-nowrap">
-                    +{flow.more}
-                  </span>
+                {more && (
+                  <span className="shrink-0 whitespace-nowrap">{more}</span>
                 )}
               </span>
             )}
@@ -488,10 +490,8 @@ function LineRows({
                     />
                   </>
                 )}
-                {flow.more > 0 && (
-                  <span className="shrink-0 whitespace-nowrap">
-                    +{flow.more}
-                  </span>
+                {more && (
+                  <span className="shrink-0 whitespace-nowrap">{more}</span>
                 )}
               </span>
             )}

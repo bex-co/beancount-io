@@ -267,9 +267,10 @@ describe("upload size enforcement with native files and readers", () => {
         expect(choose).toHaveBeenCalledTimes(1);
         await user.upload(picker(), files);
       } else drop(files);
+      // German writes the size with its own decimal comma (w5/1272).
+      const big = language === "de" ? "11,4 MB" : "11.4 MB";
       for (const [file, size] of files.map(
-        (file, index) =>
-          [file, ["11.4 MB", "0 B", "1 B", "30 B"][index]] as const,
+        (file, index) => [file, [big, "0 B", "1 B", "30 B"][index]] as const,
       )) {
         expect(screen.getByText(file.name).parentElement).toHaveTextContent(
           `(${size})`,

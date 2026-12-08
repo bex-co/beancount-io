@@ -16,11 +16,8 @@ import { cn } from "@/common/lib/utils/utils";
 import { formatDateTime } from "@/common/lib/format";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useHydrated } from "@/common/hooks/use-hydrated";
-import {
-  compareDirEntries,
-  formatFileSize,
-  getParentPath,
-} from "../../shared/lib/utils";
+import { formatFileSize } from "@/common/lib/format/format-file-size";
+import { compareDirEntries, getParentPath } from "../../shared/lib/utils";
 import LedgerFileBreadcrumb from "../../shared/components/ledger-file-breadcrumb";
 import { FilePaneHeader } from "../../shared/components/files-workspace";
 import { ErrorCount } from "../../shared/components/error-count";
@@ -150,7 +147,7 @@ export default function LedgerDirectoryView({
   const dirContent = data?.getLedgerDirContent;
   const navigate = useNavigate();
   const fileNavigate = useFileNavigate();
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
   const branch = "main";
 
@@ -337,7 +334,7 @@ export default function LedgerDirectoryView({
                     {/* Read as "name, size, date", not run together. */}
                     <span className="sr-only">, </span>
                     <span className="whitespace-nowrap">
-                      {formatFileSize(item.size)}
+                      {formatFileSize(item.size, i18n.language)}
                     </span>
                   </div>
                 )}

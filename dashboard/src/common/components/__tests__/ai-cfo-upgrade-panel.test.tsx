@@ -3,14 +3,14 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { AiCfoUpgradePanel } from "../ai-cfo-upgrade-panel";
 import { TEST_LOCATION_HREF } from "@/test/mocks/router";
 
-const { mockTrack, mockStoreKey, mockHidesBilling, mockWaiting } = vi.hoisted(
-  () => ({
+const { mockTrack, mockStoreKey, mockHidesBilling, mockWaiting, mockLanguage } =
+  vi.hoisted(() => ({
     mockTrack: vi.fn(),
     mockStoreKey: { current: null as string | null },
     mockWaiting: { current: false },
     mockHidesBilling: { current: false },
-  }),
-);
+    mockLanguage: { current: "en" },
+  }));
 
 vi.mock("@tanstack/react-router", async () => {
   const { routerMock } = await import("@/test/mocks/router");
@@ -63,7 +63,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
       };
       return translations[key] || key;
     },
-    i18n: { language: "en" },
+    i18n: { language: mockLanguage.current },
   }),
 }));
 
@@ -138,6 +138,7 @@ function setMocks(
 describe("AiCfoUpgradePanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockLanguage.current = "en";
   });
 
   it("should not render while loading", () => {
@@ -269,6 +270,31 @@ describe("AiCfoUpgradePanel", () => {
     render(<AiCfoUpgradePanel />);
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
+
+  // `toLocaleString()` followed the browser, so an English browser gave a
+  // German page "1,712,345 von 2,000,000" and a Persian one Latin digits
+  // (w5/1272).
+  it.each([
+    // The matcher collapses German's no-break space before `%`.
+    ["de", "1.712.345", "2.000.000", "10.000.000", "86 %"],
+    ["fa", "۱٬۷۱۲٬۳۴۵", "۲٬۰۰۰٬۰۰۰", "۱۰٬۰۰۰٬۰۰۰", "۸۶٪"],
+  ])(
+    "writes its numbers in the app language (%s), whatever the browser's",
+    (language, used, max, organization, share) => {
+      mockLanguage.current = language;
+      setMocks("FREE", 1_712_345, 2_000_000);
+
+      render(<AiCfoUpgradePanel />);
+      expect(
+        screen.getByText(`You've used ${used} of ${max} tokens`),
+      ).toBeInTheDocument();
+      expect(screen.getByText(`${used} / ${max}`)).toBeInTheDocument();
+      expect(screen.getByText(share)).toBeInTheDocument();
+      expect(
+        screen.getByText(`${organization} tokens/month`),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("sells no plan while a Stripe plan waits to start", () => {
     mockWaiting.current = true;

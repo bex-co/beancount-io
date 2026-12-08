@@ -17,27 +17,6 @@ export const compareDirEntries = (
 };
 
 /**
- * Format file size in bytes to human readable format
- */
-export const formatFileSize = (bytes: number, decimals = 2) => {
-  if (bytes === 0) return "0 B";
-
-  // Handle negative numbers by using absolute value
-  const absBytes = Math.abs(bytes);
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(absBytes) / Math.log(k));
-
-  // Ensure i is within bounds of sizes array
-  const sizeIndex = Math.min(i, sizes.length - 1);
-  const formattedValue = parseFloat(
-    (absBytes / Math.pow(k, sizeIndex)).toFixed(decimals),
-  );
-
-  return (bytes < 0 ? "-" : "") + formattedValue + " " + sizes[sizeIndex];
-};
-
-/**
  * Get file extension from filename (lowercase)
  * Returns empty string if file has no extension
  */

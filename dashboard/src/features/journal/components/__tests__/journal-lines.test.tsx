@@ -56,6 +56,21 @@ const dinner: JournalTransaction = {
   meta: {},
 };
 
+// Sixteen postings to sixteen accounts: a row names two and counts the rest.
+const payroll: JournalTransaction = {
+  ...dinner,
+  entry_hash: "payroll",
+  flag: "*",
+  payee: "Hoogle",
+  narration: "Payroll",
+  postings: [
+    posting("Assets:US:BofA:Checking", "4500.00"),
+    ...Array.from({ length: 15 }, (_, index) =>
+      posting(`Income:US:Hoogle:Line${index + 1}`, "-300.00"),
+    ),
+  ],
+};
+
 const balance = (
   hash: string,
   diff: { number: string; currency: string } | null,
@@ -273,6 +288,37 @@ describe("the Journal's compact lines", () => {
       screen.getByText("مانده", { selector: "button" }),
     ).toBeInTheDocument();
     expect(screen.getByTitle("تأییدشده")).toHaveTextContent(/^\*/);
+  });
+
+  // The posting count and the accounts left out printed `String(n)`, and the
+  // row position stayed Latin in the buttons' names, beside Persian amounts
+  // and the Persian pager (w5/1272).
+  it("writes the posting count, the accounts left out and the row in Persian digits", async () => {
+    await renderLines([dinner, payroll], "", "fa");
+
+    const toggle = screen.getByRole("button", {
+      name: /^نمایش ۱۶ ردیف حسابداری برای .* \(ردیف ۲\)$/,
+    });
+    expect(toggle).toHaveTextContent(/^۱۶$/);
+    expect(screen.getAllByText("+۱۴").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("button", { name: /\(ردیف ۱\)$/ }).length,
+    ).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/\+14|\b16\b/);
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).not.toHaveAccessibleName(/ردیف \d/);
+    }
+  });
+
+  it("keeps English counts and rows as they were", async () => {
+    await renderLines([dinner, payroll]);
+
+    expect(
+      screen.getByRole("button", {
+        name: /^Show 16 postings for .* \(row 2\)$/,
+      }),
+    ).toHaveTextContent(/^16$/);
+    expect(screen.getAllByText("+14").length).toBeGreaterThan(0);
   });
 
   // In Beancount `*` marks a confirmed entry. Fourteen catalogs once called it

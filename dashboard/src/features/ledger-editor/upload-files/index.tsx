@@ -30,7 +30,7 @@ import {
   FilesWorkspace,
 } from "../shared/components/files-workspace";
 import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder-names";
-import { formatFileSize } from "../shared/lib/utils";
+import { formatFileSize } from "@/common/lib/format/format-file-size";
 import {
   existingNameFor,
   isPortablePath,
@@ -67,7 +67,7 @@ const UploadFilesPage = () => {
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
   const scope = `${ledgerId}\0${dirPath}`;
   const navigate = useNavigate();
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const phone = useMediaQuery("(max-width: 639px)");
   const formatError = useErrorMessage();
   // False for anonymous readers and while permissions are unresolved.
@@ -529,7 +529,7 @@ const UploadFilesPage = () => {
                               {file.name}
                             </span>
                             <span className="text-xs text-muted-foreground shrink-0">
-                              ({formatFileSize(file.size, 1)})
+                              ({formatFileSize(file.size, i18n.language, 1)})
                             </span>
                           </span>
                           {isOversized && (

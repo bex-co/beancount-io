@@ -6,6 +6,14 @@ import { formatNumber } from "@/common/lib/format/format-number";
 type TranslationParams = Record<string, string | number>;
 
 /**
+ * Params that hold a count or a 1-based position (`{count} postings`,
+ * `row {position}`, `Posting {number}`). Given as a number, each is written
+ * in the app language's digits; a string (a BQL example, a character offset
+ * already written) is left as it is.
+ */
+const NUMERIC_PARAMS = ["count", "position", "number"] as const;
+
+/**
  * A plural key (`PLURAL_BASE_KEYS`) must be given `{ count }`, from which
  * i18next picks the language's form; every other key takes optional params.
  * A key typed as plain `string` (built at runtime) keeps optional params.
@@ -83,17 +91,19 @@ export function useTranslations() {
     // i18next returns the plain string with interpolation already applied
     // Our locale files are structured as { key: string } where the string value
     // is already extracted from the { message, description } format by the extractMessages function
-    // A count reads in the language's own digits and grouping (`۱٬۰۴۴`,
-    // `1,044`), while plural selection still reads the number: i18next takes
-    // interpolated values from `replace` when it is given (w2/125).
-    const count = params?.count;
-    if (typeof count === "number" && Number.isFinite(count)) {
-      return i18nT(key, {
-        ...params,
-        replace: { ...params, count: formatNumber(count, true, i18n.language) },
-      });
+    // A count or a position reads in the language's own digits and grouping
+    // (`۱٬۰۴۴`, `1,044`), while plural selection still reads the number:
+    // i18next takes interpolated values from `replace` when it is given
+    // (w2/125, w5/1272).
+    let replace: TranslationParams | undefined;
+    for (const name of NUMERIC_PARAMS) {
+      const value = params?.[name];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        replace ??= { ...params };
+        replace[name] = formatNumber(value, true, i18n.language);
+      }
     }
-    return i18nT(key, params);
+    return replace ? i18nT(key, { ...params, replace }) : i18nT(key, params);
   };
 
   return {

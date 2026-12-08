@@ -42,7 +42,7 @@ vi.mock("@/common/hooks/use-file-navigate", () => ({
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
-  useTranslations: () => ({ t: mockT }),
+  useTranslations: () => ({ t: mockT, i18n: { language: "en" } }),
 }));
 
 vi.mock("@/common/lib/utils/encode", () => ({

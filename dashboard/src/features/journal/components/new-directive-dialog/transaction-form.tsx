@@ -44,6 +44,7 @@ import {
 } from "@/common/components/ledger-comboboxes";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import {
   getUnbalancedResidual,
   useErrorMessage,
@@ -110,6 +111,7 @@ export function TransactionForm({
   onDirtyChange,
 }: TransactionFormProps) {
   const { t, i18n } = useTranslations();
+  const formatCount = useFormatCount();
   const commaDecimal = useMemo(
     () => isCommaDecimalLanguage(i18n.language),
     [i18n.language],
@@ -675,7 +677,7 @@ export function TransactionForm({
                           aria-hidden="true"
                           className="hidden h-9 items-center justify-center text-xs font-medium text-muted-foreground lg:flex"
                         >
-                          {index + 1}
+                          {formatCount(index + 1)}
                         </div>
 
                         <FormField

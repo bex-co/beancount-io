@@ -15,6 +15,7 @@ import {
 } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { usePlaidConnection } from "../hooks/use-plaid-connection";
 
 function BenefitCard({
@@ -76,6 +77,8 @@ function GetStartedButton({ ledgerId }: { ledgerId: string }) {
 
 export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
   const { t } = useTranslations();
+  // Step numbers in the language's digits, as the card's other numbers are.
+  const formatCount = useFormatCount();
 
   return (
     <div className="space-y-8">
@@ -166,7 +169,7 @@ export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
           <div className="space-y-4">
             <div className="flex gap-4">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-semibold">
-                1
+                {formatCount(1)}
               </div>
               <div>
                 <h3 className="font-semibold">
@@ -179,7 +182,7 @@ export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
             </div>
             <div className="flex gap-4">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-semibold">
-                2
+                {formatCount(2)}
               </div>
               <div>
                 <h3 className="font-semibold">
@@ -192,7 +195,7 @@ export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
             </div>
             <div className="flex gap-4">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-semibold">
-                3
+                {formatCount(3)}
               </div>
               <div>
                 <h3 className="font-semibold">

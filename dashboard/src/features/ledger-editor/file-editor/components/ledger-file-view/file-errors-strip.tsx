@@ -1,5 +1,6 @@
 import { ChevronRight, CircleAlert } from "lucide-react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { formatUngrouped } from "@/common/lib/format/format-number";
 import type { FileError } from "./text-editor-utils";
 
 /**
@@ -15,7 +16,7 @@ export function FileErrorsStrip({
   errors: FileError[];
   onGoToLine: (line: number) => void;
 }) {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const sorted = [...errors].sort((a, b) => (a.lineno ?? 0) - (b.lineno ?? 0));
   return (
     <section
@@ -38,7 +39,8 @@ export function FileErrorsStrip({
               {error.lineno ? (
                 // Reads as a link: it moves the editor to the line.
                 <span className="shrink-0 font-medium text-destructive tabular-nums underline decoration-destructive/40 underline-offset-4 group-hover:decoration-destructive">
-                  {t("page.errors.line")} {error.lineno}
+                  {t("page.errors.line")}{" "}
+                  {formatUngrouped(error.lineno, i18n.language)}
                 </span>
               ) : null}{" "}
               <span className="min-w-0 flex-1 text-foreground/90 line-clamp-2">

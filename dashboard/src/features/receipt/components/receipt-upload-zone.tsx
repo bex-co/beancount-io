@@ -4,6 +4,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { formatFileSize } from "@/common/lib/format/format-file-size";
 
 interface ReceiptUploadZoneProps {
   onFileAccepted: (file: File) => void;
@@ -22,7 +23,7 @@ export function ReceiptUploadZone({
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const hydrated = useHydrated();
 
   const validateAndSelect = useCallback(
@@ -119,7 +120,7 @@ export function ReceiptUploadZone({
               <div>
                 <p className="text-sm font-medium">{selectedFile.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {(selectedFile.size / 1024).toFixed(1)} KB
+                  {formatFileSize(selectedFile.size, i18n.language, 1)}
                 </p>
               </div>
               <Button

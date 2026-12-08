@@ -1,5 +1,6 @@
 import { ChevronDown, FileText } from "lucide-react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { getDiffFileId } from "@/common/components/diff-viewer/diff-file-id";
 
 interface CommitFileListProps {
@@ -14,6 +15,7 @@ interface CommitFileListProps {
 
 export function CommitFileList({ files, onFileSelect }: CommitFileListProps) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
 
   return (
     <details
@@ -53,10 +55,10 @@ export function CommitFileList({ files, onFileSelect }: CommitFileListProps) {
                   </span>
                 </span>
                 <span className="shrink-0 text-xs text-green-700 dark:text-green-400">
-                  +{file.additions}
+                  +{formatCount(file.additions)}
                 </span>
                 <span className="shrink-0 text-xs text-red-700 dark:text-red-400">
-                  -{file.deletions}
+                  -{formatCount(file.deletions)}
                 </span>
               </a>
             </li>

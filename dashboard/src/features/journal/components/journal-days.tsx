@@ -8,6 +8,7 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
 import {
@@ -326,6 +327,7 @@ function DayEntryRows({
     [item.change, money.accountFilter, register, summary, transaction],
   );
   const [firstAccount, secondAccount] = flow?.accounts ?? [];
+  const formatCount = useFormatCount();
   const balance = isJournalBalance(directive) ? directive : null;
   const rowProps = onEntryClick
     ? getClickableRowProps<HTMLTableRowElement>(
@@ -493,7 +495,9 @@ function DayEntryRows({
                 </>
               )}
               {flow.more > 0 && (
-                <span className="shrink-0 whitespace-nowrap">+{flow.more}</span>
+                <span className="shrink-0 whitespace-nowrap">
+                  +{formatCount(flow.more)}
+                </span>
               )}
             </span>
           )}
@@ -593,6 +597,7 @@ function TransactionDetails({
   tags: JournalTransaction["tags"];
   links: JournalTransaction["links"];
 }) {
+  const formatCount = useFormatCount();
   const parts: ReactNode[] = [];
   if (narration) parts.push(<span key="n">{narration}</span>);
   // Below the wide layout the accounts have no column of their own.
@@ -614,7 +619,7 @@ function TransactionDetails({
           {parts.length > 0 && "\u00a0· "}
           <span dir="auto">
             {moved}
-            {flow && flow.more > 0 && `\u00a0+${flow.more}`}
+            {flow && flow.more > 0 && `\u00a0+${formatCount(flow.more)}`}
           </span>
         </span>
       )}

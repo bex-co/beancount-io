@@ -63,6 +63,22 @@ export function formatPercent(
   }).format(ratio);
 }
 
+/**
+ * A line number or a size in the language's digits and decimal mark, never
+ * grouped: `۱۲۳۴` in Persian, `310,7` in German, and in English the same
+ * `1234` an editor's gutter shows (w5/1272).
+ */
+export function formatUngrouped(
+  value: number,
+  locale: string,
+  maximumFractionDigits = 0,
+): string {
+  return numberFormat(locale, {
+    maximumFractionDigits,
+    useGrouping: false,
+  }).format(value);
+}
+
 /** The most fraction digits Intl formats (ECMA-402 2023); a double gets 20. */
 const MAX_STRING_FRACTION_DIGITS = 100;
 

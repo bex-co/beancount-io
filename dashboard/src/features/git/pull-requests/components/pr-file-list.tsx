@@ -6,6 +6,7 @@ import {
 } from "@/common/components/ui/card";
 import { FileText } from "lucide-react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 
 interface PRFileChange {
   filename: string;
@@ -20,12 +21,13 @@ interface PRFileListProps {
 
 export function PRFileList({ files }: PRFileListProps) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          {t("pullRequests.filesChanged")} ({files.length})
+          {t("pullRequests.filesChanged")} ({formatCount(files.length)})
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -40,8 +42,12 @@ export function PRFileList({ files }: PRFileListProps) {
                 <span className="text-sm font-medium">{file.filename}</span>
               </div>
               <div className="flex gap-4 text-sm">
-                <span className="text-green-600">+{file.additions}</span>
-                <span className="text-red-600">-{file.deletions}</span>
+                <span className="text-green-600">
+                  +{formatCount(file.additions)}
+                </span>
+                <span className="text-red-600">
+                  -{formatCount(file.deletions)}
+                </span>
               </div>
             </div>
           ))}

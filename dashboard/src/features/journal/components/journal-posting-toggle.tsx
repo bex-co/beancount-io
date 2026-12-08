@@ -4,6 +4,7 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { Button } from "@/common/components/ui/button";
 import { cn } from "@/common/lib/utils/utils";
 
@@ -31,6 +32,7 @@ export function JournalPostingToggle({
   className,
 }: JournalPostingToggleProps) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   if (!isJournalTransaction(directive)) {
     return null;
   }
@@ -49,7 +51,7 @@ export function JournalPostingToggle({
           className="min-w-[2ch] text-left text-xs tabular-nums"
           aria-hidden
         >
-          {amount}
+          {formatCount(amount)}
         </span>
         <span className="sr-only">
           {t("journal.visibleEntryPostings", {
@@ -85,7 +87,7 @@ export function JournalPostingToggle({
         <ChevronRight className="size-3.5" />
       )}
       <span className="min-w-[2ch] text-left text-xs tabular-nums">
-        {amount}
+        {formatCount(amount)}
       </span>
     </Button>
   );

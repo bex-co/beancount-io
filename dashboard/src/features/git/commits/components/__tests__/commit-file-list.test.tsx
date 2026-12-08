@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { compile } from "tailwindcss";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { CommitFileList } from "../commit-file-list";
 
 const files = [
@@ -114,6 +115,23 @@ describe("CommitFileList", () => {
     ).toHaveAttribute("href", "#diff-file-accounts%2Fmain.bean");
     expect(screen.getByText("+4")).toBeInTheDocument();
     expect(screen.getByText("-2")).toBeInTheDocument();
+  });
+
+  // The header above wrote `+۳ -۰` while this list gave the same file `+3 -0`
+  // (w5/1272).
+  it("writes each file's lines in the app language's digits", async () => {
+    await i18n.changeLanguage("fa");
+    try {
+      render(
+        <CommitFileList
+          files={[{ filename: "main.bean", additions: 3, deletions: 0 }]}
+        />,
+      );
+      expect(screen.getByText("+۳")).toBeInTheDocument();
+      expect(screen.getByText("-۰")).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 
   it("retains file keyboard order, encoded fragments and repeated activation", async () => {
