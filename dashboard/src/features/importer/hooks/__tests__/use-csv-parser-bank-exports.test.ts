@@ -219,9 +219,9 @@ describe("extra and trailing columns (w5/1446)", () => {
     expect(parsed.fileFailure).toEqual({ kind: "malformed", record: 2 });
   });
 
-  it("gives a header without the four columns its reason", () => {
+  it("gives a header without a description column its reason", () => {
     expect(
-      parse(["Date,Memo,Notes,Amount", "2025-12-01,a,b,-4.50"]).fileFailure,
+      parse(["Date,Who,What,Amount", "2025-12-01,a,b,-4.50"]).fileFailure,
     ).toEqual({ kind: "columns" });
   });
 

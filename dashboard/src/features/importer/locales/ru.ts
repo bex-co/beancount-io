@@ -73,7 +73,7 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Используйте столбцы «Дата», «Получатель», «Описание» и «Сумма»; другие столбцы, например «Остаток», игнорируются. Даты можно записывать как 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а то, что идёт первым — день или месяц, определяется по файлу. Отрицательные значения обозначают расходы. Суммы должны импортироваться точно — значения, которые потеряли бы цифры, помечаются, чтобы вы могли сократить их перед продолжением.",
+      "Используйте столбцы «Дата», «Описание» и «Сумма», а также «Получатель», если он есть в файле; другие столбцы, например «Остаток», игнорируются. Столбец даты может также называться «Transaction Date», «Posting Date», «Post Date» или «Booking Date». Даты можно записывать как 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а то, что идёт первым — день или месяц, определяется по файлу. Отрицательные значения обозначают расходы. Суммы должны импортироваться точно — значения, которые потеряли бы цифры, помечаются, чтобы вы могли сократить их перед продолжением.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -121,7 +121,7 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Умный импорт бесплатно читает CSV-файлы со столбцами «Дата», «Получатель», «Описание» и «Сумма». Этот файл можно прочитать с помощью ИИ — это расходует ваши ИИ-токены.",
+      "Умный импорт бесплатно читает CSV-файлы со столбцами «Дата», «Описание» и «Сумма», а также «Получатель», если он есть. Этот файл можно прочитать с помощью ИИ — это расходует ваши ИИ-токены.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -133,9 +133,9 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "Строка заголовка не называет ровно по одному разу каждый из столбцов «Дата», «Получатель», «Описание» и «Сумма».",
+      "Строка заголовка не называет ровно по одному разу каждый из столбцов «Дата», «Описание» и «Сумма» или называет больше одного столбца «Получатель».",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

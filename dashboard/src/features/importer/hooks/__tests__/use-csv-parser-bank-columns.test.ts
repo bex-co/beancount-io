@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest";
+import { parseCSVContent } from "../use-csv-parser";
+import { withDateOrder } from "../../utils/csv-validator";
+import type { CSVParseResult } from "../../types";
+// Synthetic rows in Chase's own layouts. The CLI's mapper tests read the
+// same files (`cli/tests/fixtures/chase-*.csv`) and assert the same
+// columns, so the two readers cannot drift on them.
+import chaseChecking from "./fixtures/chase-checking.csv?raw";
+import chaseCard from "./fixtures/chase-card.csv?raw";
+
+/**
+ * A bank export imports as downloaded: its own column names, no Payee column
+ * (w0/m11).
+ */
+const parse = (text: string): CSVParseResult => parseCSVContent(text, "mdy");
+const parseLines = (lines: string[]) => parse(lines.join("\n"));
+
+const read = (parsed: CSVParseResult) =>
+  parsed.rows.map(({ date, payee, description, amountInput }) => ({
+    date,
+    payee,
+    description,
+    amountInput,
+  }));
+
+describe("Chase exports as downloaded (w0/m11)", () => {
+  it("previews the checking export: Posting Date, Description, no payee, signed amounts", () => {
+    const parsed = parse(chaseChecking);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.validCount).toBe(3);
+    expect(parsed.errorCount).toBe(0);
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-09-13",
+        payee: "",
+        description: "Online Transfer to Savings",
+        amountInput: "-2500.00",
+      },
+      {
+        date: "2026-09-12",
+        payee: "",
+        description: "Payroll Example Corp",
+        amountInput: "3100.00",
+      },
+      {
+        date: "2026-09-10",
+        payee: "",
+        description: "Sample Grocery 0042",
+        amountInput: "-54.21",
+      },
+    ]);
+    expect(parsed.rows.every((row) => row.payeeOptional)).toBe(true);
+  });
+
+  it("previews the card export: Transaction Date, not Post Date, and Description, not Memo", () => {
+    const parsed = parse(chaseCard);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.validCount).toBe(3);
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-09-06",
+        payee: "",
+        description: "Example Books",
+        amountInput: "-20.54",
+      },
+      {
+        date: "2026-09-05",
+        payee: "",
+        description: "Sample Coffee",
+        amountInput: "-4.75",
+      },
+      {
+        date: "2026-08-30",
+        payee: "",
+        description: "Payment Thank You-Mobile",
+        amountInput: "500.00",
+      },
+    ]);
+  });
+
+  it("reads a Date,Payee,Description,Amount file exactly as before", () => {
+    const parsed = parseLines([
+      "Date,Payee,Description,Amount",
+      "2026-08-02,qa Shop,Lunch,-12.50",
+      "2026-08-03,,Salary,2000.00",
+    ]);
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-08-02",
+        payee: "qa Shop",
+        description: "Lunch",
+        amountInput: "-12.50",
+      },
+      {
+        date: "2026-08-03",
+        payee: "",
+        description: "Salary",
+        amountInput: "2000.00",
+      },
+    ]);
+    // A file that names a payee column still needs a payee in every row.
+    expect(parsed.rows[0].payeeOptional).toBeUndefined();
+    expect(parsed.rows[1].errors).toEqual(["Payee cannot be empty"]);
+  });
+});
+
+describe("bank column names (w0/m11)", () => {
+  it.each([
+    "Date",
+    "Transaction Date",
+    "Posting Date",
+    "Post Date",
+    "Posted Date",
+    "Date Posted",
+    "Booking Date",
+  ])("reads a date column headed %s", (header) => {
+    const parsed = parseLines([
+      `${header},Description,Amount`,
+      "08/25/2026,Lunch,-12.50",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-08-25",
+        payee: "",
+        description: "Lunch",
+        amountInput: "-12.50",
+      },
+    ]);
+  });
+
+  it.each(["Payee", "Merchant", "Merchant Name", "Name", "Counterparty"])(
+    "reads a payee column headed %s",
+    (header) => {
+      const parsed = parseLines([
+        `Date,${header},Description,Amount`,
+        "2026-08-25,qa Shop,Lunch,-12.50",
+      ]);
+      expect(parsed.validCount).toBe(1);
+      expect(parsed.rows[0].payee).toBe("qa Shop");
+      expect(parsed.rows[0].payeeOptional).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["Posting Date,Date", "2026-08-03,2026-08-02"],
+    ["Date,Posting Date", "2026-08-02,2026-08-03"],
+    ["Booking Date,Transaction Date", "2026-08-03,2026-08-02"],
+    ["Transaction Date,Post Date", "2026-08-02,2026-08-03"],
+  ])(
+    "takes Date or Transaction Date over a posting date (%s)",
+    (dates, cells) => {
+      const parsed = parseLines([
+        `${dates},Description,Amount`,
+        `${cells},Lunch,-12.50`,
+      ]);
+      expect(parsed.validCount).toBe(1);
+      expect(parsed.rows[0].date).toBe("2026-08-02");
+    },
+  );
+
+  it("refuses two date columns of the same rank rather than pick one", () => {
+    expect(
+      parseLines([
+        "Date,Transaction Date,Description,Amount",
+        "2026-08-01,2026-08-02,Lunch,-12.50",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+
+  it("takes Description over Memo and Details whatever their order", () => {
+    const parsed = parseLines([
+      "Date,Memo,Details,Description,Amount",
+      "2026-08-02,memo text,details text,Lunch,-12.50",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.rows[0].description).toBe("Lunch");
+  });
+
+  it("reads Memo or Details as the description when there is no other", () => {
+    for (const header of ["Memo", "Details"]) {
+      const parsed = parseLines([
+        `Posting Date,${header},Amount`,
+        "08/25/2026,Lunch,-12.50",
+      ]);
+      expect(parsed.validCount, header).toBe(1);
+      expect(parsed.rows[0].description, header).toBe("Lunch");
+    }
+  });
+
+  it("never takes a column of DEBIT/CREDIT words as the description", () => {
+    // Without the rule, Details and Memo tie and the file is refused.
+    const parsed = parseLines([
+      "Details,Posting Date,Memo,Amount",
+      "DEBIT,08/25/2026,Lunch,-12.50",
+      "CREDIT,08/26/2026,Salary,2000.00",
+    ]);
+    expect(parsed.validCount).toBe(2);
+    expect(parsed.rows.map((row) => row.description)).toEqual([
+      "Lunch",
+      "Salary",
+    ]);
+    // With nothing else to read, the file is refused, not imported as DEBIT.
+    expect(
+      parseLines([
+        "Details,Posting Date,Amount",
+        "DEBIT,08/25/2026,-12.50",
+        "CREDIT,08/26/2026,2000.00",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+    // Nor is one inferred as the missing description.
+    expect(
+      parseLines(["Date,Payee,Kind,Amount", "2026-08-25,qa Shop,DEBIT,-12.50"])
+        .fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+
+  it("refuses a DEBIT/CREDIT Details column beside unsigned amounts, naming it", () => {
+    const parsed = parseLines([
+      "Details,Posting Date,Description,Amount",
+      "DEBIT,08/25/2026,Lunch,12.50",
+      "CREDIT,08/26/2026,Salary,2000.00",
+    ]);
+    expect(parsed.fileFailure).toEqual({
+      kind: "posting-column",
+      column: "Details",
+      role: "direction",
+    });
+  });
+
+  it("refuses two payee columns rather than pick one", () => {
+    expect(
+      parseLines([
+        "Date,Payee,Merchant,Description,Amount",
+        "2026-08-25,qa Shop,qa Store,Lunch,-12.50",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+
+  it("never guesses an unknown column is the payee", () => {
+    const parsed = parseLines([
+      "Date,Description,Amount,Balance",
+      "2026-08-25,Lunch,-12.50,987.50",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.rows[0].payee).toBe("");
+  });
+
+  it("keeps a payee-less row valid when its date order is switched", () => {
+    const parsed = parseLines([
+      "Posting Date,Description,Amount",
+      "03/04/2026,Lunch,-12.50",
+    ]);
+    expect(parsed.assumedDateOrder).toBeDefined();
+    const [row] = withDateOrder(parsed.rows, "dmy");
+    expect(row.date).toBe("2026-04-03");
+    expect(row.payeeOptional).toBe(true);
+    expect(row.errors).toBeUndefined();
+  });
+});

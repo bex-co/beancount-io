@@ -69,7 +69,7 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "날짜, 수취인, 설명, 금액 열을 사용하세요. 잔액 같은 다른 열은 무시됩니다. 날짜는 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 형식으로 쓸 수 있으며, 일과 월 중 무엇이 먼저인지는 파일에서 판단합니다. 음수 값은 지출을 나타냅니다. 금액은 정확히 가져와야 하며, 자릿수가 손실될 값은 표시되므로 계속하기 전에 줄일 수 있습니다.",
+      "날짜, 설명, 금액 열을 사용하세요. 수취인 열은 파일에 있으면 함께 읽습니다. 잔액 같은 다른 열은 무시됩니다. 날짜 열의 머리글은 Transaction Date, Posting Date, Post Date, Booking Date 중 하나여도 됩니다. 날짜는 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 형식으로 쓸 수 있으며, 일과 월 중 무엇이 먼저인지는 파일에서 판단합니다. 음수 값은 지출을 나타냅니다. 금액은 정확히 가져와야 하며, 자릿수가 손실될 값은 표시되므로 계속하기 전에 줄일 수 있습니다.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -116,7 +116,7 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "스마트 가져오기는 날짜, 수취인, 설명, 금액 열이 있는 CSV 파일을 무료로 읽습니다. 이 파일은 AI로 읽을 수도 있으며, 이 경우 AI 토큰이 사용됩니다.",
+      "스마트 가져오기는 날짜, 설명, 금액 열(수취인 열은 선택)이 있는 CSV 파일을 무료로 읽습니다. 이 파일은 AI로 읽을 수도 있으며, 이 경우 AI 토큰이 사용됩니다.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -128,9 +128,9 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "머리글 행에 날짜, 수취인, 설명, 금액 열이 각각 정확히 한 번씩 있지 않습니다.",
+      "머리글 행에 날짜, 설명, 금액 열이 각각 정확히 한 번씩 있지 않거나, 수취인 열이 두 개 이상 있습니다.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

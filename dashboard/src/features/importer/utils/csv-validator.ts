@@ -674,7 +674,11 @@ export function withDateOrder(
             description: row.description,
             amountInput: row.amountInput,
           },
-          { decimalComma: row.decimalComma, decimalMixed: row.decimalMixed },
+          {
+            decimalComma: row.decimalComma,
+            decimalMixed: row.decimalMixed,
+            payeeOptional: row.payeeOptional,
+          },
         );
   });
 }
@@ -695,7 +699,8 @@ const mixedDateOrderError = ({ dayFirst, monthFirst }: MixedDateOrder) =>
  * `decimalMixed` column refuses every amount: no row may resolve
  * `1,234.56` against `1.234,56` alone, as in the CLI importer. A
  * `dateMixedOrder` column refuses every date not yet written `YYYY-MM-DD`
- * the same way.
+ * the same way. With `payeeOptional` (the file has no payee column) a row
+ * needs no payee.
  */
 export function buildParsedRow(
   fields: {
@@ -711,10 +716,12 @@ export function buildParsedRow(
     decimalComma = false,
     decimalMixed = false,
     dateMixedOrder,
+    payeeOptional = false,
   }: {
     decimalComma?: boolean;
     decimalMixed?: boolean;
     dateMixedOrder?: MixedDateOrder;
+    payeeOptional?: boolean;
   } = {},
 ): ParsedRow {
   const errors: string[] = [];
@@ -728,7 +735,7 @@ export function buildParsedRow(
   }
 
   const payeeResult = validatePayee(fields.payee);
-  if (!payeeResult.valid) {
+  if (!payeeResult.valid && !payeeOptional) {
     errors.push(payeeResult.error!);
   }
 
@@ -750,6 +757,7 @@ export function buildParsedRow(
     ...(fields.dateInput !== undefined ? { dateInput: fields.dateInput } : {}),
     ...(dateMixed ? { dateMixedOrder } : {}),
     payee: fields.payee,
+    ...(payeeOptional ? { payeeOptional } : {}),
     description: fields.description,
     amountInput: fields.amountInput,
     amount: amountValid ? amountResult.amount! : 0,
@@ -799,43 +807,72 @@ export function isValidRowFormat(
 /** The four fields an import row is built from. */
 export type ImportColumnField = "date" | "payee" | "description" | "amount";
 
-/** Accepted header spellings, lowercased, mapped to the field they fill. */
-const HEADER_ALIASES = new Map<string, ImportColumnField>([
-  ["date", "date"],
-  ["payee", "payee"],
-  ["description", "description"],
-  ["narration", "description"],
-  ["amount", "amount"],
+type HeaderAlias = { field: ImportColumnField; rank: number };
+
+const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
+  names.map((name): [string, HeaderAlias] => [name, { field, rank }]);
+
+/**
+ * Accepted header spellings, lowercased, with the field each fills: the
+ * names banks give these columns, as `bea import --csv auto` reads them
+ * (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`). When two columns
+ * could fill one field the lower rank wins, so a card export's
+ * `Transaction Date` beats its `Post Date` and `Description` beats `Memo`;
+ * two of the same rank stay ambiguous.
+ */
+const HEADER_ALIASES = new Map<string, HeaderAlias>([
+  ...aliases("date", 0, ["date", "transaction date"]),
+  ...aliases("date", 1, [
+    "posting date",
+    "post date",
+    "posted date",
+    "date posted",
+    "booking date",
+  ]),
+  ...aliases("payee", 0, [
+    "payee",
+    "merchant",
+    "merchant name",
+    "name",
+    "counterparty",
+  ]),
+  ...aliases("description", 0, ["description", "narration"]),
+  ...aliases("description", 1, ["memo", "details"]),
+  ...aliases("amount", 0, ["amount"]),
 ]);
 
-const REQUIRED_FIELDS: ImportColumnField[] = [
+const IMPORT_FIELDS: ImportColumnField[] = [
   "date",
   "payee",
   "description",
   "amount",
 ];
 
+/** Named once each by every supported header; payee is optional. */
+const REQUIRED_FIELDS = IMPORT_FIELDS.filter((field) => field !== "payee");
+
 export type HeaderDetection = {
   /** The first record names columns rather than carrying transaction data. */
   isHeader: boolean;
   /**
-   * Recognized field per column position, `null` where the name is unknown.
-   * Data rows must be read through this order — a `Date,Payee,Amount,
-   * Description` file is legal and must not be destructured positionally.
+   * Recognized field per column position, `null` where the name is unknown
+   * or lost to a better-ranked column. Data rows must be read through this
+   * order — a `Date,Payee,Amount,Description` file is legal and must not be
+   * destructured positionally.
    */
   fields: (ImportColumnField | null)[];
   /**
-   * True when the header names date, payee, description (or narration) and
-   * amount once each, so `fields` maps every import field; other columns
-   * (`Balance`) are `null`, and `findPostingColumn` decides whether ignoring
-   * them is safe. A header that is recognized but not supported must be
-   * reported, never guessed at.
+   * True when the header names date, description (or narration) and amount
+   * once each and payee at most once, so `fields` maps every import field
+   * the file has; other columns (`Balance`) are `null`, and
+   * `findPostingColumn` decides whether ignoring them is safe. A header that
+   * is recognized but not supported must be reported, never guessed at.
    */
   supported: boolean;
 };
 
 // The CLI's header synonyms for columns that change what a row posts
-// (`cli/src/bea_engine/csv_mapper.py` `_HEADER_SYNONYMS`, `_DIRECTION_*`):
+// (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`, and the engine's `_DIRECTION_*`):
 // ignoring one would post every row in the wrong currency or direction, or
 // at the wrong amount.
 const CURRENCY_HEADERS = new Set(["currency", "currency code", "ccy"]);
@@ -883,6 +920,29 @@ function postingRoleByName(column: string): "currency" | "amount" | null {
   return null;
 }
 
+/** A record's cell in one column, as the direction rules compare it. */
+const cellAt = (record: readonly string[], index: number) =>
+  (record[index] ?? "").trim().toLowerCase();
+
+/**
+ * Whether a column has a value and every value is a DEBIT/CREDIT word: a
+ * direction, never a row's text, whatever its header says (Chase's
+ * `Details`).
+ */
+function holdsOnlyDirectionWords(
+  records: readonly string[][],
+  index: number,
+): boolean {
+  let found = false;
+  for (const record of records) {
+    const cell = cellAt(record, index);
+    if (cell === "") continue;
+    if (!DIRECTION_WORDS.has(cell)) return false;
+    found = true;
+  }
+  return found;
+}
+
 /**
  * The first extra column the free reading must not ignore: a currency, a
  * second amount (Debit, Credit, Withdrawals…), or a column of DEBIT/CREDIT
@@ -905,26 +965,16 @@ export function findPostingColumn(
     }));
   for (let index = 0; index < header.length; index += 1) {
     if (fields[index] !== null) continue;
-    const cellAt = (record: string[]) =>
-      (record[index] ?? "").trim().toLowerCase();
-    if (!records.some((record) => cellAt(record) !== "")) continue;
+    if (!records.some((record) => cellAt(record, index) !== "")) continue;
     const column = header[index].trim();
     const role = postingRoleByName(column);
     if (role) return { column, role };
-    let directionWords = true;
-    let fullWord = false;
-    for (const record of records) {
-      const cell = cellAt(record);
-      if (cell === "") continue;
-      if (!DIRECTION_WORDS.has(cell)) {
-        directionWords = false;
-        break;
-      }
-      fullWord ||= FULL_DIRECTION_WORDS.has(cell);
-    }
-    if (!directionWords || amountsSigned()) continue;
+    if (!holdsOnlyDirectionWords(records, index) || amountsSigned()) continue;
     const named = DIRECTION_HEADERS.has(
       column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+    );
+    const fullWord = records.some((record) =>
+      FULL_DIRECTION_WORDS.has(cellAt(record, index)),
     );
     if (named || fullWord) return { column, role: "direction" };
   }
@@ -934,13 +984,18 @@ export function findPostingColumn(
 /**
  * Inspect the first CSV record for a supported header row.
  *
- * Matches whole fields against the import schema (`date` plus a companion
- * `payee` / `description` / `amount` / `narration`), not substrings inside
- * transaction text. A first field that is already a calendar date is data.
- * Detection stays position-blind on purpose — reordered exports are common —
- * but the recognized order is reported so values are mapped by name.
+ * Matches whole fields against the import schema (a date column plus a
+ * payee, description or amount one, under any name in `HEADER_ALIASES`),
+ * not substrings inside transaction text. A first field that is already a
+ * calendar date is data. Detection stays position-blind on purpose —
+ * reordered exports are common — but the recognized order is reported so
+ * values are mapped by name. `records`, the data rows when known, rule out
+ * a text column whose values are only DEBIT/CREDIT words.
  */
-export function detectHeaderRow(columns: string[]): HeaderDetection {
+export function detectHeaderRow(
+  columns: string[],
+  records: readonly string[][] = [],
+): HeaderDetection {
   const notHeader: HeaderDetection = {
     isHeader: false,
     fields: [],
@@ -949,48 +1004,68 @@ export function detectHeaderRow(columns: string[]): HeaderDetection {
 
   if (columns.length === 0) return notHeader;
 
-  const normalized = columns.map((column) => column.trim().toLowerCase());
-  if (readDateCell(normalized[0])) {
+  if (readDateCell(columns[0].trim())) {
     return notHeader;
   }
 
-  const fields = normalized.map((column) => HEADER_ALIASES.get(column) ?? null);
-  const hasDateHeader = fields.includes("date");
-  const hasCompanionHeader = fields.some(
-    (field) => field !== null && field !== "date",
+  const named = columns.map(
+    (column) => HEADER_ALIASES.get(headerName(column)) ?? null,
+  );
+  const hasDateHeader = named.some((alias) => alias?.field === "date");
+  const hasCompanionHeader = named.some(
+    (alias) => alias !== null && alias.field !== "date",
   );
 
   if (!hasDateHeader || !hasCompanionHeader) {
     return notHeader;
   }
 
-  const countOf = (field: ImportColumnField) =>
-    fields.filter((candidate) => candidate === field).length;
-
-  // One unknown column plus exactly one unfilled *text* field is unambiguous:
-  // a `Date,Payee,Memo,Amount` export keeps working without a bespoke alias.
-  // Date and amount are never inferred — guessing those invents a wrong
-  // calendar day or a wrong monetary value, which is the failure this
-  // name-based mapping exists to prevent — and neither is a currency or an
-  // amount column read as text.
-  if (fields.length === REQUIRED_FIELDS.length) {
-    const unclaimed = REQUIRED_FIELDS.filter((field) => countOf(field) === 0);
-    const unknownIndexes = fields.flatMap((field, index) =>
-      field === null ? [index] : [],
+  const isText = (field: ImportColumnField) =>
+    field === "payee" || field === "description";
+  // Each field goes to its best-ranked candidates; a tie keeps both, and
+  // the header is then unsupported rather than guessed at.
+  const fields: (ImportColumnField | null)[] = columns.map(() => null);
+  for (const field of IMPORT_FIELDS) {
+    const candidates = named.flatMap((alias, index) =>
+      alias?.field === field &&
+      !(isText(field) && holdsOnlyDirectionWords(records, index))
+        ? [{ index, rank: alias.rank }]
+        : [],
     );
-    const inferable =
-      unclaimed.length === 1 &&
-      unknownIndexes.length === 1 &&
-      (unclaimed[0] === "description" || unclaimed[0] === "payee") &&
-      postingRoleByName(columns[unknownIndexes[0]]) === null;
-    if (inferable) {
-      fields[unknownIndexes[0]] = unclaimed[0];
+    const best = Math.min(...candidates.map(({ rank }) => rank));
+    for (const { index, rank } of candidates) {
+      if (rank === best) fields[index] = field;
     }
   }
 
-  const supported = REQUIRED_FIELDS.every(
-    (required) => countOf(required) === 1,
+  const countOf = (field: ImportColumnField) =>
+    fields.filter((candidate) => candidate === field).length;
+
+  // In a header of the four columns, one unknown column where the
+  // description is missing is unambiguous: a `Date,Payee,Notes,Amount`
+  // export keeps working without a bespoke alias. Date and amount are never
+  // inferred — guessing those invents a wrong calendar day or a wrong
+  // monetary value, which is the failure this name-based mapping exists to
+  // prevent — and neither is a currency, amount or direction column read as
+  // text. Payee is optional, so an unknown column is never guessed to be one.
+  const unclaimed = IMPORT_FIELDS.filter((field) => countOf(field) === 0);
+  const unknownIndexes = named.flatMap((alias, index) =>
+    alias === null ? [index] : [],
   );
+  const inferable =
+    columns.length === IMPORT_FIELDS.length &&
+    unknownIndexes.length === 1 &&
+    unclaimed.length === 1 &&
+    unclaimed[0] === "description" &&
+    postingRoleByName(columns[unknownIndexes[0]]) === null &&
+    !holdsOnlyDirectionWords(records, unknownIndexes[0]);
+  if (inferable) {
+    fields[unknownIndexes[0]] = "description";
+  }
+
+  const supported =
+    REQUIRED_FIELDS.every((required) => countOf(required) === 1) &&
+    countOf("payee") <= 1;
 
   return { isHeader: true, fields, supported };
 }

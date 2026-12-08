@@ -51,6 +51,7 @@ export function EditablePreviewRow({
         decimalComma: row.decimalComma,
         decimalMixed: row.decimalMixed,
         dateMixedOrder: Boolean(row.dateMixedOrder),
+        payeeOptional: row.payeeOptional,
       }),
     ),
     defaultValues: {
@@ -121,6 +122,7 @@ export function EditablePreviewRow({
         // a mixed column's refusal. Dates likewise.
         decimalMixed: field === "amount" ? false : row.decimalMixed,
         dateMixedOrder: field === "date" ? undefined : row.dateMixedOrder,
+        payeeOptional: row.payeeOptional,
       },
     );
 

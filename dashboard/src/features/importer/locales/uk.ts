@@ -73,7 +73,7 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Використовуйте стовпці «Дата», «Отримувач», «Опис» і «Сума»; інші стовпці, наприклад «Залишок», ігноруються. Дати можна записувати як 2026-08-25, 08/25/2026, 25/08/2026 або 25.08.2026, а те, що йде першим — день чи місяць, визначається за файлом. Від'ємні значення позначають витрати. Суми мають імпортуватися точно — значення, які втратили б цифри, позначаються, щоб ви могли скоротити їх перед продовженням.",
+      "Використовуйте стовпці «Дата», «Опис» і «Сума», а також «Отримувач», якщо він є у файлі; інші стовпці, наприклад «Залишок», ігноруються. Стовпець дати може також називатися «Transaction Date», «Posting Date», «Post Date» або «Booking Date». Дати можна записувати як 2026-08-25, 08/25/2026, 25/08/2026 або 25.08.2026, а те, що йде першим — день чи місяць, визначається за файлом. Від'ємні значення позначають витрати. Суми мають імпортуватися точно — значення, які втратили б цифри, позначаються, щоб ви могли скоротити їх перед продовженням.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -120,7 +120,7 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Розумний імпорт безкоштовно читає CSV-файли зі стовпцями «Дата», «Отримувач», «Опис» і «Сума». Цей файл можна прочитати за допомогою ШІ — це витрачає ваші ШІ-токени.",
+      "Розумний імпорт безкоштовно читає CSV-файли зі стовпцями «Дата», «Опис» і «Сума», а також «Отримувач», якщо він є. Цей файл можна прочитати за допомогою ШІ — це витрачає ваші ШІ-токени.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -132,9 +132,9 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "Рядок заголовка не називає рівно по одному разу кожен зі стовпців «Дата», «Отримувач», «Опис» і «Сума».",
+      "Рядок заголовка не називає рівно по одному разу кожен зі стовпців «Дата», «Опис» і «Сума» або називає більше ніж один стовпець «Отримувач».",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

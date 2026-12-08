@@ -73,7 +73,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Usa columnas para Fecha, Beneficiario, Descripción e Importe; las demás columnas, como Saldo, se ignoran. Las fechas pueden escribirse 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, y si va primero el día o el mes se deduce del archivo. Los valores negativos representan gastos. Los importes deben importarse con exactitud: los valores que perderían dígitos se marcan para que puedas acortarlos antes de continuar.",
+      "Usa columnas para Fecha, Descripción e Importe, y Beneficiario si tu archivo la tiene; las demás columnas, como Saldo, se ignoran. La columna de fecha también puede llamarse Transaction Date, Posting Date, Post Date o Booking Date. Las fechas pueden escribirse 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, y si va primero el día o el mes se deduce del archivo. Los valores negativos representan gastos. Los importes deben importarse con exactitud: los valores que perderían dígitos se marcan para que puedas acortarlos antes de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -120,7 +120,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "La importación inteligente lee gratis archivos CSV con columnas Fecha, Beneficiario, Descripción e Importe. Este archivo puede leerse con IA, lo que usa tus tokens de IA.",
+      "La importación inteligente lee gratis archivos CSV con columnas Fecha, Descripción e Importe, y Beneficiario si lo hay. Este archivo puede leerse con IA, lo que usa tus tokens de IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -132,9 +132,9 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "La fila de encabezado no nombra exactamente una vez cada una de las columnas Fecha, Beneficiario, Descripción e Importe.",
+      "La fila de encabezado no nombra exactamente una vez cada una de las columnas Fecha, Descripción e Importe, o nombra más de una columna Beneficiario.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

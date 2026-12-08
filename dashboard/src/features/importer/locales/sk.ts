@@ -73,7 +73,7 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Použite stĺpce Dátum, Príjemca, Popis a Suma; ostatné stĺpce, napríklad Zostatok, sa ignorujú. Dátumy môžu byť zapísané ako 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 alebo 25 Aug 2026 a to, či je prvý deň alebo mesiac, sa určí zo súboru. Záporné hodnoty predstavujú výdavky. Sumy sa musia importovať presne — hodnoty, ktoré by stratili číslice, sú označené, aby ste ich mohli pred pokračovaním skrátiť.",
+      "Použite stĺpce Dátum, Popis a Suma a tiež Príjemca, ak ho váš súbor má; ostatné stĺpce, napríklad Zostatok, sa ignorujú. Stĺpec s dátumom sa môže volať aj Transaction Date, Posting Date, Post Date alebo Booking Date. Dátumy môžu byť zapísané ako 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 alebo 25 Aug 2026 a to, či je prvý deň alebo mesiac, sa určí zo súboru. Záporné hodnoty predstavujú výdavky. Sumy sa musia importovať presne — hodnoty, ktoré by stratili číslice, sú označené, aby ste ich mohli pred pokračovaním skrátiť.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -120,7 +120,7 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Inteligentný import bezplatne číta súbory CSV so stĺpcami Dátum, Príjemca, Popis a Suma. Tento súbor sa dá prečítať pomocou AI, ktorá spotrebúva vaše AI tokeny.",
+      "Inteligentný import bezplatne číta súbory CSV so stĺpcami Dátum, Popis a Suma, prípadne aj Príjemca. Tento súbor sa dá prečítať pomocou AI, ktorá spotrebúva vaše AI tokeny.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -132,9 +132,9 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "Hlavička nepomenúva každý zo stĺpcov Dátum, Príjemca, Popis a Suma práve raz.",
+      "Hlavička nepomenúva každý zo stĺpcov Dátum, Popis a Suma práve raz alebo pomenúva viac ako jeden stĺpec Príjemca.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

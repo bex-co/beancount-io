@@ -73,7 +73,7 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "از ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ استفاده کنید؛ ستون‌های دیگر، مانند مانده، نادیده گرفته می‌شوند. تاریخ‌ها می‌توانند به شکل 2026-08-25، 08/25/2026، 25/08/2026 یا 25.08.2026 نوشته شوند و اینکه روز اول می‌آید یا ماه، از خود فایل خوانده می‌شود. مقادیر منفی نشان‌دهنده هزینه‌ها هستند. مبلغ‌ها باید دقیق وارد شوند — مقادیری که رقمی از دست می‌دهند علامت‌گذاری می‌شوند تا پیش از ادامه کوتاهشان کنید.",
+      "از ستون‌های تاریخ، شرح و مبلغ استفاده کنید و اگر فایل شما ستون دریافت‌کننده دارد، از آن هم؛ ستون‌های دیگر، مانند مانده، نادیده گرفته می‌شوند. عنوان ستون تاریخ می‌تواند Transaction Date، Posting Date، Post Date یا Booking Date هم باشد. تاریخ‌ها می‌توانند به شکل 2026-08-25، 08/25/2026، 25/08/2026 یا 25.08.2026 نوشته شوند و اینکه روز اول می‌آید یا ماه، از خود فایل خوانده می‌شود. مقادیر منفی نشان‌دهنده هزینه‌ها هستند. مبلغ‌ها باید دقیق وارد شوند — مقادیری که رقمی از دست می‌دهند علامت‌گذاری می‌شوند تا پیش از ادامه کوتاهشان کنید.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -120,7 +120,7 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "ورود هوشمند فایل‌های CSV با ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ را رایگان می‌خواند. این فایل را می‌توان با هوش مصنوعی خواند که توکن‌های هوش مصنوعی شما را مصرف می‌کند.",
+      "ورود هوشمند فایل‌های CSV با ستون‌های تاریخ، شرح و مبلغ، و در صورت وجود دریافت‌کننده، را رایگان می‌خواند. این فایل را می‌توان با هوش مصنوعی خواند که توکن‌های هوش مصنوعی شما را مصرف می‌کند.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -132,9 +132,9 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "سطر سرستون هر یک از ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ را دقیقاً یک بار نام نمی‌برد.",
+      "سطر سرستون هر یک از ستون‌های تاریخ، شرح و مبلغ را دقیقاً یک بار نام نمی‌برد، یا بیش از یک ستون دریافت‌کننده دارد.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

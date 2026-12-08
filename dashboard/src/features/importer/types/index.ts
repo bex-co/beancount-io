@@ -47,7 +47,13 @@ export type ParsedRow = {
    * date was refused until it is written `YYYY-MM-DD`.
    */
   dateMixedOrder?: MixedDateOrder;
+  /** Empty when the file names no payee column (`payeeOptional`). */
   payee: string;
+  /**
+   * The file has no payee column (a bank export of date, description and
+   * amount), so the row may have no payee; one written in Preview is kept.
+   */
+  payeeOptional?: boolean;
   description: string;
   /** Numeric amount when the row is valid; placeholder 0 when invalid. */
   amount: number;
@@ -135,8 +141,8 @@ export type CSVParseResult = {
 
 /**
  * Why the free CSV reading refused a whole file: a record that is not valid
- * CSV, a header that does not name the four import columns once each, or an
- * extra column that changes what a row posts.
+ * CSV, a header that does not name date, description and amount once each
+ * (and payee at most once), or an extra column that changes what a row posts.
  */
 export type CsvFileFailure =
   | { kind: "malformed"; record: number }

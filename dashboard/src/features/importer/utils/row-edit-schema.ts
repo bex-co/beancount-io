@@ -12,13 +12,15 @@ import {
 
 /**
  * The parser's decision for the row's columns: the amount column's decimal
- * mark, or that it mixes both, and whether the date column mixes day-first
- * and month-first dates. The parser refuses both mixes.
+ * mark, or that it mixes both, whether the date column mixes day-first and
+ * month-first dates, and whether the file has no payee column. The parser
+ * refuses both mixes; a file without a payee column needs no payee.
  */
 type ColumnConvention = {
   decimalComma?: boolean;
   decimalMixed?: boolean;
   dateMixedOrder?: boolean;
+  payeeOptional?: boolean;
 };
 
 /**
@@ -30,6 +32,7 @@ export const createEditableRowSchema = ({
   decimalComma = false,
   decimalMixed = false,
   dateMixedOrder = false,
+  payeeOptional = false,
 }: ColumnConvention = {}) =>
   z.object({
     date: z
@@ -51,12 +54,14 @@ export const createEditableRowSchema = ({
         });
       }),
 
-    payee: z
-      .string()
-      .min(1, "importer.validation.payeeRequired")
-      .refine((val: string) => validatePayee(val).valid, {
-        message: "importer.validation.payeeRequired",
-      }),
+    payee: payeeOptional
+      ? z.string()
+      : z
+          .string()
+          .min(1, "importer.validation.payeeRequired")
+          .refine((val: string) => validatePayee(val).valid, {
+            message: "importer.validation.payeeRequired",
+          }),
 
     description: z
       .string()

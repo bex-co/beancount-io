@@ -71,7 +71,7 @@ const zhImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "使用列：日期、收款人、描述和金额；余额等其他列会被忽略。日期可以写成 2026-08-25、08/25/2026、25/08/2026 或 25.08.2026，日和月哪个在前会从文件中判断。负值表示支出。金额必须精确导入——会丢失数字的值会被标记，以便你在继续之前将其缩短。",
+      "使用列：日期、描述和金额；如果你的文件有收款人列，也会一并读取。余额等其他列会被忽略。日期列的标题也可以是 Transaction Date、Posting Date、Post Date 或 Booking Date。日期可以写成 2026-08-25、08/25/2026、25/08/2026 或 25.08.2026，日和月哪个在前会从文件中判断。负值表示支出。金额必须精确导入——会丢失数字的值会被标记，以便你在继续之前将其缩短。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,7 +117,7 @@ const zhImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "智能导入可免费读取包含日期、收款人、描述和金额列的 CSV 文件。此文件也可以用 AI 读取，但会消耗你的 AI 词元。",
+      "智能导入可免费读取包含日期、描述和金额列（收款人列可选）的 CSV 文件。此文件也可以用 AI 读取，但会消耗你的 AI 词元。",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -128,9 +128,10 @@ const zhImporter: Record<string, TranslationEntry> = {
       "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
   },
   "importer.aiOffer.reason.columns": {
-    message: "标题行没有把日期、收款人、描述和金额各列恰好列出一次。",
+    message:
+      "标题行没有把日期、描述和金额各列恰好列出一次，或者列出了不止一个收款人列。",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

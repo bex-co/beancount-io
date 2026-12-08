@@ -73,7 +73,7 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Utilisez des colonnes pour Date, Bénéficiaire, Description et Montant ; les autres colonnes, comme Solde, sont ignorées. Les dates peuvent s'écrire 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 ou 25 Aug 2026, et l'ordre du jour et du mois est déduit du fichier. Les valeurs négatives représentent les dépenses. Les montants doivent être importés exactement — les valeurs qui perdraient des chiffres sont signalées pour que vous puissiez les raccourcir avant de continuer.",
+      "Utilisez des colonnes pour Date, Description et Montant, ainsi que Bénéficiaire si votre fichier en a une ; les autres colonnes, comme Solde, sont ignorées. La colonne de date peut aussi s'intituler Transaction Date, Posting Date, Post Date ou Booking Date. Les dates peuvent s'écrire 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 ou 25 Aug 2026, et l'ordre du jour et du mois est déduit du fichier. Les valeurs négatives représentent les dépenses. Les montants doivent être importés exactement — les valeurs qui perdraient des chiffres sont signalées pour que vous puissiez les raccourcir avant de continuer.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -121,7 +121,7 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "L'import intelligent lit gratuitement les fichiers CSV avec les colonnes Date, Bénéficiaire, Description et Montant. Ce fichier peut être lu par l'IA, ce qui utilise vos jetons d'IA.",
+      "L'import intelligent lit gratuitement les fichiers CSV avec les colonnes Date, Description et Montant, et éventuellement Bénéficiaire. Ce fichier peut être lu par l'IA, ce qui utilise vos jetons d'IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -133,9 +133,9 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "La ligne d'en-tête ne nomme pas exactement une fois chacune des colonnes Date, Bénéficiaire, Description et Montant.",
+      "La ligne d'en-tête ne nomme pas exactement une fois chacune des colonnes Date, Description et Montant, ou elle nomme plus d'une colonne Bénéficiaire.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

@@ -118,6 +118,48 @@ describe("EditablePreviewRow initial diagnostics", () => {
       screen.queryByText("importer.preview.fieldError"),
     ).not.toBeInTheDocument();
   });
+
+  it("asks no payee of a row from a file with no payee column (w0/m11)", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Table>
+        <TableBody>
+          <EditablePreviewRow
+            row={buildParsedRow(
+              {
+                date: "2026-09-13",
+                payee: "",
+                description: "Online Transfer to Savings",
+                amountInput: "-2500.00",
+              },
+              { payeeOptional: true },
+            )}
+            index={0}
+            onChange={onChange}
+            onDelete={vi.fn()}
+          />
+        </TableBody>
+      </Table>,
+    );
+
+    await user.click(screen.getByText("Online Transfer to Savings"));
+    await user.keyboard("{End} edited{Enter}");
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        0,
+        expect.objectContaining({
+          payee: "",
+          description: "Online Transfer to Savings edited",
+          payeeOptional: true,
+          errors: undefined,
+        }),
+      ),
+    );
+    expect(
+      screen.queryByText("importer.validation.payeeRequired"),
+    ).not.toBeInTheDocument();
+  });
 });
 
 /**

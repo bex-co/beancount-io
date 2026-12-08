@@ -28,7 +28,7 @@ import {
 } from "../utils/csv-validator";
 
 const UNSUPPORTED_LAYOUT_ERROR =
-  "Unsupported CSV columns. Expected Date, Payee, Description (or Narration), and Amount once each — in any order.";
+  "Unsupported CSV columns. Expected Date, Description (or Narration) and Amount once each, and at most one Payee — in any order.";
 
 type ParseRecordsResult =
   | { ok: true; records: string[][] }
@@ -279,7 +279,8 @@ export function parseCSVContent(
     };
   }
 
-  const header = detectHeaderRow(records[0]);
+  const afterFirst = records.slice(1);
+  const header = detectHeaderRow(records[0], afterFirst);
   // A header we recognize but cannot map must fail loudly: guessing a
   // position would emit plausible-but-wrong amounts.
   if (header.isHeader && !header.supported) {
@@ -288,7 +289,7 @@ export function parseCSVContent(
 
   const hasHeader = header.isHeader;
   const columnFields = hasHeader ? header.fields : null;
-  const dataRecords = hasHeader ? records.slice(1) : records;
+  const dataRecords = hasHeader ? afterFirst : records;
   const width = hasHeader ? recordWidthOf(records[0]) : HEADERLESS_WIDTH;
   const read = dataRecords.map((columns) => ({
     columns,
@@ -319,9 +320,11 @@ export function parseCSVContent(
   const convention = resolveDecimalConvention(
     wellFormed.map((record) => record.fields.amountInput),
   );
-  const amountColumn = {
+  const columnConvention = {
     decimalComma: convention.decimalComma,
     decimalMixed: convention.mixed,
+    // A bank export of date, description and amount has no payee to read.
+    payeeOptional: columnFields !== null && !columnFields.includes("payee"),
   };
   const dateColumn = readDateColumn(
     wellFormed.map((record) => record.fields.date),
@@ -347,7 +350,7 @@ export function parseCSVContent(
     const { dateMixedOrder, ...date } = columnDates.next().value!;
     return buildParsedRow(
       { ...fields, ...date },
-      { ...amountColumn, dateMixedOrder },
+      { ...columnConvention, dateMixedOrder },
     );
   });
 

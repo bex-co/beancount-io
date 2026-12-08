@@ -231,6 +231,12 @@ const ALLOWED_LATIN = [
   "Food",
   "Groceries",
   "Salary",
+  // Bank CSV date headers the importer reads, quoted as a file writes them
+  // (w0/m11).
+  "Transaction Date",
+  "Posting Date",
+  "Post Date",
+  "Booking Date",
   ...KEY_NAMES,
   // Lowercase fragments of the above that appear alone
   "io",

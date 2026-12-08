@@ -488,11 +488,11 @@ describe("csv-validator", () => {
       ]);
     });
 
-    it("should detect header row with 'date' and 'description'", () => {
+    it("supports a header with no payee column (w0/m11)", () => {
       const detection = detectHeaderRow(["date", "description", "amount"]);
       expect(detection.isHeader).toBe(true);
-      // Missing payee — recognized but not mappable.
-      expect(detection.supported).toBe(false);
+      expect(detection.supported).toBe(true);
+      expect(detection.fields).toEqual(["date", "description", "amount"]);
     });
 
     it("should detect header row with 'date' and 'narration'", () => {
@@ -524,7 +524,7 @@ describe("csv-validator", () => {
     });
 
     it("should not infer when two columns are unknown", () => {
-      const detection = detectHeaderRow(["Date", "Who", "Memo", "Amount"]);
+      const detection = detectHeaderRow(["Date", "Who", "What", "Amount"]);
       expect(detection.isHeader).toBe(true);
       expect(detection.supported).toBe(false);
     });
@@ -584,9 +584,11 @@ describe("csv-validator", () => {
       expect(
         detectHeaderRow(["Date", "Payee", "Currency", "Amount"]).supported,
       ).toBe(false);
+      // Payee is optional: the Debit column stays unmapped, for
+      // `findPostingColumn` to refuse by name.
       expect(
-        detectHeaderRow(["Date", "Debit", "Description", "Amount"]).supported,
-      ).toBe(false);
+        detectHeaderRow(["Date", "Debit", "Description", "Amount"]).fields[1],
+      ).toBeNull();
     });
 
     it("keeps a headerless first row dated in a bank spelling as data (w5/1481)", () => {

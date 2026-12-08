@@ -74,7 +74,7 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Utilitzeu columnes per a Data, Beneficiari, Descripció i Import; les altres columnes, com ara Saldo, s'ignoren. Les dates es poden escriure 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, i si va primer el dia o el mes es dedueix del fitxer. Els valors negatius representen despeses. Els imports s'han d'importar exactament: els valors que perdrien dígits es marquen perquè els pugueu escurçar abans de continuar.",
+      "Utilitzeu columnes per a Data, Descripció i Import, i Beneficiari si el vostre fitxer en té; les altres columnes, com ara Saldo, s'ignoren. La columna de data també es pot dir Transaction Date, Posting Date, Post Date o Booking Date. Les dates es poden escriure 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, i si va primer el dia o el mes es dedueix del fitxer. Els valors negatius representen despeses. Els imports s'han d'importar exactament: els valors que perdrien dígits es marquen perquè els pugueu escurçar abans de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -122,7 +122,7 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "La importació intel·ligent llegeix gratuïtament fitxers CSV amb columnes Data, Beneficiari, Descripció i Import. Aquest fitxer es pot llegir amb IA, cosa que fa servir els vostres tokens d'IA.",
+      "La importació intel·ligent llegeix gratuïtament fitxers CSV amb columnes Data, Descripció i Import, i Beneficiari si n'hi ha. Aquest fitxer es pot llegir amb IA, cosa que fa servir els vostres tokens d'IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -134,9 +134,9 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "La fila de capçalera no anomena exactament una vegada cadascuna de les columnes Data, Beneficiari, Descripció i Import.",
+      "La fila de capçalera no anomena exactament una vegada cadascuna de les columnes Data, Descripció i Import, o anomena més d'una columna Beneficiari.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

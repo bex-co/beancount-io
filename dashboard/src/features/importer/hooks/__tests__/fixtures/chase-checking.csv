@@ -1,0 +1,4 @@
+Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #
+DEBIT,09/13/2026,"Online Transfer to Savings",-2500.00,ACCT_XFER,4325.75,,
+CREDIT,09/12/2026,"Payroll Example Corp",3100.00,ACH_CREDIT,6825.75,,
+DEBIT,09/10/2026,"Sample Grocery 0042",-54.21,DEBIT_CARD,3725.75,,

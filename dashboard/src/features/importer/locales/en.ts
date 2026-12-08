@@ -77,7 +77,7 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Use columns for Date, Payee, Description, and Amount; other columns, such as Balance, are ignored. Dates can be written 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 or 25 Aug 2026, and whether the day or the month comes first is read from the file. Negative values represent expenses. Amounts must import exactly — values that would lose digits are flagged so you can shorten them before continuing.",
+      "Use columns for Date, Description and Amount, plus Payee if your file has one; other columns, such as Balance, are ignored. The date column can also be headed Transaction Date, Posting Date, Post Date or Booking Date. Dates can be written 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 or 25 Aug 2026, and whether the day or the month comes first is read from the file. Negative values represent expenses. Amounts must import exactly — values that would lose digits are flagged so you can shorten them before continuing.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -124,7 +124,7 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Smart Import reads CSV files with Date, Payee, Description and Amount columns for free. This file can be read with AI instead, which uses your AI tokens.",
+      "Smart Import reads CSV files with Date, Description and Amount columns, and Payee if there is one, for free. This file can be read with AI instead, which uses your AI tokens.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -136,9 +136,9 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "The header row doesn't name each of Date, Payee, Description (or Narration) and Amount exactly once.",
+      "The header row doesn't name each of Date, Description (or Narration) and Amount exactly once, or it names more than one Payee.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

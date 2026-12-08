@@ -73,7 +73,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Gebruik kolommen voor Datum, Begunstigde, Omschrijving en Bedrag; andere kolommen, zoals Saldo, worden genegeerd. Datums kunnen als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 of 25 Aug 2026 geschreven zijn; of de dag of de maand eerst komt, wordt uit het bestand afgeleid. Negatieve waarden staan voor uitgaven. Bedragen moeten exact worden geïmporteerd — waarden die cijfers zouden verliezen, worden gemarkeerd zodat je ze kunt inkorten voordat je verdergaat.",
+      "Gebruik kolommen voor Datum, Omschrijving en Bedrag, en Begunstigde als je bestand die heeft; andere kolommen, zoals Saldo, worden genegeerd. De datumkolom mag ook Transaction Date, Posting Date, Post Date of Booking Date heten. Datums kunnen als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 of 25 Aug 2026 geschreven zijn; of de dag of de maand eerst komt, wordt uit het bestand afgeleid. Negatieve waarden staan voor uitgaven. Bedragen moeten exact worden geïmporteerd — waarden die cijfers zouden verliezen, worden gemarkeerd zodat je ze kunt inkorten voordat je verdergaat.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -120,7 +120,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Slim importeren leest CSV-bestanden met de kolommen Datum, Begunstigde, Omschrijving en Bedrag gratis. Dit bestand kan in plaats daarvan met AI worden gelezen, wat je AI-tokens verbruikt.",
+      "Slim importeren leest CSV-bestanden met de kolommen Datum, Omschrijving en Bedrag, en eventueel Begunstigde, gratis. Dit bestand kan in plaats daarvan met AI worden gelezen, wat je AI-tokens verbruikt.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -132,9 +132,9 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "De kopregel noemt niet elk van de kolommen Datum, Begunstigde, Omschrijving en Bedrag precies één keer.",
+      "De kopregel noemt niet elk van de kolommen Datum, Omschrijving en Bedrag precies één keer, of noemt meer dan één kolom Begunstigde.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

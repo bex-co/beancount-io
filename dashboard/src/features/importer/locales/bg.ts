@@ -73,7 +73,7 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Използвайте колони за Дата, Получател, Описание и Сума; другите колони, например Салдо, се пренебрегват. Датите може да са записани като 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а дали първо е денят или месецът, се определя от файла. Отрицателните стойности представляват разходи. Сумите трябва да се импортират точно — стойностите, които биха загубили цифри, се отбелязват, за да можете да ги съкратите, преди да продължите.",
+      "Използвайте колони за Дата, Описание и Сума, както и Получател, ако файлът ви има такава; другите колони, например Салдо, се пренебрегват. Колоната с датата може да се казва и „Transaction Date“, „Posting Date“, „Post Date“ или „Booking Date“. Датите може да са записани като 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а дали първо е денят или месецът, се определя от файла. Отрицателните стойности представляват разходи. Сумите трябва да се импортират точно — стойностите, които биха загубили цифри, се отбелязват, за да можете да ги съкратите, преди да продължите.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -121,7 +121,7 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Интелигентният импорт чете безплатно CSV файлове с колони Дата, Получател, Описание и Сума. Този файл може да бъде прочетен с ИИ, което използва вашите ИИ токени.",
+      "Интелигентният импорт чете безплатно CSV файлове с колони Дата, Описание и Сума, както и Получател, ако има такава. Този файл може да бъде прочетен с ИИ, което използва вашите ИИ токени.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -133,9 +133,9 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "Заглавният ред не назовава точно по веднъж всяка от колоните Дата, Получател, Описание и Сума.",
+      "Заглавният ред не назовава точно по веднъж всяка от колоните Дата, Описание и Сума или назовава повече от една колона Получател.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

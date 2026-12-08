@@ -182,7 +182,7 @@ describe("useCSVParser", () => {
     it("rejects a recognized-but-unmappable header instead of guessing positions", () => {
       const { result } = renderHook(() => useCSVParser());
       const csv = [
-        "Date,Memo,Notes,Amount",
+        "Date,Who,What,Amount",
         "2025-12-01,QA Coffee,Morning coffee,-4.50",
       ].join("\n");
 

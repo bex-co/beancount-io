@@ -70,7 +70,7 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "日付・支払先・説明・金額の列を使用してください。残高などほかの列は無視されます。日付は 2026-08-25、08/25/2026、25/08/2026、25.08.2026 のように書けます。日と月のどちらが先かはファイルから判断します。負の値は支出を表します。金額は正確に取り込む必要があり、桁が失われる値には印が付くので、続行する前に短くしてください。",
+      "日付・説明・金額の列を使用してください。支払先の列は、ファイルにあれば読み取ります。残高などほかの列は無視されます。日付の列の見出しは Transaction Date、Posting Date、Post Date、Booking Date でもかまいません。日付は 2026-08-25、08/25/2026、25/08/2026、25.08.2026 のように書けます。日と月のどちらが先かはファイルから判断します。負の値は支出を表します。金額は正確に取り込む必要があり、桁が失われる値には印が付くので、続行する前に短くしてください。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,7 +117,7 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "スマートインポートは、日付・支払先・説明・金額の列がある CSV ファイルを無料で読み取ります。このファイルは AI で読み取ることもでき、その場合は AI トークンを使用します。",
+      "スマートインポートは、日付・説明・金額の列（支払先の列は任意）がある CSV ファイルを無料で読み取ります。このファイルは AI で読み取ることもでき、その場合は AI トークンを使用します。",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -129,9 +129,9 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "見出し行に、日付・支払先・説明・金額の列がそれぞれちょうど 1 回ずつ含まれていません。",
+      "見出し行に、日付・説明・金額の列がそれぞれちょうど 1 回ずつ含まれていないか、支払先の列が 2 つ以上あります。",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:

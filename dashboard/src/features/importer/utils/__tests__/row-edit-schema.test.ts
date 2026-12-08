@@ -100,6 +100,14 @@ describe("row-edit-schema", () => {
         });
         expect(result.success).toBe(true);
       });
+
+      it("accepts no payee from a file with no payee column (w0/m11)", () => {
+        const schema = createEditableRowSchema({ payeeOptional: true });
+        expect(schema.safeParse({ ...validRow, payee: "" }).success).toBe(true);
+        expect(schema.safeParse({ ...validRow, payee: "Amazon" }).success).toBe(
+          true,
+        );
+      });
     });
 
     describe("description field", () => {

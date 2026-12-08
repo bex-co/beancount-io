@@ -1,18 +1,18 @@
 # w0 · m11 — Smart Import and `bea import` read a Chase-style bank export as downloaded
 
-**Worker:** worker1 **Goal:** a bank export whose columns are named the bank's way, with no Payee column and a date called `Posting Date` or `Transaction Date`, imports on Smart Import's free CSV path as downloaded, and `bea import --csv auto` reads it or suggests the right columns. **Status:** todo (t002 done)
+**Worker:** worker1 **Goal:** a bank export whose columns are named the bank's way, with no Payee column and a date called `Posting Date` or `Transaction Date`, imports on Smart Import's free CSV path as downloaded, and `bea import --csv auto` reads it or suggests the right columns. **Status:** todo (t001–t003, t005–t007 done; t004 and t008 remain)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Smart Import reads the bank's own column names and needs no Payee column | 60m | — |
+| [t001](./done/t001.md) | Smart Import reads the bank's own column names and needs no Payee column — **DONE** | 60m | — |
 | [t002](./done/t002.md) | `bea import --csv auto` never takes a DEBIT/CREDIT column for the narration, and its example names the columns a bank means — **DONE** | 45m | — |
-| [t003](./t003.md) | Chase-layout fixtures shared by dashboard and CLI tests; the upload hint names what is read | 30m | t001, t002 |
+| [t003](./done/t003.md) | Chase-layout fixtures shared by dashboard and CLI tests; the upload hint names what is read — **DONE** | 30m | t001, t002 |
 | [t004](./t004.md) | Production check after the dashboard deploy | 20m | t003 |
-| [t005](./t005.md) | Adoption surface | 15m | t001, t002, t003 |
-| [t006](./t006.md) | Simplify | 20m | t005 |
-| [t007](./t007.md) | Test coverage | 30m | t005 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
 | [t008](./t008.md) | Closeout | 15m | t004, t007 |
 
 ## Definition of done

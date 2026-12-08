@@ -74,7 +74,7 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Verwenden Sie Spalten für Datum, Empfänger, Beschreibung und Betrag; andere Spalten wie Saldo werden ignoriert. Datumsangaben können als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 oder 25 Aug 2026 geschrieben sein; ob Tag oder Monat zuerst steht, wird aus der Datei gelesen. Negative Werte stehen für Ausgaben. Beträge müssen exakt importiert werden – Werte, die Ziffern verlieren würden, werden markiert, damit Sie sie vor dem Fortfahren kürzen können.",
+      "Verwenden Sie Spalten für Datum, Beschreibung und Betrag, dazu Empfänger, falls Ihre Datei diese Spalte hat; andere Spalten wie Saldo werden ignoriert. Die Datumsspalte darf auch Transaction Date, Posting Date, Post Date oder Booking Date heißen. Datumsangaben können als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 oder 25 Aug 2026 geschrieben sein; ob Tag oder Monat zuerst steht, wird aus der Datei gelesen. Negative Werte stehen für Ausgaben. Beträge müssen exakt importiert werden – Werte, die Ziffern verlieren würden, werden markiert, damit Sie sie vor dem Fortfahren kürzen können.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -122,7 +122,7 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.description": {
     message:
-      "Der Smart Import liest CSV-Dateien mit den Spalten Datum, Empfänger, Beschreibung und Betrag kostenlos. Diese Datei kann stattdessen mit KI gelesen werden, was Ihre KI-Tokens verbraucht.",
+      "Der Smart Import liest CSV-Dateien mit den Spalten Datum, Beschreibung und Betrag, dazu Empfänger, falls vorhanden, kostenlos. Diese Datei kann stattdessen mit KI gelesen werden, was Ihre KI-Tokens verbraucht.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
   },
@@ -134,9 +134,9 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.aiOffer.reason.columns": {
     message:
-      "Die Kopfzeile nennt nicht jede der Spalten Datum, Empfänger, Beschreibung und Betrag genau einmal.",
+      "Die Kopfzeile nennt nicht jede der Spalten Datum, Beschreibung und Betrag genau einmal, oder sie nennt mehr als eine Empfängerspalte.",
     description:
-      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+      "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
