@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { AccountCombobox } from "../go-to-account";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
@@ -54,6 +54,39 @@ describe("AccountCombobox", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("ranks the original spelling ahead of a folded match in sidebar search", async () => {
+    const accented = "Assets:Café";
+    const plain = "Assets:Cafe";
+    const persian = "Expenses:کافی";
+    mockUseQuery.mockReturnValue({
+      data: { getLedgerAccounts: [plain, accented, persian] },
+      loading: false,
+      refetch: vi.fn(),
+    });
+    render(
+      <SidebarProvider>
+        <AccountCombobox>
+          <button>Go to Account</button>
+        </AccountCombobox>
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Go to Account" }));
+    const input = screen.getByRole("combobox");
+    await user.type(input, "كافي");
+    await screen.findByRole("option", { name: persian });
+    fireEvent.change(input, { target: { value: "café" } });
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([accented, plain]);
+    await user.keyboard("{Enter}");
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ accountName: accented }),
+      }),
+    );
+  });
 
   it("shows loading instead of empty while the first accounts read is pending", async () => {
     mockUseQuery.mockReturnValue({

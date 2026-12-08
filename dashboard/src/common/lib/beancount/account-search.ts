@@ -1,0 +1,74 @@
+/**
+ * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
+ * combining dot a lowercase pass leaves, as a plain "i". Python's
+ * `re.IGNORECASE`, which Fava uses, reads i, I, ı and İ as one letter; the `i`
+ * flag keeps ı and İ apart (their case mapping is language-specific). Ported
+ * from the ledger's `directive-filter.ts` (w21/569, w31-routine/279); keep the two in
+ * step.
+ */
+function foldDottedI(text: string): string {
+  return text.replace(/[\u0130\u0131]/gu, "i").replace(/i\u0307/gu, "i");
+}
+
+/** Arabic letters a Persian keyboard types another way, and alef with hamza or madda. */
+const ARABIC_LETTER_FOLDS: Readonly<Record<string, string>> = {
+  "\u064a": "\u06cc", // yeh → Farsi yeh
+  "\u0649": "\u06cc", // alef maksura → Farsi yeh
+  "\u0643": "\u06a9", // kaf → keheh
+  "\u0629": "\u0647", // teh marbuta → heh
+  "\u0623": "\u0627", // alef with hamza above → alef
+  "\u0625": "\u0627", // alef with hamza below → alef
+  "\u0622": "\u0627", // alef with madda → alef
+};
+const ARABIC_FOLDED_LETTER = /[\u064a\u0649\u0643\u0629\u0623\u0625\u0622]/gu;
+/** Harakat, the superscript alef and the tatweel: written or not, one word. */
+const ARABIC_MARK = /[\u064b-\u065f\u0670\u0640]/gu;
+const ARABIC_DIGIT = /[\u0660-\u0669\u06f0-\u06f9]/gu;
+
+/**
+ * Arabic-script text as one spelling. Ported from the ledger's
+ * `directive-filter.ts` (w21/785); keep the two in step.
+ */
+function foldArabicScript(text: string): string {
+  if (!/[\u0600-\u06ff\u200c]/u.test(text)) return text;
+  return text
+    .replace(ARABIC_MARK, "")
+    .replace(ARABIC_FOLDED_LETTER, (letter) => ARABIC_LETTER_FOLDS[letter]!)
+    .replace(ARABIC_DIGIT, (digit) =>
+      String(digit.charCodeAt(0) - (digit >= "\u06f0" ? 0x06f0 : 0x0660)),
+    )
+    .replace(/\u200c/gu, " ");
+}
+
+const FULL_WIDTH_ASCII = /[\uff01-\uff5e\u3000]/gu;
+const HALF_WIDTH_KATAKANA = /[\uff61-\uff9f]+/gu;
+
+/**
+ * Full-width Latin and half-width katakana as their ordinary forms. Ported
+ * from the ledger's `directive-filter.ts` (w21/912); keep the two in step.
+ */
+function foldWidth(text: string): string {
+  return text
+    .replace(FULL_WIDTH_ASCII, (char) =>
+      char === "\u3000"
+        ? " "
+        : String.fromCharCode(char.charCodeAt(0) - 0xfee0),
+    )
+    .replace(HALF_WIDTH_KATAKANA, (run) => run.normalize("NFKC"));
+}
+
+/** The spelling and width folds used by the ledger's account filter. */
+export function foldLedgerAccountFilter(text: string): string {
+  return foldArabicScript(foldDottedI(foldWidth(text)));
+}
+
+const LATIN_ACCENTS = /(\p{Script=Latin})\p{Mark}+/gu;
+
+/** Match account suggestions by keyboard spelling while retaining each name's identity. */
+export function foldAccountSearch(text: string): string {
+  return foldLedgerAccountFilter(text.normalize("NFC"))
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(LATIN_ACCENTS, "$1")
+    .normalize("NFC");
+}

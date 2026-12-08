@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import {
   Link,
   useHydrated,
@@ -748,13 +749,14 @@ export default function LedgerAccountsPage() {
 
   // A pasted name often carries a space at either end; match on the name
   // alone, while the field and URL keep exactly what was typed (w2/108).
-  const query = search.trim().toLowerCase();
+  const trimmedSearch = search.trim();
+  const query = foldAccountSearch(trimmedSearch);
   const matchingGroups = useMemo(
     () =>
       accountGroups.map((group) => ({
         type: group.type,
         accounts: group.accounts.filter((account) =>
-          account.account.toLowerCase().includes(query),
+          foldAccountSearch(account.account).includes(query),
         ),
       })),
     [accountGroups, query],
@@ -768,7 +770,8 @@ export default function LedgerAccountsPage() {
     (count, group) => count + group.accounts.length,
     0,
   );
-  const hasActiveFilters = query.length > 0 || typeFilter !== ACCOUNT_TYPE_ALL;
+  const hasActiveFilters =
+    trimmedSearch.length > 0 || typeFilter !== ACCOUNT_TYPE_ALL;
 
   // Each type chip counts what the search leaves of that type.
   const typeCounts = new Map(

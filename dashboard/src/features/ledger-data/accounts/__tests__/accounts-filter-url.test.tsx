@@ -60,6 +60,7 @@ const accounts = [
     balance: null,
   },
 ];
+let accountDirectives = accounts;
 
 // The failed-renewal banner reads billing state the shell under test does
 // not provide; it has its own tests.
@@ -82,7 +83,7 @@ vi.mock("@apollo/client/react", () => ({
               favaOptions: { conversionCurrencies: [] },
             },
           }
-        : { getLedgerAccountDirectives: accounts },
+        : { getLedgerAccountDirectives: accountDirectives },
     loading: false,
     error: undefined,
   }),
@@ -216,7 +217,7 @@ function accountNames() {
     .queryAllByRole("link")
     .map((link) => link.getAttribute("aria-label"))
     .filter((label): label is string =>
-      accounts.some((account) => account.account === label),
+      accountDirectives.some((account) => account.account === label),
     );
 }
 
@@ -227,7 +228,24 @@ afterEach(() => {
 describe("accounts list filters in the URL", () => {
   beforeEach(() => {
     viewport.isMobile = false;
+    accountDirectives = accounts;
   });
+
+  it.each(["cafe", "cafe\u0301"])(
+    "matches Café on the Accounts page for %j",
+    async (query) => {
+      accountDirectives = [
+        ...accounts,
+        { ...accounts[0], account: "Assets:Café" },
+      ];
+      const router = await mountAt(
+        `/ledger/alice/books/accounts?search=${encodeURIComponent(query)}`,
+      );
+      expect(searchBox()).toHaveValue(query);
+      expect(router.state.location.search).toMatchObject({ search: query });
+      expect(accountNames()).toEqual(["Assets:Café"]);
+    },
+  );
 
   // A name pasted from a statement or spreadsheet often carries a space at
   // either end; it found nothing (w2/108).

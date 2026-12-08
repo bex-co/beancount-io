@@ -17,6 +17,7 @@ import {
 } from "@/common/components/ui/popover.tsx";
 import { Button } from "@/common/components/ui/button.tsx";
 import { defaultFilter } from "cmdk";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions.ts";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -33,6 +34,7 @@ type AccountComboboxProps = {
 export function AccountCombobox({ children }: AccountComboboxProps) {
   const { t } = useTranslations();
   const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName",
   });
@@ -49,11 +51,34 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
 
   const onOpenChange = useCallback((nextOpen: boolean) => {
     setOpen(nextOpen);
+    if (!nextOpen) setSearch("");
   }, []);
 
-  const accountsLoaded = data?.getLedgerAccounts !== undefined;
-  const fullAccounts = data?.getLedgerAccounts ?? [];
-  const accounts = generateAllAccountPaths(fullAccounts);
+  const fullAccounts = data?.getLedgerAccounts;
+  const accountsLoaded = fullAccounts !== undefined;
+  const accounts = React.useMemo(
+    () => generateAllAccountPaths(fullAccounts ?? []),
+    [fullAccounts],
+  );
+  // Render newly visible options in rank order when the search changes.
+  const matchingAccounts = React.useMemo(() => {
+    const query = search.trim();
+    const foldedQuery = foldAccountSearch(query);
+    if (!foldedQuery) return accounts;
+    const literalQuery = query.normalize("NFC").toLowerCase();
+    return accounts
+      .map((account) => {
+        const score = defaultFilter(foldAccountSearch(account), foldedQuery);
+        const literalMatch = account
+          .normalize("NFC")
+          .toLowerCase()
+          .includes(literalQuery);
+        return { account, score: score && literalMatch ? score + 1 : score };
+      })
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(({ account }) => account);
+  }, [accounts, search]);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const showLoading = loading && !accountsLoaded;
   const showError = Boolean(error) && !accountsLoaded && !loading;
@@ -72,15 +97,13 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
         >
           <Command
             label={t("component.accountCombobox.placeholder")}
-            // A pasted name often carries a space at either end; rank on the
-            // name alone with cmdk's own scoring (w2/108).
-            filter={(value, search, keywords) =>
-              defaultFilter(value, search.trim(), keywords)
-            }
+            shouldFilter={false}
           >
             <CommandInput
               ref={searchRef}
               placeholder={t("component.accountCombobox.placeholder")}
+              value={search}
+              onValueChange={setSearch}
             />
             <CommandList label={t("component.accountCombobox.accountList")}>
               {showLoading ? (
@@ -127,7 +150,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                     {t("component.accountCombobox.noAccountsFound")}
                   </CommandEmpty>
                   <CommandGroup>
-                    {accounts.map((acc) => (
+                    {matchingAccounts.map((acc) => (
                       <CommandItem
                         key={acc}
                         value={acc}
@@ -140,7 +163,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                               accountName: value,
                             },
                           });
-                          setOpen(false);
+                          onOpenChange(false);
                           // Close mobile sidebar after navigation
                           if (isMobile) {
                             setOpenMobile(false);

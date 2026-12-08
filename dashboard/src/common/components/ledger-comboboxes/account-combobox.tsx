@@ -12,6 +12,7 @@ import {
   type GetLedgerAccountsQueryVariables,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
 
 interface AccountComboboxProps extends ComboboxFieldProps {
@@ -87,6 +88,7 @@ export function AccountCombobox({
   return (
     <Combobox
       options={fallback.failed ? [] : options}
+      foldSearch={foldAccountSearch}
       value={value}
       onValueChange={onValueChange}
       placeholder={defaultPlaceholder}

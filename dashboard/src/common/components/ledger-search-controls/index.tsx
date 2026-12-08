@@ -27,6 +27,7 @@ import {
 import { getIndentLevel, serializePayeeFilter } from "./utils.ts";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 
 /**
  * A suggestion is either the literal text it offers, or a value plus the text
@@ -36,6 +37,7 @@ export type SearchControlItem = string | { value: string; searchText: string };
 
 interface SearchControlComboboxProps {
   items: SearchControlItem[];
+  foldSearch?: (text: string) => string;
   selected: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -58,6 +60,7 @@ interface SearchControlComboboxProps {
  */
 export const SearchControlCombobox = ({
   items,
+  foldSearch,
   selected,
   onChange,
   placeholder,
@@ -93,6 +96,7 @@ export const SearchControlCombobox = ({
       )}
       <Combobox
         options={options}
+        foldSearch={foldSearch}
         value={selected}
         onValueChange={onChange}
         placeholder={defaultPlaceholder}
@@ -255,6 +259,7 @@ export const LedgerSearchControls = ({
         {fields.includes("account") && (
           <SearchControlCombobox
             items={sortedAccounts}
+            foldSearch={foldAccountSearch}
             selected={searchParams.account}
             onChange={(value) => handleFilterChange("account", value)}
             placeholder={t("component.searchControls.account")}

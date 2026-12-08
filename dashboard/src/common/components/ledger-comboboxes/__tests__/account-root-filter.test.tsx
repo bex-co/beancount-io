@@ -1,5 +1,6 @@
 import { MockedProvider } from "@apollo/client/testing/react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions";
@@ -73,6 +74,26 @@ const RENAMED = [
 ];
 
 describe("AccountCombobox filterRoots", () => {
+  it("suggests accent-folded accounts and ranks the original spelling first", async () => {
+    const user = userEvent.setup();
+    const accented = "Assets:Café";
+    const plain = "Assets:Cafe";
+    await openOptions(["Assets"], [plain, accented], accented);
+
+    const input = screen.getByRole("combobox", { name: "Account" });
+    await user.type(input, "cafe");
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([plain, accented]);
+
+    fireEvent.change(input, { target: { value: "cafe\u0301" } });
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([accented, plain]);
+    await user.click(screen.getByRole("option", { name: accented }));
+    expect(input).toHaveValue(accented);
+  });
+
   it("lists Assets and Liabilities accounts for a payment field", async () => {
     await openOptions(
       ["Assets", "Liabilities"],

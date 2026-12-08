@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SearchControlCombobox } from "../index";
 import { getIndentLevel } from "../utils";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 
 describe("SearchControlCombobox", () => {
   const mockOnChange = vi.fn();
@@ -72,6 +73,27 @@ describe("SearchControlCombobox", () => {
       ["income:work", "padding-inline-start: 16px;"],
       ["income:work:salary", "padding-inline-start: 24px;"],
     ]);
+  });
+
+  it("commits the typed account filter until a suggestion is chosen", async () => {
+    render(
+      <SearchControlCombobox
+        {...defaultProps}
+        items={["Assets:Café"]}
+        foldSearch={foldAccountSearch}
+        triggerOn="blur"
+      />,
+    );
+
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "cafe" } });
+    await screen.findByRole("option", { name: "Assets:Café" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mockOnChange).toHaveBeenLastCalledWith("cafe");
+
+    fireEvent.focus(input);
+    fireEvent.click(await screen.findByRole("option", { name: "Assets:Café" }));
+    expect(mockOnChange).toHaveBeenLastCalledWith("Assets:Café");
   });
 
   it("should call onChange when value changes", async () => {

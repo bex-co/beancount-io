@@ -24,6 +24,19 @@ export interface ComboboxOption {
   searchText?: string;
 }
 
+function optionMatches(
+  option: ComboboxOption,
+  search: string,
+  comparisonKey: (text: string) => string,
+): boolean {
+  return (
+    comparisonKey(option.label).includes(search) ||
+    comparisonKey(option.value).includes(search) ||
+    (option.searchText !== undefined &&
+      comparisonKey(option.searchText).includes(search))
+  );
+}
+
 /**
  * The word that ends at the caret (`/\S*$/` of the text before `start`) and
  * the span a picked suggestion replaces: from that word's first character to
@@ -43,6 +56,8 @@ export type ComboboxFieldProps = Pick<
 
 interface ComboboxProps extends ComboboxFieldProps {
   options: ComboboxOption[];
+  /** Optional matching fold. Literal matches remain first and picks keep their value. */
+  foldSearch?: (text: string) => string;
   value: string;
   onValueChange: (value: string) => void;
   /**
@@ -78,6 +93,7 @@ interface ComboboxProps extends ComboboxFieldProps {
 
 export function Combobox({
   options,
+  foldSearch,
   value,
   onValueChange,
   onPick,
@@ -169,13 +185,25 @@ export function Combobox({
   const filteredOptions = React.useMemo(() => {
     if (!search) return options;
 
-    return options.filter(
-      (option) =>
-        option.label.toLowerCase().includes(search) ||
-        option.value.toLowerCase().includes(search) ||
-        option.searchText?.toLowerCase().includes(search),
+    const literalKey = (text: string) => {
+      const lower = text.toLowerCase();
+      return foldSearch ? lower.normalize("NFC") : lower;
+    };
+    const literalSearch = literalKey(search);
+    const literalMatches = options.filter((option) =>
+      optionMatches(option, literalSearch, literalKey),
     );
-  }, [options, search]);
+    const foldedSearch = foldSearch?.(search);
+    if (!foldSearch || !foldedSearch) return literalMatches;
+
+    const seen = new Set(literalMatches);
+    return literalMatches.concat(
+      options.filter(
+        (option) =>
+          !seen.has(option) && optionMatches(option, foldedSearch, foldSearch),
+      ),
+    );
+  }, [options, search, foldSearch]);
   const hasOptions = filteredOptions.length > 0;
   const listboxOpen = open && hasOptions;
   const customHint =

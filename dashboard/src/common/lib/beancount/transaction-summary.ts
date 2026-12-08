@@ -8,6 +8,7 @@ import {
   parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import { foldLedgerAccountFilter } from "./account-search";
 import { type CurrencyAmount, prioritizeCurrency } from "./currency-amount";
 
 export type TransactionSummaryKind =
@@ -33,91 +34,6 @@ function escapeRegExp(value: string): string {
 
 /** Characters that make a filter value a pattern rather than an account name. */
 const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
-
-/**
- * Does this account satisfy the account filter the reader typed?
- *
- * The search box accepts anything, and the ledger's own filter
- * (`foundation/rustledger/directive-filter.ts`) matches an account by a whole
- * run of components, case-insensitively — or, for a value written as a
- * pattern, by a case-insensitive unanchored regex, falling back to literal
- * equality when the pattern will not compile. Summarising with a plain
- * exact-or-subtree test disagreed with that: typing `Checking` returned the
- * right transactions but matched none of their postings, so every row lost its
- * amount while `Assets:US:BofA:Checking` worked.
- *
- * This is a deliberately small local copy of those two rules. Importing the
- * ledger package into the browser bundle would cost far more than it saves.
- * Both rules also port the ledger's search folds (full-width, Arabic-script
- * and Turkish i spellings), and the pattern branch its Python-only construct
- * translations, so a value the ledger honors selects the same postings
- * here. It deliberately does not port the ledger's ReDoS refusal: this helper
- * has no error channel, and a refused pattern fails the journal load itself,
- * leaving no rows to summarize.
- */
-/**
- * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
- * combining dot a lowercase pass leaves, as a plain "i". Python's
- * `re.IGNORECASE`, which Fava uses, reads i, I, ı and İ as one letter; the `i`
- * flag keeps ı and İ apart (their case mapping is language-specific). Ported
- * from the ledger's `directive-filter.ts` (w21/569, w31-routine/279); keep the two in
- * step.
- */
-function foldDottedI(text: string): string {
-  return text.replace(/[\u0130\u0131]/gu, "i").replace(/i\u0307/gu, "i");
-}
-
-/** Arabic letters a Persian keyboard types another way, and alef with hamza or madda. */
-const ARABIC_LETTER_FOLDS: Readonly<Record<string, string>> = {
-  "\u064a": "\u06cc", // yeh → Farsi yeh
-  "\u0649": "\u06cc", // alef maksura → Farsi yeh
-  "\u0643": "\u06a9", // kaf → keheh
-  "\u0629": "\u0647", // teh marbuta → heh
-  "\u0623": "\u0627", // alef with hamza above → alef
-  "\u0625": "\u0627", // alef with hamza below → alef
-  "\u0622": "\u0627", // alef with madda → alef
-};
-const ARABIC_FOLDED_LETTER = /[\u064a\u0649\u0643\u0629\u0623\u0625\u0622]/gu;
-/** Harakat, the superscript alef and the tatweel: written or not, one word. */
-const ARABIC_MARK = /[\u064b-\u065f\u0670\u0640]/gu;
-const ARABIC_DIGIT = /[\u0660-\u0669\u06f0-\u06f9]/gu;
-
-/**
- * Arabic-script text as one spelling. Ported from the ledger's
- * `directive-filter.ts` (w21/785); keep the two in step.
- */
-function foldArabicScript(text: string): string {
-  if (!/[\u0600-\u06ff\u200c]/u.test(text)) return text;
-  return text
-    .replace(ARABIC_MARK, "")
-    .replace(ARABIC_FOLDED_LETTER, (letter) => ARABIC_LETTER_FOLDS[letter]!)
-    .replace(ARABIC_DIGIT, (digit) =>
-      String(digit.charCodeAt(0) - (digit >= "\u06f0" ? 0x06f0 : 0x0660)),
-    )
-    .replace(/\u200c/gu, " ");
-}
-
-const FULL_WIDTH_ASCII = /[\uff01-\uff5e\u3000]/gu;
-const HALF_WIDTH_KATAKANA = /[\uff61-\uff9f]+/gu;
-
-/**
- * Full-width Latin and half-width katakana as their ordinary forms. Ported
- * from the ledger's `directive-filter.ts` (w21/912); keep the two in step.
- */
-function foldWidth(text: string): string {
-  return text
-    .replace(FULL_WIDTH_ASCII, (char) =>
-      char === "\u3000"
-        ? " "
-        : String.fromCharCode(char.charCodeAt(0) - 0xfee0),
-    )
-    .replace(HALF_WIDTH_KATAKANA, (run) => run.normalize("NFKC"));
-}
-
-/** What a search and the text it searches are compared as. */
-function foldForSearch(text: string): string {
-  return foldArabicScript(foldDottedI(foldWidth(text)));
-}
 
 /**
  * The Python-only spellings JavaScript reads as other text, translated the
@@ -247,6 +163,27 @@ function compilePattern(pattern: string): RegExp | null {
   }
 }
 
+/**
+ * Does this account satisfy the account filter the reader typed?
+ *
+ * The search box accepts anything, and the ledger's own filter
+ * (`foundation/rustledger/directive-filter.ts`) matches an account by a whole
+ * run of components, case-insensitively — or, for a value written as a
+ * pattern, by a case-insensitive unanchored regex, falling back to literal
+ * equality when the pattern will not compile. Summarising with a plain
+ * exact-or-subtree test disagreed with that: typing `Checking` returned the
+ * right transactions but matched none of their postings, so every row lost its
+ * amount while `Assets:US:BofA:Checking` worked.
+ *
+ * This is a deliberately small local copy of those two rules. Importing the
+ * ledger package into the browser bundle would cost far more than it saves.
+ * Both rules also port the ledger's search folds (full-width, Arabic-script
+ * and Turkish i spellings), and the pattern branch its Python-only construct
+ * translations, so a value the ledger honors selects the same postings
+ * here. It deliberately does not port the ledger's ReDoS refusal: this helper
+ * has no error channel, and a refused pattern fails the journal load itself,
+ * leaving no rows to summarize.
+ */
 export function makeAccountMatcher(
   filter: string,
 ): (account: string) => boolean {
@@ -257,7 +194,7 @@ export function makeAccountMatcher(
   // `directive-filter.ts` (anchored for plain names in w21/113); the two
   // copies cannot import each other, so keep the alternatives in step.
   if (REGEX_SYNTAX.test(filter)) {
-    const search = foldForSearch(filter);
+    const search = foldLedgerAccountFilter(filter);
     let pattern: RegExp | null = null;
     try {
       pattern = compilePattern(search);
@@ -266,15 +203,16 @@ export function makeAccountMatcher(
     }
     return (account: string): boolean =>
       pattern
-        ? pattern.test(foldForSearch(account))
-        : foldForSearch(account) === search;
+        ? pattern.test(foldLedgerAccountFilter(account))
+        : foldLedgerAccountFilter(account) === search;
   }
   // Compared as a search is, so "Akaryakit" selects `Expenses:Akaryakıt`.
   const component = new RegExp(
-    `(^|:)${escapeRegExp(foldForSearch(filter))}(:|$)`,
+    `(^|:)${escapeRegExp(foldLedgerAccountFilter(filter))}(:|$)`,
     "i",
   );
-  return (account: string): boolean => component.test(foldForSearch(account));
+  return (account: string): boolean =>
+    component.test(foldLedgerAccountFilter(account));
 }
 
 /** A posting's units as the ledger's decimal, or null when it is not one. */
