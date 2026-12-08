@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import ForgotPasswordPage from "@/features/auth/pages/forgot-password-page";
 import { z } from "zod";
 import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
+import { searchString } from "@/common/lib/search-params/tolerant";
 
 const forgotPasswordSearchSchema = z.object({
   // Post-login destination carried through a cancelled recovery detour.
   // Validated by getSafeRedirectPath before use on login.
-  next: z.string().optional(),
+  next: searchString(),
 });
 
 export const Route = createFileRoute("/auth/forgot-password")({

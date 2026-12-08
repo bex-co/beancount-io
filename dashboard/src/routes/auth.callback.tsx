@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import AuthPage from "@/features/auth/pages/auth-callback-page";
 import { z } from "zod";
 import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
+import { searchString } from "@/common/lib/search-params/tolerant";
 
 const authSearchSchema = z.object({
-  oneTimeToken: z.string().optional(),
-  next: z.string().optional(),
+  oneTimeToken: searchString(),
+  next: searchString(),
 });
 
 export const Route = createFileRoute("/auth/callback")({
