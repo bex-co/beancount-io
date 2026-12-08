@@ -76,7 +76,8 @@ describe("barChartLayout", () => {
       "utf8",
     );
     expect(source.includes("barChartLayout(")).toBe(true);
-    expect(source.includes("x={axisWidth - 4}")).toBe(true);
+    expect(source.includes("width={axisWidth}")).toBe(true);
+    expect(source.includes("x1={axisWidth}")).toBe(true);
     expect(source.includes("leftPadding")).toBe(false);
   });
 });

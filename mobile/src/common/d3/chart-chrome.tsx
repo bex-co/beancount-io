@@ -31,6 +31,7 @@ export const LEFT_PADDING = 50;
 export const BOTTOM_PADDING = 30;
 export const TOP_PADDING = 20;
 export const AXIS_FONT_SIZE = 12;
+const AXIS_LABEL_INSET = 4;
 export const LABEL_FONT_SIZE = 13;
 
 export const getChromeStyles = (theme: ColorTheme) =>
@@ -38,6 +39,23 @@ export const getChromeStyles = (theme: ColorTheme) =>
     row: {
       flexDirection: "row",
       ...LTR_PLOT,
+    },
+    yAxis: {
+      ...LTR_PLOT,
+      overflow: "hidden",
+    },
+    yAxisOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+    },
+    yAxisLabel: {
+      position: "absolute",
+      left: 0,
+      color: theme.text01,
+      textAlign: "right",
+      includeFontPadding: false,
+      textAlignVertical: "center",
     },
     // The scroll cue pinned to the plot's start edge (w21/1015). It draws no
     // fill of its own: the fade behind its chevron is painted in the card's
@@ -93,6 +111,77 @@ export const getChromeStyles = (theme: ColorTheme) =>
       color: theme.black80,
     },
   });
+
+type AxisTick = {
+  /** Pixel y-coordinate on the chart's scale (the gridline's y). */
+  y: number;
+  /** Formatted tick string (may contain Unicode bidi isolates). */
+  label: string;
+};
+
+/**
+ * Y-axis tick labels drawn as native `<Text>` rather than `react-native-svg`
+ * `<SvgText>` (w23-routine/283). On iOS, `RNSVGTSpan` treats zero-width bidi
+ * isolate glyphs (`\u2066`/`\u2067`/`\u2069`, emitted by
+ * `formatShortMoneyWithCurrency` for Persian compact ticks and Arabic-script
+ * currency symbols) as emoji and paints an uncolored fallback `UILabel` slice
+ * of the remaining string beside the tick. Native `<Text>` handles bidi
+ * isolates directly in `theme.text01`.
+ */
+export function ChartYAxis({
+  ticks,
+  width,
+  height,
+  fontSize = AXIS_FONT_SIZE,
+  overlay = false,
+}: {
+  ticks: AxisTick[];
+  width: number;
+  height: number;
+  fontSize?: number;
+  /**
+   * Pin over the left edge of a single-SVG chart (`BarChartD3`); omit when the
+   * axis is its own flex column beside a scrolling plot (`ScrollableAxisChart`).
+   */
+  overlay?: boolean;
+}): JSX.Element {
+  const styles = useThemeStyle(getChromeStyles);
+  const tickHeight = fontSize + 4;
+  const labelWidth = Math.max(0, width - AXIS_LABEL_INSET);
+
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.yAxis,
+        overlay ? styles.yAxisOverlay : null,
+        { width, height },
+      ]}
+    >
+      {ticks.map((tick, i) => (
+        <Text
+          key={`y-${i}`}
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={[
+            styles.yAxisLabel,
+            {
+              top: tick.y - tickHeight / 2,
+              width: labelWidth,
+              height: tickHeight,
+              lineHeight: tickHeight,
+              fontSize,
+            },
+          ]}
+        >
+          {tick.label}
+        </Text>
+      ))}
+    </View>
+  );
+}
 
 /** Shown in place of the plot when there is nothing to draw. */
 export function ChartPlaceholder({

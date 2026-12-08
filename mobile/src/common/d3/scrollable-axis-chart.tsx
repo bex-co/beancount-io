@@ -2,14 +2,7 @@ import { ReactNode, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureDetector } from "react-native-gesture-handler";
-import Svg, {
-  Defs,
-  Line,
-  LinearGradient,
-  Rect,
-  Stop,
-  Text as SvgText,
-} from "react-native-svg";
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { formatShortMoneyWithCurrency } from "@/common/number-utils";
@@ -17,8 +10,8 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useHorizontalSwipeOwnerGesture } from "@/common/horizontal-swipe-owner";
 import { hasClippedStart, wasAtEnd } from "./scroll-cue";
 import {
-  AXIS_FONT_SIZE,
   ChartLegend,
+  ChartYAxis,
   LEFT_PADDING,
   getChromeStyles,
 } from "./chart-chrome";
@@ -83,20 +76,14 @@ export function ScrollableAxisChart({
       <View accessible accessibilityLabel={accessibilityLabel}>
         <View style={styles.row}>
           {/* Fixed y-axis so tick labels stay put while the plot scrolls. */}
-          <Svg width={axisWidth} height={chartHeight}>
-            {yTicks.map((tick: number, i: number) => (
-              <SvgText
-                key={`y-${i}`}
-                x={axisWidth - 4}
-                y={yScale(tick) + 5}
-                fontSize={AXIS_FONT_SIZE}
-                fill={theme.text01}
-                textAnchor="end"
-              >
-                {formatShortMoneyWithCurrency(tick, currency, locale)}
-              </SvgText>
-            ))}
-          </Svg>
+          <ChartYAxis
+            ticks={yTicks.map((tick) => ({
+              y: yScale(tick),
+              label: formatShortMoneyWithCurrency(tick, currency, locale),
+            }))}
+            width={axisWidth}
+            height={chartHeight}
+          />
 
           <ScrollView
             ref={scrollRef}

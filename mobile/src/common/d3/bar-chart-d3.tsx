@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import Svg, { Text as SvgText, G, Line } from "react-native-svg";
+import Svg, { Text as SvgText, Line } from "react-native-svg";
 import { scaleLinear } from "d3-scale";
 import { contentPadding } from "@/common/screen-util";
 import { useChartWidth } from "./use-chart-width";
@@ -11,7 +11,8 @@ import { useEntranceProgress } from "./use-entrance-progress";
 import { barChartValueDomain } from "./bar-chart-domain";
 import { restingBarRect } from "./bar-geometry";
 import { barChartLayout } from "./bar-chart-layout";
-import { ChartErrorBoundary } from "./chart-chrome";
+import { LTR_PLOT } from "@/common/rtl";
+import { ChartErrorBoundary, ChartYAxis } from "./chart-chrome";
 
 type BarChartProps = {
   labels: string[];
@@ -81,11 +82,12 @@ function BarChart({
       accessibilityLabel={accessibilityLabel}
       onLayout={onLayout}
     >
-      <Svg width={chartWidth} height={chartHeight}>
-        {/* Y axis grid lines and labels */}
-        {yTicks.map((tick: number, i: number) => (
-          <G key={i}>
+      <View style={LTR_PLOT}>
+        <Svg width={chartWidth} height={chartHeight}>
+          {/* Y axis grid lines */}
+          {yTicks.map((tick: number, i: number) => (
             <Line
+              key={i}
               x1={axisWidth}
               x2={chartWidth}
               y1={yScale(tick)}
@@ -94,57 +96,58 @@ function BarChart({
               strokeDasharray="4,2"
               strokeWidth={1}
             />
+          ))}
+
+          {/* Bars */}
+          {numbers.map((num, i) => {
+            const { y: barY, height: barHeight } = restingBarRect(
+              num,
+              yScale(num),
+              zeroY,
+            );
+
+            return (
+              <AnimatedBar
+                key={i}
+                x={barX(i)}
+                y={barY}
+                width={barWidth}
+                height={Math.abs(barHeight)}
+                baselineY={zeroY}
+                fill={theme.primary}
+                rx={3}
+                progress={entrance}
+                index={i}
+                count={numbers.length}
+              />
+            );
+          })}
+
+          {/* X axis labels */}
+          {labels.map((label, i) => (
             <SvgText
-              x={axisWidth - 4}
-              y={yScale(tick) + 5}
-              fontSize={axisFontSize}
-              fill={theme.text01}
-              textAnchor="end"
-            >
-              {tickLabels[i]}
-            </SvgText>
-          </G>
-        ))}
-
-        {/* Bars */}
-        {numbers.map((num, i) => {
-          const { y: barY, height: barHeight } = restingBarRect(
-            num,
-            yScale(num),
-            zeroY,
-          );
-
-          return (
-            <AnimatedBar
               key={i}
-              x={barX(i)}
-              y={barY}
-              width={barWidth}
-              height={Math.abs(barHeight)}
-              baselineY={zeroY}
-              fill={theme.primary}
-              rx={3}
-              progress={entrance}
-              index={i}
-              count={numbers.length}
-            />
-          );
-        })}
-
-        {/* X axis labels */}
-        {labels.map((label, i) => (
-          <SvgText
-            key={i}
-            x={labelX(i)}
-            y={chartHeight - 8}
-            fontSize={labelFontSize}
-            fill={theme.text01}
-            textAnchor="middle"
-          >
-            {t(label)}
-          </SvgText>
-        ))}
-      </Svg>
+              x={labelX(i)}
+              y={chartHeight - 8}
+              fontSize={labelFontSize}
+              fill={theme.text01}
+              textAnchor="middle"
+            >
+              {t(label)}
+            </SvgText>
+          ))}
+        </Svg>
+        <ChartYAxis
+          ticks={yTicks.map((tick, i) => ({
+            y: yScale(tick),
+            label: tickLabels[i],
+          }))}
+          width={axisWidth}
+          height={chartHeight}
+          fontSize={axisFontSize}
+          overlay
+        />
+      </View>
     </View>
   );
 }
