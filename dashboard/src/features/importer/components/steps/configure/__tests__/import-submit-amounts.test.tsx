@@ -1,6 +1,7 @@
+import { InMemoryCache } from "@apollo/client";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
 import { useCSVParser } from "../../../../hooks/use-csv-parser";
 import { useImportSubmit } from "../../../../hooks/use-import-submit";
@@ -18,9 +19,10 @@ vi.mock("@/common/hooks/use-write-outcome", () => ({
 const { mutate } = vi.hoisted(() => ({
   mutate: vi.fn(async () => ({ data: { bulkEntries: { success: true } } })),
 }));
+const cache = new InMemoryCache();
 
 vi.mock("@apollo/client/react", () => ({
-  useApolloClient: () => ({ refetchQueries: async () => [] }),
+  useApolloClient: () => ({ cache, refetchQueries: async () => [] }),
   useMutation: () => [mutate, { loading: false }],
   // No account directory: the account-availability check stays out of the way.
   useQuery: () => ({ data: undefined, loading: false }),
@@ -126,22 +128,28 @@ async function importAll(csv: string, reviewedAmounts?: string[]) {
   )) {
     await user.type(target, "Expenses:Food");
   }
-  await user.click(
+  const importButton = () =>
     screen.getByRole("button", {
       name: `importer.configure.importButton:${rows.length}`,
-    }),
-  );
-  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    });
+  await user.click(importButton());
+  // The mutation resolves before the import's minimum pending period ends.
+  await waitFor(() => expect(importButton()).toBeEnabled(), { timeout: 5000 });
+  expect(importButton()).not.toHaveAttribute("aria-describedby");
+  expect(mutate).toHaveBeenCalledTimes(1);
   const entries = mutate.mock.calls[0]![0].variables.entries as {
     transaction: { postings: { units: { number: string } }[] };
   }[];
-  mutate.mockClear();
   return entries.map(({ transaction }) =>
     transaction.postings.map((posting) => posting.units.number),
   );
 }
 
 describe("Smart Import writes the amount the preview showed (w3-routine/564)", () => {
+  beforeEach(() => {
+    mutate.mockClear();
+  });
+
   it("displays the exact posting decimals before submitting (w5/1162)", async () => {
     expect(
       await importAll(
