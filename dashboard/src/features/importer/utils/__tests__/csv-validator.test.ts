@@ -549,7 +549,7 @@ describe("csv-validator", () => {
       expect(detection.supported).toBe(false);
     });
 
-    it("should not mark an extra unknown column as supported", () => {
+    it("supports an extra column such as Balance, leaving it unmapped (w5/1446)", () => {
       const detection = detectHeaderRow([
         "Date",
         "Payee",
@@ -558,7 +558,49 @@ describe("csv-validator", () => {
         "Balance",
       ]);
       expect(detection.isHeader).toBe(true);
-      expect(detection.supported).toBe(false);
+      expect(detection.supported).toBe(true);
+      expect(detection.fields).toEqual([
+        "date",
+        "payee",
+        "description",
+        "amount",
+        null,
+      ]);
+    });
+
+    it("supports the blank column a trailing delimiter adds (w5/1446)", () => {
+      const detection = detectHeaderRow([
+        "Date",
+        "Payee",
+        "Description",
+        "Amount",
+        "",
+      ]);
+      expect(detection.supported).toBe(true);
+      expect(detection.fields.at(-1)).toBeNull();
+    });
+
+    it("never infers a currency or amount column as the missing text field", () => {
+      expect(
+        detectHeaderRow(["Date", "Payee", "Currency", "Amount"]).supported,
+      ).toBe(false);
+      expect(
+        detectHeaderRow(["Date", "Debit", "Description", "Amount"]).supported,
+      ).toBe(false);
+    });
+
+    it("keeps a headerless first row dated in a bank spelling as data (w5/1481)", () => {
+      for (const date of [
+        "08/25/2026",
+        "25.08.2026",
+        "2026-8-3",
+        "25 Aug 2026",
+      ]) {
+        expect(
+          detectHeaderRow([date, "Date Shop", "Amount due", "-4.50"]).isHeader,
+          date,
+        ).toBe(false);
+      }
     });
 
     it("should return isHeader false for a data row", () => {

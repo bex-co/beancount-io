@@ -207,7 +207,7 @@ describe("useCSVParser", () => {
       expect(parsed.rows[0].errors![0]).toMatch(/Unsupported CSV columns/);
     });
 
-    it("rejects an extra column alongside a full canonical header", () => {
+    it("reads the four columns by name beside an extra Balance column (w5/1446)", () => {
       const { result } = renderHook(() => useCSVParser());
       const parsed = result.current.parseCSV(
         [
@@ -216,8 +216,9 @@ describe("useCSVParser", () => {
         ].join("\n"),
       );
 
-      expect(parsed.validCount).toBe(0);
-      expect(parsed.rows[0].errors![0]).toMatch(/Unsupported CSV columns/);
+      expect(parsed.validCount).toBe(1);
+      expect(parsed.rows[0].amountInput).toBe("-4.50");
+      expect(parsed.blockLlmFallback).toBe("recognized-layout");
     });
 
     it("should parse multiple valid rows correctly", () => {
@@ -343,7 +344,8 @@ describe("useCSVParser", () => {
 
     it("should report a date error for an invalid date format", () => {
       const { result } = renderHook(() => useCSVParser());
-      const csv = "15/01/2024,Starbucks,Coffee,5.50";
+      // No bank spelling Smart Import reads (w5/1481) writes a date so.
+      const csv = "2024.01.15,Starbucks,Coffee,5.50";
 
       const parsed = result.current.parseCSV(csv);
 

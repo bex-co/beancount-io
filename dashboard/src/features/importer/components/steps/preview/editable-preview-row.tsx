@@ -50,6 +50,7 @@ export function EditablePreviewRow({
       createEditableRowSchema({
         decimalComma: row.decimalComma,
         decimalMixed: row.decimalMixed,
+        dateMixedOrder: Boolean(row.dateMixedOrder),
       }),
     ),
     defaultValues: {
@@ -73,7 +74,7 @@ export function EditablePreviewRow({
   // formState.errors — it does not move focus — so mounting stays quiet.
   useEffect(() => {
     void trigger();
-  }, [row.id, row.decimalComma, row.decimalMixed, trigger]);
+  }, [row.id, row.decimalComma, row.decimalMixed, row.dateMixedOrder, trigger]);
 
   // A wrong-width record is refused whatever its cells say (w4/972).
   const malformed = Boolean(row.structuralError);
@@ -88,8 +89,11 @@ export function EditablePreviewRow({
       ? parsed.decimal
       : undefined;
   };
+  // A mixed-order refusal names the two dates that prove it (w5/1481).
   const validationMessage = (message?: string) =>
-    message ? t(message as ImporterValidationKey) : undefined;
+    message
+      ? t(message as ImporterValidationKey, row.dateMixedOrder)
+      : undefined;
 
   const handleFieldChange = async (
     field: keyof EditableRowData,
@@ -107,14 +111,19 @@ export function EditablePreviewRow({
         payee: values.payee,
         description: values.description,
         amountInput: values.amount,
+        // A typed date is the reader's own: switching the column's order
+        // no longer re-reads it.
+        dateInput: field === "date" ? undefined : row.dateInput,
       },
       {
         decimalComma: row.decimalComma,
         // A new amount is re-read on its own; editing another field keeps
-        // a mixed column's refusal.
+        // a mixed column's refusal. Dates likewise.
         decimalMixed: field === "amount" ? false : row.decimalMixed,
+        dateMixedOrder: field === "date" ? undefined : row.dateMixedOrder,
       },
     );
+
     // A record of the wrong width stays refused: its four cells can all be
     // valid while the field they dropped is still unresolved (w4/972).
     onChange(

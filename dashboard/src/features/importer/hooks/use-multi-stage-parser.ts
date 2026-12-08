@@ -10,12 +10,19 @@ import { useCSVParser } from "./use-csv-parser";
 import { useLLMParser } from "./use-llm-parser";
 import { detectFileFormat } from "../utils/file-format-detector";
 import { CsvEmptyError, CsvEncodingError } from "../utils/decode-csv-bytes";
-import type { CSVParseResult, ParseStage, FileFormat } from "../types";
+import type {
+  CSVParseResult,
+  CsvFileFailure,
+  ParseStage,
+  FileFormat,
+} from "../types";
 
 export function useMultiStageParser() {
   const [stage, setStage] = useState<ParseStage>("idle");
   const [error, setError] = useState<unknown>(null);
   const [fileFormat, setFileFormat] = useState<FileFormat | null>(null);
+  // Why the client could not read the offered CSV, for the offer to say.
+  const [offerReason, setOfferReason] = useState<CsvFileFailure | null>(null);
 
   const csvParser = useCSVParser();
   const llmParser = useLLMParser();
@@ -46,6 +53,7 @@ export function useMultiStageParser() {
   const parseFile = useCallback(
     async (file: File): Promise<CSVParseResult | null> => {
       setError(null);
+      setOfferReason(null);
       setStage("detecting");
 
       // Detect file format
@@ -55,6 +63,7 @@ export function useMultiStageParser() {
       if (format !== "csv") return parseWithLlm(file, format);
 
       setStage("client-parsing");
+      let reason: CsvFileFailure | null = null;
       try {
         const result = await csvParser.parseFile(file);
 
@@ -65,6 +74,7 @@ export function useMultiStageParser() {
           setStage("complete");
           return result;
         }
+        reason = result.fileFailure ?? null;
       } catch (err) {
         // Bytes in another encoding are not the AI's to guess either: the
         // user re-saves the file as UTF-8 (w4/278). An empty file has
@@ -78,6 +88,7 @@ export function useMultiStageParser() {
       }
       // Never spend AI tokens on a CSV without asking (w3-routine/643).
       offeredFile.current = file;
+      setOfferReason(reason);
       setStage("ai-offer");
       return null;
     },
@@ -97,6 +108,7 @@ export function useMultiStageParser() {
     setStage("idle");
     setError(null);
     setFileFormat(null);
+    setOfferReason(null);
   }, []);
 
   return {
@@ -106,6 +118,7 @@ export function useMultiStageParser() {
     stage,
     error,
     fileFormat,
+    offerReason,
     isLoading: ["detecting", "client-parsing", "server-parsing"].includes(
       stage,
     ),

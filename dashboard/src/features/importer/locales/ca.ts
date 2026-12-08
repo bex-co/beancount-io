@@ -33,8 +33,14 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Aquest tipus de fitxer no és compatible. Utilitzeu un fitxer CSV, PDF, OFX o imatge (PNG, JPG).",
+      "Aquest tipus de fitxer no és compatible. Utilitzeu un fitxer CSV, PDF, OFX o imatge (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Les imatges {format} no es poden llegir. Deseu o exporteu la imatge com a JPEG o PNG i pengeu aquest fitxer.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -68,7 +74,7 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Utilitzeu columnes per a Data (AAAA-MM-DD), Beneficiari, Descripció i Import. Els valors negatius representen despeses.",
+      "Utilitzeu columnes per a Data, Beneficiari, Descripció i Import; les altres columnes, com ara Saldo, s'ignoren. Les dates es poden escriure 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, i si va primer el dia o el mes es dedueix del fitxer. Els valors negatius representen despeses. Els imports s'han d'importar exactament: els valors que perdrien dígits es marquen perquè els pugueu escurçar abans de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -119,6 +125,36 @@ const caImporter: Record<string, TranslationEntry> = {
       "La importació intel·ligent llegeix gratuïtament fitxers CSV amb columnes Data, Beneficiari, Descripció i Import. Aquest fitxer es pot llegir amb IA, cosa que fa servir els vostres tokens d'IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "El registre {record} no és un CSV vàlid: hi ha unes cometes sense tancar o text després d'unes cometes de tancament.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "La fila de capçalera no anomena exactament una vegada cadascuna de les columnes Data, Beneficiari, Descripció i Import.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "La columna {column} dona a cada fila la seva pròpia moneda, però la importació gratuïta registra totes les files en l'única moneda que trieu.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "La columna {column} indica si cada fila és un dèbit o un crèdit, però la importació gratuïta ho pren del signe de cada import.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "La columna {column} conté un altre import, però la importació gratuïta pren l'import de cada fila només de la columna Import.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Analitza amb IA (fa servir tokens d'IA)",
@@ -200,6 +236,17 @@ const caImporter: Record<string, TranslationEntry> = {
     message:
       "Aquest CSV no conté res per importar. Torneu a exportar l'extracte des del banc i pengeu el fitxer nou.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "No es pot llegir aquest fitxer",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "La importació intel·ligent no pot llegir aquest fitxer com un extracte. Pengeu una exportació CSV, PDF o OFX del vostre banc, o deseu una foto de l'extracte com a JPEG o PNG i pengeu-la.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -324,9 +371,29 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Aquest registre no té exactament quatre camps (data, beneficiari, descripció, import). Suprimiu la fila o corregiu el fitxer i torneu-lo a pujar.",
+      "Aquest registre té un nombre de camps diferent del de les columnes del fitxer. Suprimiu la fila o corregiu el fitxer i torneu-lo a pujar.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Cap data d'aquest fitxer no té un dia superior a 12, així que les dates s'han llegit amb el dia primer: {example} és el {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Cap data d'aquest fitxer no té un dia superior a 12, així que les dates s'han llegit amb el mes primer: {example} és el {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Llegeix amb el dia primer",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Llegeix amb el mes primer",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -692,6 +759,12 @@ const caImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Format de data no vàlid. S'esperava AAAA-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Aquesta columna té dates amb el dia primer ({dayFirst}) i amb el mes primer ({monthFirst}). Introduïu aquesta data com a AAAA-MM-DD, o feu servir un sol ordre al fitxer i torneu-lo a pujar.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Aquesta data no existeix al calendari. Comproveu el mes i el dia",

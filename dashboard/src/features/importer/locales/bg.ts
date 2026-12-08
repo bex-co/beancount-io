@@ -32,8 +32,14 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Този тип файл не се поддържа. Моля, използвайте CSV, PDF, OFX или изображение (PNG, JPG).",
+      "Този тип файл не се поддържа. Моля, използвайте CSV, PDF, OFX или изображение (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Изображения във формат {format} не могат да бъдат прочетени. Запазете или експортирайте изображението като JPEG или PNG и качете този файл.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Използвайте колони за Дата (ГГГГ-ММ-ДД), Получател, Описание и Сума. Отрицателните стойности представляват разходи.",
+      "Използвайте колони за Дата, Получател, Описание и Сума; другите колони, например Салдо, се пренебрегват. Датите може да са записани като 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а дали първо е денят или месецът, се определя от файла. Отрицателните стойности представляват разходи. Сумите трябва да се импортират точно — стойностите, които биха загубили цифри, се отбелязват, за да можете да ги съкратите, преди да продължите.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -118,6 +124,36 @@ const bgImporter: Record<string, TranslationEntry> = {
       "Интелигентният импорт чете безплатно CSV файлове с колони Дата, Получател, Описание и Сума. Този файл може да бъде прочетен с ИИ, което използва вашите ИИ токени.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Запис {record} не е валиден CSV: кавичка е останала отворена или след затваряща кавичка има текст.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "Заглавният ред не назовава точно по веднъж всяка от колоните Дата, Получател, Описание и Сума.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "Колоната {column} задава на всеки ред собствена валута, а безплатният импорт осчетоводява всички редове в една валута, която изберете.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "Колоната {column} показва дали всеки ред е дебит или кредит, а безплатният импорт взема това от знака на сумата.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "Колоната {column} съдържа още една сума, а безплатният импорт взема сумата на всеки ред само от колоната Сума.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Анализирай с ИИ (използва ИИ токени)",
@@ -199,6 +235,17 @@ const bgImporter: Record<string, TranslationEntry> = {
     message:
       "В този CSV няма какво да се импортира. Експортирайте извлечението от банката отново и качете новия файл.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Този файл не може да бъде прочетен",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Умният импорт не може да прочете този файл като извлечение. Качете CSV, PDF или OFX експорт от банката си или запазете снимка на извлечението като JPEG или PNG и я качете.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -305,9 +352,29 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Този запис няма точно четири полета (дата, получател, описание, сума). Изтрийте реда или поправете файла и го качете отново.",
+      "Този запис има различен брой полета от колоните на файла. Изтрийте реда или поправете файла и го качете отново.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Нито една дата в този файл няма ден над 12, затова датите са прочетени с деня първо: {example} е {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Нито една дата в този файл няма ден над 12, затова датите са прочетени с месеца първо: {example} е {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Прочети с деня първо",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Прочети с месеца първо",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -643,6 +710,12 @@ const bgImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Невалиден формат на датата. Очаква се ГГГГ-ММ-ДД",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Тази колона има дати с деня първо ({dayFirst}) и с месеца първо ({monthFirst}). Въведете тази дата като ГГГГ-ММ-ДД или използвайте една подредба във файла и го качете отново.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Такава дата не съществува в календара. Проверете месеца и деня",

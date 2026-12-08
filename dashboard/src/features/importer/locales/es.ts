@@ -32,8 +32,14 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Este tipo de archivo no es compatible. Por favor, usa un archivo CSV, PDF, OFX o imagen (PNG, JPG).",
+      "Este tipo de archivo no es compatible. Por favor, usa un archivo CSV, PDF, OFX o imagen (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Las imágenes {format} no se pueden leer. Guarda o exporta la imagen como JPEG o PNG y sube ese archivo.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Usa columnas para Fecha (AAAA-MM-DD), Beneficiario, Descripción y Monto. Los valores negativos representan gastos.",
+      "Usa columnas para Fecha, Beneficiario, Descripción e Importe; las demás columnas, como Saldo, se ignoran. Las fechas pueden escribirse 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, y si va primero el día o el mes se deduce del archivo. Los valores negativos representan gastos. Los importes deben importarse con exactitud: los valores que perderían dígitos se marcan para que puedas acortarlos antes de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,6 +123,36 @@ const esImporter: Record<string, TranslationEntry> = {
       "La importación inteligente lee gratis archivos CSV con columnas Fecha, Beneficiario, Descripción e Importe. Este archivo puede leerse con IA, lo que usa tus tokens de IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "El registro {record} no es un CSV válido: hay unas comillas sin cerrar o texto después de unas comillas de cierre.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "La fila de encabezado no nombra exactamente una vez cada una de las columnas Fecha, Beneficiario, Descripción e Importe.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "La columna {column} da a cada fila su propia moneda, pero la importación gratuita registra todas las filas en la única moneda que elijas.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "La columna {column} indica si cada fila es un débito o un crédito, pero la importación gratuita lo toma del signo de cada importe.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "La columna {column} contiene otro importe, pero la importación gratuita toma el importe de cada fila solo de la columna Importe.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Analizar con IA (usa tokens de IA)",
@@ -197,6 +233,17 @@ const esImporter: Record<string, TranslationEntry> = {
     message:
       "Este CSV no contiene nada que importar. Vuelve a exportar el extracto desde tu banco y sube el archivo nuevo.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "No se puede leer este archivo",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "La importación inteligente no puede leer este archivo como un extracto. Sube una exportación CSV, PDF u OFX de tu banco, o guarda una foto del extracto como JPEG o PNG y súbela.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -321,9 +368,29 @@ const esImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Este registro no tiene exactamente cuatro campos (fecha, beneficiario, descripción, importe). Elimina la fila o corrige el archivo y vuelve a subirlo.",
+      "Este registro tiene un número de campos distinto al de las columnas del archivo. Elimina la fila o corrige el archivo y vuelve a subirlo.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Ninguna fecha de este archivo tiene un día mayor que 12, así que las fechas se leyeron con el día primero: {example} es el {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Ninguna fecha de este archivo tiene un día mayor que 12, así que las fechas se leyeron con el mes primero: {example} es el {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Leer con el día primero",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Leer con el mes primero",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -690,6 +757,12 @@ const esImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Formato de fecha no válido. Esperado AAAA-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Esta columna tiene fechas con el día primero ({dayFirst}) y con el mes primero ({monthFirst}). Escribe esta fecha como AAAA-MM-DD, o usa un solo orden en el archivo y vuelve a subirlo.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Esta fecha no existe en el calendario. Revisa el mes y el día",

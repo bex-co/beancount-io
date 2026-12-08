@@ -29,8 +29,15 @@ const zhImporter: Record<string, TranslationEntry> = {
     description: "Error message when file size exceeds limit",
   },
   "importer.upload.unsupportedFormatError": {
-    message: "不支持此文件类型。请使用 CSV、PDF、OFX 或图像文件（PNG、JPG）。",
+    message:
+      "不支持此文件类型。请使用 CSV、PDF、OFX 或图像文件（JPEG、PNG、GIF、WebP）。",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "无法读取 {format} 图像。请将图像保存或导出为 JPEG 或 PNG，然后上传该文件。",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -63,7 +70,8 @@ const zhImporter: Record<string, TranslationEntry> = {
     description: "Label for CSV format example section",
   },
   "importer.upload.csvFormatHint": {
-    message: "使用列：日期 (YYYY-MM-DD)、收款人、描述和金额。负值表示支出。",
+    message:
+      "使用列：日期、收款人、描述和金额；余额等其他列会被忽略。日期可以写成 2026-08-25、08/25/2026、25/08/2026 或 25.08.2026，日和月哪个在前会从文件中判断。负值表示支出。金额必须精确导入——会丢失数字的值会被标记，以便你在继续之前将其缩短。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -112,6 +120,35 @@ const zhImporter: Record<string, TranslationEntry> = {
       "智能导入可免费读取包含日期、收款人、描述和金额列的 CSV 文件。此文件也可以用 AI 读取，但会消耗你的 AI 词元。",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "第 {record} 条记录不是有效的 CSV：有引号未闭合，或闭合引号后还有文字。",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message: "标题行没有把日期、收款人、描述和金额各列恰好列出一次。",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "{column} 列为每一行指定了各自的币种，但免费读取会把所有行记在你选择的同一种币种下。",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "{column} 列说明每一行是借方还是贷方，但免费读取根据金额的正负号来判断。",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "{column} 列包含另一个金额，但免费读取只从金额列获取每一行的金额。",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "用 AI 解析（消耗 AI 词元）",
@@ -192,6 +229,17 @@ const zhImporter: Record<string, TranslationEntry> = {
     message:
       "此 CSV 中没有可导入的内容。请从银行重新导出对账单，然后上传新文件。",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "无法读取此文件",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "智能导入无法将此文件读取为账单。请上传从银行导出的 CSV、PDF 或 OFX 文件，或将账单照片保存为 JPEG 或 PNG 后上传。",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message: "处理你的文件时发生服务器错误。请稍后几秒钟重试。",
@@ -280,9 +328,29 @@ const zhImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "此记录不是恰好四个字段（日期、收款人、描述、金额）。请删除该行，或更正文件后重新上传。",
+      "此记录的字段数与文件的列数不同。请删除该行，或更正文件后重新上传。",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "此文件中没有日大于 12 的日期，因此按日在前读取日期：{example} 即 {date}。",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "此文件中没有日大于 12 的日期，因此按月在前读取日期：{example} 即 {date}。",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "按日在前读取",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "按月在前读取",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message: "某些行存在验证错误。请在继续之前修复它们，否则在导入时将被跳过。",
@@ -584,6 +652,12 @@ const zhImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "日期格式无效。预计年-月-日",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "此列同时有日在前的日期（{dayFirst}）和月在前的日期（{monthFirst}）。请将此日期输入为 YYYY-MM-DD，或在文件中统一使用一种顺序后重新上传。",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "日历上没有这一天。请检查月份和日期",

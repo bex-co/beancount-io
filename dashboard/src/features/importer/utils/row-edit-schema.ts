@@ -11,12 +11,14 @@ import {
 } from "./csv-validator";
 
 /**
- * The parser's decision for the row's amount column: its decimal mark, or
- * that the column mixes both, which the parser refuses.
+ * The parser's decision for the row's columns: the amount column's decimal
+ * mark, or that it mixes both, and whether the date column mixes day-first
+ * and month-first dates. The parser refuses both mixes.
  */
-type AmountColumnConvention = {
+type ColumnConvention = {
   decimalComma?: boolean;
   decimalMixed?: boolean;
+  dateMixedOrder?: boolean;
 };
 
 /**
@@ -27,7 +29,8 @@ type AmountColumnConvention = {
 export const createEditableRowSchema = ({
   decimalComma = false,
   decimalMixed = false,
-}: AmountColumnConvention = {}) =>
+  dateMixedOrder = false,
+}: ColumnConvention = {}) =>
   z.object({
     date: z
       .string()
@@ -36,11 +39,13 @@ export const createEditableRowSchema = ({
         const result = parseDate(val);
         if (result.valid) return;
         // A well-formed day that is not on the calendar is not a format
-        // mistake: `2026-02-30` already reads YYYY-MM-DD (w2/106).
+        // mistake: `2026-02-30` already reads YYYY-MM-DD (w2/106). A date
+        // its column cannot order is neither (w5/1481).
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            result.reason === "value"
+          message: dateMixedOrder
+            ? "importer.validation.dateMixedOrder"
+            : result.reason === "value"
               ? "importer.validation.invalidDateValue"
               : "importer.validation.invalidDateFormat",
         });
@@ -102,6 +107,7 @@ export type ImporterValidationKey =
   | "importer.validation.dateRequired"
   | "importer.validation.invalidDateFormat"
   | "importer.validation.invalidDateValue"
+  | "importer.validation.dateMixedOrder"
   | "importer.validation.payeeRequired"
   | "importer.validation.descriptionRequired"
   | "importer.validation.amountRequired"

@@ -28,8 +28,14 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "이 파일 형식은 지원되지 않습니다. CSV, PDF, OFX, 또는 이미지 파일(PNG, JPG)을 사용해 주세요.",
+      "이 파일 형식은 지원되지 않습니다. CSV, PDF, OFX, 또는 이미지 파일(JPEG, PNG, GIF, WebP)을 사용해 주세요.",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "{format} 이미지는 읽을 수 없습니다. 이미지를 JPEG 또는 PNG로 저장하거나 내보낸 뒤 그 파일을 업로드하세요.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -63,7 +69,7 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "날짜(YYYY-MM-DD), 수취인, 설명, 금액 열을 사용하세요. 음수 값은 지출을 나타냅니다.",
+      "날짜, 수취인, 설명, 금액 열을 사용하세요. 잔액 같은 다른 열은 무시됩니다. 날짜는 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 형식으로 쓸 수 있으며, 일과 월 중 무엇이 먼저인지는 파일에서 판단합니다. 음수 값은 지출을 나타냅니다. 금액은 정확히 가져와야 하며, 자릿수가 손실될 값은 표시되므로 계속하기 전에 줄일 수 있습니다.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -113,6 +119,36 @@ const koImporter: Record<string, TranslationEntry> = {
       "스마트 가져오기는 날짜, 수취인, 설명, 금액 열이 있는 CSV 파일을 무료로 읽습니다. 이 파일은 AI로 읽을 수도 있으며, 이 경우 AI 토큰이 사용됩니다.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "레코드 {record}은(는) 올바른 CSV가 아닙니다. 따옴표가 닫히지 않았거나 닫는 따옴표 뒤에 텍스트가 있습니다.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "머리글 행에 날짜, 수취인, 설명, 금액 열이 각각 정확히 한 번씩 있지 않습니다.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "{column} 열은 행마다 통화를 지정하지만, 무료 읽기는 모든 행을 선택한 하나의 통화로 기록합니다.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "{column} 열은 각 행이 차변인지 대변인지 나타내지만, 무료 읽기는 이를 금액의 부호로 판단합니다.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "{column} 열에 다른 금액이 있지만, 무료 읽기는 각 행의 금액을 금액 열에서만 가져옵니다.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "AI로 분석(AI 토큰 사용)",
@@ -193,6 +229,17 @@ const koImporter: Record<string, TranslationEntry> = {
     message:
       "이 CSV에는 가져올 내용이 없습니다. 은행에서 명세서를 다시 내보낸 뒤 새 파일을 업로드하세요.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "이 파일을 읽을 수 없습니다",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "스마트 가져오기는 이 파일을 명세서로 읽을 수 없습니다. 은행에서 내보낸 CSV, PDF 또는 OFX 파일을 업로드하거나, 명세서 사진을 JPEG 또는 PNG로 저장해 업로드하세요.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -284,9 +331,29 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "이 레코드는 필드가 정확히 네 개(날짜, 수취인, 설명, 금액)가 아닙니다. 행을 삭제하거나 파일을 수정해 다시 업로드하세요.",
+      "이 레코드의 필드 수가 파일의 열 수와 다릅니다. 행을 삭제하거나 파일을 수정해 다시 업로드하세요.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "이 파일에는 일이 12보다 큰 날짜가 없어 날짜를 일이 먼저인 것으로 읽었습니다: {example}은(는) {date}입니다.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "이 파일에는 일이 12보다 큰 날짜가 없어 날짜를 월이 먼저인 것으로 읽었습니다: {example}은(는) {date}입니다.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "일을 먼저 읽기",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "월을 먼저 읽기",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -591,6 +658,12 @@ const koImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "날짜 형식이 잘못되었습니다. 예상 YYYY-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "이 열에 일이 먼저인 날짜({dayFirst})와 월이 먼저인 날짜({monthFirst})가 섞여 있습니다. 이 날짜를 YYYY-MM-DD로 입력하거나, 파일에서 한 가지 순서만 사용해 다시 업로드하세요.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "달력에 없는 날짜입니다. 월과 일을 확인하세요",

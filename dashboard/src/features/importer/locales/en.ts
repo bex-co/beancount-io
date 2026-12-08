@@ -36,8 +36,14 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "This file type isn't supported. Please use a CSV, PDF, OFX, or image file (PNG, JPG).",
+      "This file type isn't supported. Please use a CSV, PDF, OFX, or image file (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "{format} images can't be read. Save or export the image as JPEG or PNG, then upload that file.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -71,7 +77,7 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Use columns for Date (YYYY-MM-DD), Payee, Description, and Amount. Negative values represent expenses. Amounts must import exactly — values that would lose digits are flagged so you can shorten them before continuing.",
+      "Use columns for Date, Payee, Description, and Amount; other columns, such as Balance, are ignored. Dates can be written 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 or 25 Aug 2026, and whether the day or the month comes first is read from the file. Negative values represent expenses. Amounts must import exactly — values that would lose digits are flagged so you can shorten them before continuing.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -121,6 +127,36 @@ const enImporter: Record<string, TranslationEntry> = {
       "Smart Import reads CSV files with Date, Payee, Description and Amount columns for free. This file can be read with AI instead, which uses your AI tokens.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Record {record} isn't valid CSV: a quote is left open, or text follows a closing quote.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "The header row doesn't name each of Date, Payee, Description (or Narration) and Amount exactly once.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "The {column} column gives each row its own currency, but the free import posts every row in the one currency you choose.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "The {column} column says whether each row is a debit or a credit, but the free import takes that from each amount's sign.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "The {column} column holds another amount, but the free import takes each row's amount from the Amount column only.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Parse with AI (uses AI tokens)",
@@ -201,6 +237,17 @@ const enImporter: Record<string, TranslationEntry> = {
     message:
       "There's nothing in this CSV to import. Export the statement from your bank again and upload the new file.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "This file can't be read",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Smart Import can't read this file as a statement. Upload a CSV, PDF or OFX export from your bank, or save a photo of the statement as JPEG or PNG and upload that.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -306,9 +353,29 @@ const enImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "This record doesn’t have exactly four fields (Date, Payee, Description, Amount). Delete the row, or correct the file and upload it again.",
+      "This record has a different number of fields from the file’s columns. Delete the row, or correct the file and upload it again.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "No date in this file has a day over 12, so its dates were read day first: {example} is {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "No date in this file has a day over 12, so its dates were read month first: {example} is {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Read Dates Day First",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Read Dates Month First",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -638,6 +705,12 @@ const enImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Invalid date format. Expected YYYY-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "This column has day-first dates ({dayFirst}) and month-first dates ({monthFirst}). Enter this date as YYYY-MM-DD, or use one order in the file and upload it again.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Not a real calendar date. Check the month and day",

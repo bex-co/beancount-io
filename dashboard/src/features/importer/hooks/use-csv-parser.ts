@@ -1,6 +1,13 @@
 import { useState, useCallback } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
-import type { ParsedRow, CSVParseResult } from "../types";
+import { useDateLocale } from "@/common/hooks/use-date-locale";
+import { getDisplayPattern } from "@/common/components/ui/date-picker-utils";
+import type {
+  ParsedRow,
+  CSVParseResult,
+  CsvFileFailure,
+  DateOrder,
+} from "../types";
 import {
   CsvEmptyError,
   CsvEncodingError,
@@ -11,16 +18,21 @@ import {
   detectHeaderRow,
   buildParsedRow,
   createParsedRowId,
+  dateOrderOfPattern,
+  findPostingColumn,
+  HEADERLESS_WIDTH,
+  readDateColumn,
+  recordWidthOf,
   resolveDecimalConvention,
   type ImportColumnField,
 } from "../utils/csv-validator";
 
 const UNSUPPORTED_LAYOUT_ERROR =
-  "Unsupported CSV columns. Expected exactly Date, Payee, Description (or Narration), and Amount — in any order.";
+  "Unsupported CSV columns. Expected Date, Payee, Description (or Narration), and Amount once each — in any order.";
 
 type ParseRecordsResult =
   | { ok: true; records: string[][] }
-  | { ok: false; error: string };
+  | { ok: false; error: string; record: number };
 
 const DELIMITERS = [",", ";", "\t"] as const;
 
@@ -45,8 +57,9 @@ function firstRecordText(text: string): string {
 
 /**
  * The field separator a bank export uses. Most European banks write `;`
- * (their decimal mark is the comma), some exports use tabs. A recognized
- * header decides it; otherwise the delimiter that splits the first record
+ * (their decimal mark is the comma), some exports use tabs. A supported
+ * header decides it, then any recognized header, so a refusal can name the
+ * file's own columns; otherwise the delimiter that splits the first record
  * into the four import columns; otherwise a comma.
  */
 function detectDelimiter(text: string): string {
@@ -55,12 +68,16 @@ function detectDelimiter(text: string): string {
     const parsed = parseRecords(first, delimiter);
     return parsed.ok ? (parsed.records[0] ?? []) : [];
   };
-  for (const delimiter of DELIMITERS) {
-    const header = detectHeaderRow(split(delimiter));
-    if (header.isHeader && header.supported) return delimiter;
-  }
-  const fourColumns = DELIMITERS.filter(
-    (delimiter) => split(delimiter).length === 4,
+  const headers = DELIMITERS.map((delimiter) => ({
+    delimiter,
+    header: detectHeaderRow(split(delimiter)),
+  }));
+  const named =
+    headers.find(({ header }) => header.isHeader && header.supported) ??
+    headers.find(({ header }) => header.isHeader);
+  if (named) return named.delimiter;
+  const fourColumns = DELIMITERS.filter((delimiter) =>
+    isValidRowFormat(split(delimiter)),
   );
   return fourColumns.length === 1 ? fourColumns[0] : ",";
 }
@@ -85,11 +102,17 @@ function parseRecords(text: string, delimiter: string): ParseRecordsResult {
   // end may follow. Joining `"vendor"tail` or reading `"1"2.50` as 12.50
   // invented values the file never held (w4/308).
   let afterQuote = false;
+  // The record an open quote began in, for an unterminated quote's error.
+  let quoteRecord = 0;
   let i = 0;
 
-  const malformed = (what: string): ParseRecordsResult => ({
+  const malformed = (
+    what: string,
+    record = records.length + 1,
+  ): ParseRecordsResult => ({
     ok: false,
-    error: `${what} in CSV record ${records.length + 1}`,
+    error: `${what} in CSV record ${record}`,
+    record,
   });
 
   const pushRecord = () => {
@@ -155,6 +178,7 @@ function parseRecords(text: string, delimiter: string): ParseRecordsResult {
       }
       currentField = "";
       inQuotes = true;
+      quoteRecord = records.length + 1;
       i += 1;
       continue;
     }
@@ -164,10 +188,7 @@ function parseRecords(text: string, delimiter: string): ParseRecordsResult {
   }
 
   if (inQuotes) {
-    return {
-      ok: false,
-      error: "Unterminated quoted field in CSV",
-    };
+    return malformed("Unterminated quoted field", quoteRecord);
   }
 
   // Final record when the file does not end with a newline.
@@ -179,7 +200,10 @@ function parseRecords(text: string, delimiter: string): ParseRecordsResult {
 }
 
 /** A whole-file failure: one diagnostic row, nothing importable. */
-function fileLevelFailure(error: string): CSVParseResult {
+function fileLevelFailure(
+  error: string,
+  fileFailure: CsvFileFailure,
+): CSVParseResult {
   return {
     rows: [
       {
@@ -195,11 +219,12 @@ function fileLevelFailure(error: string): CSVParseResult {
     validCount: 0,
     errorCount: 1,
     hasErrors: true,
+    fileFailure,
   };
 }
 
 /**
- * Read a 4-column data record into import fields.
+ * Read a data record into import fields.
  *
  * With a header, values are taken by the column name the file declared, so a
  * `Date,Payee,Amount,Description` export keeps its amount in `amount` instead
@@ -227,103 +252,159 @@ function readRecordFields(
 }
 
 /**
+ * Parse CSV text into preview rows. `fallbackDateOrder` reads a date column
+ * no cell decides (`03/04/2026`); the result reports it as
+ * `assumedDateOrder`.
+ */
+export function parseCSVContent(
+  content: string,
+  fallbackDateOrder: DateOrder,
+): CSVParseResult {
+  const parsed = parseCSVRecords(content);
+
+  if (!parsed.ok) {
+    return fileLevelFailure(parsed.error, {
+      kind: "malformed",
+      record: parsed.record,
+    });
+  }
+
+  const { records } = parsed;
+  if (records.length === 0) {
+    return {
+      rows: [],
+      validCount: 0,
+      errorCount: 0,
+      hasErrors: false,
+    };
+  }
+
+  const header = detectHeaderRow(records[0]);
+  // A header we recognize but cannot map must fail loudly: guessing a
+  // position would emit plausible-but-wrong amounts.
+  if (header.isHeader && !header.supported) {
+    return fileLevelFailure(UNSUPPORTED_LAYOUT_ERROR, { kind: "columns" });
+  }
+
+  const hasHeader = header.isHeader;
+  const columnFields = hasHeader ? header.fields : null;
+  const dataRecords = hasHeader ? records.slice(1) : records;
+  const width = hasHeader ? recordWidthOf(records[0]) : HEADERLESS_WIDTH;
+  const read = dataRecords.map((columns) => ({
+    columns,
+    wellFormed: isValidRowFormat(columns, width),
+    fields: readRecordFields(columns, columnFields),
+  }));
+  const wellFormed = read.filter((record) => record.wellFormed);
+
+  // An extra column (`Balance`) is ignored only when ignoring it cannot
+  // change what a row posts: a currency, a second amount or a debit/credit
+  // direction is refused, naming the column (w5/1446).
+  const postingColumn = columnFields
+    ? findPostingColumn(
+        records[0],
+        columnFields,
+        wellFormed.map((record) => record.columns),
+      )
+    : null;
+  if (postingColumn) {
+    return fileLevelFailure(
+      `Unsupported CSV column "${postingColumn.column}": it changes what a row posts (${postingColumn.role}).`,
+      { kind: "posting-column", ...postingColumn },
+    );
+  }
+
+  // One decimal mark per amount column, decided from every cell (w0/007),
+  // and one day/month order per date column (w5/1481).
+  const convention = resolveDecimalConvention(
+    wellFormed.map((record) => record.fields.amountInput),
+  );
+  const amountColumn = {
+    decimalComma: convention.decimalComma,
+    decimalMixed: convention.mixed,
+  };
+  const dateColumn = readDateColumn(
+    wellFormed.map((record) => record.fields.date),
+    fallbackDateOrder,
+  );
+  const columnDates = dateColumn.dates.values();
+
+  const rows: ParsedRow[] = read.map(({ columns, wellFormed, fields }, idx) => {
+    if (!wellFormed) {
+      const rowNum = idx + (hasHeader ? 2 : 1);
+      const error = `Row ${rowNum}: Expected ${width.max} columns, got ${columns.length}`;
+      return {
+        id: createParsedRowId(),
+        date: fields.date,
+        payee: fields.payee,
+        description: fields.description,
+        amount: 0,
+        amountInput: fields.amountInput,
+        structuralError: error,
+        errors: [error],
+      };
+    }
+    const { dateMixedOrder, ...date } = columnDates.next().value!;
+    return buildParsedRow(
+      { ...fields, ...date },
+      { ...amountColumn, dateMixedOrder },
+    );
+  });
+
+  const errorCount = rows.filter(
+    (row) => row.errors && row.errors.length > 0,
+  ).length;
+  const validCount = rows.length - errorCount;
+  const hasUnsupportedPrecision = rows.some(
+    (row) => row.amountFailureReason === "unsupported-precision",
+  );
+  // The file named columns we read and every record has them: whatever is
+  // wrong is in the values, for the Preview to show and the reader to fix.
+  // Headerless files and records of the wrong width stay unreadable.
+  const recognizedLayout = hasHeader && wellFormed.length === read.length;
+
+  return {
+    rows,
+    validCount,
+    errorCount,
+    hasErrors: errorCount > 0,
+    blockLlmFallback: hasUnsupportedPrecision
+      ? "unsupported-precision"
+      : recognizedLayout
+        ? "recognized-layout"
+        : undefined,
+    ...(dateColumn.reading.kind === "assumed"
+      ? {
+          assumedDateOrder: {
+            order: dateColumn.reading.order,
+            example: dateColumn.reading.example,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
  * Hook for parsing CSV files
  */
 export function useCSVParser() {
   const { t } = useTranslations();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A date column no cell decides is read in the app language's order, the
+  // one its date fields take typed dates in.
+  const fallbackDateOrder = dateOrderOfPattern(
+    getDisplayPattern(useDateLocale()),
+  );
 
   /**
    * Parse CSV content string
    */
-  const parseCSV = useCallback((content: string): CSVParseResult => {
-    const parsed = parseCSVRecords(content);
-
-    if (!parsed.ok) {
-      return fileLevelFailure(parsed.error);
-    }
-
-    const { records } = parsed;
-    if (records.length === 0) {
-      return {
-        rows: [],
-        validCount: 0,
-        errorCount: 0,
-        hasErrors: false,
-      };
-    }
-
-    const header = detectHeaderRow(records[0]);
-    // A header we recognize but cannot map must fail loudly: guessing a
-    // position would emit plausible-but-wrong amounts.
-    if (header.isHeader && !header.supported) {
-      return fileLevelFailure(UNSUPPORTED_LAYOUT_ERROR);
-    }
-
-    const hasHeader = header.isHeader;
-    const columnFields = hasHeader ? header.fields : null;
-    const dataRecords = hasHeader ? records.slice(1) : records;
-
-    // One decimal mark per amount column, decided from every cell (w0/007).
-    const convention = resolveDecimalConvention(
-      dataRecords
-        .filter(isValidRowFormat)
-        .map((columns) => readRecordFields(columns, columnFields).amountInput),
-    );
-
-    const rows: ParsedRow[] = dataRecords.map((columns, idx) => {
-      const errors: string[] = [];
-      const rowNum = idx + (hasHeader ? 2 : 1);
-
-      if (!isValidRowFormat(columns)) {
-        errors.push(
-          `Row ${rowNum}: Expected 4 columns (Date, Payee, Description, Amount), got ${columns.length}`,
-        );
-        const fields = readRecordFields(columns, columnFields);
-        return {
-          id: createParsedRowId(),
-          date: fields.date || "",
-          payee: fields.payee || "",
-          description: fields.description || "",
-          amount: 0,
-          amountInput: fields.amountInput || "",
-          structuralError: errors[0],
-          errors,
-        };
-      }
-
-      return buildParsedRow(readRecordFields(columns, columnFields), {
-        decimalComma: convention.decimalComma,
-        decimalMixed: convention.mixed,
-      });
-    });
-
-    const errorCount = rows.filter(
-      (row) => row.errors && row.errors.length > 0,
-    ).length;
-    const validCount = rows.length - errorCount;
-    const hasUnsupportedPrecision = rows.some(
-      (row) => row.amountFailureReason === "unsupported-precision",
-    );
-    // The file named columns we read and every record has them: whatever is
-    // wrong is in the values, for the Preview to show and the reader to fix.
-    // Headerless files and records of the wrong width stay unreadable.
-    const recognizedLayout =
-      hasHeader && dataRecords.every((columns) => isValidRowFormat(columns));
-
-    return {
-      rows,
-      validCount,
-      errorCount,
-      hasErrors: errorCount > 0,
-      blockLlmFallback: hasUnsupportedPrecision
-        ? "unsupported-precision"
-        : recognizedLayout
-          ? "recognized-layout"
-          : undefined,
-    };
-  }, []);
+  const parseCSV = useCallback(
+    (content: string): CSVParseResult =>
+      parseCSVContent(content, fallbackDateOrder),
+    [fallbackDateOrder],
+  );
 
   /**
    * Parse CSV file

@@ -32,8 +32,14 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Этот тип файла не поддерживается. Пожалуйста, используйте CSV, PDF, OFX или изображение (PNG, JPG).",
+      "Этот тип файла не поддерживается. Пожалуйста, используйте CSV, PDF, OFX или изображение (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Изображения в формате {format} нельзя прочитать. Сохраните или экспортируйте изображение в JPEG или PNG и загрузите этот файл.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Используйте столбцы: Дата (ГГГГ-ММ-ДД), Получатель, Описание и Сумма. Отрицательные значения обозначают расходы.",
+      "Используйте столбцы «Дата», «Получатель», «Описание» и «Сумма»; другие столбцы, например «Остаток», игнорируются. Даты можно записывать как 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а то, что идёт первым — день или месяц, определяется по файлу. Отрицательные значения обозначают расходы. Суммы должны импортироваться точно — значения, которые потеряли бы цифры, помечаются, чтобы вы могли сократить их перед продолжением.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -118,6 +124,36 @@ const ruImporter: Record<string, TranslationEntry> = {
       "Умный импорт бесплатно читает CSV-файлы со столбцами «Дата», «Получатель», «Описание» и «Сумма». Этот файл можно прочитать с помощью ИИ — это расходует ваши ИИ-токены.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Запись {record} не является корректным CSV: кавычка не закрыта или после закрывающей кавычки идёт текст.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "Строка заголовка не называет ровно по одному разу каждый из столбцов «Дата», «Получатель», «Описание» и «Сумма».",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "Столбец «{column}» задаёт каждой строке свою валюту, а бесплатный импорт проводит все строки в одной валюте, которую вы выберете.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "Столбец «{column}» указывает, дебет или кредит каждая строка, а бесплатный импорт берёт это из знака суммы.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "Столбец «{column}» содержит ещё одну сумму, а бесплатный импорт берёт сумму каждой строки только из столбца «Сумма».",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Разобрать с ИИ (расходует ИИ-токены)",
@@ -198,6 +234,17 @@ const ruImporter: Record<string, TranslationEntry> = {
     message:
       "В этом CSV нечего импортировать. Экспортируйте выписку из банка заново и загрузите новый файл.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Не удаётся прочитать этот файл",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Умный импорт не может прочитать этот файл как выписку. Загрузите выгрузку CSV, PDF или OFX из своего банка или сохраните фото выписки в JPEG или PNG и загрузите его.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -336,9 +383,29 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "В этой записи не ровно четыре поля (дата, получатель, описание, сумма). Удалите строку или исправьте файл и загрузите его снова.",
+      "Число полей в этой записи не совпадает с числом столбцов файла. Удалите строку или исправьте файл и загрузите его снова.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Ни в одной дате этого файла день не больше 12, поэтому даты прочитаны как «сначала день»: {example} — это {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Ни в одной дате этого файла день не больше 12, поэтому даты прочитаны как «сначала месяц»: {example} — это {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Читать сначала день",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Читать сначала месяц",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -734,6 +801,12 @@ const ruImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Неверный формат даты. Ожидаемый ГГГГ-ММ-ДД",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "В этом столбце есть даты, где сначала день ({dayFirst}), и даты, где сначала месяц ({monthFirst}). Введите эту дату как ГГГГ-ММ-ДД или используйте в файле один порядок и загрузите его снова.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Такой даты нет в календаре. Проверьте месяц и день",

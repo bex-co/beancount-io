@@ -32,8 +32,14 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "این نوع فایل پشتیبانی نمی‌شود. لطفاً از فایل CSV، PDF، OFX یا تصویر (PNG، JPG) استفاده کنید.",
+      "این نوع فایل پشتیبانی نمی‌شود. لطفاً از فایل CSV، PDF، OFX یا تصویر (JPEG، PNG، GIF، WebP) استفاده کنید.",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "تصویرهای {format} خوانده نمی‌شوند. تصویر را با قالب JPEG یا PNG ذخیره یا صادر کنید و همان فایل را بارگذاری کنید.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "از ستون‌ها برای تاریخ (YYYY-MM-DD)، دریافت‌کننده، توضیحات و مبلغ استفاده کنید. مقادیر منفی نشان‌دهنده هزینه‌ها هستند.",
+      "از ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ استفاده کنید؛ ستون‌های دیگر، مانند مانده، نادیده گرفته می‌شوند. تاریخ‌ها می‌توانند به شکل 2026-08-25، 08/25/2026، 25/08/2026 یا 25.08.2026 نوشته شوند و اینکه روز اول می‌آید یا ماه، از خود فایل خوانده می‌شود. مقادیر منفی نشان‌دهنده هزینه‌ها هستند. مبلغ‌ها باید دقیق وارد شوند — مقادیری که رقمی از دست می‌دهند علامت‌گذاری می‌شوند تا پیش از ادامه کوتاهشان کنید.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,6 +123,36 @@ const faImporter: Record<string, TranslationEntry> = {
       "ورود هوشمند فایل‌های CSV با ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ را رایگان می‌خواند. این فایل را می‌توان با هوش مصنوعی خواند که توکن‌های هوش مصنوعی شما را مصرف می‌کند.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "رکورد {record} یک CSV معتبر نیست: یک گیومه باز مانده است یا پس از گیومهٔ بسته متنی آمده است.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "سطر سرستون هر یک از ستون‌های تاریخ، دریافت‌کننده، شرح و مبلغ را دقیقاً یک بار نام نمی‌برد.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "ستون {column} برای هر ردیف ارز جداگانه‌ای تعیین می‌کند، اما ورود رایگان همهٔ ردیف‌ها را با همان یک ارزی که انتخاب می‌کنید ثبت می‌کند.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "ستون {column} مشخص می‌کند هر ردیف بدهکار است یا بستانکار، اما ورود رایگان این را از علامت مبلغ می‌گیرد.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "ستون {column} مبلغ دیگری دارد، اما ورود رایگان مبلغ هر ردیف را فقط از ستون مبلغ می‌گیرد.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "تجزیه با هوش مصنوعی (توکن مصرف می‌کند)",
@@ -199,6 +235,17 @@ const faImporter: Record<string, TranslationEntry> = {
     message:
       "این CSV چیزی برای وارد کردن ندارد. صورت‌حساب را دوباره از بانک خود صادر کنید و فایل تازه را بارگذاری کنید.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "این فایل خوانده نمی‌شود",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "ورود هوشمند نمی‌تواند این فایل را به‌عنوان صورت‌حساب بخواند. یک خروجی CSV، PDF یا OFX از بانک خود بارگذاری کنید، یا عکس صورت‌حساب را با قالب JPEG یا PNG ذخیره و بارگذاری کنید.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -305,9 +352,29 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "این رکورد دقیقاً چهار فیلد (تاریخ، دریافت‌کننده، شرح، مبلغ) ندارد. ردیف را حذف کنید یا فایل را اصلاح و دوباره بارگذاری کنید.",
+      "تعداد فیلدهای این رکورد با ستون‌های فایل یکی نیست. ردیف را حذف کنید یا فایل را اصلاح و دوباره بارگذاری کنید.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "روزِ هیچ تاریخی در این فایل بیشتر از 12 نیست، پس تاریخ‌ها با روزِ اول خوانده شدند: {example} یعنی {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "روزِ هیچ تاریخی در این فایل بیشتر از 12 نیست، پس تاریخ‌ها با ماهِ اول خوانده شدند: {example} یعنی {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "خواندن با روزِ اول",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "خواندن با ماهِ اول",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -641,6 +708,12 @@ const faImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "قالب تاریخ نامعتبر است. YYYY-MM-DD مورد انتظار",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "این ستون هم تاریخ‌هایی با روزِ اول ({dayFirst}) دارد و هم تاریخ‌هایی با ماهِ اول ({monthFirst}). این تاریخ را به شکل YYYY-MM-DD وارد کنید، یا در فایل فقط یک ترتیب به کار ببرید و دوباره بارگذاری کنید.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "این تاریخ در تقویم وجود ندارد. ماه و روز را بررسی کنید",

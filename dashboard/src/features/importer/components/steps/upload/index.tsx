@@ -53,6 +53,7 @@ export function UploadStep({ onParseComplete }: UploadStepProps) {
     return (
       <AiParseOffer
         fileName={selectedFileName}
+        reason={parser.offerReason}
         onParseWithAi={handleParseWithAi}
         onReset={handleReset}
       />

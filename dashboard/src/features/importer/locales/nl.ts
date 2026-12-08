@@ -32,8 +32,14 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Dit bestandstype wordt niet ondersteund. Gebruik een CSV-, PDF-, OFX- of afbeeldingsbestand (PNG, JPG).",
+      "Dit bestandstype wordt niet ondersteund. Gebruik een CSV-, PDF-, OFX- of afbeeldingsbestand (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "{format}-afbeeldingen kunnen niet worden gelezen. Sla de afbeelding op of exporteer hem als JPEG of PNG en upload dat bestand.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Gebruik kolommen voor Datum (JJJJ-MM-DD), Begunstigde, Beschrijving en Bedrag. Negatieve waarden vertegenwoordigen uitgaven.",
+      "Gebruik kolommen voor Datum, Begunstigde, Omschrijving en Bedrag; andere kolommen, zoals Saldo, worden genegeerd. Datums kunnen als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 of 25 Aug 2026 geschreven zijn; of de dag of de maand eerst komt, wordt uit het bestand afgeleid. Negatieve waarden staan voor uitgaven. Bedragen moeten exact worden geïmporteerd — waarden die cijfers zouden verliezen, worden gemarkeerd zodat je ze kunt inkorten voordat je verdergaat.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,6 +123,36 @@ const nlImporter: Record<string, TranslationEntry> = {
       "Slim importeren leest CSV-bestanden met de kolommen Datum, Begunstigde, Omschrijving en Bedrag gratis. Dit bestand kan in plaats daarvan met AI worden gelezen, wat je AI-tokens verbruikt.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Record {record} is geen geldige CSV: een aanhalingsteken wordt niet gesloten, of er staat tekst na een sluitend aanhalingsteken.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "De kopregel noemt niet elk van de kolommen Datum, Begunstigde, Omschrijving en Bedrag precies één keer.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "De kolom {column} geeft elke rij een eigen valuta, maar het gratis importeren boekt elke rij in de ene valuta die je kiest.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "De kolom {column} geeft aan of elke rij een debet of een credit is, maar het gratis importeren haalt dat uit het teken van elk bedrag.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "De kolom {column} bevat nog een bedrag, maar het gratis importeren haalt het bedrag van elke rij alleen uit de kolom Bedrag.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Met AI uitlezen (verbruikt AI-tokens)",
@@ -198,6 +234,17 @@ const nlImporter: Record<string, TranslationEntry> = {
     message:
       "Deze CSV bevat niets om te importeren. Exporteer het afschrift opnieuw bij je bank en upload het nieuwe bestand.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Dit bestand kan niet worden gelezen",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Slim importeren kan dit bestand niet als afschrift lezen. Upload een CSV-, PDF- of OFX-export van je bank, of sla een foto van het afschrift op als JPEG of PNG en upload die.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -305,9 +352,29 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Dit record heeft niet precies vier velden (datum, begunstigde, omschrijving, bedrag). Verwijder de rij, of corrigeer het bestand en upload het opnieuw.",
+      "Dit record heeft een ander aantal velden dan de kolommen van het bestand. Verwijder de rij, of corrigeer het bestand en upload het opnieuw.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Geen enkele datum in dit bestand heeft een dag boven 12, dus de datums zijn met de dag eerst gelezen: {example} is {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Geen enkele datum in dit bestand heeft een dag boven 12, dus de datums zijn met de maand eerst gelezen: {example} is {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Lees met de dag eerst",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Lees met de maand eerst",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -643,6 +710,12 @@ const nlImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Ongeldig datumformaat. Verwacht JJJJ-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Deze kolom heeft datums met de dag eerst ({dayFirst}) en met de maand eerst ({monthFirst}). Voer deze datum in als JJJJ-MM-DD, of gebruik één volgorde in het bestand en upload het opnieuw.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message:

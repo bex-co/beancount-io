@@ -33,8 +33,14 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Dieser Dateityp wird nicht unterstützt. Bitte verwenden Sie eine CSV-, PDF-, OFX- oder Bilddatei (PNG, JPG).",
+      "Dieser Dateityp wird nicht unterstützt. Bitte verwenden Sie eine CSV-, PDF-, OFX- oder Bilddatei (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "{format}-Bilder können nicht gelesen werden. Speichern oder exportieren Sie das Bild als JPEG oder PNG und laden Sie diese Datei hoch.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -68,7 +74,7 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Verwenden Sie Spalten für Datum (JJJJ-MM-TT), Zahlungsempfänger, Beschreibung und Betrag. Negative Werte stehen für Ausgaben.",
+      "Verwenden Sie Spalten für Datum, Empfänger, Beschreibung und Betrag; andere Spalten wie Saldo werden ignoriert. Datumsangaben können als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 oder 25 Aug 2026 geschrieben sein; ob Tag oder Monat zuerst steht, wird aus der Datei gelesen. Negative Werte stehen für Ausgaben. Beträge müssen exakt importiert werden – Werte, die Ziffern verlieren würden, werden markiert, damit Sie sie vor dem Fortfahren kürzen können.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -119,6 +125,36 @@ const deImporter: Record<string, TranslationEntry> = {
       "Der Smart Import liest CSV-Dateien mit den Spalten Datum, Empfänger, Beschreibung und Betrag kostenlos. Diese Datei kann stattdessen mit KI gelesen werden, was Ihre KI-Tokens verbraucht.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Datensatz {record} ist kein gültiges CSV: Ein Anführungszeichen ist nicht geschlossen, oder auf ein schließendes Anführungszeichen folgt Text.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "Die Kopfzeile nennt nicht jede der Spalten Datum, Empfänger, Beschreibung und Betrag genau einmal.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "Die Spalte {column} gibt jeder Zeile eine eigene Währung, aber der kostenlose Import bucht jede Zeile in der einen Währung, die Sie wählen.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "Die Spalte {column} gibt an, ob jede Zeile eine Belastung oder eine Gutschrift ist, aber der kostenlose Import entnimmt das dem Vorzeichen des Betrags.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "Die Spalte {column} enthält einen weiteren Betrag, aber der kostenlose Import nimmt den Betrag jeder Zeile nur aus der Spalte Betrag.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Mit KI auslesen (verbraucht KI-Tokens)",
@@ -200,6 +236,17 @@ const deImporter: Record<string, TranslationEntry> = {
     message:
       "Diese CSV enthält nichts zum Importieren. Exportieren Sie den Kontoauszug erneut bei Ihrer Bank und laden Sie die neue Datei hoch.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Diese Datei kann nicht gelesen werden",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Der intelligente Import kann diese Datei nicht als Kontoauszug lesen. Laden Sie einen CSV-, PDF- oder OFX-Export Ihrer Bank hoch, oder speichern Sie ein Foto des Kontoauszugs als JPEG oder PNG und laden Sie dieses hoch.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -308,9 +355,29 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Dieser Datensatz hat nicht genau vier Felder (Datum, Empfänger, Beschreibung, Betrag). Löschen Sie die Zeile oder korrigieren Sie die Datei und laden Sie sie erneut hoch.",
+      "Dieser Datensatz hat eine andere Anzahl von Feldern als die Spalten der Datei. Löschen Sie die Zeile oder korrigieren Sie die Datei und laden Sie sie erneut hoch.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Kein Datum in dieser Datei hat einen Tag größer als 12, daher wurden die Datumsangaben mit dem Tag zuerst gelesen: {example} bedeutet {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Kein Datum in dieser Datei hat einen Tag größer als 12, daher wurden die Datumsangaben mit dem Monat zuerst gelesen: {example} bedeutet {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Tag zuerst lesen",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Monat zuerst lesen",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -645,6 +712,12 @@ const deImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Ungültiges Datumsformat. Voraussichtlich JJJJ-MM-TT",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Diese Spalte enthält Datumsangaben mit dem Tag zuerst ({dayFirst}) und mit dem Monat zuerst ({monthFirst}). Geben Sie dieses Datum als JJJJ-MM-TT ein, oder verwenden Sie in der Datei eine einzige Reihenfolge und laden Sie sie erneut hoch.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Dieses Datum gibt es im Kalender nicht. Prüfen Sie Monat und Tag",

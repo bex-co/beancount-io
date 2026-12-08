@@ -18,8 +18,9 @@ import {
 import { Badge } from "@/common/components/ui/badge";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { EditablePreviewRow } from "./editable-preview-row";
-import type { ParsedRow, CSVParseResult } from "../../../types";
-import { createParsedRowId } from "../../../utils/csv-validator";
+import { DateOrderNotice } from "./date-order-notice";
+import type { ParsedRow, CSVParseResult, DateOrder } from "../../../types";
+import { createParsedRowId, withDateOrder } from "../../../utils/csv-validator";
 
 interface ImportPreviewTableProps {
   result: CSVParseResult;
@@ -59,49 +60,42 @@ export function ImportPreviewTable({
   ).length;
   const hasErrors = errorCount > 0;
 
+  // The rest of the result (the assumed date order, how it was read) stays
+  // with the rows the reader changes.
+  const commitRows = (
+    newRows: ParsedRow[],
+    changes: Partial<CSVParseResult> = {},
+  ) => {
+    setEditableRows(newRows);
+    const newErrorCount = newRows.filter(
+      (row) => row.errors && row.errors.length > 0,
+    ).length;
+    onResultChange?.({
+      ...result,
+      ...changes,
+      rows: newRows,
+      validCount: newRows.length - newErrorCount,
+      errorCount: newErrorCount,
+      hasErrors: newErrorCount > 0,
+    });
+  };
+
   const handleRowChange = (index: number, updatedRow: ParsedRow) => {
     const newRows = [...editableRows];
     newRows[index] = updatedRow;
-    setEditableRows(newRows);
-
-    // Notify parent of changes
-    if (onResultChange) {
-      const newValidCount = newRows.filter(
-        (row) => !row.errors || row.errors.length === 0,
-      ).length;
-      const newErrorCount = newRows.filter(
-        (row) => row.errors && row.errors.length > 0,
-      ).length;
-
-      onResultChange({
-        rows: newRows,
-        validCount: newValidCount,
-        errorCount: newErrorCount,
-        hasErrors: newErrorCount > 0,
-      });
-    }
+    commitRows(newRows);
   };
 
   const handleRowDelete = (index: number) => {
-    const newRows = editableRows.filter((_, i) => i !== index);
-    setEditableRows(newRows);
+    commitRows(editableRows.filter((_, i) => i !== index));
+  };
 
-    // Notify parent of changes
-    if (onResultChange) {
-      const newValidCount = newRows.filter(
-        (row) => !row.errors || row.errors.length === 0,
-      ).length;
-      const newErrorCount = newRows.filter(
-        (row) => row.errors && row.errors.length > 0,
-      ).length;
-
-      onResultChange({
-        rows: newRows,
-        validCount: newValidCount,
-        errorCount: newErrorCount,
-        hasErrors: newErrorCount > 0,
-      });
-    }
+  const assumedDateOrder = result.assumedDateOrder;
+  const handleDateOrderChange = (order: DateOrder) => {
+    if (!assumedDateOrder) return;
+    commitRows(withDateOrder(editableRows, order), {
+      assumedDateOrder: { ...assumedDateOrder, order },
+    });
   };
 
   return (
@@ -149,6 +143,13 @@ export function ImportPreviewTable({
         </div>
       </CardHeader>
       <CardContent>
+        {assumedDateOrder && (
+          <DateOrderNotice
+            order={assumedDateOrder.order}
+            example={assumedDateOrder.example}
+            onOrderChange={handleDateOrderChange}
+          />
+        )}
         <div className="rounded-md border">
           <Table className="min-w-[760px]" aria-labelledby={titleId}>
             <TableHeader>

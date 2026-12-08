@@ -69,7 +69,11 @@ export function ReceiptUploadZone({
 
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      // Take the file before clearing the input, which empties its list
+      // (w4/129). Cleared, choosing the same path again after a refusal
+      // sends a change, where Chrome would send none (w5/1313).
       const file = e.target.files?.[0];
+      e.target.value = "";
       if (file) validateAndSelect(file);
     },
     [validateAndSelect],

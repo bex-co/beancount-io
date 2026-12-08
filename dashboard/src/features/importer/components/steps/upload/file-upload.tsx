@@ -7,6 +7,11 @@ import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useCSVParser } from "../../../hooks/use-csv-parser";
 import type { CSVParseResult } from "../../../types";
+import {
+  imageFile,
+  READABLE_IMAGE_EXTENSIONS,
+  READABLE_IMAGE_TYPES,
+} from "../../../utils/file-format-detector";
 
 interface FileUploadProps {
   onParsed?: (result: CSVParseResult) => void;
@@ -14,6 +19,14 @@ interface FileUploadProps {
 }
 
 const ALLOWED_EXTENSIONS = ["csv", "pdf", "ofx", "qfx"];
+
+const ACCEPT = [
+  ...ALLOWED_EXTENSIONS.map((ext) => `.${ext}`),
+  ...READABLE_IMAGE_EXTENSIONS.map((ext) => `.${ext}`),
+  "text/csv",
+  "application/pdf",
+  ...READABLE_IMAGE_TYPES,
+].join(",");
 
 /** Workbooks a reader can re-save as CSV from the app that opened them. */
 const SPREADSHEET_EXTENSIONS = ["xlsx", "xlsm", "xls", "ods", "numbers"];
@@ -46,8 +59,19 @@ export function FileUpload({ onParsed, onFileSelected }: FileUploadProps) {
       const extension = file.name.includes(".")
         ? file.name.split(".").pop()?.toLowerCase()
         : undefined;
-      const isImage = file.type.startsWith("image/");
-      if (!isImage && (!extension || !ALLOWED_EXTENSIONS.includes(extension))) {
+      const image = imageFile(file);
+      if (image) {
+        // An image the AI cannot read would be uploaded only to be refused
+        // (w5/1480): say which formats it reads instead.
+        if (!image.readable) {
+          setRejection(
+            t("importer.upload.unsupportedImageError", {
+              format: image.format,
+            }),
+          );
+          return;
+        }
+      } else if (!extension || !ALLOWED_EXTENSIONS.includes(extension)) {
         setRejection(
           extension && SPREADSHEET_EXTENSIONS.includes(extension)
             ? t("importer.upload.spreadsheetFormatError", {
@@ -105,7 +129,11 @@ export function FileUpload({ onParsed, onFileSelected }: FileUploadProps) {
 
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      // Take the file before clearing the input, which empties its list
+      // (w4/129). Cleared, choosing the same path again after a refusal
+      // sends a change, where Chrome would send none (w5/1313).
       const file = e.target.files?.[0];
+      e.target.value = "";
       if (file) {
         void handleFile(file);
       }
@@ -135,7 +163,7 @@ export function FileUpload({ onParsed, onFileSelected }: FileUploadProps) {
           type="file"
           id="csv-upload"
           className="hidden"
-          accept=".csv,.pdf,.ofx,.qfx,text/csv,application/pdf,image/*"
+          accept={ACCEPT}
           onChange={handleFileInput}
           disabled={isLoading || !hydrated}
         />

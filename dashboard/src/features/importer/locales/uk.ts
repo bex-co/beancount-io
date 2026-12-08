@@ -32,8 +32,14 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Цей тип файлу не підтримується. Будь ласка, використовуйте CSV, PDF, OFX або зображення (PNG, JPG).",
+      "Цей тип файлу не підтримується. Будь ласка, використовуйте CSV, PDF, OFX або зображення (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Зображення у форматі {format} не вдається прочитати. Збережіть або експортуйте зображення як JPEG або PNG і завантажте цей файл.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Використовуйте стовпці: Дата (РРРР-ММ-ДД), Одержувач, Опис та Сума. Від'ємні значення позначають витрати.",
+      "Використовуйте стовпці «Дата», «Отримувач», «Опис» і «Сума»; інші стовпці, наприклад «Залишок», ігноруються. Дати можна записувати як 2026-08-25, 08/25/2026, 25/08/2026 або 25.08.2026, а те, що йде першим — день чи місяць, визначається за файлом. Від'ємні значення позначають витрати. Суми мають імпортуватися точно — значення, які втратили б цифри, позначаються, щоб ви могли скоротити їх перед продовженням.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,6 +123,36 @@ const ukImporter: Record<string, TranslationEntry> = {
       "Розумний імпорт безкоштовно читає CSV-файли зі стовпцями «Дата», «Отримувач», «Опис» і «Сума». Цей файл можна прочитати за допомогою ШІ — це витрачає ваші ШІ-токени.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Запис {record} не є коректним CSV: лапки не закрито або після закривних лапок іде текст.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "Рядок заголовка не називає рівно по одному разу кожен зі стовпців «Дата», «Отримувач», «Опис» і «Сума».",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "Стовпець «{column}» задає кожному рядку власну валюту, а безкоштовний імпорт проводить усі рядки в одній валюті, яку ви оберете.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "Стовпець «{column}» вказує, дебет чи кредит кожен рядок, а безкоштовний імпорт бере це зі знака суми.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "Стовпець «{column}» містить ще одну суму, а безкоштовний імпорт бере суму кожного рядка лише зі стовпця «Сума».",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Розібрати за допомогою ШІ (витрачає ШІ-токени)",
@@ -197,6 +233,17 @@ const ukImporter: Record<string, TranslationEntry> = {
     message:
       "У цьому CSV немає що імпортувати. Експортуйте виписку з банку знову й завантажте новий файл.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Не вдається прочитати цей файл",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Розумний імпорт не може прочитати цей файл як виписку. Завантажте експорт CSV, PDF або OFX зі свого банку або збережіть фото виписки як JPEG або PNG і завантажте його.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -335,9 +382,29 @@ const ukImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "У цьому записі не рівно чотири поля (дата, одержувач, опис, сума). Видаліть рядок або виправте файл і завантажте його знову.",
+      "Кількість полів у цьому записі не збігається з кількістю стовпців файлу. Видаліть рядок або виправте файл і завантажте його знову.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "У жодній даті цього файлу день не більший за 12, тому дати прочитано як «спершу день»: {example} — це {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "У жодній даті цього файлу день не більший за 12, тому дати прочитано як «спершу місяць»: {example} — це {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Читати спершу день",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Читати спершу місяць",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -733,6 +800,12 @@ const ukImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Недійсний формат дати. Очікується РРРР-ММ-ДД",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "У цьому стовпці є дати, де спершу день ({dayFirst}), і дати, де спершу місяць ({monthFirst}). Введіть цю дату як РРРР-ММ-ДД або використовуйте у файлі один порядок і завантажте його знову.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Такої дати немає в календарі. Перевірте місяць і день",

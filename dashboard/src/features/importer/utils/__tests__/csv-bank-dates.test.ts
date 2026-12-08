@@ -1,0 +1,282 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildParsedRow,
+  dateOrderOfPattern,
+  findPostingColumn,
+  isValidRowFormat,
+  readBankDate,
+  readDateColumn,
+  recordWidthOf,
+  withDateOrder,
+  type ImportColumnField,
+} from "../csv-validator";
+
+/**
+ * Smart Import read only `YYYY-MM-DD`, so a bank export dated `08/25/2026`
+ * had every row refused with no way forward but retyping (w5/1481). It now
+ * reads what `bea import --csv auto` reads and decides day or month first
+ * from the whole column, as the CLI does.
+ */
+describe("readBankDate", () => {
+  it.each([
+    ["2026-08-25", "mdy", "2026-08-25"],
+    ["2026/08/02", "mdy", "2026-08-02"],
+    ["2026-8-3", "dmy", "2026-08-03"],
+    ["08/25/2026", "mdy", "2026-08-25"],
+    ["25/08/2026", "dmy", "2026-08-25"],
+    ["08-25-2026", "mdy", "2026-08-25"],
+    ["25-08-2026", "dmy", "2026-08-25"],
+    ["8/3/2026", "mdy", "2026-08-03"],
+    ["08/25/26", "mdy", "2026-08-25"],
+    ["25/08/99", "dmy", "1999-08-25"],
+    ["25 Aug 2026", "mdy", "2026-08-25"],
+    ["Aug 25, 2026", "dmy", "2026-08-25"],
+    ["20260825", "mdy", "2026-08-25"],
+  ] as const)("reads %s (%s) as %s", (cell, order, iso) => {
+    expect(readBankDate(cell, order)).toBe(iso);
+  });
+
+  it("reads a dotted date day first whatever the order, as the CLI does", () => {
+    expect(readBankDate("02.08.2026", "mdy")).toBe("2026-08-02");
+    expect(readBankDate("02.08.2026", "dmy")).toBe("2026-08-02");
+  });
+
+  it("reads one cell both ways by order", () => {
+    expect(readBankDate("03/04/2026", "mdy")).toBe("2026-03-04");
+    expect(readBankDate("03/04/2026", "dmy")).toBe("2026-04-03");
+  });
+
+  it("keeps a spelling no accepted form reads as written", () => {
+    for (const cell of ["2026.08.25", "25-Aug-2026", "25.08.26", "soon", ""]) {
+      expect(readBankDate(cell, "mdy")).toBe(cell);
+    }
+  });
+
+  it("writes an off-calendar day in ISO form, so it is named as a calendar mistake", () => {
+    expect(readBankDate("31/02/2026", "dmy")).toBe("2026-02-31");
+    expect(
+      buildParsedRow({
+        date: readBankDate("31/02/2026", "dmy"),
+        payee: "p",
+        description: "d",
+        amountInput: "1",
+      }).errors,
+    ).toEqual(["Invalid date value"]);
+  });
+});
+
+const resolveDateOrder = (values: string[], fallback: "dmy" | "mdy") =>
+  readDateColumn(values, fallback).reading;
+
+describe("readDateColumn's order", () => {
+  it("lets a day over 12 decide month first", () => {
+    expect(resolveDateOrder(["08/02/2026", "08/25/2026"], "dmy")).toEqual({
+      kind: "decided",
+      order: "mdy",
+    });
+  });
+
+  it("lets a day over 12 decide day first", () => {
+    expect(resolveDateOrder(["02/08/2026", "25/08/2026"], "mdy")).toEqual({
+      kind: "decided",
+      order: "dmy",
+    });
+  });
+
+  it("decides day first for dotted dates, which no bank writes month first", () => {
+    expect(resolveDateOrder(["02.08.2026", "03.04.2026"], "mdy")).toEqual({
+      kind: "decided",
+      order: "dmy",
+    });
+  });
+
+  it("assumes the language's order when nothing decides, naming a date to check", () => {
+    expect(resolveDateOrder(["03/03/2026", "03/04/2026"], "mdy")).toEqual({
+      kind: "assumed",
+      order: "mdy",
+      example: "03/04/2026",
+    });
+    expect(resolveDateOrder(["03/04/2026"], "dmy")).toEqual({
+      kind: "assumed",
+      order: "dmy",
+      example: "03/04/2026",
+    });
+  });
+
+  it("has nothing to assume when every date reads the same either way", () => {
+    expect(
+      resolveDateOrder(["2026-03-04", "03/03/2026", "soon"], "dmy"),
+    ).toEqual({ kind: "decided", order: "dmy" });
+  });
+
+  it("refuses a column proving both orders, naming a date for each", () => {
+    expect(
+      resolveDateOrder(["03/04/2026", "25/08/2026", "08/25/2026"], "mdy"),
+    ).toEqual({
+      kind: "mixed",
+      dayFirst: "25/08/2026",
+      monthFirst: "08/25/2026",
+    });
+  });
+});
+
+describe("readDateColumn's dates", () => {
+  it("gives each cell its row's date, keeping assumed cells to switch", () => {
+    expect(
+      readDateColumn(["03/04/2026", "2026-05-06", "soon"], "mdy").dates,
+    ).toEqual([
+      { date: "2026-03-04", dateInput: "03/04/2026" },
+      { date: "2026-05-06" },
+      { date: "soon" },
+    ]);
+  });
+
+  it("keeps a mixed column's numeric dates as written, flagged", () => {
+    const mixed = { dayFirst: "25/08/2026", monthFirst: "08/25/2026" };
+    expect(
+      readDateColumn([" 25/08/2026", "08/25/2026", "26 Aug 2026"], "mdy").dates,
+    ).toEqual([
+      { date: " 25/08/2026", dateMixedOrder: mixed },
+      { date: "08/25/2026", dateMixedOrder: mixed },
+      { date: "2026-08-26" },
+    ]);
+  });
+});
+
+describe("withDateOrder", () => {
+  it("re-reads only the dates the assumed order decided, as new rows", () => {
+    const ambiguous = buildParsedRow(
+      {
+        id: "a",
+        date: "2026-03-04",
+        dateInput: "03/04/2026",
+        payee: "Shop",
+        description: "Lunch",
+        amountInput: "-4,50",
+      },
+      { decimalComma: true },
+    );
+    const typed = buildParsedRow({
+      id: "b",
+      date: "2026-05-06",
+      payee: "Cafe",
+      description: "Tea",
+      amountInput: "-2",
+    });
+
+    const [reread, kept] = withDateOrder([ambiguous, typed], "dmy");
+
+    expect(reread.date).toBe("2026-04-03");
+    expect(reread.dateInput).toBe("03/04/2026");
+    expect(reread.id).not.toBe("a");
+    expect(reread.amount).toBe(-4.5);
+    expect(reread.errors).toBeUndefined();
+    expect(kept).toBe(typed);
+    expect(withDateOrder([reread], "mdy")[0].date).toBe("2026-03-04");
+  });
+});
+
+describe("dateOrderOfPattern", () => {
+  it.each([
+    ["MM/dd/yyyy", "mdy"],
+    ["dd/MM/yyyy", "dmy"],
+    ["dd.MM.yyyy", "dmy"],
+    ["yyyy/MM/dd", "mdy"],
+    ["d 'de' MMMM yyyy", "dmy"],
+  ] as const)("reads %s as %s", (pattern, order) => {
+    expect(dateOrderOfPattern(pattern)).toBe(order);
+  });
+});
+
+/** A trailing `,` or `;` adds an unnamed column to every record (w5/1446). */
+describe("record width", () => {
+  it("lets a trailing delimiter's empty cell go uncounted", () => {
+    expect(
+      isValidRowFormat(["2026-08-02", "Shop", "Lunch", "-12.50", ""]),
+    ).toBe(true);
+    expect(
+      isValidRowFormat(["2026-08-02", "Shop", "Lunch", "-12.50", "x"]),
+    ).toBe(false);
+  });
+
+  it("takes the header's width, less its trailing unnamed columns", () => {
+    const width = recordWidthOf(["Date", "Payee", "Description", "Amount", ""]);
+    expect(width).toEqual({ min: 4, max: 5 });
+    expect(isValidRowFormat(["a", "b", "c", "d"], width)).toBe(true);
+    expect(isValidRowFormat(["a", "b", "c", "d", ""], width)).toBe(true);
+    expect(isValidRowFormat(["a", "b", "c"], width)).toBe(false);
+
+    const balance = recordWidthOf([
+      "Date",
+      "Payee",
+      "Description",
+      "Amount",
+      "Balance",
+    ]);
+    expect(isValidRowFormat(["a", "b", "c", "d", "9"], balance)).toBe(true);
+    expect(isValidRowFormat(["a", "b", "c", "d"], balance)).toBe(false);
+  });
+});
+
+describe("findPostingColumn", () => {
+  const FIELDS: (ImportColumnField | null)[] = [
+    "date",
+    "payee",
+    "description",
+    "amount",
+    null,
+  ];
+  const find = (extra: string, cells: string[], amounts = ["12.50", "30.00"]) =>
+    findPostingColumn(
+      ["Date", "Payee", "Description", "Amount", extra],
+      FIELDS,
+      cells.map((cell, index) => [
+        "2026-08-02",
+        "Shop",
+        "Lunch",
+        amounts[index % amounts.length],
+        cell,
+      ]),
+    );
+
+  it("ignores a column that does not change what a row posts", () => {
+    expect(find("Balance", ["987.50", "957.50"])).toBeNull();
+    expect(find("", ["", ""])).toBeNull();
+    expect(find("Type", ["Card payment", "Transfer"])).toBeNull();
+  });
+
+  it.each([
+    ["Currency", ["EUR", "USD"], "currency"],
+    ["CCY", ["EUR", "EUR"], "currency"],
+    ["Debit", ["12.50", ""], "amount"],
+    ["Withdrawals", ["", "4.00"], "amount"],
+    ["Money In", ["1.00", ""], "amount"],
+  ] as const)("refuses %s as a %s column", (column, cells, role) => {
+    expect(find(column, [...cells])).toEqual({ column, role });
+  });
+
+  it("refuses DEBIT/CREDIT words beside unsigned amounts", () => {
+    expect(find("Type", ["DEBIT", "CREDIT"])).toEqual({
+      column: "Type",
+      role: "direction",
+    });
+    expect(find("Flow", ["Debit", "credit"])).toEqual({
+      column: "Flow",
+      role: "direction",
+    });
+    expect(find("Dr/Cr", ["DR", "CR"])).toEqual({
+      column: "Dr/Cr",
+      role: "direction",
+    });
+  });
+
+  it("keeps a direction column the signed amounts make redundant", () => {
+    expect(find("Type", ["DEBIT", "CREDIT"], ["-12.50", "30.00"])).toBeNull();
+    // Abbreviations alone need a direction-shaped header, as in the CLI.
+    expect(find("Grade", ["C", "D"])).toBeNull();
+  });
+
+  it("skips a posting column with no value in any record", () => {
+    expect(find("Currency", ["", " "])).toBeNull();
+  });
+});

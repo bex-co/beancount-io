@@ -1,6 +1,6 @@
 # w4 · m65 — Smart Import takes the bank CSV you actually have
 
-**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** todo
+**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** todo (t001–t003, t005–t007 done)
 
 **Severity:** minor each, but together they close the free path to most bank exports at a newcomer's first import. **Estimate:** ~2½h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -8,13 +8,13 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Smart Import reads the common bank date spellings and takes day or month order from the column (w5/1481) | 60m | — |
-| [t002](./t002.md) | A recognized header with extra columns, or a trailing `,` or `;`, imports on the free path (w5/1446) | 45m | — |
-| [t003](./t003.md) | Unreadable image types are refused when picked, and a refused file can be chosen again once fixed (w5/1480, w5/1313) | 50m | — |
+| [t001](./done/t001.md) | Smart Import reads the common bank date spellings and takes day or month order from the column (w5/1481) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | A recognized header with extra columns, or a trailing `,` or `;`, imports on the free path (w5/1446) — **DONE** | 45m | — |
+| [t003](./done/t003.md) | Unreadable image types are refused when picked, and a refused file can be chosen again once fixed (w5/1480, w5/1313) — **DONE** | 50m | — |
 | [t004](./t004.md) | Production check after the dashboard deploy | 20m | t001, t002, t003 |
-| [t005](./t005.md) | Adoption surface | 15m | t001, t002, t003 |
-| [t006](./t006.md) | Simplify | 20m | t005 |
-| [t007](./t007.md) | Test coverage | 40m | t005 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
 | [t008](./t008.md) | Closeout | 15m | t004, t007 |
 
 ## Definition of done

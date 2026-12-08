@@ -167,6 +167,7 @@ const ALLOWED_LATIN = [
   "PNG",
   "JPG",
   "JPEG",
+  "GIF",
   "WebP",
   "ZIP",
   "QIF",

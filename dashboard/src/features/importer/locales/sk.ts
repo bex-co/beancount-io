@@ -32,8 +32,14 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Tento typ súboru nie je podporovaný. Prosím, použite súbor CSV, PDF, OFX alebo obrázok (PNG, JPG).",
+      "Tento typ súboru nie je podporovaný. Prosím, použite súbor CSV, PDF, OFX alebo obrázok (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Obrázky {format} sa nedajú prečítať. Uložte alebo exportujte obrázok ako JPEG alebo PNG a nahrajte tento súbor.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Použite stĺpce pre Dátum (RRRR-MM-DD), Príjemcu, Popis a Sumu. Záporné hodnoty predstavujú výdavky.",
+      "Použite stĺpce Dátum, Príjemca, Popis a Suma; ostatné stĺpce, napríklad Zostatok, sa ignorujú. Dátumy môžu byť zapísané ako 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 alebo 25 Aug 2026 a to, či je prvý deň alebo mesiac, sa určí zo súboru. Záporné hodnoty predstavujú výdavky. Sumy sa musia importovať presne — hodnoty, ktoré by stratili číslice, sú označené, aby ste ich mohli pred pokračovaním skrátiť.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -117,6 +123,36 @@ const skImporter: Record<string, TranslationEntry> = {
       "Inteligentný import bezplatne číta súbory CSV so stĺpcami Dátum, Príjemca, Popis a Suma. Tento súbor sa dá prečítať pomocou AI, ktorá spotrebúva vaše AI tokeny.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "Záznam {record} nie je platné CSV: úvodzovky nie sú uzavreté alebo za uzatváracími úvodzovkami nasleduje text.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "Hlavička nepomenúva každý zo stĺpcov Dátum, Príjemca, Popis a Suma práve raz.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "Stĺpec {column} dáva každému riadku vlastnú menu, ale bezplatný import zaúčtuje všetky riadky v jednej mene, ktorú si zvolíte.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "Stĺpec {column} udáva, či je každý riadok debet alebo kredit, ale bezplatný import to berie zo znamienka každej sumy.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "Stĺpec {column} obsahuje ďalšiu sumu, ale bezplatný import berie sumu každého riadka len zo stĺpca Suma.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Analyzovať pomocou AI (spotrebúva AI tokeny)",
@@ -197,6 +233,17 @@ const skImporter: Record<string, TranslationEntry> = {
     message:
       "Tento CSV neobsahuje nič na import. Exportujte výpis z banky znova a nahrajte nový súbor.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Tento súbor sa nedá prečítať",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "Inteligentný import nedokáže prečítať tento súbor ako výpis. Nahrajte export CSV, PDF alebo OFX zo svojej banky alebo uložte fotku výpisu ako JPEG alebo PNG a nahrajte ju.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -335,9 +382,29 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Tento záznam nemá presne štyri polia (dátum, príjemca, popis, suma). Odstráňte riadok alebo opravte súbor a nahrajte ho znova.",
+      "Tento záznam má iný počet polí ako stĺpce súboru. Odstráňte riadok alebo opravte súbor a nahrajte ho znova.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Žiadny dátum v tomto súbore nemá deň väčší ako 12, preto sa dátumy prečítali s dňom na prvom mieste: {example} je {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Žiadny dátum v tomto súbore nemá deň väčší ako 12, preto sa dátumy prečítali s mesiacom na prvom mieste: {example} je {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Čítať s dňom na prvom mieste",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Čítať s mesiacom na prvom mieste",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -731,6 +798,12 @@ const skImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Neplatný formát dátumu. Očakáva sa RRRR-MM-DD",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Tento stĺpec má dátumy s dňom na prvom mieste ({dayFirst}) aj s mesiacom na prvom mieste ({monthFirst}). Zadajte tento dátum ako RRRR-MM-DD alebo v súbore použite jedno poradie a nahrajte ho znova.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "Tento dátum v kalendári neexistuje. Skontrolujte mesiac a deň",

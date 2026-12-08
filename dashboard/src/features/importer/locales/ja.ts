@@ -29,8 +29,14 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "このファイル形式はサポートされていません。CSV、PDF、OFX、または画像ファイル（PNG、JPG）を使用してください。",
+      "このファイル形式はサポートされていません。CSV、PDF、OFX、または画像ファイル（JPEG、PNG、GIF、WebP）を使用してください。",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "{format} 画像は読み取れません。画像を JPEG または PNG として保存またはエクスポートし、そのファイルをアップロードしてください。",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -64,7 +70,7 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "日付（YYYY-MM-DD）、支払先、説明、金額の列を使用してください。負の値は支出を表します。",
+      "日付・支払先・説明・金額の列を使用してください。残高などほかの列は無視されます。日付は 2026-08-25、08/25/2026、25/08/2026、25.08.2026 のように書けます。日と月のどちらが先かはファイルから判断します。負の値は支出を表します。金額は正確に取り込む必要があり、桁が失われる値には印が付くので、続行する前に短くしてください。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -114,6 +120,36 @@ const jaImporter: Record<string, TranslationEntry> = {
       "スマートインポートは、日付・支払先・説明・金額の列がある CSV ファイルを無料で読み取ります。このファイルは AI で読み取ることもでき、その場合は AI トークンを使用します。",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "レコード {record} は有効な CSV ではありません。引用符が閉じられていないか、閉じ引用符の後に文字があります。",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "見出し行に、日付・支払先・説明・金額の列がそれぞれちょうど 1 回ずつ含まれていません。",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "{column} 列は行ごとに通貨を指定していますが、無料の読み取りではすべての行を選択した 1 つの通貨で記帳します。",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "{column} 列は各行が借方か貸方かを示していますが、無料の読み取りではそれを金額の符号から判断します。",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "{column} 列には別の金額がありますが、無料の読み取りでは各行の金額を金額列からのみ取ります。",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "AI で解析（AI トークンを使用）",
@@ -194,6 +230,17 @@ const jaImporter: Record<string, TranslationEntry> = {
     message:
       "この CSV にはインポートする内容がありません。銀行から明細をもう一度エクスポートし、新しいファイルをアップロードしてください。",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "このファイルは読み取れません",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "スマートインポートはこのファイルを明細として読み取れません。銀行からエクスポートした CSV、PDF、OFX ファイルをアップロードするか、明細の写真を JPEG または PNG で保存してアップロードしてください。",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -287,9 +334,29 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "このレコードの項目数が4つ（日付、支払先、説明、金額）ではありません。行を削除するか、ファイルを修正してもう一度アップロードしてください。",
+      "このレコードの項目数がファイルの列数と一致しません。行を削除するか、ファイルを修正してもう一度アップロードしてください。",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "このファイルには日が 12 を超える日付がないため、日を先として日付を読み取りました。{example} は {date} です。",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "このファイルには日が 12 を超える日付がないため、月を先として日付を読み取りました。{example} は {date} です。",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "日を先に読む",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "月を先に読む",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -594,6 +661,12 @@ const jaImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "無効な日付形式です。 YYYY-MM-DD予定",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "この列には日が先の日付（{dayFirst}）と月が先の日付（{monthFirst}）が混在しています。この日付を YYYY-MM-DD で入力するか、ファイル内の順序を揃えてもう一度アップロードしてください。",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message: "暦に存在しない日付です。月と日を確認してください",

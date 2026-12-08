@@ -2,7 +2,12 @@
  * CSV validation utilities
  */
 
-import type { ParsedRow } from "../types";
+import type {
+  DateOrder,
+  MixedDateOrder,
+  ParsedRow,
+  PostingColumn,
+} from "../types";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
 
 /**
@@ -10,6 +15,222 @@ import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
  */
 export function isValidDateFormat(dateStr: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+}
+
+const MONTH_ABBREVIATIONS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
+
+const EITHER_ORDER: readonly DateOrder[] = ["mdy", "dmy"];
+// The CLI reads dotted dates day first only (`%d.%m.%Y`); no bank writes
+// `08.25.2026`.
+const DAY_FIRST_ONLY: readonly DateOrder[] = ["dmy"];
+
+type DateCell =
+  /** A spelling whose month is never in doubt; `iso` may be off the calendar. */
+  | { kind: "fixed"; iso: string }
+  /** Day and month as numbers, in an order the column decides. */
+  | {
+      kind: "numeric";
+      first: number;
+      second: number;
+      year: number;
+      orders: readonly DateOrder[];
+    };
+
+function isoDateOf(year: number, month: number, day: number): string {
+  const pad = (value: number, width: number) =>
+    String(value).padStart(width, "0");
+  return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+}
+
+/** Python's `%y` pivot, as the CLI reads `08/25/26`: 69–99 are 1900s. */
+function fullYear(twoDigits: number): number {
+  return twoDigits < 69 ? 2000 + twoDigits : 1900 + twoDigits;
+}
+
+const YEAR_FIRST =
+  /^(?<year>\d{4})(?<sep>[-/])(?<month>\d{1,2})\k<sep>(?<day>\d{1,2})$/;
+const YEAR_FIRST_COMPACT = /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/;
+const DAY_MONTH_YEAR = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
+const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/;
+const DAY_NAMED_MONTH =
+  /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4})$/i;
+const NAMED_MONTH_DAY =
+  /^(?<month>[a-z]{3})\s+(?<day>\d{1,2}),\s*(?<year>\d{4})$/i;
+
+/**
+ * Read one date cell in the spellings `bea import --csv auto` reads
+ * (`cli/src/cli/csv_mapper.py` `_DATE_FORMATS`), plus one-digit month and
+ * day in year-first dates as `strptime` allows (`2026-8-3`, `2026/08/02`).
+ * Null when no accepted spelling reads it.
+ */
+function readDateCell(value: string): DateCell | null {
+  const cell = value.trim();
+  const yearFirst = (YEAR_FIRST.exec(cell) ?? YEAR_FIRST_COMPACT.exec(cell))
+    ?.groups;
+  if (yearFirst) {
+    const { year, month, day } = yearFirst;
+    return { kind: "fixed", iso: isoDateOf(+year, +month, +day) };
+  }
+  let match = DAY_MONTH_YEAR.exec(cell);
+  if (match) {
+    return {
+      kind: "numeric",
+      first: +match[1],
+      second: +match[3],
+      year: +match[4],
+      orders: match[2] === "." ? DAY_FIRST_ONLY : EITHER_ORDER,
+    };
+  }
+  match = DAY_MONTH_SHORT_YEAR.exec(cell);
+  if (match) {
+    return {
+      kind: "numeric",
+      first: +match[1],
+      second: +match[2],
+      year: fullYear(+match[3]),
+      orders: EITHER_ORDER,
+    };
+  }
+  // `25 Aug 2026` and `Aug 25, 2026`.
+  const named = (DAY_NAMED_MONTH.exec(cell) ?? NAMED_MONTH_DAY.exec(cell))
+    ?.groups;
+  const month = named
+    ? MONTH_ABBREVIATIONS.indexOf(named.month.toLowerCase()) + 1
+    : 0;
+  return named && month > 0
+    ? { kind: "fixed", iso: isoDateOf(+named.year, month, +named.day) }
+    : null;
+}
+
+/** The orders a numeric date can be read in with a month from 1 to 12. */
+function possibleOrders(
+  cell: Extract<DateCell, { kind: "numeric" }>,
+): DateOrder[] {
+  return cell.orders.filter((order) => {
+    const month = order === "mdy" ? cell.first : cell.second;
+    return month >= 1 && month <= 12;
+  });
+}
+
+/**
+ * How a date column's day/month order was decided.
+ * - `decided`: a cell proves the order (a day over 12), or no cell needs one.
+ * - `assumed`: no cell decides; `order` is the app language's, and `example`
+ *   is a cell that reads differently the other way, for the reader to check.
+ * - `mixed`: cells prove both orders, so no numeric date can be trusted.
+ */
+type DateOrderReading =
+  | { kind: "decided"; order: DateOrder }
+  | { kind: "assumed"; order: DateOrder; example: string }
+  | ({ kind: "mixed" } & MixedDateOrder);
+
+/**
+ * Decide one date column's day/month order from every cell, as the CLI does
+ * (`date_order`): a cell that only one order reads (`25/08/2026`) decides
+ * it, a column proving both is refused, and with no proof `fallback` (the
+ * app language's order) is used and reported.
+ */
+function resolveDateOrder(
+  values: string[],
+  cells: (DateCell | null)[],
+  fallback: DateOrder,
+): DateOrderReading {
+  let dayFirst: string | undefined;
+  let monthFirst: string | undefined;
+  let example: string | undefined;
+  cells.forEach((cell, index) => {
+    if (cell?.kind !== "numeric") return;
+    const orders = possibleOrders(cell);
+    const value = values[index].trim();
+    if (orders.length === 1) {
+      if (orders[0] === "dmy") dayFirst ??= value;
+      else monthFirst ??= value;
+    } else if (orders.length === 2 && cell.first !== cell.second) {
+      example ??= value;
+    }
+  });
+  if (dayFirst !== undefined && monthFirst !== undefined) {
+    return { kind: "mixed", dayFirst, monthFirst };
+  }
+  if (dayFirst !== undefined) return { kind: "decided", order: "dmy" };
+  if (monthFirst !== undefined) return { kind: "decided", order: "mdy" };
+  return example === undefined
+    ? { kind: "decided", order: fallback }
+    : { kind: "assumed", order: fallback, example };
+}
+
+function isoOfCell(cell: DateCell, order: DateOrder): string {
+  if (cell.kind === "fixed") return cell.iso;
+  const used = cell.orders.includes(order) ? order : cell.orders[0];
+  return used === "mdy"
+    ? isoDateOf(cell.year, cell.first, cell.second)
+    : isoDateOf(cell.year, cell.second, cell.first);
+}
+
+/**
+ * A bank date cell as `YYYY-MM-DD` under `order`, or the cell as written when
+ * no accepted spelling reads it. A day or month off the calendar
+ * (`31/02/2026`) still comes back in ISO form (`2026-02-31`), so `parseDate`
+ * names it as a calendar mistake rather than a spelling one.
+ */
+export function readBankDate(value: string, order: DateOrder): string {
+  const cell = readDateCell(value);
+  return cell ? isoOfCell(cell, order) : value;
+}
+
+/** One date cell as its row carries it (see `ParsedRow`). */
+type ColumnDate = Pick<ParsedRow, "date" | "dateInput" | "dateMixedOrder">;
+
+/**
+ * Read a whole date column: decide its day/month order (`resolveDateOrder`)
+ * and give each cell the date its row carries. In a mixed column a numeric
+ * date stays as written, flagged, until the reader enters it as YYYY-MM-DD;
+ * under an assumed order it keeps its cell for the reader to switch.
+ */
+export function readDateColumn(
+  values: string[],
+  fallback: DateOrder,
+): { reading: DateOrderReading; dates: ColumnDate[] } {
+  const cells = values.map(readDateCell);
+  const reading = resolveDateOrder(values, cells, fallback);
+  const order = reading.kind === "mixed" ? fallback : reading.order;
+  const dates = cells.map((cell, index): ColumnDate => {
+    const value = values[index];
+    if (!cell) return { date: value };
+    if (cell.kind === "numeric" && reading.kind === "mixed") {
+      const { dayFirst, monthFirst } = reading;
+      return { date: value, dateMixedOrder: { dayFirst, monthFirst } };
+    }
+    const date = isoOfCell(cell, order);
+    return cell.kind === "numeric" && reading.kind === "assumed"
+      ? { date, dateInput: value }
+      : { date };
+  });
+  return { reading, dates };
+}
+
+/**
+ * The day/month order of a date-fns pattern (`MM/dd/yyyy` is `mdy`,
+ * `dd.MM.yyyy` is `dmy`), ignoring quoted literals.
+ */
+export function dateOrderOfPattern(pattern: string): DateOrder {
+  const fields = pattern.replace(/'[^']*'/g, "");
+  const day = fields.indexOf("d");
+  const month = fields.indexOf("M");
+  return day !== -1 && month !== -1 && day < month ? "dmy" : "mdy";
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -431,6 +652,33 @@ export function parseAmount(
   return { valid: true, amount, decimal };
 }
 
+/**
+ * Re-read every date its column's assumed order decided (`dateInput`) in
+ * `order`. A changed row gets a new id, so its editor starts from the new
+ * date; other edits the reader made to it are kept.
+ */
+export function withDateOrder(
+  rows: ParsedRow[],
+  order: DateOrder,
+): ParsedRow[] {
+  return rows.map((row) => {
+    if (row.dateInput === undefined) return row;
+    const date = readBankDate(row.dateInput, order);
+    return date === row.date
+      ? row
+      : buildParsedRow(
+          {
+            date,
+            dateInput: row.dateInput,
+            payee: row.payee,
+            description: row.description,
+            amountInput: row.amountInput,
+          },
+          { decimalComma: row.decimalComma, decimalMixed: row.decimalMixed },
+        );
+  });
+}
+
 export function createParsedRowId(): string {
   return crypto.randomUUID();
 }
@@ -438,11 +686,16 @@ export function createParsedRowId(): string {
 const MIXED_DECIMAL_ERROR =
   "Amount column mixes point decimals (1,234.56) and comma decimals (1.234,56). Use one convention per column.";
 
+const mixedDateOrderError = ({ dayFirst, monthFirst }: MixedDateOrder) =>
+  `Date column mixes day-first (${dayFirst}) and month-first (${monthFirst}) dates. Use one order per column.`;
+
 /**
  * Build a ParsedRow from editable field strings, applying the same validators
  * used by the CSV parser so upload and inline edit share one contract. A
  * `decimalMixed` column refuses every amount: no row may resolve
- * `1,234.56` against `1.234,56` alone, as in the CLI importer.
+ * `1,234.56` against `1.234,56` alone, as in the CLI importer. A
+ * `dateMixedOrder` column refuses every date not yet written `YYYY-MM-DD`
+ * the same way.
  */
 export function buildParsedRow(
   fields: {
@@ -451,17 +704,27 @@ export function buildParsedRow(
     description: string;
     amountInput: string;
     id?: string;
+    /** The date cell as written, when its column's order was assumed. */
+    dateInput?: string;
   },
   {
     decimalComma = false,
     decimalMixed = false,
-  }: { decimalComma?: boolean; decimalMixed?: boolean } = {},
+    dateMixedOrder,
+  }: {
+    decimalComma?: boolean;
+    decimalMixed?: boolean;
+    dateMixedOrder?: MixedDateOrder;
+  } = {},
 ): ParsedRow {
   const errors: string[] = [];
 
   const dateResult = parseDate(fields.date);
+  const dateMixed = !dateResult.valid && dateMixedOrder !== undefined;
   if (!dateResult.valid) {
-    errors.push(dateResult.error!);
+    errors.push(
+      dateMixed ? mixedDateOrderError(dateMixedOrder) : dateResult.error!,
+    );
   }
 
   const payeeResult = validatePayee(fields.payee);
@@ -484,6 +747,8 @@ export function buildParsedRow(
   return {
     id: fields.id ?? createParsedRowId(),
     date: fields.date,
+    ...(fields.dateInput !== undefined ? { dateInput: fields.dateInput } : {}),
+    ...(dateMixed ? { dateMixedOrder } : {}),
     payee: fields.payee,
     description: fields.description,
     amountInput: fields.amountInput,
@@ -500,10 +765,35 @@ export function buildParsedRow(
 }
 
 /**
- * Validate CSV row format (must have exactly 4 columns)
+ * How many fields a record may have: as many as the header names, or fewer
+ * by the unnamed columns a trailing delimiter adds to its end (`Amount;`).
+ * A file without a header has the four import columns.
  */
-export function isValidRowFormat(columns: string[]): boolean {
-  return columns.length === 4;
+type RecordWidth = { min: number; max: number };
+
+export const HEADERLESS_WIDTH: RecordWidth = { min: 4, max: 4 };
+
+/** How many cells remain once trailing empty ones, down to `floor`, go. */
+function lengthWithoutTrailingBlanks(cells: string[], floor = 0): number {
+  let end = cells.length;
+  while (end > floor && cells[end - 1].trim() === "") end -= 1;
+  return end;
+}
+
+export function recordWidthOf(header: string[]): RecordWidth {
+  return { min: lengthWithoutTrailingBlanks(header), max: header.length };
+}
+
+/**
+ * Whether a record has the file's width. Empty cells a trailing delimiter
+ * leaves at its end (`…,-12.50,`) do not count.
+ */
+export function isValidRowFormat(
+  columns: string[],
+  width: RecordWidth = HEADERLESS_WIDTH,
+): boolean {
+  const end = lengthWithoutTrailingBlanks(columns, width.min);
+  return end >= width.min && end <= width.max;
 }
 
 /** The four fields an import row is built from. */
@@ -535,12 +825,111 @@ export type HeaderDetection = {
    */
   fields: (ImportColumnField | null)[];
   /**
-   * True when the header names exactly date, payee, description (or narration)
-   * and amount, once each, so `fields` maps every import field. A header that
-   * is recognized but not supported must be reported, never guessed at.
+   * True when the header names date, payee, description (or narration) and
+   * amount once each, so `fields` maps every import field; other columns
+   * (`Balance`) are `null`, and `findPostingColumn` decides whether ignoring
+   * them is safe. A header that is recognized but not supported must be
+   * reported, never guessed at.
    */
   supported: boolean;
 };
+
+// The CLI's header synonyms for columns that change what a row posts
+// (`cli/src/bea_engine/csv_mapper.py` `_HEADER_SYNONYMS`, `_DIRECTION_*`):
+// ignoring one would post every row in the wrong currency or direction, or
+// at the wrong amount.
+const CURRENCY_HEADERS = new Set(["currency", "currency code", "ccy"]);
+const AMOUNT_HEADERS = new Set([
+  "transaction amount",
+  "debit",
+  "withdrawal",
+  "withdrawals",
+  "money out",
+  "paid out",
+  "credit",
+  "deposit",
+  "deposits",
+  "money in",
+  "paid in",
+]);
+const DIRECTION_HEADERS = new Set([
+  "type",
+  "transactiontype",
+  "direction",
+  "debitcredit",
+  "drcr",
+  "dc",
+  "afbij",
+]);
+const DIRECTION_WORDS = new Set([
+  "debit",
+  "d",
+  "dr",
+  "af",
+  "credit",
+  "c",
+  "cr",
+  "bij",
+]);
+const FULL_DIRECTION_WORDS = new Set(["debit", "credit"]);
+
+const headerName = (column: string) =>
+  column.trim().toLowerCase().replace(/\s+/g, " ");
+
+function postingRoleByName(column: string): "currency" | "amount" | null {
+  const name = headerName(column);
+  if (CURRENCY_HEADERS.has(name)) return "currency";
+  if (AMOUNT_HEADERS.has(name)) return "amount";
+  return null;
+}
+
+/**
+ * The first extra column the free reading must not ignore: a currency, a
+ * second amount (Debit, Credit, Withdrawals…), or a column of DEBIT/CREDIT
+ * words beside amounts that carry no sign, which the CLI refuses too. An
+ * extra column with no value in any record changes nothing and is skipped.
+ */
+export function findPostingColumn(
+  header: string[],
+  fields: (ImportColumnField | null)[],
+  records: string[][],
+): PostingColumn | null {
+  const amountIndex = fields.indexOf("amount");
+  // Signed amounts carry their own direction, so a direction column is
+  // redundant (the CLI's rule). Read only once a column needs it.
+  let signed: boolean | undefined;
+  const amountsSigned = () =>
+    (signed ??= records.some((record) => {
+      const { sign, negations } = splitAmountSign(record[amountIndex] ?? "");
+      return sign === "-" || negations > 0;
+    }));
+  for (let index = 0; index < header.length; index += 1) {
+    if (fields[index] !== null) continue;
+    const cellAt = (record: string[]) =>
+      (record[index] ?? "").trim().toLowerCase();
+    if (!records.some((record) => cellAt(record) !== "")) continue;
+    const column = header[index].trim();
+    const role = postingRoleByName(column);
+    if (role) return { column, role };
+    let directionWords = true;
+    let fullWord = false;
+    for (const record of records) {
+      const cell = cellAt(record);
+      if (cell === "") continue;
+      if (!DIRECTION_WORDS.has(cell)) {
+        directionWords = false;
+        break;
+      }
+      fullWord ||= FULL_DIRECTION_WORDS.has(cell);
+    }
+    if (!directionWords || amountsSigned()) continue;
+    const named = DIRECTION_HEADERS.has(
+      column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+    );
+    if (named || fullWord) return { column, role: "direction" };
+  }
+  return null;
+}
 
 /**
  * Inspect the first CSV record for a supported header row.
@@ -561,7 +950,7 @@ export function detectHeaderRow(columns: string[]): HeaderDetection {
   if (columns.length === 0) return notHeader;
 
   const normalized = columns.map((column) => column.trim().toLowerCase());
-  if (isValidDateFormat(normalized[0])) {
+  if (readDateCell(normalized[0])) {
     return notHeader;
   }
 
@@ -582,7 +971,8 @@ export function detectHeaderRow(columns: string[]): HeaderDetection {
   // a `Date,Payee,Memo,Amount` export keeps working without a bespoke alias.
   // Date and amount are never inferred — guessing those invents a wrong
   // calendar day or a wrong monetary value, which is the failure this
-  // name-based mapping exists to prevent.
+  // name-based mapping exists to prevent — and neither is a currency or an
+  // amount column read as text.
   if (fields.length === REQUIRED_FIELDS.length) {
     const unclaimed = REQUIRED_FIELDS.filter((field) => countOf(field) === 0);
     const unknownIndexes = fields.flatMap((field, index) =>
@@ -591,15 +981,16 @@ export function detectHeaderRow(columns: string[]): HeaderDetection {
     const inferable =
       unclaimed.length === 1 &&
       unknownIndexes.length === 1 &&
-      (unclaimed[0] === "description" || unclaimed[0] === "payee");
+      (unclaimed[0] === "description" || unclaimed[0] === "payee") &&
+      postingRoleByName(columns[unknownIndexes[0]]) === null;
     if (inferable) {
       fields[unknownIndexes[0]] = unclaimed[0];
     }
   }
 
-  const supported =
-    fields.length === REQUIRED_FIELDS.length &&
-    REQUIRED_FIELDS.every((required) => countOf(required) === 1);
+  const supported = REQUIRED_FIELDS.every(
+    (required) => countOf(required) === 1,
+  );
 
   return { isHeader: true, fields, supported };
 }

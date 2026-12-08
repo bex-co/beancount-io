@@ -37,7 +37,7 @@ interface GraphQLErrorObject {
 /**
  * Type guard to check if error has GraphQL errors array structure
  */
-function isGraphQLError(error: unknown): error is GraphQLErrorObject {
+export function isGraphQLError(error: unknown): error is GraphQLErrorObject {
   return (
     typeof error === "object" &&
     error !== null &&

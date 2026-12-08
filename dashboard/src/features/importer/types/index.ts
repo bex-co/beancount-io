@@ -16,10 +16,37 @@ export type ParseStage =
   | "complete"
   | "error";
 
+/**
+ * Which part of a numeric bank date comes first: the day (`25/08/2026`,
+ * `dmy`) or the month (`08/25/2026`, `mdy`).
+ */
+export type DateOrder = "dmy" | "mdy";
+
+/** Two cells of one date column that prove opposite day/month orders. */
+export type MixedDateOrder = { dayFirst: string; monthFirst: string };
+
+/** A column beyond the four import fields that changes what a row posts. */
+export type PostingColumn = {
+  /** The column's name as the header writes it. */
+  column: string;
+  role: "currency" | "direction" | "amount";
+};
+
 export type ParsedRow = {
   /** Stable UI identity for preview row forms; not submitted to the API. */
   id: string;
+  /** `YYYY-MM-DD` once read, else the cell as written. */
   date: string;
+  /**
+   * The date cell as the file wrote it (`03/04/2026`) when no date in its
+   * column decided day or month first; switching the order re-reads it.
+   */
+  dateInput?: string;
+  /**
+   * The column proves both day-first and month-first dates, so this row's
+   * date was refused until it is written `YYYY-MM-DD`.
+   */
+  dateMixedOrder?: MixedDateOrder;
   payee: string;
   description: string;
   /** Numeric amount when the row is valid; placeholder 0 when invalid. */
@@ -96,7 +123,25 @@ export type CSVParseResult = {
   blockLlmFallback?: "unsupported-precision" | "recognized-layout";
   /** The server's AI read these rows; reading them again spends AI tokens. */
   readByAi?: boolean;
+  /**
+   * No date decided day or month first, so the app language's order was
+   * used; `example` is a cell the other order reads differently. The
+   * Preview names the order and lets the reader switch it.
+   */
+  assumedDateOrder?: { order: DateOrder; example: string };
+  /** Why nothing in the file could be read, for the AI offer to say. */
+  fileFailure?: CsvFileFailure;
 };
+
+/**
+ * Why the free CSV reading refused a whole file: a record that is not valid
+ * CSV, a header that does not name the four import columns once each, or an
+ * extra column that changes what a row posts.
+ */
+export type CsvFileFailure =
+  | { kind: "malformed"; record: number }
+  | { kind: "columns" }
+  | ({ kind: "posting-column" } & PostingColumn);
 
 /**
  * Workflow state for the import process

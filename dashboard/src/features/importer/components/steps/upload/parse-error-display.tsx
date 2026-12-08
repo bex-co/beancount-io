@@ -6,7 +6,10 @@ import { useHidesBilling } from "@/common/hooks/use-hides-billing";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { UpgradePromptLink } from "@/common/components/upgrade-prompt-link";
 import { getNextTier } from "@/common/lib/subscription/tier-config";
-import { isPremiumRequired } from "../../../utils/is-premium-required";
+import {
+  isGraphQLError,
+  isPremiumRequired,
+} from "../../../utils/is-premium-required";
 import {
   configurationErrorDetail,
   getConfigurationError,
@@ -221,42 +224,26 @@ function NotConfiguredError({
 }
 
 /**
- * A CSV whose bytes are not UTF-8: say how to re-save it rather than import
- * changed text (w4/278).
+ * A refusal of the file itself, which another try would meet again: say
+ * what to do with the file instead. A CSV whose bytes are not UTF-8 is
+ * re-saved rather than imported as changed text (w4/278); an empty one is
+ * exported again (w2/128); a file the server refused (BAD_USER_INPUT), such
+ * as an image format the AI cannot read, is replaced, not retried (w5/1480).
  */
-function EncodingError({ onReset }: { onReset: () => void }) {
-  const { t } = useTranslations();
-
+function FileRefusalError({
+  title,
+  description,
+  onReset,
+}: {
+  title: string;
+  description: string;
+  onReset: () => void;
+}) {
   return (
     <ErrorLayout onReset={onReset}>
       <div role="alert" className="space-y-2">
-        <h3 className="text-lg font-semibold text-foreground">
-          {t("importer.error.notUtf8")}
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          {t("importer.error.notUtf8Description")}
-        </p>
-      </div>
-    </ErrorLayout>
-  );
-}
-
-/**
- * An empty CSV, such as a failed export: nothing to read, with or without AI
- * (w2/128).
- */
-function EmptyFileError({ onReset }: { onReset: () => void }) {
-  const { t } = useTranslations();
-
-  return (
-    <ErrorLayout onReset={onReset}>
-      <div role="alert" className="space-y-2">
-        <h3 className="text-lg font-semibold text-foreground">
-          {t("importer.error.emptyFile")}
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          {t("importer.error.emptyFileDescription")}
-        </p>
+        <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
     </ErrorLayout>
   );
@@ -271,21 +258,49 @@ export function ParseErrorDisplay({
   fileFormat,
   onReset,
 }: ParseErrorDisplayProps) {
+  const { t } = useTranslations();
   // Detect if error is premium-related using GraphQL extensions.code
   const isPremiumRequiredError = isPremiumRequired(error);
 
   if (error instanceof CsvEncodingError) {
-    return <EncodingError onReset={onReset} />;
+    return (
+      <FileRefusalError
+        title={t("importer.error.notUtf8")}
+        description={t("importer.error.notUtf8Description")}
+        onReset={onReset}
+      />
+    );
   }
 
   if (error instanceof CsvEmptyError) {
-    return <EmptyFileError onReset={onReset} />;
+    return (
+      <FileRefusalError
+        title={t("importer.error.emptyFile")}
+        description={t("importer.error.emptyFileDescription")}
+        onReset={onReset}
+      />
+    );
   }
 
   const configuration = getConfigurationError(error);
   if (configuration) {
     return (
       <NotConfiguredError configuration={configuration} onReset={onReset} />
+    );
+  }
+
+  if (
+    isGraphQLError(error) &&
+    error.errors.some(
+      (gqlError) => gqlError.extensions?.code === "BAD_USER_INPUT",
+    )
+  ) {
+    return (
+      <FileRefusalError
+        title={t("importer.error.unreadableFile")}
+        description={t("importer.error.unreadableFileDescription")}
+        onReset={onReset}
+      />
     );
   }
 

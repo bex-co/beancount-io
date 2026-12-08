@@ -32,8 +32,14 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.unsupportedFormatError": {
     message:
-      "Ce type de fichier n'est pas pris en charge. Veuillez utiliser un fichier CSV, PDF, OFX ou image (PNG, JPG).",
+      "Ce type de fichier n'est pas pris en charge. Veuillez utiliser un fichier CSV, PDF, OFX ou image (JPEG, PNG, GIF, WebP).",
     description: "Error message for unsupported file format",
+  },
+  "importer.upload.unsupportedImageError": {
+    message:
+      "Les images {format} ne peuvent pas être lues. Enregistrez ou exportez l'image en JPEG ou PNG, puis importez ce fichier.",
+    description:
+      "Refusal of an image the AI parser cannot read, such as an iPhone photo; {format} is its format such as HEIC, TIFF or SVG",
   },
   "importer.upload.spreadsheetFormatError": {
     message:
@@ -67,7 +73,7 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Utilisez des colonnes pour Date (AAAA-MM-JJ), Bénéficiaire, Description et Montant. Les valeurs négatives représentent les dépenses.",
+      "Utilisez des colonnes pour Date, Bénéficiaire, Description et Montant ; les autres colonnes, comme Solde, sont ignorées. Les dates peuvent s'écrire 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 ou 25 Aug 2026, et l'ordre du jour et du mois est déduit du fichier. Les valeurs négatives représentent les dépenses. Les montants doivent être importés exactement — les valeurs qui perdraient des chiffres sont signalées pour que vous puissiez les raccourcir avant de continuer.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -118,6 +124,36 @@ const frImporter: Record<string, TranslationEntry> = {
       "L'import intelligent lit gratuitement les fichiers CSV avec les colonnes Date, Bénéficiaire, Description et Montant. Ce fichier peut être lu par l'IA, ce qui utilise vos jetons d'IA.",
     description:
       "Explains the free CSV format and that AI parsing spends AI tokens",
+  },
+  "importer.aiOffer.reason.malformed": {
+    message:
+      "L'enregistrement {record} n'est pas un CSV valide : un guillemet reste ouvert, ou du texte suit un guillemet fermant.",
+    description:
+      "Why the free reading refused a CSV: a record breaks CSV quoting; {record} is the record's number in the file",
+  },
+  "importer.aiOffer.reason.columns": {
+    message:
+      "La ligne d'en-tête ne nomme pas exactement une fois chacune des colonnes Date, Bénéficiaire, Description et Montant.",
+    description:
+      "Why the free reading refused a CSV: its header lacks one of the four columns or names one twice",
+  },
+  "importer.aiOffer.reason.currencyColumn": {
+    message:
+      "La colonne {column} donne à chaque ligne sa propre devise, mais l'import gratuit comptabilise chaque ligne dans la seule devise que vous choisissez.",
+    description:
+      "Why the free reading refused a CSV: it has a currency column; {column} is the column's name as the file writes it",
+  },
+  "importer.aiOffer.reason.directionColumn": {
+    message:
+      "La colonne {column} indique si chaque ligne est un débit ou un crédit, mais l'import gratuit le déduit du signe de chaque montant.",
+    description:
+      "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
+  },
+  "importer.aiOffer.reason.amountColumn": {
+    message:
+      "La colonne {column} contient un autre montant, mais l'import gratuit prend le montant de chaque ligne dans la seule colonne Montant.",
+    description:
+      "Why the free reading refused a CSV: a second amount column such as Debit, Credit or Withdrawals; {column} is the column's name",
   },
   "importer.aiOffer.parseWithAi": {
     message: "Analyser avec l'IA (utilise des jetons d'IA)",
@@ -200,6 +236,17 @@ const frImporter: Record<string, TranslationEntry> = {
     message:
       "Ce CSV ne contient rien à importer. Exportez de nouveau le relevé depuis votre banque, puis importez le nouveau fichier.",
     description: "What to do when an uploaded CSV has nothing in it",
+  },
+  "importer.error.unreadableFile": {
+    message: "Ce fichier ne peut pas être lu",
+    description:
+      "Title when the server refuses the uploaded file itself, such as an image format the AI cannot read",
+  },
+  "importer.error.unreadableFileDescription": {
+    message:
+      "L'import intelligent ne peut pas lire ce fichier comme un relevé. Importez un export CSV, PDF ou OFX de votre banque, ou enregistrez une photo du relevé en JPEG ou PNG et importez-la.",
+    description:
+      "What to upload instead when the server refuses the file itself; trying again would not help",
   },
   "importer.error.serverError": {
     message:
@@ -323,9 +370,29 @@ const frImporter: Record<string, TranslationEntry> = {
   },
   "importer.preview.recordWidthError": {
     message:
-      "Cet enregistrement n’a pas exactement quatre champs (date, bénéficiaire, description, montant). Supprimez la ligne, ou corrigez le fichier et importez-le à nouveau.",
+      "Cet enregistrement n’a pas le même nombre de champs que les colonnes du fichier. Supprimez la ligne, ou corrigez le fichier et importez-le à nouveau.",
     description:
-      "Shown on a preview row whose CSV record has more or fewer than the four importer fields; editing its cells cannot fix it",
+      "Shown on a preview row whose CSV record has more or fewer fields than the file's header (four without one); editing its cells cannot fix it",
+  },
+  "importer.preview.dateOrder.dayFirst": {
+    message:
+      "Aucune date de ce fichier n'a un jour supérieur à 12, donc ses dates ont été lues avec le jour en premier : {example} correspond au {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.monthFirst": {
+    message:
+      "Aucune date de ce fichier n'a un jour supérieur à 12, donc ses dates ont été lues avec le mois en premier : {example} correspond au {date}.",
+    description:
+      "When no date decides day or month first, the order used; {example} is a date as the file writes it, {date} that date written out",
+  },
+  "importer.preview.dateOrder.readDayFirst": {
+    message: "Lire le jour en premier",
+    description: "Button that re-reads the file's dates with the day first",
+  },
+  "importer.preview.dateOrder.readMonthFirst": {
+    message: "Lire le mois en premier",
+    description: "Button that re-reads the file's dates with the month first",
   },
   "importer.preview.validationErrorsMessage": {
     message:
@@ -692,6 +759,12 @@ const frImporter: Record<string, TranslationEntry> = {
   "importer.validation.invalidDateFormat": {
     message: "Format de date invalide. Prévu AAAA-MM-JJ",
     description: "Validation error for an invalid import date",
+  },
+  "importer.validation.dateMixedOrder": {
+    message:
+      "Cette colonne contient des dates avec le jour en premier ({dayFirst}) et avec le mois en premier ({monthFirst}). Saisissez cette date au format AAAA-MM-JJ, ou utilisez un seul ordre dans le fichier et importez-le à nouveau.",
+    description:
+      "Validation error when a date column proves both day-first and month-first order; {dayFirst} and {monthFirst} are dates from the file proving each",
   },
   "importer.validation.invalidDateValue": {
     message:
