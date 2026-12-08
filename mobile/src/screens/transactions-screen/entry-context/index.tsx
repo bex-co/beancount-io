@@ -14,7 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { fonts, fontSizes, fontWeights } from "@/common/theme";
 import { useTheme, useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { LEADING_TEXT_ALIGN } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, LTR_SOURCE } from "@/common/rtl";
 import {
   GetLedgerEntryContextQuery,
   useGetLedgerEntryContextQuery,
@@ -136,6 +136,10 @@ const getStyles = (theme: ColorTheme) =>
       borderColor: theme.controlBorder,
       borderRadius: 8,
       overflow: "hidden",
+      backgroundColor: theme.controlFill,
+    },
+    sourceScrollContent: {
+      flexGrow: 1,
     },
     sourceText: {
       minHeight: 100,
@@ -144,7 +148,7 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 20,
       fontFamily: fonts.mono,
       color: theme.text01,
-      backgroundColor: theme.controlFill,
+      writingDirection: "ltr",
     },
     emptyState: {
       marginTop: 20,
@@ -333,7 +337,12 @@ export const EntryContext: React.FC<EntryContextProps> = ({
               {t("journalSource")}
             </Text>
             <View style={styles.sourceContainer}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={LTR_SOURCE}
+                contentContainerStyle={[LTR_SOURCE, styles.sourceScrollContent]}
+              >
                 <Text
                   key={`source-${fontScale}`}
                   style={styles.sourceText}
