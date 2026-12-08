@@ -253,7 +253,7 @@ const esSeo: Record<string, TranslationEntry> = {
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
-    message: "Resumen - {ledgerName}",
+    message: "Vista general - {ledgerName}",
     description: "Ledger overview page title with ledger name",
   },
   "seo.ledgerPullRequest.description": {

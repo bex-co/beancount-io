@@ -184,7 +184,7 @@ const jaCommon: Record<string, TranslationEntry> = {
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
-    message: "帳簿",
+    message: "台帳",
     description: "Accessible name for the ledger sidebar navigation landmark",
   },
   "common.ledgerSettings": {
@@ -792,7 +792,7 @@ const jaCommon: Record<string, TranslationEntry> = {
       "Activity line for a commit to a ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
   },
   "component.ledgerActivity.created": {
-    message: "帳簿 {ledger} を作成",
+    message: "台帳 {ledger} を作成",
     description:
       "Activity line for a newly created ledger, on the dashboard home's Activity feed and a profile's Recent Activity; {ledger} is the ledger's name",
   },

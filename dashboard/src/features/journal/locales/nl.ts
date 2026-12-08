@@ -714,7 +714,7 @@ const nlJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedConversionExplanation": {
     message:
-      "Deze omrekening is gegenereerd om het resterende kostensaldo van een in tijd beperkt rekeningdagboek weg te werken en heeft daarom geen bronregel om te bekijken, bewerken of verwijderen.",
+      "Deze omrekening is gegenereerd om het resterende kostensaldo van een in tijd beperkt rekeningjournaal weg te werken en heeft daarom geen bronregel om te bekijken, bewerken of verwijderen.",
     description:
       "Explains that a generated conversion entry has no editable source directive",
   },
@@ -726,7 +726,7 @@ const nlJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedOpeningExplanation": {
     message:
-      "Dit beginsaldo is gegenereerd toen het rekeningdagboek tot een periode werd beperkt en heeft daarom geen bronregel om te bekijken, bewerken of verwijderen.",
+      "Dit beginsaldo is gegenereerd toen het rekeningjournaal tot een periode werd beperkt en heeft daarom geen bronregel om te bekijken, bewerken of verwijderen.",
     description:
       "Explains that a generated opening-balance entry has no editable source directive",
   },

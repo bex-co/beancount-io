@@ -196,7 +196,7 @@ const ruCommon: Record<string, TranslationEntry> = {
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
-    message: "Журнал",
+    message: "Книга",
     description: "Accessible name for the ledger sidebar navigation landmark",
   },
   "common.ledgerSettings": {
@@ -472,7 +472,7 @@ const ruCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.balanceSheet": {
     message:
-      "Просмотр баланса для {ledgerName}. Анализируйте активы, обязательства и капитал в любой момент времени.",
+      "Просмотр бухгалтерского баланса для {ledgerName}. Анализируйте активы, обязательства и капитал в любой момент времени.",
     description: "Description for balance sheet page",
   },
   "common.pageDescription.cashFlow": {
@@ -542,7 +542,7 @@ const ruCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.trialBalance": {
     message:
-      "Просмотр пробного баланса для {ledgerName}. Убедитесь, что дебеты равны кредитам по всем счетам.",
+      "Просмотр оборотно-сальдовой ведомости для {ledgerName}. Убедитесь, что дебеты равны кредитам по всем счетам.",
     description: "Description for trial balance page",
   },
   "common.postings": {
@@ -550,7 +550,7 @@ const ruCommon: Record<string, TranslationEntry> = {
     description: "Auto-generated from code usage",
   },
   "common.relatedLinks.balanceSheet": {
-    message: "Баланс",
+    message: "Бухгалтерский баланс",
     description: "Link label for balance sheet page",
   },
   "common.relatedLinks.cashFlow": {
@@ -586,7 +586,7 @@ const ruCommon: Record<string, TranslationEntry> = {
     description: "Link label for import page",
   },
   "common.relatedLinks.incomeStatement": {
-    message: "Отчет о прибылях",
+    message: "Отчёт о прибылях и убытках",
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {
@@ -606,7 +606,7 @@ const ruCommon: Record<string, TranslationEntry> = {
     description: "Link label for statistics page",
   },
   "common.relatedLinks.trialBalance": {
-    message: "Пробный баланс",
+    message: "Оборотно-сальдовая ведомость",
     description: "Link label for trial balance page",
   },
   "common.relatedLinks.versionHistory": {

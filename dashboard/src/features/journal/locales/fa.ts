@@ -338,7 +338,7 @@ const faJournal: Record<string, TranslationEntry> = {
     description: "Button label to export",
   },
   "journal.exportJournal": {
-    message: "صدور روزنامه",
+    message: "صدور دفتر روزنامه",
     description: "Dialog title for exporting journal",
   },
   "journal.exporting": {
@@ -358,7 +358,7 @@ const faJournal: Record<string, TranslationEntry> = {
     description: "Error message when transaction creation fails",
   },
   "journal.failedToExportJournal": {
-    message: "صدور روزنامه ناموفق بود",
+    message: "صدور دفتر روزنامه ناموفق بود",
     description: "Error message when journal export fails",
   },
   "journal.flag": {
@@ -371,19 +371,19 @@ const faJournal: Record<string, TranslationEntry> = {
       "Badge on a journal transaction the ledger could not book (for example a sale with no matching lot): it is listed so it can be fixed, but no balance counts it",
   },
   "journal.accountJournalTable": {
-    message: "روزنامه حساب",
+    message: "دفتر روزنامه حساب",
     description: "Accessible name for the account journal table",
   },
   "journal.journalTable": {
-    message: "روزنامه",
+    message: "دفتر روزنامه",
     description: "Accessible name for the ledger journal table",
   },
   "journal.journal": {
-    message: "روزنامه",
+    message: "دفتر روزنامه",
     description: "Navigation label for journal/transaction history page",
   },
   "journal.journalExportedSuccess": {
-    message: "روزنامه با موفقیت صادر شد",
+    message: "دفتر روزنامه با موفقیت صادر شد",
     description: "Success message after exporting journal",
   },
   "journal.linked": {

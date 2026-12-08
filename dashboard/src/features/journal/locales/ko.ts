@@ -140,7 +140,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Validation error when account is missing",
   },
   "journal.addNewJournalEntry": {
-    message: "새 저널 항목 추가",
+    message: "새 분개장 항목 추가",
     description: "Aria label for add new journal entry button",
   },
   "journal.amountMustBeNumber": {
@@ -208,7 +208,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
-    message: "이 장부에 새 저널 항목 만들기",
+    message: "이 장부에 새 분개장 항목 만들기",
     description: "Dialog description for new entry",
   },
   "journal.createAccountEntry": {
@@ -303,7 +303,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Accessible name for the entry source location control",
   },
   "journal.errorLoadingJournalEntries": {
-    message: "저널 항목 로딩 오류",
+    message: "분개장 항목 로딩 오류",
     description: "Error message prefix for journal loading failures",
   },
   "journal.export": {
@@ -311,7 +311,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Button label to export",
   },
   "journal.exportJournal": {
-    message: "저널 내보내기",
+    message: "분개장 내보내기",
     description: "Dialog title for exporting journal",
   },
   "journal.exporting": {
@@ -331,7 +331,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Error message when transaction creation fails",
   },
   "journal.failedToExportJournal": {
-    message: "저널 내보내기에 실패했습니다",
+    message: "분개장 내보내기에 실패했습니다",
     description: "Error message when journal export fails",
   },
   "journal.flag": {
@@ -344,19 +344,19 @@ const koJournal: Record<string, TranslationEntry> = {
       "Badge on a journal transaction the ledger could not book (for example a sale with no matching lot): it is listed so it can be fixed, but no balance counts it",
   },
   "journal.accountJournalTable": {
-    message: "계정 저널",
+    message: "계정 분개장",
     description: "Accessible name for the account journal table",
   },
   "journal.journalTable": {
-    message: "저널",
+    message: "분개장",
     description: "Accessible name for the ledger journal table",
   },
   "journal.journal": {
-    message: "저널",
+    message: "분개장",
     description: "Navigation label for journal/transaction history page",
   },
   "journal.journalExportedSuccess": {
-    message: "저널이 성공적으로 내보내졌습니다",
+    message: "분개장이 성공적으로 내보내졌습니다",
     description: "Success message after exporting journal",
   },
   "journal.linked": {
@@ -388,7 +388,7 @@ const koJournal: Record<string, TranslationEntry> = {
     description: "Message when no currencies match search",
   },
   "journal.noJournalEntriesFound": {
-    message: "현재 필터에 맞는 저널 항목이 없습니다.",
+    message: "현재 필터에 맞는 분개장 항목이 없습니다.",
     description: "Message when journal has no entries matching filters",
   },
   "journal.noNarrationsFound": {

@@ -591,7 +591,7 @@ const caCommon: Record<string, TranslationEntry> = {
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "Resum",
+    message: "Resum general",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {

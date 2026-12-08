@@ -140,7 +140,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Validation error when account is missing",
   },
   "journal.addNewJournalEntry": {
-    message: "新しいジャーナルエントリを追加",
+    message: "仕訳帳に新しいエントリを追加",
     description: "Aria label for add new journal entry button",
   },
   "journal.amountMustBeNumber": {
@@ -208,7 +208,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
-    message: "この台帳に新しいジャーナルエントリを作成",
+    message: "この台帳の仕訳帳に新しいエントリを作成",
     description: "Dialog description for new entry",
   },
   "journal.createAccountEntry": {
@@ -304,7 +304,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Accessible name for the entry source location control",
   },
   "journal.errorLoadingJournalEntries": {
-    message: "ジャーナルエントリの読み込みエラー",
+    message: "仕訳帳のエントリの読み込みエラー",
     description: "Error message prefix for journal loading failures",
   },
   "journal.export": {
@@ -312,7 +312,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Button label to export",
   },
   "journal.exportJournal": {
-    message: "ジャーナルをエクスポート",
+    message: "仕訳帳をエクスポート",
     description: "Dialog title for exporting journal",
   },
   "journal.exporting": {
@@ -332,7 +332,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Error message when transaction creation fails",
   },
   "journal.failedToExportJournal": {
-    message: "ジャーナルのエクスポートに失敗しました",
+    message: "仕訳帳のエクスポートに失敗しました",
     description: "Error message when journal export fails",
   },
   "journal.flag": {
@@ -345,19 +345,19 @@ const jaJournal: Record<string, TranslationEntry> = {
       "Badge on a journal transaction the ledger could not book (for example a sale with no matching lot): it is listed so it can be fixed, but no balance counts it",
   },
   "journal.accountJournalTable": {
-    message: "勘定ジャーナル",
+    message: "勘定仕訳帳",
     description: "Accessible name for the account journal table",
   },
   "journal.journalTable": {
-    message: "ジャーナル",
+    message: "仕訳帳",
     description: "Accessible name for the ledger journal table",
   },
   "journal.journal": {
-    message: "ジャーナル",
+    message: "仕訳帳",
     description: "Navigation label for journal/transaction history page",
   },
   "journal.journalExportedSuccess": {
-    message: "ジャーナルが正常にエクスポートされました",
+    message: "仕訳帳が正常にエクスポートされました",
     description: "Success message after exporting journal",
   },
   "journal.linked": {
@@ -389,7 +389,7 @@ const jaJournal: Record<string, TranslationEntry> = {
     description: "Message when no currencies match search",
   },
   "journal.noJournalEntriesFound": {
-    message: "現在のフィルターに一致するジャーナルエントリが見つかりません。",
+    message: "現在のフィルターに一致する仕訳帳のエントリが見つかりません。",
     description: "Message when journal has no entries matching filters",
   },
   "journal.noNarrationsFound": {

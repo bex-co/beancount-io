@@ -14,7 +14,7 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.access.readOnly": {
     message:
-      "Имате достъп само за четене до тази книга. Импортирането на транзакции изисква достъп за запис. Можете да разглеждате дневника, файловете и заявките.",
+      "Имате достъп само за четене до тази книга. Импортирането на транзакции изисква достъп за запис. Можете да разглеждате журнала, файловете и заявките.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "importer.access.unresolved": {
@@ -609,7 +609,7 @@ const bgImporter: Record<string, TranslationEntry> = {
     description: "Success message for multiple transactions with count",
   },
   "importer.finish.viewJournal": {
-    message: "Виж дневника",
+    message: "Виж журнала",
     description: "Button to view journal after import",
   },
   "importer.finish.importMore": {

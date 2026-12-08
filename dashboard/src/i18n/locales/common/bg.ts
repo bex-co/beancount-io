@@ -188,7 +188,7 @@ const bgCommon: Record<string, TranslationEntry> = {
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
-    message: "Леджър",
+    message: "Книга",
     description: "Accessible name for the ledger sidebar navigation landmark",
   },
   "common.ledgerSettings": {
@@ -530,12 +530,12 @@ const bgCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.statistics": {
     message:
-      "Преглед на статистики на книгата за {ledgerName}. Анализирайте брой транзакции, използване на сметки и метрики за качество на данните.",
+      "Преглед на статистиката на книгата за {ledgerName}. Анализирайте брой транзакции, използване на сметки и метрики за качество на данните.",
     description: "Description for statistics page",
   },
   "common.pageDescription.trialBalance": {
     message:
-      "Преглед на пробния баланс за {ledgerName}. Проверете дебити и кредити във всички сметки.",
+      "Преглед на оборотната ведомост за {ledgerName}. Проверете дебити и кредити във всички сметки.",
     description: "Description for trial balance page",
   },
   "common.postings": {
@@ -583,11 +583,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {
-    message: "Дневник",
+    message: "Журнал",
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "Общ преглед",
+    message: "Преглед",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {
@@ -595,11 +595,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     description: "Link label for query page",
   },
   "common.relatedLinks.statistics": {
-    message: "Статистики",
+    message: "Статистика",
     description: "Link label for statistics page",
   },
   "common.relatedLinks.trialBalance": {
-    message: "Пробен баланс",
+    message: "Оборотна ведомост",
     description: "Link label for trial balance page",
   },
   "common.relatedLinks.versionHistory": {
@@ -716,7 +716,7 @@ const bgCommon: Record<string, TranslationEntry> = {
     description: "Placeholder for filter input with tags and payees",
   },
   "component.markFilterLink.filterJournal": {
-    message: "Филтриране на дневника по {mark}",
+    message: "Филтриране на журнала по {mark}",
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
@@ -1027,7 +1027,7 @@ const bgCommon: Record<string, TranslationEntry> = {
   },
   "common.errors.entryMaybeSaved": {
     message:
-      "Този запис все още се запазваше, така че може вече да е в книгата ви. Проверете дневника, преди да го запазите отново.",
+      "Този запис все още се запазваше, така че може вече да е в книгата ви. Проверете журнала, преди да го запазите отново.",
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },

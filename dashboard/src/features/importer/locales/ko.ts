@@ -557,7 +557,7 @@ const koImporter: Record<string, TranslationEntry> = {
     description: "Success message for multiple transactions with count",
   },
   "importer.finish.viewJournal": {
-    message: "저널 보기",
+    message: "분개장 보기",
     description: "Button to view journal after import",
   },
   "importer.finish.importMore": {

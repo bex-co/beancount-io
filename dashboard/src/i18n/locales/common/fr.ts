@@ -592,7 +592,7 @@ const frCommon: Record<string, TranslationEntry> = {
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "Aperçu",
+    message: "Vue d'ensemble",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {

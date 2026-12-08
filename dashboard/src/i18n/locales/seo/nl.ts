@@ -231,11 +231,11 @@ const nlSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerIncomeStatement.description": {
     message:
-      "Resultatenrekeningrapport voor {ledgerName}. Volg omzet, kosten en netto-inkomsten in de tijd.",
+      "Winst-en-verliesrekening voor {ledgerName}. Volg omzet, kosten en netto-inkomsten in de tijd.",
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Resultatenrekening - {ledgerName}",
+    message: "Winst-en-verliesrekening - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {

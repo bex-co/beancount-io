@@ -528,7 +528,7 @@ const skCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.query": {
     message:
-      "Spúšťajte BQL (Beancount Query Language) dopyty na {ledgerName}. Filtrujte a analyzujte svoje finančné údaje so syntaxou podobnou SQL.",
+      "Spúšťajte BQL (Beancount Query Language) dotazy na {ledgerName}. Filtrujte a analyzujte svoje finančné údaje so syntaxou podobnou SQL.",
     description: "Description for query page",
   },
   "common.pageDescription.settings": {
@@ -543,7 +543,7 @@ const skCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.trialBalance": {
     message:
-      "Zobrazenie obratovej súvahy pre {ledgerName}. Overte, že debety sa rovnajú kreditom vo všetkých účtoch.",
+      "Zobrazenie skúšobnej bilancie pre {ledgerName}. Overte, že debety sa rovnajú kreditom vo všetkých účtoch.",
     description: "Description for trial balance page",
   },
   "common.postings": {
@@ -599,7 +599,7 @@ const skCommon: Record<string, TranslationEntry> = {
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {
-    message: "Dopyt",
+    message: "Dotaz",
     description: "Link label for query page",
   },
   "common.relatedLinks.statistics": {
@@ -607,7 +607,7 @@ const skCommon: Record<string, TranslationEntry> = {
     description: "Link label for statistics page",
   },
   "common.relatedLinks.trialBalance": {
-    message: "Obratová súvaha",
+    message: "Skúšobná bilancia",
     description: "Link label for trial balance page",
   },
   "common.relatedLinks.versionHistory": {

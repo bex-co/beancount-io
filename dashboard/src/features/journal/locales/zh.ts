@@ -344,15 +344,15 @@ const zhJournal: Record<string, TranslationEntry> = {
       "Badge on a journal transaction the ledger could not book (for example a sale with no matching lot): it is listed so it can be fixed, but no balance counts it",
   },
   "journal.accountJournalTable": {
-    message: "账户流水",
+    message: "账户日记账",
     description: "Accessible name for the account journal table",
   },
   "journal.journalTable": {
-    message: "流水",
+    message: "日记账",
     description: "Accessible name for the ledger journal table",
   },
   "journal.journal": {
-    message: "流水",
+    message: "日记账",
     description: "Navigation label for journal/transaction history page",
   },
   "journal.journalExportedSuccess": {

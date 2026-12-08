@@ -188,7 +188,7 @@ const faCommon: Record<string, TranslationEntry> = {
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
-    message: "دفترکل",
+    message: "دفتر",
     description: "Accessible name for the ledger sidebar navigation landmark",
   },
   "common.ledgerSettings": {
@@ -520,7 +520,7 @@ const faCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.query": {
     message:
-      "اجرای پرس و جوهای BQL (زبان پرس و جوی Beancount) روی {ledgerName}. فیلتر و تجزیه و تحلیل داده‌های مالی با نحو شبیه SQL.",
+      "اجرای پرس‌وجوهای BQL (زبان پرس‌وجوی Beancount) روی {ledgerName}. فیلتر و تجزیه و تحلیل داده‌های مالی با نحو شبیه SQL.",
     description: "Description for query page",
   },
   "common.pageDescription.settings": {
@@ -587,11 +587,11 @@ const faCommon: Record<string, TranslationEntry> = {
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "نمای کلی",
+    message: "خلاصه",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {
-    message: "پرس و جو",
+    message: "پرس‌وجو",
     description: "Link label for query page",
   },
   "common.relatedLinks.statistics": {

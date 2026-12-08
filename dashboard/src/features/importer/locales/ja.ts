@@ -560,7 +560,7 @@ const jaImporter: Record<string, TranslationEntry> = {
     description: "Success message for multiple transactions with count",
   },
   "importer.finish.viewJournal": {
-    message: "ジャーナルを表示",
+    message: "仕訳帳を表示",
     description: "Button to view journal after import",
   },
   "importer.finish.importMore": {

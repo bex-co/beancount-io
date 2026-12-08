@@ -584,7 +584,7 @@ const nlCommon: Record<string, TranslationEntry> = {
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {
-    message: "Dagboek",
+    message: "Journaal",
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
@@ -717,7 +717,7 @@ const nlCommon: Record<string, TranslationEntry> = {
     description: "Placeholder for filter input with tags and payees",
   },
   "component.markFilterLink.filterJournal": {
-    message: "Dagboek filteren op {mark}",
+    message: "Journaal filteren op {mark}",
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
@@ -749,7 +749,7 @@ const nlCommon: Record<string, TranslationEntry> = {
     description: "Navigation label for cash flow financial report",
   },
   "common.incomeStatement": {
-    message: "Winst- en verliesrekening",
+    message: "Winst-en-verliesrekening",
     description: "Navigation label for income statement financial report",
   },
   "common.liabilities": {

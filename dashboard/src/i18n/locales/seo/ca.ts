@@ -253,7 +253,7 @@ const caSeo: Record<string, TranslationEntry> = {
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
-    message: "Resum - {ledgerName}",
+    message: "Resum general - {ledgerName}",
     description: "Ledger overview page title with ledger name",
   },
   "seo.ledgerPullRequest.description": {

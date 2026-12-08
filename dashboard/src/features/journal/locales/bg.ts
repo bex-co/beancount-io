@@ -368,7 +368,7 @@ const bgJournal: Record<string, TranslationEntry> = {
       "Badge on a journal transaction the ledger could not book (for example a sale with no matching lot): it is listed so it can be fixed, but no balance counts it",
   },
   "journal.accountJournalTable": {
-    message: "Дневник на сметка",
+    message: "Журнал на сметката",
     description: "Accessible name for the account journal table",
   },
   "journal.journalTable": {
@@ -713,7 +713,7 @@ const bgJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedConversionExplanation": {
     message:
-      "Това преобразуване е генерирано, за да изчисти остатъчното салдо по себестойност на ограничен във времето дневник, затова няма изходен ред за преглед, редакция или изтриване.",
+      "Това преобразуване е генерирано, за да изчисти остатъчното салдо по себестойност на ограничен във времето журнал, затова няма изходен ред за преглед, редакция или изтриване.",
     description:
       "Explains that a generated conversion entry has no editable source directive",
   },
@@ -725,7 +725,7 @@ const bgJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedOpeningExplanation": {
     message:
-      "Това начално салдо е генерирано при ограничаване на дневника до времеви диапазон, затова няма изходен ред за преглед, редакция или изтриване.",
+      "Това начално салдо е генерирано при ограничаване на журнала до времеви диапазон, затова няма изходен ред за преглед, редакция или изтриване.",
     description:
       "Explains that a generated opening-balance entry has no editable source directive",
   },

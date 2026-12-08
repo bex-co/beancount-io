@@ -294,11 +294,11 @@ const skSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerQuery.description": {
     message:
-      "Dotazujte sa {ledgerName} so syntaxou BQL. Spúšťajte vlastné dopyty a analyzujte svoje finančné údaje.",
+      "Dotazujte sa {ledgerName} so syntaxou BQL. Spúšťajte vlastné dotazy a analyzujte svoje finančné údaje.",
     description: "BQL query page meta description",
   },
   "seo.ledgerQuery.title": {
-    message: "Dopyt BQL - {ledgerName}",
+    message: "Dotaz BQL - {ledgerName}",
     description: "BQL query page title with ledger name",
   },
   "seo.ledgerSettings.description": {
@@ -321,11 +321,11 @@ const skSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerTrialBalance.description": {
     message:
-      "Správa obratovej súvahy pre {ledgerName}. Overte rovnosť debetov a kreditov vo vašich účtoch.",
+      "Správa skúšobnej bilancie pre {ledgerName}. Overte rovnosť debetov a kreditov vo vašich účtoch.",
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Obratová súvaha - {ledgerName}",
+    message: "Skúšobná bilancia - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {

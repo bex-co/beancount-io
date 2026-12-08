@@ -218,7 +218,7 @@ const nlReceipt: Record<string, TranslationEntry> = {
     description: "Label for payment account in the success summary",
   },
   "receipt.success.viewJournal": {
-    message: "Dagboek bekijken",
+    message: "Journaal bekijken",
     description: "Button text to navigate to the journal after success",
   },
   "receipt.success.uploadAnother": {
@@ -237,7 +237,7 @@ const nlReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.workflow.recordUnconfirmed": {
     message:
-      "Mogelijk is deze toch vastgelegd. Controleer het Dagboek voordat je deze opnieuw vastlegt.",
+      "Mogelijk is deze toch vastgelegd. Controleer het journaal voordat je deze opnieuw vastlegt.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
   },

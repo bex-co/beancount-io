@@ -14,7 +14,7 @@ const bgReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.access.readOnly": {
     message:
-      "Тази книга е само за четене за вас. За осчетоводяване на касова бележка е нужен достъп за запис. Все още можете да разглеждате нейния дневник, файлове и заявки.",
+      "Тази книга е само за четене за вас. За осчетоводяване на касова бележка е нужен достъп за запис. Все още можете да разглеждате нейния журнал, файлове и заявки.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "receipt.access.unresolved": {
@@ -217,7 +217,7 @@ const bgReceipt: Record<string, TranslationEntry> = {
     description: "Label for payment account in the success summary",
   },
   "receipt.success.viewJournal": {
-    message: "Към дневника",
+    message: "Към журнала",
     description: "Button text to navigate to the journal after success",
   },
   "receipt.success.uploadAnother": {
@@ -236,7 +236,7 @@ const bgReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.workflow.recordUnconfirmed": {
     message:
-      "Възможно е все пак да е записана, затова проверете Дневника, преди да я запишете отново.",
+      "Възможно е все пак да е записана, затова проверете журнала, преди да я запишете отново.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
   },

@@ -67,7 +67,7 @@ const bgSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerAccounts.description": {
     message:
-      "Всички сметки в {ledgerName}. Разгледайте сметкоплана и отворете дневника на всяка сметка.",
+      "Всички сметки в {ledgerName}. Разгледайте сметкоплана и отворете журнала на всяка сметка.",
     description: "Accounts list page meta description",
   },
   "seo.ledgerAccounts.title": {
@@ -235,16 +235,16 @@ const bgSeo: Record<string, TranslationEntry> = {
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Отчет за Доходите - {ledgerName}",
+    message: "Отчет за доходите - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
     message:
-      "Дневник на транзакциите за {ledgerName}. Преглеждайте, търсете и филтрирайте всички ваши счетоводни записи.",
+      "Журнал на транзакциите за {ledgerName}. Преглеждайте, търсете и филтрирайте всички ваши счетоводни записи.",
     description: "Journal page meta description",
   },
   "seo.ledgerJournal.title": {
-    message: "Дневник - {ledgerName}",
+    message: "Журнал - {ledgerName}",
     description: "Journal page title with ledger name",
   },
   "seo.ledgerOverview.description": {
@@ -253,7 +253,7 @@ const bgSeo: Record<string, TranslationEntry> = {
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
-    message: "Общ Преглед - {ledgerName}",
+    message: "Преглед - {ledgerName}",
     description: "Ledger overview page title with ledger name",
   },
   "seo.ledgerPullRequest.description": {
@@ -316,16 +316,16 @@ const bgSeo: Record<string, TranslationEntry> = {
     description: "Statistics page meta description",
   },
   "seo.ledgerStatistics.title": {
-    message: "Статистики - {ledgerName}",
+    message: "Статистика - {ledgerName}",
     description: "Statistics page title with ledger name",
   },
   "seo.ledgerTrialBalance.description": {
     message:
-      "Отчет за пробния баланс на {ledgerName}. Проверете равенството на дебити и кредити в сметките си.",
+      "Оборотна ведомост на {ledgerName}. Проверете равенството на дебити и кредити в сметките си.",
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Пробен Баланс - {ledgerName}",
+    message: "Оборотна ведомост - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {

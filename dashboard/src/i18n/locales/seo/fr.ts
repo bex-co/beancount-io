@@ -249,11 +249,11 @@ const frSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerOverview.description": {
     message:
-      "Aperçu financier et rapports pour {ledgerName}. Visualisez la valeur nette, les revenus, les dépenses et les soldes des comptes.",
+      "Vue d'ensemble financière et rapports pour {ledgerName}. Visualisez la valeur nette, les revenus, les dépenses et les soldes des comptes.",
     description: "Ledger overview page meta description",
   },
   "seo.ledgerOverview.title": {
-    message: "Aperçu - {ledgerName}",
+    message: "Vue d'ensemble - {ledgerName}",
     description: "Ledger overview page title with ledger name",
   },
   "seo.ledgerPullRequest.description": {

@@ -14,7 +14,7 @@ const skReceipt: Record<string, TranslationEntry> = {
   },
   "receipt.access.readOnly": {
     message:
-      "Táto kniha je pre vás len na čítanie. Zaúčtovanie bločku vyžaduje prístup na zápis. Jej denník, súbory a dopyty si môžete naďalej prezerať.",
+      "Táto kniha je pre vás len na čítanie. Zaúčtovanie bločku vyžaduje prístup na zápis. Jej denník, súbory a dotazy si môžete naďalej prezerať.",
     description: "Explanation when the user cannot write to the ledger",
   },
   "receipt.access.unresolved": {

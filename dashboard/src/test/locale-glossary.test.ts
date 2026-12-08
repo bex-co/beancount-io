@@ -113,20 +113,62 @@ describe("actions column labels (w5/1164)", () => {
   );
 });
 
+/**
+ * A page has one name wherever it is named: its sidebar link and heading, the
+ * Related Pages links that lead to it, and its browser tab. Japanese called the
+ * Journal "ジャーナル" in the sidebar but "仕訳帳" in the tab and the links, and
+ * Russian gave Trial Balance two different accounting terms (w5/1139,
+ * w5/1279).
+ */
 describe.each([
-  ["holdings", "ledgerHoldings"],
-  ["commodities", "ledgerCommodities"],
-] as const)("%s terminology", (page, metadata) => {
+  ["overview", "common.overview", "ledgerOverview"],
+  ["journal", "journal.journal", "ledgerJournal"],
+  ["incomeStatement", "common.incomeStatement", "ledgerIncomeStatement"],
+  ["balanceSheet", "common.balanceSheet", "ledgerBalanceSheet"],
+  ["cashFlow", "common.cashFlow", "ledgerCashFlow"],
+  ["trialBalance", "common.trialBalance", "ledgerTrialBalance"],
+  ["holdings", "page.holdings.holdings", "ledgerHoldings"],
+  ["statistics", "page.statistics.statistics", "ledgerStatistics"],
+  ["query", "page.bql.query", "ledgerQuery"],
+  ["commodities", "page.commodities.commodities", "ledgerCommodities"],
+  ["documents", "page.documents.documents", "ledgerDocuments"],
+  ["events", "page.events.events", "ledgerEvents"],
+  ["errors", "page.errors.errors", "ledgerErrors"],
+  ["files", "ledgerEditor.files", "ledgerFiles"],
+] as const)("%s terminology", (page, headingKey, metadata) => {
   it.each(Object.entries(locales))(
     "is consistent in %s",
-    (_language, labels) => {
-      const heading = labels[`page.${page}.${page}`];
+    (language, labels) => {
+      const heading = labels[headingKey];
       expect(heading).toBeTruthy();
       expect(labels[`common.relatedLinks.${page}`]).toBe(heading);
-      expect(labels[`seo.${metadata}.title`]).toContain(heading);
+      // After other words, a sentence-case language lowercases the name
+      // (Dutch "BQL-query"); any other change of case is a second spelling.
+      const title = labels[`seo.${metadata}.title`];
+      const inTitle =
+        heading.charAt(0).toLocaleLowerCase(language) + heading.slice(1);
+      expect(
+        title.includes(heading) || title.includes(inTitle),
+        `"${title}" names "${heading}"`,
+      ).toBe(true);
     },
   );
 });
+
+/**
+ * The ledger's sidebar landmark is named for the ledger. Russian and Ukrainian
+ * named it "Журнал", so a screen reader announced "Журнал, navigation" and then
+ * the Journal link inside it with the same word (w5/1279).
+ */
+it.each(Object.entries(locales))(
+  "names the ledger landmark apart from the Journal in %s",
+  (_language, labels) => {
+    expect(labels["common.ledgerNavigation"]).toBeTruthy();
+    expect(labels["common.ledgerNavigation"]).not.toBe(
+      labels["journal.journal"],
+    );
+  },
+);
 
 it.each(["bg", "ru"] as const)(
   "distinguishes the Holdings page from the Assets root in %s",

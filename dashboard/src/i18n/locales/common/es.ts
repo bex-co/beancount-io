@@ -547,7 +547,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Auto-generated from code usage",
   },
   "common.relatedLinks.balanceSheet": {
-    message: "Balance",
+    message: "Balance general",
     description: "Link label for balance sheet page",
   },
   "common.relatedLinks.cashFlow": {
@@ -591,7 +591,7 @@ const esCommon: Record<string, TranslationEntry> = {
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
-    message: "Resumen",
+    message: "Vista general",
     description: "Link label for overview page",
   },
   "common.relatedLinks.query": {

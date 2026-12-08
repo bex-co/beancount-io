@@ -196,7 +196,7 @@ const ukCommon: Record<string, TranslationEntry> = {
     description: "Description for validation error page",
   },
   "common.ledgerNavigation": {
-    message: "Журнал",
+    message: "Книга",
     description: "Accessible name for the ledger sidebar navigation landmark",
   },
   "common.ledgerSettings": {
@@ -473,7 +473,7 @@ const ukCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.balanceSheet": {
     message:
-      "Перегляд балансу для {ledgerName}. Аналізуйте активи, зобов'язання та власний капітал у будь-який момент часу.",
+      "Перегляд балансового звіту для {ledgerName}. Аналізуйте активи, зобов'язання та власний капітал у будь-який момент часу.",
     description: "Description for balance sheet page",
   },
   "common.pageDescription.cashFlow": {
@@ -551,7 +551,7 @@ const ukCommon: Record<string, TranslationEntry> = {
     description: "Auto-generated from code usage",
   },
   "common.relatedLinks.balanceSheet": {
-    message: "Баланс",
+    message: "Балансовий звіт",
     description: "Link label for balance sheet page",
   },
   "common.relatedLinks.cashFlow": {
@@ -587,7 +587,7 @@ const ukCommon: Record<string, TranslationEntry> = {
     description: "Link label for import page",
   },
   "common.relatedLinks.incomeStatement": {
-    message: "Звіт про прибутки",
+    message: "Звіт про прибутки та збитки",
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {

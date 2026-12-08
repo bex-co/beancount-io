@@ -5,7 +5,7 @@ export interface TranslationEntry {
 
 const skBql: Record<string, TranslationEntry> = {
   "bql.queryEditorLabel": {
-    message: "Dopyt BQL",
+    message: "Dotaz BQL",
     description: "Accessible name of the field for writing a BQL query",
   },
   "bql.executeQuery": {

@@ -223,11 +223,11 @@ const zhSeo: Record<string, TranslationEntry> = {
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
-    message: "{ledgerName}的交易流水账。查看、搜索和筛选你的所有会计分录。",
+    message: "{ledgerName}的交易日记账。查看、搜索和筛选你的所有会计分录。",
     description: "Journal page meta description",
   },
   "seo.ledgerJournal.title": {
-    message: "流水账 - {ledgerName}",
+    message: "日记账 - {ledgerName}",
     description: "Journal page title with ledger name",
   },
   "seo.ledgerOverview.description": {

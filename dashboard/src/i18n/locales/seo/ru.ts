@@ -94,11 +94,11 @@ const ruSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerBalanceSheet.description": {
     message:
-      "Отчет о балансе для {ledgerName}. Просматривайте активы, обязательства и капитал с первого взгляда.",
+      "Бухгалтерский баланс для {ledgerName}. Просматривайте активы, обязательства и капитал с первого взгляда.",
     description: "Balance sheet page meta description",
   },
   "seo.ledgerBalanceSheet.title": {
-    message: "Баланс - {ledgerName}",
+    message: "Бухгалтерский баланс - {ledgerName}",
     description: "Balance sheet page title with ledger name",
   },
   "seo.ledgerCashFlow.description": {
@@ -231,11 +231,11 @@ const ruSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerIncomeStatement.description": {
     message:
-      "Отчет о прибылях и убытках для {ledgerName}. Отслеживайте доходы, расходы и чистую прибыль с течением времени.",
+      "Отчёт о прибылях и убытках для {ledgerName}. Отслеживайте доходы, расходы и чистую прибыль с течением времени.",
     description: "Income statement page meta description",
   },
   "seo.ledgerIncomeStatement.title": {
-    message: "Отчет о Прибылях - {ledgerName}",
+    message: "Отчёт о прибылях и убытках - {ledgerName}",
     description: "Income statement page title with ledger name",
   },
   "seo.ledgerJournal.description": {
@@ -321,11 +321,11 @@ const ruSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerTrialBalance.description": {
     message:
-      "Отчет о пробном балансе для {ledgerName}. Проверьте равенство дебетов и кредитов в ваших счетах.",
+      "Оборотно-сальдовая ведомость для {ledgerName}. Проверьте равенство дебетов и кредитов в ваших счетах.",
     description: "Trial balance page meta description",
   },
   "seo.ledgerTrialBalance.title": {
-    message: "Пробный Баланс - {ledgerName}",
+    message: "Оборотно-сальдовая ведомость - {ledgerName}",
     description: "Trial balance page title with ledger name",
   },
   "seo.login.description": {

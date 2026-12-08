@@ -564,7 +564,7 @@ const zhCommon: Record<string, TranslationEntry> = {
     description: "Link label for income statement page",
   },
   "common.relatedLinks.journal": {
-    message: "流水账",
+    message: "日记账",
     description: "Link label for journal page",
   },
   "common.relatedLinks.overview": {
@@ -697,7 +697,7 @@ const zhCommon: Record<string, TranslationEntry> = {
     description: "Placeholder for filter input with tags and payees",
   },
   "component.markFilterLink.filterJournal": {
-    message: "按 {mark} 筛选流水账",
+    message: "按 {mark} 筛选日记账",
     description:
       "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
   },
@@ -998,7 +998,7 @@ const zhCommon: Record<string, TranslationEntry> = {
   },
   "common.errors.entryMaybeSaved": {
     message:
-      "这条分录仍在保存中，可能已经记入账本。再次保存前，请先查看流水账。",
+      "这条分录仍在保存中，可能已经记入账本。再次保存前，请先查看日记账。",
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
