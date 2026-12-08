@@ -68,7 +68,7 @@ Searched `.pm/**`, including `done/` and `blocked/`, for `handleSuccess`, `NewDi
 - [w4/256](../../done/256.md) (done) keeps drafts when switching tabs, but only until the dialog closes.
 - [w2/123](../../../w2/done/123.md) and [w5/1166](../../../w5/done/1166.md) (done) ask before Close, Escape, outside clicks, Back and reload. Neither covers a save made while another tab has a draft.
 - w4/m33 and [w4/1078](../../done/1078.md) (done) cover a save that finishes after the reader has moved on. Here the save finishes normally.
-- [w5/1291](../../../w5/1291.md) (open) fixes the wrong message after some saves. [w5/1248](../../../w5/done/1248.md) (open) changes what the Journal shows after saving a note or account. Both affect what happens after a save, so coordinate with them.
+- [w5/1291](../../../w5/done/1291.md) (done) fixes the wrong message after some saves. [w5/1248](../../../w5/done/1248.md) (open) changes what the Journal shows after saving a note or account. Both affect what happens after a save, so coordinate with them.
 
 ## Cleanup
 

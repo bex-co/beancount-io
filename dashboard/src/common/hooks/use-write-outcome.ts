@@ -16,9 +16,53 @@ const warnedErrors = new Map<string, LedgerError>();
 const pendingChecks = new Map<string, symbol>();
 
 /**
+ * The part of an error's message that says which error it is. Some messages
+ * quote a figure that any write above them changes: a failing balance
+ * assertion's "got 75.00 USD", the units a short reduction found. While an
+ * assertion was off, every entry that moved the figure without fixing it was
+ * blamed for the error the ledger already had (w5/1291).
+ *
+ * These are backend-v2's `withoutEntryTag` rules
+ * (`backend-cluster/backend-v2/src/features/ledger/utils/bean-check-errors.ts`),
+ * the same as the ledger service's `newLedgerErrors`, restated because
+ * packages share no code. A rule added there belongs here too.
+ */
+function matchingMessage(message: string): string {
+  return message
+    .replace(/ \(\d{4}-\d{2}-\d{2}, ".*"\)$/s, "")
+    .replace(
+      /^(Balance (?:failed|exceeds explicit tolerance) for [^:]+:.*?expected [^,]*), got .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(Balance failed for '[^']*': expected \S+ \S+) != accumulated .*$/s,
+      "$1",
+    )
+    .replace(
+      /^((?:Not enough units in|Insufficient units of) .*?: requested [^,]*), available [^;]*/s,
+      "$1",
+    )
+    .replace(/^(Attempt to pad an entry with cost for balance: ).*$/s, "$1")
+    .replace(/^(No position matches ".*") against balance \(.*\)$/s, "$1")
+    .replace(
+      /^((?:Not enough lots to reduce|Ambiguous matches for) ".*"): .*$/s,
+      "$1",
+    )
+    .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
+    .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
+    .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
+    .replace(
+      /^(More than one (?:cost )?currency in account '[^']*': )(.*)$/s,
+      (_, head: string, currencies: string) =>
+        `${head}${currencies.split(",").sort().join(",")}`,
+    );
+}
+
+/**
  * Errors present after a write that were not there before, compared by
- * message: an append shifts every later line number, so positions would
- * report old errors as new.
+ * matching message: an append shifts every later line number, so positions
+ * would report old errors as new. Each error before the write excuses one
+ * after it, so a second copy of a known error is still new.
  */
 function newErrors(
   before: readonly LedgerError[],
@@ -26,12 +70,14 @@ function newErrors(
 ): LedgerError[] {
   const remaining = new Map<string, number>();
   for (const { message } of before) {
-    remaining.set(message, (remaining.get(message) ?? 0) + 1);
+    const key = matchingMessage(message);
+    remaining.set(key, (remaining.get(key) ?? 0) + 1);
   }
   return after.filter(({ message }) => {
-    const left = remaining.get(message) ?? 0;
+    const key = matchingMessage(message);
+    const left = remaining.get(key) ?? 0;
     if (left === 0) return true;
-    remaining.set(message, left - 1);
+    remaining.set(key, left - 1);
     return false;
   });
 }
@@ -88,10 +134,12 @@ export function useWriteOutcome(ledgerId: string) {
 
       const first = before ? newErrors(before, after)[0] : undefined;
       if (!first) {
+        // A write that only moves the warned error's figure has not fixed it.
         const warned = warnedErrors.get(toastId);
+        const warnedKey = warned ? matchingMessage(warned.message) : undefined;
         if (
-          warned &&
-          !after.some(({ message }) => message === warned.message)
+          warnedKey !== undefined &&
+          !after.some(({ message }) => matchingMessage(message) === warnedKey)
         ) {
           warnedErrors.delete(toastId);
           toast.dismiss(toastId);

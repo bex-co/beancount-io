@@ -142,6 +142,240 @@ describe("useWriteOutcome (w3-routine/640)", () => {
     expect(toast.warning).toHaveBeenCalledTimes(3);
   });
 
+  describe("an error whose message quotes a figure (w5/1291)", () => {
+    const failedBalance = (
+      got: string,
+      { account = "Assets:Qa:Checking", expected = "60.00" } = {},
+    ) =>
+      `Balance failed for ${account}: expected ${expected} USD, got ${got} USD`;
+
+    it.each([
+      ["a failed balance", failedBalance("100.00"), failedBalance("75.00")],
+      [
+        "an explicit tolerance",
+        "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got 0 USD (100 too little)",
+        "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got -5.00 USD (105.00 too little)",
+      ],
+    ])(
+      "does not blame a write that moves %s's reached figure",
+      async (_, before, after) => {
+        state.before = [{ message: before, lineno: 101 }];
+        state.after = [{ message: after, lineno: 101 }];
+
+        expect(await writeAndReport()).toBe(false);
+        expect(toast.warning).not.toHaveBeenCalled();
+      },
+    );
+
+    it("warns about an assertion that starts failing", async () => {
+      state.after = [{ message: failedBalance("100.00") }];
+
+      expect(await writeAndReport()).toBe(true);
+      expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(
+        failedBalance("100.00"),
+      );
+    });
+
+    it("warns with the full message of a second failing copy", async () => {
+      state.before = [{ message: failedBalance("100.00"), lineno: 101 }];
+      state.after = [
+        { message: failedBalance("75.00"), lineno: 101 },
+        { message: failedBalance("80.00"), lineno: 120 },
+      ];
+
+      expect(await writeAndReport()).toBe(true);
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(
+        failedBalance("80.00"),
+      );
+    });
+
+    it.each([
+      ["expected amount", failedBalance("100.00", { expected: "61.00" })],
+      ["account", failedBalance("100.00", { account: "Assets:Qa:Other" })],
+    ])("warns when a failed balance's %s changes", async (_, after) => {
+      state.before = [{ message: failedBalance("100.00") }];
+      state.after = [{ message: after }];
+
+      expect(await writeAndReport()).toBe(true);
+    });
+
+    // backend-v2's rows in `__tests__/matching-messages.ts`, one or two per
+    // rule its `withoutEntryTag` applies.
+    it.each([
+      {
+        rule: "an entry's date and narration",
+        before:
+          'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-08-30, "Groceries")',
+        after:
+          'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-09-02, "Groceries edited")',
+        matches: true,
+      },
+      {
+        rule: "an entry tag does not hide another account",
+        before:
+          'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-08-30, "Groceries")',
+        after:
+          'interpolation failed: cannot infer currency for posting to account Expenses:Other (2026-08-30, "Groceries")',
+        matches: false,
+      },
+      {
+        rule: "a drained close's accumulated figure",
+        before:
+          "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
+        after:
+          "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 29.75 USD (29.75 too much)",
+        matches: true,
+      },
+      {
+        rule: "a drained close on another account",
+        before:
+          "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
+        after:
+          "Balance failed for 'Assets:Bank': expected 0 USD != accumulated 29.75 USD (29.75 too much)",
+        matches: false,
+      },
+      {
+        rule: "a short reduction's available units",
+        before:
+          'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
+        after:
+          'Not enough units in Assets:Broker: requested 10, available 7; not enough to reduce (2026-03-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a short reduction's requested units",
+        before:
+          'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
+        after:
+          'Not enough units in Assets:Broker: requested 12, available 7; not enough to reduce (2026-03-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "an inventory's available units",
+        before: "Insufficient units of HOOL: requested 10, available 5",
+        after: "Insufficient units of HOOL: requested 10, available 7",
+        matches: true,
+      },
+      {
+        rule: "how many lots an ambiguous match found",
+        before:
+          'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
+        after:
+          'Ambiguous lot match for HOOL: 3 lots match in Assets:Strict (2026-03-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "an ambiguous match on another account",
+        before:
+          'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
+        after:
+          'Ambiguous lot match for HOOL: 2 lots match in Assets:Other (2026-03-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "how many lots an inventory match found",
+        before: "Ambiguous match: 2 lots match for HOOL",
+        after: "Ambiguous match: 3 lots match for HOOL",
+        matches: true,
+      },
+      {
+        rule: "the account an undeclared currency names",
+        before:
+          "Missing Commodity directive for 'USD' in 'Assets:US:BofA:Checking'",
+        after:
+          "Missing Commodity directive for 'USD' in 'Assets:US:Ally:Savings'",
+        matches: true,
+      },
+      {
+        rule: "another undeclared currency",
+        before: "Missing Commodity directive for 'USD' in 'Assets:Bank'",
+        after: "Missing Commodity directive for 'GBP' in 'Assets:Bank'",
+        matches: false,
+      },
+      {
+        rule: "onecommodity's currency order",
+        before: "More than one currency in account 'Expenses:Travel': USD,EUR",
+        after: "More than one currency in account 'Expenses:Travel': EUR,USD",
+        matches: true,
+      },
+      {
+        rule: "onecommodity's third currency",
+        before: "More than one currency in account 'Expenses:Travel': USD,EUR",
+        after:
+          "More than one currency in account 'Expenses:Travel': USD,EUR,GBP",
+        matches: false,
+      },
+      {
+        rule: "the inventory a pad at cost quotes",
+        before:
+          "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
+        after:
+          "Attempt to pad an entry with cost for balance: (4 QAPADC {10 USD, 2026-11-02})",
+        matches: true,
+      },
+      {
+        rule: "the balance an unmatched posting at cost quotes",
+        before:
+          'No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})',
+        after:
+          'No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02}, 2 QAV {31 USD, 2026-11-01})',
+        matches: true,
+      },
+      {
+        rule: "another unmatched posting at cost",
+        before: 'No position matches "1 QAV {10 USD}" against balance (-2 QAV)',
+        after: 'No position matches "2 QAV {10 USD}" against balance (-2 QAV)',
+        matches: false,
+      },
+      {
+        rule: "the lots a FIFO reduction at cost quotes",
+        before:
+          'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+        after:
+          'Not enough lots to reduce "1 QAV {30 USD}": 2 QAV {30 USD, 2026-11-01}, 6 QAV {30 USD, 2026-11-02}',
+        matches: true,
+      },
+      {
+        rule: "another FIFO reduction at cost",
+        before:
+          'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+        after:
+          'Not enough lots to reduce "2 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+        matches: false,
+      },
+      {
+        rule: "the lots an ambiguous STRICT match at cost quotes",
+        before: 'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}',
+        after:
+          'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}',
+        matches: true,
+      },
+    ])("$rule (same error: $matches)", async (row) => {
+      state.before = [{ message: row.before }];
+      state.after = [{ message: row.after }];
+
+      expect(await writeAndReport()).toBe(!row.matches);
+    });
+
+    it("keeps the warning while a write only moves its error's figure", async () => {
+      state.after = [{ message: failedBalance("100.00") }];
+      expect(await writeAndReport()).toBe(true);
+      const id = vi.mocked(toast.warning).mock.lastCall?.[1]?.id;
+
+      state.before = state.after;
+      state.after = [{ message: failedBalance("75.00") }];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).not.toHaveBeenCalled();
+
+      state.before = state.after;
+      state.after = [];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).toHaveBeenCalledWith(id);
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("does not warn about a slow read superseded by a fixing write", async () => {
     const { result } = renderHook(() => useWriteOutcome("alice/books"));
     let finishFirstRead: (value: unknown) => void = () => {};
