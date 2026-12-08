@@ -7316,7 +7316,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "components/account-table/account-table.tsx",
     [
-      "{styles.amountNote}",
+      "{[styles.amountNote, stacked && styles.amountNoteStacked]}",
       "{[styles.stackedName, isCategory ? styles.stackedNameCategory : row.depth === 1 ? styles.stackedNameTop : styles.stackedNameChild]}",
       "{nameStyle}",
       "{styles.columnLabel}",

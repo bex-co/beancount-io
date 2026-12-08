@@ -219,6 +219,10 @@ const getStyles = (theme: ColorTheme) =>
     amountNote: {
       fontSize: fontSizes.xs,
       color: theme.black80,
+      textAlign: "right",
+    },
+    amountNoteStacked: {
+      textAlign: LEADING_TEXT_ALIGN,
     },
     // Magnitude bar, aligned under the row's own label. Short and fixed-width by
     // design: given the full row to grow into, the widest sibling's bar spans the
@@ -354,7 +358,10 @@ const AccountTableRow = memo(function AccountTableRow({
         {amountText}
       </AmountText>
       {notes.map((note) => (
-        <Text key={`note-${note}-${fontScale}`} style={styles.amountNote}>
+        <Text
+          key={`note-${note}-${fontScale}`}
+          style={[styles.amountNote, stacked && styles.amountNoteStacked]}
+        >
           {note}
         </Text>
       ))}

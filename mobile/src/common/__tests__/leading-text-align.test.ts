@@ -83,6 +83,9 @@ const SURFACES: [string, string][] = [
   // (w23-routine/284).
   ["screens/open-account-screen/open-account-screen.tsx", "preview"],
   ["screens/open-account-screen/open-account-screen.tsx", "error"],
+  // Stacked Accounts rows move balance notes under the account name, where
+  // they follow the leading edge in both LTR and RTL (w23-routine/287).
+  ["components/account-table/account-table.tsx", "amountNoteStacked"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
