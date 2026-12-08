@@ -8,6 +8,7 @@ let canWrite = true;
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
+  useMatch: () => undefined,
   useParams: () => ({
     ledgerOwner: "alice",
     ledgerName: "my-ledger",

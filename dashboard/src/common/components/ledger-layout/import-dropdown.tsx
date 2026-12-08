@@ -8,8 +8,8 @@ import {
 } from "@/common/components/ui/dropdown-menu.tsx";
 import { Button } from "@/common/components/ui/button.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
-import { NEW_TRANSACTION_ACTION_SEARCH } from "@/common/lib/ledger-action-search";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
+import { useNewEntrySearch } from "./use-new-entry-search";
 
 /**
  * Import dropdown component
@@ -24,12 +24,13 @@ export function ImportDropdown() {
   const params = useParams({ strict: false });
   const ledgerOwner = params.ledgerOwner as string;
   const ledgerName = params.ledgerName as string;
+  const newEntrySearch = useNewEntrySearch(ledgerOwner, ledgerName);
 
   const handleManualImport = () => {
     void navigate({
       to: "/ledger/$ledgerOwner/$ledgerName/journal",
       params: { ledgerOwner, ledgerName },
-      search: NEW_TRANSACTION_ACTION_SEARCH,
+      search: newEntrySearch,
     });
   };
 
