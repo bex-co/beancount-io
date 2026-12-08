@@ -23,8 +23,8 @@ Keyboard users can still run a query with Cmd+Enter or Ctrl+Enter. By source, th
 ## Root cause
 
 - By default, Monaco uses Tab and Shift+Tab to indent and unindent (`tabFocusMode: false`, installed Monaco 0.55.1, `common/config/editorOptions.js:3431`). The Query editor's options don't change that (`dashboard/src/features/bql/pages/index.tsx:366-392`).
-- On load, the page focuses the editor if nothing else has focus (`pages/index.tsx:363-364`). [w4/974](../done/974.md) added that condition.
-- [w5/1145](../../w5/done/1145.md) fixed the same problem in Entry Context's editor (`entry-context-panel.tsx:503`). It left out the full-file editor on purpose, because people expect Tab to indent there. It doesn't mention the Query page, where the editor is a 200px box with controls below it, like Entry Context's.
+- On load, the page focuses the editor if nothing else has focus (`pages/index.tsx:363-364`). [w4/974](../../done/974.md) added that condition.
+- [w5/1145](../../../w5/done/1145.md) fixed the same problem in Entry Context's editor (`entry-context-panel.tsx:503`). It left out the full-file editor on purpose, because people expect Tab to indent there. It doesn't mention the Query page, where the editor is a 200px box with controls below it, like Entry Context's.
 
 ## Fix
 
@@ -61,9 +61,9 @@ In the fourth row, focus stops at the suggestion list, but can still leave it. I
 
 Searched `.pm/**`, including `done/` and `blocked/`, for `tabFocusMode`, keyboard traps, Tab that inserts, types or indents, "trapped in the editor", and Tab near "query page" or "query editor". Nothing covers the Query page.
 
-- [w5/1145](../../w5/done/1145.md) (done) is about Entry Context.
-- [w4/m22](../done/m22/FINDINGS.md) (done) checked that Tab can leave the read-only source viewer.
-- [w3-routine/631](../../w3-routine/done/631.md) (done) is about the rows, scroll area and history actions in query results, not about leaving the editor.
+- [w5/1145](../../../w5/done/1145.md) (done) is about Entry Context.
+- [w4/m22](../../done/m22/FINDINGS.md) (done) checked that Tab can leave the read-only source viewer.
+- [w3-routine/631](../../../w3-routine/done/631.md) (done) is about the rows, scroll area and history actions in query results, not about leaving the editor.
 - [w5/1324](source-w5-1324.md) (new) is about Enter, and has a different cause.
 
 ## Unverified

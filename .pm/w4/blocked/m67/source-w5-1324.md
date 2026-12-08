@@ -62,13 +62,13 @@ w3-routine/098 stopped a suggestion from leaving the typed `sel` in front of it.
 ## Blast radius
 
 - The Query page has the dashboard's only suggestion provider (`pages/index.tsx:316`). Don't change how the other editors suggest text.
-- [w5/1269](../../w5/done/1269.md) (open) covers the file editor, where Enter also accepts suggestions. Its fix leaves the Query editor as it is.
+- [w5/1269](../../../w5/done/1269.md) (open) covers the file editor, where Enter also accepts suggestions. Its fix leaves the Query editor as it is.
 - The engine runs the text it's sent, so REST, GraphQL and MCP don't change.
 - **Other states:** suggestions come from the page itself, so this doesn't depend on how the ledger loads. The loading, denied, expired-session and network-error states weren't tested.
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for `shouldOfferBqlQuerySnippets`, `acceptSuggestionOnEnter`, `selectionMode`, suggestion lists, completion and autocomplete with BQL or Query, and Enter near "query page" or "query editor". Nothing covers this. [w3-routine/099](../../w3-routine/done/099.md) (done) is about duplicate suggestions after coming back to the page.
+Searched `.pm/**`, including `done/` and `blocked/`, for `shouldOfferBqlQuerySnippets`, `acceptSuggestionOnEnter`, `selectionMode`, suggestion lists, completion and autocomplete with BQL or Query, and Enter near "query page" or "query editor". Nothing covers this. [w3-routine/099](../../../w3-routine/done/099.md) (done) is about duplicate suggestions after coming back to the page.
 
 ## Unverified
 

@@ -1,6 +1,6 @@
 # w4 · m67 — Write BQL on the Query page without it being rewritten
 
-**Worker:** worker1 **Goal:** someone writing BQL types a multi-line query and keeps exactly what they typed, can leave the editor with Tab, can reload a long query, and can paste results into a spreadsheet as a table. **Status:** todo (t001–t004, t006–t008 done; t005 and t009 wait on the production deploy)
+**Worker:** worker1 **Goal:** someone writing BQL types a multi-line query and keeps exactly what they typed, can leave the editor with Tab, can reload a long query, and can paste results into a spreadsheet as a table. **Status:** blocked (t001–t004, t006–t008 done; t005 and t009 wait on the production deploy)
 
 **Severity:** w5/1324 and w5/1325 are major (Enter overwrites what the reader typed; Tab is a keyboard trap); w5/1431 and w5/1444 are minor. **Estimate:** ~2¾h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -12,11 +12,11 @@
 | [t002](./done/t002.md) | Tab leaves the Query editor (w5/1325) — **DONE** | 30m | t001 |
 | [t003](./done/t003.md) | A long query runs and reloads without a 431 (w5/1431) — **DONE** | 30m | — |
 | [t004](./done/t004.md) | Copied results paste into a spreadsheet as rows and columns, empty cells kept (w5/1444) — **DONE** | 50m | — |
-| [t005](./t005.md) | Production check after the dashboard deploy | 20m | t001, t002, t003, t004 |
+| [t005](./t005.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003, t004 |
 | [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
 | [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
 | [t008](./done/t008.md) | Test coverage — **DONE** | 40m | t006 |
-| [t009](./t009.md) | Closeout | 15m | t005, t008 |
+| [t009](./t009.md) | Closeout — **blocked** | 15m | t005, t008 |
 
 ## Definition of done
 
@@ -25,6 +25,21 @@
 - A query too long for the address runs, heads Query History and reloads without a 431.
 - Copying results across rows pastes into a spreadsheet as rows and columns with empty cells kept.
 - Tests fail on the pre-fix code, dashboard gates pass, and the repros show the fixed behaviour on production.
+
+## Blocked
+
+**Blocked 2026-12-08.** Every implementation and closing task that can run here is done. What is left is the production check, t005, and the Closeout, t009, which depends on it.
+
+- **Blocker:** production does not carry the change. Production does not deploy from `main` automatically. On 2026-12-08 at 04:21 UTC, `https://beancount.io` still served the entry chunk `main-ieMZqlva.js`, a build that predates this milestone.
+- **Landed on `main`:** the dashboard change in `e7762f0f8` (t001–t004), with the closing tasks t006–t008 recorded in the same commit. Tests fail on the pre-fix code, and every source note's repro passed in headless Chromium at 1440×1000 and 390×844 against a local build of that tree reading the public `open_ledger/example` (each task's Result has the cases).
+- **Unblock:** the owner deploys the dashboard from `main` at or after `e7762f0f8`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t005 as written, signed out on the public `open_ledger/example`, read-only:
+  - Check that the served entry chunk is no longer `main-ieMZqlva.js` and that the Query page's chunk carries `select_from_` and "too long to keep in the page address".
+  - **w5/1324:** with the editor cleared, `SELECT account` + Enter, `SELECT` + Enter, `FROM` and `account` on line 2 + Enter keep the text and add a line; `sel` + Arrow Down + Enter and Ctrl+Space + Enter insert the chosen query; Cmd+Enter with the list open runs what was typed. At 1440px and 390px.
+  - **w5/1325:** Tab from the editor reaches **Execute Query** and Shift+Tab the control before it, opened directly and from the sidebar, with the query unchanged; `sel` with the list open + Tab leaves with the text still `sel`.
+  - **w5/1431:** the source note's 230-line query runs, the address holds no `query`, and a reload answers 200 with that query's card first.
+  - **w5/1444:** the source note's drag and ⌘C give 5 tab-separated lines with `Liabilities:AccountsPayable⇥⇥6` and a 5×3 `<table>`; part of one cell copies just that text.
+  - Record the evidence in t005, then run t009.
 
 ## Source + Goal linkage
 
@@ -36,4 +51,4 @@
 
 ## Scope and dedupe
 
-w5/1239 was part of the brainstorm candidate and is already done in w5. [w5/1472](../../w5/1472.md) (screen readers hear nothing after Execute) was not in the routed scope and stays in w5.
+w5/1239 was part of the brainstorm candidate and is already done in w5. [w5/1472](../../../w5/1472.md) (screen readers hear nothing after Execute) was not in the routed scope and stays in w5.

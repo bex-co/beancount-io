@@ -42,13 +42,13 @@ Leave the default copy alone when the selection is entirely outside the rows (th
 
 ## Adjacent
 
-- [w5/1247](../../w5/done/1247.md) (open) shows a zero amount as an empty cell; that is a display question, but it is also what makes the `6` slide left in today's plain-text copy.
-- [w5/1395](../../w5/1395.md) (open) is printing the Query page keeping only the mounted rows.
-- [w5/1442](../../w5/1442.md) and [w5/1443](../../w5/1443.md) are other copy defects found in the same run (Holdings amounts, doubled account names).
+- [w5/1247](../../../w5/done/1247.md) (open) shows a zero amount as an empty cell; that is a display question, but it is also what makes the `6` slide left in today's plain-text copy.
+- [w5/1395](../../../w5/1395.md) (open) is printing the Query page keeping only the mounted rows.
+- [w5/1442](../../../w5/1442.md) and [w5/1443](../../../w5/1443.md) are other copy defects found in the same run (Holdings amounts, doubled account names).
 
 ## Dedupe
 
-Searched `.pm/**` (open, `done/`, `blocked/`) for query result with copy, clipboard, paste, spreadsheet, columns, `onCopy`, `role="table"` and virtualized. [w3-routine/m28](../../w3-routine/done/m28/README.md) (done) gave the result its ARIA table semantics, [w3-routine/631](../../w3-routine/done/631.md) (done) its screen-reader reach, [w3-routine/m37](../../w3-routine/done/m37/README.md) (done) its amount formatting; none is about copied text. Not deployment lag.
+Searched `.pm/**` (open, `done/`, `blocked/`) for query result with copy, clipboard, paste, spreadsheet, columns, `onCopy`, `role="table"` and virtualized. [w3-routine/m28](../../../w3-routine/done/m28/README.md) (done) gave the result its ARIA table semantics, [w3-routine/631](../../../w3-routine/done/631.md) (done) its screen-reader reach, [w3-routine/m37](../../../w3-routine/done/m37/README.md) (done) its amount formatting; none is about copied text. Not deployment lag.
 
 ## Unverified
 
