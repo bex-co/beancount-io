@@ -557,7 +557,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
               <InlineError
                 style={styles.error}
                 message={t(existing.key, {
-                  account,
+                  account: isolateAccountPath(account),
                   ...(existing.date
                     ? { date: formatLedgerDate(existing.date, locale) }
                     : {}),

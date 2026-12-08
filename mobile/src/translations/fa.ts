@@ -131,7 +131,7 @@ export const fa: Translations = {
   // layout direction — only a switch that crosses it costs a restart
   restartForLayoutTitle: "برای تغییر چیدمان، برنامه را دوباره اجرا کنید",
   restartForLayoutMessage:
-    "{{language}} در جهت دیگری خوانده می‌شود، بنابراین Beancount باید دوباره اجرا شود تا چیدمان درست شود. اگر رد کنید، زبان همین حالا عوض می‌شود و چیدمان دفعهٔ بعد که برنامه را باز کنید اعمال می‌شود.",
+    "\u200F{{language}} در جهت دیگری خوانده می‌شود، بنابراین Beancount باید دوباره اجرا شود تا چیدمان درست شود. اگر رد کنید، زبان همین حالا عوض می‌شود و چیدمان دفعهٔ بعد که برنامه را باز کنید اعمال می‌شود.",
   restartNow: "اکنون دوباره اجرا کن",
   // logout alert
   logoutAlertMsg: "آیا مطمئن هستید که می‌خواهید خروج کنید؟",
@@ -236,9 +236,9 @@ export const fa: Translations = {
   accountPickerAllTab: "همه",
   accountPickerNoResults: "حسابی مطابقت ندارد",
   accountPickerCreate: "ایجاد «%{name}»",
-  accountPickerClosedOn: "{{name}} در {{date}} بسته شد",
+  accountPickerClosedOn: "\u200F{{name}} در {{date}} بسته شد",
   accountPickerOpensOn:
-    "{{name}} در {{date}} باز می‌شود. برای استفاده از آن تاریخ را تغییر دهید.",
+    "\u200F{{name}} در {{date}} باز می‌شود. برای استفاده از آن تاریخ را تغییر دهید.",
   accountPickerOpenLater:
     "حساب‌های شما در {{date}} باز می‌شوند. برای استفاده از آن‌ها تاریخ را تغییر دهید.",
   accountPickerNoAccounts: "این دفتر هنوز هیچ حسابی ندارد.",
@@ -254,12 +254,12 @@ export const fa: Translations = {
   // Column header for the Accounts tab's account column. The balance column
   // reuses `balance`; each root row states its own valuation basis.
   account: "حساب",
-  atCost: "{{amount}} به بهای تمام‌شده",
+  atCost: "\u200F{{amount}} به بهای تمام‌شده",
   postingCost: "بهای تمام‌شده {{amount}}",
   postingPrice: "قیمت {{amount}}",
   notInTotal: "در جمع لحاظ نشده: {{amounts}}",
   spendingLastMonthNotInTotal: "ماه گذشته، در جمع لحاظ نشده: {{amounts}}",
-  atMarket: "{{amount}} به ارزش بازار",
+  atMarket: "\u200F{{amount}} به ارزش بازار",
   atMarketValue: "به ارزش بازار",
   pricesNotUpdatedSince: {
     one: "{{count}} قیمت از {{date}} به‌روز نشده",
@@ -386,13 +386,13 @@ export const fa: Translations = {
     "سرور حذف را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",
   ledgerWriteRateLimited:
     "تغییرات زیادی هم‌زمان انجام شد. کمی صبر کنید و دوباره امتحان کنید.",
-  ledgerInvalidAccount: "{{value}} نام حساب معتبری نیست.",
-  ledgerInvalidCurrency: "{{value}} واحد پول معتبری نیست.",
+  ledgerInvalidAccount: "\u200F{{value}} نام حساب معتبری نیست.",
+  ledgerInvalidCurrency: "\u200F{{value}} واحد پول معتبری نیست.",
   ledgerInvalidTag:
-    "#{{value}} را نمی‌توان به‌عنوان برچسب به کار برد. فقط از حروف A–Z، ارقام و - _ . / استفاده کنید.",
+    "\u200F\u2066#{{value}}\u2069 را نمی‌توان به‌عنوان برچسب به کار برد. فقط از حروف A–Z، ارقام و - _ . / استفاده کنید.",
   ledgerInvalidLink:
-    "^{{value}} را نمی‌توان به‌عنوان پیوند به کار برد. فقط از حروف A–Z، ارقام و - _ . / استفاده کنید.",
-  ledgerInvalidFlag: "{{value}} را نمی‌توان به‌عنوان پرچم به کار برد.",
+    "\u200F\u2066^{{value}}\u2069 را نمی‌توان به‌عنوان پیوند به کار برد. فقط از حروف A–Z، ارقام و - _ . / استفاده کنید.",
+  ledgerInvalidFlag: "\u200F{{value}} را نمی‌توان به‌عنوان پرچم به کار برد.",
   ledgerEntryOneAtATime: "هر بار فقط یک ورودی را ویرایش کنید.",
   ledgerEntryIndent: "ردیف‌های تراکنش را زیر خط تاریخ تورفتگی بدهید.",
   ledgerEntryDashedDate:
@@ -407,12 +407,13 @@ export const fa: Translations = {
   openAccountNameRequired: "دست‌کم یک بخش از نام حساب را وارد کنید.",
   openAccountEmptyComponent: "بخش‌های نام حساب نمی‌توانند خالی باشند.",
   openAccountNamePreview: "با نام {{account}} ایجاد می‌شود",
-  openAccountAlreadyOpen: "{{account}} از قبل در این دفتر باز شده است.",
+  openAccountAlreadyOpen: "\u200F{{account}} از قبل در این دفتر باز شده است.",
   openAccountClosesLater:
-    "{{account}} از قبل در این دفتر باز شده است و در {{date}} بسته می‌شود.",
+    "\u200F{{account}} از قبل در این دفتر باز شده است و در {{date}} بسته می‌شود.",
   openAccountOpensLater:
-    "{{account}} از قبل در این دفتر است و در {{date}} باز می‌شود.",
-  openAccountClosed: "{{account}} در {{date}} بسته شد و دوباره باز نمی‌شود.",
+    "\u200F{{account}} از قبل در این دفتر است و در {{date}} باز می‌شود.",
+  openAccountClosed:
+    "\u200F{{account}} در {{date}} بسته شد و دوباره باز نمی‌شود.",
   openAccountFirstComponentStart:
     "بخشِ درست بعد از {{root}} باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{{component}}» این‌طور نیست. بخش‌های پایین‌تر می‌توانند با حرفی مانند 食 شروع شوند، برای نمونه Expenses:Food:食物.",
   openAccountUppercaseComponent:
@@ -436,7 +437,7 @@ export const fa: Translations = {
     "یک افزونه این ورودی را از ورودی دیگری ساخته است، پس اینجا نمی‌توان آن را ویرایش یا حذف کرد.",
   pluginCopyOpenSource: "باز کردن ورودی منبع",
   paddingNotice:
-    "Beancount این تعدیل را برای بررسی تراز اضافه کرده است، بنابراین اینجا قابل ویرایش یا حذف نیست.",
+    "\u200FBeancount این تعدیل را برای بررسی تراز اضافه کرده است، بنابراین اینجا قابل ویرایش یا حذف نیست.",
   editEntry: "ویرایش مورد",
   merchantDetailUnavailable: "این فروشنده در دفتر کل انتخاب‌شده موجود نیست.",
   commitDetailUnavailable: "این تغییر در دفتر کل انتخاب‌شده موجود نیست.",
@@ -469,7 +470,7 @@ export const fa: Translations = {
   other: "سایر",
   budget: "بودجه",
   metadata: "فراداده",
-  accountOwnPostings: "{{name}} (خود حساب)",
+  accountOwnPostings: "\u200F{{name}} (خود حساب)",
   postings: "ثبت‌ها",
   details: "جزئیات",
   tags: "برچسب‌ها",
@@ -619,13 +620,13 @@ export const fa: Translations = {
   ledgerCreateFileMessage:
     "یک نام یکتا برای فایل .bean یا .beancount وارد کنید. اگر پسوند را ننویسید، .bean افزوده می‌شود.",
   ledgerCreateFilePlaceholder: "investments.bean",
-  ledgerCreateFileSuccess: "{{name}} ساخته شد",
-  ledgerCreateFileSuccessIn: "{{name}} در {{ledger}} ایجاد شد",
+  ledgerCreateFileSuccess: "\u200F{{name}} ساخته شد",
+  ledgerCreateFileSuccessIn: "\u200F{{name}} در {{ledger}} ایجاد شد",
   ledgerCreateFileFailed: "ساخت فایل ناموفق بود",
   ledgerCreateFileInclude:
     "به main.bean اضافه شود تا تراکنش‌های آن محاسبه شوند",
   ledgerCreateFileIncludeFailed:
-    "{{name}} ایجاد شد، اما به main.bean اضافه نشد. تا زمانی که گنجانده نشود، تراکنش‌های آن محاسبه نمی‌شوند.",
+    "\u200F{{name}} ایجاد شد، اما به main.bean اضافه نشد. تا زمانی که گنجانده نشود، تراکنش‌های آن محاسبه نمی‌شوند.",
   ledgerFileNameExists: "فایلی با نام {{name}} از قبل وجود دارد",
   ledgerFolderNameExists: "پوشه‌ای با نام {{name}} از قبل وجود دارد",
   ledgerFileNameExtension:
@@ -635,20 +636,20 @@ export const fa: Translations = {
   ledgerFileNamePortable:
     'از < > : " | ? *، بخش‌هایی که به نقطه یا فاصله ختم می‌شوند و نام‌هایی مانند con یا nul خودداری کنید',
   ledgerDeleteFile: "حذف {{name}}",
-  ledgerFilesFolderLabel: "{{name}}، پوشه",
-  ledgerFilesFileLabel: "{{name}}، فایل",
+  ledgerFilesFolderLabel: "\u200F{{name}}، پوشه",
+  ledgerFilesFileLabel: "\u200F{{name}}، فایل",
   ledgerFileNotText: "در برنامه باز نمی‌شود",
   ledgerDeleteFileTitle: "حذف فایل دفتر کل",
-  ledgerDeleteFileMessage: "«{{name}}» حذف شود؟ این کار برگشت‌پذیر نیست.",
+  ledgerDeleteFileMessage: "\u200F«{{name}}» حذف شود؟ این کار برگشت‌پذیر نیست.",
   ledgerDeleteFileConfirm: "حذف",
   ledgerDeleteFileIncludedMessage:
-    "«{{name}}» در {{includers}} درج شده است. درج حذف شود و فایل پاک شود؟ این کار قابل بازگشت نیست.",
+    "\u200F«{{name}}» در {{includers}} درج شده است. درج حذف شود و فایل پاک شود؟ این کار قابل بازگشت نیست.",
   ledgerDeleteFileRemoveInclude: "حذف درج و پاک کردن",
-  ledgerDeleteFileSuccess: "{{name}} حذف شد",
+  ledgerDeleteFileSuccess: "\u200F{{name}} حذف شد",
   ledgerDeleteFileFailed: "حذف فایل ناموفق بود",
   ledgerDeleteFileChanged:
     "این فایل جای دیگری تغییر کرده است. فهرست به‌روز شد؛ دوباره تلاش کنید.",
-  ledgerMainFileProtected: "main.bean را نمی‌توان حذف کرد",
+  ledgerMainFileProtected: "\u200Fmain.bean را نمی‌توان حذف کرد",
   // ledger file editor
   ledgerEditorSave: "ذخیره",
   ledgerEditorSaving: "در حال ذخیره…",
@@ -721,10 +722,10 @@ export const fa: Translations = {
   budgetNoBudgetsFoundReader: "در این دفتر هدف هزینه‌ای تعیین نشده است.",
   ledgerEmptyHintReader: "برای تازه‌سازی به پایین بکشید.",
   budgetPanelRowValue:
-    "{{actual}} از {{budget}}، {{percent}}٪ مصرف‌شده، {{status}}",
+    "\u200F{{actual}} از {{budget}}، {{percent}}٪ مصرف‌شده، {{status}}",
   budgetPanelRowValueIncome:
-    "{{actual}} از هدف {{budget}}، {{percent}}٪ محقق‌شده، {{status}}",
-  budgetPanelRowValueNoBudget: "{{actual}} از {{budget}}، {{status}}",
+    "\u200F{{actual}} از هدف {{budget}}، {{percent}}٪ محقق‌شده، {{status}}",
+  budgetPanelRowValueNoBudget: "\u200F{{actual}} از {{budget}}، {{status}}",
   budgetStartsOn: "شروع از {{date}}",
   budgetLoadFailed: "بارگذاری بودجه‌ها ناموفق بود",
   budgetIntervalDaily: "روزانه",
@@ -801,7 +802,7 @@ export const fa: Translations = {
   createLedgerNameConflict: "دفترکلی با این نام از قبل وجود دارد.",
   createLedgerNameReserved:
     "این نام متعلق به دفتری بود که تغییر نام داده و هنوز به آن هدایت می‌شود. نام دیگری انتخاب کنید.",
-  createLedgerCreated: "{{name}} ساخته شد",
+  createLedgerCreated: "\u200F{{name}} ساخته شد",
   createLedgerSlugPreview: "با نام {{slug}} ایجاد می‌شود",
   createLedgerDescription: "توضیح",
   createLedgerDescriptionPlaceholder: "اختیاری",
@@ -859,8 +860,8 @@ export const fa: Translations = {
     "مبلغ را وارد کنید. برای تغییر بین مثبت و منفی از دکمه علامت استفاده کنید.",
   expandAccount: "باز کردن {{account}}",
   collapseAccount: "بستن {{account}}",
-  breakdownRowShareSpending: "{{amount}}، {{percent}}٪ از هزینه‌ها",
-  breakdownRowShareEarnings: "{{amount}}، {{percent}}٪ از درآمد",
+  breakdownRowShareSpending: "\u200F{{amount}}، {{percent}}٪ از هزینه‌ها",
+  breakdownRowShareEarnings: "\u200F{{amount}}، {{percent}}٪ از درآمد",
   budgetChartSummary: {
     one: "بودجه در برابر واقعی برای {{span}}. واقعی {{actual}} از بودجه {{budget}} در {{count}} دوره، {{missed}}.",
     other:
@@ -872,8 +873,8 @@ export const fa: Translations = {
   feedSourceBlog: "وبلاگ",
   feedSourceRelease: "انتشار",
   reportsThroughLatestMonth: "نمایش تا {{month}}، آخرین ماهی که ثبت دارد.",
-  merchantTotalAtRates: "{{amount}} با نرخ‌های ثبت‌شده",
-  merchantScheduledTotal: "{{amount}} زمان‌بندی‌شده",
+  merchantTotalAtRates: "\u200F{{amount}} با نرخ‌های ثبت‌شده",
+  merchantScheduledTotal: "\u200F{{amount}} زمان‌بندی‌شده",
   feedCommittedTo: "تغییر در {{ledger}}",
   feedCreatedLedger: "دفتر {{ledger}} ساخته شد",
   feedPushCommits: {
