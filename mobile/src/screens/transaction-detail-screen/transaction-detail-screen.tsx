@@ -42,6 +42,7 @@ import {
   ledgerRevisionVar,
 } from "@/common/apollo/invalidate-ledger";
 import { EntryContext } from "@/screens/transactions-screen/entry-context";
+import { entrySourceText } from "@/screens/transactions-screen/entry-context/source-text";
 import { openEditTransaction } from "@/screens/edit-transaction-screen";
 import {
   JournalDirectiveType,
@@ -100,7 +101,7 @@ import {
 } from "@/common/app-links/ledger-url-actions";
 import { getServerUrl } from "@/common/vars/server-url";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
-import { LEADING_TEXT_ALIGN, letterSpacing } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, letterSpacing, LTR_SOURCE } from "@/common/rtl";
 import { createSingleFlight } from "@/common/single-flight";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
@@ -131,7 +132,6 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.sm,
       fontFamily: fonts.mono,
       color: theme.text01,
-      textAlign: "left",
       writingDirection: "ltr",
     },
     hero: {
@@ -697,13 +697,15 @@ const TransactionDetailImpl = ({
             // The plugin's source has no parsed entry, only its written text
             // (w21/660): show that, and let a writer edit it.
             <View>
-              <Text
-                key={`source-slice-${fontScale}`}
-                style={styles.sourceSlice}
-                selectable
-              >
-                {sourceSlice}
-              </Text>
+              <View style={LTR_SOURCE}>
+                <Text
+                  key={`source-slice-${fontScale}`}
+                  style={styles.sourceSlice}
+                  selectable
+                >
+                  {entrySourceText(sourceSlice)}
+                </Text>
+              </View>
               {canWrite && sha256sum ? (
                 <Pressable
                   onPress={handleEdit}
