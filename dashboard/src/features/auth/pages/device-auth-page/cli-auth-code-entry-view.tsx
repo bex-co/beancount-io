@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Terminal } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
@@ -19,6 +25,7 @@ interface CliAuthCodeEntryViewProps {
 
 /** A code we could have issued is eight characters; hyphen and case optional. */
 const USER_CODE_LENGTH = 8;
+const GROUP_LENGTH = 4;
 
 /** A whole code inside pasted text, such as "Your code: cbtw-74v6". */
 const USER_CODE_IN_TEXT =
@@ -32,7 +39,9 @@ function normalizeUserCode(value: string): string {
 }
 
 function formatUserCode(code: string): string {
-  return code.length > 4 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+  return code.length > GROUP_LENGTH
+    ? `${code.slice(0, GROUP_LENGTH)}-${code.slice(GROUP_LENGTH)}`
+    : code;
 }
 
 function isEditable(target: EventTarget | null): boolean {
@@ -53,19 +62,60 @@ function isEditable(target: EventTarget | null): boolean {
 export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
   const { t } = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [userCode, setUserCode] = useState("");
+  const [entry, setEntry] = useState({ code: "", caret: 0 });
   const [error, setError] = useState("");
+  const userCode = entry.code;
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input && document.activeElement === input) {
+      input.setSelectionRange(entry.caret, entry.caret);
+    }
+  }, [entry]);
 
   // Every edit lands here, so a completed code continues on its own however it
   // arrived: typed, pasted, or entered while the field was not focused.
-  const updateUserCode = (value: string) => {
+  const updateUserCode = (value: string, caret = value.length) => {
     const next = normalizeUserCode(value);
-    setUserCode(next);
+    const prefix = value.slice(0, caret);
+    const beforeCaret = normalizeUserCode(prefix).length;
+    const pastSeparator =
+      beforeCaret > GROUP_LENGTH ||
+      (beforeCaret === GROUP_LENGTH && prefix.includes("-", GROUP_LENGTH));
+    const formattedCaret =
+      beforeCaret + (next.length > GROUP_LENGTH && pastSeparator ? 1 : 0);
+    setEntry({ code: next, caret: formattedCaret });
     setError("");
     if (next.length === USER_CODE_LENGTH) {
       onSubmit(formatUserCode(next));
     }
   };
+
+  const handleBeforeInput = useEffectEvent((event: InputEvent) => {
+    const input = inputRef.current;
+    if (
+      !input ||
+      !event.cancelable ||
+      event.isComposing ||
+      input.value[GROUP_LENGTH] !== "-" ||
+      input.selectionStart !== input.selectionEnd
+    ) {
+      return;
+    }
+    // The hyphen is display-only. A deletion aimed at it from a collapsed
+    // caret removes the adjacent code character in the same direction.
+    const backward =
+      event.inputType === "deleteContentBackward" &&
+      input.selectionStart === GROUP_LENGTH + 1;
+    const forward =
+      event.inputType === "deleteContentForward" &&
+      input.selectionStart === GROUP_LENGTH;
+    if (!backward && !forward) return;
+
+    event.preventDefault();
+    const index = backward ? GROUP_LENGTH - 1 : GROUP_LENGTH;
+    updateUserCode(userCode.slice(0, index) + userCode.slice(index + 1), index);
+  });
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -133,10 +183,13 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
   });
 
   useEffect(() => {
+    const input = inputRef.current;
+    input?.addEventListener("beforeinput", handleBeforeInput);
     document.addEventListener("keydown", handleDocumentKeyDown);
     document.addEventListener("paste", handleDocumentPaste);
 
     return () => {
+      input?.removeEventListener("beforeinput", handleBeforeInput);
       document.removeEventListener("keydown", handleDocumentKeyDown);
       document.removeEventListener("paste", handleDocumentPaste);
     };
@@ -172,7 +225,12 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
             ref={inputRef}
             id="cli-auth-user-code"
             value={formatUserCode(userCode)}
-            onChange={(event) => updateUserCode(event.target.value)}
+            onChange={({ currentTarget }) =>
+              updateUserCode(
+                currentTarget.value,
+                currentTarget.selectionStart ?? currentTarget.value.length,
+              )
+            }
             placeholder="XXXX-XXXX"
             autoComplete="off"
             autoCapitalize="characters"

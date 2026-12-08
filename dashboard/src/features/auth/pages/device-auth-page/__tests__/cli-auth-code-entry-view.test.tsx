@@ -165,7 +165,7 @@ function renderView() {
   const onSubmit = vi.fn();
   const user = userEvent.setup();
   render(<CliAuthCodeEntryView onSubmit={onSubmit} />);
-  const input = screen.getByLabelText("One-time code");
+  const input = screen.getByLabelText<HTMLInputElement>("One-time code");
   return { onSubmit, user, input };
 }
 
@@ -199,6 +199,86 @@ describe("CliAuthCodeEntryView", () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith("CBTW-74V6");
+  });
+
+  it("keeps the caret at a middle deletion so the next character replaces it", async () => {
+    const { onSubmit, user, input } = renderView();
+    await user.type(input, "abcdefg");
+    expect(input).toHaveValue("ABCD-EFG");
+    expect(input.selectionStart).toBe(8);
+
+    await user.type(input, "{Backspace}", {
+      initialSelectionStart: 2,
+      initialSelectionEnd: 2,
+    });
+    expect(input).toHaveValue("ACDE-FG");
+    expect(input.selectionStart).toBe(1);
+
+    await user.keyboard("x");
+    expect(input).toHaveValue("AXCD-EFG");
+    expect(input.selectionStart).toBe(2);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [5, "{Backspace}", "ABCE-FG", 3],
+    [4, "{Delete}", "ABCD-FG", 4],
+  ])(
+    "deletes the adjacent code character across the separator at %i",
+    async (offset, key, value, caret) => {
+      const { onSubmit, user, input } = renderView();
+      await user.type(input, "abcdefg");
+      await user.type(input, key, {
+        initialSelectionStart: offset,
+        initialSelectionEnd: offset,
+      });
+
+      expect(input).toHaveValue(value);
+      expect(input.selectionStart).toBe(caret);
+      expect(onSubmit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps lowercase insertions together when formatting moves the separator", async () => {
+    const { onSubmit, user, input } = renderView();
+    await user.type(input, "abcde");
+    await user.type(input, "z", {
+      initialSelectionStart: 1,
+      initialSelectionEnd: 1,
+    });
+    expect(input).toHaveValue("AZBC-DE");
+    expect(input.selectionStart).toBe(2);
+
+    await user.keyboard("y");
+    expect(input).toHaveValue("AZYB-CDE");
+    expect(input.selectionStart).toBe(3);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the code when only the separator is selected and deleted", async () => {
+    const { onSubmit, user, input } = renderView();
+    await user.type(input, "abcdefg");
+    await user.type(input, "{Backspace}", {
+      initialSelectionStart: 4,
+      initialSelectionEnd: 5,
+    });
+
+    expect(input).toHaveValue("ABCD-EFG");
+    expect(input.selectionStart).toBe(4);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the caret after the separator when an inserted character is ignored", async () => {
+    const { onSubmit, user, input } = renderView();
+    await user.type(input, "abcdefg");
+    await user.type(input, "!", {
+      initialSelectionStart: 5,
+      initialSelectionEnd: 5,
+    });
+
+    expect(input).toHaveValue("ABCD-EFG");
+    expect(input.selectionStart).toBe(5);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("captures a code typed while the input is not focused", async () => {
