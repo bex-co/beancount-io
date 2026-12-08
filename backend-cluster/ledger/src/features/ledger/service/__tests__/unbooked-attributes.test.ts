@@ -234,6 +234,8 @@ const lunch = {
   date: "2026-01-05",
   payee: "Acme",
   narration: "Lunch",
+  tags: ["work"],
+  links: [],
   postings: [
     { account: "Expenses:Food", amount: "10", commodity: "EUR", price: null },
     { account: "Assets:Cash", amount: "-10", commodity: "EUR", price: null },
@@ -275,6 +277,8 @@ describe("a transaction the ledger did not book, in Fava's autocomplete reads", 
       date: "2026-01-06",
       payee: "Broker Co",
       narration: "Buy",
+      tags: [],
+      links: [],
       postings: [
         {
           account: "Assets:Broker",

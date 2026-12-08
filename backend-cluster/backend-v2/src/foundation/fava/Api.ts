@@ -3441,6 +3441,16 @@ export interface TransactionPublic {
   payee?: string | null;
   /** Narration */
   narration?: string | null;
+  /**
+   * Tags
+   * Transaction tags
+   */
+  tags?: string[];
+  /**
+   * Links
+   * Transaction links
+   */
+  links?: string[];
   /** Postings */
   postings: PostingPublic[];
 }

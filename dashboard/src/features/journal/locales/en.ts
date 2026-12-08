@@ -402,6 +402,10 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Narration",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message: "Add tags ({tagExample}) or links ({linkExample}) at the end.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "New Entry",
     description: "Dialog title for creating new journal entry",

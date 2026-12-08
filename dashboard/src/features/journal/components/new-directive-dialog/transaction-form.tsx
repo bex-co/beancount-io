@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -27,7 +28,9 @@ import { Plus, Trash2 } from "lucide-react";
 import {
   BulkEntriesDocument,
   GetLedgerNarrationTransactionsDocument,
+  GetLedgerNarrationTransactionsLegacyDocument,
   GetLedgerPayeeTransactionsDocument,
+  GetLedgerPayeeTransactionsLegacyDocument,
   LedgerEntryType,
   type BulkEntriesMutationVariables,
   type LedgerTransactionInput,
@@ -62,13 +65,18 @@ import {
   exceedsLedgerDigits,
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
+import { splitTransactionNarration } from "@/common/lib/beancount/transaction-narration";
 import {
   amountText,
   isCommaDecimalLanguage,
   readableAmount,
 } from "@/common/lib/beancount/typed-amount";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
-import { postingsFromTemplate } from "./transaction-template";
+import {
+  isMissingTransactionMarkers,
+  narrationFromTemplate,
+  postingsFromTemplate,
+} from "./transaction-template";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
@@ -121,6 +129,9 @@ export function TransactionForm({
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);
   const postingRowsRef = useRef<HTMLDivElement>(null);
+  const filledNarration = useRef<ReturnType<
+    typeof narrationFromTemplate
+  > | null>(null);
   const { primaryCurrency } = useLedger();
   // Blank amounts nothing can be inferred for are refused from the first
   // Create on, not while the reader is still clearing one to retype it.
@@ -261,24 +272,32 @@ export function TransactionForm({
   );
 
   // Picking a payee or a narration the ledger already has fills the entry
-  // from its last transaction, as Fava's form does: the other of the two and
-  // the postings, keeping the date and status (w5/1270). Only into a form
+  // from its last transaction, as Fava's form does: the other of the two,
+  // the tags, links and postings, keeping the date and status. Only into a form
   // whose other field and postings are still blank, and never over anything
   // typed while the lookup ran. A new payee has no transaction; it, and a
   // failed lookup, leave the form as it is, without a word.
   const client = useApolloClient();
-  const readTemplate = async (picked: "payee" | "narration", value: string) =>
+  const readTemplate = async (
+    picked: "payee" | "narration",
+    value: string,
+    legacy = false,
+  ) =>
     picked === "payee"
       ? (
           await client.query({
-            query: GetLedgerPayeeTransactionsDocument,
+            query: legacy
+              ? GetLedgerPayeeTransactionsLegacyDocument
+              : GetLedgerPayeeTransactionsDocument,
             variables: { ledgerId, payee: value },
             fetchPolicy: "network-only",
           })
         ).data?.getLedgerPayeeTransactions
       : (
           await client.query({
-            query: GetLedgerNarrationTransactionsDocument,
+            query: legacy
+              ? GetLedgerNarrationTransactionsLegacyDocument
+              : GetLedgerNarrationTransactionsDocument,
             variables: { ledgerId, narration: value },
             fetchPolicy: "network-only",
           })
@@ -300,10 +319,21 @@ export function TransactionForm({
     const draft = () =>
       JSON.stringify(form.getValues([picked, other, "postings"]));
     const before = draft();
-    const template = await readTemplate(picked, value).catch(() => null);
+    const template = await readTemplate(picked, value).catch(
+      (error: unknown) =>
+        isMissingTransactionMarkers(error)
+          ? readTemplate(picked, value, true).catch(() => null)
+          : null,
+    );
     if (!template || draft() !== before) return;
-    const text = template[other];
-    if (text) form.setValue(other, text, { shouldDirty: true });
+    if (picked === "narration" && template.payee) {
+      form.setValue("payee", template.payee, { shouldDirty: true });
+    }
+    const narration = narrationFromTemplate(template);
+    if (narration.displayed) {
+      form.setValue("narration", narration.displayed, { shouldDirty: true });
+      filledNarration.current = narration;
+    }
     const date = form.getValues("date");
     replace(
       postingsFromTemplate(template.postings, primaryCurrency, (account) => {
@@ -367,11 +397,15 @@ export function TransactionForm({
       }
 
       // Create transaction input
+      // An untouched template may contain literal marker text in its original narration.
+      const inherited = filledNarration.current;
       const transactionInput: LedgerTransactionInput = {
         date: data.date,
         flag: data.flag,
         payee: data.payee,
-        narration: data.narration,
+        ...(inherited && inherited.displayed === data.narration
+          ? inherited.values
+          : splitTransactionNarration(data.narration)),
         postings: ledgerPostings,
       };
 
@@ -389,6 +423,7 @@ export function TransactionForm({
 
       if (result.data?.bulkEntries.success) {
         // Reset form
+        filledNarration.current = null;
         checkBlanks.current = false;
         form.reset({
           date: todayIsoDate(),
@@ -606,11 +641,20 @@ export function TransactionForm({
                     <NarrationsCombobox
                       ledgerId={ledgerId}
                       value={field.value ?? ""}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        filledNarration.current = null;
+                        field.onChange(value);
+                      }}
                       onPick={() => void fillFromLastTransaction("narration")}
                       placeholder={t("journal.narrationPlaceholder")}
                     />
                   </FormControl>
+                  <FormDescription>
+                    {t("journal.narrationTagsAndLinksHint", {
+                      tagExample: "#trip",
+                      linkExample: "^inv-1",
+                    })}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

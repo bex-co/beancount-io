@@ -443,6 +443,11 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Popis",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Na koniec pridajte značky ({tagExample}) alebo odkazy ({linkExample}).",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Nový záznam",
     description: "Dialog title for creating new journal entry",

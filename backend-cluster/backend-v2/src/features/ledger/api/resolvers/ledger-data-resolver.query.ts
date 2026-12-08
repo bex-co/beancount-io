@@ -105,6 +105,12 @@ class Transaction {
   @Field(() => String, { nullable: true })
   narration?: string;
 
+  @Field(() => [String], { nullable: true })
+  tags?: string[];
+
+  @Field(() => [String], { nullable: true })
+  links?: string[];
+
   @Field(() => [Posting])
   postings: Posting[];
 }
@@ -421,6 +427,8 @@ export class LedgerDataQueryResolver {
       date: data.date,
       payee: data.payee || undefined,
       narration: data.narration ?? undefined,
+      tags: data.tags,
+      links: data.links,
       postings: data.postings.map((posting) => ({
         account: posting.account,
         amount: posting.amount,
@@ -451,6 +459,8 @@ export class LedgerDataQueryResolver {
       date: data.date,
       payee: data.payee || undefined,
       narration: data.narration ?? undefined,
+      tags: data.tags,
+      links: data.links,
       postings: data.postings.map((posting) => ({
         account: posting.account,
         amount: posting.amount,

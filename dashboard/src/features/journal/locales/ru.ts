@@ -443,6 +443,10 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Описание",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message: "Добавьте теги ({tagExample}) или ссылки ({linkExample}) в конце.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Новая запись",
     description: "Dialog title for creating new journal entry",

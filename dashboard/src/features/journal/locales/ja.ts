@@ -380,6 +380,11 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "説明",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "末尾にタグ（{tagExample}）やリンク（{linkExample}）を追加できます。",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "新しいエントリ",
     description: "Dialog title for creating new journal entry",

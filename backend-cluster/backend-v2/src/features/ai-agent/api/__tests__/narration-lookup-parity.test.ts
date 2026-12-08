@@ -116,10 +116,14 @@ async function fixture(
       return JSON.parse(content.text);
     },
     gqlDocument,
-    gql: (kind: "narration" | "payee", value?: string) =>
+    gql: (
+      kind: "narration" | "payee",
+      value?: string,
+      includeMarkers = false,
+    ) =>
       gqlDocument(
         `query($ledgerId: String!, $${kind}: String!) {
-          getLedger${kind === "narration" ? "Narration" : "Payee"}Transactions(ledgerId: $ledgerId, ${kind}: $${kind}) { ${fields} }
+          getLedger${kind === "narration" ? "Narration" : "Payee"}Transactions(ledgerId: $ledgerId, ${kind}: $${kind}) { ${fields}${includeMarkers ? " tags links" : ""} }
         }`,
         { ledgerId: "alice/main", [kind]: value },
       ),
@@ -132,6 +136,36 @@ async function fixture(
 }
 
 describe("transaction lookup adapter parity", () => {
+  it("retains the booked transaction's tags and links on both lookups and all surfaces", async () => {
+    const transaction = {
+      ...blank,
+      payee: "Wine-Tarner Cable",
+      narration: "Coffee",
+      tags: ["trip", "work/2026"],
+      links: ["inv-1"],
+    };
+    const f = await fixture(transaction);
+    try {
+      for (const kind of ["narration", "payee"] as const) {
+        const value = transaction[kind];
+        const query = `?${resourceQuery({ [kind]: value })}`;
+        const uri =
+          kind === "narration"
+            ? base + query
+            : `beancount://alice/main/payee-transactions/${encodeURIComponent(value)}`;
+        expect(await f.mcp(uri)).toEqual(transaction);
+        const response = await f.rest(query, kind);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(transaction);
+        const gql = await f.gql(kind, value, true);
+        expect(gql.errors).toBeUndefined();
+        expect(Object.values(gql.data ?? {})).toEqual([transaction]);
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
   it("advertises and expands an explicit empty narration, preserving both lookup results", async () => {
     const f = await fixture();
     try {

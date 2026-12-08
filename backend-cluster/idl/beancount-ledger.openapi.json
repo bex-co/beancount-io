@@ -14939,6 +14939,22 @@
             ],
             "title": "Narration"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Transaction tags"
+          },
+          "links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Links",
+            "description": "Transaction links"
+          },
           "postings": {
             "items": {
               "$ref": "#/components/schemas/PostingPublic"

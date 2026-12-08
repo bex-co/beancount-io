@@ -476,6 +476,8 @@ export class LedgerDataService implements ILedgerDataService {
           date: directive.date,
           payee: directive.payee ?? null,
           narration: directive.narration ?? "",
+          tags: [...directive.tags],
+          links: [...directive.links],
           postings: directive.postings.map((posting) => ({
             account: posting.account,
             amount: posting.units?.number ?? "",

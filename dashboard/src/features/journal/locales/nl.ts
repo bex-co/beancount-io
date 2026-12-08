@@ -404,6 +404,11 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Omschrijving",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Voeg tags ({tagExample}) of links ({linkExample}) toe aan het einde.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Nieuwe boeking",
     description: "Dialog title for creating new journal entry",

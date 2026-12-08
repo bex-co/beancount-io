@@ -423,6 +423,11 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "Descripció",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Afegiu etiquetes ({tagExample}) o enllaços ({linkExample}) al final.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Entrada nova",
     description: "Dialog title for creating new journal entry",

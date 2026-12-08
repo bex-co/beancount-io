@@ -443,6 +443,11 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Опис",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Додайте теги ({tagExample}) або посилання ({linkExample}) в кінці.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Новий запис",
     description: "Dialog title for creating new journal entry",

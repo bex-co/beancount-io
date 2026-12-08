@@ -379,6 +379,10 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "서술",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message: "끝에 태그({tagExample})나 링크({linkExample})를 추가하세요.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "새 항목",
     description: "Dialog title for creating new journal entry",

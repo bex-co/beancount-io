@@ -614,6 +614,8 @@ type Transaction {
   date: String!
   payee: String
   narration: String
+  tags: [String!]
+  links: [String!]
   postings: [Posting!]!
 }
 

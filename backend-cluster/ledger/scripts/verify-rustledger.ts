@@ -2278,7 +2278,7 @@ async function verifyTransactionLookups(): Promise<void> {
 2024-04-01 * "Store" "Buying groceries"
   Assets:Cash -10 USD
   Expenses:Food 10 USD
-2024-04-01 * "Store" "Buying groceries"
+2024-04-01 * "Store" "Buying groceries" #shopping ^invoice-1
   Assets:Cash -12 USD
   Expenses:Food 12 USD
 2024-05-01 * "Narration only"
@@ -2318,6 +2318,8 @@ async function verifyTransactionLookups(): Promise<void> {
     date: "2024-03-01",
     payee: "Broker",
     narration: "",
+    tags: [],
+    links: [],
     postings: [
       { account: "Assets:Shares", amount: "2", commodity: "HOOL", price: "30" },
       { account: "Assets:Cash", amount: "-60", commodity: "USD", price: null },
@@ -2349,6 +2351,8 @@ async function verifyTransactionLookups(): Promise<void> {
     date: "2024-04-01",
     payee: "Store",
     narration: "Buying groceries",
+    tags: ["shopping"],
+    links: ["invoice-1"],
     postings: [
       { account: "Assets:Cash", amount: "-12", commodity: "USD", price: null },
       { account: "Expenses:Food", amount: "12", commodity: "USD", price: null },
@@ -2357,6 +2361,10 @@ async function verifyTransactionLookups(): Promise<void> {
   assert(
     groceries?.narration === "Buying groceries",
     "nonempty narration lookup retains same-date later-source ordering",
+  );
+  deepStrictEqual(
+    await service.getPayeeTransactions({ ...params, payee: "Store" }),
+    groceries,
   );
   const noPayee = await service.getNarrationTransactions({
     ...params,

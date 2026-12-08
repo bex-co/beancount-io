@@ -52,6 +52,8 @@ const earlierGroceries = transaction("2024-04-01", {
 const laterGroceries = transaction("2024-04-01", {
   payee: "Store",
   narration: "Buying groceries",
+  tags: ["project/food", "shopping"],
+  links: ["invoice-1"],
   postings: [
     { account: "Assets:Cash", units: { number: "-12", currency: "USD" } },
     { account: "Expenses:Food", units: { number: "12", currency: "USD" } },
@@ -104,6 +106,8 @@ describe("transaction lookups with native omitted narration", () => {
     date: "2024-03-01",
     payee: "Broker",
     narration: "",
+    tags: [],
+    links: [],
     postings: [
       { account: "Assets:Shares", amount: "2", commodity: "HOOL", price: "30" },
       { account: "Assets:Cash", amount: "-60", commodity: "USD", price: null },
@@ -159,6 +163,8 @@ describe("transaction lookups with native omitted narration", () => {
       date: "2024-04-01",
       payee: "Store",
       narration: "Buying groceries",
+      tags: ["project/food", "shopping"],
+      links: ["invoice-1"],
       postings: [
         {
           account: "Assets:Cash",
@@ -173,6 +179,15 @@ describe("transaction lookups with native omitted narration", () => {
           price: null,
         },
       ],
+    });
+  });
+
+  it("preserves the selected transaction's tags and links through a payee lookup", async () => {
+    await expect(
+      service().getPayeeTransactions({ ...params, payee: "Store" }),
+    ).resolves.toMatchObject({
+      tags: ["project/food", "shopping"],
+      links: ["invoice-1"],
     });
   });
 

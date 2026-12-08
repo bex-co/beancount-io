@@ -87,6 +87,8 @@ const CASES: Array<[string, string, Read[]]> = [
           date: "2026-01-05",
           payee: "Acme",
           narration: "Lunch",
+          tags: ["work"],
+          links: [],
           postings: [
             leg("Expenses:Food", "10", "EUR"),
             leg("Assets:Cash", "-10", "EUR"),
@@ -100,6 +102,8 @@ const CASES: Array<[string, string, Read[]]> = [
           date: "2026-01-06",
           payee: "Broker Co",
           narration: "Buy",
+          tags: [],
+          links: [],
           postings: [
             leg("Assets:Broker", "5", "QAX"),
             leg("Assets:Cash", "-50", "USD"),
@@ -150,6 +154,8 @@ const CASES: Array<[string, string, Read[]]> = [
           date: "2026-01-05",
           payee: "Acme",
           narration: "Lunch",
+          tags: [],
+          links: [],
           postings: [
             leg("Expenses:Food", "10", "USD"),
             leg("Assets:Cash", "-10", "USD"),

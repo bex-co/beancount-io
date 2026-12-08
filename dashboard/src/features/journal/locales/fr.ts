@@ -423,6 +423,11 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Libellé",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Ajoutez les étiquettes ({tagExample}) ou les liens ({linkExample}) à la fin.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Nouvelle écriture",
     description: "Dialog title for creating new journal entry",

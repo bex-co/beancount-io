@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   parseDecimalNumber,
   sumDecimalNumbers,
@@ -14,6 +15,37 @@ export type TemplatePosting = {
   commodity: string;
   price: string | null;
 };
+
+export function isMissingTransactionMarkers(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(
+      ({ extensions, message }) =>
+        extensions?.code === "GRAPHQL_VALIDATION_FAILED" &&
+        /^Cannot query field "(?:tags|links)" on type "Transaction"\./.test(
+          message,
+        ),
+    )
+  );
+}
+
+export function narrationFromTemplate(template: {
+  narration: string | null;
+  tags?: string[] | null;
+  links?: string[] | null;
+}) {
+  const narration = template.narration?.trim() ?? "";
+  const tags = template.tags?.length ? template.tags : undefined;
+  const links = template.links?.length ? template.links : undefined;
+  const displayed = [
+    narration,
+    ...(tags ?? []).map((tag) => `#${tag}`),
+    ...(links ?? []).map((link) => `^${link}`),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return { displayed, values: { narration, tags, links } };
+}
 
 /**
  * The postings New Entry fills from a payee's or narration's last

@@ -423,6 +423,11 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Descrição",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Adicione etiquetas ({tagExample}) ou links ({linkExample}) no final.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Novo lançamento",
     description: "Dialog title for creating new journal entry",

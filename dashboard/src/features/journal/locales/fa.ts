@@ -406,6 +406,11 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "شرح",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "در پایان، برچسب (⁦{tagExample}⁩) یا پیوند (⁦{linkExample}⁩) اضافه کنید.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "ثبت جدید",
     description: "Dialog title for creating new journal entry",

@@ -379,6 +379,10 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "备注",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message: "在末尾添加标签（{tagExample}）或链接（{linkExample}）。",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "新建条目",
     description: "Dialog title for creating new journal entry",

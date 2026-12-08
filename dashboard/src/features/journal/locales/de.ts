@@ -404,6 +404,11 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Beschreibung",
     description: "Placeholder for narration field",
   },
+  "journal.narrationTagsAndLinksHint": {
+    message:
+      "Fügen Sie am Ende Tags ({tagExample}) oder Links ({linkExample}) hinzu.",
+    description: "Hint for adding tags and links after transaction narration",
+  },
   "journal.newEntry": {
     message: "Neuer Eintrag",
     description: "Dialog title for creating new journal entry",

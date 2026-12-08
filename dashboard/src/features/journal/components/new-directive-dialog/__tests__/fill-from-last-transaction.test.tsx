@@ -30,24 +30,47 @@ const transaction = (
   payee: string | null,
   narration: string,
   postings: ReturnType<typeof posting>[],
-) => ({ __typename: "Transaction", payee, narration, postings });
+  tags: string[] = [],
+  links: string[] = [],
+) => ({ __typename: "Transaction", payee, narration, postings, tags, links });
 
 /** The fixture ledger's last transaction for each payee and narration. */
 const LAST_BY_PAYEE: Record<string, ReturnType<typeof transaction>> = {
-  "WHOLE FOODS": transaction("WHOLE FOODS", "Groceries", [
-    posting("Assets:Bank:Checking", "-62.10"),
-    posting("Expenses:Food:Groceries", "62.10"),
-  ]),
+  "WHOLE FOODS": transaction(
+    "WHOLE FOODS",
+    "Groceries",
+    [
+      posting("Assets:Bank:Checking", "-62.10"),
+      posting("Expenses:Food:Groceries", "62.10"),
+    ],
+    ["trip"],
+    ["invoice-1"],
+  ),
   "OLD CARD SHOP": transaction("OLD CARD SHOP", "Gift", [
     posting("Liabilities:OldCard", "-20.00"),
     posting("Expenses:Gifts", "20.00"),
   ]),
+  "LITERAL SHOP": transaction(
+    "LITERAL SHOP",
+    "Coffee #receipt",
+    [
+      posting("Assets:Cash", "-4.50"),
+      posting("Expenses:Food:Groceries", "4.50"),
+    ],
+    ["trip"],
+  ),
 };
 const LAST_BY_NARRATION: Record<string, ReturnType<typeof transaction>> = {
-  "Buying groceries": transaction("Farmer Fresh", "Buying groceries", [
-    posting("Liabilities:US:Chase:Slate", "-86.31"),
-    posting("Expenses:Food:Groceries", "86.31"),
-  ]),
+  "Buying groceries": transaction(
+    "Farmer Fresh",
+    "Buying groceries",
+    [
+      posting("Liabilities:US:Chase:Slate", "-86.31"),
+      posting("Expenses:Food:Groceries", "86.31"),
+    ],
+    ["shopping"],
+    ["list-1"],
+  ),
 };
 const directive = (account: string, closedAt: string | null = null) => ({
   __typename: "LedgerAccountItem",
@@ -61,7 +84,7 @@ const directive = (account: string, closedAt: string | null = null) => ({
   closeEntryHash: null,
 });
 
-type Lookup = "answer" | "fail" | "hold";
+type Lookup = "answer" | "fail" | "hold" | "legacy";
 
 const clients: ApolloClient[] = [];
 afterEach(() => {
@@ -95,6 +118,16 @@ function renderForm(lookup: Lookup = "answer") {
               observer.error(new Error("lookup failed"));
             } else if (lookup === "hold") {
               held.push(() => answer(data));
+            } else if (lookup === "legacy" && !name.endsWith("Legacy")) {
+              observer.next({
+                errors: [
+                  {
+                    message: 'Cannot query field "tags" on type "Transaction".',
+                    extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+                  },
+                ],
+              });
+              observer.complete();
             } else {
               answer(data);
             }
@@ -102,7 +135,12 @@ function renderForm(lookup: Lookup = "answer") {
           switch (name) {
             case "GetLedgerPayees":
               return answer({
-                getLedgerPayees: ["WHOLE FOODS", "OLD CARD SHOP", "NEW SHOP"],
+                getLedgerPayees: [
+                  "WHOLE FOODS",
+                  "OLD CARD SHOP",
+                  "LITERAL SHOP",
+                  "NEW SHOP",
+                ],
               });
             case "GetLedgerNarrations":
               return answer({
@@ -131,15 +169,26 @@ function renderForm(lookup: Lookup = "answer") {
             case "GetLedger":
               return answer({ getLedger: null });
             case "GetLedgerPayeeTransactions":
+            case "GetLedgerPayeeTransactionsLegacy": {
+              const payee = LAST_BY_PAYEE[variables.payee as string];
               return answerLookup({
                 getLedgerPayeeTransactions:
-                  LAST_BY_PAYEE[variables.payee as string] ?? null,
+                  payee && name.endsWith("Legacy")
+                    ? { ...payee, tags: undefined, links: undefined }
+                    : (payee ?? null),
               });
+            }
             case "GetLedgerNarrationTransactions":
+            case "GetLedgerNarrationTransactionsLegacy": {
+              const narration =
+                LAST_BY_NARRATION[variables.narration as string];
               return answerLookup({
                 getLedgerNarrationTransactions:
-                  LAST_BY_NARRATION[variables.narration as string] ?? null,
+                  narration && name.endsWith("Legacy")
+                    ? { ...narration, tags: undefined, links: undefined }
+                    : (narration ?? null),
               });
+            }
             case "BulkEntries":
               return answer({
                 bulkEntries: {
@@ -164,7 +213,9 @@ function renderForm(lookup: Lookup = "answer") {
     user: userEvent.setup(),
     requests,
     lookups: () =>
-      requests.filter((request) => request.name.endsWith("Transactions")),
+      requests.filter((request) =>
+        /Transactions(?:Legacy)?$/.test(request.name),
+      ),
     release: () => act(async () => held.splice(0).forEach((send) => send())),
   };
 }
@@ -196,6 +247,90 @@ async function pick(
   await user.click(await screen.findByRole("option", { name: option }));
 }
 
+describe("New Entry narration markers (w5/1350)", () => {
+  it.each([
+    {
+      typed: "Café #trip ^inv-1",
+      saved: { narration: "Café", tags: ["trip"], links: ["inv-1"] },
+    },
+    {
+      typed: "Check #1042 for rent",
+      saved: { narration: "Check #1042 for rent" },
+    },
+  ])(
+    "saves $typed in the correct transaction fields",
+    async ({ typed, saved }) => {
+      const { user, requests } = renderForm();
+      await ready();
+      await user.type(field("combobox", "Narration"), typed);
+      await user.type(field("combobox", "Posting 1 account"), "Assets:Cash");
+      await user.click(
+        await screen.findByRole("option", { name: "Assets:Cash" }),
+      );
+      await user.type(field("spinbutton", "Posting 1 amount"), "-4.50");
+      await user.type(
+        field("combobox", "Posting 2 account"),
+        "Expenses:Food:Groceries",
+      );
+      await user.click(
+        await screen.findByRole("option", { name: "Expenses:Food:Groceries" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Create Transaction Entry" }),
+      );
+      await waitFor(() =>
+        expect(requests.some(({ name }) => name === "BulkEntries")).toBe(true),
+      );
+      const write = requests.find(({ name }) => name === "BulkEntries");
+      const [entry] = write?.variables.entries as {
+        transaction: Record<string, unknown>;
+      }[];
+      const { narration, tags, links } = entry!.transaction;
+      expect({ narration, tags, links }).toEqual(saved);
+    },
+  );
+
+  it("keeps a template's literal trailing text separate from inherited tags", async () => {
+    const { user, requests } = renderForm();
+    await ready();
+    await pick(user, "Payee", "LITERAL", "LITERAL SHOP");
+    await waitFor(() =>
+      expect(field("combobox", "Narration")).toHaveValue(
+        "Coffee #receipt #trip",
+      ),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Create Transaction Entry" }),
+    );
+    await waitFor(() =>
+      expect(
+        requests.find(({ name }) => name === "BulkEntries")?.variables.entries,
+      ).toEqual([
+        expect.objectContaining({
+          transaction: expect.objectContaining({
+            narration: "Coffee #receipt",
+            tags: ["trip"],
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("still fills the previous text and postings when the server has the older schema", async () => {
+    const { user, lookups } = renderForm("legacy");
+    await ready();
+    await pick(user, "Payee", "WHOLE", "WHOLE FOODS");
+    await waitFor(() =>
+      expect(field("combobox", "Narration")).toHaveValue("Groceries"),
+    );
+    expect(shown(1)).toEqual(["Assets:Bank:Checking", "-62.10", "USD"]);
+    expect(lookups().map(({ name }) => name)).toEqual([
+      "GetLedgerPayeeTransactions",
+      "GetLedgerPayeeTransactionsLegacy",
+    ]);
+  });
+});
+
 /**
  * Fava fills New Entry from the last transaction of a payee or narration the
  * reader picks; the web form kept whatever was typed, so every repeat
@@ -209,7 +344,9 @@ describe("New Entry fills from a picked payee's last transaction (w5/1270)", () 
     await pick(user, "Payee", "WHOLE", "WHOLE FOODS");
 
     await waitFor(() =>
-      expect(field("combobox", "Narration")).toHaveValue("Groceries"),
+      expect(field("combobox", "Narration")).toHaveValue(
+        "Groceries #trip ^invoice-1",
+      ),
     );
     expect(shown(1)).toEqual(["Assets:Bank:Checking", "-62.10", "USD"]);
     expect(shown(2)).toEqual(["Expenses:Food:Groceries", "62.10", "USD"]);
@@ -237,6 +374,8 @@ describe("New Entry fills from a picked payee's last transaction (w5/1270)", () 
           flag: "*",
           payee: "WHOLE FOODS",
           narration: "Groceries",
+          tags: ["trip"],
+          links: ["invoice-1"],
           postings: [
             {
               account: "Assets:Bank:Checking",
@@ -337,6 +476,9 @@ describe("New Entry fills from a picked narration's last transaction (w5/1270)",
     );
     expect(shown(1)).toEqual(["Liabilities:US:Chase:Slate", "-86.31", "USD"]);
     expect(shown(2)).toEqual(["Expenses:Food:Groceries", "86.31", "USD"]);
+    expect(field("combobox", "Narration")).toHaveValue(
+      "Buying groceries #shopping ^list-1",
+    );
   });
 
   it("keeps a typed payee and fills nothing else", async () => {
