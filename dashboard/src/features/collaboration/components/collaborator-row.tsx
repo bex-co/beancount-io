@@ -22,11 +22,7 @@ export function CollaboratorRow({
   const name = fullName || login || t("collaboration.unknownUser");
   const nameWithLogin =
     fullName && login && fullName !== login ? `${fullName} (${login})` : name;
-
-  const formatCreated = (created: string | null) => {
-    if (!created) return t("common.unknown");
-    return formatDateISO(created) || t("common.unknown");
-  };
+  const joined = collaborator.created && formatDateISO(collaborator.created);
 
   const getPermissionLabel = (permission: string | null) => {
     if (!permission) return t("collaboration.read");
@@ -44,31 +40,38 @@ export function CollaboratorRow({
 
   return (
     <TableRow>
-      <TableCell className="flex items-center space-x-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
-          <User className="h-4 w-4 text-muted-foreground" />
-        </div>
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <bdi className="font-medium text-muted-foreground">{name}</bdi>
-            {collaborator.isAdmin && (
-              <Badge variant="secondary" className="text-xs">
-                <Shield className="h-3 w-3 mr-1" />
-                {t("collaboration.admin")}
-              </Badge>
+      <TableCell>
+        <div className="flex items-center gap-3">
+          <div className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted @sm/collaborators:flex">
+            <User className="size-4 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <bdi className="min-w-0 wrap-anywhere font-medium text-muted-foreground">
+                {name}
+              </bdi>
+              {collaborator.isAdmin && (
+                <Badge variant="secondary" className="text-xs">
+                  <Shield className="size-3" aria-hidden="true" />
+                  {t("collaboration.admin")}
+                </Badge>
+              )}
+            </div>
+            {collaborator.email && (
+              <bdi className="block wrap-anywhere text-sm text-muted-foreground @2xl/collaborators:hidden">
+                {collaborator.email}
+              </bdi>
             )}
           </div>
         </div>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <TableCell className="hidden @2xl/collaborators:table-cell">
+        <bdi className="block wrap-anywhere text-muted-foreground">
           {collaborator.email || t("collaboration.noEmail")}
-        </div>
+        </bdi>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          {formatCreated(collaborator.created)}
-        </div>
+      <TableCell className="hidden whitespace-nowrap text-muted-foreground @2xl/collaborators:table-cell">
+        <bdi dir={joined ? "ltr" : "auto"}>{joined || t("common.unknown")}</bdi>
       </TableCell>
       <TableCell>
         <Badge

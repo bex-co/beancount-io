@@ -48,6 +48,8 @@ import type {
 import { useLedgerCollaborators } from "./use-ledger-collaborators";
 import { RemoveCollaboratorDialog } from "./remove-collaborator-dialog";
 
+const tableClassName = "wrap-normal @max-sm/collaborators:[&_:is(th,td)]:px-1";
+
 type Removal = {
   ledgerId: string;
   login: string;
@@ -232,7 +234,7 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
           {t("page.settings.collaboratorsDescription")}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="@container/collaborators space-y-4">
         <LedgerAdminPermission>
           {limits && collaborators.length > 0 && (
             <LimitIndicator
@@ -252,27 +254,30 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
               <Skeleton className="h-10 w-45" />
             </div>
             <div className="rounded-md border">
-              <Table aria-labelledby={titleId}>
+              <Table aria-labelledby={titleId} className={tableClassName}>
                 <TableBody>
                   {Array.from({ length: 3 }).map((_, i) => (
                     <TableRow key={i}>
-                      <TableCell className="flex items-center space-x-3">
-                        <Skeleton className="h-8 w-8 rounded-full" />
-                        <div className="space-y-2">
-                          <Skeleton className="h-4 w-37.5" />
+                      <TableCell className="@2xl/collaborators:min-w-44">
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="hidden size-8 shrink-0 rounded-full @sm/collaborators:block" />
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <Skeleton className="h-4 w-full max-w-37.5" />
+                            <Skeleton className="h-3 w-full max-w-32 @2xl/collaborators:hidden" />
+                          </div>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <Skeleton className="h-4 w-45" />
+                      <TableCell className="hidden w-1/3 @2xl/collaborators:table-cell">
+                        <Skeleton className="h-4 w-full max-w-45" />
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">
+                      <TableCell className="hidden w-px @2xl/collaborators:table-cell">
                         <Skeleton className="h-4 w-25" />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="w-px">
                         <Skeleton className="h-5 w-15" />
                       </TableCell>
-                      <TableCell className="text-end">
-                        <Skeleton className="h-8 w-8 ml-auto" />
+                      <TableCell className="w-px text-end">
+                        <Skeleton className="ms-auto size-8" />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -348,18 +353,22 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
         {collaboratorsLoaded && collaborators.length > 0 && (
           <div className="space-y-4">
             <div className="rounded-md border">
-              <Table aria-labelledby={titleId}>
+              <Table aria-labelledby={titleId} className={tableClassName}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t("collaboration.user")}</TableHead>
-                    <TableHead className="hidden md:table-cell">
+                    <TableHead className="@2xl/collaborators:min-w-44">
+                      {t("collaboration.user")}
+                    </TableHead>
+                    <TableHead className="hidden w-1/3 @2xl/collaborators:table-cell">
                       {t("auth.email")}
                     </TableHead>
-                    <TableHead className="hidden md:table-cell">
+                    <TableHead className="hidden w-px whitespace-nowrap @2xl/collaborators:table-cell">
                       {t("collaboration.joined")}
                     </TableHead>
-                    <TableHead>{t("collaboration.permission")}</TableHead>
-                    <TableHead className="w-20 text-end">
+                    <TableHead className="w-px whitespace-nowrap">
+                      {t("collaboration.permission")}
+                    </TableHead>
+                    <TableHead className="w-px whitespace-nowrap text-end">
                       {t("common.actions")}
                     </TableHead>
                   </TableRow>

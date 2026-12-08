@@ -89,7 +89,7 @@ function setup(initialMembers = fixtureMembers) {
                       ...member,
                       isAdmin: false,
                       lastLogin: null,
-                      email: null,
+                      email: `${member.login}@example.com`,
                       created: null,
                       active: true,
                       permission: "read",
@@ -187,6 +187,15 @@ function setup(initialMembers = fixtureMembers) {
 }
 
 describe("Removing a ledger collaborator", () => {
+  it("keeps the email with the member name for a compact table", async () => {
+    setup();
+    const memberName = await screen.findByText("Sample Alex");
+    const memberCell = memberName.closest("td")!;
+    expect(
+      within(memberCell).getByText("fixture-alex@example.com"),
+    ).toBeInTheDocument();
+  });
+
   it("names each action for the display name or fallback username", async () => {
     const { rowButton } = setup();
     await screen.findByText("Sample Alex");
