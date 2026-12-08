@@ -299,6 +299,7 @@ const getStyles = (theme: ColorTheme) =>
       marginBottom: 5,
       textTransform: "uppercase",
       letterSpacing: letterSpacing(0.4),
+      textAlign: LEADING_TEXT_ALIGN,
     },
     chipRow: {
       flexDirection: "row",
