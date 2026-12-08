@@ -651,7 +651,7 @@ export function HierarchyList({
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l from-card to-transparent sm:hidden"
+          className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
         />
       </div>
     </>

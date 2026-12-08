@@ -63,3 +63,43 @@ export function parseRules(css: string): Map<string, string> {
   }
   return rules;
 }
+
+type Side = "left" | "right";
+
+/**
+ * Which side an edge fade sits on, and which side its gradient starts from
+ * (its `from-` colour, the solid one), on a narrow screen left-to-right and
+ * right-to-left, from the CSS its classes compile to. jsdom has no layout.
+ * Rules apply in the order the sheet lists them, which `parseRules` keeps;
+ * those under a media query (`sm:hidden`) are left out.
+ */
+export async function edgeFadeSides(
+  element: Element,
+): Promise<Record<"ltr" | "rtl", { edge?: Side; solid?: Side }>> {
+  const classes = new Set(element.classList);
+  const rules = parseRules(await compileAppCss([...classes]));
+  const sides = (dir: "ltr" | "rtl") => {
+    const end: Side = dir === "rtl" ? "left" : "right";
+    const start: Side = dir === "rtl" ? "right" : "left";
+    let edge: Side | undefined;
+    let solid: Side | undefined;
+    for (const [name, body] of rules) {
+      if (!classes.has(name) || body.includes("@media")) continue;
+      const only = /:dir\((ltr|rtl)\)/.exec(body)?.[1];
+      if (only && only !== dir) continue;
+      for (const [, property, value] of body.matchAll(
+        /([a-z-]+):\s*([^;]+);/g,
+      )) {
+        if (property === "inset-inline-end") edge = end;
+        else if (property === "inset-inline-start") edge = start;
+        else if (property === "left" || property === "right") edge = property;
+        else if (property === "--tw-gradient-position") {
+          const to = /^to (left|right)\b/.exec(value.trim())?.[1];
+          if (to) solid = to === "left" ? "right" : "left";
+        }
+      }
+    }
+    return { edge, solid };
+  };
+  return { ltr: sides("ltr"), rtl: sides("rtl") };
+}

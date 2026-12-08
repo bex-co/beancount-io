@@ -106,7 +106,7 @@ export function OptionsTableSection({
           </div>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px end-px w-6 rounded-e-md bg-gradient-to-l from-card to-transparent sm:hidden"
+            className="pointer-events-none absolute inset-y-px end-px w-6 rounded-e-md bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
           />
         </div>
       </CardContent>

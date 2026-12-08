@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { compileAppCss, parseRules } from "@/test/tailwind";
+import { compileAppCss, edgeFadeSides, parseRules } from "@/test/tailwind";
 import { OptionsTableSection } from "../options-table-section";
 
 /**
@@ -60,5 +60,24 @@ describe("Settings options table columns", () => {
     expect(
       screen.getByRole("table", { name: "Beancount Options" }),
     ).toBeInTheDocument();
+  });
+
+  it("fades the edge where values are cut off, solid at that edge", async () => {
+    // Persian drew it on the left but solid toward the middle, so "Assets"
+    // read as a faded "As" and a solid "sets" (w5/1303).
+    const { container } = render(
+      <OptionsTableSection
+        title="Beancount Options"
+        description="Options"
+        docUrl="https://beancount.github.io/docs/"
+        entries={[{ name: "name_assets", value: "Assets" }]}
+      />,
+    );
+    const fade = container.querySelector('[aria-hidden="true"].sm\\:hidden')!;
+    expect(fade).not.toBeNull();
+    expect(await edgeFadeSides(fade)).toEqual({
+      ltr: { edge: "right", solid: "right" },
+      rtl: { edge: "left", solid: "left" },
+    });
   });
 });

@@ -5,7 +5,7 @@ import { HierarchyList } from "../hierarchy-list";
 import { HierarchyListCard } from "../hierarchy-list-card";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { copiedPlainText } from "@/test/plain-text-copy";
-import { compileAppCss, parseRules } from "@/test/tailwind";
+import { compileAppCss, edgeFadeSides, parseRules } from "@/test/tailwind";
 
 const accountNames = [
   "Assets:US:Checking",
@@ -1308,6 +1308,25 @@ describe("HierarchyList scroll region (w0/014)", () => {
 
     await user.tab();
     expect(region).toHaveFocus();
+  });
+
+  it("fades the edge where amounts are cut off, solid at that edge", async () => {
+    // Persian drew it on the left but solid toward the middle, so "VACHR"
+    // read as a faded "VA" and a solid "CHR" (w5/1303).
+    render(
+      <HierarchyList
+        data={[]}
+        ariaLabel="Net Profit"
+        summaryRows={[{ label: "Net Profit", balance: { USD: -100 } }]}
+      />,
+    );
+    const region = screen.getByRole("region", { name: "Net Profit" });
+    const fade = region.nextElementSibling!;
+    expect(fade).toHaveAttribute("aria-hidden", "true");
+    expect(await edgeFadeSides(fade)).toEqual({
+      ltr: { edge: "right", solid: "right" },
+      rtl: { edge: "left", solid: "left" },
+    });
   });
 });
 

@@ -93,34 +93,47 @@ function formatColumnHeader(header: string): string {
     .replace(/(^|\s)\p{Ll}/gu, (initial) => initial.toUpperCase());
 }
 
+/**
+ * A table wider than its space, with a Next button and a fade over the edge
+ * where columns are cut off: the right left-to-right, the left right-to-left
+ * (w5/1303).
+ */
 function ScrollableTableFrame({
+  ariaLabel,
   scrollNextLabel,
   children,
 }: {
+  ariaLabel: string;
   scrollNextLabel: string;
+  /** The table's header and body. */
   children: React.ReactNode;
 }) {
-  const wrapperRef = React.useRef<HTMLDivElement>(null);
-  const [canScrollRight, setCanScrollRight] = React.useState(false);
-
-  const getScroller = React.useCallback((): HTMLElement | null => {
-    const root = wrapperRef.current;
-    if (!root) return null;
-    return (
-      root.querySelector<HTMLElement>('[data-slot="table-container"]') ?? root
-    );
-  }, []);
+  const scrollerRef = React.useRef<HTMLDivElement>(null);
+  const nextRef = React.useRef<HTMLButtonElement>(null);
+  const [canScrollNext, setCanScrollNext] = React.useState(false);
 
   const updateScrollCue = React.useCallback(() => {
-    const scroller = getScroller();
+    const scroller = scrollerRef.current;
     if (!scroller) return;
-    setCanScrollRight(
-      scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 2,
-    );
-  }, [getScroller]);
+    // scrollLeft runs from 0 toward the hidden columns: up left-to-right,
+    // down right-to-left.
+    const more =
+      scroller.scrollWidth -
+        scroller.clientWidth -
+        Math.abs(scroller.scrollLeft) >
+      2;
+    // Next goes away at the last column. If it has focus then, the table's
+    // box takes it, so the arrow keys scroll on from there instead of focus
+    // dropping to the page.
+    const next = nextRef.current;
+    if (!more && next && next === document.activeElement) {
+      scroller.focus({ preventScroll: true });
+    }
+    setCanScrollNext(more);
+  }, []);
 
   React.useEffect(() => {
-    const scroller = getScroller();
+    const scroller = scrollerRef.current;
     if (!scroller) return;
     updateScrollCue();
     scroller.addEventListener("scroll", updateScrollCue, { passive: true });
@@ -135,30 +148,46 @@ function ScrollableTableFrame({
       scroller.removeEventListener("scroll", updateScrollCue);
       ro?.disconnect();
     };
-  }, [getScroller, updateScrollCue, children]);
+  }, [updateScrollCue, children]);
 
-  const handleScrollRight = () => {
-    const scroller = getScroller();
+  const scrollNext = () => {
+    const scroller = scrollerRef.current;
     if (!scroller) return;
-    scroller.scrollBy({ left: 260, behavior: "smooth" });
+    const rtl = getComputedStyle(scroller).direction === "rtl";
+    scroller.scrollBy({ left: rtl ? -260 : 260, behavior: "smooth" });
   };
 
   return (
-    <div ref={wrapperRef} className="relative">
-      {children}
-      {canScrollRight && (
+    <div className="relative">
+      <Table
+        aria-label={ariaLabel}
+        containerProps={{
+          ref: scrollerRef,
+          // Focused only from Next, never a Tab stop of its own. The card
+          // clips anything outside the box, so its ring is drawn inside.
+          tabIndex: -1,
+          className: "focus-visible:-outline-offset-2",
+        }}
+      >
+        {children}
+      </Table>
+      {canScrollNext && (
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 end-0 w-14 bg-gradient-to-l from-card via-card/85 to-transparent"
+            className="pointer-events-none absolute inset-y-0 end-0 w-14 bg-gradient-to-l rtl:bg-gradient-to-r from-card via-card/85 to-transparent"
           />
           <button
+            ref={nextRef}
             type="button"
-            onClick={handleScrollRight}
+            onClick={scrollNext}
             aria-label={scrollNextLabel}
             className="absolute end-1.5 top-1.5 z-10 inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-sm backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            <ChevronRight
+              className="h-4 w-4 rtl:rotate-180"
+              aria-hidden="true"
+            />
           </button>
         </>
       )}
@@ -294,105 +323,106 @@ export const DatasetTable = React.memo(
               })}
             </p>
           )}
-          <ScrollableTableFrame scrollNextLabel={t("common.next")}>
-            <Table aria-label={ariaLabel}>
-              <TableHeader>
-                <TableRow className="bg-muted/40">
-                  {headers.map((header, index) => (
-                    <TableHead
-                      key={header}
-                      className={cn(
-                        "text-xs font-medium text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5",
-                        numericColumns[index] && "text-end",
-                      )}
-                    >
-                      {isLabeledColumn(header)
-                        ? t(COLUMN_LABELS[header])
-                        : formatColumnHeader(header)}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row, rowIndex) => {
-                  const accountCell = row[accountColumnIndex];
-                  const accountName =
-                    accountColumnIndex >= 0
-                      ? typeof accountCell === "string"
-                        ? accountCell
-                        : String(accountCell)
-                      : null;
-                  const rowProps = accountName
-                    ? getClickableRowProps<HTMLTableRowElement>(
-                        () => {
-                          void navigate({
-                            to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
-                            params: {
-                              ledgerOwner,
-                              ledgerName,
-                              accountName,
-                            },
-                          });
-                        },
-                        {
-                          className: "hover:bg-muted/30 transition-colors",
-                          preserveTableSemantics: true,
-                        },
-                      )
-                    : { className: "hover:bg-muted/30 transition-colors" };
+          <ScrollableTableFrame
+            ariaLabel={ariaLabel}
+            scrollNextLabel={t("common.next")}
+          >
+            <TableHeader>
+              <TableRow className="bg-muted/40">
+                {headers.map((header, index) => (
+                  <TableHead
+                    key={header}
+                    className={cn(
+                      "text-xs font-medium text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5",
+                      numericColumns[index] && "text-end",
+                    )}
+                  >
+                    {isLabeledColumn(header)
+                      ? t(COLUMN_LABELS[header])
+                      : formatColumnHeader(header)}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row, rowIndex) => {
+                const accountCell = row[accountColumnIndex];
+                const accountName =
+                  accountColumnIndex >= 0
+                    ? typeof accountCell === "string"
+                      ? accountCell
+                      : String(accountCell)
+                    : null;
+                const rowProps = accountName
+                  ? getClickableRowProps<HTMLTableRowElement>(
+                      () => {
+                        void navigate({
+                          to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
+                          params: {
+                            ledgerOwner,
+                            ledgerName,
+                            accountName,
+                          },
+                        });
+                      },
+                      {
+                        className: "hover:bg-muted/30 transition-colors",
+                        preserveTableSemantics: true,
+                      },
+                    )
+                  : { className: "hover:bg-muted/30 transition-colors" };
 
-                  return (
-                    <TableRow key={rowIndex} {...rowProps}>
-                      {row.map((cell, cellIndex) => {
-                        const headerName = headers[cellIndex];
-                        const isAccountColumn =
-                          headerName?.toLowerCase() === "account";
-                        const pct = isPercentColumn(headerName);
-                        const num = isNumericCell(cell) ? Number(cell) : null;
-                        const cellValue =
-                          typeof cell === "object" && cell !== null ? (
-                            renderObject(cell)
-                          ) : !isAccountColumn && isNumericCell(cell) ? (
-                            <Amount>{formatNumber(cell, headerName)}</Amount>
-                          ) : (
-                            formatNumber(cell ?? "", headerName)
-                          );
-
-                        return (
-                          <TableCell
-                            key={cellIndex}
-                            className={cn(
-                              "text-xs sm:text-sm font-mono whitespace-nowrap px-2.5 lg:px-3 py-2 tabular-nums",
-                              isAccountColumn ? "font-medium text-primary" : "",
-                              numericColumns[cellIndex] && "text-end",
-                              pct && num !== null && num > 0 && "text-gain",
-                              pct && num !== null && num < 0 && "text-loss",
-                            )}
-                          >
-                            {isAccountColumn && accountName ? (
-                              <Link
-                                to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
-                                params={{
-                                  ledgerOwner,
-                                  ledgerName,
-                                  accountName,
-                                }}
-                                className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                {cellValue}
-                              </Link>
-                            ) : (
-                              cellValue
-                            )}
-                          </TableCell>
+                return (
+                  <TableRow key={rowIndex} {...rowProps}>
+                    {row.map((cell, cellIndex) => {
+                      const headerName = headers[cellIndex];
+                      const isAccountColumn =
+                        headerName?.toLowerCase() === "account";
+                      const pct = isPercentColumn(headerName);
+                      const num = isNumericCell(cell) ? Number(cell) : null;
+                      const cellValue =
+                        typeof cell === "object" && cell !== null ? (
+                          renderObject(cell)
+                        ) : !isAccountColumn && isNumericCell(cell) ? (
+                          <Amount>{formatNumber(cell, headerName)}</Amount>
+                        ) : (
+                          formatNumber(cell ?? "", headerName)
                         );
-                      })}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+
+                      return (
+                        <TableCell
+                          key={cellIndex}
+                          className={cn(
+                            "text-xs sm:text-sm font-mono whitespace-nowrap px-2.5 lg:px-3 py-2 tabular-nums",
+                            isAccountColumn ? "font-medium text-primary" : "",
+                            numericColumns[cellIndex] && "text-end",
+                            pct && num !== null && num > 0 && "text-gain",
+                            pct && num !== null && num < 0 && "text-loss",
+                          )}
+                        >
+                          {isAccountColumn && accountName ? (
+                            <Link
+                              to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+                              params={{
+                                ledgerOwner,
+                                ledgerName,
+                                accountName,
+                              }}
+                              className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {cellValue}
+                            </Link>
+                          ) : (
+                            cellValue
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
           </ScrollableTableFrame>
         </div>
       );
