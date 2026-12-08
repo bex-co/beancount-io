@@ -470,6 +470,10 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Записи журнала не найдены для текущих фильтров.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "В журнале пока нет записей выбранных типов.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Описания не найдены",
     description: "Message when no narrations match search",

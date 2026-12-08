@@ -185,6 +185,11 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Empty state description when no accounts match the current search/filter",
   },
+  "page.accounts.noAccountsYet": {
+    message: "아직 계정이 없습니다",
+    description:
+      "Accounts page empty state title before any accounts have been opened",
+  },
   "page.accounts.open": {
     message: "개설",
     description:

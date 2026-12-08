@@ -471,6 +471,10 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Pre aktuálne filtre neboli nájdené žiadne záznamy v denníku.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "V denníku zatiaľ nie sú záznamy vybraných typov.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Nenašli sa žiadne popisy",
     description: "Message when no narrations match search",

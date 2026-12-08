@@ -408,6 +408,10 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "現在のフィルターに一致する仕訳帳のエントリが見つかりません。",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "選択した種類の仕訳帳エントリはまだありません。",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "説明が見つかりません",
     description: "Message when no narrations match search",

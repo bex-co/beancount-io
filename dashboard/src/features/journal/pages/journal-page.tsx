@@ -195,6 +195,33 @@ const JournalContent = () => {
   const newEntryLinkRef = useRef<HTMLAnchorElement | null>(null);
   const entryFallbackRef = useRef<HTMLDivElement | null>(null);
 
+  const newEntryAction = (placement: "toolbar" | "empty") => {
+    const inToolbar = placement === "toolbar";
+    return (
+      <Button
+        asChild
+        size={inToolbar ? "default" : "sm"}
+        className={cn(
+          "pointer-coarse:h-11",
+          inToolbar ? "flex items-center gap-2" : "mt-4",
+        )}
+      >
+        <Link
+          ref={inToolbar ? newEntryLinkRef : undefined}
+          to="/ledger/$ledgerOwner/$ledgerName/journal"
+          params={{ ledgerOwner, ledgerName }}
+          search={(previous) => ({
+            ...previous,
+            ...NEW_TRANSACTION_ACTION_SEARCH,
+          })}
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          {t("journal.newEntry")}
+        </Link>
+      </Button>
+    );
+  };
+
   const { data, loading, error, refetch } = useQuery(GetLedgerJournalDocument, {
     variables: {
       ledgerId: ledgerId,
@@ -307,25 +334,7 @@ const JournalContent = () => {
                 filter={ledgerSearchParams.searchParams.filter}
                 time={ledgerSearchParams.searchParams.time}
               />
-              {canWrite && (
-                <Button
-                  asChild
-                  className="flex items-center gap-2 pointer-coarse:h-11"
-                >
-                  <Link
-                    ref={newEntryLinkRef}
-                    to="/ledger/$ledgerOwner/$ledgerName/journal"
-                    params={{ ledgerOwner, ledgerName }}
-                    search={(previous) => ({
-                      ...previous,
-                      ...NEW_TRANSACTION_ACTION_SEARCH,
-                    })}
-                  >
-                    <Plus className="h-4 w-4" aria-hidden />
-                    {t("journal.newEntry")}
-                  </Link>
-                </Button>
-              )}
+              {canWrite && newEntryAction("toolbar")}
             </div>
           </Authenticated>
         }
@@ -376,6 +385,7 @@ const JournalContent = () => {
           <JournalLoadingState density={density} />
         ) : journalTableData.length === 0 ? (
           <JournalEmptyState
+            action={canWrite && newEntryAction("empty")}
             onClearFilters={
               ledgerSearchParams.searchParams.time ||
               ledgerSearchParams.searchParams.account ||

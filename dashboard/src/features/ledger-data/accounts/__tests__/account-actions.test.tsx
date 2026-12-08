@@ -90,7 +90,7 @@ describe("account action URLs", () => {
     canWrite = true;
   });
 
-  it("opens the account form from a direct action URL and exposes the same URL in the page CTA", () => {
+  it("opens the account form from a direct action URL and exposes that URL in both actions", () => {
     actionSearch = { action: "open-account" };
     render(<LedgerAccountsPage />);
 
@@ -98,10 +98,14 @@ describe("account action URLs", () => {
       "data-open",
       "true",
     );
-    expect(screen.getByRole("link", { name: /Open account/i })).toHaveAttribute(
-      "data-search",
-      JSON.stringify({ action: "open-account" }),
-    );
+    const actions = screen.getAllByRole("link", { name: /Open account/i });
+    expect(actions).toHaveLength(2);
+    for (const action of actions) {
+      expect(action).toHaveAttribute(
+        "data-search",
+        JSON.stringify({ action: "open-account" }),
+      );
+    }
   });
 
   it("closes by replacing only the action search value", () => {

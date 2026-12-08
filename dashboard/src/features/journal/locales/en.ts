@@ -429,6 +429,10 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "No journal entries found for the current filters.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "No journal entries of the selected types yet.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "No narrations found",
     description: "Message when no narrations match search",

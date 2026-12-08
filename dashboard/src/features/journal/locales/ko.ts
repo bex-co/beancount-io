@@ -406,6 +406,10 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "현재 필터에 맞는 분개장 항목이 없습니다.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "선택한 유형의 분개장 항목이 아직 없습니다.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "서술을 찾을 수 없습니다",
     description: "Message when no narrations match search",

@@ -451,6 +451,10 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Nenhum lançamento no diário encontrado para os filtros atuais.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Ainda não há lançamentos no diário dos tipos selecionados.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Nenhuma descrição encontrada",
     description: "Message when no narrations match search",

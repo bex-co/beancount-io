@@ -432,6 +432,10 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Keine Journaleinträge für die aktuellen Filter gefunden.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Für die ausgewählten Typen gibt es noch keine Journaleinträge.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Keine Beschreibungen gefunden",
     description: "Message when no narrations match search",

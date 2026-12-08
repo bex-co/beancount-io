@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   Link,
@@ -42,6 +49,7 @@ const latestSetOffset = vi.hoisted(() => ({
 
 const queryState = vi.hoisted(() => ({
   total: 300,
+  canWrite: true,
   variables: [] as JournalRequest[],
 }));
 
@@ -80,9 +88,12 @@ vi.mock("@apollo/client/react", () => ({
     return {
       data: {
         getLedgerJournal: {
-          data: Array.from({ length: 60 }, (_, index) => ({
-            id: `entry-${options.variables.query.offset + index}`,
-          })),
+          data: Array.from(
+            { length: Math.min(60, queryState.total) },
+            (_, index) => ({
+              id: `entry-${options.variables.query.offset + index}`,
+            }),
+          ),
           total: queryState.total,
         },
       },
@@ -113,7 +124,7 @@ vi.mock("@/common/components/ui/sidebar", () => ({
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
-  useLedgerPermission: () => ({ canWrite: true }),
+  useLedgerPermission: () => ({ canWrite: queryState.canWrite }),
 }));
 
 vi.mock("@/common/components/authenticated", () => ({
@@ -289,6 +300,7 @@ function queriedOffset() {
 
 beforeEach(() => {
   queryState.total = 300;
+  queryState.canWrite = true;
   queryState.variables = [];
   nextNavigation = undefined;
   const storage = new Map<string, string>();
@@ -305,6 +317,55 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("empty Journal reads", () => {
+  it.each([true, false])(
+    "explains the selected types and offers New Entry to writers (canWrite=%s)",
+    async (canWrite) => {
+      queryState.total = 0;
+      queryState.canWrite = canWrite;
+      const router = await mountAt("/ledger/alice/books/journal");
+
+      const message = screen.getByText(
+        "No journal entries of the selected types yet.",
+      );
+      const action = within(message.parentElement!).queryByRole("link", {
+        name: "New Entry",
+      });
+      expect(
+        screen.queryByText("No journal entries found for the current filters."),
+      ).toBeNull();
+      if (!canWrite) {
+        expect(action).toBeNull();
+        return;
+      }
+
+      await userEvent.click(action!);
+      await waitFor(() =>
+        expect(router.state.location.search).toMatchObject({
+          action: "new-entry",
+          directive: "transaction",
+        }),
+      );
+    },
+  );
+
+  it("offers Clear all when a time filter produced the empty list", async () => {
+    queryState.total = 0;
+    const router = await mountAt("/ledger/alice/books/journal?time=1990");
+
+    const message = screen.getByText(
+      "No journal entries found for the current filters.",
+    );
+    const state = within(message.parentElement!);
+    expect(state.queryByRole("link", { name: "New Entry" })).toBeNull();
+    await userEvent.click(state.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(
+      screen.getByText("No journal entries of the selected types yet."),
+    ).toBeVisible();
+  });
 });
 
 describe("journal pagination in the URL", () => {

@@ -431,6 +431,10 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Няма намерени записи в журнала за текущите филтри.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Все още няма записи в журнала от избраните типове.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Няма намерени описания",
     description: "Message when no narrations match search",

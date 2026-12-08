@@ -189,6 +189,11 @@ const ptAccounts: Record<string, TranslationEntry> = {
     description:
       "Empty state description when no accounts match the current search/filter",
   },
+  "page.accounts.noAccountsYet": {
+    message: "Ainda não há contas",
+    description:
+      "Accounts page empty state title before any accounts have been opened",
+  },
   "page.accounts.open": {
     message: "Aberta",
     description:

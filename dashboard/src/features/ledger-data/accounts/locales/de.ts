@@ -189,6 +189,11 @@ const deAccounts: Record<string, TranslationEntry> = {
     description:
       "Empty state description when no accounts match the current search/filter",
   },
+  "page.accounts.noAccountsYet": {
+    message: "Noch keine Konten",
+    description:
+      "Accounts page empty state title before any accounts have been opened",
+  },
   "page.accounts.open": {
     message: "Offen",
     description:

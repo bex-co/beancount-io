@@ -182,6 +182,11 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Empty state description when no accounts match the current search/filter",
   },
+  "page.accounts.noAccountsYet": {
+    message: "尚无账户",
+    description:
+      "Accounts page empty state title before any accounts have been opened",
+  },
   "page.accounts.open": {
     message: "开启",
     description:

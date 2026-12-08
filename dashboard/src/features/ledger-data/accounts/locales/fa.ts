@@ -187,6 +187,11 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Empty state description when no accounts match the current search/filter",
   },
+  "page.accounts.noAccountsYet": {
+    message: "هنوز حسابی وجود ندارد",
+    description:
+      "Accounts page empty state title before any accounts have been opened",
+  },
   "page.accounts.open": {
     message: "باز",
     description:

@@ -451,6 +451,10 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "No s'han trobat entrades de diari per als filtres actuals.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Encara no hi ha entrades de diari dels tipus seleccionats.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "No s'han trobat descripcions",
     description: "Message when no narrations match search",

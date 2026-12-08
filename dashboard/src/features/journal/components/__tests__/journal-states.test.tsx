@@ -42,7 +42,9 @@ describe("JournalEmptyState", () => {
   it("renders the empty state text", () => {
     render(<JournalEmptyState />);
 
-    expect(screen.getByText(/no journal entries found/i)).toBeInTheDocument();
+    expect(
+      screen.getByText("No journal entries of the selected types yet."),
+    ).toBeInTheDocument();
   });
 
   it("renders an icon or placeholder", () => {

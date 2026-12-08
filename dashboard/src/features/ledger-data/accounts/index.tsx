@@ -171,24 +171,34 @@ function subAccountTotals(
 }
 
 function EmptyState({
+  emptyLedger,
   onClear,
   query,
+  action,
 }: {
+  emptyLedger: boolean;
   onClear?: () => void;
   query?: string;
+  action?: ReactNode;
 }) {
   const { t } = useTranslations();
   return (
     <div className="flex items-center justify-center py-16">
       <div className="text-center">
         <BookOpen className="h-8 w-8 text-muted-foreground/50 mx-auto mb-3" />
-        <p className="font-medium mb-1">{t("page.accounts.noAccountsFound")}</p>
-        <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
-          {query
-            ? t("page.accounts.noMatchFor", { query })
-            : t("page.accounts.noAccountsMatchFilters")}
+        <p className="font-medium mb-1">
+          {emptyLedger
+            ? t("page.accounts.noAccountsYet")
+            : t("page.accounts.noAccountsFound")}
         </p>
-        {onClear && (
+        {!emptyLedger && (
+          <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
+            {query
+              ? t("page.accounts.noMatchFor", { query })
+              : t("page.accounts.noAccountsMatchFilters")}
+          </p>
+        )}
+        {onClear ? (
           <Button
             variant="outline"
             size="sm"
@@ -198,6 +208,8 @@ function EmptyState({
             <X className="h-3.5 w-3.5" />
             {t("common.clearInput")}
           </Button>
+        ) : (
+          action
         )}
       </div>
     </div>
@@ -772,6 +784,7 @@ export default function LedgerAccountsPage() {
   );
   const hasActiveFilters =
     trimmedSearch.length > 0 || typeFilter !== ACCOUNT_TYPE_ALL;
+  const emptyLedger = accounts.length === 0 && !hasActiveFilters;
 
   // Each type chip counts what the search leaves of that type.
   const typeCounts = new Map(
@@ -823,6 +836,27 @@ export default function LedgerAccountsPage() {
   const hasBalances = (group: AccountGroup) =>
     group.accounts.some((account) => account.balance != null);
 
+  const openAccountAction = (placement: "toolbar" | "empty") => {
+    const inToolbar = placement === "toolbar";
+    return (
+      <Button
+        asChild
+        size={inToolbar ? "default" : "sm"}
+        className={cn("pointer-coarse:h-11", inToolbar ? "shrink-0" : "mt-4")}
+      >
+        <Link
+          ref={inToolbar ? openAccountTriggerRef : undefined}
+          to="/ledger/$ledgerOwner/$ledgerName/accounts"
+          params={{ ledgerOwner, ledgerName }}
+          search={OPEN_ACCOUNT_ACTION_SEARCH}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          {t("page.accounts.openAccount")}
+        </Link>
+      </Button>
+    );
+  };
+
   return (
     // The ledger pages' shared column, its heading, then one card: the
     // list's filters in its top bar, as the Journal's are.
@@ -831,17 +865,7 @@ export default function LedgerAccountsPage() {
         count={data ? accounts.length : undefined}
         action={
           <LedgerWritePermission>
-            <Button asChild className="shrink-0 pointer-coarse:h-11">
-              <Link
-                ref={openAccountTriggerRef}
-                to="/ledger/$ledgerOwner/$ledgerName/accounts"
-                params={{ ledgerOwner, ledgerName }}
-                search={OPEN_ACCOUNT_ACTION_SEARCH}
-              >
-                <Plus className="h-4 w-4" />
-                {t("page.accounts.openAccount")}
-              </Link>
-            </Button>
+            {openAccountAction("toolbar")}
           </LedgerWritePermission>
         }
       />
@@ -1017,8 +1041,10 @@ export default function LedgerAccountsPage() {
             filteredCount === 0 ? (
               <div className="px-4">
                 <EmptyState
+                  emptyLedger={emptyLedger}
                   onClear={hasActiveFilters ? clearFilters : undefined}
                   query={search.trim() || undefined}
+                  action={emptyLedger && canWrite && openAccountAction("empty")}
                 />
               </div>
             ) : (

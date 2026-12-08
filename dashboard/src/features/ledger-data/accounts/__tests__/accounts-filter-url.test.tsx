@@ -61,6 +61,7 @@ const accounts = [
   },
 ];
 let accountDirectives = accounts;
+let canWrite = true;
 
 // The failed-renewal banner reads billing state the shell under test does
 // not provide; it has its own tests.
@@ -126,7 +127,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
-  useLedgerPermission: () => ({ canWrite: true }),
+  useLedgerPermission: () => ({ canWrite }),
 }));
 
 vi.mock("@/common/hooks/use-apollo-cache", () => ({
@@ -229,6 +230,53 @@ describe("accounts list filters in the URL", () => {
   beforeEach(() => {
     viewport.isMobile = false;
     accountDirectives = accounts;
+    canWrite = true;
+  });
+
+  it.each([true, false])(
+    "explains an empty ledger and offers Open Account to writers (canWrite=%s)",
+    async (writer) => {
+      accountDirectives = [];
+      canWrite = writer;
+      const router = await mountAt("/ledger/alice/books/accounts");
+
+      const message = screen.getByText("page.accounts.noAccountsYet");
+      const action = within(message.parentElement!).queryByRole("link", {
+        name: "page.accounts.openAccount",
+      });
+      expect(
+        screen.queryByText("page.accounts.noAccountsMatchFilters"),
+      ).toBeNull();
+      if (!writer) {
+        expect(action).toBeNull();
+        return;
+      }
+
+      await userEvent.click(action!);
+      await waitFor(() =>
+        expect(router.state.location.search).toEqual({
+          action: "open-account",
+        }),
+      );
+      expect(screen.getByTestId("open-account-dialog")).toHaveAttribute(
+        "data-open",
+        "true",
+      );
+    },
+  );
+
+  it("keeps the empty search message and Clear when accounts exist", async () => {
+    const router = await mountAt("/ledger/alice/books/accounts?search=zzz");
+    const message = screen.getByText("page.accounts.noMatchFor");
+    const state = within(message.parentElement!);
+    expect(
+      state.queryByRole("link", { name: "page.accounts.openAccount" }),
+    ).toBeNull();
+    await userEvent.click(
+      state.getByRole("button", { name: "common.clearInput" }),
+    );
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(accountNames()).toHaveLength(accounts.length);
   });
 
   it.each(["cafe", "cafe\u0301"])(

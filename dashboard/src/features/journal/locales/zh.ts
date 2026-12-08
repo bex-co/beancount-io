@@ -406,6 +406,10 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "未找到符合当前筛选条件的日记账条目。",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "尚无所选类型的日记账条目。",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "未找到备注",
     description: "Message when no narrations match search",

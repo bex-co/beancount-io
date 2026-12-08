@@ -125,9 +125,11 @@ export function JournalErrorState({
  */
 export function JournalEmptyState({
   onClearFilters,
+  action,
 }: {
   /** Offered when the page's time, account or tag/payee filter hid entries. */
   onClearFilters?: () => void;
+  action?: ReactNode;
 } = {}) {
   const { t } = useTranslations();
 
@@ -139,9 +141,11 @@ export function JournalEmptyState({
           className="mx-auto mb-3 size-8 text-muted-foreground/50"
         />
         <p className="text-sm font-medium text-foreground">
-          {t("journal.noJournalEntriesFound")}
+          {onClearFilters
+            ? t("journal.noJournalEntriesFound")
+            : t("journal.noJournalEntriesOfSelectedTypes")}
         </p>
-        {onClearFilters && (
+        {onClearFilters ? (
           // The way back, where the reader is looking: on a phone the
           // header's own Clear all sits behind the Filters sheet.
           <Button
@@ -154,6 +158,8 @@ export function JournalEmptyState({
             <XIcon aria-hidden="true" className="size-3.5" />
             {t("component.searchControls.clearAll")}
           </Button>
+        ) : (
+          action
         )}
       </div>
     </div>

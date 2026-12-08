@@ -432,6 +432,10 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Geen journaalposten gevonden voor de huidige filters.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Er zijn nog geen journaalposten van de geselecteerde typen.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Geen omschrijvingen gevonden",
     description: "Message when no narrations match search",

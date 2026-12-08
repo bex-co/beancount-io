@@ -471,6 +471,10 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Записів журналу для поточних фільтрів не знайдено.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "У журналі поки немає записів вибраних типів.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Описів не знайдено",
     description: "Message when no narrations match search",

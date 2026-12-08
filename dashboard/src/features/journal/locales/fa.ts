@@ -434,6 +434,10 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "هیچ ثبت روزنامه‌ای برای فیلترهای فعلی یافت نشد.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "هنوز هیچ ثبت روزنامه‌ای از انواع انتخاب‌شده وجود ندارد.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "شرحی یافت نشد",
     description: "Message when no narrations match search",

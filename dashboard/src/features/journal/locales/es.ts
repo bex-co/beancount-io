@@ -451,6 +451,10 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "No se encontraron entradas de diario para los filtros actuales.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message: "Aún no hay entradas de diario de los tipos seleccionados.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "No se encontraron narraciones",
     description: "Message when no narrations match search",

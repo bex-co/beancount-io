@@ -451,6 +451,11 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Aucune écriture de journal trouvée pour les filtres actuels.",
     description: "Message when journal has no entries matching filters",
   },
+  "journal.noJournalEntriesOfSelectedTypes": {
+    message:
+      "Aucune écriture de journal des types sélectionnés pour le moment.",
+    description: "Empty journal message without a scope filter",
+  },
   "journal.noNarrationsFound": {
     message: "Aucun libellé trouvé",
     description: "Message when no narrations match search",
