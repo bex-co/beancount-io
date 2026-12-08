@@ -133,6 +133,15 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "你确定要删除密钥",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "删除 SSH 密钥 {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "删除 SSH 密钥 {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "删除中...",
     description: "Button text while deleting key",
@@ -464,6 +473,10 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "SSH 密钥已添加",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "SSH 密钥已删除",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "有效",

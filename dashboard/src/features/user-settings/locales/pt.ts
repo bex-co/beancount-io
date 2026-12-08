@@ -136,6 +136,15 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     message: "Tem certeza de que deseja excluir a chave",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "Excluir a chave SSH {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "Excluir a chave SSH {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Excluindo...",
     description: "Button text while deleting key",
@@ -474,6 +483,10 @@ const ptUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "Chave SSH adicionada",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "Chave SSH excluída",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Ativa",

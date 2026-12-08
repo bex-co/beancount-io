@@ -119,6 +119,15 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "このキーを削除してよろしいですか",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "SSH キー {name} を削除",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "SSH キー {name}（{fingerprint}） を削除",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "削除中...",
     description: "Button text while deleting key",
@@ -444,6 +453,10 @@ const jaUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "SSH キーを追加しました",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "SSH キーを削除しました",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "有効",

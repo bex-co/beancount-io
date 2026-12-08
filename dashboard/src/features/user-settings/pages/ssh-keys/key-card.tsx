@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Key } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
@@ -6,15 +7,18 @@ import { KeyDeleteDialog } from "./key-delete-dialog";
 import { type PublicKey } from "@/graphql/definitions";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { cn } from "@/common/lib/utils/utils";
 
 interface KeyCardProps {
   keyData: PublicKey;
+  showFingerprint?: boolean;
+  newButton?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
  * Component to display individual SSH key information in a card format
  */
-export function KeyCard({ keyData }: KeyCardProps) {
+export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
   const { t } = useTranslations();
 
   const getLastUsedStatus = () => {
@@ -80,13 +84,21 @@ export function KeyCard({ keyData }: KeyCardProps) {
           {/* Content */}
           <div className="flex-1 min-w-0 space-y-1.5">
             {/* Key Name */}
-            <h2 className="text-base font-semibold text-foreground leading-tight">
-              {keyData.title}
+            <h2 className="text-base font-semibold text-foreground leading-tight [overflow-wrap:anywhere]">
+              <bdi>{keyData.title}</bdi>
             </h2>
 
             {/* SHA256 Hash */}
-            <span className="hidden sm:block text-xs text-muted-foreground font-mono rounded truncate">
-              {t("userSettings.fingerprint")}:{keyData.fingerprint}
+            <span
+              className={cn(
+                "text-xs text-muted-foreground font-mono rounded",
+                showFingerprint
+                  ? "block [overflow-wrap:anywhere]"
+                  : "hidden sm:block truncate",
+              )}
+            >
+              {t("userSettings.fingerprint")}:
+              <bdi dir="ltr">{keyData.fingerprint}</bdi>
             </span>
 
             {/* Added Date and Status */}
@@ -107,7 +119,11 @@ export function KeyCard({ keyData }: KeyCardProps) {
 
           {/* Delete Button */}
           <div className="shrink-0">
-            <KeyDeleteDialog keyData={keyData}>
+            <KeyDeleteDialog
+              keyData={keyData}
+              showFingerprint={showFingerprint}
+              newButton={newButton}
+            >
               <Button variant="destructive" size="sm" className="h-8">
                 {t("common.delete")}
               </Button>

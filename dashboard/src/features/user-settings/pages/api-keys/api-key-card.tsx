@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Badge } from "@/common/components/ui/badge";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -12,6 +13,7 @@ import {
 interface ApiKeyCardProps {
   apiKey: ApiKeyListItem;
   revokeIdentifier?: string;
+  newButton?: RefObject<HTMLButtonElement | null>;
 }
 
 const statusPresentation: Record<
@@ -29,7 +31,11 @@ const statusPresentation: Record<
   revoked: { variant: "destructive", labelKey: "userSettings.apiKeyRevoked" },
 };
 
-export function ApiKeyCard({ apiKey, revokeIdentifier }: ApiKeyCardProps) {
+export function ApiKeyCard({
+  apiKey,
+  revokeIdentifier,
+  newButton,
+}: ApiKeyCardProps) {
   const { t } = useTranslations();
   const status = getApiKeyStatus(apiKey);
   const presentation = statusPresentation[status];
@@ -94,6 +100,7 @@ export function ApiKeyCard({ apiKey, revokeIdentifier }: ApiKeyCardProps) {
             <ApiKeyRevokeDialog
               apiKey={apiKey}
               revokeIdentifier={revokeIdentifier}
+              newButton={newButton}
             />
           ) : null}
         </div>

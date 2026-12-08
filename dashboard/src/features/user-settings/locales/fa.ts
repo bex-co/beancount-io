@@ -135,6 +135,15 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "آیا مطمئن هستید که می‌خواهید این کلید را حذف کنید",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "حذف کلید SSH {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "حذف کلید SSH {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "در حال حذف...",
     description: "Button text while deleting key",
@@ -472,6 +481,10 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "کلید SSH اضافه شد",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "کلید SSH حذف شد",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "فعال",

@@ -136,6 +136,15 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "Weet je zeker dat je de sleutel wilt verwijderen",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "SSH-sleutel {name} verwijderen",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "SSH-sleutel {name} ({fingerprint}) verwijderen",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Verwijderen...",
     description: "Button text while deleting key",
@@ -474,6 +483,10 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "SSH-sleutel toegevoegd",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "SSH-sleutel verwijderd",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Actief",

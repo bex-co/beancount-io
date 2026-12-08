@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useQuery } from "@apollo/client/react";
 import { AlertCircle, KeyRound, Loader2, Plus } from "lucide-react";
 import {
@@ -17,6 +18,7 @@ import { ApiKeyCreateDialog } from "./api-key-create-dialog";
 
 export default function ApiKeysSettingsPage() {
   const { t } = useTranslations();
+  const newButton = useRef<HTMLButtonElement>(null);
   const { data, previousData, loading, error, refetch } = useQuery(
     ApiKeysDocument,
     { fetchPolicy: "cache-and-network", ssr: false },
@@ -46,7 +48,7 @@ export default function ApiKeysSettingsPage() {
             </p>
           </div>
           <ApiKeyCreateDialog>
-            <Button>
+            <Button ref={newButton}>
               <Plus className="h-4 w-4 mr-2" />
               {t("userSettings.apiKeyNew")}
             </Button>
@@ -88,11 +90,12 @@ export default function ApiKeysSettingsPage() {
         {!initialLoading &&
           (hasList || !failure) &&
           (apiKeys.length > 0 ? (
-            <div className="space-y-4">
+            <div data-credential-list className="space-y-4">
               {apiKeys.map((apiKey) => (
                 <ApiKeyCard
                   key={apiKey.id}
                   apiKey={apiKey}
+                  newButton={newButton}
                   revokeIdentifier={
                     (nameCounts.get(apiKey.name) ?? 0) > 1
                       ? apiKey.id

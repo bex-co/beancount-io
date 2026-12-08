@@ -137,6 +137,15 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Sind Sie sicher, dass Sie den Schlüssel löschen möchten",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "SSH-Schlüssel {name} löschen",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "SSH-Schlüssel {name} ({fingerprint}) löschen",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Wird gelöscht...",
     description: "Button text while deleting key",
@@ -475,6 +484,10 @@ const deUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "SSH-Schlüssel hinzugefügt",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "SSH-Schlüssel gelöscht",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Aktiv",

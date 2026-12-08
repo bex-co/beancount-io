@@ -104,6 +104,10 @@ export default function KeysSettingsPage() {
   const hasList = Boolean(visibleData);
   const initialLoading = !hasList && !failure && loading;
   useRefreshFailedToast(hasList ? error : undefined, retry);
+  const titleCounts = new Map<string, number>();
+  for (const { title } of keys) {
+    titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  }
 
   return (
     <>
@@ -129,9 +133,14 @@ export default function KeysSettingsPage() {
         {!initialLoading &&
           (hasList || !failure) &&
           (keys.length > 0 ? (
-            <div className="space-y-4">
+            <div data-credential-list className="space-y-4">
               {keys.map((keyData) => (
-                <KeyCard key={keyData.id} keyData={keyData} />
+                <KeyCard
+                  key={keyData.id}
+                  keyData={keyData}
+                  showFingerprint={(titleCounts.get(keyData.title) ?? 0) > 1}
+                  newButton={newKeyButton}
+                />
               ))}
             </div>
           ) : (

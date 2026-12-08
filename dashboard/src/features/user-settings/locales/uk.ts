@@ -136,6 +136,15 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     message: "Ви впевнені, що хочете видалити ключ",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "Видалити ключ SSH {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "Видалити ключ SSH {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Видалення...",
     description: "Button text while deleting key",
@@ -474,6 +483,10 @@ const ukUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "Ключ SSH додано",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "Ключ SSH видалено",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Активна",

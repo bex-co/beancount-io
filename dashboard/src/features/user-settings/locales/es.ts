@@ -137,6 +137,15 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "¿Estás seguro de que quieres eliminar la clave",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "Eliminar la clave SSH {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "Eliminar la clave SSH {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Eliminando...",
     description: "Button text while deleting key",
@@ -475,6 +484,10 @@ const esUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "Clave SSH añadida",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "Clave SSH eliminada",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Activa",

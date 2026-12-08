@@ -36,7 +36,12 @@ const sshKey = {
   createdAt: "2026-01-01T00:00:00Z",
   lastUsedAt: null,
 };
-const newSshKey = { ...sshKey, id: 2, title: "Home computer" };
+const newSshKey = {
+  ...sshKey,
+  id: 2,
+  title: "Home computer",
+  fingerprint: "SHA256:home-fixture",
+};
 const token = {
   __typename: "ApiKeyType",
   id: "token-1",
@@ -75,6 +80,156 @@ let client: ApolloClient;
 afterEach(() => {
   cleanup();
   client?.stop();
+});
+
+const removals = [
+  {
+    page: ssh,
+    dialogRole: "dialog",
+    triggerText: "Delete",
+    confirmText: "Delete Key",
+    newButton: "New SSH key",
+    mutation: "DeletePublicKey",
+    result: {
+      deletePublicKey: { __typename: "DeletePublicKeyResponse", id: sshKey.id },
+    },
+  },
+  {
+    page: api,
+    dialogRole: "alertdialog",
+    triggerText: "Revoke",
+    confirmText: "Revoke",
+    newButton: "New token",
+    mutation: "RevokeApiKey",
+    result: { revokeApiKey: { ...token, revokedAt: "2026-12-01T00:00:00Z" } },
+  },
+] as const;
+
+describe("Removing credentials", () => {
+  it.each(removals)(
+    "blocks Escape during $mutation and returns focus for a failed attempt",
+    async (removal) => {
+      const { user, nextRequest, requests } = await setup(removal.page);
+      await (await nextRequest()).respond(removal.page.data);
+      const trigger = screen.getByText(removal.triggerText, {
+        selector: "button",
+        exact: true,
+      });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      const dialog = await screen.findByRole(removal.dialogRole);
+      const action = within(dialog).getByRole("button", {
+        name: removal.confirmText,
+        exact: true,
+      });
+      action.focus();
+      await user.keyboard("{Enter}");
+      const attempt = await nextRequest(removal.mutation);
+      await user.keyboard("{Escape}{Enter}{Enter}");
+      expect(dialog).toBeVisible();
+      expect(action).toBeDisabled();
+      expect(requests).toHaveLength(0);
+      await attempt.fail();
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        /connection problem/i,
+      );
+      expect(action).toHaveFocus();
+      await user.keyboard("{Enter}");
+      await (await nextRequest(removal.mutation)).respond(removal.result);
+      if (removal.mutation === "DeletePublicKey") {
+        await (await nextRequest()).respond({ listPublicKeys: [] });
+      }
+      expect(screen.queryByRole(removal.dialogRole)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: removal.newButton }),
+        ).toHaveFocus(),
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "focuses the next or previous SSH key after delete (delete last=%s)",
+    async (deleteLast) => {
+      const { user, nextRequest } = await setup(ssh);
+      const keys = [sshKey, newSshKey];
+      await (await nextRequest()).respond({ listPublicKeys: keys });
+      const triggers = screen.getAllByText("Delete", {
+        selector: "button",
+        exact: true,
+      });
+      const index = Number(deleteLast);
+      const target = keys[index];
+      const remaining = keys[1 - index];
+      triggers[index].focus();
+      await user.keyboard("{Enter}");
+      const dialog = await screen.findByRole("dialog");
+      within(dialog)
+        .getByRole("button", { name: "Delete Key", exact: true })
+        .focus();
+      await user.keyboard("{Enter}");
+      await (
+        await nextRequest("DeletePublicKey")
+      ).respond({
+        deletePublicKey: {
+          __typename: "DeletePublicKeyResponse",
+          id: target.id,
+        },
+      });
+      await (await nextRequest()).respond({ listPublicKeys: [remaining] });
+      await waitFor(() => expect(triggers[1 - index]).toHaveFocus());
+    },
+  );
+
+  it("focuses another active token after a successful revocation", async () => {
+    const { user, nextRequest } = await setup(api);
+    await (
+      await nextRequest()
+    ).respond({
+      apiKeys: [token, { ...token, id: "token-2", name: "Backup" }],
+    });
+    const rowButton = screen.getByRole("button", {
+      name: "Revoke token Monthly reporting",
+    });
+    rowButton.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("alertdialog");
+    within(dialog).getByRole("button", { name: "Revoke", exact: true }).focus();
+    await user.keyboard("{Enter}");
+    await (
+      await nextRequest("RevokeApiKey")
+    ).respond({
+      revokeApiKey: { ...token, revokedAt: "2026-12-01T00:00:00Z" },
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Revoke token Backup" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("names duplicate SSH key controls with their own visible fingerprint", async () => {
+    const { user, nextRequest } = await setup(ssh);
+    await (
+      await nextRequest()
+    ).respond({
+      listPublicKeys: [sshKey, { ...newSshKey, title: sshKey.title }],
+    });
+    const first = screen.getByRole("button", {
+      name: /Delete SSH key.*Work laptop.*SHA256:synthetic/i,
+    });
+    const second = screen.getByRole("button", {
+      name: /Delete SSH key.*Work laptop.*SHA256:home-fixture/i,
+    });
+    expect(first).not.toBe(second);
+    expect(
+      screen.getByText(newSshKey.fingerprint, { exact: false }),
+    ).toBeVisible();
+    await user.click(second);
+    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+      /SHA256:home-fixture/,
+    );
+  });
 });
 
 async function setup({ Page, query }: (typeof pages)[number]) {
@@ -117,6 +272,7 @@ async function setup({ Page, query }: (typeof pages)[number]) {
   return {
     user,
     nextRequest,
+    requests,
     showPage: (visible: boolean) => view.rerender(page(visible)),
   };
 }
@@ -221,7 +377,9 @@ describe("Credential list refreshes", () => {
     await (
       await nextRequest()
     ).respond({ listPublicKeys: [sshKey, newSshKey] });
-    await user.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    await user.click(
+      screen.getByRole("button", { name: /Delete SSH key.*Work laptop/i }),
+    );
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
         name: "Delete Key",

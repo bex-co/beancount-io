@@ -136,6 +136,15 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Ste si istí, že chcete vymazať klúč",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "Odstrániť kľúč SSH {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "Odstrániť kľúč SSH {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Vymazávam...",
     description: "Button text while deleting key",
@@ -473,6 +482,10 @@ const skUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "Kľúč SSH bol pridaný",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "Kľúč SSH bol odstránený",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Aktívne",

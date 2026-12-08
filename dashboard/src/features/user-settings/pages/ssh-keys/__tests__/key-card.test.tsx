@@ -112,9 +112,7 @@ describe("KeyCard", () => {
     it("should render the key fingerprint", () => {
       render(<KeyCard keyData={baseKeyData} />);
 
-      expect(
-        screen.getByText("fingerprint:SHA256:abc123def456"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("SHA256:abc123def456")).toBeInTheDocument();
     });
 
     it("should render the creation date", () => {
@@ -325,17 +323,15 @@ describe("KeyCard", () => {
     it("should have semantic heading for key name", () => {
       render(<KeyCard keyData={baseKeyData} />);
 
-      // Key name should be in a heading element
-      const keyName = screen.getByText("Test SSH Key");
-      expect(keyName.tagName.toLowerCase()).toBe("h2");
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Test SSH Key" }),
+      ).toBeInTheDocument();
     });
 
     it("should display fingerprint as readable text", () => {
       render(<KeyCard keyData={baseKeyData} />);
 
-      expect(
-        screen.getByText("fingerprint:SHA256:abc123def456"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("SHA256:abc123def456")).toBeInTheDocument();
     });
   });
 });

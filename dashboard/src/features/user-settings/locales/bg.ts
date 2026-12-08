@@ -136,6 +136,15 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Сигурни ли сте, че искате да изтриете ключа",
     description: "Confirmation message for deleting SSH key",
   },
+  "userSettings.deleteSshKeyNamed": {
+    message: "Изтриване на SSH ключа {name}",
+    description: "Accessible name of the SSH key card's Delete button",
+  },
+  "userSettings.deleteSshKeyNamedWithFingerprint": {
+    message: "Изтриване на SSH ключа {name} ({fingerprint})",
+    description:
+      "Accessible name for a Delete button when SSH key titles are the same",
+  },
   "userSettings.deletingKey": {
     message: "Изтриване...",
     description: "Button text while deleting key",
@@ -474,6 +483,10 @@ const bgUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeyAdded": {
     message: "SSH ключът е добавен",
     description: "Confirmation shown after a new SSH key is saved",
+  },
+  "userSettings.sshKeyDeleted": {
+    message: "SSH ключът е изтрит",
+    description: "Confirmation shown after an SSH key is deleted",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Активен",
