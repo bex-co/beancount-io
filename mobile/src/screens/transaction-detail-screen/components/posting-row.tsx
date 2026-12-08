@@ -67,6 +67,7 @@ const getStyles = (theme: ColorTheme) =>
       marginBottom: 3,
       textTransform: "uppercase",
       letterSpacing: letterSpacing(0.4),
+      textAlign: LEADING_TEXT_ALIGN,
     },
     account: {
       fontSize: fontSizes.sm,

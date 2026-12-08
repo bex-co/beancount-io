@@ -35,12 +35,14 @@ const SURFACES: [string, string][] = [
   ["screens/commit-detail-screen/commit-detail-screen.tsx", "metaLine"],
   // The account detail's "Transactions" title over the mirrored rows (w22/045).
   ["screens/account-detail-screen/account-detail-screen.tsx", "sectionTitle"],
-  // The transaction detail's section title and the Entry Context card's headings
-  // (w22/041); the card is also Edit Transaction's.
+  // The transaction detail's section title, posting direction caption, and the
+  // Entry Context card's headings (w22/041, w23-routine/281); the card is also
+  // Edit Transaction's.
   [
     "screens/transaction-detail-screen/transaction-detail-screen.tsx",
     "sectionTitle",
   ],
+  ["screens/transaction-detail-screen/components/posting-row.tsx", "direction"],
   ["screens/transactions-screen/entry-context/index.tsx", "contextHeaderText"],
   ["screens/transactions-screen/entry-context/index.tsx", "sectionTitle"],
   [
