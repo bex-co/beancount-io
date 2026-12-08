@@ -175,6 +175,84 @@ describe("useChangelogWatermark", () => {
     ).toBe(daysAgo(3));
   });
 
+  it.each(["all", "one"])(
+    "flags a new release at the recorded date after marking %s read",
+    (action) => {
+      const date = daysAgo(3);
+      const firstRelease = release("a", date);
+      const laterRelease = release("b", date);
+      arrange({ items: [firstRelease] });
+      const first = renderHook(() => useChangelogWatermark());
+
+      act(() => {
+        if (action === "all") first.result.current.markAllRead();
+        else first.result.current.markRead(firstRelease);
+      });
+      expect(first.result.current.unreadCount).toBe(0);
+      first.unmount();
+
+      arrange({ items: [laterRelease, firstRelease] });
+      const second = renderHook(() => useChangelogWatermark());
+      expect(second.result.current.unreadCount).toBe(1);
+      expect(second.result.current.isUnread(firstRelease)).toBe(false);
+      expect(second.result.current.isUnread(laterRelease)).toBe(true);
+
+      // A previously read release can fall out of the feed and later return.
+      arrange({ items: [laterRelease] });
+      second.rerender();
+      act(() => {
+        if (action === "all") second.result.current.markAllRead();
+        else second.result.current.markRead(laterRelease);
+      });
+      expect(second.result.current.unreadCount).toBe(0);
+      second.unmount();
+
+      arrange({ items: [laterRelease, release("a", date, "en")] });
+      const { result } = renderHook(() => useChangelogWatermark());
+      expect(result.current.unreadCount).toBe(0);
+      expect(
+        JSON.parse(localStorage.getItem("beancount.changelog.seenThrough")!),
+      ).toBe(date);
+    },
+  );
+
+  it("reflags only the boundary date for a saved watermark without identities", () => {
+    const date = daysAgo(3);
+    localStorage.setItem(
+      "beancount.changelog.seenThrough",
+      JSON.stringify(date),
+    );
+    localStorage.setItem("beancount.changelog.readIds", "[]");
+    arrange({ items: [release("a", date), release("older", daysAgo(4))] });
+    const { result } = renderHook(() => useChangelogWatermark());
+
+    expect(result.current.unreadCount).toBe(1);
+    expect(result.current.isUnread(result.current.items[0])).toBe(true);
+    expect(result.current.isUnread(result.current.items[1])).toBe(false);
+    act(() => result.current.markAllRead());
+    expect(result.current.unreadCount).toBe(0);
+  });
+
+  it("keeps the first-visit cutoff strict, even with an older watermark", () => {
+    const cutoff = daysAgo(30);
+    localStorage.setItem(
+      "beancount.changelog.seenThrough",
+      JSON.stringify(daysAgo(31)),
+    );
+    localStorage.setItem(
+      "beancount.changelog.flaggedFrom",
+      JSON.stringify(cutoff),
+    );
+    arrange({
+      items: [release("cutoff", cutoff), release("newer", daysAgo(29))],
+    });
+
+    const { result } = renderHook(() => useChangelogWatermark());
+    expect(result.current.unreadCount).toBe(1);
+    expect(result.current.isUnread(result.current.items[0])).toBe(false);
+    expect(result.current.isUnread(result.current.items[1])).toBe(true);
+  });
+
   it("survives a throwing storage without surfacing an error", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     global.localStorage = {

@@ -150,10 +150,9 @@ export function useChangelogWatermark(): ChangelogWatermark {
   }, [flaggedFrom, mountFlaggedFrom, setFlaggedFrom]);
 
   const items = useMemo(() => data?.getFeed.items ?? [], [data]);
-  const recordedTime = parseTime(seenThrough) ?? 0;
+  const recordedTime = parseTime(seenThrough);
   const firstVisitFloor =
     parseTime(flaggedFrom) ?? parseTime(mountFlaggedFrom) ?? 0;
-  const watermark = recordedTime || firstVisitFloor;
 
   const readIdSet = useMemo(() => new Set(readIds), [readIds]);
   const isUnread = useCallback(
@@ -161,11 +160,12 @@ export function useChangelogWatermark(): ChangelogWatermark {
       const time = parseTime(item.publishedAt);
       return (
         time !== null &&
-        time > watermark &&
+        time > firstVisitFloor &&
+        (recordedTime === null || time >= recordedTime) &&
         !readIdSet.has(releaseIdentity(item))
       );
     },
-    [watermark, readIdSet],
+    [firstVisitFloor, recordedTime, readIdSet],
   );
   const unreadCount = useMemo(
     () => items.filter(isUnread).length,
@@ -182,10 +182,26 @@ export function useChangelogWatermark(): ChangelogWatermark {
   );
 
   const markAllRead = useCallback(() => {
-    if (newestTime === null || newestTime <= recordedTime) return;
+    if (
+      newestTime === null ||
+      (recordedTime !== null && newestTime < recordedTime)
+    ) {
+      return;
+    }
+
+    // The feed dates have day precision. Keep identities at the watermark so
+    // another release published that day is still flagged when it arrives.
+    const newestIds = items
+      .filter((item) => parseTime(item.publishedAt) === newestTime)
+      .map(releaseIdentity);
+    if (newestTime === recordedTime) {
+      setReadIds((previous) => [...new Set([...previous, ...newestIds])]);
+      return;
+    }
+
+    setReadIds([...new Set(newestIds)]);
     setSeenThrough(new Date(newestTime).toISOString());
-    setReadIds([]);
-  }, [newestTime, recordedTime, setSeenThrough, setReadIds]);
+  }, [items, newestTime, recordedTime, setSeenThrough, setReadIds]);
 
   const markRead = useCallback(
     (item: ChangelogRelease) => {
