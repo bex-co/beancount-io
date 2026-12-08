@@ -1,4 +1,38 @@
 /**
+ * Current physical `contentOffset.x` of the tab strip. In LTR this is the
+ * tracked `offset` clamped to the scrollable range once measured. In RTL, iOS
+ * Fabric and Android anchor horizontal `ScrollView`s to the leading (physical
+ * right) edge — starting at `maxOffset` without firing `onScroll`, and keeping
+ * that right-edge distance when `contentWidth` or `viewportWidth` changes
+ * (w23-routine/297).
+ */
+export function effectiveStripOffset({
+  contentWidth,
+  viewportWidth,
+  offset,
+  rtlOffsetFromRight,
+  rtl = false,
+}: {
+  contentWidth: number;
+  viewportWidth: number;
+  offset: number;
+  rtlOffsetFromRight: number;
+  rtl?: boolean;
+}): number {
+  const maxOffset =
+    viewportWidth > 0 ? Math.max(0, contentWidth - viewportWidth) : 0;
+  if (!rtl) {
+    return contentWidth > 0 && viewportWidth > 0
+      ? Math.max(0, Math.min(offset, maxOffset))
+      : Math.max(0, offset);
+  }
+  return Math.max(
+    0,
+    maxOffset - Math.max(0, Math.min(rtlOffsetFromRight, maxOffset)),
+  );
+}
+
+/**
  * Whether the tab strip has labels past its trailing edge. The strip scrolls
  * instead of truncating tab names and hides its scroll indicator, so a fade at
  * that edge is the only sign a tab is out of view. Where the labels happen to
@@ -29,28 +63,51 @@ export function tabStripHasMoreAfter({
 }
 
 /**
- * Where to scroll the tab strip so the tapped tab shows whole, or `null` when
- * it already does. A tab cut off at the trailing edge stayed cut off after it
- * was selected ("Liabilitie" under the fade) (w21/886). `gutter` leaves a little
- * of the strip beyond it.
+ * Where to scroll the tab strip so the tapped or active tab shows whole, or
+ * `null` when it already does. A tab cut off at the trailing edge stayed cut
+ * off after it was selected ("Liabilitie" under the fade) (w21/886), and an
+ * RTL strip or live text-size resize pushed the active tab past the edge
+ * (w23-routine/297). `gutter` leaves a little of the strip beyond it.
  */
 export function tabRevealScrollX({
   tabX,
   tabWidth,
   viewportWidth,
   offset,
+  contentWidth,
   gutter = 12,
 }: {
   tabX: number;
   tabWidth: number;
   viewportWidth: number;
   offset: number;
+  contentWidth?: number;
   gutter?: number;
 }): number | null {
   if (viewportWidth <= 0 || tabWidth <= 0) return null;
-  if (tabX >= offset && tabX + tabWidth <= offset + viewportWidth) return null;
-  if (tabX < offset) return Math.max(0, tabX - gutter);
-  return tabX + tabWidth - viewportWidth + gutter;
+  const maxOffset =
+    contentWidth !== undefined && contentWidth > 0
+      ? Math.max(0, contentWidth - viewportWidth)
+      : undefined;
+  const clampedOffset =
+    maxOffset !== undefined
+      ? Math.max(0, Math.min(offset, maxOffset))
+      : Math.max(0, offset);
+  if (
+    tabX >= clampedOffset &&
+    tabX + tabWidth <= clampedOffset + viewportWidth
+  ) {
+    return null;
+  }
+  const raw =
+    tabX < clampedOffset
+      ? Math.max(0, tabX - gutter)
+      : tabX + tabWidth - viewportWidth + gutter;
+  const target =
+    maxOffset !== undefined
+      ? Math.max(0, Math.min(raw, maxOffset))
+      : Math.max(0, raw);
+  return target === clampedOffset ? null : target;
 }
 
 /**

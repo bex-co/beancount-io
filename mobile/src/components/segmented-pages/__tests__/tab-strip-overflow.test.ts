@@ -1,6 +1,10 @@
 import fs from "fs";
 import path from "path";
+import vm from "vm";
+import ts from "typescript";
+import * as tabStripOverflow from "../tab-strip-overflow";
 import {
+  effectiveStripOffset,
   tabRevealScrollX,
   tabStripHasMoreAfter,
   trailingNeedsOwnRow,
@@ -49,16 +53,13 @@ describe("tabStripHasMoreAfter", () => {
 });
 
 describe("SegmentedPages tab strip", () => {
-  it("draws the trailing fade from the measured overflow", () => {
+  it("disables pager swiping and computes trailing fade from effective overflow", () => {
     const source = fs.readFileSync(
       path.join(__dirname, "..", "index.tsx"),
       "utf8",
     );
-    expect(
-      source.includes(
-        "{tabStripHasMoreAfter({ ...strip, rtl: I18nManager.isRTL }) ? (",
-      ),
-    ).toBe(true);
+    expect(source.includes("tabStripHasMoreAfter(")).toBe(true);
+    expect(source.includes("effectiveStripOffset(")).toBe(true);
     expect(source.includes("scrollEnabled={false}")).toBe(true);
   });
 });
@@ -211,5 +212,471 @@ describe("tabRevealScrollX", () => {
         tabWidth: 110,
       }),
     ).toBe(null);
+  });
+
+  it("clamps targets to the scrollable range when contentWidth is known", () => {
+    // 310 pt strip in a 276 pt viewport has maxOffset = 34.
+    // Tab [190, 300] asks for 300 - 276 + 12 = 36, which clamps to 34;
+    // when already at 34 it returns null.
+    expect(
+      tabRevealScrollX({
+        viewportWidth: 276,
+        offset: 0,
+        tabX: 190,
+        tabWidth: 110,
+        contentWidth: 310,
+      }),
+    ).toBe(34);
+    expect(
+      tabRevealScrollX({
+        viewportWidth: 276,
+        offset: 34,
+        tabX: 190,
+        tabWidth: 110,
+        contentWidth: 310,
+      }),
+    ).toBe(null);
+    // A strip that fits inside the viewport never scrolls.
+    expect(
+      tabRevealScrollX({
+        viewportWidth: 276,
+        offset: 0,
+        tabX: 180,
+        tabWidth: 90,
+        contentWidth: 276,
+      }),
+    ).toBe(null);
+  });
+});
+
+// w23-routine/297: RTL starts anchored to the right edge (`maxOffset`) before
+// any `onScroll` fires, and preserves `rtlOffsetFromRight` across resizes.
+describe("effectiveStripOffset", () => {
+  it("clamps LTR offsets to [0, maxOffset] once measured", () => {
+    expect(
+      effectiveStripOffset({
+        contentWidth: 420,
+        viewportWidth: 276,
+        offset: 40,
+        rtlOffsetFromRight: 0,
+        rtl: false,
+      }),
+    ).toBe(40);
+    expect(
+      effectiveStripOffset({
+        contentWidth: 420,
+        viewportWidth: 276,
+        offset: 200,
+        rtlOffsetFromRight: 0,
+        rtl: false,
+      }),
+    ).toBe(144);
+  });
+
+  it("returns maxOffset on initial RTL mount before any scroll and 0 at the trailing end", () => {
+    expect(
+      effectiveStripOffset({
+        contentWidth: 420,
+        viewportWidth: 276,
+        offset: 0,
+        rtlOffsetFromRight: 0,
+        rtl: true,
+      }),
+    ).toBe(144);
+    expect(
+      effectiveStripOffset({
+        contentWidth: 420,
+        viewportWidth: 276,
+        offset: 0,
+        rtlOffsetFromRight: 144,
+        rtl: true,
+      }),
+    ).toBe(0);
+    expect(
+      effectiveStripOffset({
+        contentWidth: 240,
+        viewportWidth: 276,
+        offset: 0,
+        rtlOffsetFromRight: 50,
+        rtl: true,
+      }),
+    ).toBe(0);
+  });
+});
+
+// w23-routine/297: behavioral checks for RTL initial fade before onScroll,
+// RTL tap-to-reveal, and live Dynamic Type (`large -> AX2`) active-tab
+// re-reveal in both LTR and RTL.
+describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => {
+  type Node = {
+    type: unknown;
+    props: Record<string, any>;
+    children: (Node | string)[];
+  };
+  type ScrollCall = { x: number; animated: boolean };
+
+  let fontScale = 1;
+  let isRTL = false;
+  let slots: unknown[] = [];
+  let cursor = 0;
+
+  const depsChanged = (prev: unknown[] | undefined, next?: unknown[]) =>
+    !prev ||
+    !next ||
+    prev.length !== next.length ||
+    next.some((item, index) => !Object.is(item, prev[index]));
+
+  function slot<T>(init: () => T): { value: T } {
+    const index = cursor++;
+    if (!(index in slots)) slots[index] = { value: init() };
+    return slots[index] as { value: T };
+  }
+
+  const hooks = {
+    useRef: (initial: unknown) => slot(() => ({ current: initial })).value,
+    useState: (initial: unknown) => {
+      const cell = slot(() =>
+        typeof initial === "function" ? (initial as () => unknown)() : initial,
+      );
+      const setState = (next: unknown) => {
+        cell.value =
+          typeof next === "function"
+            ? (next as (prev: unknown) => unknown)(cell.value)
+            : next;
+      };
+      return [cell.value, setState];
+    },
+    useCallback: <F extends (...args: never[]) => unknown>(
+      fn: F,
+      deps?: unknown[],
+    ) => {
+      const cell = slot(() => ({ fn, deps }));
+      if (depsChanged(cell.value.deps, deps)) {
+        cell.value = { fn, deps };
+      }
+      return cell.value.fn;
+    },
+  };
+
+  const react = {
+    ...hooks,
+    createElement: (type: unknown, props: any, ...children: any[]): Node => ({
+      type,
+      props: props ?? {},
+      children: children
+        .flat()
+        .filter(
+          (child) => child !== null && child !== false && child !== undefined,
+        ),
+    }),
+  };
+
+  const stubModule: any = new Proxy(function () {}, {
+    get: (_target, key) =>
+      key === "__esModule" ? true : key === "default" ? stubModule : stubModule,
+    apply: () => stubModule,
+  });
+
+  const transpiled = ts.transpileModule(
+    fs.readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8"),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.React,
+      },
+    },
+  ).outputText;
+
+  const exportsObj: Record<string, any> = {};
+  vm.runInNewContext(transpiled, {
+    exports: exportsObj,
+    React: react,
+    require(id: string) {
+      if (id === "react") return { __esModule: true, default: react, ...react };
+      if (id === "react-native") {
+        return {
+          StyleSheet: { create: (styles: unknown) => styles },
+          Text: "Text",
+          View: "View",
+          ScrollView: "ScrollView",
+          TouchableOpacity: "TouchableOpacity",
+          I18nManager: {
+            get isRTL() {
+              return isRTL;
+            },
+          },
+          useWindowDimensions: () => ({ fontScale }),
+        };
+      }
+      if (id === "react-native-gesture-handler") {
+        return { GestureDetector: "GestureDetector" };
+      }
+      if (id === "react-native-pager-view") {
+        return { __esModule: true, default: "PagerView" };
+      }
+      if (id === "@/common/hooks/use-theme-style") {
+        return { useThemeStyle: (fn: (theme: unknown) => unknown) => fn({}) };
+      }
+      if (id === "@/common/theme") {
+        return {
+          fontSizes: { lg: 16 },
+          fontWeights: { regular: "400", medium: "500" },
+          useTheme: () => ({ colorTheme: { controlFill: "#f5f4ef" } }),
+        };
+      }
+      if (id === "@/common/horizontal-swipe-owner") {
+        return { useHorizontalSwipeOwnerGesture: () => ({}) };
+      }
+      if (id === "@/common/accessibility") {
+        return { tabRole: "tab" };
+      }
+      if (id === "./tab-strip-overflow") {
+        return tabStripOverflow;
+      }
+      return stubModule;
+    },
+  });
+
+  const SegmentedPages = exportsObj.SegmentedPages as (
+    props: Record<string, unknown>,
+  ) => Node;
+
+  const ltrTabs = ["Net Worth", "Assets", "Liabilities"];
+  const rtlTabs = ["ارزش خالص", "دارایی‌ها", "بدهی‌ها"];
+  const pages = ["p0", "p1", "p2"];
+
+  function renderStrip(tabs: string[], initialIndex = 0): Node {
+    cursor = 0;
+    return SegmentedPages({
+      tabs,
+      pages,
+      height: 240,
+      initialIndex,
+      trailing: "SeeAll",
+    });
+  }
+
+  function findAll(
+    node: Node | string,
+    match: (node: Node) => boolean,
+  ): Node[] {
+    if (typeof node === "string") return [];
+    return (match(node) ? [node] : []).concat(
+      ...node.children.map((child) => findAll(child, match)),
+    );
+  }
+
+  const scrollViewOf = (tree: Node) =>
+    findAll(tree, (node) => node.type === "ScrollView")[0];
+  const tabsOf = (tree: Node) =>
+    findAll(tree, (node) => node.type === "TouchableOpacity");
+  const hasFade = (tree: Node) =>
+    findAll(
+      tree,
+      (node) => node.type === "View" && node.props.pointerEvents === "none",
+    ).length > 0;
+
+  const fireTabLayout = (node: Node, x: number, width: number): void => {
+    node.props.onLayout({
+      nativeEvent: { layout: { x, y: 0, width, height: 32 } },
+    });
+  };
+
+  const attachScrollSpy = (tree: Node): ScrollCall[] => {
+    const calls: ScrollCall[] = [];
+    const scrollView = scrollViewOf(tree);
+    scrollView.props.ref.current = {
+      scrollTo: ({ x, animated }: ScrollCall) => calls.push({ x, animated }),
+    };
+    const pagerView = findAll(tree, (node) => node.type === "PagerView")[0];
+    pagerView.props.ref.current = { setPage() {} };
+    return calls;
+  };
+
+  beforeEach(() => {
+    fontScale = 1;
+    isRTL = false;
+    slots = [];
+  });
+
+  it("re-reveals the active Liabilities tab in LTR on live large -> AX2 in either layout order (Repro A)", () => {
+    for (const contentFirst of [false, true]) {
+      fontScale = 1;
+      isRTL = false;
+      slots = [];
+
+      let tree = renderStrip(ltrTabs);
+      const scrollCalls = attachScrollSpy(tree);
+
+      // At `large`, viewport 268, content 310 -> Liabilities [190, 298] is clipped.
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: 268 } },
+      });
+      scrollViewOf(tree).props.onContentSizeChange(310, 36);
+      fireTabLayout(tabsOf(tree)[0], 16, 94);
+      fireTabLayout(tabsOf(tree)[1], 114, 72);
+      fireTabLayout(tabsOf(tree)[2], 190, 108);
+      tree = renderStrip(ltrTabs);
+      expect(hasFade(tree)).toBe(true);
+
+      // Tapping Liabilities scrolls it into view (clamped to maxOffset = 42) and clears the fade.
+      tabsOf(tree)[2].props.onPress();
+      expect(scrollCalls).toEqual([{ x: 42, animated: true }]);
+      tree = renderStrip(ltrTabs);
+      expect(hasFade(tree)).toBe(false);
+
+      // Live Dynamic Type jump to AX2 widens content to 562 while viewport stays 250.
+      // Liabilities moves to [370, 550], past 42 + 250 = 292.
+      fontScale = 2;
+      tree = renderStrip(ltrTabs);
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: 250 } },
+      });
+      if (contentFirst) {
+        scrollViewOf(tree).props.onContentSizeChange(562, 58);
+        fireTabLayout(tabsOf(tree)[2], 370, 180);
+      } else {
+        fireTabLayout(tabsOf(tree)[2], 370, 180);
+        scrollViewOf(tree).props.onContentSizeChange(562, 58);
+      }
+
+      // Clamped target: 550 - 250 + 12 = 312 === 562 - 250.
+      expect(scrollCalls[scrollCalls.length - 1]).toEqual({
+        x: 312,
+        animated: false,
+      });
+    }
+  });
+
+  it("reveals clipped بدهی‌ها on tap at large and re-reveals it on live large -> AX2 in Persian RTL (Repro B)", () => {
+    for (const contentFirst of [false, true]) {
+      fontScale = 1;
+      isRTL = true;
+      slots = [];
+
+      let tree = renderStrip(rtlTabs);
+      const scrollCalls = attachScrollSpy(tree);
+
+      // At `large` in RTL, viewport 260, content 292 -> resting offset is 32.
+      // بدهی‌ها sits at [12, 92], clipped on its left edge (12 < 32).
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: 260 } },
+      });
+      scrollViewOf(tree).props.onContentSizeChange(292, 36);
+      fireTabLayout(tabsOf(tree)[0], 186, 90);
+      fireTabLayout(tabsOf(tree)[1], 96, 86);
+      fireTabLayout(tabsOf(tree)[2], 12, 80);
+
+      // Initial mount shows the trailing fade before any user scroll.
+      tree = renderStrip(rtlTabs);
+      expect(hasFade(tree)).toBe(true);
+      expect(scrollCalls).toEqual([]);
+
+      // Tapping clipped بدهی‌ها scrolls to 0 (animated) and clears the fade.
+      tabsOf(tree)[2].props.onPress();
+      expect(scrollCalls).toEqual([{ x: 0, animated: true }]);
+      tree = renderStrip(rtlTabs);
+      expect(hasFade(tree)).toBe(false);
+
+      // Live Dynamic Type jump to AX2 widens content to 560 (maxOffset = 330).
+      // Native RTL preserves rtlOffsetFromRight (32) -> resting offset jumps to 298,
+      // pushing بدهی‌ها [12, 162] off the left edge; the strip must scroll back to 0.
+      fontScale = 2;
+      tree = renderStrip(rtlTabs);
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: 230 } },
+      });
+      if (contentFirst) {
+        scrollViewOf(tree).props.onContentSizeChange(560, 58);
+        fireTabLayout(tabsOf(tree)[2], 12, 150);
+      } else {
+        fireTabLayout(tabsOf(tree)[2], 12, 150);
+        scrollViewOf(tree).props.onContentSizeChange(560, 58);
+      }
+
+      expect(scrollCalls[scrollCalls.length - 1]).toEqual({
+        x: 0,
+        animated: false,
+      });
+
+      // Tapping rightmost ارزش خالص ([374, 544]) scrolls it whole into view
+      // (544 - 230 + 12 = 326 <= maxOffset 330) and brings the trailing fade back.
+      tree = renderStrip(rtlTabs);
+      fireTabLayout(tabsOf(tree)[0], 374, 170);
+      tabsOf(tree)[0].props.onPress();
+      expect(scrollCalls[scrollCalls.length - 1]).toEqual({
+        x: 326,
+        animated: true,
+      });
+      tree = renderStrip(rtlTabs);
+      expect(hasFade(tree)).toBe(true);
+    }
+  });
+
+  it("shows the trailing fade on fresh Persian RTL mount at AX2 before any onScroll and clears it at the trailing end (Repro C)", () => {
+    fontScale = 2;
+    isRTL = true;
+
+    let tree = renderStrip(rtlTabs);
+    const scrollCalls = attachScrollSpy(tree);
+
+    // Fresh mount at AX2: viewport 230, content 560, no onScroll has fired.
+    scrollViewOf(tree).props.onLayout({
+      nativeEvent: { layout: { width: 230 } },
+    });
+    fireTabLayout(tabsOf(tree)[0], 374, 170);
+    fireTabLayout(tabsOf(tree)[1], 180, 180);
+    fireTabLayout(tabsOf(tree)[2], 12, 150);
+    scrollViewOf(tree).props.onContentSizeChange(560, 58);
+
+    // Trailing fade renders immediately and active ارزش خالص does not jolt.
+    tree = renderStrip(rtlTabs);
+    expect(hasFade(tree)).toBe(true);
+    expect(scrollCalls).toEqual([]);
+
+    // Scrolling manually to the trailing (left) end (x = 0) clears the fade.
+    scrollViewOf(tree).props.onScroll({
+      nativeEvent: {
+        contentOffset: { x: 0 },
+        contentSize: { width: 560 },
+        layoutMeasurement: { width: 230 },
+      },
+    });
+    tree = renderStrip(rtlTabs);
+    expect(hasFade(tree)).toBe(false);
+
+    // Scrolling back toward the start restores the fade.
+    scrollViewOf(tree).props.onScroll({
+      nativeEvent: {
+        contentOffset: { x: 120 },
+        contentSize: { width: 560 },
+        layoutMeasurement: { width: 230 },
+      },
+    });
+    tree = renderStrip(rtlTabs);
+    expect(hasFade(tree)).toBe(true);
+  });
+
+  it("does not jump an already-visible leading tab during live large -> AX2 in RTL even when onContentSizeChange arrives first", () => {
+    isRTL = true;
+    let tree = renderStrip(rtlTabs);
+    const scrollCalls = attachScrollSpy(tree);
+
+    scrollViewOf(tree).props.onLayout({
+      nativeEvent: { layout: { width: 260 } },
+    });
+    scrollViewOf(tree).props.onContentSizeChange(292, 36);
+    fireTabLayout(tabsOf(tree)[0], 186, 90);
+    expect(scrollCalls).toEqual([]);
+
+    // Live AX2: onContentSizeChange arrives before tab[0] remeasures for fontScale=2.
+    // Stale large layout [186, 276] must not trigger a bogus scroll toward the left.
+    fontScale = 2;
+    tree = renderStrip(rtlTabs);
+    scrollViewOf(tree).props.onContentSizeChange(560, 58);
+    expect(scrollCalls).toEqual([]);
+
+    fireTabLayout(tabsOf(tree)[0], 374, 170);
+    expect(scrollCalls).toEqual([]);
   });
 });

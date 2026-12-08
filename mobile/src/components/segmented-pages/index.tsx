@@ -15,6 +15,7 @@ import PagerView from "react-native-pager-view";
 import { useHorizontalSwipeOwnerGesture } from "@/common/horizontal-swipe-owner";
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
 import {
+  effectiveStripOffset,
   tabRevealScrollX,
   tabStripHasMoreAfter,
   trailingNeedsOwnRow,
@@ -143,6 +144,33 @@ type SegmentedPagesProps = {
   header?: (activeIndex: number) => ReactNode;
 };
 
+type StripMetrics = {
+  contentWidth: number;
+  viewportWidth: number;
+  offset: number;
+  /**
+   * Distance from the leading (physical right) edge in RTL. Both iOS Fabric
+   * and Android anchor RTL horizontal ScrollViews to the right edge — starting
+   * at 0 from the right (`contentOffset.x = maxOffset`) and keeping that
+   * right-edge distance when content widens without firing `onScroll`.
+   */
+  rtlOffsetFromRight: number;
+};
+
+type TabLayout = {
+  x: number;
+  width: number;
+  fontScale: number;
+  label: string;
+};
+
+const INITIAL_STRIP: StripMetrics = {
+  contentWidth: 0,
+  viewportWidth: 0,
+  offset: 0,
+  rtlOffsetFromRight: 0,
+};
+
 /**
  * Pages switched by a segmented tab strip at the top — tap only, no swiping.
  * Horizontal gestures are left entirely to the page content (the net-worth
@@ -161,19 +189,20 @@ export function SegmentedPages({
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const swipeOwner = useHorizontalSwipeOwnerGesture();
-  const [strip, setStrip] = useState({
-    contentWidth: 0,
-    viewportWidth: 0,
-    offset: 0,
-  });
+  const [strip, setStrip] = useState<StripMetrics>(INITIAL_STRIP);
+  const stripRef = useRef<StripMetrics>(INITIAL_STRIP);
   // Keys the labels so a live text-size change remeasures them, and with them
   // the widths that decide whether the trailing action needs its own row.
   const { fontScale } = useWindowDimensions();
+  const fontScaleRef = useRef(fontScale);
+  fontScaleRef.current = fontScale;
+  const tabsListRef = useRef(tabs);
+  tabsListRef.current = tabs;
   const [rowWidth, setRowWidth] = useState(0);
   const [trailingWidth, setTrailingWidth] = useState(0);
   const [tabWidths, setTabWidths] = useState<Record<number, number>>({});
-  // Where each tab sits in the strip, to bring a tapped one into view.
-  const tabX = useRef<Record<number, number>>({});
+  // Where each tab sits in the strip, to bring a tapped or resized one into view.
+  const tabLayoutsRef = useRef<Record<number, TabLayout>>({});
   const tabsRef = useRef<ScrollView>(null);
   const stacked =
     trailing != null &&
@@ -185,14 +214,83 @@ export function SegmentedPages({
     });
   const pagerRef = useRef<PagerView>(null);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+
+  const scrollToOffset = useCallback((target: number, animated: boolean) => {
+    const scroll = tabsRef.current;
+    if (!scroll) return;
+    scroll.scrollTo({ x: target, animated });
+    const prev = stripRef.current;
+    const maxOffset =
+      prev.viewportWidth > 0
+        ? Math.max(0, prev.contentWidth - prev.viewportWidth)
+        : 0;
+    const rtlOffsetFromRight = I18nManager.isRTL
+      ? Math.max(0, Math.min(maxOffset, maxOffset - target))
+      : prev.rtlOffsetFromRight;
+    stripRef.current = {
+      ...prev,
+      offset: target,
+      rtlOffsetFromRight,
+    };
+    setStrip((current) =>
+      Math.abs(current.offset - target) < 1 &&
+      Math.abs(current.rtlOffsetFromRight - rtlOffsetFromRight) < 1
+        ? current
+        : { ...current, offset: target, rtlOffsetFromRight },
+    );
+  }, []);
+
+  // Brings a tab cut off at either edge whole into view, from where the strip
+  // is currently scrolled — covering taps and live fontScale/layout resizes in
+  // both LTR and RTL (w21/886, w23-routine/297).
+  const revealTab = useCallback(
+    (index: number, animated: boolean) => {
+      const layout = tabLayoutsRef.current[index];
+      const { contentWidth, viewportWidth, offset, rtlOffsetFromRight } =
+        stripRef.current;
+      if (
+        !layout ||
+        layout.fontScale !== fontScaleRef.current ||
+        layout.label !== tabsListRef.current[index] ||
+        viewportWidth <= 0 ||
+        (I18nManager.isRTL && contentWidth <= 0)
+      ) {
+        return;
+      }
+      const x = tabRevealScrollX({
+        tabX: layout.x,
+        tabWidth: layout.width,
+        viewportWidth,
+        offset: effectiveStripOffset({
+          contentWidth,
+          viewportWidth,
+          offset,
+          rtlOffsetFromRight,
+          rtl: I18nManager.isRTL,
+        }),
+        contentWidth: contentWidth > 0 ? contentWidth : undefined,
+      });
+      if (x !== null) {
+        scrollToOffset(x, animated);
+      }
+    },
+    [scrollToOffset],
+  );
 
   const handlePageSelected = useCallback(
     (event: NativeSyntheticEvent<PageSelectedEvent>) => {
       const index = event.nativeEvent.position;
+      const changed = index !== activeIndexRef.current;
+      activeIndexRef.current = index;
       setActiveIndex(index);
+      if (changed) {
+        revealTab(index, true);
+      }
       onPageChange?.(index);
     },
-    [onPageChange],
+    [onPageChange, revealTab],
   );
 
   // Highlight moves on touch (setPage's onPageSelected lands a frame later),
@@ -200,22 +298,18 @@ export function SegmentedPages({
   const handleTabPress = useCallback(
     (index: number) => {
       if (index === activeIndex) return;
+      activeIndexRef.current = index;
       setActiveIndex(index);
       pagerRef.current?.setPage(index);
-      // A tab cut off at the strip's edge is brought whole into view; the
-      // strip's coordinates are mirrored in RTL, which is left to the system.
-      if (!I18nManager.isRTL) {
-        const x = tabRevealScrollX({
-          tabX: tabX.current[index] ?? 0,
-          tabWidth: tabWidths[index] ?? 0,
-          viewportWidth: strip.viewportWidth,
-          offset: strip.offset,
-        });
-        if (x !== null) tabsRef.current?.scrollTo({ x, animated: true });
-      }
+      revealTab(index, true);
     },
-    [activeIndex, strip.offset, strip.viewportWidth, tabWidths],
+    [activeIndex, revealTab],
   );
+
+  const stripOffset = effectiveStripOffset({
+    ...strip,
+    rtl: I18nManager.isRTL,
+  });
 
   return (
     <View>
@@ -234,17 +328,93 @@ export function SegmentedPages({
               style={styles.tabsScroll}
               onLayout={(event) => {
                 const viewportWidth = event.nativeEvent.layout.width;
-                setStrip((prev) => ({ ...prev, viewportWidth }));
+                const prev = stripRef.current;
+                const changed = viewportWidth !== prev.viewportWidth;
+                const maxOffset =
+                  viewportWidth > 0
+                    ? Math.max(0, prev.contentWidth - viewportWidth)
+                    : 0;
+                const rtlOffsetFromRight =
+                  I18nManager.isRTL && prev.contentWidth > 0
+                    ? Math.min(prev.rtlOffsetFromRight, maxOffset)
+                    : prev.rtlOffsetFromRight;
+                const offset =
+                  !I18nManager.isRTL && prev.contentWidth > 0
+                    ? Math.min(prev.offset, maxOffset)
+                    : prev.offset;
+                stripRef.current = {
+                  ...prev,
+                  viewportWidth,
+                  offset,
+                  rtlOffsetFromRight,
+                };
+                setStrip((current) =>
+                  current.viewportWidth === viewportWidth &&
+                  current.offset === offset &&
+                  current.rtlOffsetFromRight === rtlOffsetFromRight
+                    ? current
+                    : { ...current, viewportWidth, offset, rtlOffsetFromRight },
+                );
+                if (changed) {
+                  revealTab(activeIndexRef.current, false);
+                }
               }}
-              onContentSizeChange={(contentWidth) =>
-                setStrip((prev) => ({ ...prev, contentWidth }))
-              }
+              onContentSizeChange={(contentWidth) => {
+                const prev = stripRef.current;
+                const changed = contentWidth !== prev.contentWidth;
+                const maxOffset =
+                  prev.viewportWidth > 0
+                    ? Math.max(0, contentWidth - prev.viewportWidth)
+                    : 0;
+                const rtlOffsetFromRight = I18nManager.isRTL
+                  ? Math.min(prev.rtlOffsetFromRight, maxOffset)
+                  : prev.rtlOffsetFromRight;
+                const offset =
+                  !I18nManager.isRTL && prev.viewportWidth > 0
+                    ? Math.min(prev.offset, maxOffset)
+                    : prev.offset;
+                stripRef.current = {
+                  ...prev,
+                  contentWidth,
+                  offset,
+                  rtlOffsetFromRight,
+                };
+                setStrip((current) =>
+                  current.contentWidth === contentWidth &&
+                  current.offset === offset &&
+                  current.rtlOffsetFromRight === rtlOffsetFromRight
+                    ? current
+                    : { ...current, contentWidth, offset, rtlOffsetFromRight },
+                );
+                if (changed) {
+                  revealTab(activeIndexRef.current, false);
+                }
+              }}
               onScroll={(event) => {
-                const offset = event.nativeEvent.contentOffset.x;
-                setStrip((prev) =>
-                  Math.abs(prev.offset - offset) < 1
-                    ? prev
-                    : { ...prev, offset },
+                const x = event.nativeEvent.contentOffset.x;
+                const prev = stripRef.current;
+                const contentWidth =
+                  event.nativeEvent.contentSize?.width || prev.contentWidth;
+                const viewportWidth =
+                  event.nativeEvent.layoutMeasurement?.width ||
+                  prev.viewportWidth;
+                const maxOffset =
+                  viewportWidth > 0
+                    ? Math.max(0, contentWidth - viewportWidth)
+                    : 0;
+                const rtlOffsetFromRight = I18nManager.isRTL
+                  ? Math.max(0, Math.min(maxOffset, maxOffset - x))
+                  : prev.rtlOffsetFromRight;
+                stripRef.current = {
+                  ...prev,
+                  offset: x,
+                  rtlOffsetFromRight,
+                };
+                setStrip((current) =>
+                  Math.abs(current.offset - x) < 1 &&
+                  Math.abs(current.rtlOffsetFromRight - rtlOffsetFromRight) < 1
+                    ? current
+                    : { ...current, offset: x, rtlOffsetFromRight },
                 );
               }}
               scrollEventThrottle={16}
@@ -262,13 +432,28 @@ export function SegmentedPages({
                     style={[styles.tab, active && styles.tabActive]}
                     onPress={() => handleTabPress(index)}
                     onLayout={(event) => {
-                      const width = event.nativeEvent.layout.width;
-                      tabX.current[index] = event.nativeEvent.layout.x;
+                      const { x, width } = event.nativeEvent.layout;
+                      const prevLayout = tabLayoutsRef.current[index];
+                      const changed =
+                        !prevLayout ||
+                        prevLayout.x !== x ||
+                        prevLayout.width !== width ||
+                        prevLayout.fontScale !== fontScale ||
+                        prevLayout.label !== tab;
+                      tabLayoutsRef.current[index] = {
+                        x,
+                        width,
+                        fontScale,
+                        label: tab,
+                      };
                       setTabWidths((previous) =>
                         previous[index] === width
                           ? previous
                           : { ...previous, [index]: width },
                       );
+                      if (changed && index === activeIndexRef.current) {
+                        revealTab(index, false);
+                      }
                     }}
                     accessibilityRole={tabRole}
                     accessibilityState={{ selected: active }}
@@ -285,7 +470,12 @@ export function SegmentedPages({
               })}
             </ScrollView>
           </GestureDetector>
-          {tabStripHasMoreAfter({ ...strip, rtl: I18nManager.isRTL }) ? (
+          {tabStripHasMoreAfter({
+            contentWidth: strip.contentWidth,
+            viewportWidth: strip.viewportWidth,
+            offset: stripOffset,
+            rtl: I18nManager.isRTL,
+          }) ? (
             <View style={styles.tabsFade} pointerEvents="none">
               {FADE_STEPS.map((opacity) => (
                 <View
