@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const koGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "{ledger} 장부를 여는 중…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "검색하려면 2자 이상 입력하세요.",
     description:

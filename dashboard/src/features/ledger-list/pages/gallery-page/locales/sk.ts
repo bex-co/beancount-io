@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const skGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "Otvára sa {ledger}…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "Zadajte aspoň 2 znaky na vyhľadávanie.",
     description:

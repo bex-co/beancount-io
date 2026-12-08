@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const ruGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "Открываем {ledger}…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "Введите не менее 2 символов для поиска.",
     description:

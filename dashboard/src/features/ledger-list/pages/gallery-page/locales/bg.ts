@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const bgGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "Отваряне на {ledger}…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "Въведете поне 2 символа за търсене.",
     description:

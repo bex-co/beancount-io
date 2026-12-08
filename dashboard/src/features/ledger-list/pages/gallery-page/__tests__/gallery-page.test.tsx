@@ -1,6 +1,12 @@
 import { useCallback, useState } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import GalleryPage from "../index";
 import * as apolloClient from "@apollo/client/react";
@@ -17,7 +23,9 @@ import type {
 type SearchLedgersQueryTuple = MockLazyQueryTuple<SearchLedgersQuery>;
 
 // Mock dependencies
-const mockNavigate = vi.fn();
+const mockNavigate = vi
+  .fn<(options: { to?: string }) => Promise<void>>()
+  .mockResolvedValue(undefined);
 const mockLocation = {
   href: "/ledger-gallery",
   pathname: "/ledger-gallery",
@@ -85,6 +93,7 @@ describe("GalleryPage", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigate.mockResolvedValue(undefined);
   });
 
   it("should display ledger descriptions when available", async () => {
@@ -384,6 +393,13 @@ describe("GalleryPage", () => {
   });
 
   it("selects on intentional pointer movement and Enter opens that ledger once", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mockNavigate.mockImplementation(({ to }) =>
+      to?.startsWith("/ledger/") ? pending : Promise.resolve(),
+    );
     mockQuery(
       createMockLazyQueryTuple(mockSearchLedgers, {
         data: mixedResults,
@@ -429,12 +445,14 @@ describe("GalleryPage", () => {
       { to: "/ledger/synthetic/gallery-8" },
     ]);
     expect(searchInput).toHaveValue("in");
-    expect(searchInput).toHaveAttribute("aria-expanded", "false");
-    expect(searchInput).not.toHaveAttribute("aria-activedescendant");
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(searchInput).toHaveAttribute("aria-expanded", "true");
+    expect(searchInput).toHaveAttribute("aria-activedescendant", options[8].id);
+    expect(options[8]).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("listbox")).toBeVisible();
 
     await user.keyboard("{Enter}");
     expect(ledgerNavigations()).toHaveLength(1);
+    await act(async () => finish());
   });
 
   it("clear button is keyboard-reachable and clears the search", async () => {

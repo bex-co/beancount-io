@@ -31,6 +31,10 @@ import { validateGallerySearch } from "./search";
 
 const GALLERY_PAGE_SIZE = 50;
 
+function isGalleryLocation(pathname: string): boolean {
+  return pathname === "/ledger-gallery" || pathname === "/ledger-gallery/";
+}
+
 type GalleryLedger = SearchLedgersQuery["searchLedgers"][number];
 
 /** Pages after the first, for the one query they were requested for. */
@@ -85,7 +89,12 @@ export default function GalleryPage() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(urlQuery.length >= 2);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selfWrote, setSelfWrote] = useState<string | null>(null);
-  const locationChanged = draft.location !== location;
+  const [openingLedger, setOpeningLedger] = useState<{ id: string } | null>(
+    null,
+  );
+  const onGallery = isGalleryLocation(location.pathname);
+  // A destination can own the URL while the Gallery still owns the screen.
+  const locationChanged = onGallery && draft.location !== location;
   const ownReplacement = locationChanged && selfWrote === urlQuery;
   const searchQuery =
     locationChanged && !ownReplacement ? urlQuery : draft.value;
@@ -96,6 +105,7 @@ export default function GalleryPage() {
     setSelfWrote(null);
     setDraft({ location, value: searchQuery });
     if (!ownReplacement) {
+      setOpeningLedger(null);
       setIsDropdownOpen(urlQuery.length >= 2);
       setHighlightedIndex(-1);
     }
@@ -160,6 +170,7 @@ export default function GalleryPage() {
     (hasMore || pages !== null || loadingMore || loadMoreError !== undefined);
 
   const loadMore = async () => {
+    if (openingLedger) return;
     const query = normalizedQuery;
     const page = (pages?.page ?? 1) + 1;
     const requestId = ++loadMoreRequest.current;
@@ -221,12 +232,12 @@ export default function GalleryPage() {
   const searchFailure = resultsBelongToCurrentQuery ? failure : undefined;
 
   useEffect(() => {
-    if (normalizedQuery === urlQuery) return;
+    if (!onGallery || normalizedQuery === urlQuery) return;
     const timer = setTimeout(() => {
       // A loader can keep this page mounted after another navigation starts.
       // Never let its pending draft overwrite that destination or a restored URL.
       if (
-        router.latestLocation.pathname !== "/ledger-gallery" ||
+        !isGalleryLocation(router.latestLocation.pathname) ||
         router.latestLocation.href !== location.href ||
         router.latestLocation.state.__TSR_key !== location.state.__TSR_key
       ) {
@@ -243,7 +254,7 @@ export default function GalleryPage() {
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [normalizedQuery, urlQuery, navigate, router, location]);
+  }, [normalizedQuery, urlQuery, navigate, router, location, onGallery]);
 
   // Execute search when debounced query changes
   useEffect(() => {
@@ -266,12 +277,16 @@ export default function GalleryPage() {
 
   // Handle ledger selection - navigate to ledger overview
   const handleLedgerSelect = (ledgerId: string) => {
-    if (ledgerId) {
-      const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
-      setIsDropdownOpen(false);
-      setHighlightedIndex(-1);
-      void navigate({ to: `/ledger/${ledgerOwner}/${ledgerName}` });
-    }
+    if (!ledgerId || openingLedger) return;
+    const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+    const opening = { id: ledgerId };
+    setOpeningLedger(opening);
+    const settle = () =>
+      setOpeningLedger((current) => (current === opening ? null : current));
+    void navigate({ to: `/ledger/${ledgerOwner}/${ledgerName}` }).then(
+      settle,
+      settle,
+    );
   };
 
   const clearSearch = () => {
@@ -305,7 +320,7 @@ export default function GalleryPage() {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // An IME's arrows and Enter pick and confirm its text; they must not
     // move the highlight or open a ledger mid-composition (w4/287).
-    if (isCompositionKey(e.nativeEvent)) return;
+    if (openingLedger || isCompositionKey(e.nativeEvent)) return;
     // Escape must dismiss empty and non-empty open lists before result guards.
     if (e.key === "Escape") {
       e.preventDefault();
@@ -356,14 +371,14 @@ export default function GalleryPage() {
       }
     };
 
-    if (isDropdownOpen) {
+    if (isDropdownOpen && !openingLedger) {
       document.addEventListener("mousedown", handleClickOutside);
     }
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isDropdownOpen]);
+  }, [isDropdownOpen, openingLedger]);
 
   // Scroll highlighted item into view
   useEffect(() => {
@@ -425,6 +440,7 @@ export default function GalleryPage() {
                         id="ledger-search"
                         type="text"
                         disabled={!hydrated}
+                        readOnly={openingLedger !== null}
                         value={searchQuery}
                         onChange={handleInputChange}
                         onFocus={handleInputFocus}
@@ -447,6 +463,7 @@ export default function GalleryPage() {
                       {searchQuery && (
                         <button
                           type="button"
+                          disabled={openingLedger !== null}
                           onClick={(e) => {
                             e.stopPropagation();
                             // Focus can reopen the previous query; clear its state last.
@@ -461,6 +478,36 @@ export default function GalleryPage() {
                         </button>
                       )}
                     </div>
+
+                    <p
+                      className={
+                        openingLedger
+                          ? "mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]"
+                          : "sr-only"
+                      }
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {openingLedger
+                        ? t("page.gallery.openingLedger", {
+                            ledger: openingLedger.id,
+                          })
+                        : !queryIsEligible
+                          ? t("page.gallery.minimumSearchCharacters")
+                          : searchIsSettled
+                            ? searchResults.length > 0
+                              ? hasMore
+                                ? t("page.gallery.ledgersShownMoreAvailable", {
+                                    count: searchResults.length,
+                                  })
+                                : t("page.gallery.ledgersFound", {
+                                    count: searchResults.length,
+                                  })
+                              : t("page.gallery.noMatchingLedgers", {
+                                  query: normalizedQuery,
+                                })
+                            : ""}
+                    </p>
 
                     {/* Dropdown. A failed search replaces the listbox with
                         its own alert, so Try Again is never a listbox child. */}
@@ -492,7 +539,7 @@ export default function GalleryPage() {
                         onKeyDown={(e) => {
                           // Show More sits outside the field; Escape there
                           // dismisses the list as it does from the field.
-                          if (e.key !== "Escape") return;
+                          if (openingLedger || e.key !== "Escape") return;
                           e.preventDefault();
                           // Focus reopens the list, so close it after.
                           inputRef.current?.focus();
@@ -538,9 +585,18 @@ export default function GalleryPage() {
                                       : "hover:bg-accent/50",
                                   )}
                                   onClick={() => handleLedgerSelect(ledger.id)}
-                                  onMouseMove={() => setHighlightedIndex(index)}
+                                  onMouseMove={() => {
+                                    if (!openingLedger)
+                                      setHighlightedIndex(index);
+                                  }}
                                   role="option"
                                   aria-selected={highlightedIndex === index}
+                                  aria-busy={
+                                    openingLedger?.id === ledger.id || undefined
+                                  }
+                                  aria-disabled={
+                                    openingLedger !== null || undefined
+                                  }
                                 >
                                   <div className="flex flex-col flex-1 min-w-0">
                                     <span
@@ -564,7 +620,14 @@ export default function GalleryPage() {
                                       </span>
                                     )}
                                   </div>
-                                  <Search className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+                                  {openingLedger?.id === ledger.id ? (
+                                    <Loader2
+                                      aria-hidden="true"
+                                      className="h-4 w-4 ml-2 shrink-0 animate-spin motion-reduce:animate-none"
+                                    />
+                                  ) : (
+                                    <Search className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
+                                  )}
                                 </div>
                               ))}
                             </div>
@@ -592,24 +655,6 @@ export default function GalleryPage() {
                       </div>
                     ) : null}
                   </div>
-
-                  <p className="sr-only" role="status" aria-live="polite">
-                    {!queryIsEligible
-                      ? t("page.gallery.minimumSearchCharacters")
-                      : searchIsSettled
-                        ? searchResults.length > 0
-                          ? hasMore
-                            ? t("page.gallery.ledgersShownMoreAvailable", {
-                                count: searchResults.length,
-                              })
-                            : t("page.gallery.ledgersFound", {
-                                count: searchResults.length,
-                              })
-                          : t("page.gallery.noMatchingLedgers", {
-                              query: normalizedQuery,
-                            })
-                        : ""}
-                  </p>
 
                   {!isDropdownOpen &&
                     searchIsSettled &&

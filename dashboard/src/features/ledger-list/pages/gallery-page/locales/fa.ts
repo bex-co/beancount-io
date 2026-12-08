@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const faGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "در حال باز کردن {ledger}…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "حداقل ۲ کاراکتر برای جستجو تایپ کنید.",
     description:

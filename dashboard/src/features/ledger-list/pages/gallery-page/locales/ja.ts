@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const jaGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "「{ledger}」を開いています…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "検索するには2文字以上入力してください。",
     description:

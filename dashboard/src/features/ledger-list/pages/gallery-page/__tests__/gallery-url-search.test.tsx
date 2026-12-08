@@ -66,6 +66,7 @@ async function setup(
   entry = "/ledger-gallery",
   language: "en" | "de" = "en",
   initialEntries = ["/before", entry],
+  loadLedger?: () => Promise<void>,
 ) {
   const requests: SearchRequest[] = [];
   const client = new ApolloClient({
@@ -97,6 +98,7 @@ async function setup(
   const destination = createRoute({
     getParentRoute: () => root,
     path: "/ledger/$ledgerOwner/$ledgerName",
+    loader: loadLedger,
     component: () => <h1>Ledger destination</h1>,
   });
   const dashboard = createRoute({
@@ -221,6 +223,70 @@ describe("Gallery URL search and announcements", () => {
       await screen.findByRole("option", { name: /stock-example/ }),
     ).toBeInTheDocument();
   });
+
+  it.each(["keyboard", "pointer"])(
+    "keeps the results during a pending %s selection and restores them on Back",
+    async (method) => {
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const loadLedger = vi.fn(() => pending);
+      const { input, requests, router, history } = await setup(
+        "/ledger-gallery?q=exa",
+        "en",
+        undefined,
+        loadLedger,
+      );
+      await waitFor(() => expect(requests).toHaveLength(1));
+      await act(async () =>
+        requests[0].resolve(results("example", "example-two")),
+      );
+      const [option, other] = await screen.findAllByRole("option");
+      const user = userEvent.setup();
+
+      if (method === "keyboard") {
+        await user.click(input);
+        await user.keyboard("{ArrowDown}{Enter}");
+      } else {
+        await user.click(option);
+      }
+
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(
+          "/ledger/synthetic/example",
+        ),
+      );
+      expect(loadLedger).toHaveBeenCalledOnce();
+      expect(input).toHaveValue("exa");
+      expect(screen.getAllByRole("option")).toEqual([option, other]);
+      expect(option).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Opening synthetic/example…",
+      );
+      if (method === "keyboard") {
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute("aria-activedescendant", option.id);
+        await user.keyboard("{Enter}{Escape}");
+      }
+      await user.click(other);
+      expect(loadLedger).toHaveBeenCalledOnce();
+      expect(other).toBeVisible();
+
+      await act(async () => finish());
+      expect(
+        await screen.findByRole("heading", { name: "Ledger destination" }),
+      ).toBeVisible();
+      await act(async () => {
+        history.back();
+        await router.load();
+      });
+      expect(await screen.findByRole("combobox")).toHaveValue("exa");
+      expect(await screen.findAllByRole("option")).toHaveLength(2);
+      expect(screen.getByRole("status")).toHaveTextContent("2 ledgers found");
+    },
+  );
+
   it.each(["en", "de"] as const)(
     "%s restores stock after keyboard selection, Back, and a fresh-router reload",
     async (language) => {

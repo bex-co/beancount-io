@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const zhGalleryPage: Record<string, TranslationEntry> = {
+  "page.gallery.openingLedger": {
+    message: "正在打开 {ledger}…",
+    description:
+      "Polite status shown while the selected ledger opens. {ledger} includes its owner and name.",
+  },
   "page.gallery.minimumSearchCharacters": {
     message: "至少输入2个字符以开始搜索。",
     description:
