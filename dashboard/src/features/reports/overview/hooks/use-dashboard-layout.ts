@@ -1,4 +1,8 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import {
+  getCookie,
+  setCookie,
+} from "@/common/hooks/use-cookie-storage-state/cookie";
 
 /**
  * The overview's modules. Income vs Expenses and Cash Flow now live inside
@@ -28,12 +32,31 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
 };
 
 const DASHBOARD_LAYOUT_EVENT = "dashboard-layout-change";
+const COOKIE_OPTIONS = { expires: 365, path: "/", sameSite: "lax" } as const;
 
-function readStoredLayout(storageKey: string): string {
+function readLocalLayout(storageKey: string): string {
   try {
     return window.localStorage.getItem(storageKey) ?? "";
   } catch {
     return "";
+  }
+}
+
+function readLayoutCookie(cookieKey: string): string {
+  try {
+    return getCookie(cookieKey) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLayoutCookie(cookieKey: string, value: string): boolean {
+  try {
+    setCookie(cookieKey, value, COOKIE_OPTIONS);
+    // Browsers can refuse cookie writes without throwing.
+    return readLayoutCookie(cookieKey) === value;
+  } catch {
+    return false;
   }
 }
 
@@ -86,15 +109,18 @@ export function normalizeDashboardLayout(
 
 export function useDashboardLayout(ledgerId: string) {
   const defaultLayout = DEFAULT_DASHBOARD_LAYOUT;
-  const storageKey = useMemo(
-    () => `ledger.${ledgerId}.overview.layout.v1`,
-    [ledgerId],
-  );
+  const storageKey = `ledger.${ledgerId}.overview.layout.v1`;
+  const cookieKey = `beancount.overviewLayout.${encodeURIComponent(ledgerId)}`;
   const localEventName = `${DASHBOARD_LAYOUT_EVENT}:${storageKey}`;
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
       const handleStorage = (event: StorageEvent) => {
-        if (event.key === storageKey) onStoreChange();
+        if (
+          event.key === storageKey ||
+          (event.key === localEventName && event.newValue !== null)
+        ) {
+          onStoreChange();
+        }
       };
       window.addEventListener("storage", handleStorage);
       window.addEventListener(localEventName, onStoreChange);
@@ -105,32 +131,59 @@ export function useDashboardLayout(ledgerId: string) {
     },
     [localEventName, storageKey],
   );
-  const getSnapshot = useCallback(
-    () => readStoredLayout(storageKey),
-    [storageKey],
+  const getServerSnapshot = useCallback(
+    () => readLayoutCookie(cookieKey),
+    [cookieKey],
   );
-  const rawLayout = useSyncExternalStore(subscribe, getSnapshot, () => "");
+  const getSnapshot = useCallback(
+    () => getServerSnapshot() || readLocalLayout(storageKey),
+    [getServerSnapshot, storageKey],
+  );
+  const rawLayout = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
   const layout = useMemo(
     () => parseStoredLayout(rawLayout, defaultLayout),
     [rawLayout, defaultLayout],
   );
 
-  const updateLayout = useCallback(
-    (update: (current: DashboardLayout) => DashboardLayout) => {
-      const current = parseStoredLayout(
-        readStoredLayout(storageKey),
-        defaultLayout,
-      );
-      const next = update(current);
-      if (next === current) return;
+  const saveLayout = useCallback(
+    (next: DashboardLayout) => {
+      const raw = JSON.stringify(next);
+      const inCookie = writeLayoutCookie(cookieKey, raw);
       try {
-        window.localStorage.setItem(storageKey, JSON.stringify(next));
+        if (inCookie) {
+          window.localStorage.removeItem(storageKey);
+          // Cookies do not emit a storage event. Notify other tabs while
+          // keeping the layout itself in only one place.
+          window.localStorage.setItem(localEventName, "1");
+          window.localStorage.removeItem(localEventName);
+        } else {
+          window.localStorage.setItem(storageKey, raw);
+        }
       } catch {
-        return;
+        if (!inCookie) return;
       }
       window.dispatchEvent(new Event(localEventName));
     },
-    [localEventName, storageKey, defaultLayout],
+    [cookieKey, localEventName, storageKey],
+  );
+
+  useEffect(() => {
+    if (getServerSnapshot()) return;
+    const legacy = readLocalLayout(storageKey);
+    if (legacy) saveLayout(parseStoredLayout(legacy, defaultLayout));
+  }, [defaultLayout, getServerSnapshot, saveLayout, storageKey]);
+
+  const updateLayout = useCallback(
+    (update: (current: DashboardLayout) => DashboardLayout) => {
+      const current = parseStoredLayout(getSnapshot(), defaultLayout);
+      const next = update(current);
+      if (next !== current) saveLayout(next);
+    },
+    [defaultLayout, getSnapshot, saveLayout],
   );
 
   const setVisible = useCallback(
