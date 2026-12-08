@@ -189,8 +189,14 @@ export function TimeRangePills<T extends PillKey>({
   const placedRef = useRef(false);
   const scrollRef = useRef<ScrollView>(null);
   const viewportRef = useRef(0);
+  const contentWidthRef = useRef(0);
   const revealedRef = useRef(false);
   const offsetRef = useRef(0);
+  // Distance from the leading (physical right) edge in RTL. Both iOS Fabric
+  // and Android anchor RTL horizontal ScrollViews to the right edge — starting
+  // at 0 from the right (`contentOffset.x = maxOffset`) and keeping that
+  // right-edge distance when content widens without firing `onScroll`.
+  const rtlOffsetFromRightRef = useRef(0);
 
   const x = useSharedValue(0);
   const width = useSharedValue(0);
@@ -230,48 +236,99 @@ export function TimeRangePills<T extends PillKey>({
     moveTo(value, placedRef.current);
   }, [value, moveTo]);
 
+  const currentScrollOffset = useCallback(() => {
+    if (!I18nManager.isRTL) {
+      return offsetRef.current;
+    }
+    const maxOffset = Math.max(
+      0,
+      contentWidthRef.current - viewportRef.current,
+    );
+    return Math.max(0, maxOffset - rtlOffsetFromRightRef.current);
+  }, []);
+
+  const scrollToOffset = useCallback((target: number, animated: boolean) => {
+    if (!scrollRef.current) {
+      return;
+    }
+    scrollRef.current.scrollTo({ x: target, animated });
+    offsetRef.current = target;
+    if (I18nManager.isRTL) {
+      const maxOffset = Math.max(
+        0,
+        contentWidthRef.current - viewportRef.current,
+      );
+      rtlOffsetFromRightRef.current = Math.max(
+        0,
+        Math.min(maxOffset, maxOffset - target),
+      );
+    }
+  }, []);
+
   /**
-   * In an overflowing row the selection can start past the right edge — the
+   * In an overflowing row the selection can start past the far edge — the
    * indicator lands correctly on content nobody can see. Bring it into view
    * once, on first paint.
    *
-   * Called from both `onLayout` handlers because their order is not
-   * guaranteed; it no-ops until it has the pill's box *and* the viewport
-   * width, so whichever arrives second does the work. Scrolling an
-   * already-visible pill to the left edge would be a visible jolt on open, so
-   * the overflow check is what gates it, not the mere fact of being scrollable.
+   * Called from all layout handlers because their order is not guaranteed; it
+   * no-ops until it has the pill's box, the viewport width, and (in RTL, where
+   * resting offset is `contentWidth - viewport`) the content width, so
+   * whichever arrives last does the work. Scrolling an already-visible pill to
+   * the edge would be a visible jolt on open, so the overflow check is what
+   * gates it, not the mere fact of being scrollable.
    */
   const revealSelected = useCallback(() => {
     const layout = layouts.current[layoutKey(value)];
     const viewport = viewportRef.current;
-    if (revealedRef.current || !layout || viewport <= 0) {
+    if (
+      revealedRef.current ||
+      !layout ||
+      viewport <= 0 ||
+      (I18nManager.isRTL && contentWidthRef.current <= 0)
+    ) {
       return;
     }
     revealedRef.current = true;
-    const offset = selectedPillRevealOffset(layout, viewport);
-    if (offset !== null) {
-      scrollRef.current?.scrollTo({ x: offset, animated: false });
+    const target = I18nManager.isRTL
+      ? pillScrollTarget(
+          layout,
+          viewport,
+          currentScrollOffset(),
+          contentWidthRef.current,
+        )
+      : selectedPillRevealOffset(layout, viewport);
+    if (target !== null) {
+      scrollToOffset(target, false);
     }
-  }, [value]);
+  }, [value, currentScrollOffset, scrollToOffset]);
 
   // Brings a pill cut off at either edge whole into view, from where the row
   // has been scrolled to: a tapped chip, a range set from outside, or the
   // active pill re-laid out after a live text-size, locale, or viewport resize
-  // (w21/891, w23-routine/246). A right-to-left row's offsets are mirrored,
-  // which is left to the system.
-  const revealPill = useCallback((key: T, animated = true) => {
-    if (I18nManager.isRTL) return;
-    const layout = layouts.current[layoutKey(key)];
-    if (!layout) return;
-    const target = pillScrollTarget(
-      layout,
-      viewportRef.current,
-      offsetRef.current,
-    );
-    if (target !== null) {
-      scrollRef.current?.scrollTo({ x: target, animated });
-    }
-  }, []);
+  // (w21/891, w23-routine/246, w23-routine/296).
+  const revealPill = useCallback(
+    (key: T, animated = true) => {
+      const layout = layouts.current[layoutKey(key)];
+      const viewport = viewportRef.current;
+      if (
+        !layout ||
+        viewport <= 0 ||
+        (I18nManager.isRTL && contentWidthRef.current <= 0)
+      ) {
+        return;
+      }
+      const target = pillScrollTarget(
+        layout,
+        viewport,
+        currentScrollOffset(),
+        contentWidthRef.current > 0 ? contentWidthRef.current : undefined,
+      );
+      if (target !== null) {
+        scrollToOffset(target, animated);
+      }
+    },
+    [currentScrollOffset, scrollToOffset],
+  );
 
   useEffect(() => {
     if (revealedRef.current) revealPill(value);
@@ -360,6 +417,31 @@ export function TimeRangePills<T extends PillKey>({
         const resized =
           viewportRef.current > 0 && nextWidth !== viewportRef.current;
         viewportRef.current = nextWidth;
+        if (I18nManager.isRTL && contentWidthRef.current > 0) {
+          const maxOffset = Math.max(0, contentWidthRef.current - nextWidth);
+          rtlOffsetFromRightRef.current = Math.min(
+            rtlOffsetFromRightRef.current,
+            maxOffset,
+          );
+        }
+        if (revealedRef.current) {
+          if (resized) revealPill(value, false);
+        } else {
+          revealSelected();
+        }
+      }}
+      onContentSizeChange={(nextContentWidth) => {
+        const resized =
+          contentWidthRef.current > 0 &&
+          nextContentWidth !== contentWidthRef.current;
+        contentWidthRef.current = nextContentWidth;
+        if (I18nManager.isRTL) {
+          const maxOffset = Math.max(0, nextContentWidth - viewportRef.current);
+          rtlOffsetFromRightRef.current = Math.min(
+            rtlOffsetFromRightRef.current,
+            maxOffset,
+          );
+        }
         if (revealedRef.current) {
           if (resized) revealPill(value, false);
         } else {
@@ -368,6 +450,17 @@ export function TimeRangePills<T extends PillKey>({
       }}
       onScroll={(event) => {
         offsetRef.current = event.nativeEvent.contentOffset.x;
+        if (I18nManager.isRTL) {
+          const contentWidth =
+            event.nativeEvent.contentSize?.width ?? contentWidthRef.current;
+          const viewport =
+            event.nativeEvent.layoutMeasurement?.width ?? viewportRef.current;
+          const maxOffset = Math.max(0, contentWidth - viewport);
+          rtlOffsetFromRightRef.current = Math.max(
+            0,
+            Math.min(maxOffset, maxOffset - offsetRef.current),
+          );
+        }
       }}
       scrollEventThrottle={16}
       // The indicator is `position: absolute` against this content view, so

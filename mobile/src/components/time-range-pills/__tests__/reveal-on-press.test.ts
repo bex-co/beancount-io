@@ -30,6 +30,16 @@ describe("pillScrollTarget", () => {
     expect(pillScrollTarget({ x: 300, width: 90 }, 0, 0)).toBe(null);
     expect(pillScrollTarget({ x: 300, width: 0 }, 320, 0)).toBe(null);
   });
+
+  it("clamps targets to the scrollable range when contentWidth is known", () => {
+    // 540 pt row in a 390 pt viewport has maxOffset = 150.
+    // A pill near the right edge [466, 529] would ask for 529 - 390 + 16 = 155,
+    // which clamps to 150; when already at 150 it returns null.
+    expect(pillScrollTarget({ x: 466, width: 63 }, 390, 0, 540)).toBe(150);
+    expect(pillScrollTarget({ x: 466, width: 63 }, 390, 150, 540)).toBe(null);
+    // A row that fits inside the viewport never scrolls.
+    expect(pillScrollTarget({ x: 300, width: 80 }, 390, 0, 390)).toBe(null);
+  });
 });
 
 describe("the chip strip", () => {
@@ -52,11 +62,12 @@ describe("the chip strip", () => {
   });
 });
 
-// w23-routine/246: raising Dynamic Type live from `large` to AX2 while `ALL`
-// is already selected re-lays out the active pill past the viewport edge after
-// `revealedRef` has latched; the strip must re-reveal it without requiring a
-// value change, while leaving already-visible pills and RTL rows alone.
-describe("TimeRangePills post-initial layout reveal (w23-routine/246)", () => {
+// w23-routine/246 & w23-routine/296: raising Dynamic Type live from `large` to
+// AX2 while `ALL` is already selected re-lays out the active pill past the
+// viewport edge after `revealedRef` has latched; the strip must re-reveal it
+// without requiring a value change in both LTR and RTL, while leaving
+// already-visible pills unmoved.
+describe("TimeRangePills post-initial layout reveal (w23-routine/246, w23-routine/296)", () => {
   type Node = {
     type: unknown;
     props: Record<string, any>;
@@ -308,17 +319,153 @@ describe("TimeRangePills post-initial layout reveal (w23-routine/246)", () => {
     ]);
   });
 
-  it("preserves the RTL guard on post-initial re-layout", () => {
+  it("scrolls the selected ALL pill into view in RTL on live AX2 when pill onLayout precedes onContentSizeChange (w23-routine/296)", () => {
+    isRTL = true;
+    const tree = renderPills("ALL");
+    const scrollCalls = attachScrollSpy(tree);
+
+    // At `large` in RTL all 6 pills fit inside 390 pt (`ALL` is on the left).
+    tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+    tree.props.onContentSizeChange(390, 36);
+    fireLayout(pillsOf(tree)[5], 45, 50);
+    expect(scrollCalls).toEqual([]);
+
+    // Live Dynamic Type increase to AX2: content grows to 540 pt anchored at
+    // the right edge (`contentOffset.x = 150`), pushing `ALL` off the left.
+    fontScale = 2;
+    const enlarged = renderPills("ALL");
+    fireLayout(pillsOf(enlarged)[5], 11, 74, 52);
+    enlarged.props.onContentSizeChange(540, 60);
+
+    expect(scrollCalls).toEqual([{ x: 0, animated: false }]);
+  });
+
+  it("scrolls the selected ALL pill into view in RTL on live AX2 when onContentSizeChange precedes pill onLayout (w23-routine/296)", () => {
     isRTL = true;
     const tree = renderPills("ALL");
     const scrollCalls = attachScrollSpy(tree);
 
     tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
-    fireLayout(pillsOf(tree)[5], 295, 48);
+    tree.props.onContentSizeChange(390, 36);
+    fireLayout(pillsOf(tree)[5], 45, 50);
+    expect(scrollCalls).toEqual([]);
 
     fontScale = 2;
     const enlarged = renderPills("ALL");
-    fireLayout(pillsOf(enlarged)[5], 350, 74, 52);
+    enlarged.props.onContentSizeChange(540, 60);
+    fireLayout(pillsOf(enlarged)[5], 11, 74, 52);
+
+    expect(scrollCalls[scrollCalls.length - 1]).toEqual({
+      x: 0,
+      animated: false,
+    });
+  });
+
+  it("reveals a tapped clipped left-edge pill and right-edge pill in RTL at AX2 without moving a visible initial selection (w23-routine/296)", () => {
+    isRTL = true;
+    const tree = renderPills("6M");
+    const scrollCalls = attachScrollSpy(tree);
+
+    // Fresh mount at AX2 inside NetWorthCard (viewport 358, content 540):
+    // resting RTL offset is 540 - 358 = 182 (showing [182, 540]).
+    // `6M` ([280, 340]) is already wholly visible; `1Y` ([140, 200]) straddles
+    // the left edge; `1M` ([470, 532]) sits at the right edge.
+    tree.props.onLayout({ nativeEvent: { layout: { width: 358 } } });
+    fireLayout(pillsOf(tree)[0], 470, 62, 52); // 1M
+    fireLayout(pillsOf(tree)[2], 280, 60, 52); // 6M (active)
+    fireLayout(pillsOf(tree)[4], 140, 60, 52); // 1Y (clipped at left edge)
+    tree.props.onContentSizeChange(540, 60);
     expect(scrollCalls).toEqual([]);
+
+    // Tapping clipped `1Y` scrolls it whole into view with a left gutter.
+    pillsOf(tree)[4].props.onPress();
+    expect(scrollCalls).toEqual([{ x: 140 - gutter, animated: true }]);
+
+    // Now at offset 124 (showing [124, 482]), `1M` ([470, 532]) is clipped at
+    // the right edge; tapping `1M` scrolls back to the right edge (clamped to 182).
+    const after1Y = renderPills("1Y");
+    pillsOf(after1Y)[0].props.onPress();
+    expect(scrollCalls).toEqual([
+      { x: 140 - gutter, animated: true },
+      { x: 540 - 358, animated: true },
+    ]);
+  });
+
+  it("keeps the rightmost 1M pill anchored in RTL on live large -> AX2 (w23-routine/296)", () => {
+    isRTL = true;
+    const tree = renderPills("1M");
+    const scrollCalls = attachScrollSpy(tree);
+
+    tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+    tree.props.onContentSizeChange(390, 36);
+    fireLayout(pillsOf(tree)[0], 305, 40);
+    expect(scrollCalls).toEqual([]);
+
+    fontScale = 2;
+    const enlarged = renderPills("1M");
+    fireLayout(pillsOf(enlarged)[0], 466, 63, 52);
+    enlarged.props.onContentSizeChange(540, 60);
+    expect(scrollCalls).toEqual([]);
+  });
+
+  it("waits for contentWidth on fresh RTL mount at AX2 before revealing an off-screen left selection (w23-routine/296)", () => {
+    isRTL = true;
+    const tree = renderPills("ALL");
+    const scrollCalls = attachScrollSpy(tree);
+
+    // Viewport and pill layouts arrive before onContentSizeChange: must wait
+    // instead of latching revealedRef at offset 0.
+    tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+    fireLayout(pillsOf(tree)[5], 11, 74, 52);
+    expect(scrollCalls).toEqual([]);
+
+    // Once contentWidth arrives, resting offset is 150 so ALL ([11, 85]) reveals.
+    tree.props.onContentSizeChange(540, 60);
+    expect(scrollCalls).toEqual([{ x: 0, animated: false }]);
+  });
+
+  it("re-reveals ALL in RTL across a live AX2 -> large -> AX2 round-trip and respects manual onScroll (w23-routine/296)", () => {
+    isRTL = true;
+    const tree = renderPills("ALL");
+    const scrollCalls = attachScrollSpy(tree);
+
+    tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+    tree.props.onContentSizeChange(540, 60);
+    fireLayout(pillsOf(tree)[5], 11, 74, 52);
+    fireLayout(pillsOf(tree)[0], 466, 63, 52);
+    expect(scrollCalls).toEqual([{ x: 0, animated: false }]);
+
+    // Shrink back to `large` (all pills fit), then enlarge to AX2 again:
+    // rtlOffsetFromRight must have clamped to 0 on shrink so the second AX2
+    // detects ALL pushed off-screen again.
+    fontScale = 1;
+    const shrunk = renderPills("ALL");
+    shrunk.props.onContentSizeChange(390, 36);
+    fireLayout(pillsOf(shrunk)[5], 45, 50, 28);
+
+    fontScale = 2;
+    const reEnlarged = renderPills("ALL");
+    fireLayout(pillsOf(reEnlarged)[5], 11, 74, 52);
+    reEnlarged.props.onContentSizeChange(540, 60);
+    expect(scrollCalls).toEqual([
+      { x: 0, animated: false },
+      { x: 0, animated: false },
+    ]);
+
+    // Manual drag to offset 40 (showing [40, 430]): tapping 1M ([466, 529])
+    // scrolls to the right edge (150).
+    reEnlarged.props.onScroll({
+      nativeEvent: {
+        contentOffset: { x: 40 },
+        contentSize: { width: 540 },
+        layoutMeasurement: { width: 390 },
+      },
+    });
+    pillsOf(reEnlarged)[0].props.onPress();
+    expect(scrollCalls).toEqual([
+      { x: 0, animated: false },
+      { x: 0, animated: false },
+      { x: 150, animated: true },
+    ]);
   });
 });
