@@ -400,7 +400,7 @@ export const ImageFileView = ({
           src={imageData}
           alt={filename}
           onError={() => setFailedImage(imageData)}
-          className="max-w-full max-h-64 sm:max-h-96 object-contain rounded-lg border"
+          className="max-w-full object-contain rounded-lg border"
         />
       </div>
     );

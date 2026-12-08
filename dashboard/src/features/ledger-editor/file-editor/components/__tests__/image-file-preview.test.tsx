@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { imageMimeType } from "@/common/lib/image-mime-type";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { ImageFileView } from "../non-text-file-views";
 
 vi.mock("../../../shared/components/ledger-file-breadcrumb", () => ({
@@ -44,6 +45,20 @@ const view = (name: string, content = "PHN2Zy8+") => (
 
 /** Previews use the image MIME type and fall back on a decode error (w4/258). */
 describe("ImageFileView", () => {
+  it("constrains the rendered preview to the pane's width without limiting its height", async () => {
+    render(view("receipt.png"));
+    const classes = [
+      ...screen.getByRole("img", { name: "receipt.png" }).classList,
+    ];
+    const rules = parseRules(await compileAppCss(classes));
+    const imageCss = classes
+      .map((className) => rules.get(className))
+      .join("\n");
+
+    expect(imageCss).toMatch(/max-width:\s*100%/);
+    expect(imageCss).not.toMatch(/max-height:/);
+  });
+
   it.each([
     ["qa-preview.svg", "image/svg+xml"],
     ["photo.PNG", "image/png"],
