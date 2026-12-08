@@ -59,6 +59,17 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "此文件在你打开后已被删除或移动，因此你的编辑未保存。请复制你的编辑，或将其另存为此路径下的新文件。",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "另存为新文件",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "复制我的编辑",
     description:
@@ -164,11 +175,6 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} 未保存：{reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message: "你对此文件未保存的编辑还在。放弃前请先复制。",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "在版本历史中打开提交 {sha}",

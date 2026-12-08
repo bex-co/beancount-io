@@ -149,6 +149,11 @@ const JournalContent = () => {
         offset: newOffset > 0 ? newOffset : undefined,
       }),
       replace: true,
+      // Every other search param stays, New Entry's included, so a page move
+      // discards no draft: a save that keeps New Entry open on another tab's
+      // draft can list its entry's kind and return to the first page without
+      // asking (w5/1301).
+      ignoreBlocker: true,
     });
   };
 
@@ -453,13 +458,19 @@ const JournalContent = () => {
           }
         }}
         activeTab={actionSearch.directive ?? "transaction"}
-        onActiveTabChange={(directive: JournalDirectiveAction) => {
+        onActiveTabChange={(directive: JournalDirectiveAction, options) => {
           void navigate({
-            to: ".",
+            // Addressed explicitly: a save that keeps New Entry open switches
+            // tabs after an awaited write, as replaceOffset explains.
+            to: "/ledger/$ledgerOwner/$ledgerName/journal",
+            params: { ledgerOwner, ledgerName },
             search: (previous) => ({
               ...previous,
               action: NEW_ENTRY_ACTION,
               directive,
+              // A save that keeps New Entry open on another tab's draft
+              // returns to the first page, as a closing save does (w5/1301).
+              ...(options?.saved && { offset: undefined }),
             }),
             replace: true,
             // All tabs keep their drafts while New Entry stays open.

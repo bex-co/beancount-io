@@ -630,6 +630,12 @@ const jaJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "この仕訳は開いた後に変更されたか、すでに削除されているため、削除できませんでした。再読み込みして最新の版を確認してください。",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "このエディターでは一度に 1 件の仕訳だけを変更できます。余分な仕訳を削除するか、ファイルを直接編集してください。",

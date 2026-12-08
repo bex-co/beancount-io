@@ -63,6 +63,17 @@ const bgFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Файлът е изтрит или преместен, откакто го отворихте, затова редакцията ви не е запазена. Копирайте я или я запишете като нов файл на същия път.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Запиши като нов файл",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Копирай редакцията ми",
     description:
@@ -171,12 +182,6 @@ const bgFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} не беше запазен: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "Незапазената ви редакция на този файл все още е тук. Копирайте я, преди да я отхвърлите.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Отваряне на къмит {sha} в История на версиите",

@@ -629,6 +629,12 @@ const koJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "이 항목은 연 이후에 변경되었거나 이미 삭제되어 삭제하지 못했습니다. 새로 고쳐 최신 버전을 확인하세요.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "이 편집기는 한 번에 항목 하나만 변경합니다. 추가된 항목을 지우거나 파일을 직접 편집하세요.",

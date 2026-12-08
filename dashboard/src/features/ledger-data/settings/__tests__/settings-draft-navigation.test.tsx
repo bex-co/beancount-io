@@ -13,11 +13,18 @@ import {
 } from "@apollo/client";
 import { ApolloProvider, useQuery } from "@apollo/client/react";
 import { useParams } from "@tanstack/react-router";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { GraphQLError } from "graphql";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { GetLedgerDocument, type GetLedgerQuery } from "@/graphql/definitions";
+import {
+  GetLatestLedgerCommitDocument,
+  GetLedgerDocument,
+  type GetLedgerQuery,
+} from "@/graphql/definitions";
+import { authErrorLink } from "@/common/apollo/links/auth-error-link";
+import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
 import {
   pressBack,
   reloadIsWarned,
@@ -32,6 +39,9 @@ vi.mock("@/common/components/ledger-permission/admin", () => ({
   LedgerAdminPermission: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/common/lib/navigation/hard-navigate", () => ({
+  hardNavigate: vi.fn(),
+}));
 
 type Ledger = NonNullable<GetLedgerQuery["getLedger"]>;
 
@@ -109,16 +119,39 @@ function ledger(id: string): Ledger {
   };
 }
 
+/** Whether the server still takes the session's cookie. */
+const session = { signedIn: true, updates: 0 };
+
 /** The ledger service: reads, and a rename or description change. */
 const server = new ApolloLink(
   (operation) =>
     new Observable((observer) => {
       const variables = operation.variables as Record<string, string>;
-      if (operation.operationName === "GetLedger") {
+      if (
+        !session.signedIn &&
+        ["GetLatestLedgerCommit", "UpdateLedger"].includes(
+          operation.operationName ?? "",
+        )
+      ) {
+        observer.next({
+          errors: [
+            new GraphQLError("Sign in required", {
+              extensions: { code: "UNAUTHENTICATED" },
+            }),
+          ],
+        });
+      } else if (operation.operationName === "GetLatestLedgerCommit") {
+        observer.next({
+          data: {
+            getLatestLedgerCommit: { __typename: "Commit", sha: "c1" },
+          },
+        });
+      } else if (operation.operationName === "GetLedger") {
         observer.next({ data: { getLedger: ledger(variables.ledgerId) } });
       } else if (operation.operationName === "ListLedgers") {
         observer.next({ data: { listLedgers: [] } });
       } else if (operation.operationName === "UpdateLedger") {
+        session.updates += 1;
         const before = ledgers.get(variables.ledgerId)!;
         const name = variables.name ?? before.name;
         const id = `alice/${name}`;
@@ -149,7 +182,10 @@ function SettingsRoute() {
 
 async function renderSettings() {
   ledgers.set("alice/books", { name: "books", description: "Household books" });
-  const client = new ApolloClient({ cache: new InMemoryCache(), link: server });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([authErrorLink, server]),
+  });
   const router = await renderAfterJournal(
     {
       path: "/ledger/$ledgerOwner/$ledgerName/settings",
@@ -161,8 +197,26 @@ async function renderSettings() {
   const description = await screen.findByRole("textbox", {
     name: "Description",
   });
-  return { router, description };
+  // The layout's check for new commits, every 30 seconds on every page.
+  const poll = () =>
+    act(async () => {
+      await client
+        .query({
+          query: GetLatestLedgerCommitDocument,
+          variables: { ledgerId: "alice/books" },
+          fetchPolicy: "network-only",
+        })
+        .catch(() => {});
+    });
+  return { router, description, poll };
 }
+
+beforeEach(() => {
+  session.signedIn = true;
+  session.updates = 0;
+  vi.mocked(hardNavigate).mockClear();
+  vi.mocked(toast.error).mockClear();
+});
 
 describe("Ledger Settings edits on Back and reload", () => {
   it("asks before Back or a reload throws away an unsaved description", async () => {
@@ -226,5 +280,59 @@ describe("Ledger Settings edits on Back and reload", () => {
       ),
     );
     expect(reloadIsWarned()).toBe(false);
+  });
+});
+
+/**
+ * The session ended while a description was typed: the next check for new
+ * commits went to sign-in with no notice, and signing in brought back the
+ * saved description (w5/1441). The page now stays, says so, and saves the
+ * kept edit once the reader has signed in again.
+ */
+describe("Ledger Settings when the session ends", () => {
+  const notice = () => screen.findByText(/signed out.*save what you typed/i);
+
+  it("keeps a typed description through a refused check and Save, then saves it after sign-in", async () => {
+    const user = userEvent.setup();
+    const { description, poll } = await renderSettings();
+    await user.type(description, " and receipts");
+
+    session.signedIn = false;
+    await poll();
+    expect(await notice()).toBeVisible();
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(description).toHaveValue("Household books and receipts");
+
+    // Save is refused the same way: the edit and the notice stay.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
+    );
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(await notice()).toBeVisible();
+    expect(description).toHaveValue("Household books and receipts");
+    expect(window.location.pathname).toBe("/ledger/alice/books/settings");
+    expect(session.updates).toBe(0);
+
+    session.signedIn = true;
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(session.updates).toBe(1);
+    expect(ledgers.get("alice/books")?.description).toBe(
+      "Household books and receipts",
+    );
+  });
+
+  it("still goes to sign-in with nothing typed", async () => {
+    const { poll } = await renderSettings();
+    session.signedIn = false;
+    await poll();
+    await waitFor(() =>
+      expect(hardNavigate).toHaveBeenCalledWith(
+        `/auth/login?next=${encodeURIComponent("/ledger/alice/books/settings")}`,
+      ),
+    );
+    expect(screen.queryByText(/signed out.*save what you typed/i)).toBeNull();
   });
 });

@@ -693,6 +693,12 @@ const ruJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Эта запись изменилась или уже удалена с момента открытия, поэтому удалить её не удалось. Перезагрузите, чтобы увидеть последнюю версию.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Этот редактор изменяет только одну запись за раз. Удалите лишнюю запись или отредактируйте файл.",

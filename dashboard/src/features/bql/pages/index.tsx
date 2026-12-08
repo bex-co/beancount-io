@@ -1,5 +1,6 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { RelatedLinks } from "@/common/components/related-links";
 import {
   useState,
@@ -404,6 +405,13 @@ export default function LedgerQueryPage() {
             theme={isDarkTheme ? "vs-dark" : "light"}
           />
         </div>
+        {/* A typed query keeps the page when the session ends: it says so
+            here instead of going to sign-in and losing it (w5/1441). */}
+        {typedQuery && (
+          <div className="border-t px-4 pt-3 empty:hidden">
+            <DraftSessionNotice />
+          </div>
+        )}
         <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="hidden text-xs text-muted-foreground pointer-fine:block">
             {t("bql.queryShortcutHint")}

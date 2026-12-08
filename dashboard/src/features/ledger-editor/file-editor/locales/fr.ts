@@ -64,6 +64,17 @@ const frFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Ce fichier a été supprimé ou déplacé depuis que vous l’avez ouvert : votre modification n’a donc pas été enregistrée. Copiez-la, ou enregistrez-la comme nouveau fichier à cet emplacement.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Enregistrer comme nouveau fichier",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Copier ma modification",
     description:
@@ -172,12 +183,6 @@ const frFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} n'a pas été enregistré : {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "Votre modification non enregistrée de ce fichier est toujours là. Copiez-la avant de l’abandonner.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Ouvrir le commit {sha} dans l'Historique des versions",

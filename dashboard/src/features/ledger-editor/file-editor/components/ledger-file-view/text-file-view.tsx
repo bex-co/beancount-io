@@ -38,7 +38,7 @@ import { FileMetadataBar } from "../non-text-file-views";
 import { TextEditor } from "./text-editor";
 import { ViewModeActions } from "./file-view-mode";
 import { EditActionBar, EditModeToolbar } from "./file-edit-mode";
-import { isSaveConflict } from "./save-conflict";
+import { isFileGone, isSaveConflict } from "./save-conflict";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
@@ -55,6 +55,19 @@ export interface TextFileViewProps {
   ) => Promise<FileRevision | undefined>;
   /** Reads the file as it is now, after a save another write overtook. */
   onLoadLatest?: () => Promise<FileRevision | undefined>;
+  /**
+   * Creates the file again at its path with `content`, edited from `base`,
+   * once it was deleted elsewhere, and answers the revision that made.
+   */
+  onSaveAsNew?: (
+    content: string,
+    base: FileRevision,
+  ) => Promise<FileRevision | undefined>;
+  /**
+   * The file's own read found it gone while this view held a draft: it was
+   * deleted elsewhere (w5/1396).
+   */
+  deleted?: boolean;
   /** Absent when the file cannot be deleted (the ledger's root main.bean). */
   onDelete?: () => void | Promise<void>;
   isEditMode?: boolean;
@@ -84,6 +97,8 @@ export const TextFileView = ({
   fileContent,
   onSave,
   onLoadLatest,
+  onSaveAsNew,
+  deleted: readFoundDeleted = false,
   onDelete,
   isEditMode,
   readOnly = false,
@@ -166,6 +181,11 @@ export const TextFileView = ({
   // reader saves, discards, or loads the latest revision, which replaces the
   // draft.
   const conflict = draft?.conflict === true;
+  // A file deleted elsewhere cannot take a save, nor load a latest revision:
+  // the draft stays, with a way to keep it as a file (w5/1396). This notice
+  // stands in for the conflict one.
+  const fileDeleted =
+    draft !== undefined && (readFoundDeleted || draft.deleted === true);
   const loadLatestRef = useRef<HTMLButtonElement>(null);
   const [confirmLoadLatest, setConfirmLoadLatest] = useState(false);
   const [loadingLatest, setLoadingLatest] = useState(false);
@@ -227,11 +247,17 @@ export const TextFileView = ({
   // after another file was opened still settles its own draft.
   const [justSaved, setJustSaved] = useState(false);
   const saveInFlightRef = useRef(false);
-  const handleSaveClick = useCallback(
-    async (contentOverride?: string) => {
+  // `write` sends the text: an ordinary save against `base`, or creating the
+  // file again once it was deleted elsewhere.
+  const runSave = useCallback(
+    async (
+      content: string,
+      write: (
+        content: string,
+        base: FileRevision,
+      ) => Promise<FileRevision | undefined>,
+    ) => {
       if (!canEdit || savePending || saveInFlightRef.current) return;
-      const content = contentOverride ?? editedContent;
-      if (content === basePlain) return;
       saveInFlightRef.current = true;
       setEditing(true);
       setJustSaved(false);
@@ -244,7 +270,7 @@ export const TextFileView = ({
         failure: undefined,
       }));
       try {
-        const saved = await onSave(content, base);
+        const saved = await write(content, base);
         // Only the revision a save made proves it landed; without one the
         // draft stays, ready for another try.
         if (!saved) {
@@ -272,16 +298,19 @@ export const TextFileView = ({
         setJustSaved(true);
       } catch (error) {
         // Keep the draft so the reader can retry, and say why beside Save. A
-        // session that ended has its own notice.
+        // session that ended has its own notice, and so do a conflict and a
+        // file deleted elsewhere.
         const conflicted = isSaveConflict(error);
+        const gone = isFileGone(error);
         setDraft((current) =>
           current
             ? {
                 ...current,
                 saving: false,
                 conflict: current.conflict || conflicted,
+                deleted: gone,
                 failure:
-                  conflicted || isDraftSessionError(error)
+                  conflicted || gone || isDraftSessionError(error)
                     ? undefined
                     : formatError(error),
               }
@@ -291,18 +320,25 @@ export const TextFileView = ({
         saveInFlightRef.current = false;
       }
     },
-    [
-      canEdit,
-      savePending,
-      editedContent,
-      basePlain,
-      base,
-      fileContent.sha,
-      onSave,
-      setDraft,
-      formatError,
-    ],
+    [canEdit, savePending, base, fileContent.sha, setDraft, formatError],
   );
+
+  const handleSaveClick = useCallback(
+    async (contentOverride?: string) => {
+      const content = contentOverride ?? editedContent;
+      if (content === basePlain) return;
+      await runSave(content, onSave);
+    },
+    [editedContent, basePlain, runSave, onSave],
+  );
+
+  // A refused copy must say so before the reader chooses Load latest, which
+  // replaces the draft.
+  const copyEdit = () =>
+    void navigator.clipboard.writeText(editedContent).then(
+      () => toast.success(t("common.copied")),
+      () => toast.error(t("common.copyFailed")),
+    );
 
   // Discarding is the explicit decision to take the current file instead.
   const handleDiscardEdit = useCallback(() => setDraft(null), [setDraft]);
@@ -475,7 +511,35 @@ export const TextFileView = ({
         {justSaved && !hasUnsavedChanges ? t("ledgerEditor.saved") : ""}
       </span>
       {!actionBar && saveFailure}
-      {effectiveEditMode && conflict && (
+      {fileDeleted && (
+        <div className="shrink-0 p-3">
+          <Alert variant="destructive">
+            <AlertDescription className="space-y-3 text-base md:text-sm">
+              <p>{t("ledgerEditor.fileDeletedElsewhere")}</p>
+              <div className="flex flex-wrap gap-2 pointer-coarse:[&_button]:min-h-11">
+                <Button type="button" size="sm" onClick={copyEdit}>
+                  {t("ledgerEditor.copyMyEdit")}
+                </Button>
+                {canEdit && onSaveAsNew && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    loading={savePending}
+                    // A path that exists again by now is refused as a
+                    // conflict, not overwritten: the conflict notice then
+                    // offers the file as it is.
+                    onClick={() => void runSave(editedContent, onSaveAsNew)}
+                  >
+                    {t("ledgerEditor.saveAsNewFile")}
+                  </Button>
+                )}
+              </div>
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
+      {effectiveEditMode && conflict && !fileDeleted && (
         <div className="shrink-0 p-3">
           <Alert variant="destructive">
             <AlertDescription className="space-y-3 text-base md:text-sm">
@@ -486,14 +550,7 @@ export const TextFileView = ({
                   // Keeping the edit comes first and is the safe step, as in
                   // every other prompt; replacing it is the cautious one.
                   size="sm"
-                  // A refused copy must say so before the reader chooses Load
-                  // latest, which replaces the draft.
-                  onClick={() =>
-                    void navigator.clipboard.writeText(editedContent).then(
-                      () => toast.success(t("common.copied")),
-                      () => toast.error(t("common.copyFailed")),
-                    )
-                  }
+                  onClick={copyEdit}
                 >
                   {t("ledgerEditor.copyMyEdit")}
                 </Button>

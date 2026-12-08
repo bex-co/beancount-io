@@ -27,6 +27,13 @@ export interface FileContentViewProps {
   ) => Promise<FileRevision | undefined>;
   /** Reads the file as it is now, after a save another write overtook. */
   onLoadLatest?: () => Promise<FileRevision | undefined>;
+  /** Creates the file again with `content` once it was deleted elsewhere. */
+  onSaveAsNew?: (
+    content: string,
+    base: FileRevision,
+  ) => Promise<FileRevision | undefined>;
+  /** The file's read found it deleted elsewhere while a draft was open. */
+  deleted?: boolean;
   /** Absent when the file cannot be deleted (the ledger's root main.bean). */
   onDelete?: () => void | Promise<void>;
   isEditMode?: boolean;
@@ -50,6 +57,8 @@ export function FileContentView({
   fileContent,
   onSave,
   onLoadLatest,
+  onSaveAsNew,
+  deleted,
   onDelete,
   isEditMode: isEditModeInput,
   lineNumber,
@@ -125,6 +134,8 @@ export function FileContentView({
       fileContent={fileContent}
       onSave={onSave}
       onLoadLatest={onLoadLatest}
+      onSaveAsNew={onSaveAsNew}
+      deleted={deleted}
       onDelete={onDelete}
       isEditMode={isEditModeInput}
       readOnly={isUnknownText}

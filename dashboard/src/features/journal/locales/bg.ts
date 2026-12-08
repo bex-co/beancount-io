@@ -653,6 +653,12 @@ const bgJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Този запис е променен или премахнат, откакто го отворихте, затова не е изтрит. Презаредете, за да видите последната версия.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Този редактор променя по един запис наведнъж. Премахнете допълнителния запис или редактирайте файла.",

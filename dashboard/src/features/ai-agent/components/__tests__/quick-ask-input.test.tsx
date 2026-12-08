@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import {
+  clearDraftSignInRequirement,
+  notifySignedOutDraft,
+} from "@/common/lib/auth/draft-session";
 import { QuickAskInput } from "../quick-ask-input";
 
 const mockNavigate = vi.fn();
@@ -12,6 +16,8 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock("@apollo/client/react", () => ({ useApolloClient: () => ({}) }));
 
 describe("QuickAskInput", () => {
   beforeEach(() => {
@@ -82,5 +88,32 @@ describe("QuickAskInput", () => {
       shiftKey: false,
     });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  // A typed question keeps Overview when the session ends; the app's
+  // sign-in redirect asks the draft registry first (w5/1441).
+  it("keeps a typed question when the session ends, and says so", () => {
+    render(<QuickAskInput />);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "What is my balance?" },
+    });
+
+    let kept = false;
+    act(() => {
+      kept = notifySignedOutDraft();
+    });
+
+    expect(kept).toBe(true);
+    expect(screen.getByText("common.draftSessionSignedOut")).toBeVisible();
+    expect(screen.getByRole("textbox")).toHaveValue("What is my balance?");
+    act(() => clearDraftSignInRequirement());
+  });
+
+  it("lets the session's end go to sign-in with nothing typed", () => {
+    render(<QuickAskInput />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
+
+    expect(notifySignedOutDraft()).toBe(false);
+    expect(screen.queryByText("common.draftSessionSignedOut")).toBeNull();
   });
 });

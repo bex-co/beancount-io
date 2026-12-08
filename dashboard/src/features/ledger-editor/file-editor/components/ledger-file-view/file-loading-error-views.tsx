@@ -1,12 +1,8 @@
-import { useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { toast } from "sonner";
-import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { FilePaneHeader } from "../../../shared/components/files-workspace";
-import { useFileDraft } from "../../../shared/hooks/use-file-drafts";
 import LedgerFileBreadcrumb from "../../../shared/components/ledger-file-breadcrumb";
 import { SUPPORTED_BRANCH } from "../../../shared/lib/supported-branch";
 import { getParentPath } from "../../../shared/lib/utils";
@@ -89,9 +85,8 @@ export const FileErrorView = ({ filePath }: FileErrorViewProps) => {
 /**
  * Settled success with a null file — the path is absent, not a failed request.
  * Its h1 says so, as a missing folder's does; the title row keeps the path.
- * An unsaved edit to it (the file went in another tab, by the agent or by a
- * push) stays readable here, to copy or discard: leaving Files then never has
- * to drop it unseen.
+ * An unsaved edit to a file that went (in another tab, by the agent or by a
+ * push) keeps the editor instead, with the deleted-file notice (w5/1396).
  */
 export const FileNotFoundView = ({
   ledgerId,
@@ -99,18 +94,16 @@ export const FileNotFoundView = ({
 }: FileNotFoundViewProps) => {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
-  const browse = useRef<HTMLAnchorElement>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FilePaneHeader title={title(filePath)} heading={false} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-6">
+      <div className="flex flex-1 items-center justify-center p-6">
         <div className="text-center space-y-4">
           <h1 className="text-lg font-semibold">
             {t("ledgerEditor.fileNotFound", { path: filePath })}
           </h1>
           <Button asChild>
             <Link
-              ref={browse}
               to="/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$"
               params={{
                 ledgerOwner,
@@ -123,81 +116,7 @@ export const FileNotFoundView = ({
             </Link>
           </Button>
         </div>
-        <GoneFileDraft
-          filePath={filePath}
-          onDiscarded={() => browse.current?.focus()}
-        />
       </div>
     </div>
   );
 };
-
-function GoneFileDraft({
-  filePath,
-  onDiscarded,
-}: {
-  filePath: string;
-  onDiscarded: () => void;
-}) {
-  const { t } = useTranslations();
-  const [draft, setDraft] = useFileDraft(filePath);
-  const [asking, setAsking] = useState(false);
-  const noticeId = useId();
-  if (!draft?.dirty) return null;
-  return (
-    <section
-      aria-labelledby={noticeId}
-      className="flex w-full max-w-3xl flex-col gap-3"
-    >
-      <p id={noticeId} className="text-base md:text-sm">
-        {t("ledgerEditor.goneFileDraft")}
-      </p>
-      {/* Read-only text, so it can also be selected and copied by hand when
-          the clipboard is refused. */}
-      <textarea
-        readOnly
-        aria-labelledby={noticeId}
-        value={draft.content}
-        rows={10}
-        wrap="off"
-        dir="ltr"
-        spellCheck={false}
-        className="w-full resize-y rounded-md border bg-muted/40 p-3 font-mono text-base outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
-      />
-      <div className="flex flex-wrap gap-2 pointer-coarse:[&_button]:min-h-11">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() =>
-            void navigator.clipboard.writeText(draft.content).then(
-              () => toast.success(t("common.copied")),
-              () => toast.error(t("common.copyFailed")),
-            )
-          }
-        >
-          {t("ledgerEditor.copyMyEdit")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => setAsking(true)}
-        >
-          {t("common.discardDraft")}
-        </Button>
-      </div>
-      <DiscardDraftDialog
-        open={asking}
-        onKeep={() => setAsking(false)}
-        onDiscard={() => {
-          setAsking(false);
-          setDraft(null);
-          // After the dialog has handed focus back, which it cannot do to a
-          // button that is gone.
-          setTimeout(onDiscarded);
-        }}
-      />
-    </section>
-  );
-}

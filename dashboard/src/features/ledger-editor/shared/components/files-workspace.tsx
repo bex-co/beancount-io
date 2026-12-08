@@ -31,7 +31,7 @@ import { FileDraftGuard } from "./file-draft-guard";
 import { FileTree, type NewFileState } from "./file-tree";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { useIsMobile } from "@/common/hooks/use-mobile";
-import { useUnsavedFiles } from "../hooks/use-file-drafts";
+import { useHasUnsavedFiles } from "../hooks/use-file-drafts";
 import {
   FilesWorkspaceContext,
   type FilesWorkspaceScope,
@@ -100,7 +100,7 @@ export function FilesWorkspace({
     startedDraft.current = false;
     return started;
   };
-  const hasUnsavedFiles = useUnsavedFiles(ledgerId).length > 0;
+  const hasUnsavedFiles = useHasUnsavedFiles(ledgerId);
   const pending = useRouterState({
     select: (state) => {
       if (!state.isLoading) return false;

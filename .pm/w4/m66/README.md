@@ -1,6 +1,6 @@
 # w4 · m66 — What you write is never silently lost
 
-**Worker:** worker1 **Goal:** when a write can't land as the reader expects (the target changed or was deleted elsewhere, the session ended, another tab saved), the reader keeps what they typed and is told what happened; and an export always saves the ledger as it is now. **Status:** todo
+**Worker:** worker1 **Goal:** when a write can't land as the reader expects (the target changed or was deleted elsewhere, the session ended, another tab saved), the reader keeps what they typed and is told what happened; and an export always saves the ledger as it is now. **Status:** todo (t001–t005, t007–t009 done; t006 and t010 wait on the production deploy)
 
 **Severity:** minor (w5/1292 is major: a stale file reported as a successful export). **Estimate:** ~3¼h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -8,15 +8,15 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Journal Export always reads the ledger as it is now (w5/1292) | 25m | — |
-| [t002](./t002.md) | Saving one New Entry tab keeps the other tabs' drafts (w5/1301) | 50m | — |
-| [t003](./t003.md) | Saving a file deleted elsewhere keeps the draft and offers to save it as a new file (w5/1396) | 45m | — |
-| [t004](./t004.md) | Deleting an entry that changed elsewhere says so and offers Reload (w5/1397) | 35m | — |
-| [t005](./t005.md) | An ended session keeps what was typed on Query, Ledger Settings, Ask, Overview's Ask box and Upload Files (w5/1441) | 45m | — |
+| [t001](./done/t001.md) | Journal Export always reads the ledger as it is now (w5/1292) — **DONE** | 25m | — |
+| [t002](./done/t002.md) | Saving one New Entry tab keeps the other tabs' drafts (w5/1301) — **DONE** | 50m | — |
+| [t003](./done/t003.md) | Saving a file deleted elsewhere keeps the draft and offers to save it as a new file (w5/1396) — **DONE** | 45m | — |
+| [t004](./done/t004.md) | Deleting an entry that changed elsewhere says so and offers Reload (w5/1397) — **DONE** | 35m | — |
+| [t005](./done/t005.md) | An ended session keeps what was typed on Query, Ledger Settings, Ask, Overview's Ask box and Upload Files (w5/1441) — **DONE** | 45m | — |
 | [t006](./t006.md) | Production check after the dashboard deploy | 25m | t001, t002, t003, t004, t005 |
-| [t007](./t007.md) | Adoption surface | 15m | t001, t002, t003, t004, t005 |
-| [t008](./t008.md) | Simplify | 20m | t007 |
-| [t009](./t009.md) | Test coverage | 40m | t007 |
+| [t007](./done/t007.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004, t005 |
+| [t008](./done/t008.md) | Simplify — **DONE** | 20m | t007 |
+| [t009](./done/t009.md) | Test coverage — **DONE** | 40m | t007 |
 | [t010](./t010.md) | Closeout | 15m | t006, t009 |
 
 ## Definition of done

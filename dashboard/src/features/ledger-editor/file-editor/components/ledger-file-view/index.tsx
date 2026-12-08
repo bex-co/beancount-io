@@ -5,11 +5,14 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   GetLedgerFileDocument,
   UpdateLedgerFileDocument,
+  CreateLedgerFileDocument,
   DeleteLedgerFileDocument,
   GetLedgerErrorsDocument,
 } from "@/graphql/definitions";
 import type {
   GetLedgerFileQuery,
+  CreateLedgerFileMutation,
+  CreateLedgerFileMutationVariables,
   DeleteLedgerFileMutation,
   DeleteLedgerFileMutationVariables,
   UpdateLedgerFileMutation,
@@ -35,7 +38,10 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useBeancountSuggestions } from "../../../shared/hooks/use-beancount-suggestions";
-import { discardFileDraft } from "../../../shared/hooks/use-file-drafts";
+import {
+  discardFileDraft,
+  useDirtyDraftBase,
+} from "../../../shared/hooks/use-file-drafts";
 import { getParentPath, getFilename } from "../../../shared/lib/utils";
 import { nearestSurvivingDirectory } from "../../../shared/lib/surviving-directory";
 import { LedgerFileLoadWarning } from "../../../shared/components/ledger-file-load-warning";
@@ -46,6 +52,7 @@ import {
 } from "./file-loading-error-views";
 import { FileContentView } from "./file-content-view";
 import { deleteRefusalIncluders } from "./delete-refusal";
+import { isSaveConflict } from "./save-conflict";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
@@ -115,6 +122,11 @@ export default function LedgerFileView({
     UpdateLedgerFileMutationVariables
   >(UpdateLedgerFileDocument);
 
+  const [createFileMutation] = useMutation<
+    CreateLedgerFileMutation,
+    CreateLedgerFileMutationVariables
+  >(CreateLedgerFileDocument);
+
   const [deleteFileMutation] = useMutation<
     DeleteLedgerFileMutation,
     DeleteLedgerFileMutationVariables
@@ -127,7 +139,17 @@ export default function LedgerFileView({
     paths: string[];
   } | null>(null);
 
-  const fileContent = data?.getLedgerFile;
+  const readFile = data?.getLedgerFile;
+
+  // A read that finds the file gone (deleted or moved in another tab, by a
+  // collaborator or an agent) answers `null`, not an error. While the reader
+  // holds an unsaved edit to it, the editor stays, on the revision the edit
+  // was made against, and says so with a way to keep the edit as a file,
+  // instead of unmounting it (w5/1396).
+  const draftBase = useDirtyDraftBase(ledgerId, filePath);
+  const goneDraftBase =
+    !readFile && data !== undefined && !error ? draftBase : undefined;
+  const fileContent = readFile ?? goneDraftBase;
 
   // A failed refetch (Out of date → Refresh, or after a write) keeps the file
   // this view already shows, with any unsaved draft, instead of an error page;
@@ -165,6 +187,30 @@ export default function LedgerFileView({
   // `base` is the revision the draft was edited against, which a refresh may
   // have moved past: saving against it lets the server refuse a stale write
   // instead of overwriting the newer file (w4/m46).
+  // Keep the file's UTF-8 byte-order mark: the editor buffer never sees it,
+  // and an ordinary edit is not an encoding change (w4/268).
+  const encodeForSave = (content: string, base: FileRevision) =>
+    base64Encode(
+      hasUtf8Bom(base.content) && !content.startsWith("\uFEFF")
+        ? `\uFEFF${content}`
+        : content,
+    );
+
+  // The editor holds what was written, so the file view takes the new
+  // revision from here instead of downloading the file again. Without its
+  // commit the view would show the old one: refetch instead.
+  const refreshWithRevision = (revision: FileRevision) =>
+    refreshAfterWrite(
+      revision.lastCommitSha
+        ? (cache) =>
+            cache.writeQuery({
+              query: GetLedgerFileDocument,
+              variables: { ledgerId, path: filePath },
+              data: { getLedgerFile: revision },
+            })
+        : undefined,
+    );
+
   // Answers the revision it made, which the next save goes against.
   const handleSaveFile = async (
     content: string,
@@ -175,13 +221,7 @@ export default function LedgerFileView({
       viewAliveRef.current &&
       viewScopeRef.current.ledgerId === ledgerId &&
       viewScopeRef.current.filePath === filePath;
-    // Keep the file's UTF-8 byte-order mark: the editor buffer never sees
-    // it, and an ordinary edit is not an encoding change (w4/268).
-    const saved = base64Encode(
-      hasUtf8Bom(base.content) && !content.startsWith("\uFEFF")
-        ? `\uFEFF${content}`
-        : content,
-    );
+    const saved = encodeForSave(content, base);
     const { data: written } = await updateFileMutation({
       variables: {
         ledgerId: ledgerId,
@@ -221,22 +261,39 @@ export default function LedgerFileView({
         // only a toast can.
         if (!stillOpen) toast.success(t("ledgerEditor.fileSavedSuccess"));
         void writeOutcome.report(before);
-        // The editor holds what was saved, so the file view takes the new
-        // revision from here instead of downloading the file again. Without
-        // its commit the view would show the old one: refetch instead.
-        refreshAfterWrite(
-          revision.lastCommitSha
-            ? (cache) =>
-                cache.writeQuery({
-                  query: GetLedgerFileDocument,
-                  variables: { ledgerId, path: filePath },
-                  data: { getLedgerFile: { ...revision, content: saved } },
-                })
-            : undefined,
-        );
+        refreshWithRevision({ ...revision, content: saved });
       },
     });
     const revision = written?.updateLedgerFile;
+    return revision ? { ...revision, content: saved } : undefined;
+  };
+
+  // Creates the file again, at its path, with the draft of a file deleted
+  // elsewhere. A path that exists again by now is refused as a conflict
+  // rather than overwritten, and re-read so the conflict notice can offer it.
+  const handleSaveAsNewFile = async (
+    content: string,
+    base: FileRevision,
+  ): Promise<FileRevision | undefined> => {
+    const before = writeOutcome.snapshot();
+    const saved = encodeForSave(content, base);
+    const { data: created } = await createFileMutation({
+      variables: {
+        ledgerId,
+        path: filePath,
+        content: saved,
+        message: t("ledgerEditor.createFileCommit", { path: filePath }),
+      },
+      onError: (error) => {
+        if (isSaveConflict(error)) void refetch();
+      },
+      onCompleted: ({ createLedgerFile: revision }) => {
+        setLoadWarning({ ledgerId, filePath, paths: revision.notLoaded ?? [] });
+        void writeOutcome.report(before);
+        refreshWithRevision({ ...revision, content: saved });
+      },
+    });
+    const revision = created?.createLedgerFile;
     return revision ? { ...revision, content: saved } : undefined;
   };
 
@@ -380,8 +437,12 @@ export default function LedgerFileView({
         fileContent={fileContent}
         onSave={handleSaveFile}
         onLoadLatest={handleLoadLatest}
+        onSaveAsNew={handleSaveAsNewFile}
+        deleted={goneDraftBase !== undefined}
         onDelete={
-          isRootLedgerFile(filePath) ? undefined : () => handleDeleteFile()
+          isRootLedgerFile(filePath) || goneDraftBase
+            ? undefined
+            : () => handleDeleteFile()
         }
         isEditMode={isEditMode}
         lineNumber={lineNumber}

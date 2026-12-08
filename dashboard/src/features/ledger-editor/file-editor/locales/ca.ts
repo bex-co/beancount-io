@@ -63,6 +63,17 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Aquest fitxer s’ha suprimit o mogut des que l’heu obert, així que la vostra edició no s’ha desat. Copieu-la o deseu-la com a fitxer nou en aquest camí.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Desa com a fitxer nou",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Copia la meva edició",
     description:
@@ -171,12 +182,6 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} no s'ha guardat: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "La vostra edició sense desar d’aquest fitxer encara és aquí. Copieu-la abans de descartar-la.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Obre el commit {sha} a l'Historial de versions",

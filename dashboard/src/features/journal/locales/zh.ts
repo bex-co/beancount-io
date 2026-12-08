@@ -629,6 +629,12 @@ const zhJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "此分录在你打开后已被更改或删除，因此未能删除。请重新加载以查看最新版本。",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message: "此编辑器一次只能修改一条分录。请删除多出的分录，或改为编辑文件。",
     description:

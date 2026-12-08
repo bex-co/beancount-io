@@ -64,6 +64,17 @@ const deFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Diese Datei wurde gelöscht oder verschoben, seit Sie sie geöffnet haben, daher ist Ihre Bearbeitung nicht gespeichert. Kopieren Sie Ihre Bearbeitung oder speichern Sie sie als neue Datei unter diesem Pfad.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Als neue Datei speichern",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Meine Bearbeitung kopieren",
     description:
@@ -172,12 +183,6 @@ const deFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} wurde nicht gespeichert: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "Ihre nicht gespeicherte Bearbeitung dieser Datei ist noch da. Kopieren Sie sie, bevor Sie sie verwerfen.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Commit {sha} im Versionsverlauf öffnen",

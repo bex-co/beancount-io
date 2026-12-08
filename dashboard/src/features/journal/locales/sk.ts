@@ -693,6 +693,12 @@ const skJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Tento záznam sa od otvorenia zmenil alebo už bol odstránený, preto sa neodstránil. Znova načítajte najnovšiu verziu.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Tento editor mení naraz iba jeden záznam. Odstráňte nadbytočný záznam alebo upravte priamo súbor.",

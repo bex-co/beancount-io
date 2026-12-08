@@ -63,6 +63,17 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Este arquivo foi excluído ou movido desde que você o abriu, então sua edição não foi salva. Copie sua edição ou salve-a como um novo arquivo neste caminho.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Salvar como novo arquivo",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Copiar minha edição",
     description:
@@ -171,12 +182,6 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} não foi salvo: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "Sua edição não salva deste arquivo ainda está aqui. Copie-a antes de descartá-la.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Abrir o commit {sha} no Histórico de versões",

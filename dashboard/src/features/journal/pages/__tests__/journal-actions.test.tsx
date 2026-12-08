@@ -165,8 +165,10 @@ describe("journal action URLs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose note" }));
 
     const navigation = mockNavigate.mock.calls.at(-1)?.[0];
+    // Addressed explicitly: a save that keeps New Entry open switches tabs
+    // after an awaited write (w5/1301).
     expect(navigation).toMatchObject({
-      to: ".",
+      to: "/ledger/$ledgerOwner/$ledgerName/journal",
       replace: true,
       ignoreBlocker: true,
     });

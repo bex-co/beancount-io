@@ -43,10 +43,14 @@ export function ExportJournalButton({
   const { run, pending: isExporting } = usePendingAction();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
+  // Every export reads the ledger as it is now: a cached copy would save
+  // the first export's text again after another client changed the ledger
+  // (w5/1292). `no-cache` rather than `network-only`, so the text is never
+  // stored and a cache clear does not download it again unasked.
   const [getPlaintextJournal] = useLazyQuery<
     GetLedgerPlaintextJournalQuery,
     GetLedgerPlaintextJournalQueryVariables
-  >(GetLedgerPlaintextJournalDocument);
+  >(GetLedgerPlaintextJournalDocument, { fetchPolicy: "no-cache" });
 
   const doExport = async (): Promise<boolean | void> => {
     try {

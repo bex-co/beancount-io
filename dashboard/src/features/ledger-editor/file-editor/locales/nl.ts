@@ -64,6 +64,17 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "Dit bestand is verwijderd of verplaatst sinds je het opende, dus je bewerking is niet opgeslagen. Kopieer je bewerking of sla haar op als nieuw bestand op dit pad.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "Opslaan als nieuw bestand",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "Mijn bewerking kopiëren",
     description:
@@ -172,12 +183,6 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} is niet opgeslagen: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "Je niet-opgeslagen bewerking van dit bestand is er nog. Kopieer haar voordat je haar weggooit.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "Commit {sha} openen in Versiegeschiedenis",

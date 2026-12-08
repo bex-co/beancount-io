@@ -673,6 +673,12 @@ const ptJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Este lançamento foi alterado ou removido desde que você o abriu, então não foi excluído. Recarregue para ver a versão mais recente.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Este editor altera um lançamento por vez. Remova o lançamento extra ou edite o arquivo.",

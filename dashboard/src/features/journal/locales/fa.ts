@@ -656,6 +656,12 @@ const faJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "این ثبت پس از باز کردن شما تغییر کرده یا پیش‌تر حذف شده است، بنابراین حذف نشد. برای دیدن آخرین نسخه دوباره بارگذاری کنید.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "این ویرایشگر هر بار فقط یک ثبت را تغییر می‌دهد. ثبت اضافه را حذف کنید یا به‌جای آن فایل را ویرایش کنید.",

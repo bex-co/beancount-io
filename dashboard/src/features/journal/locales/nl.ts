@@ -654,6 +654,12 @@ const nlJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Deze boeking is gewijzigd of al verwijderd sinds je hem opende, dus je verwijdering is niet uitgevoerd. Laad opnieuw om de nieuwste versie te zien.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Deze editor wijzigt één boeking tegelijk. Verwijder de extra boeking of bewerk in plaats daarvan het bestand.",

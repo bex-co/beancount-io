@@ -18,6 +18,7 @@ import { getConfigurationError } from "@/common/lib/errors/configuration-error";
 import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
@@ -362,7 +363,14 @@ export function AgentPageImpl() {
   const showRetryAction = !notConfiguredError && canRetryNetworkError;
   const showRestoreAction = hasConversation && lastUserText.length > 0;
 
-  const composerAlerts =
+  // Unsent input keeps the page when the session ends: the notice beside
+  // the composer says so instead of going to sign-in and losing it (w5/1441).
+  const sessionNotice = unsentInput && (
+    <div className="mb-2.5 empty:hidden">
+      <DraftSessionNotice />
+    </div>
+  );
+  const errorAlert =
     !isLoading && error ? (
       <div
         role="alert"
@@ -418,6 +426,12 @@ export function AgentPageImpl() {
         ) : null}
       </div>
     ) : null;
+  const composerAlerts = (
+    <>
+      {sessionNotice}
+      {errorAlert}
+    </>
+  );
 
   const composerInput = (
     <AgentChatInput

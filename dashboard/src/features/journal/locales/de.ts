@@ -655,6 +655,12 @@ const deJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Dieser Eintrag wurde seit dem Öffnen geändert oder entfernt, daher wurde er nicht gelöscht. Laden Sie neu, um die aktuelle Fassung zu sehen.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Dieser Editor ändert jeweils nur einen Eintrag. Entfernen Sie den zusätzlichen Eintrag oder bearbeiten Sie stattdessen die Datei.",

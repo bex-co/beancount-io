@@ -35,6 +35,8 @@ import {
 } from "@/common/lib/beancount/ledger-name";
 import { LengthCounter } from "@/common/components/length-counter";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 
 /**
  * The ledger service's two rename refusals worth naming, recognized by its
@@ -165,6 +167,8 @@ export function GeneralSettingsSection({
           result.data.updateLedger.description || "";
       }
     } catch (error) {
+      // An ended session keeps the edits, and says so above Save.
+      if (isDraftSessionError(error)) return;
       toast.error(renameErrorMessage(error));
     }
   };
@@ -280,6 +284,10 @@ export function GeneralSettingsSection({
         </div>
 
         <LedgerAdminPermission>
+          {/* Edits keep the page when the session ends, through a save in
+              flight too: it says so here instead of going to sign-in and
+              losing them (w5/1441). */}
+          {hasChanges && <DraftSessionNotice />}
           <div className="flex justify-end">
             <Button
               onClick={handleUpdateGeneral}

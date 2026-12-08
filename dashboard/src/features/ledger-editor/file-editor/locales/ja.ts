@@ -61,6 +61,17 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "開いた後にこのファイルが削除または移動されたため、編集は保存されていません。編集内容をコピーするか、同じパスに新しいファイルとして保存してください。",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "新しいファイルとして保存",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "編集内容をコピー",
     description:
@@ -167,12 +178,6 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} は保存されませんでした：{reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "このファイルへの未保存の編集はまだ残っています。破棄する前にコピーしてください。",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "コミット {sha} をバージョン履歴で開く",

@@ -25,18 +25,35 @@ import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { DirectiveType } from "@/common/types/journal";
 
 const TABS = [
-  { value: "transaction", label: "journal.transaction" },
-  { value: "balance", label: "journal.balance" },
-  { value: "note", label: "journal.note" },
-  { value: "account", label: "journal.account" },
+  {
+    value: "transaction",
+    label: "journal.transaction",
+    type: DirectiveType.TRANSACTION,
+  },
+  { value: "balance", label: "journal.balance", type: DirectiveType.BALANCE },
+  { value: "note", label: "journal.note", type: DirectiveType.NOTE },
+  { value: "account", label: "journal.account", type: DirectiveType.OPEN },
 ] as const;
+
+type TabValue = (typeof TABS)[number]["value"];
+
+/** A field to type in, or anything else that takes focus, in tab order. */
+const FOCUSABLE =
+  'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 interface NewDirectiveDialogProps {
   open: boolean;
   onOpenChange: (open: boolean, options?: { saved: boolean }) => void;
   ledgerId: string;
   activeTab: JournalDirectiveAction;
-  onActiveTabChange: (tab: JournalDirectiveAction) => void;
+  /**
+   * `saved` when a save switches to another tab's draft rather than closing:
+   * the caller moves on as after a closing save (back to its first page).
+   */
+  onActiveTabChange: (
+    tab: JournalDirectiveAction,
+    options?: { saved: boolean },
+  ) => void;
   /**
    * Called as the write lands. `leftErrors` settles once the ledger has been
    * revalidated: true when the write succeeded but the ledger now fails
@@ -101,7 +118,7 @@ export function NewDirectiveDialog({
               current[value] === next ? current : { ...current, [value]: next },
             ),
         ]),
-      ) as Record<(typeof TABS)[number]["value"], (dirty: boolean) => void>,
+      ) as Record<TabValue, (dirty: boolean) => void>,
     [],
   );
   const { requestLeave, confirmation } = useDiscardDraftGuard(
@@ -123,10 +140,44 @@ export function NewDirectiveDialog({
     };
   }, []);
 
-  const handleSuccess = (type: DirectiveType) => {
+  // The tab a save moved to, whose form takes focus once the save's lock
+  // lifts and that tab is shown.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const focusTabRef = useRef<TabValue | null>(null);
+  useEffect(() => {
+    const tab = focusTabRef.current;
+    if (!tab || pending || activeTab !== tab) return;
+    focusTabRef.current = null;
+    const panel = contentRef.current?.querySelector<HTMLElement>(
+      '[role="tabpanel"]:not([hidden])',
+    );
+    // A touch keyboard waits for the reader to choose a field, as on open.
+    const target = window.matchMedia?.("(pointer: coarse)").matches
+      ? panel
+      : (panel?.querySelector<HTMLElement>(FOCUSABLE) ?? panel);
+    target?.focus();
+  }, [pending, activeTab]);
+
+  const handleSuccess = (saved: TabValue) => {
+    const type = TABS.find(({ value }) => value === saved)!.type;
     // Read before the cache clear below drops it: the pre-write errors.
     const before = writeOutcome.snapshot();
-    if (liveSession.current === session) onOpenChange(false, { saved: true });
+    // A save ends only the draft it saved: while another tab holds unsaved
+    // input, New Entry stays open on it, every value kept (w5/1301). The
+    // saved form has reset, but reports that in an effect, so its own flag
+    // can still be set; tabs are locked while a save runs, so the others are
+    // as they were when it was sent.
+    const kept = TABS.find(
+      ({ value }) => value !== saved && dirtyTabs[value],
+    )?.value;
+    if (liveSession.current === session) {
+      if (kept && mountedRef.current) {
+        focusTabRef.current = kept;
+        onActiveTabChange(kept, { saved: true });
+      } else {
+        onOpenChange(false, { saved: true });
+      }
+    }
     clearCache();
     const leftErrors = writeOutcome.report(before);
     // A late completion must not act on a page the reader has already left,
@@ -143,12 +194,14 @@ export function NewDirectiveDialog({
     <Dialog
       open={open}
       // Close, Escape and an outside click all arrive here. A successful
-      // write closes through onOpenChange directly: it discards nothing.
+      // write closes through onOpenChange directly, unless another tab holds
+      // a draft: it discards nothing.
       onOpenChange={(next) =>
         next ? onOpenChange(true) : requestLeave(() => onOpenChange(false))
       }
     >
       <DialogContent
+        ref={contentRef}
         busy={pending}
         className="!max-w-full sm:!max-w-[600px] lg:!max-w-[1000px] top-[2%] sm:top-[10%] translate-y-0 max-h-[96vh] sm:max-h-[85vh] flex flex-col"
         onOpenAutoFocus={(event) => {
@@ -215,7 +268,7 @@ export function NewDirectiveDialog({
           >
             <TransactionForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess(DirectiveType.TRANSACTION)}
+              onSuccess={() => handleSuccess("transaction")}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.transaction}
             />
@@ -229,7 +282,7 @@ export function NewDirectiveDialog({
           >
             <BalanceForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess(DirectiveType.BALANCE)}
+              onSuccess={() => handleSuccess("balance")}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.balance}
             />
@@ -243,7 +296,7 @@ export function NewDirectiveDialog({
           >
             <NoteForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess(DirectiveType.NOTE)}
+              onSuccess={() => handleSuccess("note")}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.note}
             />
@@ -257,7 +310,7 @@ export function NewDirectiveDialog({
           >
             <OpenAccountForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess(DirectiveType.OPEN)}
+              onSuccess={() => handleSuccess("account")}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.account}
             />

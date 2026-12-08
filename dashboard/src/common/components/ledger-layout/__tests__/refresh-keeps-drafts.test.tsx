@@ -632,6 +632,42 @@ describe("a session ends with a draft open", () => {
     },
   );
 
+  // Query had no draft notice, so the check went to sign-in and the typed
+  // query was gone after signing in (w5/1441).
+  it("keeps a typed query through a refused check, and Execute sends it after sign-in", async () => {
+    renderAt(`/ledger/${LEDGER_ID}/query`);
+    const editor = await screen.findByRole("textbox", { name: "BQL source" });
+    const draft = "select * from accounts limit 3";
+    fireEvent.change(editor, { target: { value: draft } });
+
+    server.signedIn = false;
+    await poll();
+    expect(await notice()).toBeVisible();
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(server.refused).toContain("GetLatestLedgerCommit");
+    expect(editor).toHaveValue(draft);
+
+    server.signedIn = true;
+    await userEvent.click(
+      screen.getByRole("button", { name: /Execute Query/ }),
+    );
+    await waitFor(() => expect(server.queries).toEqual([draft]));
+  });
+
+  it("redirects Query with nothing typed after a refused check", async () => {
+    const queryPath = `/ledger/${LEDGER_ID}/query`;
+    renderAt(queryPath);
+    await screen.findByRole("textbox", { name: "BQL source" });
+    server.signedIn = false;
+    await poll();
+    await waitFor(() =>
+      expect(hardNavigate).toHaveBeenCalledWith(
+        `/auth/login?next=${encodeURIComponent(queryPath)}`,
+      ),
+    );
+    expect(screen.queryByText(/signed out.*save what you typed/i)).toBeNull();
+  });
+
   it("can try the redirect again after the document stays open", async () => {
     renderAt(journalPath);
     await screen.findByRole("dialog", { name: "New Entry" });

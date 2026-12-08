@@ -443,10 +443,12 @@ function EntryContextMain({
     void runDelete(async () => {
       try {
         await onDelete(entryHash, sha256sum);
-      } catch {
-        // Error handling is done in the parent handler; the confirmation stays
-        // open so the user can retry or cancel.
-        return false;
+      } catch (deleteError) {
+        // A delete that missed because the entry changed or vanished would
+        // miss again on every retry: close the confirmation, and the parent
+        // says what happened (w5/1397). Any other failure keeps it open so
+        // the user can retry or cancel; the parent reports the error.
+        if (!isStaleEntry(deleteError)) return false;
       }
       setConfirmDeleteOpen(false);
       return true;
@@ -737,6 +739,8 @@ export function EntryContextPanel({
   const writeOutcome = useWriteOutcome(ledgerId);
   /** The edit a save could not land because the entry changed elsewhere. */
   const [staleDraft, setStaleDraft] = useState<string | null>(null);
+  /** A delete missed because the entry changed elsewhere. */
+  const [staleDelete, setStaleDelete] = useState(false);
   const { data, loading, error, refetch } = useQuery(
     GetLedgerEntryContextDocument,
     {
@@ -832,7 +836,9 @@ export function EntryContextPanel({
       onSuccess?.();
     } catch (deleteError) {
       console.error("Failed to delete entry:", deleteError);
-      toast.error(formatError(deleteError));
+      // The slice is addressed by the hash this panel loaded, as for Save.
+      if (isStaleEntry(deleteError)) setStaleDelete(true);
+      else toast.error(formatError(deleteError));
       throw deleteError;
     }
   };
@@ -878,30 +884,37 @@ export function EntryContextPanel({
   if (data?.getLedgerEntryContext) {
     return (
       <>
-        {staleDraft !== null && (
+        {(staleDraft !== null || staleDelete) && (
           <Alert variant="destructive" className="mb-4">
             <AlertDescription className="space-y-3">
-              <p>{t("journal.entryChangedElsewhere")}</p>
+              <p>
+                {staleDraft !== null
+                  ? t("journal.entryChangedElsewhere")
+                  : t("journal.entryChangedElsewhereNotDeleted")}
+              </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  // A refused copy must say so before the reader chooses
-                  // Reload, which discards the draft (w4/307).
-                  onClick={() =>
-                    void navigator.clipboard.writeText(staleDraft).then(
-                      () => toast.success(t("common.copied")),
-                      () => toast.error(t("common.copyFailed")),
-                    )
-                  }
-                >
-                  {t("journal.copyMyEdit")}
-                </Button>
+                {staleDraft !== null && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    // A refused copy must say so before the reader chooses
+                    // Reload, which discards the draft (w4/307).
+                    onClick={() =>
+                      void navigator.clipboard.writeText(staleDraft).then(
+                        () => toast.success(t("common.copied")),
+                        () => toast.error(t("common.copyFailed")),
+                      )
+                    }
+                  >
+                    {t("journal.copyMyEdit")}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"
                   onClick={() => {
+                    setStaleDelete(false);
                     clearCache();
                     onSuccess?.();
                   }}

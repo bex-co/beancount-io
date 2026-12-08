@@ -674,6 +674,12 @@ const frJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Cette écriture a été modifiée ou retirée depuis son ouverture, elle n'a donc pas été supprimée. Rechargez pour voir la dernière version.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Cet éditeur modifie une seule écriture à la fois. Retirez l’écriture en trop ou modifiez plutôt le fichier.",

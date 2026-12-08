@@ -1,4 +1,6 @@
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useState, useRef, useId, useMemo, useEffect } from "react";
 import type { DragEvent } from "react";
 import { useHydrated, useParams, useNavigate } from "@tanstack/react-router";
@@ -30,6 +32,7 @@ import {
   FilesWorkspace,
 } from "../shared/components/files-workspace";
 import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder-names";
+import { useHasUnsavedFiles } from "@/features/ledger-editor/shared/hooks/use-file-drafts";
 import { formatFileSize } from "@/common/lib/format/format-file-size";
 import {
   existingNameFor,
@@ -75,6 +78,10 @@ const UploadFilesPage = () => {
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [commitMessage, setCommitMessage] = useState("");
+  // Chosen files or a typed message keep the page when the session ends
+  // (w5/1441). The Files workspace already says so above any file's draft.
+  const keepsInput = selectedFiles.length > 0 || commitMessage.trim() !== "";
+  const hasUnsavedFiles = useHasUnsavedFiles(ledgerId);
   const [isUploading, setIsUploadingState] = useState(false);
   // Synchronous twin of isUploading: a drop can land before React renders
   // the busy state. While a batch is in flight no new file is staged — the
@@ -244,7 +251,10 @@ const UploadFilesPage = () => {
                 : formatError(error),
           uploaded,
         };
-        setUploadFailure(failure);
+        // An ended session keeps the files still to send, and the notice
+        // above says why; it is not a failure of the upload's own.
+        const signedOut = isDraftSessionError(error);
+        if (!signedOut) setUploadFailure(failure);
         // Files already written must count for the existing-name check, and
         // for every page that reads the ledger (w5/1230).
         if (uploaded.length > 0) {
@@ -252,7 +262,7 @@ const UploadFilesPage = () => {
           void refreshDirectory();
         }
         // The page says it under its files; a toast, only once it is closed.
-        if (journey !== journeyRef.current) {
+        if (!signedOut && journey !== journeyRef.current) {
           toast.error(
             t("ledgerEditor.uploadStoppedAt", {
               fileName: failure.fileName,
@@ -439,6 +449,7 @@ const UploadFilesPage = () => {
             </div>
 
             <LedgerFileLoadWarning paths={notLoaded} />
+            {keepsInput && !hasUnsavedFiles && <DraftSessionNotice />}
             {/* Drag and drop area */}
             <div
               onDragOver={handleDragOver}

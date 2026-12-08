@@ -674,6 +674,12 @@ const esJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Este asiento se cambió o eliminó desde que lo abriste, así que no se borró. Vuelve a cargar para ver la versión más reciente.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Este editor cambia un asiento cada vez. Quita el asiento de más o edita el archivo.",

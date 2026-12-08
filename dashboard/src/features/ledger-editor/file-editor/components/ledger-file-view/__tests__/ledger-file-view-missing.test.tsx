@@ -1,16 +1,8 @@
 import type * as React from "react";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   discardFileDrafts,
-  unsavedFiles,
   useFileDraft,
 } from "../../../../shared/hooks/use-file-drafts";
 import { FilesWorkspaceContext } from "../../../../shared/hooks/use-files-workspace";
@@ -92,7 +84,19 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 }));
 
 vi.mock("../file-content-view", () => ({
-  FileContentView: () => <div data-testid="file-content" />,
+  FileContentView: ({
+    fileContent,
+    deleted,
+  }: {
+    fileContent: { sha: string };
+    deleted?: boolean;
+  }) => (
+    <div
+      data-testid="file-content"
+      data-sha={fileContent.sha}
+      data-deleted={String(Boolean(deleted))}
+    />
+  ),
 }));
 
 describe("LedgerFileView missing vs failed file", () => {
@@ -132,13 +136,8 @@ describe("LedgerFileView missing vs failed file", () => {
     );
   });
 
-  it("keeps an unsaved edit to a file that is gone, to copy or discard", async () => {
+  it("keeps the editor, on the edited revision, for an unsaved edit to a file that is gone (w5/1396)", () => {
     mocks.queryResult.data = { getLedgerFile: null };
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     const ledgerId = "open_ledger/example";
     let setDraft: ReturnType<typeof useFileDraft>[1] = () => {};
     function Hold() {
@@ -153,48 +152,24 @@ describe("LedgerFileView missing vs failed file", () => {
         <LedgerFileView ledgerId={ledgerId} filePath="qa-missing-file.bean" />
       </FilesWorkspaceContext.Provider>,
     );
-    expect(
-      screen.queryByRole("textbox", { name: "ledgerEditor.goneFileDraft" }),
-    ).toBeNull();
+    expect(screen.queryByTestId("file-content")).toBeNull();
     act(() =>
       setDraft({
         content: "2026-01-01 open Assets:Cash",
-        base: { sha: "s" } as never,
+        base: { sha: "edited-from" } as never,
         dirty: true,
       }),
     );
 
-    const text = screen.getByRole("textbox", {
-      name: "ledgerEditor.goneFileDraft",
-    });
-    expect(text).toHaveValue("2026-01-01 open Assets:Cash");
-    expect(text).toHaveAttribute("readonly");
-    fireEvent.click(
-      screen.getByRole("button", { name: "ledgerEditor.copyMyEdit" }),
-    );
-    expect(writeText).toHaveBeenCalledWith("2026-01-01 open Assets:Cash");
+    const content = screen.getByTestId("file-content");
+    expect(content).toHaveAttribute("data-sha", "edited-from");
+    expect(content).toHaveAttribute("data-deleted", "true");
+    expect(screen.queryByText(/ledgerEditor.fileNotFound/)).toBeNull();
 
-    // Discarding asks first, then drops it from the workspace's unsaved files.
-    fireEvent.click(
-      screen.getByRole("button", { name: "common.discardDraft" }),
-    );
-    const question = await screen.findByRole("dialog");
-    expect(unsavedFiles(ledgerId)).toEqual(["qa-missing-file.bean"]);
-    fireEvent.click(
-      within(question).getByRole("button", { name: "common.discardDraft" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(unsavedFiles(ledgerId)).toEqual([]);
-    expect(
-      screen.queryByRole("textbox", { name: "ledgerEditor.goneFileDraft" }),
-    ).toBeNull();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("link", {
-          name: "ledgerEditor.browseParentDirectory",
-        }),
-      ).toHaveFocus(),
-    );
+    // Discarding the edit leaves nothing to keep: the file is not found.
+    act(() => setDraft(null));
+    expect(screen.queryByTestId("file-content")).toBeNull();
+    expect(screen.getByText(/ledgerEditor.fileNotFound/)).toBeInTheDocument();
     discardFileDrafts(ledgerId);
   });
 

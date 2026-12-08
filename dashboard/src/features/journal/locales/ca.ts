@@ -673,6 +673,12 @@ const caJournal: Record<string, TranslationEntry> = {
     description:
       "Entry Context save refused because the entry changed elsewhere since it was opened",
   },
+  "journal.entryChangedElsewhereNotDeleted": {
+    message:
+      "Aquest apunt s'ha canviat o eliminat des que el vau obrir, així que no s'ha suprimit. Torneu a carregar per veure'n la versió més recent.",
+    description:
+      "Entry Context delete refused because the entry changed or was removed elsewhere since it was opened",
+  },
   "journal.entryRefusal.oneAtATime": {
     message:
       "Aquest editor canvia un apunt cada vegada. Traieu l’apunt addicional o editeu el fitxer.",

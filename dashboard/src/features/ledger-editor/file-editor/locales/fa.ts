@@ -61,6 +61,17 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Inline notice when a file save was refused because another write changed the file since it was opened",
   },
+  "ledgerEditor.fileDeletedElsewhere": {
+    message:
+      "این فایل از زمانی که آن را باز کردید حذف یا جابه‌جا شده است، بنابراین ویرایش شما ذخیره نشد. ویرایش خود را کپی کنید یا آن را به‌عنوان فایل جدید در همین مسیر ذخیره کنید.",
+    description:
+      "Inline notice in the file editor when the open file was deleted or moved elsewhere (another tab, a collaborator or an agent) while it had an unsaved edit; Copy my edit and Save as new file follow",
+  },
+  "ledgerEditor.saveAsNewFile": {
+    message: "ذخیره به‌عنوان فایل جدید",
+    description:
+      "Creates the deleted file again at the same path with the unsaved edit",
+  },
   "ledgerEditor.copyMyEdit": {
     message: "کپی ویرایش من",
     description:
@@ -168,12 +179,6 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} ذخیره نشد: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
-  },
-  "ledgerEditor.goneFileDraft": {
-    message:
-      "ویرایش ذخیره‌نشدهٔ شما در این فایل هنوز اینجاست. پیش از کنار گذاشتن آن، کپی‌اش کنید.",
-    description:
-      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
   "ledgerEditor.lastCommitLink": {
     message: "باز کردن کامیت {sha} در تاریخچه نسخه‌ها",

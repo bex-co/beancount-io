@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { toast } from "sonner";
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
@@ -144,6 +146,7 @@ describe("EntryContextPanel", () => {
     mocks.mutationCallCount = 0;
     mocks.deleteMutation.mockReset().mockResolvedValue({ data: {} });
     mocks.updateMutation.mockReset().mockResolvedValue({ data: {} });
+    vi.mocked(toast.error).mockClear();
     mocks.contextData = {
       entry: { meta: { filename: "transactions/sale.bean", lineno: 49 } },
       slice:
@@ -337,6 +340,82 @@ describe("EntryContextPanel", () => {
     });
     await waitFor(() => {
       expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("deleting an entry that changed elsewhere (w5/1397)", () => {
+    const deleteEntry = async () => {
+      fireEvent.click(screen.getByText("common.delete"));
+      fireEvent.click(await screen.findByText("journal.entryDeleteConfirm"));
+      await waitFor(() => {
+        expect(mocks.deleteMutation).toHaveBeenCalledTimes(1);
+      });
+    };
+
+    it.each(["NOT_FOUND", "CONFLICT"])(
+      "closes the confirmation and offers Reload on %s, with no error toast",
+      async (code) => {
+        // An edit elsewhere gives the entry a new hash, so the delete,
+        // addressed by the loaded one, misses on every retry.
+        mocks.deleteMutation.mockRejectedValue(
+          new CombinedGraphQLErrors({
+            errors: [
+              {
+                message: "Entry with ID 'hash-1' not found",
+                extensions: { code },
+              },
+            ],
+          }),
+        );
+        const onDeleted = vi.fn();
+        const onSuccess = vi.fn();
+        render(
+          <EntryContextPanel
+            entryHash="hash-1"
+            ledgerId="open_ledger/example"
+            onDeleted={onDeleted}
+            onSuccess={onSuccess}
+          />,
+        );
+
+        await deleteEntry();
+
+        expect(
+          await screen.findByText("journal.entryChangedElsewhereNotDeleted"),
+        ).toBeInTheDocument();
+        await waitFor(() => {
+          expect(
+            screen.queryByText("journal.entryDeleteConfirm"),
+          ).not.toBeInTheDocument();
+        });
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(onDeleted).not.toHaveBeenCalled();
+        expect(onSuccess).not.toHaveBeenCalled();
+
+        fireEvent.click(
+          screen.getByRole("button", { name: "journal.reloadEntries" }),
+        );
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("keeps the confirmation open with the error for any other failure", async () => {
+      mocks.deleteMutation.mockRejectedValue(new Error("network"));
+      render(
+        <EntryContextPanel entryHash="hash-1" ledgerId="open_ledger/example" />,
+      );
+
+      await deleteEntry();
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith("Error: network");
+      });
+      expect(
+        screen.getByText("journal.entryDeleteConfirm"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("journal.entryChangedElsewhereNotDeleted"),
+      ).not.toBeInTheDocument();
     });
   });
 

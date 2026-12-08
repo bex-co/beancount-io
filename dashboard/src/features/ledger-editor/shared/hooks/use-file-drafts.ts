@@ -17,6 +17,8 @@ export interface FileDraft {
   saving?: boolean;
   /** A save was refused because another write changed the file first. */
   conflict?: boolean;
+  /** A save was refused because the file was deleted elsewhere. */
+  deleted?: boolean;
   /** Why the last save failed, when it was not a conflict. */
   failure?: string;
   /**
@@ -52,6 +54,13 @@ function createDraftStore() {
       if (next) drafts.set(key, next);
       else drafts.delete(key);
       notify();
+    },
+    /** Whether any path under `prefix` holds unsaved edits. */
+    hasUnsaved(prefix: string) {
+      for (const [key, draft] of drafts) {
+        if (draft.dirty && key.startsWith(prefix)) return true;
+      }
+      return false;
     },
     /** The paths under `prefix` that hold unsaved edits. */
     unsaved: (prefix: string) =>
@@ -108,6 +117,35 @@ export function useHasFileDraft(ledgerId: string, path: string): boolean {
   return useSyncExternalStore(
     workspaceDrafts.subscribe,
     () => workspaceDrafts.get(key)?.dirty === true,
+    () => false,
+  );
+}
+
+/**
+ * The revision the workspace's unsaved edit to this file was made against,
+ * if there is one. It keeps its identity while the reader types.
+ */
+export function useDirtyDraftBase(
+  ledgerId: string,
+  path: string,
+): FileRevision | undefined {
+  const key = keyOf(ledgerId, path);
+  return useSyncExternalStore(
+    workspaceDrafts.subscribe,
+    () => {
+      const draft = workspaceDrafts.get(key);
+      return draft?.dirty ? draft.base : undefined;
+    },
+    () => undefined,
+  );
+}
+
+/** Whether the workspace holds unsaved edits to any of the ledger's files. */
+export function useHasUnsavedFiles(ledgerId: string): boolean {
+  const prefix = keyOf(ledgerId, "");
+  return useSyncExternalStore(
+    workspaceDrafts.subscribe,
+    () => workspaceDrafts.hasUnsaved(prefix),
     () => false,
   );
 }
