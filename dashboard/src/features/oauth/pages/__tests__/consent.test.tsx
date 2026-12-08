@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   scope: "openid ledger.read",
   ledgers: [{ id: "1", fullName: "ada/personal", name: "Personal" }],
   requester: null as Record<string, unknown> | null,
+  chooseMobileAccount: false,
 }));
 
 const CURSOR = {
@@ -27,7 +28,15 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => ({ uid: "interaction-1", scope: state.scope }),
     useLoaderData: () =>
       path === "/oauth/mobile-consent"
-        ? { initialState: { step: "approve", email: "ada@example.com" } }
+        ? {
+            initialState: state.chooseMobileAccount
+              ? {
+                  step: "choose_account",
+                  email: "ada@example.com",
+                  alternative: "login",
+                }
+              : { step: "approve", email: "ada@example.com" },
+          }
         : { initialStep: path === "/oauth/consent" ? "ledger" : "approve" },
   }),
   Link: ({
@@ -60,6 +69,7 @@ beforeEach(() => {
   state.scope = "openid ledger.read";
   state.ledgers = [{ id: "1", fullName: "ada/personal", name: "Personal" }];
   state.requester = CURSOR;
+  state.chooseMobileAccount = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -213,14 +223,36 @@ describe("MCP consent names who is asking (ADR 019 D4)", () => {
 });
 
 const consentPages = [
-  { path: "consent", Page: OAuthConsentPage },
-  { path: "identity-consent", Page: IdentityOAuthConsentPage },
-  { path: "mobile-consent", Page: MobileOAuthConsentPage },
+  {
+    path: "consent",
+    Page: OAuthConsentPage,
+    title: "Choose a ledger",
+  },
+  {
+    path: "identity-consent",
+    Page: IdentityOAuthConsentPage,
+    title: "Continue to sign in",
+  },
+  {
+    path: "mobile-consent",
+    Page: MobileOAuthConsentPage,
+    title: "Allow Beancount Mobile?",
+  },
 ];
+
+function expectPageTitle(title: string) {
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(screen.getByRole("main")).toContainElement(
+    screen.getByRole("heading", { level: 1, name: title }),
+  );
+  expect(document.title).toBe(`${title} · Beancount.io`);
+  expect(document.head.querySelectorAll("title")).toHaveLength(1);
+}
 
 describe.each(consentPages)(
   "/oauth/$path requester verification",
-  ({ path, Page }) => {
+  ({ path, Page, title }) => {
     it("offers recovery when the interaction is unavailable", async () => {
       state.requester = null;
       const { container } = render(<Page />);
@@ -230,6 +262,7 @@ describe.each(consentPages)(
           name: "Authorization request unavailable",
         }),
       ).toBeInTheDocument();
+      expectPageTitle("Authorization request unavailable");
       expect(screen.getByText(/start again from the app/i)).toBeInTheDocument();
       expect(container.querySelector("form")).toBeNull();
       expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -248,6 +281,20 @@ describe.each(consentPages)(
       expect(approve.closest("form")?.getAttribute("action")).toMatch(
         new RegExp(`^/oauth/${path}\\?uid=interaction-1(?:&|$)`),
       );
+      expectPageTitle(title);
     });
   },
 );
+
+it("updates the heading and title when continuing with the chosen mobile account", async () => {
+  state.chooseMobileAccount = true;
+  const user = userEvent.setup();
+  render(<MobileOAuthConsentPage />);
+  const continueAs = await screen.findByRole("button", {
+    name: /Continue as ada@example.com/,
+  });
+  expectPageTitle("Which account should the app use?");
+  await user.click(continueAs);
+  await screen.findByRole("button", { name: "Approve access" });
+  expectPageTitle("Allow Beancount Mobile?");
+});

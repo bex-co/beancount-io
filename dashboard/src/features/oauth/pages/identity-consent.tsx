@@ -5,6 +5,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
 import { ConsentRequest } from "@/features/oauth/components/consent-request";
+import { ConsentPageTitle } from "@/features/oauth/components/consent-page-title";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -25,15 +26,7 @@ function ApproveStep({ uid, email }: { uid: string; email?: string }) {
   const { t } = useTranslations();
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {t("auth.oauthIdentityApproveTitle")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("auth.oauthIdentityApproveDescription")}
-        </p>
-      </div>
+    <>
       {email && (
         <p className="text-xs text-muted-foreground">
           {t("auth.oauthIdentitySignedInAs", { email })}
@@ -44,7 +37,7 @@ function ApproveStep({ uid, email }: { uid: string; email?: string }) {
           {t("auth.oauthApproveAccess")}
         </Button>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -58,7 +51,13 @@ export default function IdentityOAuthConsentPage() {
 
   if (state.step === "approve") {
     return (
-      <ConsentRequest key={uid} path="/oauth/identity-consent" uid={uid}>
+      <ConsentRequest
+        key={uid}
+        path="/oauth/identity-consent"
+        uid={uid}
+        titleKey="auth.oauthIdentityApproveTitle"
+        descriptionKey="auth.oauthIdentityApproveDescription"
+      >
         {() => <ApproveStep uid={uid} email={approvedEmail} />}
       </ConsentRequest>
     );
@@ -77,9 +76,12 @@ export default function IdentityOAuthConsentPage() {
           />
         )}
         {state.step === "forgot_password" && (
-          <ForgotPasswordForm
-            onBackToSignIn={() => setState({ step: "login" })}
-          />
+          <>
+            <ConsentPageTitle titleKey="auth.forgotYourPassword" />
+            <ForgotPasswordForm
+              onBackToSignIn={() => setState({ step: "login" })}
+            />
+          </>
         )}
         {state.step === "register" && (
           <ConsentRegisterStep

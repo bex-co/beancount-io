@@ -566,6 +566,11 @@ const jaAuth: Record<string, TranslationEntry> = {
       "この認可リクエストは期限が切れたか、完了できなかった可能性があります。元のアプリまたはサービスからやり直してください。",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "認可リクエストを利用できません",
     description: "OAuth consent: heading when the request cannot continue",

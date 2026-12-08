@@ -566,6 +566,11 @@ const enAuth: Record<string, TranslationEntry> = {
       "This authorization request may have expired or could not be completed. Start again from the app or service that sent you here.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Authorization request unavailable",
     description: "OAuth consent: heading when the request cannot continue",

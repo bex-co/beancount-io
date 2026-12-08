@@ -570,6 +570,11 @@ const nlAuth: Record<string, TranslationEntry> = {
       "Dit autorisatieverzoek is mogelijk verlopen of kon niet worden voltooid. Begin opnieuw vanuit de app of dienst die je naar deze pagina heeft geleid.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Autorisatieverzoek niet beschikbaar",
     description: "OAuth consent: heading when the request cannot continue",

@@ -557,6 +557,11 @@ const zhAuth: Record<string, TranslationEntry> = {
       "此授权请求可能已过期或无法完成。请返回将你带到此页面的应用或服务重新开始。",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "授权请求不可用",
     description: "OAuth consent: heading when the request cannot continue",

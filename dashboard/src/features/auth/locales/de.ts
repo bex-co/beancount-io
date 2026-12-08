@@ -572,6 +572,11 @@ const deAuth: Record<string, TranslationEntry> = {
       "Diese Autorisierungsanfrage ist möglicherweise abgelaufen oder konnte nicht abgeschlossen werden. Starten Sie den Vorgang erneut in der App oder dem Dienst, von dem Sie hierher gelangt sind.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Autorisierungsanfrage nicht verfügbar",
     description: "OAuth consent: heading when the request cannot continue",

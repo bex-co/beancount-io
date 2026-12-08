@@ -568,6 +568,11 @@ const skAuth: Record<string, TranslationEntry> = {
       "Platnosť tejto žiadosti o autorizáciu možno vypršala alebo sa ju nepodarilo dokončiť. Začnite znova v aplikácii alebo službe, ktorá vás sem presmerovala.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Žiadosť o autorizáciu nie je dostupná",
     description: "OAuth consent: heading when the request cannot continue",

@@ -572,6 +572,11 @@ const ruAuth: Record<string, TranslationEntry> = {
       "Возможно, срок действия запроса на авторизацию истёк или не удалось его выполнить. Начните заново в приложении или сервисе, который направил вас сюда.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Запрос на авторизацию недоступен",
     description: "OAuth consent: heading when the request cannot continue",

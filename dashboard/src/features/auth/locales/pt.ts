@@ -571,6 +571,11 @@ const ptAuth: Record<string, TranslationEntry> = {
       "Esta solicitação de autorização pode ter expirado ou não pôde ser concluída. Comece de novo no app ou serviço que trouxe você até aqui.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Solicitação de autorização indisponível",
     description: "OAuth consent: heading when the request cannot continue",

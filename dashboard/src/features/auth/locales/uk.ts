@@ -570,6 +570,11 @@ const ukAuth: Record<string, TranslationEntry> = {
       "Можливо, термін дії цього запиту на авторизацію минув або його не вдалося завершити. Почніть знову в застосунку чи сервісі, який спрямував вас сюди.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Запит на авторизацію недоступний",
     description: "OAuth consent: heading when the request cannot continue",

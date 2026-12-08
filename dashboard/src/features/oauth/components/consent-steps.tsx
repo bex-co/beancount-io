@@ -9,6 +9,7 @@ import { useOtpForm } from "@/features/auth/hooks/use-otp-form";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { RegisterForm } from "@/features/auth/components/register-form";
 import { OtpForm } from "@/features/auth/components/otp-form";
+import { ConsentPageTitle } from "./consent-page-title";
 
 type TranslationKey = keyof typeof en;
 
@@ -69,6 +70,7 @@ export function ConsentLoginStep({
 
   return (
     <div className="space-y-8">
+      <ConsentPageTitle titleKey={titleKey} />
       {descriptionKey ? (
         <div className="space-y-2">
           <h1 className="text-3xl font-bold text-foreground">{t(titleKey)}</h1>
@@ -108,6 +110,7 @@ export function ConsentRegisterStep({
 
   return (
     <div className="space-y-8">
+      <ConsentPageTitle titleKey={titleKey} />
       {descriptionKey ? (
         <div className="space-y-2">
           <h1 className="text-3xl font-bold text-foreground">{t(titleKey)}</h1>
@@ -150,10 +153,11 @@ export function ConsentOtpStep({
 
   return (
     <div className="space-y-4">
+      <ConsentPageTitle titleKey="auth.oauthVerifyEmailToContinue" />
       <div>
-        <h2 className="text-lg font-semibold">
+        <h1 className="text-lg font-semibold">
           {t("auth.oauthVerifyEmailToContinue")}
-        </h2>
+        </h1>
       </div>
       <OtpForm
         email={email}

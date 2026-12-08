@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type en from "@/i18n/locales/en";
 import type { ConsentRequester } from "../funcs/consent-requester";
+import { ConsentPageTitle } from "./consent-page-title";
 import { ConsentRequestFailed } from "./consent-request-failed";
 
 type RequesterState =
@@ -11,10 +13,14 @@ type RequesterState =
 export function ConsentRequest({
   path,
   uid,
+  titleKey,
+  descriptionKey,
   children,
 }: {
   path: "/oauth/consent" | "/oauth/identity-consent" | "/oauth/mobile-consent";
   uid: string;
+  titleKey: keyof typeof en;
+  descriptionKey?: keyof typeof en;
   children: (requester: ConsentRequester) => ReactNode;
 }) {
   const { t } = useTranslations();
@@ -43,21 +49,29 @@ export function ConsentRequest({
   }, [path, uid]);
 
   if (state.status === "unavailable") return <ConsentRequestFailed />;
-  if (state.status === "loading") {
-    return (
-      <main className="min-h-screen flex items-center justify-center bg-background p-4">
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("common.loading")}
-        </p>
-      </main>
-    );
-  }
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <main className="min-h-screen flex items-center justify-center bg-background p-4">
+      <ConsentPageTitle titleKey={titleKey} />
       <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-6 shadow-sm">
         <div className="text-xl font-bold">Beancount</div>
-        {children(state.requester)}
+        <div className="space-y-4">
+          <div>
+            <h1 className="text-lg font-semibold">{t(titleKey)}</h1>
+            {descriptionKey && (
+              <p className="text-sm text-muted-foreground">
+                {t(descriptionKey)}
+              </p>
+            )}
+          </div>
+          {state.status === "loading" ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          ) : (
+            children(state.requester)
+          )}
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -576,6 +576,11 @@ const frAuth: Record<string, TranslationEntry> = {
       "Cette demande d’autorisation a peut-être expiré ou n’a pas pu aboutir. Recommencez depuis l’application ou le service qui vous a redirigé ici.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Demande d’autorisation indisponible",
     description: "OAuth consent: heading when the request cannot continue",

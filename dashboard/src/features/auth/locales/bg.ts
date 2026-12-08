@@ -569,6 +569,11 @@ const bgAuth: Record<string, TranslationEntry> = {
       "Тази заявка за разрешение може да е изтекла или да не е могла да бъде завършена. Започнете отново от приложението или услугата, която ви изпрати тук.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Заявката за разрешение е недостъпна",
     description: "OAuth consent: heading when the request cannot continue",

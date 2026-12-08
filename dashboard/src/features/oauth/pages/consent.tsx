@@ -9,6 +9,7 @@ import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
 import { ConsentRequest } from "@/features/oauth/components/consent-request";
+import { ConsentPageTitle } from "@/features/oauth/components/consent-page-title";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -80,13 +81,7 @@ function LedgerStep({
   const ledgers = data?.listLedgers ?? [];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t("auth.oauthChooseLedger")}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t("auth.oauthSelectLedger")}
-        </p>
-      </div>
+    <>
       <RequesterSummary requester={requester} />
       {loading ? (
         <p className="text-sm text-muted-foreground">
@@ -215,7 +210,7 @@ function LedgerStep({
           {t("common.cancel")}
         </Button>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -227,7 +222,13 @@ export default function OAuthConsentPage() {
 
   if (state.step === "ledger") {
     return (
-      <ConsentRequest key={uid} path="/oauth/consent" uid={uid}>
+      <ConsentRequest
+        key={uid}
+        path="/oauth/consent"
+        uid={uid}
+        titleKey="auth.oauthChooseLedger"
+        descriptionKey="auth.oauthSelectLedger"
+      >
         {(requester) => (
           <LedgerStep uid={uid} scope={scope} requester={requester} />
         )}
@@ -248,9 +249,12 @@ export default function OAuthConsentPage() {
           />
         )}
         {state.step === "forgot_password" && (
-          <ForgotPasswordForm
-            onBackToSignIn={() => setState({ step: "login" })}
-          />
+          <>
+            <ConsentPageTitle titleKey="auth.forgotYourPassword" />
+            <ForgotPasswordForm
+              onBackToSignIn={() => setState({ step: "login" })}
+            />
+          </>
         )}
         {state.step === "register" && (
           <ConsentRegisterStep

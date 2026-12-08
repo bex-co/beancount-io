@@ -574,6 +574,11 @@ const caAuth: Record<string, TranslationEntry> = {
       "És possible que aquesta sol·licitud d’autorització hagi caducat o que no s’hagi pogut completar. Torneu a començar des de l’aplicació o el servei que us ha portat aquí.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Sol·licitud d’autorització no disponible",
     description: "OAuth consent: heading when the request cannot continue",

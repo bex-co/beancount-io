@@ -7,6 +7,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
 import { ConsentRequest } from "@/features/oauth/components/consent-request";
+import { ConsentPageTitle } from "@/features/oauth/components/consent-page-title";
 import {
   ConsentLoginStep,
   ConsentOtpStep,
@@ -76,24 +77,19 @@ function ChooseAccountStep({
   const { t } = useTranslations();
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">
-        {t("auth.oauthMobileChooseAccountTitle")}
-      </h2>
-      <div className="grid gap-2">
-        <Button type="button" onClick={onContinue}>
-          {t("auth.oauthMobileContinueAs", { email })}
-        </Button>
-        <SwitchAccountButton
-          label={
-            alternative === "register"
-              ? t("auth.oauthMobileCreateDifferentAccount")
-              : t("auth.oauthUseAnotherAccount")
-          }
-          onSwitch={onSwitch}
-          variant="outline"
-        />
-      </div>
+    <div className="grid gap-2">
+      <Button type="button" onClick={onContinue}>
+        {t("auth.oauthMobileContinueAs", { email })}
+      </Button>
+      <SwitchAccountButton
+        label={
+          alternative === "register"
+            ? t("auth.oauthMobileCreateDifferentAccount")
+            : t("auth.oauthUseAnotherAccount")
+        }
+        onSwitch={onSwitch}
+        variant="outline"
+      />
     </div>
   );
 }
@@ -112,15 +108,7 @@ function ApproveStep({
   const { t } = useTranslations();
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {t("auth.oauthMobileAllowTitle")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {t("auth.oauthMobileGrantDescription")}
-        </p>
-      </div>
+    <>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {describeMobileScopes(scope, t).map((permission) => (
           <li key={permission}>{permission}</li>
@@ -154,7 +142,7 @@ function ApproveStep({
         label={t("auth.oauthUseAnotherAccount")}
         onSwitch={onSwitchAccount}
       />
-    </div>
+    </>
   );
 }
 
@@ -173,7 +161,21 @@ export default function MobileOAuthConsentPage() {
 
   if (state.step === "choose_account" || state.step === "approve") {
     return (
-      <ConsentRequest key={uid} path="/oauth/mobile-consent" uid={uid}>
+      <ConsentRequest
+        key={uid}
+        path="/oauth/mobile-consent"
+        uid={uid}
+        titleKey={
+          state.step === "choose_account"
+            ? "auth.oauthMobileChooseAccountTitle"
+            : "auth.oauthMobileAllowTitle"
+        }
+        descriptionKey={
+          state.step === "approve"
+            ? "auth.oauthMobileGrantDescription"
+            : undefined
+        }
+      >
         {() => (
           <>
             {state.step === "choose_account" && (
@@ -221,9 +223,12 @@ export default function MobileOAuthConsentPage() {
           />
         )}
         {state.step === "forgot_password" && (
-          <ForgotPasswordForm
-            onBackToSignIn={() => dispatch({ type: "show_login" })}
-          />
+          <>
+            <ConsentPageTitle titleKey="auth.forgotYourPassword" />
+            <ForgotPasswordForm
+              onBackToSignIn={() => dispatch({ type: "show_login" })}
+            />
+          </>
         )}
         {state.step === "register" && (
           <ConsentRegisterStep

@@ -576,6 +576,11 @@ const esAuth: Record<string, TranslationEntry> = {
       "Es posible que esta solicitud de autorización haya caducado o que no se haya podido completar. Vuelve a empezar desde la aplicación o el servicio que te trajo aquí.",
     description: "OAuth consent: recovery instructions when the request fails",
   },
+  "auth.oauthPageTitle": {
+    message: "{step} · {brand}",
+    description:
+      "OAuth consent document title with the translated step and product name",
+  },
   "auth.oauthRequestFailedTitle": {
     message: "Solicitud de autorización no disponible",
     description: "OAuth consent: heading when the request cannot continue",

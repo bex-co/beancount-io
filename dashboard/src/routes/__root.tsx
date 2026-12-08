@@ -16,6 +16,13 @@ import { detectLanguage } from "@/i18n/detect-language";
 // (style.css pins Tailwind's sources; yarn build checks the file exists, w5/1467).
 import appCss from "../style.css?url";
 
+const CONSENT_TITLE_ROUTES = new Set([
+  "/oauth/consent",
+  "/oauth/identity-consent",
+  "/oauth/mobile-consent",
+  "/oauth/request-failed",
+]);
+
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: ({
     match,
@@ -36,8 +43,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         name: "viewport",
         content: "width=device-width, initial-scale=1",
       },
-      // Root 404/error pages supply their own title via PageSEO. The ledger
-      // loader error shell only supplies robots, so it keeps this fallback.
+      // Root 404/error pages and consent steps supply their own title. The
+      // ledger loader error shell only supplies robots and keeps this fallback.
       // `matches` is the load's original snapshot; `match` includes a loader's
       // notFound result after it bubbles to the root boundary.
       ...(match.globalNotFound ||
@@ -47,6 +54,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         (item) =>
           item.globalNotFound ||
           item.status === "notFound" ||
+          CONSENT_TITLE_ROUTES.has(item.routeId) ||
           (item.status === "error" &&
             item.routeId !== "/ledger/$ledgerOwner/$ledgerName"),
       )
