@@ -79,9 +79,8 @@ export function CodeBlock({
           variant="ghost"
           size="icon"
           onClick={handleCopy}
-          // Revealed on hover, and on keyboard focus — otherwise Tab lands on a
-          // fully transparent button whose focus ring is invisible too.
-          className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          // Keep the control visible when hover is unavailable or it has keyboard focus.
+          className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
           aria-label={t("common.copyCode")}
         >
           {copied ? (
