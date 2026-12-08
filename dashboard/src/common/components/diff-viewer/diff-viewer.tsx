@@ -68,6 +68,48 @@ function withoutHeaderSeparator(path: string): string {
   return tab < 0 ? path : path.slice(0, tab);
 }
 
+/**
+ * The path of a `diff --git a/<path> b/<path>` header whose two sides agree,
+ * split at the midpoint because a path can hold a space or ` b/`. Null for a
+ * rename, whose sides differ, and for a quoted header.
+ */
+function sameHeaderPath(header: string): string | null {
+  const sides = header.slice("diff --git ".length);
+  const half = (sides.length - 1) / 2;
+  if (!Number.isInteger(half) || !sides.startsWith("a/")) return null;
+  const path = sides.slice("a/".length, half);
+  return sides.slice(half) === ` b/${path}` ? path : null;
+}
+
+/**
+ * gitdiff-parser cuts an unquoted `diff --git` header at every space, and
+ * only `---`/`+++` or `rename` lines put the paths right again. An added or
+ * deleted binary, an empty file or a mode change has neither, so
+ * `statement march 2026.pdf` read as a rename `statement → rch` (w5/1287).
+ * The parser makes one file per header line, in order, so such a file takes
+ * its path from its own header.
+ */
+function parseDiffFiles(diff: string): FileData[] {
+  const files = parseDiff(diff, { nearbySequences: "zip" });
+  const headers = diff
+    .trim()
+    .split("\n")
+    .filter((line) => line.startsWith("diff --git"));
+  return files.map((file, index) => {
+    const path =
+      file.hunks.length === 0 && headers.length === files.length
+        ? sameHeaderPath(headers[index])
+        : null;
+    return path
+      ? { ...file, oldPath: path, newPath: path }
+      : {
+          ...file,
+          oldPath: withoutHeaderSeparator(file.oldPath),
+          newPath: withoutHeaderSeparator(file.newPath),
+        };
+  });
+}
+
 function getDiffFilePath(file?: FileData): string {
   // Git uses /dev/null for the absent side of an added or deleted file.
   if (file?.newPath && file.newPath !== "/dev/null") return file.newPath;
@@ -173,11 +215,7 @@ export function DiffViewer({
     }
 
     try {
-      return parseDiff(diff, { nearbySequences: "zip" }).map((file) => ({
-        ...file,
-        oldPath: withoutHeaderSeparator(file.oldPath),
-        newPath: withoutHeaderSeparator(file.newPath),
-      }));
+      return parseDiffFiles(diff);
     } catch (error) {
       console.error("Failed to parse diff:", error);
       return [];

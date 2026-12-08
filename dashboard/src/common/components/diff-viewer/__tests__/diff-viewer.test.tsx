@@ -927,6 +927,229 @@ describe("DiffViewer renamed and line-free files", () => {
 });
 
 /**
+ * Uploading or deleting `statement march 2026.pdf` read as a rename,
+ * `statement → rch`, and its changed-files link had no target: the parser
+ * cut the `diff --git` header at every space, and a file with no hunks has
+ * no later line to correct it (w5/1287). These are `git show -M` patches.
+ */
+describe("DiffViewer files named only by their diff --git header", () => {
+  const statement = "qa-20261201-statement march 2026.pdf";
+  const header = (path: string) => `diff --git a/${path} b/${path}`;
+  const lineFree = [
+    {
+      kind: "an uploaded PDF",
+      name: statement,
+      patch: [
+        header(statement),
+        "new file mode 100644",
+        "index 0000000..cfec526",
+        `Binary files /dev/null and b/${statement} differ`,
+      ],
+    },
+    {
+      kind: "a deleted PDF",
+      name: statement,
+      patch: [
+        header(statement),
+        "deleted file mode 100644",
+        "index cfec526..0000000",
+        `Binary files a/${statement} and /dev/null differ`,
+      ],
+    },
+    {
+      kind: "an empty file",
+      name: "qa-20261201-empty note.txt",
+      patch: [
+        header("qa-20261201-empty note.txt"),
+        "new file mode 100644",
+        "index 0000000..e69de29",
+      ],
+    },
+    {
+      kind: "a mode-only change",
+      name: "run script.sh",
+      patch: [header("run script.sh"), "old mode 100644", "new mode 100755"],
+    },
+    {
+      kind: "a path that holds ' b/'",
+      name: "docs b/b file.pdf",
+      patch: [
+        header("docs b/b file.pdf"),
+        "new file mode 100644",
+        "index 0000000..e225f7c",
+        "Binary files /dev/null and b/docs b/b file.pdf differ",
+      ],
+    },
+  ].map((file) => ({ ...file, patch: file.patch.join("\n") }));
+
+  beforeEach(() => {
+    scrollToRow.mockReset();
+    listHandle.element = null;
+    elementAttachMode = "async";
+  });
+
+  it.each(lineFree)(
+    "names $kind in full, with no rename (small diff)",
+    ({ name, patch }) => {
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, "scrollIntoView")
+        .mockClear();
+      try {
+        render(
+          <DiffViewer
+            diff={patch}
+            focusRequest={{ fileId: getDiffFileId(name), token: 1287 }}
+          />,
+        );
+        const section = document.getElementById(getDiffFileId(name));
+        expect(section).not.toBeNull();
+        expect(section?.firstElementChild?.textContent).toBe(name);
+        expect(section).toHaveTextContent("No line changes to show");
+        expect(section).not.toHaveTextContent("→");
+        expect(section).not.toHaveTextContent("File renamed without changes");
+        // The file's link, made from its real name, reaches its section.
+        expect(scrollIntoView.mock.contexts).toEqual([section]);
+      } finally {
+        scrollIntoView.mockRestore();
+      }
+    },
+  );
+
+  it.each(lineFree)(
+    "names $kind in full, with no rename (virtual diff)",
+    async ({ name, patch }) => {
+      render(
+        <DiffViewer
+          diff={`${createLargeDiff(501)}\n${patch}`}
+          focusRequest={{ fileId: getDiffFileId(name), token: 1288 }}
+        />,
+      );
+      // 502 rows for large.bean, then this file's header.
+      await waitFor(() =>
+        expect(scrollToRow).toHaveBeenCalledWith({
+          index: 502,
+          align: "start",
+          behavior: "auto",
+        }),
+      );
+      await waitFor(() => {
+        const row = document.getElementById(getDiffFileId(name));
+        expect(row?.textContent).toBe(name);
+        expect(row?.nextElementSibling).toHaveTextContent(
+          "No line changes to show",
+        );
+      });
+      // The current-file bar names it the same way.
+      await waitFor(() =>
+        expect(screen.getAllByText(name, { exact: true })).toHaveLength(2),
+      );
+      expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("gives two PDFs that end in the same words their own sections and keys", () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    try {
+      render(
+        <DiffViewer
+          diff={["Invoice March 2026.pdf", "Statement March 2026.pdf"]
+            .flatMap((name) => [
+              header(name),
+              "new file mode 100644",
+              "index 0000000..372d9bf",
+              `Binary files /dev/null and b/${name} differ`,
+            ])
+            .join("\n")}
+        />,
+      );
+      const sections = [
+        ...document.querySelectorAll<HTMLElement>("[id^='diff-file-']"),
+      ];
+      expect(sections.map((section) => section.id)).toEqual([
+        getDiffFileId("Invoice March 2026.pdf"),
+        getDiffFileId("Statement March 2026.pdf"),
+      ]);
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("names every file of a real commit, renames with both names", () => {
+    const commit = [
+      header("Invoice March 2026.pdf"),
+      "index 372d9bf..1ab10d3 100644",
+      "Binary files a/Invoice March 2026.pdf and b/Invoice March 2026.pdf differ",
+      header("edit me.bean"),
+      "index 442f4e2..b096fab 100644",
+      "--- a/edit me.bean\t",
+      "+++ b/edit me.bean\t",
+      "@@ -3,3 +3,4 @@ y",
+      " z",
+      " w",
+      " v",
+      "+diff --git a/fake b/fake",
+      "diff --git a/old name.bean b/new name.bean",
+      "similarity index 100%",
+      "rename from old name.bean",
+      "rename to new name.bean",
+      "diff --git a/moved file.bean b/renamed file.bean",
+      "similarity index 55%",
+      "rename from moved file.bean",
+      "rename to renamed file.bean",
+      "index 7458ec6..1d34f8f 100644",
+      "--- a/moved file.bean\t",
+      "+++ b/renamed file.bean\t",
+      "@@ -3,4 +3,4 @@ q",
+      " r",
+      " s",
+      " t",
+      "-u",
+      "+CHANGED",
+      header("run script.sh"),
+      "old mode 100644",
+      "new mode 100755",
+      header(statement),
+      "deleted file mode 100644",
+      "index cfec526..0000000",
+      `Binary files a/${statement} and /dev/null differ`,
+      "",
+    ].join("\n");
+    render(<DiffViewer diff={commit} />);
+    const sections = [
+      ...document.querySelectorAll<HTMLElement>("[id^='diff-file-']"),
+    ];
+    expect(
+      sections.map((section) => [
+        section.id,
+        section.firstElementChild?.textContent,
+      ]),
+    ).toEqual([
+      [getDiffFileId("Invoice March 2026.pdf"), "Invoice March 2026.pdf"],
+      [getDiffFileId("edit me.bean"), "edit me.bean"],
+      [getDiffFileId("new name.bean"), "old name.bean → new name.bean"],
+      [
+        getDiffFileId("renamed file.bean"),
+        "moved file.bean → renamed file.bean",
+      ],
+      [getDiffFileId("run script.sh"), "run script.sh"],
+      [getDiffFileId(statement), statement],
+    ]);
+    const [binaryEdit, textEdit, rename, editedRename, mode, deleted] =
+      sections;
+    for (const section of [binaryEdit, mode, deleted]) {
+      expect(section).toHaveTextContent("No line changes to show");
+    }
+    expect(textEdit).toHaveTextContent("diff --git a/fake b/fake");
+    expect(rename).toHaveTextContent("File renamed without changes");
+    expect(editedRename).toHaveTextContent("CHANGED");
+    expect(editedRename).not.toHaveTextContent("File renamed without changes");
+  });
+});
+
+/**
  * A posting to an account with a Persian segment drew as
  * `Assets:Qa:1.00 ……… ملی USD`: the Persian word, the spaces and the amount
  * formed one right-to-left run inside the LTR line (w2/118). Each RTL word
