@@ -89,8 +89,11 @@ const SURFACES: [string, string][] = [
   ["screens/open-account-screen/open-account-screen.tsx", "preview"],
   ["screens/open-account-screen/open-account-screen.tsx", "error"],
   // Stacked Accounts rows move balance notes under the account name, where
-  // they follow the leading edge in both LTR and RTL (w23-routine/287).
+  // they follow the leading edge in both LTR and RTL (w23-routine/287), and
+  // the empty-state label sits beneath the leading Account header
+  // (w23-routine/299).
   ["components/account-table/account-table.tsx", "amountNoteStacked"],
+  ["components/account-table/account-table.tsx", "empty"],
   // Shared valuation caption above Home and Account Detail charts
   // (w23-routine/289).
   ["components/chart-caption/index.ts", "captionText"],

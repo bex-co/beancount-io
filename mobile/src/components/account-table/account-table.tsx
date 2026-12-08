@@ -246,6 +246,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: space.md,
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 
