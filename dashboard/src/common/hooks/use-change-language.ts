@@ -2,20 +2,8 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocalization } from "@/i18n/context";
 import { persistLanguage } from "@/i18n/funcs";
-import { buildUrlWithLanguage } from "@/i18n/sync-language-search-param";
+import { syncLanguageInUrl } from "@/i18n/sync-language-search-param";
 import type { SupportedLanguage } from "@/i18n/config";
-
-/** Align the visible URL with an explicit language choice (client only). */
-function syncLanguageInUrl(language: SupportedLanguage): void {
-  if (typeof window === "undefined") return;
-  const next = buildUrlWithLanguage(window.location.href, language);
-  if (!next) return;
-  window.history.replaceState(window.history.state, "", next);
-  // replaceState does not fire popstate; notify listeners (TanStack Router) explicitly.
-  window.dispatchEvent(
-    new PopStateEvent("popstate", { state: window.history.state }),
-  );
-}
 
 /** Keep the current UI usable until the chosen locale is ready. */
 export function useChangeLanguage() {

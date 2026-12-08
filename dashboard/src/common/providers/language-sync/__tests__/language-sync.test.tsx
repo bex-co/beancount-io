@@ -1,7 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import {
   RouterProvider,
-  createMemoryHistory,
+  createBrowserHistory,
   createRootRoute,
   createRouter,
 } from "@tanstack/react-router";
@@ -18,6 +18,13 @@ import { blockLocalStorage } from "@/test/blocked-storage";
 vi.unmock("react-i18next");
 vi.unmock("@/i18n");
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+
+let browserHistory: ReturnType<typeof createBrowserHistory> | undefined;
+afterEach(() => {
+  cleanup();
+  browserHistory?.destroy();
+  browserHistory = undefined;
+});
 
 function Probe() {
   const { i18n } = useTranslation();
@@ -39,7 +46,8 @@ async function mountLanguageHarness(initialEntry: string) {
     await localization.changeLanguage("zh");
   }
 
-  window.history.replaceState(window.history.state, "", initialEntry);
+  window.history.replaceState(null, "", initialEntry);
+  browserHistory = createBrowserHistory();
 
   const rootRoute = createRootRoute({
     component: () => (
@@ -51,7 +59,7 @@ async function mountLanguageHarness(initialEntry: string) {
 
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    history: browserHistory,
   });
 
   await router.load();
@@ -102,6 +110,55 @@ describe("LanguageSync with URL lang", () => {
     });
     expect(localization.i18n.language).toBe("en");
     expect(window.location.search).toMatch(/[?&]lang=en(?:&|$)/);
+  });
+
+  it("applies pushed language links but preserves the chosen language when traversing history", async () => {
+    const { router } = await mountLanguageHarness("/settings/general?lang=de");
+    await waitFor(() => {
+      expect(screen.getByTestId("lang")).toHaveTextContent("de");
+    });
+
+    const localizedEntry = "/settings/general?time=2016&lang=zh#summary";
+    await act(async () => router.history.push(localizedEntry));
+    await waitFor(() => {
+      expect(screen.getByTestId("lang")).toHaveTextContent("zh");
+      expect(document.cookie).toMatch(/(?:^|; )i18nextLng=zh(?:;|$)/);
+    });
+    const localizedState = window.history.state;
+
+    await act(async () => router.history.push("/settings/general?time=2016"));
+    await act(async () => {
+      screen.getByRole("button", { name: "pick-en" }).click();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("lang")).toHaveTextContent("en");
+      expect(document.cookie).toMatch(/(?:^|; )i18nextLng=en(?:;|$)/);
+    });
+    vi.mocked(localStorage.setItem).mockClear();
+    const historyLength = window.history.length;
+
+    router.history.back();
+    await waitFor(() => {
+      expect(window.location.hash).toBe("#summary");
+      expect(window.location.search).toBe("?time=2016&lang=en");
+      expect(router.state.location.searchStr).toBe("?time=2016&lang=en");
+      expect(screen.getByTestId("lang")).toHaveTextContent("en");
+    });
+    expect(window.history.state).toEqual(localizedState);
+
+    router.history.forward();
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(screen.getByTestId("lang")).toHaveTextContent("en");
+
+    router.history.go(-2);
+    await waitFor(() => {
+      expect(window.location.search).toBe("?lang=en");
+      expect(router.state.location.searchStr).toBe("?lang=en");
+    });
+    expect(screen.getByTestId("lang")).toHaveTextContent("en");
+    expect(document.cookie).toMatch(/(?:^|; )i18nextLng=en(?:;|$)/);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(historyLength);
   });
 });
 

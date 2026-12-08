@@ -15,3 +15,15 @@ export function buildUrlWithLanguage(
   url.searchParams.set("lang", language);
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/** Replace the visible URL without changing the current entry's state. */
+export function syncLanguageInUrl(language: SupportedLanguage): void {
+  if (typeof window === "undefined") return;
+  const next = buildUrlWithLanguage(window.location.href, language);
+  if (!next) return;
+  window.history.replaceState(window.history.state, "", next);
+  // replaceState does not fire popstate; notify listeners explicitly.
+  window.dispatchEvent(
+    new PopStateEvent("popstate", { state: window.history.state }),
+  );
+}
