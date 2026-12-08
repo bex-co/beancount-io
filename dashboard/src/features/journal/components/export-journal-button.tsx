@@ -1,4 +1,5 @@
 import { Button } from "@/common/components/ui/button";
+import { format } from "date-fns";
 import {
   Dialog,
   DialogContent,
@@ -70,9 +71,7 @@ export function ExportJournalButton({
         return;
       }
 
-      // Create filename with timestamp
-      const now = new Date();
-      const timestamp = now.toISOString().replace(/[:.]/g, "-").slice(0, -1);
+      const timestamp = format(new Date(), "yyyy-MM-dd'T'HH-mm-ss-SSS");
       const filename = `journal_${timestamp}.beancount`;
 
       // Create blob and download

@@ -1,5 +1,6 @@
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { CheckCircle2, Loader2, Receipt, XCircle } from "lucide-react";
 import type { ToolUIPart } from "ai";
 import type { AgentUITools } from "../../types/agent-tool-types";
@@ -92,7 +93,7 @@ export function ReceiptInsertApproval({
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.date")}
           </dt>
-          <dd>{input.date ?? new Date().toISOString().slice(0, 10)}</dd>
+          <dd>{input.date || todayIsoDate()}</dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.payee")}
           </dt>

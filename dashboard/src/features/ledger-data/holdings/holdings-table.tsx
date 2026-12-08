@@ -10,6 +10,7 @@ import {
 } from "@/common/components/ui/table";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { Button } from "@/common/components/ui/button";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { ChevronRight, Download } from "lucide-react";
 import { downloadCSV } from "@/common/lib/utils/csv-export";
 import React from "react";
@@ -256,7 +257,7 @@ export const DatasetTable = React.memo(
       if (rows.length === 0) return;
 
       const csvContent = tableToCSV(headers, rows);
-      const filename = `holdings-export-${new Date().toISOString().split("T")[0]}.csv`;
+      const filename = `holdings-export-${todayIsoDate()}.csv`;
       // A refused download is reported here, with the table kept for another
       // try (w4/329).
       try {

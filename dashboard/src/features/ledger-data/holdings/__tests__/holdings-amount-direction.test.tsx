@@ -50,6 +50,23 @@ afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.stop());
   vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+it.each([
+  ["America/Los_Angeles", "2026-12-01"],
+  ["Asia/Tokyo", "2026-12-02"],
+])("names the Holdings CSV with the local day in %s", async (zone, day) => {
+  vi.stubEnv("TZ", zone);
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T02:30:00Z") });
+  await setup("en");
+  await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+  expect(downloadCSV).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    `holdings-export-${day}.csv`,
+  );
 });
 
 async function setup(language: "en" | "fa") {

@@ -42,6 +42,7 @@ function createJournalServer(initial: string) {
 }
 
 let savedBlobs: Blob[] = [];
+let savedFilenames: string[] = [];
 
 // jsdom's Blob has no text().
 function readBlob(blob: Blob): Promise<string> {
@@ -55,17 +56,24 @@ function readBlob(blob: Blob): Promise<string> {
 
 beforeEach(() => {
   savedBlobs = [];
+  savedFilenames = [];
   vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
     savedBlobs.push(blob as Blob);
     return "blob:journal";
   });
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   // jsdom does not navigate on an anchor click.
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    savedFilenames.push(this.download);
+  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 async function exportOnce(expectedFiles: number) {
@@ -126,3 +134,31 @@ describe("ExportJournalButton reads the ledger on every export (w5/1292)", () =>
     expect(server.requests).toBe(1);
   });
 });
+
+it.each([
+  ["America/Los_Angeles", "2026-12-01T18-30-00-000"],
+  ["Asia/Tokyo", "2026-12-02T11-30-00-000"],
+])(
+  "names the generated Journal file with the local clock in %s",
+  async (zone, timestamp) => {
+    vi.stubEnv("TZ", zone);
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-02T02:30:00Z"),
+    });
+    const { client } = createJournalServer("2026-12-01 open Assets:Cash\n");
+    const view = render(
+      <ApolloProvider client={client}>
+        <ExportJournalButton ledgerId="owner/ledger" />
+      </ApolloProvider>,
+    );
+
+    try {
+      await exportOnce(1);
+      expect(savedFilenames).toEqual([`journal_${timestamp}.beancount`]);
+    } finally {
+      view.unmount();
+      client.stop();
+    }
+  },
+);
