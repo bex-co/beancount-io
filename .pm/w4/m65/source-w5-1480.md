@@ -41,7 +41,7 @@ The server's answer was **simulated in the browser** (labelled as such; nothing 
 
 ## Dedupe
 
-Searched `.pm/**` (open, `done/`, `blocked/`) for heic, `image/*`, `ALLOWED_EXTENSIONS`, `unsupportedFormatError`, "server error occurred while processing", "try again in a few seconds", `ServerError` and `parseFile`. [w21/325](../w21/done/325.md) (done) made the server refuse HEIC and other unreadable images on every surface, but the dashboard still offers and uploads them and hides the refusal. [w2/128](./done/128.md) (done) moved the page's own refusals in-page. [w5/1449](./1449.md) covers empty files on Upload Receipt and, with its 2026-12-06 addendum, on Smart Import's non-CSV path. [w5/1313](./1313.md) covers re-choosing a refused file. Nothing covers which image types Smart Import accepts or how it shows a server refusal.
+Searched `.pm/**` (open, `done/`, `blocked/`) for heic, `image/*`, `ALLOWED_EXTENSIONS`, `unsupportedFormatError`, "server error occurred while processing", "try again in a few seconds", `ServerError` and `parseFile`. [w21/325](../../w21/done/325.md) (done) made the server refuse HEIC and other unreadable images on every surface, but the dashboard still offers and uploads them and hides the refusal. [w2/128](../../w5/done/128.md) (done) moved the page's own refusals in-page. [w5/1449](../../w5/1449.md) covers empty files on Upload Receipt and, with its 2026-12-06 addendum, on Smart Import's non-CSV path. [w5/1313](source-w5-1313.md) covers re-choosing a refused file. Nothing covers which image types Smart Import accepts or how it shows a server refusal.
 
 ## Unverified
 

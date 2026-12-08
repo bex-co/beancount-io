@@ -1,6 +1,6 @@
 # On the Query page, Tab can't leave the editor, which takes focus when the page opens: each Tab adds four spaces to the query, and keyboard users can't Tab to Execute Query or anything after it (gap in w5/1145)
 
-**Severity:** major for keyboard users (WCAG 2.1.2, No Keyboard Trap). **Owner:** `dashboard` (`features/bql`). **Estimate:** 20–30 minutes with tests. Do it with [w5/1324](./1324.md), because both change the same editor options. **A2:** on a page opened directly, a keyboard user starts in the editor. The first Tab changes their query, and neither Tab nor Shift+Tab takes them out. **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-01 (21:51–21:53 UTC) against `https://beancount.io`, entry chunk `main-BBmi61Hs.js`. Local HEAD was `56c5611a3`. Isolated headless Chromium on macOS, English, UTC, light theme, signed out, on the public `open_ledger/example`, with a fresh browser context for each case. There were no page errors, and nothing was written.
+**Severity:** major for keyboard users (WCAG 2.1.2, No Keyboard Trap). **Owner:** `dashboard` (`features/bql`). **Estimate:** 20–30 minutes with tests. Do it with [w5/1324](source-w5-1324.md), because both change the same editor options. **A2:** on a page opened directly, a keyboard user starts in the editor. The first Tab changes their query, and neither Tab nor Shift+Tab takes them out. **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-01 (21:51–21:53 UTC) against `https://beancount.io`, entry chunk `main-BBmi61Hs.js`. Local HEAD was `56c5611a3`. Isolated headless Chromium on macOS, English, UTC, light theme, signed out, on the public `open_ledger/example`, with a fresh browser context for each case. There were no page errors, and nothing was written.
 
 **Not deployment lag.** The served `bql/pages/index.tsx` matches local source exactly. The live editor reports `tabFocusMode: false`.
 
@@ -23,8 +23,8 @@ Keyboard users can still run a query with Cmd+Enter or Ctrl+Enter. By source, th
 ## Root cause
 
 - By default, Monaco uses Tab and Shift+Tab to indent and unindent (`tabFocusMode: false`, installed Monaco 0.55.1, `common/config/editorOptions.js:3431`). The Query editor's options don't change that (`dashboard/src/features/bql/pages/index.tsx:366-392`).
-- On load, the page focuses the editor if nothing else has focus (`pages/index.tsx:363-364`). [w4/974](../w4/done/974.md) added that condition.
-- [w5/1145](./done/1145.md) fixed the same problem in Entry Context's editor (`entry-context-panel.tsx:503`). It left out the full-file editor on purpose, because people expect Tab to indent there. It doesn't mention the Query page, where the editor is a 200px box with controls below it, like Entry Context's.
+- On load, the page focuses the editor if nothing else has focus (`pages/index.tsx:363-364`). [w4/974](../done/974.md) added that condition.
+- [w5/1145](../../w5/done/1145.md) fixed the same problem in Entry Context's editor (`entry-context-panel.tsx:503`). It left out the full-file editor on purpose, because people expect Tab to indent there. It doesn't mention the Query page, where the editor is a 200px box with controls below it, like Entry Context's.
 
 ## Fix
 
@@ -61,10 +61,10 @@ In the fourth row, focus stops at the suggestion list, but can still leave it. I
 
 Searched `.pm/**`, including `done/` and `blocked/`, for `tabFocusMode`, keyboard traps, Tab that inserts, types or indents, "trapped in the editor", and Tab near "query page" or "query editor". Nothing covers the Query page.
 
-- [w5/1145](./done/1145.md) (done) is about Entry Context.
-- [w4/m22](../w4/done/m22/FINDINGS.md) (done) checked that Tab can leave the read-only source viewer.
-- [w3-routine/631](../w3-routine/done/631.md) (done) is about the rows, scroll area and history actions in query results, not about leaving the editor.
-- [w5/1324](./1324.md) (new) is about Enter, and has a different cause.
+- [w5/1145](../../w5/done/1145.md) (done) is about Entry Context.
+- [w4/m22](../done/m22/FINDINGS.md) (done) checked that Tab can leave the read-only source viewer.
+- [w3-routine/631](../../w3-routine/done/631.md) (done) is about the rows, scroll area and history actions in query results, not about leaving the editor.
+- [w5/1324](source-w5-1324.md) (new) is about Enter, and has a different cause.
 
 ## Unverified
 

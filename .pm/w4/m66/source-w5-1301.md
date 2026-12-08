@@ -19,17 +19,17 @@ Both saves were real. The ledger was restored afterwards (see **Cleanup**).
 
 **Expected:** a save ends only the draft it saved. If another tab has unsaved input, New Entry stays open, confirms the save, and shows that draft exactly as typed. If no other tab does, New Entry closes as it does now.
 
-The Transaction form can already open a missing account with "Also open…" ([w3-routine/560](../w3-routine/done/560.md)), so the Account tab is not the only way to do that. It is still offered beside the draft. The same loss happened after saving a note, which has no such shortcut.
+The Transaction form can already open a missing account with "Also open…" ([w3-routine/560](../../w3-routine/done/560.md)), so the Account tab is not the only way to do that. It is still offered beside the draft. The same loss happened after saving a note, which has no such shortcut.
 
 ## Root cause
 
 In `dashboard/src/features/journal/components/new-directive-dialog/index.tsx`:
 
-- All four forms stay mounted while the dialog is open ([w4/256](../w4/done/256.md)), and `dirtyTabs` records which ones have unsaved input. `dirty` (`:88`) covers all four. Close, Escape and outside clicks check it through `requestLeave` (`:142-143`). This is why the control asks.
+- All four forms stay mounted while the dialog is open ([w4/256](../done/256.md)), and `dirtyTabs` records which ones have unsaved input. `dirty` (`:88`) covers all four. Close, Escape and outside clicks check it through `requestLeave` (`:142-143`). This is why the control asks.
 - All four forms call the same `handleSuccess` (`:121`). It calls `onOpenChange(false, { saved: true })` (`:124`), which skips `requestLeave` and never looks at the other tabs.
 - The Journal page (`features/journal/pages/journal-page.tsx:435-451`) then removes `action=new-entry` from the URL with `ignoreBlocker: true`, so the Back guard doesn't ask either. Closing unmounts all four forms. The comment there says, "The dialog has already confirmed this close or saved the draft." That isn't true when another tab has a draft.
 
-[w2/123](../w2/done/123.md) says to leave the close after a save as it is, because "a successful write is not a discard". That holds for the form that was saved, not for the others. Its tests cover a draft on a hidden tab, and a successful save, but never both together.
+[w2/123](../../w2/done/123.md) says to leave the close after a save as it is, because "a successful write is not a discard". That holds for the form that was saved, not for the others. Its tests cover a draft on a hidden tab, and a successful save, but never both together.
 
 ## Fix
 
@@ -37,7 +37,7 @@ In `dashboard/src/features/journal/components/new-directive-dialog/index.tsx`:
 - If another tab has a draft, keep the dialog open and switch to that tab, or to the first such tab in tab order. Move focus into its form. Keep every value, and don't show "Discard what you typed?".
 - Still refresh the ledger, check the write's outcome and show its message. A newly opened account should appear in the draft's account list without a reload. A refresh or a failed refresh must not unmount the dialog.
 - A saved entry also sends the Journal back to its first page, by clearing `offset`. If the dialog stays open, do this without closing it, or remember to do it when the dialog closes.
-- Keep the session checks from w4/m33 and [w4/1078](../w4/done/1078.md), so a late save cannot close, reset or switch a newer draft. Keep the tabs locked while a save is running.
+- Keep the session checks from w4/m33 and [w4/1078](../done/1078.md), so a late save cannot close, reset or switch a newer draft. Keep the tabs locked while a save is running.
 - Update the rule in `dashboard/AGENTS.md` ("a successful write closes directly (w2/123)") to say: unless another tab has a draft.
 
 ## Done when
@@ -58,17 +58,17 @@ In `dashboard/src/features/journal/components/new-directive-dialog/index.tsx`:
 
 - **Save refused or failed:** the dialog stays open on that tab, and no draft changes. This already works that way.
 - **Save result unknown** (`EntryWriteMaybeSavedError`): keep the current message. Don't treat it as a success or switch tabs.
-- **Session ended:** keep the draft protection from [w5/1167](./done/1167.md).
+- **Session ended:** keep the draft protection from [w5/1167](../../w5/done/1167.md).
 - **The reader left the page while saving:** don't reopen the dialog or navigate.
 
 ## Dedupe
 
 Searched `.pm/**`, including `done/` and `blocked/`, for `handleSuccess`, `NewDirectiveDialog`, `dirtyTabs`, "another tab", "other tab", "hidden tab", and drafts lost after a save.
 
-- [w4/256](../w4/done/256.md) (done) keeps drafts when switching tabs, but only until the dialog closes.
-- [w2/123](../w2/done/123.md) and [w5/1166](./done/1166.md) (done) ask before Close, Escape, outside clicks, Back and reload. Neither covers a save made while another tab has a draft.
-- w4/m33 and [w4/1078](../w4/done/1078.md) (done) cover a save that finishes after the reader has moved on. Here the save finishes normally.
-- [w5/1291](./1291.md) (open) fixes the wrong message after some saves. [w5/1248](./1248.md) (open) changes what the Journal shows after saving a note or account. Both affect what happens after a save, so coordinate with them.
+- [w4/256](../done/256.md) (done) keeps drafts when switching tabs, but only until the dialog closes.
+- [w2/123](../../w2/done/123.md) and [w5/1166](../../w5/done/1166.md) (done) ask before Close, Escape, outside clicks, Back and reload. Neither covers a save made while another tab has a draft.
+- w4/m33 and [w4/1078](../done/1078.md) (done) cover a save that finishes after the reader has moved on. Here the save finishes normally.
+- [w5/1291](../../w5/1291.md) (open) fixes the wrong message after some saves. [w5/1248](../../w5/done/1248.md) (open) changes what the Journal shows after saving a note or account. Both affect what happens after a save, so coordinate with them.
 
 ## Cleanup
 

@@ -32,7 +32,7 @@ A file input keeps its last choice, even after the page refuses it. If the same 
 - Smart Import: `handleFileInput` (`dashboard/src/features/importer/components/steps/upload/file-upload.tsx:106-114`), with the size check at `:41`.
 - Upload Receipt: `handleFileInput` (`dashboard/src/features/receipt/components/receipt-upload-zone.tsx:69-75`), with its checks at `:33` and `:39`.
 
-Upload Files clears its input after every choice (`upload-files/index.tsx:277`), which is why it works. [w4/129](../w4/done/129.md) kept that line "so the same path can still be chosen again". Ask clears its input too (`agent-chat-input.tsx:199`, from source).
+Upload Files clears its input after every choice (`upload-files/index.tsx:277`), which is why it works. [w4/129](../done/129.md) kept that line "so the same path can still be chosen again". Ask clears its input too (`agent-chat-input.tsx:199`, from source).
 
 ## Fix
 
@@ -42,7 +42,7 @@ In both `handleFileInput` functions, take the `File` from `e.target.files` first
 
 - On Smart Import and Upload Receipt, after a file is refused as too large, choosing the same path with an accepted file works. Smart Import opens Preview. Upload Receipt clears the message and starts its usual upload.
 - Choosing the same path again while it is still too large checks it again, and the message stays correct.
-- An accepted file still shows its name and works as it does today. Choosing a different file and dropping a file still work, and the pickers stay disabled until hydration ([w4/266](../w4/done/266.md)).
+- An accepted file still shows its name and works as it does today. Choosing a different file and dropping a file still work, and the pickers stay disabled until hydration ([w4/266](../done/266.md)).
 - A test for each page chooses a refused file, then checks that the input's value is empty and that the handler still received the file. It fails on the current code. jsdom doesn't skip `change` for an unchanged path as Chrome does, so a test that only chooses a file twice would pass today. Repeat the repro above in Chromium.
 - `yarn format:check`, `yarn lint`, `yarn test` and `yarn build` pass in `dashboard/`.
 
@@ -61,9 +61,9 @@ In both `handleFileInput` functions, take the `File` from `e.target.files` first
 
 Searched `.pm/**`, including `done/` and `blocked/`, for "same file" or "same path" near "again", `csv-upload`, `receipt-file-input`, `file-upload.tsx` and `receipt-upload-zone`. Also checked the open milestones. Nothing covers this.
 
-- [w4/129](../w4/done/129.md) and [w3-routine/563](../w3-routine/done/563.md) (both done) are about Upload Files.
-- [w4/266](../w4/done/266.md) (done) disables these pickers until hydration.
-- [w2/128](../w2/done/128.md) (done) added Smart Import's on-page messages.
+- [w4/129](../done/129.md) and [w3-routine/563](../../w3-routine/done/563.md) (both done) are about Upload Files.
+- [w4/266](../done/266.md) (done) disables these pickers until hydration.
+- [w2/128](../../w2/done/128.md) (done) added Smart Import's on-page messages.
 
 Commits on `origin/main` after `1d5c9fd11`, up to `5265c9d1b`, don't change `dashboard/`.
 

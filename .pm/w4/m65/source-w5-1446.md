@@ -49,7 +49,7 @@ The four-column rule came from w3-routine/118 (`008aca684`), when an unreadable 
 
 ## Dedupe
 
-Searched `.pm/**` (open, `done/`, `blocked/`) for `Unsupported CSV columns`, "exactly Date, Payee", extra, fifth and `Balance` column, trailing delimiter, semicolon and comma, `sep=`, "couldn't read this CSV", `ai-offer` and "Parse with AI". [w3-routine/118](../w3-routine/done/118.md) (done) introduced the four-column rule. [w3-routine/643](../w3-routine/done/643.md) (done) added the offer and asked it to "show why", which it does not do for these files. [w4/311](../w4/done/311.md) (done) fixed delimiter detection after blank lines, and [w4/961](../w4/done/961.md) (done) keeps recognized four-column files in Preview. [w5/758](./done/758.md) (done) is the CLI's preamble and `sep=;` handling. Nothing open covers extra or blank columns.
+Searched `.pm/**` (open, `done/`, `blocked/`) for `Unsupported CSV columns`, "exactly Date, Payee", extra, fifth and `Balance` column, trailing delimiter, semicolon and comma, `sep=`, "couldn't read this CSV", `ai-offer` and "Parse with AI". [w3-routine/118](../../w3-routine/done/118.md) (done) introduced the four-column rule. [w3-routine/643](../../w3-routine/done/643.md) (done) added the offer and asked it to "show why", which it does not do for these files. [w4/311](../done/311.md) (done) fixed delimiter detection after blank lines, and [w4/961](../done/961.md) (done) keeps recognized four-column files in Preview. [w5/758](../../w5/done/758.md) (done) is the CLI's preamble and `sep=;` handling. Nothing open covers extra or blank columns.
 
 ## Unverified
 

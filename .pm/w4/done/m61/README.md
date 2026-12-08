@@ -33,4 +33,4 @@
 
 ## Scope and dedupe
 
-[w5/1277](../../../w5/1277.md) (Configure accepts any account with no notice), [w5/1313](../../../w5/1313.md) (re-choosing a fixed oversized file) and [w5/1412](../../blocked/m62/source-w5-1412.md) stay separate in w5. The leave guard is an in-session web-page guard, not the mobile draft recovery across app restarts that `.pm/DO_NOT_DO.md` rules out.
+[w5/1277](../../../w5/done/1277.md) (Configure accepts any account with no notice), [w5/1313](../../m65/source-w5-1313.md) (re-choosing a fixed oversized file) and [w5/1412](../../blocked/m62/source-w5-1412.md) stay separate in w5. The leave guard is an in-session web-page guard, not the mobile draft recovery across app restarts that `.pm/DO_NOT_DO.md` rules out.

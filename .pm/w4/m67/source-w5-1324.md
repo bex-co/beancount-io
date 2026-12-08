@@ -44,7 +44,7 @@ w3-routine/098 stopped a suggestion from leaving the typed `sel` in front of it.
 1. **Add `selectionMode: "never"` to the Query editor's `suggest` options.** A list that opens by itself then has no selected row, so Enter adds a new line. A reader can still choose one. Setting this on the live editor gave these results, with one load per case:
    - These were typed as written, with a new line after each Enter: `SELECT account` / `WHERE` / `account`; `SELECT` / `account, sum(position)` / `FROM` / `year = 2016`; and `SELECT * FROM` / `year = 2016`.
    - After `sel`, Arrow Down and then Enter inserted `select * from accounts`. So did Escape, Ctrl+Space and then Enter. So Enter still accepts a suggestion the reader has chosen, as w3-routine/098 asked.
-   - After `sel`, Tab typed a space (up to the next tab stop) instead of accepting a suggestion. [w5/1325](./1325.md) covers Tab, and was tested together with this change.
+   - After `sel`, Tab typed a space (up to the next tab stop) instead of accepting a suggestion. [w5/1325](source-w5-1325.md) covers Tab, and was tested together with this change.
 2. **Check the whole query, not just one line.** Offer whole-query suggestions only when everything else in the editor is blank. This wasn't tried.
 3. **Don't let a suggestion replace more than one word on the first line.** After step 1, choosing a suggestion after `SELECT account` should still replace the whole line. One possible fix is to give the suggestions a `filterText` with no spaces, so the list closes when the reader types one. `sel` and `bal` must still find them. This wasn't tried.
 
@@ -62,13 +62,13 @@ w3-routine/098 stopped a suggestion from leaving the typed `sel` in front of it.
 ## Blast radius
 
 - The Query page has the dashboard's only suggestion provider (`pages/index.tsx:316`). Don't change how the other editors suggest text.
-- [w5/1269](./1269.md) (open) covers the file editor, where Enter also accepts suggestions. Its fix leaves the Query editor as it is.
+- [w5/1269](../../w5/done/1269.md) (open) covers the file editor, where Enter also accepts suggestions. Its fix leaves the Query editor as it is.
 - The engine runs the text it's sent, so REST, GraphQL and MCP don't change.
 - **Other states:** suggestions come from the page itself, so this doesn't depend on how the ledger loads. The loading, denied, expired-session and network-error states weren't tested.
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for `shouldOfferBqlQuerySnippets`, `acceptSuggestionOnEnter`, `selectionMode`, suggestion lists, completion and autocomplete with BQL or Query, and Enter near "query page" or "query editor". Nothing covers this. [w3-routine/099](../w3-routine/done/099.md) (done) is about duplicate suggestions after coming back to the page.
+Searched `.pm/**`, including `done/` and `blocked/`, for `shouldOfferBqlQuerySnippets`, `acceptSuggestionOnEnter`, `selectionMode`, suggestion lists, completion and autocomplete with BQL or Query, and Enter near "query page" or "query editor". Nothing covers this. [w3-routine/099](../../w3-routine/done/099.md) (done) is about duplicate suggestions after coming back to the page.
 
 ## Unverified
 

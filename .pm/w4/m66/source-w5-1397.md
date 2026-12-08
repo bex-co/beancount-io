@@ -32,7 +32,7 @@ Owned by `dashboard`.
 
 ## Dedupe
 
-Searched every board state for `entryChangedElsewhere`, `changed or removed`, `stale` with `delete`, `DeleteLedgerEntrySourceSlice` and `requested resource could not be found`. `w3-routine/done/642` fixed this for Save and its resolution covers Save only. `w21/done/250`, `w21/done/385` and `w21/done/694` fixed the same Delete case in the mobile app. `w3-routine/done/m41` added the delete confirmation. `w4/done/233` covers Budget deletion. No open item covers Entry Context Delete. The deleted-file case in the file editor is [w5/1396](./1396.md).
+Searched every board state for `entryChangedElsewhere`, `changed or removed`, `stale` with `delete`, `DeleteLedgerEntrySourceSlice` and `requested resource could not be found`. `w3-routine/done/642` fixed this for Save and its resolution covers Save only. `w21/done/250`, `w21/done/385` and `w21/done/694` fixed the same Delete case in the mobile app. `w3-routine/done/m41` added the delete confirmation. `w4/done/233` covers Budget deletion. No open item covers Entry Context Delete. The deleted-file case in the file editor is [w5/1396](source-w5-1396.md).
 
 ## Unverified
 

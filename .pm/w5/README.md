@@ -52,7 +52,7 @@
 - ~~**049**~~ — Responses without `Origin` carry an empty `Access-Control-Allow-Origin` — dropped 2026-10-02: no caller can observe a difference. A request with no `Origin` is not a cross-origin browser request, an empty allow-origin grants nothing, and non-browser clients ignore the header.
 - ~~**050**~~ — PUT/PATCH get the router's plain-text 405 — dropped 2026-10-02: PUT and PATCH are not MCP transport methods and no client sends them; the router's standard 405 is already a correct refusal. The in-band, authenticated 405 that ADR007 D9 asks for covers GET and DELETE, the two methods the transport defines.
 - ~~**052**~~ — Missing rename source refused BAD_USER_INPUT, not NOT_FOUND — dropped 2026-10-02: the note records the throw as deliberate and offers "or document the category" as a fix. Its sibling for comparison gets NOT_FOUND only by accident of wording (see [036](./done/036.md)), and the one real question — which code a missing file should carry on the edit and rename paths — is already in [051](./done/051.md).
-- ~~**466**~~ — SIGTERM/SIGHUP to `treeify`/`doctor`/`example` leaves the upstream child running — dropped 2026-10-15: duplicates open [437](./437.md), which covers the same `capture_native` gap for `example`, `treeify` and doctor captures, plus cloud `git clone` and `upgrade`; the work stays tracked there.
+- ~~**466**~~ — SIGTERM/SIGHUP to `treeify`/`doctor`/`example` leaves the upstream child running — dropped 2026-10-15: duplicates open [437](./done/437.md), which covers the same `capture_native` gap for `example`, `treeify` and doctor captures, plus cloud `git clone` and `upgrade`; the work stays tracked there.
 
 - ~~**1411**~~ — Bank Sync's AI Fill erases picks, fills low-confidence guesses and pairs suggestions with rows by position — dropped 2026-12-06: promoted to [w4/m62](../w4/blocked/m62/README.md) (t001, t003), with the full report kept as [source-w5-1411.md](../w4/blocked/m62/source-w5-1411.md); user routed it to w4 via `/pmx`.
 
@@ -77,6 +77,32 @@
 - ~~**1285**~~ — Hierarchy chart tooltips round every amount to two decimals — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t003), with the full report kept as [source-w5-1285.md](../w4/blocked/m64/source-w5-1285.md); user routed it to w4 via `/pmx`.
 
 - ~~**1286**~~ — Hierarchy charts say "No Data Available" when a section has money but none in the main currency — dropped 2026-12-06: promoted to [w4/m64](../w4/blocked/m64/README.md) (t003), with the full report kept as [source-w5-1286.md](../w4/blocked/m64/source-w5-1286.md); user routed it to w4 via `/pmx`.
+
+- ~~**1481**~~ — Smart Import reads only `YYYY-MM-DD` dates — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t001), with the full report kept as [source-w5-1481.md](../w4/m65/source-w5-1481.md); user routed it to w4 via `/pmx`.
+
+- ~~**1446**~~ — Smart Import refuses a bank CSV with any column beyond Date, Payee, Description and Amount — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t002), with the full report kept as [source-w5-1446.md](../w4/m65/source-w5-1446.md); user routed it to w4 via `/pmx`.
+
+- ~~**1480**~~ — Smart Import takes any image type and answers a refused format with "try again" — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t003), with the full report kept as [source-w5-1480.md](../w4/m65/source-w5-1480.md); user routed it to w4 via `/pmx`.
+
+- ~~**1313**~~ — After a too-large refusal, choosing the fixed file again does nothing — dropped 2026-12-07: promoted to [w4/m65](../w4/m65/README.md) (t003), with the full report kept as [source-w5-1313.md](../w4/m65/source-w5-1313.md); user routed it to w4 via `/pmx`.
+
+- ~~**1292**~~ — Exporting the Journal again can save the old file — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t001), with the full report kept as [source-w5-1292.md](../w4/m66/source-w5-1292.md); user routed it to w4 via `/pmx`.
+
+- ~~**1301**~~ — Saving one New Entry tab throws away another tab's draft — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t002), with the full report kept as [source-w5-1301.md](../w4/m66/source-w5-1301.md); user routed it to w4 via `/pmx`.
+
+- ~~**1396**~~ — Editing a file deleted in another tab loses the edit or leads nowhere — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t003), with the full report kept as [source-w5-1396.md](../w4/m66/source-w5-1396.md); user routed it to w4 via `/pmx`.
+
+- ~~**1397**~~ — Deleting an entry that changed elsewhere says only "could not be found" — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t004), with the full report kept as [source-w5-1397.md](../w4/m66/source-w5-1397.md); user routed it to w4 via `/pmx`.
+
+- ~~**1441**~~ — An ended session throws away what was typed on Query, Ledger Settings, Ask and Upload Files — dropped 2026-12-07: promoted to [w4/m66](../w4/m66/README.md) (t005), with the full report kept as [source-w5-1441.md](../w4/m66/source-w5-1441.md); user routed it to w4 via `/pmx`.
+
+- ~~**1324**~~ — Pressing Enter while writing a query replaces what you typed — dropped 2026-12-07: promoted to [w4/m67](../w4/m67/README.md) (t001), with the full report kept as [source-w5-1324.md](../w4/m67/source-w5-1324.md); user routed it to w4 via `/pmx`.
+
+- ~~**1325**~~ — Tab can't leave the Query editor — dropped 2026-12-07: promoted to [w4/m67](../w4/m67/README.md) (t002), with the full report kept as [source-w5-1325.md](../w4/m67/source-w5-1325.md); user routed it to w4 via `/pmx`.
+
+- ~~**1431**~~ — A long BQL query's link fails to reload with HTTP 431 — dropped 2026-12-07: promoted to [w4/m67](../w4/m67/README.md) (t003), with the full report kept as [source-w5-1431.md](../w4/m67/source-w5-1431.md); user routed it to w4 via `/pmx`.
+
+- ~~**1444**~~ — Copying Query results into a spreadsheet stacks every value in one column — dropped 2026-12-07: promoted to [w4/m67](../w4/m67/README.md) (t004), with the full report kept as [source-w5-1444.md](../w4/m67/source-w5-1444.md); user routed it to w4 via `/pmx`.
 
 ## Inbox
 
