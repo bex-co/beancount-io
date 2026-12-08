@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   useHydrated,
   useNavigate,
@@ -172,6 +172,21 @@ export function LedgerCollection({
   );
   const visible = filtered.slice(0, visibleCount);
 
+  const grid = useRef<HTMLDivElement>(null);
+  // How many ledgers showed when a focused "Show more ledgers" was pressed.
+  // While more remain the button keeps focus; the press that reveals the last
+  // ones unmounts it, so focus moves to the first ledger it revealed instead
+  // of falling to the page body (w5/1273, as ContinuationControl does).
+  const revealedFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const from = revealedFrom.current;
+    revealedFrom.current = null;
+    if (from === null || visible.length < filtered.length) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    grid.current?.querySelectorAll<HTMLAnchorElement>("a")[from]?.focus();
+  }, [visible.length, filtered.length]);
+
   // At the server's cap the list is a preview, not the whole inventory, so the
   // count, the empty search, and the result status all say "loaded".
   const isPreview = repositories.length >= PROFILE_LEDGER_PREVIEW_LIMIT;
@@ -300,7 +315,7 @@ export function LedgerCollection({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div ref={grid} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {visible.map((repo) => (
             <RepositoryListItem
               key={repo.fullName}
@@ -326,7 +341,13 @@ export function LedgerCollection({
           {visible.length < filtered.length && (
             <Button
               variant="outline"
-              onClick={() => updateSearch({ show: visibleCount + PAGE_SIZE })}
+              onClick={(event) => {
+                revealedFrom.current =
+                  document.activeElement === event.currentTarget
+                    ? visible.length
+                    : null;
+                updateSearch({ show: visibleCount + PAGE_SIZE });
+              }}
               className="h-11 px-6"
             >
               {t("userProfile.showMoreLedgers")}

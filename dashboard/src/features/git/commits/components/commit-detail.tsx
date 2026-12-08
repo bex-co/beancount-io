@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type MouseEvent,
+} from "react";
 import { useQuery } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -63,7 +71,16 @@ export function CommitDetail({ ledgerId, commitSha }: CommitDetailProps) {
     variables: { ledgerId, sha: commitSha },
   });
 
-  const handleLoadDiff = () => {
+  const diffHeading = useRef<HTMLHeadingElement>(null);
+  // Whether Load Large Diff had focus when pressed: the diff replaces it, so
+  // focus moves on to the diff's heading rather than the page body (w5/1273).
+  const loadOwnedFocus = useRef(false);
+
+  const handleLoadDiff = (event: MouseEvent<HTMLButtonElement>) => {
+    // The button stays focusable while the diff renders (aria-disabled, not
+    // disabled, which drops focus), so a repeat press is ignored here.
+    if (isPending) return;
+    loadOwnedFocus.current = document.activeElement === event.currentTarget;
     startTransition(() => {
       setLoadedDiffSha(commitSha);
     });
@@ -88,6 +105,16 @@ export function CommitDetail({ ledgerId, commitSha }: CommitDetailProps) {
     error.errors.some((item) => item.extensions?.code === "NOT_FOUND");
 
   const activeFocus = !isLargeDiff || showDiff ? focusRequest : null;
+
+  useLayoutEffect(() => {
+    if (!showDiff || !loadOwnedFocus.current) return;
+    loadOwnedFocus.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    // Without scrolling, so a file target waiting on the gate keeps the
+    // position DiffViewer just scrolled to.
+    diffHeading.current?.focus({ preventScroll: true });
+  }, [showDiff]);
 
   return (
     <div className="min-w-0">
@@ -153,7 +180,7 @@ export function CommitDetail({ ledgerId, commitSha }: CommitDetailProps) {
                 <Button
                   onClick={handleLoadDiff}
                   variant="outline"
-                  disabled={isPending}
+                  aria-disabled={isPending || undefined}
                 >
                   {isPending ? (
                     <>
@@ -177,6 +204,7 @@ export function CommitDetail({ ledgerId, commitSha }: CommitDetailProps) {
               <DiffViewer
                 diff={shownCommit.diff || ""}
                 focusRequest={activeFocus}
+                headingRef={diffHeading}
               />
             )}
           </div>

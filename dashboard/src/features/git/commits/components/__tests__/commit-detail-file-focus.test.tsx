@@ -260,6 +260,9 @@ describe("CommitDetail file links and real diff sections", () => {
       expect(
         screen.queryByRole("button", { name: "Load Large Diff" }),
       ).not.toBeInTheDocument();
+      // The pressed button's focus lands on the diff without scrolling away
+      // from the file target, so the scroll above is still the last one.
+      expect(screen.getByRole("heading", { name: "Changes" })).toHaveFocus();
     },
   );
 

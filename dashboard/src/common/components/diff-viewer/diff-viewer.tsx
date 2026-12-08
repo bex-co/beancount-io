@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import { parseDiff, tokenize, Diff, Hunk } from "react-diff-view";
 import type {
@@ -44,6 +45,8 @@ interface DiffViewerProps {
   diff: string;
   /** When set, scroll to this file once content can satisfy it. */
   focusRequest?: DiffFileFocusRequest | null;
+  /** The "Changes" heading, focusable from script for a control it replaces. */
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
 // Change type from HunkData
@@ -130,8 +133,17 @@ function renderIsolatedNode(node: TokenNode, key: number): ReactNode {
 const renderIsolatedToken: RenderToken = (token, _renderDefault, index) =>
   renderIsolatedNode(token, index);
 
-export function DiffViewer({ diff, focusRequest = null }: DiffViewerProps) {
+export function DiffViewer({
+  diff,
+  focusRequest = null,
+  headingRef,
+}: DiffViewerProps) {
   const { t } = useTranslations();
+  const heading = (
+    <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+      {t("commits.changes")}
+    </h2>
+  );
   const addedLine = t("commits.addedLine");
   const removedLine = t("commits.removedLine");
   const renderLineMarker = (type: ChangeType["type"]) => {
@@ -367,7 +379,7 @@ export function DiffViewer({ diff, focusRequest = null }: DiffViewerProps) {
   if (!diff || diff.trim() === "") {
     return (
       <div className="space-y-2 p-4" data-testid="diff-viewer">
-        <h2 className="text-base font-semibold">{t("commits.changes")}</h2>
+        {heading}
         <p className="text-sm text-muted-foreground">
           {t("commits.noChanges")}
         </p>
@@ -378,7 +390,7 @@ export function DiffViewer({ diff, focusRequest = null }: DiffViewerProps) {
   if (isMalformedDiff) {
     return (
       <div className="space-y-3 p-4" data-testid="diff-viewer">
-        <h2 className="text-base font-semibold">{t("commits.changes")}</h2>
+        {heading}
         <Alert variant="destructive">
           <AlertDescription>{t("commits.diffParseError")}</AlertDescription>
         </Alert>
@@ -390,7 +402,7 @@ export function DiffViewer({ diff, focusRequest = null }: DiffViewerProps) {
   if (shouldVirtualize && flattenedRows.length > 0) {
     return (
       <div ref={rootRef} className="space-y-3 p-4" data-testid="diff-viewer">
-        <h2 className="text-base font-semibold">{t("commits.changes")}</h2>
+        {heading}
 
         {!shouldHighlight && (
           <Alert>
@@ -491,7 +503,7 @@ export function DiffViewer({ diff, focusRequest = null }: DiffViewerProps) {
   // Render non-virtualized view for small diffs (with full Diff/Hunk components)
   return (
     <div ref={rootRef} className="space-y-3 p-4" data-testid="diff-viewer">
-      <h2 className="text-base font-semibold">{t("commits.changes")}</h2>
+      {heading}
 
       <div className="overflow-clip rounded-md border border-border">
         <div className="diff-viewer-container">

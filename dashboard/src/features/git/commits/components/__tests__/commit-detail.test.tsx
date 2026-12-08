@@ -134,6 +134,33 @@ describe("CommitDetail", () => {
     ).toBeInTheDocument();
   });
 
+  it("moves keyboard focus from Load Large Diff to the diff it reveals", async () => {
+    const user = userEvent.setup();
+    setQueryResult({
+      data: {
+        getCommitDetails: {
+          ...commit,
+          stats: {
+            ...commit.stats,
+            additions: 6505,
+            deletions: 38,
+            total: 6543,
+          },
+        },
+      },
+    });
+
+    render(<CommitDetail ledgerId="alice/books" commitSha={commit.sha} />);
+    screen.getByRole("button", { name: "Load Large Diff" }).focus();
+    await user.keyboard("{Enter}");
+
+    expect(
+      screen.queryByRole("button", { name: "Load Large Diff" }),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole("heading", { name: "Changes" })).toHaveFocus();
+  });
+
   it("keeps a hash file target until Load Large Diff mounts the viewer", async () => {
     const user = userEvent.setup();
     window.location.hash = `#${"diff-file-main.bean"}`;

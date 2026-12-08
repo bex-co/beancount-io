@@ -178,6 +178,39 @@ describe("LedgerCollection discovery", () => {
   });
 });
 
+describe("LedgerCollection keyboard focus through Show more ledgers", () => {
+  it("keeps focus on the button while more remain, then moves it to the first ledger the last press reveals", async () => {
+    const user = userEvent.setup();
+    await mountAt("/ledger/owner", makeRepositories(30));
+    const button = screen.getByRole("button", { name: "Show more ledgers" });
+    button.focus();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(24);
+    });
+    expect(button).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(30);
+    });
+    expect(
+      screen.queryByRole("button", { name: "Show more ledgers" }),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    // Ledger 25 of 30 by recency: the first one the press revealed.
+    expect(screen.getAllByRole("link")[24]).toHaveFocus();
+    expect(screen.getAllByRole("link")[24]).toHaveAttribute(
+      "href",
+      "/ledger/owner/ledger-05",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Showing 30 of 30 ledgers",
+    );
+  });
+});
+
 describe("LedgerCollection at the profile API's preview limit", () => {
   const capped = makeRepositories(50);
 
