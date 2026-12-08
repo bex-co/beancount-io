@@ -17,7 +17,7 @@ import type { Token } from "@/common/types/token";
 import { track } from "@/common/analytics";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { ScriptRequiredNotice } from "@/features/auth/components/script-required-notice";
-import { useHydrated } from "@/features/auth/lib/use-hydrated";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import { readAuthRetry } from "@/features/auth/lib/auth-retry";
 
 type RecoveryFormData = { email: string; code: string; password: string };
