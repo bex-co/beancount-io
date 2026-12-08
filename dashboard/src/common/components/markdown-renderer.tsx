@@ -23,9 +23,16 @@ interface MarkdownRendererProps {
    * The ledger file this Markdown was read from. Its relative links then open
    * the files they name and its relative images show those files' bytes,
    * resolved from its folder (w4/m37). Other Markdown keeps authored URLs.
+   * As a document, its soft line breaks read as spaces (w5/1275).
    */
   source?: { ledgerId: string; path: string };
 }
+
+// Chat Markdown shows every typed line break. A ledger file is a document,
+// where CommonMark (and GitHub and Gitea with it) reads a soft line break as a
+// space, so hard-wrapped prose reflows; authored hard breaks still break.
+const chatRemarkPlugins = [remarkGfm, remarkBreaks];
+const documentRemarkPlugins = [remarkGfm];
 
 const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
@@ -339,7 +346,7 @@ export function MarkdownRenderer({
       className={`prose prose-sm dark:prose-invert max-w-full overflow-x-auto break-words ${className ?? ""}`}
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
+        remarkPlugins={source ? documentRemarkPlugins : chatRemarkPlugins}
         rehypePlugins={[
           rehypeRaw,
           rehypeSanitize,

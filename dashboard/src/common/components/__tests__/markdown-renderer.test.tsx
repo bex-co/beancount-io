@@ -129,4 +129,33 @@ describe("MarkdownRenderer", () => {
     expect(container.querySelector("script")).toBeNull();
     expect(screen.getByText("Safe content")).toBeInTheDocument();
   });
+
+  // A ledger file is a document: like GitHub and Gitea, a soft line break in
+  // it reads as a space, so hard-wrapped prose reflows to the card (w5/1275).
+  describe("line breaks", () => {
+    const source = { ledgerId: "qa/books", path: "README.md" };
+
+    it("reflows a document's soft line breaks into one paragraph", () => {
+      const { container } = render(
+        <MarkdownRenderer content={"one\ntwo"} source={source} />,
+      );
+      const paragraphs = container.querySelectorAll("p");
+      expect(paragraphs).toHaveLength(1);
+      expect(paragraphs[0].textContent).toBe("one\ntwo");
+      expect(container.querySelector("br")).toBeNull();
+    });
+
+    it("keeps a hard break the document's author wrote", () => {
+      const { container } = render(
+        <MarkdownRenderer content={"one  \ntwo\\\nthree"} source={source} />,
+      );
+      expect(container.querySelectorAll("p")).toHaveLength(1);
+      expect(container.querySelectorAll("p br")).toHaveLength(2);
+    });
+
+    it("keeps every typed line break in chat Markdown", () => {
+      const { container } = render(<MarkdownRenderer content={"one\ntwo"} />);
+      expect(container.querySelectorAll("p br")).toHaveLength(1);
+    });
+  });
 });
