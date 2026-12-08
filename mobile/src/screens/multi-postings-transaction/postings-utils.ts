@@ -130,8 +130,14 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
   let normalized = trimmed.replace(/^(-?\d+)[.,]$/, "$1");
   // One group of thousands in a currency with no decimals: "1.500" yen is
   // 1500. Never after a lone zero, which no thousands group follows: "0.500"
-  // read as 500, a thousand times what was typed (w21/794).
-  if (minorUnits === 0 && /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(normalized)) {
+  // read as 500, a thousand times what was typed (w21/794). A stray zero
+  // before a nonzero group is not a lone one: "01,500" is 1500 like "1,500",
+  // not 1.5.
+  if (
+    minorUnits === 0 &&
+    /^-?\d{1,3}[.,]\d{3}$/.test(normalized) &&
+    !/^-?0+[.,]\d{3}$/.test(normalized)
+  ) {
     normalized = normalized.replace(/[.,]/, "");
   }
   // A point as the grouping mark, where a comma decimal follows or there are

@@ -126,6 +126,23 @@ test("parseExactAmount reads a lone group of three as thousands in a zero-decima
   expect(parseExactAmount("1,500", 3)).toBe("1.500");
 });
 
+// A stray leading zero is not a lone one: "01,500" holds the same lone group
+// of three as "1,500", so in a zero-decimal currency it is 1500 like it, not
+// 1.5 (w21/697), and "049.359" is 49359 like "49.359". Only an all-zero lead
+// ("0.500", "00.500") reads decimal (w21/794).
+test("parseExactAmount reads a thousands group with a stray leading zero as thousands in a zero-decimal currency", () => {
+  expect(parseExactAmount("01,500", 0)).toBe("1500");
+  expect(parseExactAmount("01.500", 0)).toBe("1500");
+  expect(parseExactAmount("049.359", 0)).toBe("49359");
+  expect(parseExactAmount("-01,500", 0)).toBe("-1500");
+  expect(parseExactAmount("001,500", 0)).toBe("1500");
+  // All-zero leads stay decimal, as pinned below.
+  expect(parseExactAmount("00,500", 0)).toBe("0.500");
+  expect(parseExactAmount("0,500", 0)).toBe("0.500");
+  // Other currencies still read the decimal comma.
+  expect(parseExactAmount("01,500", 2)).toBe("1.500");
+});
+
 // w21/794: after a lone zero no group of thousands can follow, but "0.500"
 // yen read as 500, a thousand times what was typed.
 test("parseExactAmount keeps a zero-decimal currency's 0.500 below one", () => {
