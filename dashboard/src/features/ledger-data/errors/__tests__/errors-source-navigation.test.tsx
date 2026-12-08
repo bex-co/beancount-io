@@ -92,6 +92,20 @@ describe("LedgerErrorsPage source navigation", () => {
     expect(row?.className).not.toMatch(/cursor-pointer/);
   });
 
+  it("keeps line labels together and lets source paths wrap", async () => {
+    await renderErrors();
+
+    const row = within(sourceLink().closest("tr")!);
+    const line = row.getByText("Line 10", { exact: true });
+    expect(line).toHaveClass("whitespace-nowrap");
+    expect(line.closest("td")?.querySelector("svg")).toHaveClass("shrink-0");
+    expect(sourceLink().closest("td")?.querySelector("svg")).toHaveClass(
+      "shrink-0",
+    );
+    expect(sourceLink()).not.toHaveClass("truncate");
+    expect(sourceLink().querySelector("wbr")).toBeInTheDocument();
+  });
+
   it("does not offer a control when the error has no source file", async () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue({
       data: {
