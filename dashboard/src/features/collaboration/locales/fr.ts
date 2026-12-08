@@ -107,6 +107,10 @@ const frCollaboration: Record<string, TranslationEntry> = {
       "Êtes-vous sûr de vouloir quitter ce registre ? Vous perdrez l'accès et devrez être invité à nouveau pour le retrouver.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Quitter le registre ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Quitter le registre",
     description: "Button text to confirm leaving the ledger",
@@ -162,6 +166,11 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "de ce grand livre ? Cette action ne peut pas être annulée.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Retirer {name} du registre",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Une correspondance a été trouvée.",
     description: "Live announcement when the exact user search finds a match",
@@ -177,10 +186,6 @@ const frCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Utilisateurs sélectionnés",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "cet utilisateur",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Tapez au moins 2 caractères pour rechercher",

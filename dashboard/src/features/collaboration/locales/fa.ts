@@ -99,6 +99,10 @@ const faCollaboration: Record<string, TranslationEntry> = {
       "آیا مطمئن هستید که می‌خواهید از این دفتر کل خارج شوید؟ دسترسی خود را از دست می‌دهید و برای بازیابی دسترسی باید دوباره دعوت شوید.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "خروج از دفتر کل ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "خروج از دفتر کل",
     description: "Button text to confirm leaving the ledger",
@@ -153,6 +157,11 @@ const faCollaboration: Record<string, TranslationEntry> = {
     message: "را از این دفتر حذف کنید؟ این عمل قابل بازگشت نیست.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "حذف دسترسی {name} به دفتر کل",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "موردی مطابق پیدا شد.",
     description: "Live announcement when the exact user search finds a match",
@@ -168,10 +177,6 @@ const faCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "کاربران انتخاب شده",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "این کاربر",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "برای جستجو حداقل ۲ کاراکتر تایپ کنید",

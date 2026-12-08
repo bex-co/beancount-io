@@ -22,13 +22,15 @@ export function useLedgerCollaborators(ledgerId: string) {
 
   useEffect(() => {
     if (!ledgerId) return;
+    setResult((current) =>
+      current?.ledgerId === ledgerId ? current : undefined,
+    );
     let inFlight: AbortController | undefined;
 
     async function read() {
       inFlight?.abort();
       const request = new AbortController();
       inFlight = request;
-      setResult(undefined);
 
       try {
         const collaborators: Collaborators = [];
@@ -53,7 +55,14 @@ export function useLedgerCollaborators(ledgerId: string) {
         setResult({ ledgerId, collaborators });
       } catch (error) {
         if (request.signal.aborted) return;
-        setResult({ ledgerId, error: error as Error });
+        setResult((previous) => ({
+          ledgerId,
+          collaborators:
+            previous?.ledgerId === ledgerId
+              ? previous.collaborators
+              : undefined,
+          error: error as Error,
+        }));
         throw error;
       }
     }
@@ -69,10 +78,23 @@ export function useLedgerCollaborators(ledgerId: string) {
   const current = result?.ledgerId === ledgerId ? result : undefined;
   return {
     collaborators: current?.collaborators ?? [],
+    hasData: current?.collaborators !== undefined,
     loading: Boolean(ledgerId) && !current,
     error: current?.error,
     refetch: async () => {
       if (refresh.current?.ledgerId === ledgerId) await refresh.current.read();
+    },
+    forgetRemovedCollaborator: (login: string) => {
+      setResult((previous) =>
+        previous?.ledgerId === ledgerId && previous.collaborators
+          ? {
+              ...previous,
+              collaborators: previous.collaborators.filter(
+                (member) => member.login !== login,
+              ),
+            }
+          : previous,
+      );
     },
   };
 }

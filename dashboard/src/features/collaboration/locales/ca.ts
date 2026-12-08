@@ -107,6 +107,10 @@ const caCollaboration: Record<string, TranslationEntry> = {
       "Esteu segur que voleu sortir d'aquest llibre major? Perdreu l'accés i haureu de ser convidats de nou per recuperar l'accés.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Sortir del llibre major ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Sortir del llibre major",
     description: "Button text to confirm leaving the ledger",
@@ -162,6 +166,11 @@ const caCollaboration: Record<string, TranslationEntry> = {
     message: "d'aquest llibre? Aquesta acció no es pot desfer.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Elimina {name} del llibre major",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "S’ha trobat una coincidència.",
     description: "Live announcement when the exact user search finds a match",
@@ -177,10 +186,6 @@ const caCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Usuaris seleccionats",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "aquest usuari",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Escriviu almenys 2 caràcters per cercar",

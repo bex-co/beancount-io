@@ -207,8 +207,8 @@ describe("Ledger Settings headings and collaborator permissions (w5/1156)", () =
 });
 
 describe("Leaving a shared ledger from Settings", () => {
-  const leaveButton = () =>
-    screen.getByRole("button", { name: "Leave Ledger" });
+  const leaveName = /^Leave Ledger .*books/;
+  const leaveButton = () => screen.getByRole("button", { name: leaveName });
 
   it.each([
     {
@@ -249,10 +249,10 @@ describe("Leaving a shared ledger from Settings", () => {
 
   it("keeps Leave out of the owner's and signed-out views", async () => {
     const owner = await mountSettings({ isAdmin: true, viewer: "Alice" });
-    expect(screen.queryByRole("button", { name: "Leave Ledger" })).toBeNull();
+    expect(screen.queryByRole("button", { name: leaveName })).toBeNull();
     owner.unmount();
     await mountSettings({ isAdmin: false, viewer: null });
-    expect(screen.queryByRole("button", { name: "Leave Ledger" })).toBeNull();
+    expect(screen.queryByRole("button", { name: leaveName })).toBeNull();
   });
 
   it("shows Leave after a public Read collaborator passes the server preview", async () => {
@@ -261,14 +261,14 @@ describe("Leaving a shared ledger from Settings", () => {
     }>();
     fixture.preview.mockReturnValueOnce(response.promise);
     await mountSettings({ isAdmin: false, viewer: "public-collaborator" });
-    expect(screen.queryByRole("button", { name: "Leave Ledger" })).toBeNull();
+    expect(screen.queryByRole("button", { name: leaveName })).toBeNull();
     await act(async () => {
       response.resolve({
         data: { leaveLedger: { success: true, dryRun: true } },
       });
     });
     expect(
-      await screen.findByRole("button", { name: "Leave Ledger" }),
+      await screen.findByRole("button", { name: leaveName }),
     ).toBeVisible();
     expect(fixture.listCollaboratorsQuery).not.toHaveBeenCalled();
   });

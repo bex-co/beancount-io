@@ -107,6 +107,10 @@ const esCollaboration: Record<string, TranslationEntry> = {
       "¿Estás seguro de que quieres salir de este libro mayor? Perderás el acceso y necesitarás ser invitado nuevamente para recuperarlo.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Salir del libro mayor ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Salir del libro mayor",
     description: "Button text to confirm leaving the ledger",
@@ -162,6 +166,11 @@ const esCollaboration: Record<string, TranslationEntry> = {
     message: "de este libro mayor? Esta acción no se puede deshacer.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Quitar a {name} del libro mayor",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Se encontró una coincidencia.",
     description: "Live announcement when the exact user search finds a match",
@@ -177,10 +186,6 @@ const esCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Usuarios seleccionados",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "este usuario",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Escribe al menos 2 caracteres para buscar",

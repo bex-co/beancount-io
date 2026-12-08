@@ -91,6 +91,10 @@ const zhCollaboration: Record<string, TranslationEntry> = {
       "你确定要退出此账本吗？你将失去访问权限，需要再次被邀请才能恢复访问。",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "退出账本（{ledger}）",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "退出账本",
     description: "Button text to confirm leaving the ledger",
@@ -144,6 +148,11 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     message: "从此账本吗？此操作无法撤销。",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "从账本中移除{name}",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "找到了匹配的用户。",
     description: "Live announcement when the exact user search finds a match",
@@ -159,10 +168,6 @@ const zhCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "已选择用户",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "此用户",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "至少输入2个字符以开始搜索",

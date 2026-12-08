@@ -88,6 +88,10 @@ const koCollaboration: Record<string, TranslationEntry> = {
       "이 원장에서 나가시겠습니까? 접근 권한을 잃게 되며, 다시 접근하려면 다시 초대받아야 합니다.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "원장 나가기 ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "원장 나가기",
     description: "Button text to confirm leaving the ledger",
@@ -142,6 +146,11 @@ const koCollaboration: Record<string, TranslationEntry> = {
     message: "을(를) 이 장부에서? 이 작업은 되돌릴 수 없습니다.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "원장에서 {name} 제거",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "일치하는 사용자를 찾았습니다.",
     description: "Live announcement when the exact user search finds a match",
@@ -157,10 +166,6 @@ const koCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "선택한 사용자",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "이 사용자",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "검색하려면 2자 이상 입력하세요",

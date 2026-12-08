@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery, useMutation } from "@apollo/client/react";
 import {
   Card,
@@ -35,6 +35,8 @@ import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { collaboratorAccessByUsername } from "@/common/lib/beancount/collaborator-access";
 import { isLedgerOwnerName } from "@/common/hooks/use-is-ledger-owner";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
+import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
 import { LimitIndicator } from "@/common/components/limit-indicator";
 import { CollaboratorRow } from "@/features/collaboration/components/collaborator-row";
@@ -44,17 +46,32 @@ import type {
   InviteFailure,
 } from "@/features/collaboration/components/types";
 import { useLedgerCollaborators } from "./use-ledger-collaborators";
+import { RemoveCollaboratorDialog } from "./remove-collaborator-dialog";
+
+type Removal = {
+  ledgerId: string;
+  login: string;
+  name: string;
+  trigger: HTMLButtonElement;
+  neighbors: HTMLButtonElement[];
+  invite: HTMLButtonElement | null;
+};
 
 export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
   const { limits, tier } = useUserLimits();
+  const inviteTrigger = useRef<HTMLButtonElement>(null);
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  if (removal && removal.ledgerId !== ledgerId) setRemoval(null);
 
   const {
     collaborators,
+    hasData: collaboratorsLoaded,
     loading: collaboratorsLoading,
     error: collaboratorsError,
     refetch: refetchCollaborators,
+    forgetRemovedCollaborator,
   } = useLedgerCollaborators(ledgerId);
   // Try Again re-reads this list in place: the error and its busy button stay
   // while it runs, and another failure hands focus back (w4/1050).
@@ -63,7 +80,11 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     retrying: collaboratorsRetrying,
     retry: retryCollaborators,
   } = useQueryRetry(collaboratorsError, refetchCollaborators, ledgerId);
-  const showInvite = !collaboratorsLoading && !collaboratorsFailure;
+  useRefreshFailedToast(
+    collaboratorsLoaded ? collaboratorsError : null,
+    retryCollaborators,
+  );
+  const canInvite = collaboratorsLoaded && !collaboratorsFailure;
   const existingAccess = collaboratorAccessByUsername(collaborators);
 
   const { data: currentUserData } = useQuery(GetCurrentUserDocument);
@@ -79,7 +100,7 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     users: SearchUser[],
     permission: CollaboratorPermissionType,
   ) => {
-    if (!showInvite) {
+    if (!canInvite) {
       return users.map(({ username }) => ({
         username,
         reason: t("collaboration.errorLoadingCollaborators"),
@@ -151,18 +172,51 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     return failed;
   };
 
-  const handleRemove = async (collaborator: string) => {
+  const openRemoval = (
+    login: string,
+    name: string,
+    trigger: HTMLButtonElement,
+  ) => {
+    const buttons = Array.from(
+      trigger
+        .closest("tbody")
+        ?.querySelectorAll<HTMLButtonElement>("[data-remove-collaborator]") ??
+        [],
+    );
+    const index = buttons.indexOf(trigger);
+    setRemoval({
+      ledgerId,
+      login,
+      name,
+      trigger,
+      neighbors: [
+        ...buttons.slice(index + 1),
+        ...buttons.slice(0, index).reverse(),
+      ],
+      invite: inviteTrigger.current,
+    });
+  };
+
+  const handleRemove = async (collaborator: string): Promise<string | null> => {
     try {
-      await deleteLedgerCollaborator({
+      const { data } = await deleteLedgerCollaborator({
         variables: { ledgerId, collaborator },
       });
-      await refetchCollaborators().catch(() => undefined);
-      toast.success(t("collaboration.collaboratorRemovedSuccess"));
+      const result = data?.deleteLedgerCollaborator;
+      if (!result?.success) {
+        return result?.message || t("collaboration.failedToRemoveCollaborator");
+      }
     } catch (error) {
-      toast.error(t("collaboration.failedToRemoveCollaborator"), {
-        description: formatError(error),
-      });
+      return formatError(error);
     }
+
+    // The write has landed. If its follow-up read fails, use what we know
+    // about the removal and let the list's read retry recover the rest.
+    await refetchCollaborators().catch(() =>
+      forgetRemovedCollaborator(collaborator),
+    );
+    toast.success(t("collaboration.collaboratorRemovedSuccess"));
+    return null;
   };
 
   // Both the loading and the member tables carry the card's own title.
@@ -249,27 +303,25 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
           </div>
         )}
 
-        {!collaboratorsLoading &&
-          !collaboratorsFailure &&
-          collaborators.length === 0 && (
-            <div className="flex flex-col items-center justify-center pt-8 text-center">
-              <Users className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                {t("collaboration.noCollaborators")}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t("collaboration.noCollaboratorsDescription")}
-              </p>
-            </div>
-          )}
+        {collaboratorsLoaded && collaborators.length === 0 && (
+          <div className="flex flex-col items-center justify-center pt-8 text-center">
+            <Users className="h-12 w-12 text-muted-foreground mb-4" />
+            <h3 className="text-lg font-semibold mb-2">
+              {t("collaboration.noCollaborators")}
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {t("collaboration.noCollaboratorsDescription")}
+            </p>
+          </div>
+        )}
 
         {/* Keep the dialog mounted when a refresh moves this card from empty
             to populated or a read fails while there are failed invites. */}
         <LedgerAdminPermission>
           <div
-            hidden={!showInvite}
+            hidden={!collaboratorsLoaded}
             className={
-              showInvite
+              collaboratorsLoaded
                 ? collaborators.length
                   ? "flex justify-end"
                   : "flex justify-center pb-8"
@@ -278,8 +330,9 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
           >
             <InviteCollaboratorsDialog
               key={ledgerId}
+              triggerRef={inviteTrigger}
               onInvite={handleInvite}
-              existingAccess={showInvite ? existingAccess : null}
+              existingAccess={canInvite ? existingAccess : null}
               accessRetry={
                 collaboratorsFailure
                   ? {
@@ -292,40 +345,57 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
           </div>
         </LedgerAdminPermission>
 
-        {!collaboratorsLoading &&
-          !collaboratorsFailure &&
-          collaborators.length > 0 && (
-            <div className="space-y-4">
-              <div className="rounded-md border">
-                <Table aria-labelledby={titleId}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("collaboration.user")}</TableHead>
-                      <TableHead className="hidden md:table-cell">
-                        {t("auth.email")}
-                      </TableHead>
-                      <TableHead className="hidden md:table-cell">
-                        {t("collaboration.joined")}
-                      </TableHead>
-                      <TableHead>{t("collaboration.permission")}</TableHead>
-                      <TableHead className="w-20 text-end">
-                        {t("common.actions")}
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {collaborators.map((collaborator) => (
-                      <CollaboratorRow
-                        key={collaborator.id}
-                        collaborator={collaborator}
-                        onRemove={handleRemove}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+        {collaboratorsLoaded && collaborators.length > 0 && (
+          <div className="space-y-4">
+            <div className="rounded-md border">
+              <Table aria-labelledby={titleId}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("collaboration.user")}</TableHead>
+                    <TableHead className="hidden md:table-cell">
+                      {t("auth.email")}
+                    </TableHead>
+                    <TableHead className="hidden md:table-cell">
+                      {t("collaboration.joined")}
+                    </TableHead>
+                    <TableHead>{t("collaboration.permission")}</TableHead>
+                    <TableHead className="w-20 text-end">
+                      {t("common.actions")}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {collaborators.map((collaborator) => (
+                    <CollaboratorRow
+                      key={collaborator.id ?? collaborator.login}
+                      collaborator={collaborator}
+                      onRemove={openRemoval}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
             </div>
-          )}
+          </div>
+        )}
+        {removal?.ledgerId === ledgerId && (
+          <RemoveCollaboratorDialog
+            name={removal.name}
+            onConfirm={() => handleRemove(removal.login)}
+            onClose={() =>
+              setRemoval((current) => (current === removal ? null : current))
+            }
+            onRestoreFocus={(event, removed) => {
+              event.preventDefault();
+              if (document.activeElement !== document.body) return;
+              const target = removed
+                ? removal.neighbors.find(
+                    (button) => button.isConnected && !button.disabled,
+                  )
+                : removal.trigger;
+              restoreFocusOnDialogClose(event, target, removal.invite);
+            }}
+          />
+        )}
       </CardContent>
     </Card>
   );

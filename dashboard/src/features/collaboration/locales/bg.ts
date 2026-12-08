@@ -99,6 +99,10 @@ const bgCollaboration: Record<string, TranslationEntry> = {
       "Сигурни ли сте, че искате да напуснете тази главна книга? Ще загубите достъп и ще трябва да бъдете поканени отново, за да възстановите достъпа.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Напускане на главната книга ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Напускане на Главната Книга",
     description: "Button text to confirm leaving the ledger",
@@ -154,6 +158,11 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     message: "от тази книга? Това действие не може да бъде отменено.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Премахване на {name} от главната книга",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Намерено е съвпадение.",
     description: "Live announcement when the exact user search finds a match",
@@ -169,10 +178,6 @@ const bgCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Избрани потребители",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "този потребител",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Въведете поне 2 символа за търсене",

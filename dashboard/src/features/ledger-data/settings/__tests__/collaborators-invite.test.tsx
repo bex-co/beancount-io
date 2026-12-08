@@ -471,6 +471,31 @@ describe("Inviting ledger collaborators", () => {
     expect(writes).toHaveLength(0);
   });
 
+  it.each([
+    { remove: "fixture-alex", next: "fixture-blair" },
+    { remove: "fixture-blair", next: "fixture-alex" },
+  ])(
+    "keeps focus on the adjacent selection after removing $remove",
+    async ({ remove, next }) => {
+      const { user, choose, search, writes } = renderSettings();
+      await openInvite(user);
+      await choose("fixture-alex");
+      await choose("fixture-blair");
+      const removeButton = (username: string) =>
+        screen.getByRole("button", { name: `Remove ${username}` });
+
+      act(() => removeButton(remove).focus());
+      await user.keyboard("{Enter}");
+      expect(removeButton(next)).toHaveFocus();
+      await user.keyboard(" ");
+      expect(search()).toHaveFocus();
+      expect(
+        screen.getByRole("dialog", { name: "Invite Collaborators" }),
+      ).toBeVisible();
+      expect(writes).toEqual([]);
+    },
+  );
+
   it("previews a change for a collaborator on page two and counts it as updated", async () => {
     const initialMembers: Array<[string, string]> = Array.from(
       { length: 50 },

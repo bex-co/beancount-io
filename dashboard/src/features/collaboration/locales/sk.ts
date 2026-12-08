@@ -115,6 +115,10 @@ const skCollaboration: Record<string, TranslationEntry> = {
       "Naozaj chcete opustiť túto hlavnú knihu? Stratíte prístup a budete musieť byť znovu pozvaní, aby ste ho obnovili.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Opustiť hlavnú knihu ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Opustiť hlavnú knihu",
     description: "Button text to confirm leaving the ledger",
@@ -170,6 +174,11 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "z tejto knihy? Túto akciu nie je možné vrátiť späť.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Odstrániť používateľa {name} z hlavnej knihy",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Našla sa zhoda.",
     description: "Live announcement when the exact user search finds a match",
@@ -185,10 +194,6 @@ const skCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Vybraní používatelia",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "tento používateľ",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Zadajte aspoň 2 znaky pre vyhľadávanie",

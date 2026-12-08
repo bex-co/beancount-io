@@ -99,6 +99,10 @@ const nlCollaboration: Record<string, TranslationEntry> = {
       "Weet je zeker dat je dit grootboek wilt verlaten? Je verliest toegang en moet opnieuw worden uitgenodigd om weer toegang te krijgen.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Grootboek verlaten ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Grootboek verlaten",
     description: "Button text to confirm leaving the ledger",
@@ -154,6 +158,11 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     message: "van dit grootboek? Deze actie kan niet ongedaan gemaakt worden.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "{name} uit het grootboek verwijderen",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Overeenkomst gevonden.",
     description: "Live announcement when the exact user search finds a match",
@@ -169,10 +178,6 @@ const nlCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Geselecteerde gebruikers",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "deze gebruiker",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Typ minimaal 2 tekens om te zoeken",

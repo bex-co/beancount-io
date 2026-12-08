@@ -107,6 +107,10 @@ const ptCollaboration: Record<string, TranslationEntry> = {
       "Tem certeza de que deseja sair deste livro-razão? Você perderá o acesso e precisará ser convidado novamente para recuperá-lo.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Sair do livro-razão ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Sair do livro-razão",
     description: "Button text to confirm leaving the ledger",
@@ -162,6 +166,11 @@ const ptCollaboration: Record<string, TranslationEntry> = {
     message: "deste livro-razão? Esta ação não pode ser desfeita.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Remover {name} do livro-razão",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Uma correspondência foi encontrada.",
     description: "Live announcement when the exact user search finds a match",
@@ -177,10 +186,6 @@ const ptCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Usuários selecionados",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "este usuário",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Digite pelo menos 2 caracteres para pesquisar",

@@ -35,6 +35,7 @@ import {
 
 function LeaveLedgerCard({ ledgerId }: { ledgerId: string }) {
   const { t } = useTranslations();
+  const { ledgerName } = decodeLedgerId(ledgerId);
   const formatError = useErrorMessage();
   const client = useApolloClient();
   const router = useRouter();
@@ -94,7 +95,12 @@ function LeaveLedgerCard({ ledgerId }: { ledgerId: string }) {
           }}
         >
           <DialogTrigger asChild>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              aria-label={t("collaboration.leaveLedgerNamed", {
+                ledger: `\u2068${ledgerName}\u2069`,
+              })}
+            >
               <LogOut className="size-4" aria-hidden="true" />
               {t("collaboration.leaveLedger")}
             </Button>

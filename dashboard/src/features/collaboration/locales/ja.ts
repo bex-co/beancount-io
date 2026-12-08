@@ -88,6 +88,10 @@ const jaCollaboration: Record<string, TranslationEntry> = {
       "このレジャーを退出してよろしいですか？アクセス権を失い、再びアクセスするには再招待が必要になります。",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "レジャーを退出（{ledger}）",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "レジャーを退出",
     description: "Button text to confirm leaving the ledger",
@@ -143,6 +147,11 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     message: "をこのレジャーから？この操作は元に戻せません。",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "{name} をレジャーから削除",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "一致するユーザーが見つかりました。",
     description: "Live announcement when the exact user search finds a match",
@@ -158,10 +167,6 @@ const jaCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "選択したユーザー",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "このユーザー",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "検索するには2文字以上入力してください",

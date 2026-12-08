@@ -115,6 +115,10 @@ const ruCollaboration: Record<string, TranslationEntry> = {
       "Вы уверены, что хотите покинуть эту главную книгу? Вы потеряете доступ, и вам нужно будет снова получить приглашение, чтобы восстановить его.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Покинуть главную книгу ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Покинуть Главную Книгу",
     description: "Button text to confirm leaving the ledger",
@@ -170,6 +174,11 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     message: "из этой книги? Это действие не может быть отменено.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Удалить {name} из главной книги",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Найдено совпадение.",
     description: "Live announcement when the exact user search finds a match",
@@ -185,10 +194,6 @@ const ruCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Выбранные пользователи",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "этого пользователя",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Введите не менее 2 символов для поиска",

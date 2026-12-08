@@ -115,6 +115,10 @@ const ukCollaboration: Record<string, TranslationEntry> = {
       "Ви впевнені, що хочете вийти з цієї головної книги? Ви втратите доступ, і вам потрібно буде знову отримати запрошення, щоб його відновити.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Вийти з головної книги ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Вийти з Головної Книги",
     description: "Button text to confirm leaving the ledger",
@@ -170,6 +174,11 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     message: "з цієї книги? Цю дію неможливо скасувати.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Видалити {name} з головної книги",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Знайдено збіг.",
     description: "Live announcement when the exact user search finds a match",
@@ -185,10 +194,6 @@ const ukCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Вибрані користувачі",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "цього користувача",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Введіть щонайменше 2 символи для пошуку",

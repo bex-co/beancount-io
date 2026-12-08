@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type Ref } from "react";
 import { Button } from "@/common/components/ui/button";
 import { Label } from "@/common/components/ui/label";
 import {
@@ -46,10 +46,12 @@ export function InviteCollaboratorsDialog({
   onInvite,
   existingAccess,
   accessRetry,
+  triggerRef,
 }: {
   onInvite: HandleInviteFunc;
   existingAccess?: CollaboratorAccess | null;
   accessRetry?: { retry: () => void; retrying: boolean };
+  triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslations();
   const accessPreviewId = useId();
@@ -128,7 +130,7 @@ export function InviteCollaboratorsDialog({
       onOpenChange={(next) => (next ? setOpen(true) : requestLeave(close))}
     >
       <DialogTrigger asChild>
-        <Button>
+        <Button ref={triggerRef}>
           <UserPlus className="h-4 w-4 mr-2" />
           {t("collaboration.inviteCollaborator")}
         </Button>

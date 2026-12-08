@@ -99,6 +99,10 @@ const enCollaboration: Record<string, TranslationEntry> = {
       "Are you sure you want to leave this ledger? You will lose access and will need to be invited again to regain access.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Leave Ledger ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Leave Ledger",
     description: "Button text to confirm leaving the ledger",
@@ -153,6 +157,11 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "from this ledger? This action cannot be undone.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "Remove {name} from the ledger",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Match found.",
     description: "Live announcement when the exact user search finds a match",
@@ -168,10 +177,6 @@ const enCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Selected Users",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "this user",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Type at least 2 characters to search",

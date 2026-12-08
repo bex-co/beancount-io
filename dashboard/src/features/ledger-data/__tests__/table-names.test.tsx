@@ -48,13 +48,9 @@ vi.mock(
   () => ({ InviteCollaboratorsDialog: () => null }),
 );
 vi.mock("@/features/collaboration/components/collaborator-row", () => ({
-  CollaboratorRow: ({
-    collaborator,
-  }: {
-    collaborator: { username: string };
-  }) => (
+  CollaboratorRow: ({ collaborator }: { collaborator: { login: string } }) => (
     <tr>
-      <td>{collaborator.username}</td>
+      <td>{collaborator.login}</td>
     </tr>
   ),
 }));
@@ -68,9 +64,11 @@ const respond = (state: { data?: unknown; loading?: boolean }) => {
   const data = state.data as ListLedgerCollaboratorsQuery | undefined;
   vi.mocked(useLedgerCollaborators).mockReturnValue({
     collaborators: data?.listLedgerCollaborators ?? [],
+    hasData: data?.listLedgerCollaborators !== undefined,
     loading: state.loading ?? false,
     error: undefined,
     refetch: async () => {},
+    forgetRemovedCollaborator: vi.fn(),
   });
 };
 
@@ -108,7 +106,7 @@ describe.each([
     view: <CollaboratorsSection ledgerId="qa/books" />,
     data: {
       listLedgerCollaborators: [
-        { username: "member", permission: "read", fullName: "", avatarUrl: "" },
+        { id: 1, login: "member", permission: "read", fullName: "" },
       ],
     },
   },

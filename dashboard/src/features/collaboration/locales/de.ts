@@ -99,6 +99,10 @@ const deCollaboration: Record<string, TranslationEntry> = {
       "Sind Sie sicher, dass Sie dieses Hauptbuch verlassen möchten? Sie verlieren den Zugriff und müssen erneut eingeladen werden, um wieder Zugriff zu erhalten.",
     description: "Confirmation message for leaving a shared ledger",
   },
+  "collaboration.leaveLedgerNamed": {
+    message: "Hauptbuch verlassen ({ledger})",
+    description: "Accessible name for the button to leave a specific ledger",
+  },
   "collaboration.confirmLeave": {
     message: "Hauptbuch verlassen",
     description: "Button text to confirm leaving the ledger",
@@ -155,6 +159,11 @@ const deCollaboration: Record<string, TranslationEntry> = {
       "aus diesem Hauptbuch entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.removeCollaboratorNamed": {
+    message: "{name} aus dem Hauptbuch entfernen",
+    description:
+      "Accessible name for the action to remove a specific collaborator",
+  },
   "collaboration.searchMatchFound": {
     message: "Übereinstimmung gefunden.",
     description: "Live announcement when the exact user search finds a match",
@@ -170,10 +179,6 @@ const deCollaboration: Record<string, TranslationEntry> = {
   "collaboration.selectedUsers": {
     message: "Ausgewählte Benutzer",
     description: "Label for selected users list",
-  },
-  "collaboration.thisUser": {
-    message: "diesen Benutzer",
-    description: "Fallback text for unknown user",
   },
   "collaboration.typeAtLeast2Characters": {
     message: "Geben Sie mindestens 2 Zeichen ein, um zu suchen",

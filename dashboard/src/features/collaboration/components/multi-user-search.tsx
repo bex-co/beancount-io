@@ -74,6 +74,7 @@ export function MultiUserSearch({
   const [activeUsername, setActiveUsername] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const selectedListRef = useRef<HTMLDivElement>(null);
   const searchId = useId();
   const listId = `${searchId}-results`;
   const keyword = inputValue.trim();
@@ -152,7 +153,15 @@ export function MultiUserSearch({
     closeResults();
   };
 
-  const handleUserRemove = (username: string) => {
+  const handleUserRemove = (username: string, trigger: HTMLButtonElement) => {
+    const buttons = Array.from(
+      selectedListRef.current?.querySelectorAll<HTMLButtonElement>(
+        "[data-remove-selected-user]",
+      ) ?? [],
+    );
+    const index = buttons.indexOf(trigger);
+    // Move focus before removing the button that currently owns it.
+    (buttons[index + 1] ?? buttons[index - 1] ?? inputRef.current)?.focus();
     onUsersChange(selectedUsers.filter((user) => user.username !== username));
   };
 
@@ -358,7 +367,7 @@ export function MultiUserSearch({
       {selectedUsers.length > 0 && (
         <div className="space-y-2">
           <Label>{t("collaboration.selectedUsers")}</Label>
-          <div className="space-y-2">
+          <div ref={selectedListRef} className="space-y-2">
             {selectedUsers.map((user) => (
               <div
                 key={user.username}
@@ -385,12 +394,16 @@ export function MultiUserSearch({
                   </div>
                 </div>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
                   aria-label={t("collaboration.removeSelectedUser", {
                     username: user.username,
                   })}
-                  onClick={() => handleUserRemove(user.username)}
+                  data-remove-selected-user
+                  onClick={(event) =>
+                    handleUserRemove(user.username, event.currentTarget)
+                  }
                   className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
