@@ -49,7 +49,7 @@ describe("MultiUserSearch", () => {
       );
 
       expect(
-        screen.getByRole("textbox", { name: "Search Users" }),
+        screen.getByRole("combobox", { name: "Search Users" }),
       ).toHaveAccessibleDescription("Enter a full username or email address.");
     });
 
@@ -87,7 +87,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "test");
 
       expect(input).toHaveValue("test");
@@ -102,7 +102,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "a");
 
       // Dropdown should not be visible (message doesn't appear with less than 2 chars)
@@ -130,7 +130,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "test");
 
       // Dropdown should show searching state
@@ -150,7 +150,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "nonexistent");
 
       await waitFor(() => {
@@ -177,7 +177,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -208,7 +208,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "doe");
 
       await waitFor(() => {
@@ -239,7 +239,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -272,7 +272,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -290,7 +290,7 @@ describe("MultiUserSearch", () => {
         createMockSearchResult([{ username: "johndoe", email: null }]),
       );
 
-      const { container } = render(
+      render(
         <MultiUserSearch
           selectedUsers={[]}
           onUsersChange={mockOnUsersChange}
@@ -298,16 +298,12 @@ describe("MultiUserSearch", () => {
       );
 
       await user.type(
-        screen.getByRole("textbox", { name: "Search Users" }),
+        screen.getByRole("combobox", { name: "Search Users" }),
         "johndoe",
       );
 
-      await waitFor(() => {
-        expect(screen.getByText("johndoe")).toBeInTheDocument();
-      });
-      expect(
-        container.querySelectorAll("button p.text-muted-foreground"),
-      ).toHaveLength(0);
+      const result = await screen.findByRole("option", { name: "johndoe" });
+      expect(result).not.toHaveTextContent("@");
 
       await user.click(screen.getByText("johndoe"));
 
@@ -449,7 +445,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -498,7 +494,7 @@ describe("MultiUserSearch", () => {
         </div>,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "john");
 
       await waitFor(() => {
@@ -545,7 +541,7 @@ describe("MultiUserSearch", () => {
         />,
       );
 
-      const input = screen.getByRole("textbox", { name: "Search Users" });
+      const input = screen.getByRole("combobox", { name: "Search Users" });
       await user.type(input, "aa");
 
       await waitFor(() => {

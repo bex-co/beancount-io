@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/common/components/ui/button";
 import { Label } from "@/common/components/ui/label";
 import {
@@ -34,7 +34,10 @@ import type {
   CollaboratorPermissionType,
   InviteFailure,
 } from "./types";
-import { MultiUserSearch } from "./multi-user-search";
+import {
+  MultiUserSearch,
+  type MultiUserSearchHandle,
+} from "./multi-user-search";
 
 /**
  * Invite collaborators dialog component
@@ -50,6 +53,7 @@ export function InviteCollaboratorsDialog({
 }) {
   const { t } = useTranslations();
   const accessPreviewId = useId();
+  const searchRef = useRef<MultiUserSearchHandle>(null);
   const formatError = useErrorMessage();
   const [open, setOpen] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<SearchUser[]>([]);
@@ -129,7 +133,13 @@ export function InviteCollaboratorsDialog({
           {t("collaboration.inviteCollaborator")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md" busy={pending}>
+      <DialogContent
+        className="sm:max-w-md"
+        busy={pending}
+        onEscapeKeyDown={(event) => {
+          if (searchRef.current?.dismissResults()) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("collaboration.inviteCollaborators")}</DialogTitle>
           <DialogDescription>
@@ -142,6 +152,7 @@ export function InviteCollaboratorsDialog({
           disabled={pending || existingAccess === null}
         >
           <MultiUserSearch
+            ref={searchRef}
             addedUsernames={addedUsernames}
             existingAccess={existingAccess ?? undefined}
             selectedUsers={selectedUsers}

@@ -1,4 +1,14 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useId,
+  useCallback,
+  useImperativeHandle,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
 import { useQuery } from "@apollo/client/react";
 import { Input } from "@/common/components/ui/input";
 import { Label } from "@/common/components/ui/label";
@@ -15,6 +25,8 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useDebounce } from "@/common/hooks/use-debounce";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
+import { cn } from "@/common/lib/utils/utils";
 import type {
   CollaboratorAccess,
   CollaboratorPermissionType,
@@ -38,15 +50,19 @@ function ExistingAccess({
   );
 }
 
+export type MultiUserSearchHandle = { dismissResults: () => boolean };
+
 /**
  * Multi-user search component with debounced search to prevent rate limiting
  */
 export function MultiUserSearch({
+  ref,
   selectedUsers,
   onUsersChange,
   addedUsernames,
   existingAccess,
 }: {
+  ref?: Ref<MultiUserSearchHandle>;
   selectedUsers: SearchUser[];
   onUsersChange: (users: SearchUser[]) => void;
   addedUsernames?: readonly string[];
@@ -55,8 +71,11 @@ export function MultiUserSearch({
   const { t } = useTranslations();
   const [inputValue, setInputValue] = useState("");
   const [isOpen, setIsOpen] = useState(false);
+  const [activeUsername, setActiveUsername] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchId = useId();
+  const listId = `${searchId}-results`;
   const keyword = inputValue.trim();
   const debouncedKeyword = useDebounce(keyword, 500);
   const isDebouncing = keyword !== debouncedKeyword;
@@ -93,11 +112,44 @@ export function MultiUserSearch({
     );
   }, [searchData, selectedUsers, addedUsernames]);
 
+  const currentFailure = isDebouncing ? undefined : failure;
+  const isSearching = isDebouncing || searchLoading;
+  const options = currentFailure || isSearching ? [] : availableUsers;
+  const activeIndex = options.findIndex(
+    ({ username }) => username === activeUsername,
+  );
+  const optionId = (index: number) => `${listId}-${index}`;
+  const activeId =
+    isOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined;
+
+  useEffect(() => {
+    if (activeId)
+      document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
+
+  const closeResults = useCallback(() => {
+    setIsOpen(false);
+    setActiveUsername(null);
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      dismissResults() {
+        if (!isOpen) return false;
+        inputRef.current?.focus();
+        closeResults();
+        return true;
+      },
+    }),
+    [isOpen, closeResults],
+  );
+
   const handleUserSelect = (user: SearchUser) => {
     inputRef.current?.focus();
     onUsersChange([...selectedUsers, user]);
     setInputValue("");
-    setIsOpen(false);
+    closeResults();
   };
 
   const handleUserRemove = (username: string) => {
@@ -108,6 +160,7 @@ export function MultiUserSearch({
     const value = e.target.value;
     setInputValue(value);
     setIsOpen(value.trim().length >= 2);
+    setActiveUsername(null);
   };
 
   const handleInputFocus = () => {
@@ -116,25 +169,60 @@ export function MultiUserSearch({
     }
   };
 
-  // Handle click outside to close dropdown
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (isCompositionKey(event.nativeEvent)) return;
+    const { key } = event;
+    if (
+      key === "ArrowLeft" ||
+      key === "ArrowRight" ||
+      key === "Home" ||
+      key === "End"
+    ) {
+      setActiveUsername(null);
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+
+    const activeUser = options[activeIndex];
+    if (key === "Enter" && isOpen && activeUser) {
+      event.preventDefault();
+      handleUserSelect(activeUser);
+    } else if (
+      keyword.length >= 2 &&
+      (key === "ArrowDown" || key === "ArrowUp")
+    ) {
+      event.preventDefault();
+      setIsOpen(true);
+      const nextIndex =
+        key === "ArrowDown"
+          ? Math.min(activeIndex + 1, options.length - 1)
+          : activeIndex < 0
+            ? options.length - 1
+            : Math.max(activeIndex - 1, 0);
+      setActiveUsername(options[nextIndex]?.username ?? null);
+    }
+  };
+
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    if (!isOpen) return;
+    const handleOutside = (event: Event) => {
       if (
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
       ) {
-        setIsOpen(false);
+        closeResults();
       }
     };
 
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-
+    // Wait for focus to land. Removing the popup during blur can make the
+    // dialog's focus trap redirect focus before the next control receives it.
+    document.addEventListener("focusin", handleOutside);
+    document.addEventListener("pointerdown", handleOutside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("focusin", handleOutside);
+      document.removeEventListener("pointerdown", handleOutside);
     };
-  }, [isOpen]);
+  }, [isOpen, closeResults]);
 
   const getInitials = (username: string) => {
     return username
@@ -145,88 +233,125 @@ export function MultiUserSearch({
       .slice(0, 2);
   };
 
+  let statusMessage = "";
+  if (isOpen) {
+    if (currentFailure) statusMessage = t(getErrorMessageKey(currentFailure));
+    else if (isSearching) statusMessage = t("collaboration.searching");
+    else if (options.length)
+      statusMessage = t("collaboration.searchMatchFound");
+    else if (searchData?.getUserByExactMatch.length)
+      statusMessage = t("collaboration.userAlreadyIncluded");
+    else statusMessage = t("collaboration.noUsersFound");
+  }
+
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="user-search">{t("collaboration.searchUsers")}</Label>
-        <p id="user-search-hint" className="text-sm text-muted-foreground">
+        <Label id={`${searchId}-label`} htmlFor={searchId}>
+          {t("collaboration.searchUsers")}
+        </Label>
+        <p id={`${searchId}-hint`} className="text-sm text-muted-foreground">
           {t("collaboration.typeToSearchUsers")}
         </p>
         <div className="relative" ref={containerRef}>
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
-            id="user-search"
+            id={searchId}
             ref={inputRef}
-            aria-describedby="user-search-hint"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? listId : undefined}
+            aria-activedescendant={activeId}
+            aria-describedby={`${searchId}-hint`}
+            autoComplete="off"
             value={inputValue}
             onChange={handleInputChange}
             onFocus={handleInputFocus}
+            onClick={handleInputFocus}
+            onKeyDown={handleInputKeyDown}
             className="pl-10"
           />
-          {isOpen && (
-            <div className="absolute top-full left-0 right-0 z-50 mt-1 w-full rounded-md border bg-popover p-0 shadow-md">
-              <div className="max-h-60 overflow-auto">
-                {!isDebouncing && failure ? (
-                  <div className="flex flex-col items-center gap-2 p-4 text-center">
-                    <p role="alert" className="text-sm text-muted-foreground">
-                      {t(getErrorMessageKey(failure))}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      loading={retrying}
-                      onClick={() => {
-                        inputRef.current?.focus();
-                        retry();
-                      }}
-                    >
-                      {t("common.tryAgain")}
-                    </Button>
-                  </div>
-                ) : isDebouncing || searchLoading ? (
-                  <div className="p-4 text-center text-sm text-muted-foreground">
-                    {t("collaboration.searching")}
-                  </div>
-                ) : availableUsers.length === 0 ? (
-                  <div className="p-4 text-center text-sm text-muted-foreground">
-                    {searchData?.getUserByExactMatch.length
-                      ? t("collaboration.userAlreadyIncluded")
-                      : t("collaboration.noUsersFound")}
-                  </div>
-                ) : (
-                  <div className="p-1">
-                    {availableUsers.map((user) => (
-                      <button
-                        key={user.username}
-                        onClick={() => handleUserSelect(user)}
-                        className="flex w-full items-center space-x-3 rounded-sm p-2 text-left hover:bg-accent"
-                      >
-                        <Avatar className="h-8 w-8">
-                          <AvatarFallback className="text-xs">
-                            {getInitials(user.username)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 space-y-1">
-                          <p className="text-sm font-medium">{user.username}</p>
-                          {user.email && (
-                            <p className="text-xs text-muted-foreground">
-                              {user.email}
-                            </p>
-                          )}
-                          <ExistingAccess
-                            permission={existingAccess?.get(
-                              user.username.toLowerCase(),
-                            )}
-                          />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+          <div
+            className={cn(
+              "absolute inset-x-0 top-full z-50",
+              isOpen && "mt-1 rounded-md border bg-popover shadow-md",
+            )}
+          >
+            <p
+              role="status"
+              className={
+                isOpen && !options.length
+                  ? "p-4 text-center text-sm text-muted-foreground"
+                  : "sr-only"
+              }
+            >
+              {statusMessage}
+            </p>
+            {isOpen && (
+              <div
+                id={listId}
+                role="listbox"
+                tabIndex={-1}
+                aria-labelledby={`${searchId}-label`}
+                aria-busy={isSearching || retrying}
+                className={cn(
+                  "max-h-60 overflow-auto",
+                  options.length > 0 && "p-1",
                 )}
+              >
+                {options.map((user, index) => (
+                  <div
+                    key={user.username}
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={activeIndex === index}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleUserSelect(user)}
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-sm p-2 text-start hover:bg-accent aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:forced-selected"
+                  >
+                    <Avatar aria-hidden="true" className="h-8 w-8">
+                      <AvatarFallback className="text-xs">
+                        {getInitials(user.username)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 space-y-1">
+                      <p className="text-sm font-medium">{user.username}</p>
+                      {user.email && (
+                        <p className="text-xs text-muted-foreground">
+                          {user.email}
+                        </p>
+                      )}
+                      <ExistingAccess
+                        permission={existingAccess?.get(
+                          user.username.toLowerCase(),
+                        )}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
-          )}
+            )}
+            {isOpen && currentFailure && (
+              <div className="flex justify-center px-4 pb-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={retrying}
+                  onClick={() => {
+                    inputRef.current?.focus();
+                    retry();
+                  }}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

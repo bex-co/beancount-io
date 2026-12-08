@@ -153,6 +153,10 @@ const faCollaboration: Record<string, TranslationEntry> = {
     message: "را از این دفتر حذف کنید؟ این عمل قابل بازگشت نیست.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "موردی مطابق پیدا شد.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "جستجوی کاربران",
     description: "Label for user search input",

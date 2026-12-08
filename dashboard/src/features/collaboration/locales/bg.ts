@@ -154,6 +154,10 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     message: "от тази книга? Това действие не може да бъде отменено.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Намерено е съвпадение.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Търсене на потребители",
     description: "Label for user search input",

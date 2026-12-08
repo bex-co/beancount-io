@@ -153,6 +153,10 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "from this ledger? This action cannot be undone.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Match found.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Search Users",
     description: "Label for user search input",

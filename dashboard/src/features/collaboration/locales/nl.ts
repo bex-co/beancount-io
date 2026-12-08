@@ -154,6 +154,10 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     message: "van dit grootboek? Deze actie kan niet ongedaan gemaakt worden.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Overeenkomst gevonden.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Gebruikers zoeken",
     description: "Label for user search input",

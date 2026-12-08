@@ -162,6 +162,10 @@ const caCollaboration: Record<string, TranslationEntry> = {
     message: "d'aquest llibre? Aquesta acció no es pot desfer.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "S’ha trobat una coincidència.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Cercar usuaris",
     description: "Label for user search input",

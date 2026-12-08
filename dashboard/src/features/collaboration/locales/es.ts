@@ -162,6 +162,10 @@ const esCollaboration: Record<string, TranslationEntry> = {
     message: "de este libro mayor? Esta acción no se puede deshacer.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Se encontró una coincidencia.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Buscar usuarios",
     description: "Label for user search input",

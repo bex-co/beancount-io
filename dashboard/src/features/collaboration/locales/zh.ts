@@ -144,6 +144,10 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     message: "从此账本吗？此操作无法撤销。",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "找到了匹配的用户。",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "搜索用户",
     description: "Label for user search input",

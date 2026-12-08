@@ -155,6 +155,10 @@ const deCollaboration: Record<string, TranslationEntry> = {
       "aus diesem Hauptbuch entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Übereinstimmung gefunden.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Benutzer suchen",
     description: "Label for user search input",

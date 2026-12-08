@@ -170,6 +170,10 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     message: "из этой книги? Это действие не может быть отменено.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Найдено совпадение.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Поиск пользователей",
     description: "Label for user search input",

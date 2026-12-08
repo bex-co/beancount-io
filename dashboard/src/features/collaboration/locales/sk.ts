@@ -170,6 +170,10 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "z tejto knihy? Túto akciu nie je možné vrátiť späť.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Našla sa zhoda.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Hľadať používateľov",
     description: "Label for user search input",

@@ -6,7 +6,14 @@ import {
 } from "@apollo/client";
 import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { ApolloProvider } from "@apollo/client/react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -154,16 +161,15 @@ function renderSettings({
     </LocalizationProvider>,
   );
   const user = userEvent.setup();
-  const search = () => screen.getByRole("textbox", { name: "Search Users" });
+  const search = () => screen.getByRole("combobox", { name: "Search Users" });
   const findUser = async (username: string) => {
     await user.clear(search());
     await user.type(search(), username);
-    return screen.findByRole("button", { name: new RegExp(username, "i") });
+    return screen.findByRole("option", { name: new RegExp(username, "i") });
   };
   const choose = async (username: string) => {
-    const result = await findUser(username);
-    result.focus();
-    await user.keyboard("{Enter}");
+    await findUser(username);
+    await user.keyboard("{ArrowDown}{Enter}");
   };
   return {
     user,
@@ -183,6 +189,112 @@ const openInvite = async (user: ReturnType<typeof userEvent.setup>) =>
   );
 
 describe("Searching for collaborators", () => {
+  it.each([
+    ["fixture-alex", "fixture-alex"],
+    ["no-match", "No exact match. Check the username or email address."],
+  ])(
+    "dismisses the search for %s before closing the invite dialog",
+    async (keyword, result) => {
+      const { user, search } = renderSettings();
+      await openInvite(user);
+      await user.type(search(), keyword);
+      await screen.findByText(result);
+
+      await user.keyboard("{Escape}");
+      expect(
+        screen.getByRole("dialog", { name: "Invite Collaborators" }),
+      ).toBeVisible();
+      expect(search()).toHaveValue(keyword);
+      expect(search()).toHaveFocus();
+      expect(screen.queryByText(result)).toBeNull();
+
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    },
+  );
+
+  it.each([false, true])(
+    "closes the list when leaving with Tab (shift=%s)",
+    async (shift) => {
+      const { user, search } = renderSettings();
+      await openInvite(user);
+      await user.type(search(), "no-match");
+      const noMatch = "No exact match. Check the username or email address.";
+      await screen.findByText(noMatch);
+
+      await user.tab({ shift });
+      if (shift) expect(search()).not.toHaveFocus();
+      else
+        expect(
+          screen.getByRole("combobox", { name: "Permission" }),
+        ).toHaveFocus();
+      expect(screen.queryByText(noMatch)).toBeNull();
+    },
+  );
+
+  it("selects an active option with ArrowDown and Enter while focus stays in search", async () => {
+    const { user, search, writes } = renderSettings();
+    await openInvite(user);
+    await user.type(search(), "fixture-alex");
+    await screen.findByText("fixture-alex");
+
+    await user.keyboard("{ArrowDown}");
+    expect(search()).toHaveFocus();
+    const activeId = search().getAttribute("aria-activedescendant");
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("button", { name: "Remove fixture-alex" }),
+    ).toBeVisible();
+    expect(activeId).toBeTruthy();
+    expect(search()).toHaveFocus();
+    expect(search()).toHaveValue("");
+    expect(search()).not.toHaveAttribute("aria-activedescendant");
+    expect(writes).toEqual([]);
+  });
+
+  it("connects the search to its list and updates one mounted status", async () => {
+    const { user, search } = renderSettings();
+    await openInvite(user);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    expect(search()).toHaveRole("combobox");
+    expect(search()).toHaveAttribute("aria-expanded", "false");
+
+    await user.type(search(), "fixture-alex");
+    const list = screen.getByRole("listbox", { name: "Search Users" });
+    expect(search()).toHaveAttribute("aria-controls", list.id);
+    expect(search()).toHaveAttribute("aria-expanded", "true");
+    expect(status).toHaveTextContent("Searching...");
+    await waitFor(() => expect(status).toHaveTextContent("Match found."));
+    await user.keyboard("{ArrowUp}");
+    const option = screen.getByRole("option", {
+      name: /fixture-alex/,
+      selected: true,
+    });
+    expect(search()).toHaveAttribute("aria-activedescendant", option.id);
+    expect(screen.getByRole("status")).toBe(status);
+  });
+
+  it("leaves the invitation and search list open on a composing Escape", async () => {
+    const { user, search } = renderSettings();
+    await openInvite(user);
+    await user.type(search(), "fixture-alex");
+    await screen.findByText("fixture-alex");
+    fireEvent.keyDown(search(), { key: "ArrowDown", isComposing: true });
+    expect(search()).not.toHaveAttribute("aria-activedescendant");
+    await user.keyboard("{ArrowDown}");
+    fireEvent.keyDown(search(), { key: "Enter", isComposing: true });
+    fireEvent.keyDown(search(), { key: "Escape", isComposing: true });
+    expect(search()).toHaveValue("fixture-alex");
+    expect(
+      screen.queryByRole("button", { name: "Remove fixture-alex" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("dialog", { name: "Invite Collaborators" }),
+    ).toBeVisible();
+    expect(screen.getByText("fixture-alex")).toBeVisible();
+  });
+
   it.each([
     [new TypeError("Failed to fetch"), /Connection problem/],
     [
@@ -212,11 +324,15 @@ describe("Searching for collaborators", () => {
       await choose("fixture-alex");
       await user.type(search(), "fixture-blair");
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(message),
+      );
       expect(screen.queryByText(/No users found|No exact match/)).toBeNull();
-      await user.click(screen.getByRole("button", { name: "Try Again" }));
+      await user.tab();
+      expect(screen.getByRole("button", { name: "Try Again" })).toHaveFocus();
+      await user.keyboard("{Enter}");
       expect(
-        await screen.findByRole("button", { name: /fixture-blair/ }),
+        await screen.findByRole("option", { name: /fixture-blair/ }),
       ).toBeVisible();
       expect(search()).toHaveFocus();
       expect(
@@ -236,7 +352,7 @@ describe("Searching for collaborators", () => {
     await openInvite(user);
     await user.type(search(), "  fixture-alex ");
 
-    const match = await screen.findByRole("button", { name: /fixture-alex/ });
+    const match = await screen.findByRole("option", { name: /fixture-alex/ });
     expect(search()).toHaveValue("  fixture-alex ");
     expect(searchReads.mock.calls).toEqual([["fixture-alex"]]);
     await user.type(search(), " ");
@@ -368,8 +484,7 @@ describe("Inviting ledger collaborators", () => {
 
     const result = await findUser("FIXTURE-ALEX");
     expect(result).toHaveTextContent("Existing collaborator with Write access");
-    result.focus();
-    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowDown}{Enter}");
     expect(
       screen.getByText("Existing collaborator with Write access"),
     ).toBeVisible();

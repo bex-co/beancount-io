@@ -170,6 +170,10 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     message: "з цієї книги? Цю дію неможливо скасувати.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Знайдено збіг.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Пошук користувачів",
     description: "Label for user search input",

@@ -162,6 +162,10 @@ const ptCollaboration: Record<string, TranslationEntry> = {
     message: "deste livro-razão? Esta ação não pode ser desfeita.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Uma correspondência foi encontrada.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Pesquisar usuários",
     description: "Label for user search input",

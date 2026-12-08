@@ -162,6 +162,10 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "de ce grand livre ? Cette action ne peut pas être annulée.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "Une correspondance a été trouvée.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "Rechercher des utilisateurs",
     description: "Label for user search input",

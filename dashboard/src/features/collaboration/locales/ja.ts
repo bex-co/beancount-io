@@ -143,6 +143,10 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     message: "をこのレジャーから？この操作は元に戻せません。",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "一致するユーザーが見つかりました。",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "ユーザーを検索",
     description: "Label for user search input",

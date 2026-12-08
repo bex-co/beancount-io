@@ -142,6 +142,10 @@ const koCollaboration: Record<string, TranslationEntry> = {
     message: "을(를) 이 장부에서? 이 작업은 되돌릴 수 없습니다.",
     description: "Suffix for remove collaborator confirmation",
   },
+  "collaboration.searchMatchFound": {
+    message: "일치하는 사용자를 찾았습니다.",
+    description: "Live announcement when the exact user search finds a match",
+  },
   "collaboration.searchUsers": {
     message: "사용자 검색",
     description: "Label for user search input",
