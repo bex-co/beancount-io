@@ -150,6 +150,15 @@ const koAiAgent: Record<string, TranslationEntry> = {
     message: "결제",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "이 장부에 대해 질문하려면 로그인하세요.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "로그인한 후에도 질문은 여기에 남아 있습니다. 돌아오면 파일을 다시 선택하세요.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "파일 첨부",
     description: "Aria label for the attach file button in the chat input",

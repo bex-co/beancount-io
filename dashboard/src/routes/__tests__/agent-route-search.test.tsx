@@ -6,7 +6,15 @@
  * the validated search over the raw one: a schema that dropped `q` would still
  * hand the page the raw `[1]`.
  */
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   Outlet,
   RouterProvider,
@@ -16,9 +24,15 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AuthStatus } from "@/common/server-fn/user";
 import { Route as AgentRoute } from "../ledger.$ledgerOwner.$ledgerName.agent";
 
-const sendMessage = vi.hoisted(() => vi.fn());
+const { sendMessage, uploadFile, useAuthStatus, canWrite } = vi.hoisted(() => ({
+  sendMessage: vi.fn(),
+  uploadFile: vi.fn(),
+  useAuthStatus: vi.fn<() => AuthStatus>(() => "signed-in"),
+  canWrite: vi.fn(() => true),
+}));
 
 vi.mock("@ai-sdk/react", () => ({
   useChat: () => ({
@@ -40,10 +54,10 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({ ledgerDisplayName: "books" }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
-  useLedgerPermission: () => ({ canWrite: true }),
+  useLedgerPermission: () => ({ canWrite: canWrite() }),
 }));
-vi.mock("@/common/hooks/use-is-authenticated", () => ({
-  useIsAuthenticated: () => true,
+vi.mock("@/common/hooks/use-auth-status", () => ({
+  useAuthStatus,
 }));
 vi.mock("@/features/ai-agent/hooks/use-agent-session", () => ({
   useAgentSession: () => ({ sessionId: "session-1" }),
@@ -53,7 +67,7 @@ vi.mock("@/common/components/ai-cfo-upgrade-panel", () => ({
   AiCfoUpgradePanel: () => null,
 }));
 vi.mock("@/common/hooks/use-temp-asset-upload", () => ({
-  useTempAssetUpload: () => ({ uploadFile: vi.fn() }),
+  useTempAssetUpload: () => ({ uploadFile }),
 }));
 vi.mock("@/features/ai-agent/pages/agent/use-temp-asset-download-url", () => ({
   useTempAssetDownloadUrl: () => ({ fetchDownloadUrl: vi.fn() }),
@@ -62,7 +76,12 @@ vi.mock("@/features/ai-agent/pages/agent/use-temp-asset-download-url", () => ({
 afterEach(() => {
   cleanup();
   sendMessage.mockClear();
+  uploadFile.mockClear();
+  useAuthStatus.mockReturnValue("signed-in");
+  canWrite.mockReturnValue(true);
 });
+
+const placeholder = "Ask about your ledger, or attach a receipt or statement…";
 
 /** Opens `/ledger/alice/books/agent<query>` through the real route. */
 async function openAsk(query: string) {
@@ -73,8 +92,13 @@ async function openAsk(query: string) {
     validateSearch: AgentRoute.options.validateSearch,
     component: AgentRoute.options.component,
   });
+  const loginRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/auth/login",
+    component: () => <h1>Sign in</h1>,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([agentRoute]),
+    routeTree: root.addChildren([agentRoute, loginRoute]),
     history: createMemoryHistory({
       initialEntries: [`/ledger/alice/books/agent${query}`],
     }),
@@ -84,9 +108,7 @@ async function openAsk(query: string) {
   await act(async () => {
     render(<RouterProvider router={router} />);
   });
-  return screen.findByPlaceholderText(
-    "Ask about your ledger, or attach a receipt or statement…",
-  );
+  return { router, composer: await screen.findByPlaceholderText(placeholder) };
 }
 
 describe("/ledger/$ledgerOwner/$ledgerName/agent ?q=", () => {
@@ -99,13 +121,87 @@ describe("/ledger/$ledgerOwner/$ledgerName/agent ?q=", () => {
     ["how+much", "how much"],
     ["%222016%22", "2016"],
   ])("?q=%s opens Ask with %j in the box, unsent", async (q, expected) => {
-    const composer = await openAsk(`?q=${q}`);
+    const { composer } = await openAsk(`?q=${q}`);
     expect(composer).toHaveValue(expected);
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it("opens Ask with an empty box when there is no q", async () => {
-    expect(await openAsk("")).toHaveValue("");
+    expect((await openAsk("")).composer).toHaveValue("");
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing in from Ask", () => {
+  it.each(["notice", "Enter"])(
+    "returns to the unsent question from %s",
+    async (action) => {
+      useAuthStatus.mockReturnValue("signed-out");
+      const { router, composer } = await openAsk("?q=link+text&lang=fr");
+      expect(
+        screen.getByText("Sign in to ask questions about this ledger."),
+      ).toBeVisible();
+      expect(composer).toHaveValue("link text");
+      const user = userEvent.setup();
+      const typed = "What was the balance? A + B & fees";
+      await user.clear(composer);
+      await user.type(composer, typed);
+
+      if (action === "Enter") await user.keyboard("{Enter}");
+      else await user.click(screen.getByRole("link", { name: /sign in/i }));
+
+      await screen.findByRole("heading", { name: "Sign in" });
+      const login = new URL(router.state.location.href, "https://example.test");
+      const next = new URL(login.searchParams.get("next")!, login);
+      expect(next.pathname).toBe("/ledger/alice/books/agent");
+      expect(next.searchParams.get("lang")).toBe("fr");
+      expect(next.searchParams.get("q")).toBe(typed);
+      expect(
+        screen.queryByRole("dialog", { name: "Discard what you typed?" }),
+      ).toBeNull();
+      expect(sendMessage).not.toHaveBeenCalled();
+
+      useAuthStatus.mockReturnValue("signed-in");
+      canWrite.mockReturnValue(false);
+      await act(async () => router.history.push(next.pathname + next.search));
+      expect(await screen.findByPlaceholderText(placeholder)).toHaveValue(
+        typed,
+      );
+      expect(screen.getByText("Read-only agent")).toBeVisible();
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("asks before leaving to sign in with an attachment and carries the draft", async () => {
+    useAuthStatus.mockReturnValue("signed-out");
+    const { router, composer } = await openAsk("");
+    const user = userEvent.setup();
+    await user.type(composer, "Review this receipt");
+    const attach = screen.getByRole("button", { name: "Attach file" });
+    await user.click(attach);
+    const prompt = screen.getByRole("alertdialog", {
+      name: "Sign in to ask questions about this ledger.",
+    });
+    expect(within(prompt).getByText(/choose the file again/i)).toBeVisible();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/ledger/alice/books/agent");
+    await user.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    expect(composer).toHaveValue("Review this receipt");
+    await waitFor(() => expect(attach).toHaveFocus());
+
+    await user.click(attach);
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("link", {
+        name: /sign in/i,
+      }),
+    );
+    await screen.findByRole("heading", { name: "Sign in" });
+    const login = new URL(router.state.location.href, "https://example.test");
+    expect(
+      new URL(login.searchParams.get("next")!, login).searchParams.get("q"),
+    ).toBe("Review this receipt");
+    expect(uploadFile).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });

@@ -154,6 +154,15 @@ const skAiAgent: Record<string, TranslationEntry> = {
     message: "Platba",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "Prihláste sa, ak chcete klásť otázky o tejto účtovnej knihe.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "Po prihlásení tu vaša otázka zostane. Keď sa vrátite, vyberte súbor znova.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Priložiť súbor",
     description: "Aria label for the attach file button in the chat input",

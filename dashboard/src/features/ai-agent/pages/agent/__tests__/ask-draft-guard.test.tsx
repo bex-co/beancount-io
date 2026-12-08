@@ -42,8 +42,8 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
-vi.mock("@/common/hooks/use-is-authenticated", () => ({
-  useIsAuthenticated: () => true,
+vi.mock("@/common/hooks/use-auth-status", () => ({
+  useAuthStatus: () => "signed-in",
 }));
 vi.mock("@/features/ai-agent/hooks/use-agent-session", () => ({
   useAgentSession: () => ({ sessionId: "session-1" }),

@@ -154,6 +154,15 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     message: "Плащане",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "Влезте, за да задавате въпроси за този регистър.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "След като влезете, въпросът ви ще ви чака тук. Когато се върнете, изберете файла отново.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Прикачване на файл",
     description: "Aria label for the attach file button in the chat input",

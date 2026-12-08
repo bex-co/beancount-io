@@ -152,6 +152,14 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     message: "付款",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "请登录后再询问有关此账本的问题。",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message: "登录后，你的问题还会留在这里。返回后，请重新选择文件。",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "附加文件",
     description: "Aria label for the attach file button in the chat input",

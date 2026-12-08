@@ -153,6 +153,15 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     message: "Betaling",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "Log in om vragen te stellen over dit grootboek.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "Na het inloggen staat je vraag hier nog. Selecteer het bestand opnieuw als je terugkomt.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Bestand bijvoegen",
     description: "Aria label for the attach file button in the chat input",

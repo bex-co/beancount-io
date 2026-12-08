@@ -150,6 +150,15 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     message: "支払い",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "この帳簿について質問するには、ログインしてください。",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "ログイン後も質問はここに残ります。戻ってきたら、ファイルをもう一度選択してください。",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "ファイルを添付",
     description: "Aria label for the attach file button in the chat input",

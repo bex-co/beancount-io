@@ -153,6 +153,15 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     message: "Оплата",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "Войдите, чтобы задавать вопросы об этой книге.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "После входа ваш вопрос останется здесь. Когда вернётесь, выберите файл ещё раз.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Прикрепить файл",
     description: "Aria label for the attach file button in the chat input",

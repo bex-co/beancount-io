@@ -153,6 +153,15 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     message: "Pagamento",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message: "Faça login para tirar dúvidas sobre este livro contábil.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "Sua pergunta estará aqui depois que você entrar. Selecione o arquivo novamente ao voltar.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Anexar arquivo",
     description: "Aria label for the attach file button in the chat input",

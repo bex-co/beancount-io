@@ -154,6 +154,16 @@ const caAiAgent: Record<string, TranslationEntry> = {
     message: "Pagament",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.signInToAsk": {
+    message:
+      "Inicieu la sessió per fer preguntes sobre aquest llibre comptable.",
+    description: "Notice beside the Ask composer for signed-out visitors",
+  },
+  "aiAgent.signInToAttach": {
+    message:
+      "La vostra pregunta serà aquí quan inicieu la sessió. Torneu a triar el fitxer quan hi torneu.",
+    description: "Sign-in prompt when a visitor tries to attach a file",
+  },
   "aiAgent.attachFile": {
     message: "Adjunta un fitxer",
     description: "Aria label for the attach file button in the chat input",

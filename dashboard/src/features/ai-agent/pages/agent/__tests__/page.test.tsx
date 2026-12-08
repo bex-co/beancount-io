@@ -10,6 +10,8 @@ const chatMessages = vi.fn<() => UIMessage[]>();
 vi.mock("@tanstack/react-router", () => ({
   // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
+  useLocation: () => "/ledger/alice/book/agent",
+  useNavigate: () => vi.fn(),
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "book" }),
   useSearch: () => useSearchMock(),
 }));
@@ -47,8 +49,8 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
 
-vi.mock("@/common/hooks/use-is-authenticated", () => ({
-  useIsAuthenticated: () => true,
+vi.mock("@/common/hooks/use-auth-status", () => ({
+  useAuthStatus: () => "signed-in",
 }));
 
 vi.mock("@/features/ai-agent/hooks/use-agent-session", () => ({

@@ -1,5 +1,17 @@
 import { useRef, useEffect } from "react";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/common/components/ui/alert-dialog";
 import { Textarea } from "@/common/components/ui/textarea";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
@@ -23,6 +35,7 @@ interface AgentChatInputProps {
   placeholder?: string;
   stagedFiles?: StagedFile[];
   onFilesSelected?: (files: File[]) => void;
+  attachSignInNext?: string;
   onRemoveFile?: (id: string) => void;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   scrollPaneRef?: React.RefObject<HTMLDivElement | null>;
@@ -88,6 +101,7 @@ export function AgentChatInput({
   placeholder,
   stagedFiles = [],
   onFilesSelected,
+  attachSignInNext,
   onRemoveFile,
   inputRef,
   scrollPaneRef,
@@ -192,21 +206,40 @@ export function AgentChatInput({
       stagedFiles.some((sf) => sf.objectKey && !sf.error)) &&
     !disabled &&
     !anyUploading;
+  const attachButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      disabled={disabled}
+      className="-ms-2 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+      onClick={
+        attachSignInNext === undefined
+          ? () => fileInputRef.current?.click()
+          : undefined
+      }
+      aria-label={t("aiAgent.attachFile")}
+    >
+      <Paperclip className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="text-xs font-medium">{t("aiAgent.attachFile")}</span>
+    </Button>
+  );
 
   return (
     <div
       data-focus-ring="composer"
       className="rounded-2xl border border-input bg-card px-4 pt-3.5 pb-2.5 shadow-md shadow-black/5 transition-[border-color,box-shadow] motion-reduce:transition-none focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 dark:border-input dark:bg-secondary/65 dark:shadow-xl dark:shadow-black/40 dark:focus-within:border-primary dark:focus-within:ring-primary/30"
     >
-      {/* Hidden file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/*,.pdf,.csv,.ofx,.qfx,.xlsx,.xls"
-        className="hidden"
-        onChange={handleFileChange}
-      />
+      {attachSignInNext === undefined && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.csv,.ofx,.qfx,.xlsx,.xls"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+      )}
 
       {/* Staged file chips — shown inside the container at the top */}
       {stagedFiles.length > 0 && (
@@ -236,20 +269,35 @@ export function AgentChatInput({
       {/* Bottom toolbar */}
       <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/80 pt-2 dark:border-white/12">
         <div className="flex min-w-0 items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            className="-ms-2 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-            onClick={() => fileInputRef.current?.click()}
-            aria-label={t("aiAgent.attachFile")}
-          >
-            <Paperclip className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="text-xs font-medium">
-              {t("aiAgent.attachFile")}
-            </span>
-          </Button>
+          {attachSignInNext === undefined ? (
+            attachButton
+          ) : (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>{attachButton}</AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    {t("aiAgent.signInToAsk")}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {t("aiAgent.signInToAttach")}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                  <AlertDialogAction asChild>
+                    <Link
+                      to="/auth/login"
+                      search={{ next: attachSignInNext }}
+                      ignoreBlocker
+                    >
+                      {t("auth.signIn")}
+                    </Link>
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
           <span
             className={`hidden truncate text-xs text-muted-foreground sm:inline ${disabled ? "opacity-50" : ""}`}
           >

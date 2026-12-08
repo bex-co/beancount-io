@@ -1,5 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { useParams, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
@@ -22,7 +28,7 @@ import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
-import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
+import { useAuthStatus } from "@/common/hooks/use-auth-status";
 import { track } from "@/common/analytics";
 import { config } from "@/config/config";
 import { AgentChatInput } from "./agent-chat-input";
@@ -72,11 +78,19 @@ export function AgentPageImpl() {
   const formatError = useErrorMessage();
   const { ledgerDisplayName } = useLedger();
   const { canWrite } = useLedgerPermission();
-  const isAuthenticated = useIsAuthenticated();
+  const authStatus = useAuthStatus();
+  const isAuthenticated = authStatus === "signed-in";
+  const isSignedOut = authStatus === "signed-out";
   const isReadOnly = isAuthenticated && !canWrite;
+  const navigate = useNavigate();
+  const href = useLocation({ select: (location) => location.href });
   const { sessionId, startNewSession } = useAgentSession("ai-agent-session");
 
   const [input, setInput] = useState(() => initialQuestion?.trim() ?? "");
+  const signInNext = isSignedOut
+    ? buildAgentLoginNextUrl(href, input)
+    : undefined;
+  const submittedQuestion = useRef<string | undefined>(undefined);
   // The question this page offered: the linked one (`q`, which a reload
   // brings back) or a chosen starter prompt. A question typed here, or a
   // staged file, is lost by leaving, so leaving asks first (w3-routine/675).
@@ -110,13 +124,15 @@ export function AgentPageImpl() {
           timeZone: browserTimeZone(),
         }),
         fetch: async (url, options) => {
+          const question = submittedQuestion.current;
           const response = await fetch(url as string, options as RequestInit);
-          if (response.status === 401) {
-            // Keep lang for the return URL, but drop q so login does not
-            // auto-send the deep-linked question.
+          if (response.status === 401 && !options?.signal?.aborted) {
+            // Reload so login reads the current session. The submitted text
+            // becomes a draft again if the session expired while sending it.
+            const { pathname, search, hash } = window.location;
             const next = buildAgentLoginNextUrl(
-              window.location.pathname,
-              window.location.search,
+              `${pathname}${search}${hash}`,
+              question,
             );
             window.location.assign(buildUnauthenticatedLoginHref(next));
           }
@@ -191,6 +207,7 @@ export function AgentPageImpl() {
     });
     setStagedFiles([]);
     setInput("");
+    submittedQuestion.current = undefined;
     setShouldAutoScroll(true);
     clearError?.();
     setMessages?.(initialMessages);
@@ -225,6 +242,7 @@ export function AgentPageImpl() {
   };
 
   const handleFilesSelected = async (files: File[]) => {
+    if (isSignedOut) return;
     const newEntries = createStagedEntries(files);
     setStagedFiles((prev) => [...prev, ...newEntries]);
 
@@ -251,6 +269,14 @@ export function AgentPageImpl() {
     const anyUploading = stagedFiles.some((sf) => sf.uploading);
 
     if ((!hasText && readyFiles.length === 0) || isLoading || anyUploading) {
+      return;
+    }
+    if (signInNext !== undefined) {
+      await navigate({
+        to: "/auth/login",
+        search: { next: signInNext },
+        ignoreBlocker: true,
+      });
       return;
     }
 
@@ -298,6 +324,7 @@ export function AgentPageImpl() {
     });
 
     setShouldAutoScroll(true);
+    submittedQuestion.current = input.trim();
     void sendMessage({ role: "user", parts });
     setInput("");
   };
@@ -447,6 +474,7 @@ export function AgentPageImpl() {
       disabled={isLoading}
       stagedFiles={stagedFiles}
       onFilesSelected={(files) => void handleFilesSelected(files)}
+      attachSignInNext={signInNext}
       onRemoveFile={handleRemoveFile}
       inputRef={composerInputRef}
       scrollPaneRef={messagesContainerRef}
@@ -468,6 +496,16 @@ export function AgentPageImpl() {
   const pageMetaBlocks = (
     <>
       {isAuthenticated ? <AiCfoUpgradePanel className="mb-0" /> : null}
+      {signInNext !== undefined && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/50 px-4 py-3 text-sm">
+          <p>{t("aiAgent.signInToAsk")}</p>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/auth/login" search={{ next: signInNext }} ignoreBlocker>
+              {t("auth.signIn")}
+            </Link>
+          </Button>
+        </div>
+      )}
       {isReadOnly ? (
         <div
           role="status"
