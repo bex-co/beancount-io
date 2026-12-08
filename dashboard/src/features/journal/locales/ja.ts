@@ -622,6 +622,12 @@ const jaJournal: Record<string, TranslationEntry> = {
     description:
       "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
   },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} は {currencies} のみで開設されているため、元帳は {currency} を拒否します。",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
   "journal.discardEntryEditTitle": {
     message: "編集を破棄しますか？",
     description:

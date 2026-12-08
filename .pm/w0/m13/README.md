@@ -1,17 +1,17 @@
 # w0 · m13 — A posting on a one-currency account takes that account's currency
 
-**Worker:** worker1 **Goal:** in the dashboard's New Entry, a posting on an account the ledger opened for one currency (a EUR card, a fund, vacation hours) takes that currency. A currency the account refuses is flagged before Create, so a foreign-currency entry saves on the first try. The account read that makes this possible carries each account's `open` currencies on GraphQL, REST and MCP alike. **Status:** todo
+**Worker:** worker1 **Goal:** in the dashboard's New Entry, a posting on an account the ledger opened for one currency (a EUR card, a fund, vacation hours) takes that currency. A currency the account refuses is flagged before Create, so a foreign-currency entry saves on the first try. The account read that makes this possible carries each account's `open` currencies on GraphQL, REST and MCP alike. **Status:** todo (t001, t002, t004–t006 done; t003 waits on the production deploys)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | The account read returns each account's `open` currencies on GraphQL, REST and MCP | 50m | — |
-| [t002](./t002.md) | New Entry gives a posting its account's currency and flags a currency the account refuses (w5/1475) | 45m | t001 |
+| [t001](./done/t001.md) | The account read returns each account's `open` currencies on GraphQL, REST and MCP — **DONE** | 50m | — |
+| [t002](./done/t002.md) | New Entry gives a posting its account's currency and flags a currency the account refuses (w5/1475) — **DONE** | 45m | t001 |
 | [t003](./t003.md) | Production check after the backend-v2 and dashboard deploys | 20m | t002 |
-| [t004](./t004.md) | Adoption surface | 15m | t001, t002 |
-| [t005](./t005.md) | Simplify | 20m | t004 |
-| [t006](./t006.md) | Test coverage | 30m | t004 |
+| [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t001, t002 |
+| [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
+| [t006](./done/t006.md) | Test coverage — **DONE** | 30m | t004 |
 | [t007](./t007.md) | Closeout | 15m | t003, t006 |
 
 ## Definition of done

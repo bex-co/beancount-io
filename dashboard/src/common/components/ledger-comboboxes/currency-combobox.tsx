@@ -21,6 +21,11 @@ interface CurrencyComboboxProps extends ComboboxFieldProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /**
+   * Listed first, ahead of the ledger's other currencies: the ones the
+   * posting's account allows (w0/m13).
+   */
+  preferred?: readonly string[];
 }
 
 /**
@@ -34,6 +39,7 @@ export function CurrencyCombobox({
   placeholder,
   disabled = false,
   className,
+  preferred,
   ...fieldProps
 }: CurrencyComboboxProps) {
   const { t } = useTranslations();
@@ -53,11 +59,13 @@ export function CurrencyCombobox({
   const options: ComboboxOption[] = useMemo(() => {
     if (!data?.getLedgerCurrencies) return [];
 
-    return data.getLedgerCurrencies.map((currency) => ({
+    return [
+      ...new Set([...(preferred ?? []), ...data.getLedgerCurrencies]),
+    ].map((currency) => ({
       value: currency,
       label: currency,
     }));
-  }, [data]);
+  }, [data, preferred]);
 
   const fallback = useSuggestionsFallback(
     query,

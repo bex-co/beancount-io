@@ -43,6 +43,12 @@ class LedgerAccountItem {
     description: "Metadata declared on the account's open directive",
   })
   meta?: Record<string, string | number | boolean | null>;
+
+  @Field(() => [String], {
+    description:
+      "The currencies the account's open directive allows, in its order; empty when the directive names none, and the account takes any currency.",
+  })
+  currencies: string[];
 }
 
 @Resolver()

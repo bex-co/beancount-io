@@ -620,6 +620,12 @@ const koJournal: Record<string, TranslationEntry> = {
     description:
       "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
   },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} 계정은 {currencies}만 허용하도록 열려 있어 원장이 {currency}을(를) 거부합니다.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
   "journal.discardEntryEditTitle": {
     message: "편집 내용을 버릴까요?",
     description:

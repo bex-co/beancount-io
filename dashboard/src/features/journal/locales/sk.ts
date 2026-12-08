@@ -685,6 +685,12 @@ const skJournal: Record<string, TranslationEntry> = {
     description:
       "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
   },
+  "journal.currencyNotAllowed": {
+    message:
+      "Účet {account} je otvorený len pre {currencies}, preto kniha odmietne {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
   "journal.discardEntryEditTitle": {
     message: "Zahodiť úpravu?",
     description:

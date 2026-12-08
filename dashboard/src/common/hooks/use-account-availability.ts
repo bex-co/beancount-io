@@ -17,6 +17,8 @@ export type AccountAvailabilityCheck = ReturnType<
   typeof useAccountAvailability
 >;
 
+const ANY_CURRENCY: readonly string[] = [];
+
 /**
  * Whether an entry may name each account on its date: New Entry's forms
  * (w3-routine/560) and Smart Import's rows (w5/1277).
@@ -77,6 +79,12 @@ export function useAccountAvailability(ledgerId: string) {
 
   return {
     availability,
+    /**
+     * The currencies the account's `open` allows; none when it takes any,
+     * when the ledger never opened it, or until the directory loads (w0/m13).
+     */
+    currencies: (account: string): readonly string[] =>
+      directory?.get(account.trim())?.currencies ?? ANY_CURRENCY,
     willOpen,
     setAlsoOpen: (account: string, open: boolean) =>
       setAlsoOpen((current) => {

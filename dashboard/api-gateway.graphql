@@ -999,6 +999,11 @@ type LedgerAccountItem {
 
   """Metadata declared on the account's open directive"""
   meta: JSONObject
+
+  """
+  The currencies the account's open directive allows, in its order; empty when the directive names none, and the account takes any currency.
+  """
+  currencies: [String!]!
 }
 
 type LedgerAssetDownloadUrlResult {

@@ -47,6 +47,8 @@ import {
 import { useLedger } from "@/common/hooks/use-ledger";
 import { track } from "@/common/analytics";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import { AccountCurrencyNotice } from "./account-currency-notice";
+import { refusesCurrency, useAccountCurrency } from "./account-currency";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
@@ -111,6 +113,7 @@ export function BalanceForm({
     refusedDate?: string;
   } | null>(null);
   const descriptionId = useId();
+  const currencyNoticeId = useId();
   const createButton = useRef<HTMLButtonElement>(null);
   const { primaryCurrency } = useLedger();
 
@@ -129,8 +132,12 @@ export function BalanceForm({
   });
 
   const accounts = useAccountAvailability(ledgerId);
+  const accountCurrency = useAccountCurrency(accounts, primaryCurrency);
   const day = form.watch("date") || null;
   const account = form.watch("account");
+  const allowed = accounts.currencies(account);
+  const currency = form.watch("currency");
+  const currencyRefused = refusesCurrency(allowed, currency);
 
   const onSubmit = async (data: BalanceFormData) => {
     try {
@@ -171,6 +178,7 @@ export function BalanceForm({
           currency: primaryCurrency,
         });
         accounts.reset();
+        accountCurrency.reset();
         track("directive_added", { directive_type: "balance" });
         onSuccess?.();
         return true;
@@ -270,7 +278,22 @@ export function BalanceForm({
                     <AccountCombobox
                       ledgerId={ledgerId}
                       value={field.value}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        const next = accountCurrency.forAccount(
+                          "balance",
+                          value,
+                        );
+                        if (next !== null) {
+                          // Rechecked only to clear a refusal it no longer
+                          // earns ("Currency is required").
+                          form.setValue("currency", next, {
+                            shouldDirty: true,
+                            shouldValidate:
+                              form.getFieldState("currency").invalid,
+                          });
+                        }
+                      }}
                       placeholder={t("journal.accountPlaceholder")}
                     />
                   </FormControl>
@@ -311,11 +334,19 @@ export function BalanceForm({
                   <FormLabel className="text-xs font-medium text-muted-foreground">
                     {t("journal.currencyLabel")}
                   </FormLabel>
-                  <FormControl>
+                  <FormControl
+                    aria-describedby={
+                      currencyRefused ? currencyNoticeId : undefined
+                    }
+                  >
                     <CurrencyCombobox
                       ledgerId={ledgerId}
                       value={field.value}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        accountCurrency.chosen("balance", value);
+                        field.onChange(value);
+                      }}
+                      preferred={allowed}
                       placeholder={t("journal.currencyPlaceholder")}
                     />
                   </FormControl>
@@ -323,6 +354,17 @@ export function BalanceForm({
                 </FormItem>
               )}
             />
+
+            {/* Under the amount and its currency, across the form. */}
+            {currencyRefused && (
+              <AccountCurrencyNotice
+                id={currencyNoticeId}
+                account={account}
+                allowed={allowed}
+                currency={currency}
+                className="col-span-full"
+              />
+            )}
           </div>
 
           <p id={descriptionId} className="text-sm text-muted-foreground">

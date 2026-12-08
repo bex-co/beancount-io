@@ -166,6 +166,11 @@ describe("ledger analysis reads", () => {
     expect(read?.description).toContain(
       "`referenceCount` counts loaded directives",
     );
+    // w0/m13: what an agent reads to learn which currencies an account takes.
+    expect(read?.description).toContain(
+      "`currencies` lists the currencies the account's open directive allows",
+    );
+    expect(read?.description).toContain("the account takes any currency");
   });
 
   it.each(ANALYSIS_READS)(

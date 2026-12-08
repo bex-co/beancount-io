@@ -22,12 +22,20 @@ import { RESOURCE_SCHEME } from "../mcp-resources";
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const LEDGER = "alice/main";
 
-it("returns the same directive reference counts on REST, GraphQL and MCP", async () => {
-  const envelope = (data: unknown) => ({ data: { success: true, data } });
-  const names = ["Assets:Asserted", "Assets:Unused"];
-  const referenceCounts = jest
-    .fn()
-    .mockResolvedValue(envelope({ "Assets:Asserted": 1 }));
+const envelope = (data: unknown) => ({ data: { success: true, data } });
+
+type OpenItem = { account: string; currencies?: string[] | null };
+
+/**
+ * The account read through its real REST route, GraphQL field and MCP
+ * resource, over one ledger service whose journal holds `opens`. GraphQL
+ * selects `fields`; REST and MCP return every field.
+ */
+async function readOnEverySurface(
+  opens: OpenItem[],
+  fields: string,
+  referenceCounts = jest.fn().mockResolvedValue(envelope({})),
+) {
   const upstream = {
     journal: {
       getJournal: async (
@@ -36,10 +44,10 @@ it("returns the same directive reference counts on REST, GraphQL and MCP", async
         query: { directive_types: DirectiveType[] },
       ) => {
         const items = query.directive_types.includes(DirectiveType.Open)
-          ? names.map((account) => ({
-              account,
+          ? opens.map((open) => ({
+              ...open,
               date: "2026-01-01",
-              entry_hash: account,
+              entry_hash: open.account,
             }))
           : [];
         return envelope({ items, total: items.length });
@@ -87,42 +95,77 @@ it("returns the same directive reference counts on REST, GraphQL and MCP", async
       `${rest.url}/api-gateway/v1/ledgers/${LEDGER}/account-directives`,
     );
     expect(viaRest.status).toBe(200);
-    const payload = (await viaRest.json()) as Array<{
-      account: string;
-      entryCount: number;
-      referenceCount: number;
-    }>;
-    const expected = [
-      { account: names[0], entryCount: 0, referenceCount: 1 },
-      { account: names[1], entryCount: 0, referenceCount: 0 },
-    ];
-    expect(
-      payload.map(({ account, entryCount, referenceCount }) => ({
-        account,
-        entryCount,
-        referenceCount,
-      })),
-    ).toEqual(expected);
+    const restItems = (await viaRest.json()) as unknown;
     const {
       contents: [content],
     } = await client.readResource({
       uri: `${RESOURCE_SCHEME}://${LEDGER}/account-directives`,
     });
     if (!("text" in content)) throw new Error("Expected a JSON resource");
-    expect(JSON.parse(content.text)).toEqual(payload);
+    const mcpItems = JSON.parse(content.text) as unknown;
     const viaGraphql = await graphql({
       schema,
-      source: `{ getLedgerAccountDirectives(ledgerId: "${LEDGER}") { account entryCount referenceCount } }`,
+      source: `{ getLedgerAccountDirectives(ledgerId: "${LEDGER}") { ${fields} } }`,
       contextValue: { identity: pinnedReadToken },
     });
     expect(viaGraphql.errors).toBeUndefined();
-    expect(viaGraphql.data?.getLedgerAccountDirectives).toEqual(expected);
-    expect(referenceCounts.mock.calls).toEqual(
-      Array.from({ length: 3 }, () => ["alice", "main"]),
-    );
+    return {
+      rest: restItems,
+      mcp: mcpItems,
+      graphql: viaGraphql.data?.getLedgerAccountDirectives as unknown,
+    };
   } finally {
     await client.close();
     await server.close();
     await rest.close();
   }
+}
+
+it("returns the same directive reference counts on REST, GraphQL and MCP", async () => {
+  const names = ["Assets:Asserted", "Assets:Unused"];
+  const referenceCounts = jest
+    .fn()
+    .mockResolvedValue(envelope({ "Assets:Asserted": 1 }));
+  const read = await readOnEverySurface(
+    names.map((account) => ({ account })),
+    "account entryCount referenceCount",
+    referenceCounts,
+  );
+  const expected = [
+    { account: names[0], entryCount: 0, referenceCount: 1 },
+    { account: names[1], entryCount: 0, referenceCount: 0 },
+  ];
+  expect(read.rest).toEqual(
+    expected.map((item) => expect.objectContaining(item)),
+  );
+  expect(read.mcp).toEqual(read.rest);
+  expect(read.graphql).toEqual(expected);
+  expect(referenceCounts.mock.calls).toEqual(
+    Array.from({ length: 3 }, () => ["alice", "main"]),
+  );
+});
+
+// w0/m13: New Entry gives a posting its account's one currency, and an agent
+// learns which currencies an account takes before it writes.
+it("returns each account's open currencies on REST, GraphQL and MCP", async () => {
+  const read = await readOnEverySurface(
+    [
+      { account: "Expenses:Vacation", currencies: ["VACHR"] },
+      { account: "Assets:Broker", currencies: ["USD", "EUR"] },
+      { account: "Expenses:Food:Groceries", currencies: null },
+      { account: "Assets:Cash" },
+    ],
+    "account currencies",
+  );
+  const expected = [
+    { account: "Expenses:Vacation", currencies: ["VACHR"] },
+    { account: "Assets:Broker", currencies: ["USD", "EUR"] },
+    { account: "Expenses:Food:Groceries", currencies: [] },
+    { account: "Assets:Cash", currencies: [] },
+  ];
+  expect(read.rest).toEqual(
+    expected.map((item) => expect.objectContaining(item)),
+  );
+  expect(read.mcp).toEqual(read.rest);
+  expect(read.graphql).toEqual(expected);
 });

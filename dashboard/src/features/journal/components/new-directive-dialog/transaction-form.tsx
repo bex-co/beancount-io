@@ -1,5 +1,5 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useId, useRef } from "react";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -78,6 +78,8 @@ import {
   postingsFromTemplate,
 } from "./transaction-template";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import { AccountCurrencyNotice } from "./account-currency-notice";
+import { refusesCurrency, useAccountCurrency } from "./account-currency";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
@@ -266,6 +268,8 @@ export function TransactionForm({
   }, [watchedPostings, append, primaryCurrency]);
 
   const accounts = useAccountAvailability(ledgerId);
+  const accountCurrency = useAccountCurrency(accounts, primaryCurrency);
+  const currencyNoticeId = useId();
   const day = form.watch("date") || null;
   const postingAccounts = (watchedPostings ?? []).map(
     (posting) => posting.account,
@@ -444,6 +448,7 @@ export function TransactionForm({
           ],
         });
         accounts.reset();
+        accountCurrency.reset();
         track("directive_added", { directive_type: "transaction" });
         onSuccess?.();
         return true;
@@ -685,22 +690,30 @@ export function TransactionForm({
                 scrolls, and a second scroller inside it hid postings. */}
             <div className="lg:max-h-[22rem] lg:overflow-y-auto">
               <div ref={postingRowsRef} className="space-y-2 p-1">
-                {fields.map((field, index) => {
+                {fields.map((row, index) => {
                   const autoBalance = autoBalanceInfo.balances.get(index);
                   const posting = watchedPostings?.[index];
+                  const ownCurrency = posting
+                    ? postingCurrency(posting, primaryCurrency)
+                    : "";
                   // A blank row that takes another currency's leftover shows
                   // that currency, as it will be booked (w5/1221).
                   const autoCurrency =
-                    autoBalance &&
-                    posting &&
-                    autoBalance.currency !==
-                      postingCurrency(posting, primaryCurrency)
+                    autoBalance && autoBalance.currency !== ownCurrency
                       ? autoBalance.currency
                       : null;
+                  const account = posting?.account ?? "";
+                  const allowed = accounts.currencies(account);
+                  const shownCurrency = autoCurrency ?? ownCurrency;
+                  const currencyRefused = refusesCurrency(
+                    allowed,
+                    shownCurrency,
+                  );
+                  const noticeId = `${currencyNoticeId}-${row.id}`;
 
                   return (
                     <div
-                      key={field.id}
+                      key={row.id}
                       data-posting-row={index}
                       className="space-y-1"
                     >
@@ -738,7 +751,20 @@ export function TransactionForm({
                                 <AccountCombobox
                                   ledgerId={ledgerId}
                                   value={field.value}
-                                  onValueChange={field.onChange}
+                                  onValueChange={(value) => {
+                                    field.onChange(value);
+                                    const currency = accountCurrency.forAccount(
+                                      row.id,
+                                      value,
+                                    );
+                                    if (currency !== null) {
+                                      form.setValue(
+                                        `postings.${index}.currency`,
+                                        currency,
+                                        { shouldDirty: true },
+                                      );
+                                    }
+                                  }}
                                   placeholder={
                                     postingCards
                                       ? t("journal.account")
@@ -820,11 +846,19 @@ export function TransactionForm({
                                   number: index + 1,
                                 })}
                               </FormLabel>
-                              <FormControl>
+                              <FormControl
+                                aria-describedby={
+                                  currencyRefused ? noticeId : undefined
+                                }
+                              >
                                 <CurrencyCombobox
                                   ledgerId={ledgerId}
                                   value={autoCurrency ?? field.value}
-                                  onValueChange={field.onChange}
+                                  onValueChange={(value) => {
+                                    accountCurrency.chosen(row.id, value);
+                                    field.onChange(value);
+                                  }}
+                                  preferred={allowed}
                                   placeholder={t("journal.currencyPlaceholder")}
                                   className={
                                     autoCurrency
@@ -855,10 +889,19 @@ export function TransactionForm({
                       </div>
                       <AccountAvailabilityNotice
                         check={accounts}
-                        account={watchedPostings?.[index]?.account ?? ""}
+                        account={account}
                         day={day}
                         className="lg:pl-8"
                       />
+                      {currencyRefused && (
+                        <AccountCurrencyNotice
+                          id={noticeId}
+                          account={account}
+                          allowed={allowed}
+                          currency={shownCurrency}
+                          className="lg:pl-8"
+                        />
+                      )}
                     </div>
                   );
                 })}

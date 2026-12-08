@@ -8,6 +8,7 @@ query GetLedgerAccountDirectives($ledgerId: String!) {
     referenceCount
     entryHash
     closeEntryHash
+    currencies
   }
 }
 

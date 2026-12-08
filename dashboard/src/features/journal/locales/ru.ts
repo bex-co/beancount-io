@@ -684,6 +684,12 @@ const ruJournal: Record<string, TranslationEntry> = {
     description:
       "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
   },
+  "journal.currencyNotAllowed": {
+    message:
+      "Счёт {account} открыт только для {currencies}, поэтому книга отклонит {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
   "journal.discardEntryEditTitle": {
     message: "Отменить правку?",
     description:

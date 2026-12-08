@@ -98,6 +98,7 @@ describe("LedgerAccountQueryResolver", () => {
           referenceCount: 11,
           entryHash: "hash-1",
           closeEntryHash: undefined,
+          currencies: ["USD"],
         },
       ];
       mockLedgerAccountService.getAccountDirectives.mockResolvedValue(
@@ -124,6 +125,7 @@ describe("LedgerAccountQueryResolver", () => {
           referenceCount: 2,
           entryHash: "hash-1",
           meta: { "cash-flow-role": "cash", priority: 1, active: true },
+          currencies: [],
         },
       ];
       mockLedgerAccountService.getAccountDirectives.mockResolvedValue(withMeta);
@@ -144,6 +146,21 @@ describe("LedgerAccountQueryResolver", () => {
         (field) => field.name === "entryCount",
       );
       expect(entryCount?.description).toContain("Postings on this account");
+    });
+
+    // w0/m13: the same words as the REST/MCP `account-directives` read.
+    it("documents currencies as the open directive's, empty for any currency", () => {
+      const currencies = getMetadataStorage().fields.find(
+        (field) =>
+          field.target.name === "LedgerAccountItem" &&
+          field.name === "currencies",
+      );
+      expect(currencies?.description).toContain(
+        "currencies the account's open directive allows",
+      );
+      expect(currencies?.description).toContain(
+        "the account takes any currency",
+      );
     });
   });
 });

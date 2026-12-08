@@ -43,6 +43,11 @@ export type LedgerAccountDirectiveItem = {
   closeEntryHash?: string;
   /** The `open` directive's metadata (e.g. `cash-flow-role`), when any. */
   meta?: Record<string, string | number | boolean | null>;
+  /**
+   * The currencies the `open` directive allows, in its order; empty when it
+   * names none and the account takes any currency (w0/m13).
+   */
+  currencies: string[];
 };
 
 export interface ILedgerAccountService {
@@ -225,6 +230,7 @@ export class LedgerAccountService
         : null,
       entryHash: item.entry_hash,
       meta: item.meta ?? undefined,
+      currencies: item.currencies ?? [],
     }));
   }
 

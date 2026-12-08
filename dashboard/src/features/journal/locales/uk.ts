@@ -685,6 +685,12 @@ const ukJournal: Record<string, TranslationEntry> = {
     description:
       "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
   },
+  "journal.currencyNotAllowed": {
+    message:
+      "Рахунок {account} відкрито лише для {currencies}, тому книга відхилить {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
   "journal.discardEntryEditTitle": {
     message: "Скасувати редагування?",
     description:
