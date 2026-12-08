@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import * as echarts from "echarts";
 import type { EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LineChart } from "../line-chart";
@@ -11,6 +12,7 @@ import { LineChart } from "../line-chart";
  */
 
 const captured: EChartsOption[] = [];
+echarts.setPlatformAPI({ measureText: (text) => ({ width: text.length * 7 }) });
 
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: ({ option }: { option: EChartsOption }) => {
@@ -44,6 +46,88 @@ function axisFormatter() {
   };
   return yAxis.axisLabel.formatter;
 }
+
+function axisScale(chart: echarts.ECharts) {
+  return (
+    chart.getModel() as unknown as {
+      getComponent(
+        type: "yAxis",
+        index: number,
+      ): {
+        axis: {
+          scale: {
+            getExtent(): [number, number];
+            getInterval(): number;
+            getTicks(): Array<{ value: number }>;
+          };
+        };
+      };
+    }
+  ).getComponent("yAxis", 0).axis.scale;
+}
+
+describe("balance line chart y-axis range", () => {
+  it.each([
+    ["Checking", "USD", ["207.46", "8029.87"]],
+    ["one nonzero point", "USD", ["5491.64"]],
+    ["Slate", "USD", ["-1768.88", "-682.77"]],
+    ["one zero point", "USD", ["0"]],
+    ["a flat balance", "USD", ["4", "4"]],
+    ["a balance crossing zero", "USD", ["-17.16", "53.24"]],
+    ["fractional BTC", "BTC", ["0.004", "0.040"]],
+    [
+      "very small BTC",
+      "BTC",
+      ["0.000000000000000000000001", "0.000000000000000000000003"],
+    ],
+  ])("pads %s with evenly spaced, distinct ticks", (_name, unit, balances) => {
+    render(
+      <LineChart
+        data={balances.map((balance, index) => ({
+          date: `2025-0${index + 1}-28`,
+          balance: { [unit]: balance },
+        }))}
+        interval="monthly"
+        primarySeries={unit}
+      />,
+    );
+
+    const chart = echarts.init(null, null, {
+      renderer: "svg",
+      ssr: true,
+      width: 600,
+      height: 250,
+    });
+    try {
+      const option = captured.at(-1)!;
+      chart.setOption(option);
+      const scale = axisScale(chart);
+      const [min, max] = scale.getExtent();
+      const step = scale.getInterval();
+      const ticks = scale.getTicks().map(({ value }) => value);
+      const values = (
+        option.series as Array<{ data: Array<[string, number]> }>
+      )[0].data.map(([, value]) => value);
+
+      expect(min).toBeLessThan(Math.min(...values));
+      expect(max).toBeGreaterThan(Math.max(...values));
+      expect(step).toBeGreaterThan(0);
+      for (const end of [min, max]) {
+        expect(end / step).toBeCloseTo(Math.round(end / step), 9);
+      }
+      for (let index = 1; index < ticks.length; index += 1) {
+        expect((ticks[index] - ticks[index - 1]) / step).toBeCloseTo(1, 9);
+      }
+      const labels = ticks.map(axisFormatter());
+      expect(new Set(labels).size).toBe(labels.length);
+      if (Math.min(...values) < 0 && Math.max(...values) > 0) {
+        expect(ticks).toContain(0);
+      }
+    } finally {
+      chart.dispose();
+    }
+  });
+});
 
 describe("balance line chart axis labels", () => {
   it("renders the fractional BTC ticks as distinct values", () => {
@@ -104,5 +188,62 @@ describe("balance line chart axis labels", () => {
 
     expect(html).toContain("USD: 4,559.80");
     expect(html).toContain("ETH: 4.00995");
+  });
+
+  it("keeps the small balance visible and labeled when the larger series is hidden", () => {
+    const balance = "0.000000000000000000000001";
+    const date = "2025-12-31";
+    render(
+      <LineChart
+        data={[{ date, balance: { USD: "1000", BTC: balance } }]}
+        interval="monthly"
+      />,
+    );
+
+    const option = captured.at(-1)!;
+    const series = option.series as Array<{
+      name: string;
+      data: Array<[string, number]>;
+    }>;
+    const [point] = series.find(({ name }) => name === "BTC")!.data;
+    const tooltip = option.tooltip as {
+      formatter: (params: unknown[]) => string;
+    };
+    const axis = option.yAxis as {
+      axisPointer: {
+        label: { formatter: (params: { value: number }) => string };
+      };
+    };
+
+    expect(
+      tooltip.formatter([
+        { name: date, seriesName: "BTC", color: "#000", value: point },
+      ]),
+    ).toContain(`BTC: ${balance}`);
+    expect(axis.axisPointer.label.formatter({ value: point[1] })).toBe(
+      "1.0e-24",
+    );
+    const chart = echarts.init(null, null, {
+      renderer: "svg",
+      ssr: true,
+      width: 600,
+      height: 250,
+    });
+    try {
+      chart.setOption(option);
+      chart.dispatchAction({ type: "legendSelect", name: "BTC" });
+      chart.dispatchAction({ type: "legendUnSelect", name: "USD" });
+      const scale = axisScale(chart);
+      const [min, max] = scale.getExtent();
+      expect(min).toBeLessThan(point[1]);
+      expect(max).toBeGreaterThan(point[1]);
+      const labels = scale
+        .getTicks()
+        .map(({ value }) => axisFormatter()(value));
+      expect(labels).toContain("1.0e-24");
+      expect(new Set(labels).size).toBe(labels.length);
+    } finally {
+      chart.dispose();
+    }
   });
 });

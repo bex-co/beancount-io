@@ -74,6 +74,13 @@ export function localizeNumberText(text: string, language: string): string {
 
 const isEnglish = (language: string) => /^en(?:-|$)/i.test(language);
 
+/** Keep a tiny value axis above ECharts' 20 decimal places of tick precision. */
+export function smallValueAxisScale(largestMagnitude: number): number {
+  return largestMagnitude > 0 && largestMagnitude < 1e-18
+    ? 10 ** Math.min(308, -Math.floor(Math.log10(largestMagnitude)))
+    : 1;
+}
+
 /**
  * The value-axis tick of a report chart, in the reader's language (w5/1257).
  *

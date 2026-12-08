@@ -1,5 +1,8 @@
 import { ledgerDateToUtcMs } from "@/common/lib/chart/calendar-time-axis";
-import { localizeNumberText } from "@/common/lib/chart/chart";
+import {
+  localizeNumberText,
+  smallValueAxisScale,
+} from "@/common/lib/chart/chart";
 import {
   formatCommodityAxisTick,
   formatCommodityPriceLabel,
@@ -30,8 +33,7 @@ export function buildCommodityChartLabels(
     0,
     ...numericPrices.filter((value) => Number.isFinite(value)).map(Math.abs),
   );
-  const scale =
-    maxAbs > 0 && maxAbs < 1e-18 ? 10 ** -Math.floor(Math.log10(maxAbs)) : 1;
+  const scale = smallValueAxisScale(maxAbs);
   // Each price at its date's UTC midnight, for a time axis that spaces the
   // points by the days between them (w5/1216).
   const chartData = prices.map(

@@ -146,26 +146,26 @@ describe("Income Statement axis in the reader's language", () => {
 describe("Balance Sheet axis in the reader's language", () => {
   it("writes German thousands as Overview does", () => {
     expect(renderIn("en", "worth")).toEqual([
-      "16.0k",
+      "0.0",
       "20.0k",
       "40.0k",
       "60.0k",
       "80.0k",
       "100.0k",
       "120.0k",
-      "129.3k",
+      "140.0k",
     ]);
     cleanup();
     // Before: the English labels above.
     expect(renderIn("de", "worth")).toEqual([
-      "16.000",
+      "0",
       "20.000",
       "40.000",
       "60.000",
       "80.000",
       "100.000",
       "120.000",
-      "129.300",
+      "140.000",
     ]);
   });
 });

@@ -19,7 +19,11 @@ import type { DateAndBalance } from "@/graphql/definitions";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { getChartColors } from "@/common/lib/chart/color";
 import type { ChartInterval } from "@/common/types/chart";
-import { yAxisTickFormatter, formatDateAxis } from "@/common/lib/chart/chart";
+import {
+  formatDateAxis,
+  smallValueAxisScale,
+  yAxisTickFormatter,
+} from "@/common/lib/chart/chart";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import {
   ChartPeriodTable,
@@ -40,6 +44,7 @@ interface LineChartProps extends LegendSelectionProps {
 }
 
 const styles = { height: "250px", width: "100%" };
+const AXIS_GAP = 0.1;
 
 /**
  * Net Worth Line Chart Component
@@ -79,20 +84,43 @@ export function LineChart({
 
     const commodities = sortUsdFirst(Array.from(allCommodities), primarySeries);
 
-    const series = commodities.map((commodity) => ({
-      name: commodity,
-      type: "line" as const,
-      data: data.map((item) => {
-        const value = parseFloat((item.balance[commodity] as string) || "0");
-        return [item.date, inverted ? -value : value] as [string, number];
-      }),
-      step: "end" as const,
-      symbol: "circle",
-      symbolSize: 6,
-      lineStyle: {
-        width: 2,
-      },
-    }));
+    let low = Infinity;
+    let high = -Infinity;
+    let smallestSeriesMagnitude = Infinity;
+    const series = commodities.map((commodity) => {
+      let magnitude = 0;
+      const points = data.map((item) => {
+        const amount = parseFloat((item.balance[commodity] as string) || "0");
+        const value = inverted ? -amount : amount;
+        if (Number.isFinite(value)) {
+          low = Math.min(low, value);
+          high = Math.max(high, value);
+          magnitude = Math.max(magnitude, Math.abs(value));
+        }
+        return [item.date, value] as [string, number];
+      });
+      if (magnitude > 0) {
+        smallestSeriesMagnitude = Math.min(smallestSeriesMagnitude, magnitude);
+      }
+      return {
+        name: commodity,
+        type: "line" as const,
+        data: points,
+        step: "end" as const,
+        symbol: "circle",
+        symbolSize: 6,
+        lineStyle: { width: 2 },
+      };
+    });
+    // The legend can leave just the smallest series on the shared axis.
+    const axisScale = smallValueAxisScale(smallestSeriesMagnitude);
+    const tickFormatter = yAxisTickFormatter(language);
+    const formatTick =
+      axisScale === 1
+        ? tickFormatter
+        : (value: number | string) => tickFormatter(Number(value) / axisScale);
+    const gap = (high - low) * AXIS_GAP;
+    const allZero = low === 0 && high === 0;
 
     // Prepare x-axis data (dates)
     const dates = data.map((item) => item.date);
@@ -148,7 +176,7 @@ export function LineChart({
                 ) {
                   const exact =
                     sourceText.get(`${param.name}\u0000${param.seriesName}`) ??
-                    (param.value[1] as number);
+                    (param.value[1] as number) / axisScale;
                   tooltip += `<div style="margin: 4px 0;">
                   <span style="display: inline-block; width: 10px; height: 10px; background-color: ${param.color || "#000"}; margin-right: 8px; border-radius: 50%;"></span>
                   ${param.seriesName || "Unknown"}: ${formatNum(exact, param.seriesName, fractionDigitsOf(exact))}
@@ -194,14 +222,34 @@ export function LineChart({
         yAxis: {
           type: "value",
           splitLine: defaultSplitLine,
-          axisLabel: { formatter: yAxisTickFormatter(language) },
+          axisLabel: { formatter: formatTick },
           axisPointer: {
             snap: true,
+            label: {
+              formatter:
+                axisScale === 1
+                  ? undefined
+                  : ({ value }) => formatTick(String(value)),
+            },
           },
-          min: ({ min }) => (min > 0 ? min * 0.8 : min * 1.1),
-          max: ({ max }) => (max > 0 ? max * 1.1 : max * 0.9),
+          // ECharts rounds the padded ends to its tick interval. Zero is a
+          // whole tick when padding would cross it. A flat zero needs room
+          // on both sides so its marker does not sit on the frame.
+          scale: true,
+          boundaryGap: [`${AXIS_GAP * 100}%`, `${AXIS_GAP * 100}%`],
+          min: allZero ? -1 : low > 0 && low < gap ? 0 : undefined,
+          max: allZero ? 1 : high < 0 && -high < gap ? 0 : undefined,
         },
-        series,
+        series:
+          axisScale === 1
+            ? series
+            : series.map((line) => ({
+                ...line,
+                data: line.data.map(([date, value]): [string, number] => [
+                  date,
+                  value * axisScale,
+                ]),
+              })),
         animation: true,
         animationDuration: 1000,
         animationEasing: "cubicOut",
