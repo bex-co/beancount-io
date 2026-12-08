@@ -114,7 +114,10 @@ function yAxisLabels(chart: ECharts): string[] {
 /** ECharts' own model of the chart, for the laid-out axes and points. */
 type ChartModel = {
   getSeriesByIndex(index: number): {
-    getData(): { getLayout(key: "points"): ArrayLike<number> };
+    getData(): {
+      getLayout(key: "points"): ArrayLike<number>;
+      getItemGraphicEl(index: number): object | undefined;
+    };
   };
   getComponent(
     type: "yAxis",
@@ -187,6 +190,41 @@ async function chart(): Promise<ECharts> {
   });
   return charts.findLast((each) => !each.isDisposed())!;
 }
+
+describe("Commodity chart point markers", () => {
+  it.each(["60000", "0.000000000000000000000001"])(
+    "draws one price at its own date and preserves the quote %s",
+    async (price) => {
+      const date = "2026-08-01";
+      renderPage([price], [date]);
+      const instance = await chart();
+      expect(points(instance)).toHaveLength(1);
+      expect(points(instance)[0].every(Number.isFinite)).toBe(true);
+      expect(
+        model(instance).getSeriesByIndex(0).getData().getItemGraphicEl(0),
+      ).toBeDefined();
+      expect(tooltips(instance)(0)).toBe(`${date}<br/>QAMICRO/USD: ${price}`);
+    },
+  );
+
+  it("counts only prices that can be drawn", async () => {
+    renderPage(["6", "7", "NaN"], ["2026-08-01", "invalid", "2026-08-03"]);
+    const instance = await chart();
+    const data = model(instance).getSeriesByIndex(0).getData();
+    expect(data.getItemGraphicEl(0)).toBeDefined();
+    expect(data.getItemGraphicEl(1)).toBeUndefined();
+    expect(data.getItemGraphicEl(2)).toBeUndefined();
+  });
+
+  it("draws multiple prices as a line without point markers", async () => {
+    renderPage(["6", "7"]);
+    const instance = await chart();
+    const data = model(instance).getSeriesByIndex(0).getData();
+    expect(points(instance)).toHaveLength(2);
+    expect(data.getItemGraphicEl(0)).toBeUndefined();
+    expect(data.getItemGraphicEl(1)).toBeUndefined();
+  });
+});
 
 describe("Commodity chart with tiny prices", () => {
   it("labels a nano-price axis with distinct nonzero ticks", async () => {

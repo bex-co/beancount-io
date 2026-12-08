@@ -92,6 +92,11 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
   // its fill in the new one (w5/1299).
   const primaryColor = CHART_PALETTE[isDark ? "dark" : "light"][0];
   const timeAxis = calendarTimeAxis();
+  // A lone drawable price has no line segment, so give it its own marker.
+  const singlePoint =
+    chartData.filter(
+      ([date, value]) => Number.isFinite(date) && Number.isFinite(value),
+    ).length === 1;
 
   const option: EChartsOption = {
     // Ledger dates are plotted as UTC days (calendarTimeAxis).
@@ -125,7 +130,8 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
         name: `${commodity.base}/${commodity.quote}`,
         type: "line" as const,
         data: chartData,
-        showSymbol: false,
+        showSymbol: singlePoint,
+        ...(singlePoint ? { symbol: "circle" as const, symbolSize: 8 } : {}),
         // A price holds from its date until the next one.
         step: "end",
         lineStyle: {
