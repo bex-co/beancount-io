@@ -128,9 +128,10 @@ def test_the_ambiguity_example_is_one_shell_word(book: Path) -> None:
     (example,) = re.findall(r"For example: (--csv .+)", " ".join((refused.stdout + refused.stderr).split()))
     words = shlex.split(example.split('"')[0])
     assert words[0] == "--csv" and len(words) == 2
-    assert "date=Posting Date" in words[1] and "narration=Transaction Description" in words[1]
+    # The tied date names the synonym listed first, the one a bank means (w0/m11).
+    assert "date=Transaction Date" in words[1] and "narration=Transaction Description" in words[1]
     pasted = _import(book, source, "--account", "Assets:Checking", *words)
-    assert "2024-03-13" in pasted["diff"]
+    assert "2024-03-12" in pasted["diff"]
 
 
 def test_remembered_settings_quote_a_spaced_date_format_and_rules_path(book: Path) -> None:

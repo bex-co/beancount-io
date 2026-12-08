@@ -797,33 +797,6 @@ def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
             )
 
 
-# Header names, lowercased, that identify a field beyond doubt. A role is only
-# inferred when exactly one column claims it, so a bank that ships both
-# "Description" and "Memo" is reported as ambiguous rather than
-# guessed at. "Description"-style columns map to narration, never to payee.
-_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "date": ("date", "transaction date", "posting date", "post date", "posted date", "date posted", "booking date"),
-    "amount": ("amount", "transaction amount"),
-    "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out"),
-    "credit": ("credit", "deposit", "deposits", "money in", "paid in"),
-    "payee": ("payee", "merchant", "merchant name", "name", "counterparty"),
-    "narration": (
-        "description",
-        "memo",
-        "details",
-        "narration",
-        "particulars",
-        "transaction description",
-        "original description",
-        "orig description",
-    ),
-    "currency": ("currency", "currency code", "ccy"),
-    "id": ("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
-    "category": ("category",),
-    "status": ("status", "transaction status"),
-}
-
-
 #: Status words for a row not posted yet: it posts later, often at another
 #: amount (w5/614). Card exports spell holds and authorizations many ways, and
 #: `Temporary Hold` or `Pre-authorized` rows were imported as posted (w5/831).
@@ -886,58 +859,6 @@ def _pending_column(headers: list[str], rows: list[dict[str, str]], columns: dic
         if count:
             return header, count
     return None
-
-
-@dataclass(frozen=True)
-class InferredMapping:
-    """A `--csv` spec read off the header row, with what stayed uncertain."""
-
-    spec: str | None
-    ambiguities: list[str]
-    example: str
-
-
-def infer_mapping(headers: list[str] | None) -> InferredMapping | None:
-    """Recognized columns and ambiguities, or None for an unrecognized header.
-
-    A role two columns claim is dropped rather than guessed. An incomplete
-    mapping keeps its ambiguities but has no usable spec. `example` always
-    shows a paste-ready line: tied roles filled with their first claimant in
-    header order, so the ambiguity note can show the `--csv` line that
-    resolves it.
-    """
-    if not headers:
-        return None
-    columns: dict[str, str] = {}
-    ambiguities: list[str] = []
-    first_claimant: dict[str, str] = {}
-    for role, synonyms in _HEADER_SYNONYMS.items():
-        matches = [header for header in headers if header.strip().casefold() in synonyms]
-        if len(matches) == 1:
-            columns[role] = matches[0]
-        elif matches:
-            ambiguities.append(f"{role} ({', '.join(sorted(matches))})")
-            first_claimant[role] = matches[0]
-    if not columns and not ambiguities:
-        return None
-    example_columns = {**columns, **first_claimant}
-    if "amount" in example_columns:
-        example_columns.pop("debit", None)
-        example_columns.pop("credit", None)
-    example = ",".join(f"{role}={example_columns[role]}" for role in _HEADER_SYNONYMS if role in example_columns)
-    if "amount" in columns:
-        columns.pop("debit", None)
-        columns.pop("credit", None)
-    elif "debit" not in columns or "credit" not in columns:
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
-    if "date" not in columns or ("payee" not in columns and "narration" not in columns):
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
-    order = [role for role in _HEADER_SYNONYMS if role in columns]
-    return InferredMapping(
-        spec=",".join(f"{role}={columns[role]}" for role in order),
-        ambiguities=ambiguities,
-        example=example,
-    )
 
 
 def _malformed(source: Path, line: int, exc: csv.Error) -> UsageError:

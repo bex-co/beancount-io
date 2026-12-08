@@ -450,10 +450,18 @@ def _inferred_mapping(
     `--csv auto` fails for any unreadable header. The automatic attempt falls
     back to Python importers only when no columns were recognized at all.
     """
-    from cli.csv_mapper import detect_delimiter, find_header_record, infer_mapping, read_header, shown_header
+    from cli.csv_mapper import (
+        detect_delimiter,
+        direction_word_columns,
+        find_header_record,
+        infer_mapping,
+        read_header,
+        shown_header,
+    )
 
     headers = read_header(source, delimiter=delimiter, encoding=encoding, skip=skip)
-    inferred = infer_mapping(headers)
+    directions = direction_word_columns(source, delimiter=delimiter, encoding=encoding, skip=skip)
+    inferred = infer_mapping(headers, directions)
     if inferred is not None and inferred.ambiguities:
         identical = {
             name for ambiguity in inferred.ambiguities if (name := _identical_ambiguity(ambiguity)) is not None

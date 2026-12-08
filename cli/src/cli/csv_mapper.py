@@ -12,7 +12,7 @@ import hashlib
 import io
 import re
 import unicodedata
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Collection, Generator, Iterator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
@@ -408,6 +408,8 @@ def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
 # inferred when exactly one column claims it, so a bank that ships both
 # "Description" and "Memo" is reported as ambiguous rather than
 # guessed at. "Description"-style columns map to narration, never to payee.
+# Each role lists the name a bank means first: an ambiguity's example names
+# the claimant listed earliest (`Transaction Date` before `Post Date`).
 _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "date": ("date", "transaction date", "posting date", "post date", "posted date", "date posted", "booking date"),
     "amount": ("amount", "transaction amount"),
@@ -448,6 +450,40 @@ _DATE_FORMATS = (
 )
 
 
+#: The engine's direction words (`bea_engine.csv_mapper._DIRECTION_WORDS`):
+#: DEBIT/CREDIT and their abbreviations. A test pins that the two agree.
+DIRECTION_WORDS = frozenset({"debit", "d", "dr", "af", "credit", "c", "cr", "bij"})
+
+# Roles whose column holds a row's text: never one of only direction words.
+_TEXT_ROLES = frozenset({"payee", "narration"})
+
+
+def direction_word_columns(
+    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0
+) -> frozenset[str]:
+    """Headers whose cells hold a value, and only DEBIT/CREDIT words.
+
+    Such a column says each row's direction, so `infer_mapping` never takes
+    it for the narration: Chase's checking export heads its DEBIT/CREDIT
+    column `Details`, and following the example that named it booked every
+    narration as "DEBIT" or "CREDIT". An unreadable file names none; the
+    import refuses it on its own terms.
+    """
+    only_words: dict[str, bool] = {}
+    try:
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+            for _line, row in rows:
+                if _is_header_repeat(row, headers):
+                    continue
+                for header in headers:
+                    cell = row.get(header, "").strip().casefold()
+                    if cell:
+                        only_words[header] = only_words.get(header, True) and cell in DIRECTION_WORDS
+    except (OSError, UsageError):
+        return frozenset()
+    return frozenset(header for header, only in only_words.items() if only)
+
+
 @dataclass(frozen=True)
 class InferredMapping:
     """A `--csv` spec read off the header row, with what stayed uncertain."""
@@ -462,14 +498,15 @@ def _spec_column(column: str) -> str:
     return '"' + column.replace('"', '""') + '"' if "," in column or '"' in column else column
 
 
-def infer_mapping(headers: list[str] | None) -> InferredMapping | None:
+def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] = ()) -> InferredMapping | None:
     """Recognized columns and ambiguities, or None for an unrecognized header.
 
     A role two columns claim is dropped rather than guessed. An incomplete
     mapping keeps its ambiguities but has no usable spec. `example` always
-    shows a paste-ready line: tied roles filled with their first claimant in
-    header order, so the ambiguity note can show the `--csv` line that
-    resolves it.
+    shows a paste-ready line: tied roles filled with the claimant whose name
+    `_HEADER_SYNONYMS` lists first, so the ambiguity note can show the
+    `--csv` line that resolves it. `direction_columns`
+    (`direction_word_columns`) never claim payee or narration.
     """
     if not headers:
         return None
@@ -477,12 +514,16 @@ def infer_mapping(headers: list[str] | None) -> InferredMapping | None:
     ambiguities: list[str] = []
     first_claimant: dict[str, str] = {}
     for role, synonyms in _HEADER_SYNONYMS.items():
-        matches = [header for header in headers if header.strip().casefold() in synonyms]
+        matches = [
+            header
+            for header in headers
+            if header.strip().casefold() in synonyms and not (role in _TEXT_ROLES and header in direction_columns)
+        ]
         if len(matches) == 1:
             columns[role] = matches[0]
         elif matches:
             ambiguities.append(f"{role} ({', '.join(sorted(matches))})")
-            first_claimant[role] = matches[0]
+            first_claimant[role] = min(matches, key=lambda header: synonyms.index(header.strip().casefold()))
     if not columns and not ambiguities:
         return None
     example_columns = {**columns, **first_claimant}
