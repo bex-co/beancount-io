@@ -144,6 +144,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.xl,
       fontWeight: fontWeights.medium,
       color: theme.black90,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     sectionHeader: {
       flexDirection: "row",

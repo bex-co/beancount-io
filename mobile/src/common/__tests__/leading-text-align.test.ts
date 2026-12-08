@@ -14,6 +14,8 @@ const SURFACES: [string, string][] = [
   ["screens/setting/list-item.tsx", "title"],
   ["screens/home-screen/components/spending-card.tsx", "subtitle"],
   ["screens/home-screen/components/budget-card.tsx", "emptyText"],
+  // The drawer's brand wordmark beside the app icon (w23-routine/286).
+  ["components/ledger-drawer/ledger-drawer.tsx", "brandText"],
   ["components/ledger-drawer/ledger-drawer.tsx", "menuItemText"],
   ["screens/add-budget-screen/add-budget-screen.tsx", "help"],
   ["screens/add-budget-screen/add-budget-screen.tsx", "error"],
