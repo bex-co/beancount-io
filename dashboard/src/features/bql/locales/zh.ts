@@ -46,6 +46,32 @@ const zhBql: Record<string, TranslationEntry> = {
     message: "行数：{count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "找不到已保存的查询“{name}”。",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "请按名称选择一条已保存的查询。{names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "此账本没有已保存的查询。",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message: "请输入一条已保存查询的名称。如果名称中有空格，请用引号括起来。",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "请检查已保存查询名称中的引号和反斜杠。",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message: "已保存的查询有语法错误。请在账本文件中检查这条查询的 BQL。",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message: "未知列“{column}”。请对照此查询可选择的列检查其拼写。",
     description:

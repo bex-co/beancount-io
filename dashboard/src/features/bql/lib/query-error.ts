@@ -18,6 +18,21 @@ export interface QueryErrorFeedback {
 const UNKNOWN_COLUMN_PATTERN =
   /\bcolumn '([A-Za-z_][A-Za-z0-9_.]{0,63})' not found\b/;
 
+const STORED_QUERY_NOT_FOUND = /^Query '([\s\S]*)' not found\.$/;
+const STORED_QUERY_NAMES_PREFIX = "run needs a stored query name: ";
+const STORED_QUERY_ERRORS = new Map([
+  ["This ledger has no stored queries.", "bql.errors.noStoredQueries"],
+  ["run accepts one stored query name.", "bql.errors.storedQueryOneName"],
+  [
+    "Close the quote in the stored query name.",
+    "bql.errors.storedQueryMalformedName",
+  ],
+  [
+    "Complete the escape in the stored query name.",
+    "bql.errors.storedQueryMalformedName",
+  ],
+]);
+
 /**
  * A syntax-error token the page may quote: short and free of angle brackets
  * and quotes, so it cannot carry arbitrary server text, or one lone quote
@@ -215,9 +230,9 @@ function characterAtByteOffset(
  * Resolve a query error to editor feedback. A recognized engine diagnostic —
  * an unknown column, function or table, a parser error, an ungrouped column,
  * a wrong argument count, a type error or one of the ledger's refusals of BQL
- * it cannot run or of a query too large — is explained with only validated
- * short identifiers and counts interpolated; everything else falls back to
- * the shared, generic mapping — raw server messages are never shown.
+ * it cannot run or of a query too large — is explained with recognized
+ * values interpolated. Stored query commands also explain name errors. Other
+ * messages use the shared generic mapping.
  */
 export function getQueryErrorFeedback(
   error: unknown,
@@ -226,6 +241,24 @@ export function getQueryErrorFeedback(
   if (CombinedGraphQLErrors.is(error)) {
     for (const gqlError of error.errors) {
       if (gqlError.extensions?.code !== "BAD_USER_INPUT") continue;
+      const storedName = STORED_QUERY_NOT_FOUND.exec(gqlError.message);
+      if (storedName) {
+        return {
+          key: "bql.errors.storedQueryNotFound",
+          params: { name: storedName[1] },
+        };
+      }
+      if (gqlError.message.startsWith(STORED_QUERY_NAMES_PREFIX)) {
+        return {
+          key: "bql.errors.storedQueryNames",
+          params: {
+            names: gqlError.message.slice(STORED_QUERY_NAMES_PREFIX.length),
+          },
+        };
+      }
+      const storedQueryError = STORED_QUERY_ERRORS.get(gqlError.message);
+      if (storedQueryError) return { key: storedQueryError };
+
       const match = UNKNOWN_COLUMN_PATTERN.exec(gqlError.message);
       if (match) {
         return {
@@ -234,6 +267,11 @@ export function getQueryErrorFeedback(
         };
       }
       const syntax = SYNTAX_ERROR_PATTERN.exec(gqlError.message);
+      const found = FOUND_TOKEN_PATTERN.exec(gqlError.message);
+      if ((syntax || found) && query && /^\s*\.?run\s/i.test(query)) {
+        // The engine offset points into the stored BQL, outside the editor.
+        return { key: "bql.errors.storedQuerySyntax" };
+      }
       if (syntax) {
         return {
           key: "bql.errors.syntaxError",
@@ -241,7 +279,6 @@ export function getQueryErrorFeedback(
           params: { token: syntax[2], position: String(Number(syntax[1]) + 1) },
         };
       }
-      const found = FOUND_TOKEN_PATTERN.exec(gqlError.message);
       const position =
         found && query !== undefined
           ? characterAtByteOffset(query, Number(found[1]), found[2])

@@ -47,6 +47,34 @@ const enBql: Record<string, TranslationEntry> = {
     message: "Rows: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Stored query “{name}” was not found.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Choose one of the stored queries by name. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "This ledger has no stored queries.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Use one stored query name. Put names that contain spaces in quotes.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "Check the quotes and backslashes in the stored query name.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "The stored query has a syntax error. Check its BQL in the ledger file.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Unknown column “{column}”. Check its spelling against the columns this query can select.",

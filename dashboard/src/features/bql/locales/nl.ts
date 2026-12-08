@@ -48,6 +48,35 @@ const nlBql: Record<string, TranslationEntry> = {
     message: "Rijen: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "De opgeslagen query ‘{name}’ is niet gevonden.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Kies een opgeslagen query op naam. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Dit grootboek bevat geen opgeslagen query’s.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Geef één naam van een opgeslagen query op. Zet namen met spaties tussen aanhalingstekens.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Controleer de aanhalingstekens en backslashes in de naam van de opgeslagen query.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "De opgeslagen query bevat een syntaxisfout. Bekijk de BQL-code in het grootboekbestand.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Onbekende kolom ‘{column}’. Controleer de spelling aan de hand van de kolommen die deze query kan selecteren.",

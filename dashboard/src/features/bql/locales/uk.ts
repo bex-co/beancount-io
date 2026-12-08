@@ -47,6 +47,35 @@ const ukBql: Record<string, TranslationEntry> = {
     message: "Рядків: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Збережений запит «{name}» не знайдено.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Виберіть один зі збережених запитів за назвою. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "У цій книзі немає збережених запитів.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Укажіть назву одного збереженого запиту. Назви з пробілами візьміть у лапки.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Перевірте лапки та зворотні скісні риски в назві збереженого запиту.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "Збережений запит містить синтаксичну помилку. Перевірте його код BQL у файлі книги.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Невідомий стовпець «{column}». Перевірте його написання за списком стовпців, які може вибрати цей запит.",

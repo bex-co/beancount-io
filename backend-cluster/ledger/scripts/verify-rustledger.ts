@@ -339,6 +339,43 @@ async function verifyDecimalContextText(): Promise<void> {
   );
 }
 
+async function verifyStoredQueries(): Promise<void> {
+  const query = "SELECT ACCOUNT AS cash WHERE account ~ 'Cash';";
+  const source = `2026-01-01 open Assets:Cash USD
+2026-01-01 open Equity:Opening-Balances USD
+2026-01-02 * "Opening"
+  Assets:Cash 12.00 USD
+  Equity:Opening-Balances -12.00 USD
+include "stored.bean"
+`;
+  const storedName = String.raw`cash "on hand" \ USD`;
+  const stored = `2026-01-03 query "qa-cash" ${JSON.stringify(query)}
+2026-01-04 query ${JSON.stringify(storedName)} ${JSON.stringify(query)}
+2026-01-05 query "qa-cash" "SELECT 0"
+2026-01-05 query "print ledger" "PRINT"
+2026-01-05 query "invalid" "SELECT account WHERE )"
+`;
+  const shell = new LedgerShellService(
+    fileMapRepoFactory({ "main.bean": source, "stored.bean": stored }) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/stored-queries", userId: undefined };
+  const direct = await shell.queryShell({ ...params, query });
+  deepStrictEqual(direct.table?.rows, [["Assets:Cash"]]);
+  for (const command of ["run qa-cash", ".run qa-cash", `RUN ${JSON.stringify(storedName)}`]) {
+    deepStrictEqual(await shell.queryShell({ ...params, query: command }), direct);
+  }
+  deepStrictEqual(
+    await shell.queryShellText({ ...params, query: 'run "print ledger"' }),
+    await shell.queryShellText({ ...params, query: "PRINT" }),
+  );
+  await rejects(() => shell.queryShell({ ...params, query: "run invalid" }), {
+    name: BadUserInputError.name,
+    message: /Invalid BQL query:.*syntax error/,
+  });
+  console.log("✓ named queries from an included Beancount file use the ordinary BQL and PRINT paths");
+}
+
 /**
  * w31-routine/143: the engine answers `getprice`, and `convert` of an amount or of
  * units without cost, through one hop via a third currency, where stock
@@ -12804,6 +12841,7 @@ poptag #qa-pushed
   await verifyBqlOracle();
   // w31-routine/117: and the text table rounds BQL arithmetic like stock.
   await verifyDecimalContextText();
+  await verifyStoredQueries();
   // w31-routine/143: and the price lookups that chain where stock does not.
   await verifyChainedPriceLookup();
   // w31-routine/166: and the price row order backend-v2's holdings settle from.

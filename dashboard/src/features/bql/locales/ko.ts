@@ -43,6 +43,34 @@ const koBql: Record<string, TranslationEntry> = {
     message: "행: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "저장된 쿼리 ‘{name}’을(를) 찾을 수 없습니다.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "저장된 쿼리 중 하나를 이름으로 선택하세요. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "이 장부에 저장된 쿼리가 없습니다.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "저장된 쿼리 이름을 하나만 입력하세요. 이름에 공백이 있으면 따옴표로 감싸세요.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "저장된 쿼리 이름에 있는 따옴표와 역슬래시를 확인하세요.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "저장된 쿼리에 구문 오류가 있습니다. 장부 파일에서 해당 쿼리의 BQL을 확인하세요.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "알 수 없는 열 “{column}”입니다. 이 쿼리에서 선택할 수 있는 열과 철자를 비교해 확인하세요.",

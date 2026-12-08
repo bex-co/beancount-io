@@ -48,6 +48,35 @@ const frBql: Record<string, TranslationEntry> = {
     message: "Lignes : {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "La requête enregistrée « {name} » est introuvable.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Choisissez une requête enregistrée par son nom. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Ce livre comptable ne contient aucune requête enregistrée.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Indiquez un seul nom de requête enregistrée. Mettez les noms qui contiennent des espaces entre guillemets.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Vérifiez les guillemets et les barres obliques inverses dans le nom de la requête enregistrée.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "La requête enregistrée contient une erreur de syntaxe. Vérifiez son code BQL dans le fichier du livre comptable.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Colonne inconnue « {column} ». Vérifiez son orthographe parmi les colonnes que cette requête peut sélectionner.",

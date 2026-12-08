@@ -47,6 +47,35 @@ const ruBql: Record<string, TranslationEntry> = {
     message: "Строк: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Сохранённый запрос «{name}» не найден.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Выберите один из сохранённых запросов по имени. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "В этой книге нет сохранённых запросов.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Укажите имя одного сохранённого запроса. Заключите имена с пробелами в кавычки.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Проверьте кавычки и обратные косые черты в имени сохранённого запроса.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "В сохранённом запросе есть синтаксическая ошибка. Проверьте его код BQL в файле книги.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Неизвестный столбец «{column}». Проверьте его написание по списку столбцов, которые может выбрать этот запрос.",

@@ -48,6 +48,34 @@ const skBql: Record<string, TranslationEntry> = {
     message: "Riadky: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Uložený dopyt „{name}“ sa nenašiel.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Vyberte jeden z uložených dopytov podľa názvu. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Táto účtovná kniha neobsahuje žiadne uložené dopyty.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Zadajte názov jedného uloženého dopytu. Názvy s medzerami vložte do úvodzoviek.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "Skontrolujte úvodzovky a spätné lomky v názve uloženého dopytu.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "Uložený dopyt obsahuje syntaktickú chybu. Skontrolujte jeho kód BQL v súbore účtovnej knihy.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Neznámy stĺpec „{column}“. Skontrolujte jeho pravopis podľa stĺpcov, ktoré môže tento dotaz vybrať.",

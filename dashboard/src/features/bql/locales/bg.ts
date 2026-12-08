@@ -48,6 +48,35 @@ const bgBql: Record<string, TranslationEntry> = {
     message: "Редове: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Запазената заявка „{name}“ не е намерена.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Изберете една от запазените заявки по име. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "В този регистър няма запазени заявки.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Въведете едно име на запазена заявка. Ако името съдържа интервали, поставете го в кавички.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Проверете кавичките и обратните наклонени черти в името на запазената заявка.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "В запазената заявка има синтактична грешка. Проверете нейния BQL във файла на регистъра.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Непозната колона „{column}“. Проверете изписването ѝ спрямо колоните, които тази заявка може да избере.",

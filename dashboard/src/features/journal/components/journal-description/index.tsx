@@ -69,7 +69,14 @@ export function JournalDescription({
   if (isJournalPrice(directive))
     return <PriceDescription directive={directive} compact={compact} />;
   if (isJournalQuery(directive))
-    return <QueryDescription directive={directive} compact={compact} />;
+    return (
+      <QueryDescription
+        directive={directive}
+        ledgerOwner={ledgerOwner}
+        ledgerName={ledgerName}
+        compact={compact}
+      />
+    );
   if (directive.directive_type === DirectiveType.COMMODITY) {
     const name = directive.meta?.name;
     return (

@@ -533,6 +533,16 @@ const textCases: {
       "2016-01-02  -2.5   memo\n",
   },
   {
+    name: "named ledger query",
+    query: 'run "cash accounts"',
+    table: {
+      types: [{ name: "account", dtype: "str" }],
+      rows: [["Assets:Cash"]],
+      t: "table",
+    },
+    text: "  account  \n-----------\nAssets:Cash\n",
+  },
+  {
     name: "PRINT directives with multiline postings",
     query: "PRINT",
     table: {

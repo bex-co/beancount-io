@@ -48,6 +48,35 @@ const ptBql: Record<string, TranslationEntry> = {
     message: "Linhas: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "A consulta salva “{name}” não foi encontrada.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Escolha uma das consultas salvas pelo nome. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Este livro contábil não tem consultas salvas.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Informe o nome de uma única consulta salva. Coloque nomes com espaços entre aspas.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Confira as aspas e as barras invertidas no nome da consulta salva.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "A consulta salva tem um erro de sintaxe. Confira seu BQL no arquivo do livro contábil.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Coluna desconhecida “{column}”. Verifique a grafia em relação às colunas que esta consulta pode selecionar.",

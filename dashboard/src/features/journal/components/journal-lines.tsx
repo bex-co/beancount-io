@@ -324,7 +324,12 @@ function LineRows({
             {!transaction && !balance && !document && (
               // Notes, prices and other directives on one line.
               <span className="min-w-0 truncate text-muted-foreground">
-                <JournalDescription directive={directive} compact />
+                <JournalDescription
+                  directive={directive}
+                  ledgerOwner={ledgerOwner}
+                  ledgerName={ledgerName}
+                  compact
+                />
               </span>
             )}
           </div>

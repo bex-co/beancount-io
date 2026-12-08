@@ -44,6 +44,34 @@ const jaBql: Record<string, TranslationEntry> = {
     message: "行数: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "保存済みクエリ「{name}」が見つかりませんでした。",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "保存済みクエリを名前で指定してください。{names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "この帳簿に保存済みクエリはありません。",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "保存済みクエリの名前を1つ指定してください。空白を含む名前は引用符で囲んでください。",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "保存済みクエリ名の引用符とバックスラッシュを確認してください。",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "保存済みクエリに構文エラーがあります。帳簿ファイルでクエリの BQL を確認してください。",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "不明な列「{column}」です。このクエリで選択できる列と綴りを照合してください。",

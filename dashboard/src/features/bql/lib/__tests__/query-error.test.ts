@@ -14,6 +14,50 @@ const UNKNOWN_COLUMN_MESSAGE =
   "Invalid BQL query: Query execution error: column 'nonexistent_column' not found";
 
 describe("getQueryErrorFeedback", () => {
+  it.each([
+    [
+      "Query 'cash today' not found.",
+      { key: "bql.errors.storedQueryNotFound", params: { name: "cash today" } },
+    ],
+    [
+      'run needs a stored query name: "cash", "cash today"',
+      {
+        key: "bql.errors.storedQueryNames",
+        params: { names: '"cash", "cash today"' },
+      },
+    ],
+    [
+      "This ledger has no stored queries.",
+      { key: "bql.errors.noStoredQueries" },
+    ],
+    [
+      "run accepts one stored query name.",
+      { key: "bql.errors.storedQueryOneName" },
+    ],
+    [
+      "Close the quote in the stored query name.",
+      { key: "bql.errors.storedQueryMalformedName" },
+    ],
+    [
+      "Complete the escape in the stored query name.",
+      { key: "bql.errors.storedQueryMalformedName" },
+    ],
+  ])("explains a stored query command refusal %s", (message, feedback) => {
+    expect(
+      getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
+    ).toEqual(feedback);
+  });
+
+  it("does not point into the command when the stored BQL cannot parse", () => {
+    const error = graphQLError(
+      "Invalid BQL query: syntax error at position 35: found ')' expected identifier",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, 'RUN "cash today"')).toEqual({
+      key: "bql.errors.storedQuerySyntax",
+    });
+  });
+
   it("names the column from the engine's unknown-column diagnostic", () => {
     expect(
       getQueryErrorFeedback(

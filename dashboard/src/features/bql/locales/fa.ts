@@ -48,6 +48,34 @@ const faBql: Record<string, TranslationEntry> = {
     message: "ردیف‌ها: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "پرسمان ذخیره‌شده «{name}» پیدا نشد.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "یکی از پرسمان‌های ذخیره‌شده را با نام آن انتخاب کنید. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "این دفتر هیچ پرسمان ذخیره‌شده‌ای ندارد.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "نام یک پرسمان ذخیره‌شده را وارد کنید. اگر نام فاصله دارد، آن را داخل گیومه بگذارید.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message: "گیومه‌ها و ممیزهای وارونه را در نام پرسمان ذخیره‌شده بررسی کنید.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "پرسمان ذخیره‌شده خطای نحوی دارد. کد BQL آن را در فایل دفتر بررسی کنید.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "ستون ناشناخته «{column}». املای آن را با ستون‌هایی که این پرس‌وجو می‌تواند انتخاب کند بررسی کنید.",

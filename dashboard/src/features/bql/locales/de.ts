@@ -48,6 +48,36 @@ const deBql: Record<string, TranslationEntry> = {
     message: "Zeilen: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "Die gespeicherte Abfrage „{name}“ wurde nicht gefunden.",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message:
+      "Wählen Sie eine gespeicherte Abfrage anhand ihres Namens aus. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Dieses Hauptbuch enthält keine gespeicherten Abfragen.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Geben Sie genau einen Abfragenamen an. Setzen Sie Namen mit Leerzeichen in Anführungszeichen.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Prüfen Sie die Anführungszeichen und umgekehrten Schrägstriche im Namen der gespeicherten Abfrage.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "Die gespeicherte Abfrage enthält einen Syntaxfehler. Prüfen Sie ihren BQL-Code in der Hauptbuchdatei.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Unbekannte Spalte „{column}“. Prüfen Sie die Schreibweise anhand der Spalten, die diese Abfrage auswählen kann.",

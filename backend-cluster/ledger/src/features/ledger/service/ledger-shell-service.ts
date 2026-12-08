@@ -23,6 +23,7 @@ import {
   queryResultToText,
 } from "./ledger-shell-mappers";
 import { bqlComplexityRefusal } from "./bql-complexity";
+import { readStoredQueryCommand, resolveStoredQuery } from "./stored-query";
 import { stripBqlBlockComments } from "./bql-comments";
 import { withMetaAsWritten } from "./bql-meta-order";
 import {
@@ -109,9 +110,9 @@ function withSourceHeaders(result: QueryResult, folded: string): QueryResult {
 /**
  * Compatibility DTO shared with existing dashboard/generated clients.
  * Rustledger 0.21 exposes BQL table results only, so `queryShell()` currently
- * returns the `table` arm; Fava-only interactive commands such as `.help` and
- * an empty `run` are rejected as unsupported input. Keep the text arm until a
- * coordinated GraphQL/dashboard contract migration removes it.
+ * returns the `table` arm. Named `run` and `.run` commands return the stored
+ * statement's result. An empty command lists the available names in a user
+ * input error. Keep the text arm until a coordinated contract migration.
  */
 export type ShellQueryResult = {
   resultType: "table" | "text";
@@ -182,16 +183,26 @@ export class LedgerShellService implements ILedgerShellService {
     ledgerId: string,
     userId: string | undefined,
     query: string,
-  ): Promise<{ result: QueryResult; aliases: SelectAliasInfo }> {
-    // Before the ledger is even loaded: an over-scale query is refused on this
-    // thread, so it never reaches a worker (and never costs a FileMap fetch or
-    // a megabyte-sized structured clone). See `bql-complexity.ts`.
-    const refusal = bqlComplexityRefusal(query);
-    if (refusal !== undefined) throw new BadUserInputError(refusal, "query");
+  ): Promise<{
+    result: QueryResult;
+    aliases: SelectAliasInfo;
+    normalized: string;
+  }> {
+    const command = readStoredQueryCommand(query);
+    // Direct BQL is checked before fetching a FileMap. A named query needs the
+    // authorized snapshot first so we can check its stored BQL before execution.
+    if (!command) assertBqlComplexity(query);
     const { files, entryPoint, repoPaths } = await this.loadLedger(
       ledgerId,
       userId,
     );
+    let parsed: Promise<LedgerSnapshot> | undefined;
+    const snapshot = () =>
+      (parsed ??= parseLedgerFiles(files, entryPoint, { repoPaths }));
+    if (command) {
+      query = resolveStoredQuery(command.name, (await snapshot()).directives);
+      assertBqlComplexity(query);
+    }
     const folded = foldBqlWhitespace(query);
     // Plan on the normalized text, not the folded one: the comment, alias-
     // quote and table-quote stages rewrite supported spellings (`AS "d"`,
@@ -210,10 +221,11 @@ export class LedgerShellService implements ILedgerShellService {
     const result = await queryLedgerFilesResult(
       files,
       entryPoint,
-      plan.kind === "fill" ? normalizeBqlQueryForEngine(plan.query) : normalized,
+      plan.kind === "fill"
+        ? normalizeBqlQueryForEngine(plan.query)
+        : normalized,
     );
     assertQuerySucceeded(result);
-    const snapshot = () => parseLedgerFiles(files, entryPoint, { repoPaths });
     const answer =
       plan.kind === "fill"
         ? applyDiscrepancy(result, plan, balanceDiffs(await snapshot()))
@@ -226,7 +238,7 @@ export class LedgerShellService implements ILedgerShellService {
       aliases.roots,
       async () => (await snapshot()).directives,
     );
-    return { result: ordered, aliases };
+    return { result: ordered, aliases, normalized };
   }
 
   async queryShell(params: {
@@ -245,10 +257,14 @@ export class LedgerShellService implements ILedgerShellService {
     query: string;
   }): Promise<ShellTextResult> {
     const { ledgerId, userId, query } = params;
-    const { result, aliases } = await this.runQuery(ledgerId, userId, query);
+    const { result, aliases, normalized } = await this.runQuery(
+      ledgerId,
+      userId,
+      query,
+    );
     // The engine answers the same normalized text from the snapshot's
     // entries; as text it is Beancount, not a one-column table (w31-routine/418).
-    if (isPlainPrint(normalizeBqlQueryForEngine(query))) {
+    if (isPlainPrint(normalized)) {
       return { text: stockPrintText(result), rowCount: result.rows.length };
     }
     return {
@@ -256,6 +272,11 @@ export class LedgerShellService implements ILedgerShellService {
       rowCount: result.rows.length,
     };
   }
+}
+
+function assertBqlComplexity(query: string): void {
+  const refusal = bqlComplexityRefusal(query);
+  if (refusal !== undefined) throw new BadUserInputError(refusal, "query");
 }
 
 /**

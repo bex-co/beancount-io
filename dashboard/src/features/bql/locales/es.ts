@@ -48,6 +48,35 @@ const esBql: Record<string, TranslationEntry> = {
     message: "Filas: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "No se encontró la consulta guardada «{name}».",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Elige una consulta guardada por su nombre. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Este libro contable no tiene consultas guardadas.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Indica un solo nombre de consulta guardada. Escribe entre comillas los nombres que contengan espacios.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Revisa las comillas y las barras inversas en el nombre de la consulta guardada.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "La consulta guardada tiene un error de sintaxis. Revisa su BQL en el archivo del libro contable.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Columna desconocida «{column}». Revisa su ortografía frente a las columnas que esta consulta puede seleccionar.",

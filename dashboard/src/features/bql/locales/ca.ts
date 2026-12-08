@@ -48,6 +48,35 @@ const caBql: Record<string, TranslationEntry> = {
     message: "Files: {count}",
     description: "Row count for large query results",
   },
+  "bql.errors.storedQueryNotFound": {
+    message: "No s’ha trobat la consulta desada «{name}».",
+    description: "The stored query requested by its {name} does not exist",
+  },
+  "bql.errors.storedQueryNames": {
+    message: "Trieu una de les consultes desades pel nom. {names}",
+    description:
+      "The run command needs a query name; {names} lists the available names",
+  },
+  "bql.errors.noStoredQueries": {
+    message: "Aquest llibre comptable no té consultes desades.",
+    description: "The ledger contains no stored queries to run",
+  },
+  "bql.errors.storedQueryOneName": {
+    message:
+      "Indiqueu un sol nom de consulta desada. Poseu entre cometes els noms que continguin espais.",
+    description: "The run command takes a single name, which can be quoted",
+  },
+  "bql.errors.storedQueryMalformedName": {
+    message:
+      "Comproveu les cometes i les barres inverses al nom de la consulta desada.",
+    description:
+      "The name in a run command has an unclosed quote or incomplete escape",
+  },
+  "bql.errors.storedQuerySyntax": {
+    message:
+      "La consulta desada conté un error de sintaxi. Reviseu el seu BQL al fitxer del llibre comptable.",
+    description: "The BQL body of the selected stored query cannot be parsed",
+  },
   "bql.errors.unknownColumn": {
     message:
       "Columna desconeguda «{column}». Comproveu-ne l’ortografia amb les columnes que aquesta consulta pot seleccionar.",
