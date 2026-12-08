@@ -94,6 +94,9 @@ const SURFACES: [string, string][] = [
   // Shared valuation caption above Home and Account Detail charts
   // (w23-routine/289).
   ["components/chart-caption/index.ts", "captionText"],
+  // Ledger file browser subfolder breadcrumb beside the back chevron
+  // (w23-routine/291).
+  ["screens/ledger-file-browser-screen/index.tsx", "breadcrumbText"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {

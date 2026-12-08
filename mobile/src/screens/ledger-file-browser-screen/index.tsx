@@ -136,6 +136,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: 13,
       color: theme.black80,
       fontWeight: "500",
+      textAlign: LEADING_TEXT_ALIGN,
     },
     row: {
       flexDirection: "row",
