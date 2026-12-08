@@ -26,6 +26,9 @@ function Switch({
         data-slot="switch-thumb"
         className={cn(
           "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0",
+          // In Persian the thumb starts at the track's right end, so on moves
+          // it left (w5/1302). Same specificity, later in the sheet: it wins.
+          "rtl:data-[state=checked]:-translate-x-5",
           "forced-colors:bg-[CanvasText] forced-colors:data-[state=checked]:bg-[HighlightText]",
         )}
       />
