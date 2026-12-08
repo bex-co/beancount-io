@@ -211,12 +211,14 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       fontSize: fontSizes.sm,
       lineHeight: 20,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     error: {
       marginTop: space.sm,
       color: theme.error,
       fontSize: fontSizes.sm,
       lineHeight: 20,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 

@@ -77,6 +77,10 @@ const SURFACES: [string, string][] = [
     "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
     "saveError",
   ],
+  // Open Account's composed-name preview and validation/existing/submit errors
+  // (w23-routine/284).
+  ["screens/open-account-screen/open-account-screen.tsx", "preview"],
+  ["screens/open-account-screen/open-account-screen.tsx", "error"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
