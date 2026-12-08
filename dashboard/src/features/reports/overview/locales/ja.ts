@@ -31,11 +31,6 @@ const jaOverview: Record<string, TranslationEntry> = {
     message: "キャッシュフロー",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "元帳の概要情報の読み込みに失敗しました。後でもう一度お試しください。",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "概要データを読み込み中…",
     description: "Loading message for overview data",

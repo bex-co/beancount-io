@@ -31,10 +31,6 @@ const koOverview: Record<string, TranslationEntry> = {
     message: "현금 흐름",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message: "장부 개요 정보를 불러오지 못했습니다. 나중에 다시 시도해 주세요.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "개요 데이터 불러오는 중…",
     description: "Loading message for overview data",

@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/common/components/ui/card";
+import { Card, CardContent } from "@/common/components/ui/card";
 import { LedgerPage } from "@/common/components/ledger-page";
 import {
   useMemo,
@@ -15,13 +9,7 @@ import {
 } from "react";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  FileUp,
-  Filter,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, FileUp, Filter } from "lucide-react";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { useQuery } from "@apollo/client/react";
 import {
@@ -40,10 +28,7 @@ import { useLedger } from "@/common/hooks/use-ledger";
 import { RelatedLinks } from "@/common/components/related-links";
 import { ErrorBoundary } from "@/common/components/error-boundary";
 import { useTranslations } from "@/common/hooks/use-translations";
-import {
-  getErrorMessageKey,
-  isTooManyIntervalsError,
-} from "@/common/lib/errors/error-message";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { overviewQueryDefaults } from "./constants";
 import { ReadmeCard } from "@/common/components/readme-card";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
@@ -66,7 +51,11 @@ import {
   useDashboardLayout,
 } from "./hooks/use-dashboard-layout";
 import { useAccountMeta } from "./hooks/use-account-meta";
-import { ReportEmptyState } from "@/common/components/state-components";
+import {
+  ReportEmptyState,
+  ReportErrorState,
+} from "@/common/components/state-components";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { hasOverviewActivity, toLocalISODate } from "./lib/overview-utils";
 import {
   describeLatestNetWorth,
@@ -186,6 +175,7 @@ export default function LedgerOverviewPage() {
   const customizeOpener = useRef<HTMLElement | null>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const ledgerFilters = useLedgerSearchParams();
+  const { account, filter, time } = ledgerFilters.searchParams;
   const invertIncomeLiabilitiesEquity =
     getInvertIncomeLiabilitiesEquity(ledgerData);
 
@@ -194,12 +184,13 @@ export default function LedgerOverviewPage() {
     data,
     loading: overviewLoading,
     error,
+    refetch: refetchOverview,
   } = useQuery(GetLedgerOverviewDocument, {
     variables: {
-      ledgerId: ledgerId,
-      account: ledgerFilters.searchParams.account,
-      filter: ledgerFilters.searchParams.filter,
-      time: ledgerFilters.searchParams.time,
+      ledgerId,
+      account,
+      filter,
+      time,
       ...overviewQueryDefaults,
     },
     fetchPolicy: "cache-first",
@@ -209,16 +200,31 @@ export default function LedgerOverviewPage() {
     data: valuationData,
     loading: valuationLoading,
     error: valuationError,
+    refetch: refetchValuation,
   } = useQuery(GetLedgerOverviewValuationDocument, {
     variables: {
-      ledgerId: ledgerId,
-      account: ledgerFilters.searchParams.account,
-      filter: ledgerFilters.searchParams.filter,
-      time: ledgerFilters.searchParams.time,
+      ledgerId,
+      account,
+      filter,
+      time,
       interval: overviewQueryDefaults.interval,
     },
     fetchPolicy: "cache-first",
   });
+  const { failure, retrying, retry } = useQueryRetry(
+    error,
+    async () => {
+      // Keep the retry busy until both primary reads settle, even if one
+      // fails while the other is still pending.
+      const results = await Promise.allSettled([
+        refetchOverview(),
+        refetchValuation(),
+      ]);
+      const rejected = results.find((result) => result.status === "rejected");
+      if (rejected) throw rejected.reason;
+    },
+    JSON.stringify([ledgerId, account, filter, time]),
+  );
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
 
@@ -247,7 +253,6 @@ export default function LedgerOverviewPage() {
   });
   const selectedDate = month.selectedDate;
   const latestDate = month.dates.at(-1);
-  const time = ledgerFilters.searchParams.time;
   const positionPeriod = useMemo(
     () =>
       financialPositionPeriod({
@@ -298,7 +303,42 @@ export default function LedgerOverviewPage() {
   // flight — the URL/filters already name the new scope. Both reads gate the
   // page, so a balance is never drawn at cost and then redrawn at market.
   let reportState: ReactNode;
-  if (overviewLoading || valuationLoading) {
+  if (failure) {
+    const messageKey = getErrorMessageKey(failure);
+    const filterRefused =
+      messageKey === "common.errors.invalidTimeFilter" ||
+      messageKey === "common.errors.invalidAccountFilter" ||
+      messageKey === "common.errors.invalidFilterExpression";
+    reportState = (
+      <ReportErrorState
+        error={failure}
+        onRetry={
+          filterRefused || messageKey === "common.errors.badUserInput"
+            ? undefined
+            : retry
+        }
+        retrying={retrying}
+      >
+        {filterRefused && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() =>
+              ledgerFilters.setSearchParams({
+                time: "",
+                account: "",
+                filter: "",
+              })
+            }
+          >
+            {t("component.searchControls.clearAll")}
+          </Button>
+        )}
+      </ReportErrorState>
+    );
+  } else if (overviewLoading || valuationLoading) {
     reportState = (
       <div className="space-y-6 md:space-y-8">
         <Card>
@@ -320,38 +360,11 @@ export default function LedgerOverviewPage() {
         </Card>
       </div>
     );
-  } else if (error) {
-    reportState = (
-      <div className="space-y-6 md:space-y-8">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 tracking-tight">
-              <AlertCircle className="h-5 w-5" />
-              {t("component.errorState.title")}
-            </CardTitle>
-            {/* "Please try again later" cannot help a refusal the same read
-                meets every time; its message says what to change (w31-routine/394). */}
-            {!isTooManyIntervalsError(error) && (
-              <CardDescription>
-                {t("page.overview.failedToLoad")}
-              </CardDescription>
-            )}
-          </CardHeader>
-          <CardContent>
-            <Alert variant="destructive">
-              <AlertDescription>
-                {t(getErrorMessageKey(error))}
-              </AlertDescription>
-            </Alert>
-          </CardContent>
-        </Card>
-      </div>
-    );
   }
 
-  // Public explanations remain usable while reports fail or have no matching
-  // activity. Writers retain the existing report loading/error experience.
-  if (reportState && !publicReader) return reportState;
+  // The initial writer load stays compact. Once it fails, the controls and
+  // error remain in place for the retry. Public readers always keep the header.
+  if (reportState && !failure && !publicReader) return reportState;
 
   const showStarButton = !isAdmin;
   const isStarred = ledgerData?.isStarred ?? false;
@@ -690,7 +703,7 @@ export default function LedgerOverviewPage() {
               closeFocusFallback={overviewHeading}
             />
           </div>
-          {heroShown && (
+          {(heroShown || (failure && !publicReader)) && (
             <div className={headLayout.summary}>
               <MonthSummary
                 dates={month.dates}
@@ -702,6 +715,7 @@ export default function LedgerOverviewPage() {
                 netWorth={market?.netWorthData ?? []}
                 primaryCurrency={primaryCurrency}
                 today={today}
+                showChart={heroShown}
               />
             </div>
           )}

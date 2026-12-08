@@ -31,11 +31,6 @@ const nlOverview: Record<string, TranslationEntry> = {
     message: "Kasstromen",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Overzichtsinformatie van grootboek laden mislukt. Probeer het later opnieuw.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Overzichtsgegevens laden…",
     description: "Loading message for overview data",

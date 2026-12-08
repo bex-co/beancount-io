@@ -106,10 +106,11 @@ const refusal = () =>
 
 beforeEach(() => {
   // Both Monthly reads that gate the page meet the same refusal.
+  const error = refusal();
   vi.mocked(useQuery).mockImplementation(((document: unknown) =>
     document === GetLedgerOverviewDocument ||
     document === GetLedgerOverviewValuationDocument
-      ? { data: undefined, loading: false, error: refusal() }
+      ? { data: undefined, loading: false, error }
       : { data: undefined, loading: false, error: undefined }) as never);
 });
 

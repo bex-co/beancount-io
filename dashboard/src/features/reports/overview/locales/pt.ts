@@ -31,11 +31,6 @@ const ptOverview: Record<string, TranslationEntry> = {
     message: "Fluxo de caixa",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Falha ao carregar informações da visão geral do livro-razão. Por favor, tente novamente mais tarde.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Carregando dados da visão geral…",
     description: "Loading message for overview data",

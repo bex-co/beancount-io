@@ -31,11 +31,6 @@ const caOverview: Record<string, TranslationEntry> = {
     message: "Flux de caixa",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "No s'ha pogut carregar la informació del resum del llibre. Torneu-ho a provar més tard.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Carregant les dades del resum…",
     description: "Loading message for overview data",

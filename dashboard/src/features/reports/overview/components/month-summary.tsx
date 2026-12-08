@@ -31,6 +31,7 @@ export function MonthSummary({
   netWorth,
   primaryCurrency,
   today,
+  showChart = true,
 }: {
   dates: string[];
   selectedDate: string;
@@ -49,6 +50,7 @@ export function MonthSummary({
   netWorth: DataSeries;
   primaryCurrency: string;
   today: string;
+  showChart?: boolean;
 }) {
   const { t, i18n } = useTranslations();
   const language = i18n.language;
@@ -101,8 +103,13 @@ export function MonthSummary({
             >
               <ChevronLeft className="size-4 rtl:rotate-180" />
             </Button>
-            <span className="min-w-[9.5rem] text-center text-sm font-semibold text-foreground">
-              {formatPeriodMonth(selectedDate, language)}
+            <span
+              className="min-w-[9.5rem] text-center text-sm font-semibold text-foreground"
+              aria-hidden={!selectedDate || undefined}
+            >
+              {selectedDate
+                ? formatPeriodMonth(selectedDate, language)
+                : t("page.overview.shownMonth")}
               {throughLabel && !lastEntry && (
                 <span className="text-muted-foreground"> · {throughLabel}</span>
               )}
@@ -129,16 +136,18 @@ export function MonthSummary({
           )}
         </div>
       </div>
-      <MonthHeroChart
-        dates={dates}
-        selectedDate={selectedDate}
-        onSelectDate={onSelectDate}
-        dataThrough={dataThrough}
-        income={income}
-        expenses={expenses}
-        netWorth={netWorth}
-        primaryCurrency={primaryCurrency}
-      />
+      {showChart && (
+        <MonthHeroChart
+          dates={dates}
+          selectedDate={selectedDate}
+          onSelectDate={onSelectDate}
+          dataThrough={dataThrough}
+          income={income}
+          expenses={expenses}
+          netWorth={netWorth}
+          primaryCurrency={primaryCurrency}
+        />
+      )}
     </div>
   );
 }

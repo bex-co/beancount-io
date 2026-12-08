@@ -31,11 +31,6 @@ const skOverview: Record<string, TranslationEntry> = {
     message: "Peňažný tok",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Nepodarilo sa načítať informácie o prehľade knihy. Prosím skúste to znova neskôr.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Načítavam údaje prehľadu...",
     description: "Loading message for overview data",

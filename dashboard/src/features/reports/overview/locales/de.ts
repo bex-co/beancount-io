@@ -31,11 +31,6 @@ const deOverview: Record<string, TranslationEntry> = {
     message: "Cashflow",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Die Übersichtsinformationen zum Hauptbuch konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Übersichtsdaten werden geladen…",
     description: "Loading message for overview data",

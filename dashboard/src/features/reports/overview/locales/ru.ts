@@ -31,11 +31,6 @@ const ruOverview: Record<string, TranslationEntry> = {
     message: "Денежный поток",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Не удалось загрузить обзорную информацию главной книги. Пожалуйста, попробуйте позже.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Загрузка обзорных данных…",
     description: "Loading message for overview data",

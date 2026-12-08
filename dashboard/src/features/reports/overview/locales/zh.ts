@@ -31,10 +31,6 @@ const zhOverview: Record<string, TranslationEntry> = {
     message: "现金流",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message: "加载账本概览信息失败。请稍后重试。",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "加载概览数据中…",
     description: "Loading message for overview data",

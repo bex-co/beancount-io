@@ -31,11 +31,6 @@ const faOverview: Record<string, TranslationEntry> = {
     message: "جریان نقدینگی",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "بارگذاری اطلاعات خلاصه دفتر ناموفق بود. لطفاً بعداً دوباره تلاش کنید.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "در حال بارگذاری داده‌های خلاصه…",
     description: "Loading message for overview data",

@@ -31,11 +31,6 @@ const frOverview: Record<string, TranslationEntry> = {
     message: "Flux de trésorerie",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Échec du chargement des informations de synthèse du grand livre. Veuillez réessayer plus tard.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Chargement des données de synthèse...",
     description: "Loading message for overview data",

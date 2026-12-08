@@ -31,11 +31,6 @@ const esOverview: Record<string, TranslationEntry> = {
     message: "Flujo de caja",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Error al cargar la información general del libro mayor. Por favor, inténtalo de nuevo más tarde.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Cargando datos generales...",
     description: "Loading message for overview data",

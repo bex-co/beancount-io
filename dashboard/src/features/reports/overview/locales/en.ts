@@ -31,11 +31,6 @@ const enOverview: Record<string, TranslationEntry> = {
     message: "Loading overview data…",
     description: "Loading message for overview data",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Failed to load ledger overview information. Please try again later.",
-    description: "Error description for overview page",
-  },
   "page.overview.cashFlow": {
     message: "Cash Flow",
     description: "Title for cash flow section",

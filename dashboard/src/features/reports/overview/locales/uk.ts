@@ -31,11 +31,6 @@ const ukOverview: Record<string, TranslationEntry> = {
     message: "Грошовий потік",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Не вдалося завантажити інформацію про огляд книги. Спробуйте ще раз пізніше.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Завантаження оглядових даних…",
     description: "Loading message for overview data",

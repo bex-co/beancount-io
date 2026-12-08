@@ -31,11 +31,6 @@ const bgOverview: Record<string, TranslationEntry> = {
     message: "Паричен поток",
     description: "Title for cash flow section",
   },
-  "page.overview.failedToLoad": {
-    message:
-      "Неуспешно зареждане на обобщена информация за книгата. Моля, опитайте отново по-късно.",
-    description: "Error description for overview page",
-  },
   "page.overview.loading": {
     message: "Зареждане на обобщени данни…",
     description: "Loading message for overview data",
