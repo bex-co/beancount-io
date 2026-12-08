@@ -8,7 +8,8 @@ import {
   RefreshCw,
   MoreVertical,
 } from "lucide-react";
-import { useQuery, useMutation } from "@apollo/client/react";
+import { useMutation } from "@apollo/client/react";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { Button, buttonVariants } from "@/common/components/ui/button";
 import { EmptyState } from "@/common/components/empty-state";
 import { LedgerVisibilityIcon } from "@/common/components/ledger-layout/ledger-visibility-icon";
@@ -352,10 +353,10 @@ export function DashboardSidebar() {
 
   const {
     data,
-    loading: isLoading,
+    loadingFirstPage: isLoading,
     error,
     refetch,
-  } = useQuery(ListLedgersDocument, { fetchPolicy: "cache-and-network" });
+  } = useAllLedgers({ fetchPolicy: "cache-and-network" });
   const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
     ListLedgersDocument,
     GetCurrentUserDocument,
@@ -498,7 +499,7 @@ export function DashboardSidebar() {
                   <SidebarLedgerSkeleton count={ledgers.length || 3} />
                 )}
                 {error && <SidebarLedgerError onRetry={() => refetch()} />}
-                {!isLoading && !error && (
+                {!isLoading && (!error || data) && (
                   <LedgerListData
                     ledgers={ledgers}
                     onEdit={handleEditLedger}

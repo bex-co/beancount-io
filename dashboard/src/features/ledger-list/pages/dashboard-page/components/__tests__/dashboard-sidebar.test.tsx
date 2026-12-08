@@ -189,7 +189,7 @@ describe("DashboardSidebar", () => {
   let router: ReturnType<typeof createDashboardRouter>;
 
   function setLedgerQueryResult(
-    overrides: Partial<ListLedgersQueryResult> = {},
+    overrides: Partial<ListLedgersQueryResult> & { client?: unknown } = {},
   ) {
     const ledgerResult = createMockQueryResult<ListLedgersQuery>({
       refetch: mockRefetch,
@@ -449,6 +449,40 @@ describe("DashboardSidebar", () => {
         "dir",
         "auto",
       );
+    });
+
+    it("links to a ledger from the second catalog page on desktop and mobile home", async () => {
+      const ledgers = Array.from({ length: 31 }, (_, index) => {
+        const name = `ledger-${index + 1}`;
+        return makeLedger({
+          id: `alice/${name}`,
+          name,
+          fullName: `alice/${name}`,
+        });
+      });
+      const readPage = vi.fn().mockResolvedValue({
+        data: { listLedgers: ledgers.slice(30) },
+      });
+      setLedgerQueryResult({
+        client: { query: readPage },
+        data: { listLedgers: ledgers.slice(0, 30) },
+        loading: false,
+      });
+      const desktopSidebar = renderSidebar();
+      expect(
+        await screen.findByRole("link", { name: /ledger-31/ }),
+      ).toHaveAttribute("href", "/ledger/alice/ledger-31");
+      desktopSidebar.unmount();
+      router = createDashboardRouter();
+      render(
+        <RouterContextProvider router={router}>
+          <DashboardPage />
+        </RouterContextProvider>,
+      );
+      const cards = screen.getByRole("region", { name: "Your Ledgers" });
+      expect(
+        await within(cards).findByRole("link", { name: /ledger-31/ }),
+      ).toHaveAttribute("href", "/ledger/alice/ledger-31");
     });
 
     it("shows the full name text in a tooltip on hover", async () => {

@@ -24,8 +24,7 @@ import { useReportDirty } from "@/common/hooks/use-report-dirty";
 import { useMemo, useEffect } from "react";
 import { LimitIndicator } from "@/common/components/limit-indicator";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
-import { useQuery } from "@apollo/client/react";
-import { ListLedgersDocument } from "@/graphql/definitions";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import {
   LEDGER_DESCRIPTION_MAX,
   ledgerDescriptionLength,
@@ -141,7 +140,11 @@ export function LedgerForm({
   const isCreate = !initialData;
 
   // Fetch existing ledgers to generate default name (only for create mode)
-  const { data: ledgersData } = useQuery(ListLedgersDocument, {
+  const {
+    data: ledgersData,
+    loading: ledgersLoading,
+    error: ledgersError,
+  } = useAllLedgers({
     skip: !isCreate, // Only fetch when creating a new ledger
   });
 
@@ -190,7 +193,12 @@ export function LedgerForm({
 
   // Populate default ledger name when creating a new ledger
   useEffect(() => {
-    if (isCreate && ledgersData?.listLedgers) {
+    if (
+      isCreate &&
+      !ledgersLoading &&
+      !ledgersError &&
+      ledgersData?.listLedgers
+    ) {
       const currentName = form.getValues("name");
       // Only set default if field is empty (user hasn't entered anything yet)
       if (!currentName || currentName === "") {
@@ -201,7 +209,7 @@ export function LedgerForm({
         form.resetField("name", { defaultValue: defaultName });
       }
     }
-  }, [isCreate, ledgersData, form]);
+  }, [isCreate, ledgersData, ledgersLoading, ledgersError, form]);
 
   // Watch fields for dynamic UI updates
   const isPrivate = form.watch("private");

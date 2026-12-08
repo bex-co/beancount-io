@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { useQuery } from "@apollo/client/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +15,7 @@ import { PageSEO } from "@/common/components/seo/page-seo";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { LedgerVisibilityIcon } from "@/common/components/ledger-layout/ledger-visibility-icon";
 import { Button } from "@/common/components/ui/button";
+import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +25,7 @@ import {
 } from "@/common/components/ui/dialog";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
@@ -42,9 +43,7 @@ function MobileLedgersSection() {
   const { t } = useTranslations();
   const navigate = useNavigate();
   const formatError = useErrorMessage();
-  const { data, loading } = useQuery(ListLedgersDocument, {
-    fetchPolicy: "cache-first",
-  });
+  const { data, loading, error, refetch } = useAllLedgers();
   const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
     ListLedgersDocument,
     GetCurrentUserDocument,
@@ -104,6 +103,21 @@ function MobileLedgersSection() {
           <span>{t("page.dashboard.createLedger")}</span>
         </Button>
       </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span>{formatError(error)}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch().catch(() => undefined)}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {loading && ledgers.length === 0 ? (
         <div
           aria-busy="true"

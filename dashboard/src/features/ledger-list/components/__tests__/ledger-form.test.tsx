@@ -5,6 +5,7 @@ import { LedgerForm } from "../ledger-form";
 import { ledgerFormTranslations } from "../../ledger-form-translations";
 import {
   LedgerTemplate,
+  ListLedgersDocument,
   type CreateLedgerMutationVariables,
 } from "@/graphql/definitions";
 import * as apolloClient from "@apollo/client/react";
@@ -108,6 +109,34 @@ describe("LedgerForm", () => {
     expect(
       screen.getByRole("button", { name: "Create Ledger" }),
     ).toBeInTheDocument();
+  });
+
+  it("avoids a default name that is already used on the second catalog page", async () => {
+    const readPage = vi.fn().mockResolvedValue({
+      data: { listLedgers: [{ id: "testuser/my-book", name: "my-book" }] },
+    });
+    const first = {
+      client: { query: readPage },
+      data: {
+        listLedgers: Array.from({ length: 30 }, (_, index) => ({
+          id: `testuser/ledger-${index}`,
+          name: `ledger-${index}`,
+        })),
+      },
+      loading: false,
+    };
+    const query = vi.mocked(apolloClient.useQuery);
+    const defaultQuery = query.getMockImplementation();
+    query.mockImplementation((document, options) =>
+      document === ListLedgersDocument
+        ? first
+        : defaultQuery?.(document, options),
+    );
+
+    render(<LedgerForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Ledger Name")).toHaveValue("my-book-1"),
+    );
   });
 
   it("should describe the Starter as empty books in every locale (w3-routine/648)", () => {

@@ -4,6 +4,7 @@ import {
 } from "@/graphql/definitions.ts";
 import { Authenticated } from "../authenticated.tsx";
 import { useQuery } from "@apollo/client/react";
+import { FIRST_LEDGER_PAGE } from "@/common/hooks/use-all-ledgers";
 import { memo } from "react";
 
 interface LedgerLayoutBackgroundQueriesProps {
@@ -23,7 +24,7 @@ interface LedgerLayoutBackgroundQueriesProps {
  * to prevent breaking the UI if prefetching fails.
  */
 export function ListLedgersPrefetch() {
-  useQuery(ListLedgersDocument);
+  useQuery(ListLedgersDocument, { variables: FIRST_LEDGER_PAGE });
   // This component doesn't render anything
   return null;
 }

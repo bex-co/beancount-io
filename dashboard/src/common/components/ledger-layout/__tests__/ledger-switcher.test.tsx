@@ -114,6 +114,45 @@ describe("LedgerSwitcher", () => {
     ] as unknown as ReturnType<typeof apolloClient.useMutation>);
   });
 
+  it("finds and opens a ledger from the second catalog page", async () => {
+    const ledgers = makeLedgers(31);
+    const readPage = vi.fn().mockResolvedValue({
+      data: { listLedgers: ledgers.slice(30) },
+    });
+    vi.mocked(apolloClient.useQuery).mockReturnValue({
+      client: { query: readPage },
+      data: { listLedgers: ledgers.slice(0, 30) },
+      loading: false,
+    } as unknown as ReturnType<typeof apolloClient.useQuery>);
+    const user = userEvent.setup();
+    render(
+      <SidebarProvider>
+        <LedgerSwitcher
+          currentLedgerId="open_ledger/ledger-1"
+          currentLedgerName="ledger-1"
+        />
+      </SidebarProvider>,
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "ledger-1 — switch ledger" }),
+    );
+    await user.type(
+      screen.getByRole("combobox", { name: /search ledgers/i }),
+      "ledger-31",
+    );
+    await user.click(await screen.findByRole("option", { name: /ledger-31/ }));
+    expect(readPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variables: { page: 2, limit: 30 },
+      }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "/ledger/open_ledger/ledger-31/journal",
+      }),
+    );
+  });
+
   it("scrolls ledger results while keeping global actions outside the list", async () => {
     const user = userEvent.setup();
     render(

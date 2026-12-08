@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate, useLocation, Link } from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import { ChevronsUpDown, Check, Plus, LayoutGrid, User } from "lucide-react";
-import { useQuery } from "@apollo/client/react";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import {
   ListLedgersDocument,
   GetCurrentUserDocument,
@@ -131,13 +131,13 @@ function LedgerAuthenticatedSwitcher({
     currentLedgerFullName ||
     decodeLedgerId(currentLedgerId).ledgerOwner + "/" + currentLedgerName;
 
-  const { data, loading, error, refetch } = useQuery(ListLedgersDocument, {
+  const { data, loading, error, pageError, refetch } = useAllLedgers({
     skip: !open,
     fetchPolicy: "cache-and-network",
   });
   // A failed read with nothing cached is not "no ledgers" (w4/275); cached
   // ledgers stay listed if only a refresh fails.
-  const readFailed = Boolean(error) && !data && !loading;
+  const readFailed = !loading && Boolean(pageError || (error && !data));
   const searchRef = React.useRef<HTMLInputElement>(null);
   const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
     ListLedgersDocument,

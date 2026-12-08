@@ -5,12 +5,17 @@ import OAuthConsentPage from "../consent";
 import IdentityOAuthConsentPage from "../identity-consent";
 import MobileOAuthConsentPage from "../mobile-consent";
 
-const state = vi.hoisted(() => ({
-  scope: "openid ledger.read",
-  ledgers: [{ id: "1", fullName: "ada/personal", name: "Personal" }],
-  requester: null as Record<string, unknown> | null,
-  chooseMobileAccount: false,
-}));
+const state = vi.hoisted(() => {
+  const readPage = vi.fn();
+  return {
+    scope: "openid ledger.read",
+    ledgers: [{ id: "1", fullName: "ada/personal", name: "Personal" }],
+    requester: null as Record<string, unknown> | null,
+    chooseMobileAccount: false,
+    client: { query: readPage },
+    readPage,
+  };
+});
 
 const CURSOR = {
   redirect: "cursor://anysphere.cursor-mcp",
@@ -19,7 +24,11 @@ const CURSOR = {
   loopbackOnly: false,
 };
 vi.mock("@apollo/client/react", () => ({
-  useQuery: () => ({ data: { listLedgers: state.ledgers }, loading: false }),
+  useQuery: () => ({
+    client: state.client,
+    data: { listLedgers: state.ledgers },
+    loading: false,
+  }),
   useApolloClient: () => ({}),
   useMutation: () => [vi.fn()],
 }));
@@ -70,6 +79,7 @@ beforeEach(() => {
   state.ledgers = [{ id: "1", fullName: "ada/personal", name: "Personal" }];
   state.requester = CURSOR;
   state.chooseMobileAccount = false;
+  state.readPage.mockReset();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -84,6 +94,24 @@ beforeEach(() => {
 });
 
 describe("MCP consent", () => {
+  it("can grant access to a ledger from the second catalog page", async () => {
+    const ledgers = Array.from({ length: 31 }, (_, index) => ({
+      id: String(index + 1),
+      fullName: `ada/ledger-${index + 1}`,
+      name: `Ledger ${index + 1}`,
+    }));
+    state.ledgers = ledgers.slice(0, 30);
+    state.readPage.mockResolvedValue({
+      data: { listLedgers: ledgers.slice(30) },
+    });
+    render(<OAuthConsentPage />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Ledger 31/ }));
+    expect(new FormData(approvalForm()).get("ledgerId")).toBe("ada/ledger-31");
+    expect(
+      screen.getByRole("button", { name: "Approve access" }),
+    ).toBeEnabled();
+  });
+
   it("requires a choice and submits exactly the selected restriction", async () => {
     render(<OAuthConsentPage />);
     await whoIsAsking();

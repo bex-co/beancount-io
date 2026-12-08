@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@apollo/client/react";
+import { useMutation } from "@apollo/client/react";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   Card,
@@ -15,7 +16,6 @@ import { Label } from "@/common/components/ui/label";
 import { Textarea } from "@/common/components/ui/textarea";
 import { Save, Loader2 } from "lucide-react";
 import {
-  ListLedgersDocument,
   UpdateLedgerDocument,
   type GetLedgerQuery,
   type UpdateLedgerMutation,
@@ -88,7 +88,7 @@ export function GeneralSettingsSection({
   // The name the server will actually give the ledger, and why it may not.
   const slug = slugifyLedgerName(ledgerName.trim());
   const { ledgerOwner } = decodeLedgerId(ledgerId);
-  const { data: ledgersData } = useQuery(ListLedgersDocument);
+  const { data: ledgersData } = useAllLedgers();
   const takenNames = useMemo(
     () =>
       new Set(

@@ -340,7 +340,9 @@ describe("ledger switcher names and real navigation", () => {
       expect(
         within(dialog).getByRole("option", { name: /^business/ }),
       ).not.toHaveAttribute("aria-current");
-      expect(requests).toEqual([{ name: "ListLedgers", variables: {} }]);
+      expect(requests).toEqual([
+        { name: "ListLedgers", variables: { page: 1, limit: 30 } },
+      ]);
 
       await user.keyboard("{Escape}");
       await waitFor(() =>

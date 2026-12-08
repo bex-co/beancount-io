@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@apollo/client/react";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ListLedgersDocument } from "@/graphql/definitions";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
@@ -76,18 +76,35 @@ function LedgerStep({
   const [selected, setSelected] = useState<string | null>(null);
   const [accountWide, setAccountWide] = useState(false);
   const [error, setError] = useState("");
-  const { data, loading } = useQuery(ListLedgersDocument);
+  const { data, loading, error: readError, refetch } = useAllLedgers();
 
   const ledgers = data?.listLedgers ?? [];
+  const canApprove =
+    accountWide || ledgers.some((ledger) => ledger.fullName === selected);
 
   return (
     <>
       <RequesterSummary requester={requester} />
-      {loading ? (
-        <p className="text-sm text-muted-foreground">
+      {readError && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span>{t(getErrorMessageKey(readError))}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch().catch(() => undefined)}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {loading && ledgers.length === 0 ? (
+        <p role="status" className="text-sm text-muted-foreground">
           {t("page.dashboard.loadingLedgers")}
         </p>
-      ) : ledgers.length === 0 ? (
+      ) : ledgers.length === 0 && !readError ? (
         <div className="space-y-3">
           <Alert>
             <AlertDescription>
@@ -103,7 +120,7 @@ function LedgerStep({
             </Link>
           </Button>
         </div>
-      ) : (
+      ) : ledgers.length > 0 ? (
         <div className="space-y-2">
           {ledgers.map((ledger) => (
             <label
@@ -136,7 +153,7 @@ function LedgerStep({
             </label>
           ))}
         </div>
-      )}
+      ) : null}
       {scope && (
         <>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -170,12 +187,12 @@ function LedgerStep({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {!loading && (ledgers.length > 0 || scope) && (
+      {((!loading && scope) || ledgers.length > 0) && (
         <form
           method="POST"
           action={`/oauth/consent?${new URLSearchParams({ uid })}`}
           onSubmit={(e) => {
-            if (!selected && !accountWide) {
+            if (!canApprove) {
               e.preventDefault();
               setError(t("auth.oauthLedgerRequired"));
             }
@@ -187,11 +204,7 @@ function LedgerStep({
             <input type="hidden" name="ledgerId" value={selected ?? ""} />
           )}
           {scope && <input type="hidden" name="scope" value={scope} />}
-          <Button
-            type="submit"
-            disabled={!selected && !accountWide}
-            className="w-full"
-          >
+          <Button type="submit" disabled={!canApprove} className="w-full">
             {t("auth.oauthApproveAccess")}
           </Button>
         </form>
