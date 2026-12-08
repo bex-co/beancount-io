@@ -98,6 +98,8 @@ interface AddBudgetDialogProps {
   lockedCurrency?: string;
   defaultInterval?: BudgetInterval;
   defaultCurrency?: string;
+  accountCurrencies?: ReadonlyMap<string, string>;
+  accountCurrencyLoading?: boolean;
   /** The amount to start from: the target in force, when updating one. */
   defaultAmount?: string;
   /** Optional registered opener (single-button callers). */
@@ -118,6 +120,8 @@ export function AddBudgetDialog({
   lockedCurrency,
   defaultInterval,
   defaultCurrency = "USD",
+  accountCurrencies,
+  accountCurrencyLoading = false,
   defaultAmount,
   trigger,
   returnFocusRef,
@@ -142,6 +146,7 @@ export function AddBudgetDialog({
   const [addEntryBudget] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);
+  const [currencyWasEdited, setCurrencyWasEdited] = useState(false);
   const initialCurrency = lockedCurrency ?? defaultCurrency;
 
   const form = useForm<FormData>({
@@ -155,6 +160,10 @@ export function AddBudgetDialog({
     },
     mode: "onChange",
   });
+  const account = form.watch("account").trim();
+  const useAccountDefault = lockedCurrency === undefined && !currencyWasEdited;
+  const waitingForCurrency =
+    useAccountDefault && !!account && accountCurrencyLoading;
 
   const resetForm = () => {
     form.reset({
@@ -164,6 +173,7 @@ export function AddBudgetDialog({
       number: defaultAmount ?? "",
       currency: initialCurrency,
     });
+    setCurrencyWasEdited(false);
     setError(null);
   };
 
@@ -181,6 +191,7 @@ export function AddBudgetDialog({
   }, [open]);
 
   const onSubmit = async (data: FormData) => {
+    if (waitingForCurrency) return;
     setError(null);
     const submittedFrom = opening.current;
     try {
@@ -235,6 +246,26 @@ export function AddBudgetDialog({
   // While the write is in flight its draft stays in front: fields are locked,
   // and neither Cancel, Escape nor the close button can dismiss it.
   const { submit, pending } = usePendingSubmit(form, onSubmit);
+
+  const { getValues, setValue } = form;
+  useEffect(() => {
+    if (!open || !useAccountDefault || pending) return;
+    // A reset on open may have run before the account subscription updates.
+    if (account !== getValues("account").trim()) return;
+    const currency = accountCurrencies?.get(account) ?? initialCurrency;
+    if (getValues("currency") !== currency) {
+      setValue("currency", currency, { shouldValidate: true });
+    }
+  }, [
+    account,
+    accountCurrencies,
+    getValues,
+    initialCurrency,
+    open,
+    pending,
+    setValue,
+    useAccountDefault,
+  ]);
 
   // Cancel, Close, Escape and an outside click ask before discarding typed
   // input (w2/123); an untouched draft closes at once.
@@ -387,10 +418,7 @@ export function AddBudgetDialog({
                       <FormControl>
                         <ExactAmountInput placeholder="500" {...field} />
                       </FormControl>
-                      {isUnderAccountRoot(
-                        form.watch("account").trim(),
-                        incomeRoot,
-                      ) && (
+                      {isUnderAccountRoot(account, incomeRoot) && (
                         <FormDescription>
                           {t("page.budget.budgetIncomeAmountHelp")}
                         </FormDescription>
@@ -413,7 +441,10 @@ export function AddBudgetDialog({
                           <CurrencyCombobox
                             ledgerId={ledgerId}
                             value={field.value}
-                            onValueChange={field.onChange}
+                            onValueChange={(value) => {
+                              setCurrencyWasEdited(true);
+                              field.onChange(value);
+                            }}
                             placeholder="USD"
                           />
                         )}
@@ -435,8 +466,8 @@ export function AddBudgetDialog({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={!form.formState.isValid}
-                  loading={pending}
+                  disabled={!form.formState.isValid || waitingForCurrency}
+                  loading={pending || waitingForCurrency}
                   className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none pointer-coarse:h-11"
                 >
                   {lockedAccount

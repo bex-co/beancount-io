@@ -140,6 +140,7 @@ beforeEach(async () => {
   totals = intervalTotals;
   query.mockReset();
   query.mockImplementation((document: unknown, options: unknown) => {
+    if ((options as { skip?: boolean })?.skip) return { loading: false };
     if (document === GetLedgerJournalDocument) {
       const { directiveTypes } = (
         options as { variables: { query: { directiveTypes: string[] } } }

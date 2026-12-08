@@ -78,7 +78,8 @@ let i18n = createInstance();
 
 beforeEach(async () => {
   query.mockReset();
-  query.mockImplementation((document: unknown) => {
+  query.mockImplementation((document: unknown, options: unknown) => {
+    if ((options as { skip?: boolean })?.skip) return { loading: false };
     if (document === GetLedgerJournalDocument) {
       return {
         data: { getLedgerJournal: { total: entries.length, data: entries } },

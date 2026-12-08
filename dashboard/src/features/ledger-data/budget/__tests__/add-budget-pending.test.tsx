@@ -5,9 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BudgetInterval } from "@/graphql/definitions";
+import { BudgetInterval, LedgerEntryType } from "@/graphql/definitions";
+import { accountBudgetCurrencies } from "../account-budget-currencies";
 import { AddBudgetDialog } from "../add-budget-dialog";
 
 // The dialog reads the ledger's income root; these budgets use Expenses.
@@ -55,7 +57,15 @@ vi.mock("@/common/hooks/use-date-locale", async () => {
   return { useDateLocale: () => enUS };
 });
 
-function Harness({ locked = false }: { locked?: boolean }) {
+function Harness({
+  locked = false,
+  accountCurrencies,
+  accountCurrencyLoading,
+}: {
+  locked?: boolean;
+  accountCurrencies?: ReadonlyMap<string, string>;
+  accountCurrencyLoading?: boolean;
+}) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -71,9 +81,12 @@ function Harness({ locked = false }: { locked?: boolean }) {
         onOpenChange={setOpen}
         ledgerId="ledger-1"
         defaultCurrency="USD"
+        accountCurrencies={accountCurrencies}
+        accountCurrencyLoading={accountCurrencyLoading}
         {...(locked && {
           lockedAccount: "Expenses:Food:Coffee",
           lockedInterval: BudgetInterval.Monthly,
+          lockedCurrency: "USD",
         })}
       />
     </>
@@ -171,5 +184,132 @@ describe.each([
     fireEvent.change(amount(), { target: { value: "900" } });
     expect(amount()).toHaveValue("900");
     expect(mutate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Add Budget currency defaults", () => {
+  const tree = (
+    account: string,
+    children: Array<Record<string, unknown>> = [],
+  ) => ({
+    __typename: "SerializableTreeNode" as const,
+    account,
+    balance: {},
+    balanceChildren: { EUR: "-12.00" },
+    children,
+    hasTxns: false,
+    cost: null,
+    costChildren: null,
+  });
+  const accountCurrencies = accountBudgetCurrencies({
+    __typename: "TrialBalanceData",
+    valuationAdjustment: null,
+    roundingResidual: null,
+    assetsHierarchyData: tree("Assets", [
+      { account: "Assets:Dollars", balance: { USD: 5 } },
+      { account: "Assets:Mixed", balance: { USD: 5, EUR: "10" } },
+      { account: "Assets:VTI", balance: { VTI: "5" } },
+      { account: "Assets:Empty", balance: { EUR: "0.00" } },
+    ]),
+    liabilitiesHierarchyData: tree("Liabilities"),
+    equityHierarchyData: tree("Equity"),
+    incomeHierarchyData: tree("Income", [
+      { account: "Income:Dividends", balance: { EUR: "-12.00" } },
+    ]),
+    expensesHierarchyData: tree("Expenses", [
+      tree("Expenses:Food", [
+        {
+          account: "Expenses:Food:Coffee",
+          balance: { JPY: "150", EUR: "0.00" },
+        },
+      ]),
+    ]),
+  });
+  const pick = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Account"), { target: { value } });
+  const currency = () => screen.getByRole("combobox", { name: /currency/i });
+
+  beforeEach(() => {
+    mutate.mockClear();
+    deferred.length = 0;
+  });
+
+  it("uses the account currency for an income budget and saves it", async () => {
+    const user = userEvent.setup();
+    render(<Harness accountCurrencies={accountCurrencies} />);
+    pick("Income:Dividends");
+    expect(currency()).toHaveValue("EUR");
+    await user.type(amount(), "10");
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith({
+        variables: expect.objectContaining({
+          entries: [
+            {
+              type: LedgerEntryType.Budget,
+              budget: expect.objectContaining({
+                account: "Income:Dividends",
+                amount: { number: "-10", currency: "EUR" },
+              }),
+            },
+          ],
+        }),
+      }),
+    );
+    await settle("success");
+  });
+
+  it.each([
+    "Assets:Dollars",
+    "Assets:Mixed",
+    "Assets:VTI",
+    "Assets:Empty",
+    "Income",
+  ])("returns to the ledger currency for %s", (account) => {
+    render(<Harness accountCurrencies={accountCurrencies} />);
+    pick("Income:Dividends");
+    expect(currency()).toHaveValue("EUR");
+    pick(account);
+    expect(currency()).toHaveValue("USD");
+  });
+
+  it("preserves a typed currency even if the lookup arrives later", () => {
+    const { rerender } = render(<Harness accountCurrencyLoading />);
+    fireEvent.change(currency(), { target: { value: "GBP" } });
+    pick("Income:Dividends");
+    rerender(<Harness accountCurrencies={accountCurrencies} />);
+    pick("Expenses:Food:Coffee");
+    expect(currency()).toHaveValue("GBP");
+  });
+
+  it("lets the reader choose the ledger currency and resets that choice on reopen", () => {
+    render(<Harness accountCurrencies={accountCurrencies} />);
+    pick("Income:Dividends");
+    fireEvent.change(currency(), { target: { value: "USD" } });
+    pick("Expenses:Food:Coffee");
+    expect(currency()).toHaveValue("USD");
+    fireEvent.click(
+      screen.getByRole("button", { name: "navigate away", hidden: true }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "reopen" }));
+    pick("Expenses:Food:Coffee");
+    expect(currency()).toHaveValue("JPY");
+  });
+
+  it("waits for the account lookup before saving an automatic default", async () => {
+    const { rerender } = render(<Harness accountCurrencyLoading />);
+    pick("Income:Dividends");
+    fireEvent.change(amount(), { target: { value: "10" } });
+    expect(submitButton()).toBeDisabled();
+    rerender(<Harness accountCurrencies={accountCurrencies} />);
+    expect(currency()).toHaveValue("EUR");
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+  });
+
+  it("keeps the existing currency locked when updating a budget", () => {
+    render(<Harness locked accountCurrencies={accountCurrencies} />);
+    expect(screen.getByLabelText(/currency/i)).toBeDisabled();
+    expect(screen.getByLabelText(/currency/i)).toHaveValue("USD");
   });
 });

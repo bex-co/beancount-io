@@ -91,6 +91,7 @@ let i18n = createInstance();
 beforeEach(async () => {
   query.mockReset();
   query.mockImplementation((document: unknown, options: unknown) => {
+    if ((options as { skip?: boolean })?.skip) return { loading: false };
     const { variables } = options as {
       variables: { query?: { directiveTypes: string[] }; time?: string };
     };

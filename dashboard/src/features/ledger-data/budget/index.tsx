@@ -6,6 +6,7 @@ import {
   BudgetInterval,
   GetLedgerAccountDirectivesDocument,
   GetLedgerJournalDocument,
+  GetLedgerTrialBalanceDocument,
 } from "@/graphql/definitions";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
@@ -19,6 +20,7 @@ import { Skeleton } from "@/common/components/ui/skeleton";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { QueryView } from "@/common/components/query-view";
 import { AddBudgetDialog } from "./add-budget-dialog";
+import { accountBudgetCurrencies } from "./account-budget-currencies";
 import { DeleteBudgetDialog } from "./delete-budget-dialog";
 import { BudgetChartCard } from "./budget-chart-card";
 import { BudgetFilterPills, BudgetFilterSelect } from "./budget-filter-pills";
@@ -126,6 +128,14 @@ export default function LedgerBudgetPage() {
   const [selectedTimeSpan, setSelectedTimeSpan] = useState<string>("all");
   const conversion: ConversionOption = "units";
   const { primaryCurrency, ledgerData } = useLedger();
+  const { data: trialBalance, loading: trialBalanceLoading } = useQuery(
+    GetLedgerTrialBalanceDocument,
+    { variables: { ledgerId, conversion: "units" }, skip: !isAddOpen },
+  );
+  const accountCurrencies = useMemo(
+    () => accountBudgetCurrencies(trialBalance?.getLedgerTrialBalance),
+    [trialBalance],
+  );
   // A budget under the ledger's own income root is a target to earn (w1/455).
   const incomeRoot = ledgerData.options.nameIncome;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -565,6 +575,8 @@ export default function LedgerBudgetPage() {
         onOpenChange={setIsAddOpen}
         ledgerId={ledgerId}
         defaultCurrency={primaryCurrency || "USD"}
+        accountCurrencies={accountCurrencies}
+        accountCurrencyLoading={trialBalanceLoading && !trialBalance}
         onSuccess={() => {
           if (!budgetGroups?.length) {
             pendingBudgetFocusRef.current = { ledgerId };
