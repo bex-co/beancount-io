@@ -21,6 +21,12 @@ const caCommits: Record<string, TranslationEntry> = {
     message: "Canvis",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "El bloc de canvis comença a la línia {oldLine} de la versió anterior i a la línia {newLine} de la nova.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Línia afegida",
     description: "Accessible label for an added line in a source diff",

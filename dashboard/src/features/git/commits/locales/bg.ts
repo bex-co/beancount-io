@@ -21,6 +21,12 @@ const bgCommits: Record<string, TranslationEntry> = {
     message: "Промени",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Блокът с промени започва на ред {oldLine} в старата версия и на ред {newLine} в новата.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Добавен ред",
     description: "Accessible label for an added line in a source diff",

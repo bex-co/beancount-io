@@ -21,6 +21,12 @@ const jaCommits: Record<string, TranslationEntry> = {
     message: "変更",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "差分ブロックは変更前の {oldLine} 行目と変更後の {newLine} 行目から始まります。",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "追加された行",
     description: "Accessible label for an added line in a source diff",

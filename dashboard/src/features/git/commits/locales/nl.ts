@@ -21,6 +21,12 @@ const nlCommits: Record<string, TranslationEntry> = {
     message: "Wijzigingen",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Het wijzigingsblok begint op regel {oldLine} van de oude versie en op regel {newLine} van de nieuwe versie.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Toegevoegde regel",
     description: "Accessible label for an added line in a source diff",

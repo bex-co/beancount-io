@@ -21,6 +21,12 @@ const koCommits: Record<string, TranslationEntry> = {
     message: "변경사항",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "변경 블록은 이전 버전의 {oldLine}행과 새 버전의 {newLine}행에서 시작합니다.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "추가된 줄",
     description: "Accessible label for an added line in a source diff",

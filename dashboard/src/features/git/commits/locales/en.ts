@@ -21,6 +21,11 @@ const enCommits: Record<string, TranslationEntry> = {
     message: "Changes",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message: "Diff hunk starts at old line {oldLine} and new line {newLine}.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Added line",
     description: "Accessible label for an added line in a source diff",

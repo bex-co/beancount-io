@@ -21,6 +21,12 @@ const ukCommits: Record<string, TranslationEntry> = {
     message: "Зміни",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Блок змін починається з рядка {oldLine} старої версії та рядка {newLine} нової версії.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Доданий рядок",
     description: "Accessible label for an added line in a source diff",

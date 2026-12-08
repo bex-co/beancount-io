@@ -21,6 +21,12 @@ const esCommits: Record<string, TranslationEntry> = {
     message: "Cambios",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "El bloque de cambios empieza en la línea {oldLine} de la versión anterior y en la línea {newLine} de la nueva.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Línea añadida",
     description: "Accessible label for an added line in a source diff",

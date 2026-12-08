@@ -21,6 +21,12 @@ const ruCommits: Record<string, TranslationEntry> = {
     message: "Изменения",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Блок изменений начинается со строки {oldLine} старой версии и строки {newLine} новой версии.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Добавленная строка",
     description: "Accessible label for an added line in a source diff",

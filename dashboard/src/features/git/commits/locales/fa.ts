@@ -21,6 +21,12 @@ const faCommits: Record<string, TranslationEntry> = {
     message: "تغییرات",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "بلوک تغییرات از خط {oldLine} در نسخهٔ قبلی و خط {newLine} در نسخهٔ جدید شروع می‌شود.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "خط افزوده‌شده",
     description: "Accessible label for an added line in a source diff",

@@ -21,6 +21,12 @@ const skCommits: Record<string, TranslationEntry> = {
     message: "Zmeny",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Blok zmien sa začína na riadku {oldLine} starej verzie a na riadku {newLine} novej verzie.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Pridaný riadok",
     description: "Accessible label for an added line in a source diff",

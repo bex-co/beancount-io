@@ -21,6 +21,11 @@ const zhCommits: Record<string, TranslationEntry> = {
     message: "变更",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message: "此差异块从旧版本的第 {oldLine} 行和新版本的第 {newLine} 行开始。",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "新增行",
     description: "Accessible label for an added line in a source diff",

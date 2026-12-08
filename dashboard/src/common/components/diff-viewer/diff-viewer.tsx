@@ -8,7 +8,15 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { parseDiff, tokenize, Diff, Hunk } from "react-diff-view";
+import {
+  computeNewLineNumber,
+  computeOldLineNumber,
+  Decoration,
+  Diff,
+  Hunk,
+  parseDiff,
+  tokenize,
+} from "react-diff-view";
 import type {
   FileData,
   HunkData,
@@ -30,7 +38,7 @@ import { hasRtlLetters, isolateRtlSource } from "@/common/lib/bidi/rtl-source";
 // Virtualization thresholds
 const VIRTUAL_SCROLL_THRESHOLD = 500; // Lines
 const ROW_HEIGHT = 22; // Pixels per line
-const FILE_HEADER_HEIGHT = 36;
+const HEADER_ROW_HEIGHT = 36;
 const CONTAINER_HEIGHT = 600; // Max height in pixels
 /** ~1s of frames waiting for the virtual list to become scrollable. */
 const MAX_FOCUS_SCROLL_RETRIES = 60;
@@ -55,7 +63,12 @@ type ChangeType = HunkData["changes"][number];
 type FlattenedRow =
   | { type: "file-header"; data: FileData }
   | { type: "file-note"; data: FileData }
+  | { type: "hunk-header"; data: HunkData }
   | { type: "hunk-line"; data: ChangeType };
+
+const HUNK_HEADER_CLASS = "border-b border-border bg-muted/60";
+const LINE_NUMBER_CLASS =
+  "diff-line-number mr-2 w-[6ch] shrink-0 text-right tabular-nums text-muted-foreground";
 
 /**
  * Git ends a `---`/`+++` header with a TAB after a name containing
@@ -198,6 +211,20 @@ export function DiffViewer({
       </span>
     );
   };
+  const renderHunkHeader = (hunk: HunkData) => (
+    <span
+      className="block min-w-0 truncate px-2 py-1 text-xs text-muted-foreground"
+      title={hunk.content}
+    >
+      <span className="sr-only" dir="auto">
+        {t("commits.hunkStartsAt", {
+          oldLine: hunk.oldStart,
+          newLine: hunk.newStart,
+        })}
+      </span>
+      <span aria-hidden="true">{isolateRtlSource(hunk.content)}</span>
+    </span>
+  );
   const [firstVisibleRow, setFirstVisibleRow] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useListRef(null);
@@ -297,6 +324,7 @@ export function DiffViewer({
       if (file.hunks.length === 0) rows.push({ type: "file-note", data: file });
 
       file.hunks.forEach((hunk) => {
+        rows.push({ type: "hunk-header", data: hunk });
         hunk.changes.forEach((change) => {
           rows.push({ type: "hunk-line", data: change });
         });
@@ -307,11 +335,9 @@ export function DiffViewer({
   }, [files, shouldVirtualize]);
 
   const currentVirtualFile = useMemo(() => {
-    for (
-      let index = Math.min(firstVisibleRow, flattenedRows.length - 1);
-      index >= 0;
-      index--
-    ) {
+    const first = Math.min(firstVisibleRow, flattenedRows.length - 1);
+    if (flattenedRows[first]?.type === "file-header") return null;
+    for (let index = first - 1; index >= 0; index--) {
       const row = flattenedRows[index];
       if (row?.type === "file-header") {
         return getDiffFileHeading(row.data) || t("common.unknown");
@@ -451,21 +477,24 @@ export function DiffViewer({
         )}
 
         <div className="overflow-clip rounded-md border border-border">
-          <div className="flex h-9 items-center border-b border-border bg-muted px-3 font-mono text-xs font-semibold">
-            <span dir="auto" className="truncate">
-              {currentVirtualFile}
-            </span>
-          </div>
+          {currentVirtualFile && (
+            <div className="flex h-9 items-center border-b border-border bg-muted px-3 font-mono text-xs font-semibold">
+              <span dir="auto" className="truncate">
+                {currentVirtualFile}
+              </span>
+            </div>
+          )}
           <List<Record<string, never>>
             data-testid="virtualized-diff"
             className="diff-source"
             listRef={listRef}
             rowCount={flattenedRows.length}
-            rowHeight={(index) =>
-              flattenedRows[index]?.type === "file-header"
-                ? FILE_HEADER_HEIGHT
-                : ROW_HEIGHT
-            }
+            rowHeight={(index) => {
+              const type = flattenedRows[index]?.type;
+              return type === "file-header" || type === "hunk-header"
+                ? HEADER_ROW_HEIGHT
+                : ROW_HEIGHT;
+            }}
             rowProps={{} as Record<string, never>}
             style={{ height: CONTAINER_HEIGHT, width: "100%" }}
             onRowsRendered={({ startIndex }) => setFirstVisibleRow(startIndex)}
@@ -499,6 +528,18 @@ export function DiffViewer({
                 );
               }
 
+              if (row.type === "hunk-header") {
+                return (
+                  <div
+                    {...ariaAttributes}
+                    style={style}
+                    className={`flex items-center font-mono ${HUNK_HEADER_CLASS}`}
+                  >
+                    {renderHunkHeader(row.data)}
+                  </div>
+                );
+              }
+
               // Render simple line without complex Hunk component
               const change = row.data;
               const colorClass =
@@ -508,11 +549,8 @@ export function DiffViewer({
                     ? "bg-red-50 dark:bg-red-950/30"
                     : "";
 
-              // Get line number based on change type
-              const lineNum =
-                change.type === "insert" || change.type === "delete"
-                  ? change.lineNumber
-                  : change.newLineNumber;
+              const oldLine = computeOldLineNumber(change);
+              const newLine = computeNewLineNumber(change);
 
               return (
                 <div
@@ -520,8 +558,11 @@ export function DiffViewer({
                   style={style}
                   className={`flex px-2 font-mono text-xs leading-[22px] ${colorClass}`}
                 >
-                  <span className="diff-line-number mr-2 w-8 shrink-0 text-right text-muted-foreground">
-                    {lineNum || ""}
+                  <span className={LINE_NUMBER_CLASS}>
+                    {oldLine > 0 ? oldLine : ""}
+                  </span>
+                  <span className={LINE_NUMBER_CLASS}>
+                    {newLine > 0 ? newLine : ""}
                   </span>
                   <span className="w-4 shrink-0">
                     {renderLineMarker(change.type)}
@@ -582,9 +623,15 @@ export function DiffViewer({
                     }}
                   >
                     {(hunks: HunkData[]) =>
-                      hunks.map((hunk) => (
-                        <Hunk key={hunk.content} hunk={hunk} />
-                      ))
+                      hunks.flatMap((hunk) => [
+                        <Decoration
+                          key={`header-${hunk.content}`}
+                          className={HUNK_HEADER_CLASS}
+                        >
+                          {renderHunkHeader(hunk)}
+                        </Decoration>,
+                        <Hunk key={hunk.content} hunk={hunk} />,
+                      ])
                     }
                   </Diff>
                 )}

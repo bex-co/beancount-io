@@ -363,7 +363,7 @@ describe("DiffViewer", () => {
       expect(scrollToRow).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(scrollToRow).toHaveBeenCalledWith({
-          index: 501,
+          index: 502,
           align: "start",
           behavior: "auto",
         }),
@@ -373,9 +373,9 @@ describe("DiffViewer", () => {
       // The section id stays on the real (new) path; a rename's heading
       // names both sides (w2/109).
       expect(header).toHaveAttribute("id", getDiffFileId(displayed));
-      // The active virtual header and the persistent filename agree.
+      // The visible file header supplies the name while it is in view.
       await waitFor(() =>
-        expect(screen.getAllByText(heading, { exact: true })).toHaveLength(2),
+        expect(screen.getAllByText(heading, { exact: true })).toHaveLength(1),
       );
       expect(
         screen.queryByText("/dev/null", { exact: true }),
@@ -419,7 +419,7 @@ describe("DiffViewer", () => {
     expect(scrollToRow).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(scrollToRow).toHaveBeenCalledWith({
-        index: 504, // 501 rows for large.bean, then a rename header and its two lines.
+        index: 506, // 502 rows for large.bean, then the rename's file and hunk headers and two lines.
         align: "start",
         behavior: "auto",
       }),
@@ -428,7 +428,7 @@ describe("DiffViewer", () => {
       screen.getByTestId("virtualized-diff").firstElementChild,
     ).toHaveAttribute("id", getDiffFileId("a.bean"));
     await waitFor(() =>
-      expect(screen.getAllByText("a.bean", { exact: true })).toHaveLength(2),
+      expect(screen.getAllByText("a.bean", { exact: true })).toHaveLength(1),
     );
     expect(scrollToRow).toHaveBeenCalledTimes(1);
   });
@@ -540,17 +540,27 @@ describe("DiffViewer", () => {
       expect(getComputedStyle(list).direction).toBe("ltr");
       expect(getComputedStyle(list).unicodeBidi).toBe("isolate");
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
-      const sourceRows = Array.from(list.children).slice(1, 6);
+      const sourceRows = Array.from(list.children).slice(2, 7);
       expect(
         sourceRows.map((row) =>
           Array.from(row.children).map((span) => span.textContent),
         ),
       ).toEqual([
-        ["12", "", source.comment],
-        ["13", "", source.open],
-        ["14", `${localization.i18n.t("commits.removedLine")}−`, source.old],
-        ["14", `${localization.i18n.t("commits.addedLine")}+`, source.added],
-        ["15", "", source.posting],
+        ["12", "12", "", source.comment],
+        ["13", "13", "", source.open],
+        [
+          "14",
+          "",
+          `${localization.i18n.t("commits.removedLine")}−`,
+          source.old,
+        ],
+        [
+          "",
+          "14",
+          `${localization.i18n.t("commits.addedLine")}+`,
+          source.added,
+        ],
+        ["15", "15", "", source.posting],
       ]);
       const heading = screen.getByRole("heading", {
         name: localization.i18n.t("commits.changes"),
@@ -627,11 +637,115 @@ index 7654321..gfedcba 100644
     expect(screen.getByText("file2.bean")).toBeInTheDocument();
   });
 
-  it("virtualizes large diffs while keeping the current filename visible", () => {
+  it("keeps the virtual diff's filename visible once as the file header scrolls away", async () => {
     render(<DiffViewer diff={createLargeDiff(501)} />);
 
-    expect(screen.getByTestId("virtualized-diff")).toBeInTheDocument();
-    expect(screen.getAllByText("large.bean").length).toBeGreaterThan(0);
+    const list = screen.getByTestId("virtualized-diff");
+    expect(screen.getAllByText("large.bean", { exact: true })).toHaveLength(1);
+    expect(within(list).getByText("large.bean")).toBeVisible();
+    await act(async () => scrollToRow({ index: 2 }));
+    expect(within(list).queryByText("large.bean")).toBeNull();
+    expect(screen.getByText("large.bean", { exact: true })).toBeVisible();
+  });
+
+  it("separates the three hunks of a small diff with readable headers", () => {
+    render(
+      <DiffViewer
+        diff={`diff --git a/gaps.bean b/gaps.bean
+--- a/gaps.bean
++++ b/gaps.bean
+@@ -8,2 +8,3 @@
+ shared start
+-old first change
++new first change
++one more line
+@@ -75,2 +76,2 @@
+ next block after gap
+-old second change
++new second change
+@@ -6515 +6516 @@
+-old tail
++new tail`}
+      />,
+    );
+
+    for (const [header, spoken, source] of [
+      [
+        "@@ -8,2 +8,3 @@",
+        "Diff hunk starts at old line 8 and new line 8.",
+        "shared start",
+      ],
+      [
+        "@@ -75,2 +76,2 @@",
+        "Diff hunk starts at old line 75 and new line 76.",
+        "next block after gap",
+      ],
+      [
+        "@@ -6515 +6516 @@",
+        "Diff hunk starts at old line 6515 and new line 6516.",
+        "old tail",
+      ],
+    ]) {
+      const row = screen.getByText(header, { exact: true }).closest("tr");
+      const spokenHeader = within(row!).getByText(spoken);
+      expect(spokenHeader.closest('[aria-hidden="true"]')).toBeNull();
+      expect(
+        row!.compareDocumentPosition(
+          screen.getByText(source, { exact: true }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("shows both hunks and the separate original and new line numbers in a large diff", () => {
+    const added = Array.from(
+      { length: 520 },
+      (_, index) => `+added later ${index}`,
+    ).join("\n");
+    render(
+      <DiffViewer
+        diff={`diff --git a/gaps.bean b/gaps.bean
+--- a/gaps.bean
++++ b/gaps.bean
+@@ -8,2 +12,3 @@
+ shared start
+-removed here
++added here
++one more line
+@@ -75,2 +80,521 @@
+ next block after gap
+-removed later
+${added}`}
+      />,
+    );
+
+    const list = screen.getByTestId("virtualized-diff");
+    expect(screen.getAllByText("gaps.bean", { exact: true })).toHaveLength(1);
+    expect(within(list).getByText("@@ -8,2 +12,3 @@")).toBeInTheDocument();
+    const hunkHeader = within(list).getByText("@@ -75,2 +80,521 @@");
+    expect(
+      within(list).getByText(
+        "Diff hunk starts at old line 75 and new line 80.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      hunkHeader.compareDocumentPosition(
+        within(list).getByText("next block after gap"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    for (const [line, numbers] of [
+      ["shared start", ["8", "12"]],
+      ["removed here", ["9", ""]],
+      ["added here", ["", "13"]],
+      ["next block after gap", ["75", "80"]],
+    ] as const) {
+      const row = within(list).getByText(line, { exact: true }).parentElement;
+      expect(
+        [...row!.querySelectorAll(".diff-line-number")].map(
+          (cell) => cell.textContent,
+        ),
+      ).toEqual(numbers);
+    }
   });
 
   it("localizes the syntax-highlighting safeguard for very large diffs", () => {
@@ -653,7 +767,7 @@ index 7654321..gfedcba 100644
 
     await waitFor(() => {
       expect(scrollToRow).toHaveBeenCalledWith({
-        index: 401, // 1 header + 400 lines for early.bean
+        index: 402, // File and hunk headers plus 400 change rows for early.bean.
         align: "start",
         behavior: "auto",
       });
@@ -677,7 +791,7 @@ index 7654321..gfedcba 100644
     // Once the element attaches, the still-pending token lands the scroll.
     await waitFor(() => {
       expect(scrollToRow).toHaveBeenCalledWith({
-        index: 401,
+        index: 402,
         align: "start",
         behavior: "auto",
       });
@@ -875,10 +989,10 @@ describe("DiffViewer renamed and line-free files", () => {
         }}
       />,
     );
-    // 501 rows for large.bean, 3 for main.bean, then the rename's header.
+    // 502 rows for large.bean, 4 for main.bean, then the rename's header.
     await waitFor(() =>
       expect(scrollToRow).toHaveBeenCalledWith({
-        index: 504,
+        index: 506,
         align: "start",
         behavior: "auto",
       }),
@@ -893,9 +1007,9 @@ describe("DiffViewer renamed and line-free files", () => {
         "File renamed without changes",
       );
     });
-    // The persistent current-file bar names the rename too.
+    // The visible rename heading supplies the name.
     await waitFor(() =>
-      expect(screen.getAllByText(heading, { exact: true })).toHaveLength(2),
+      expect(screen.getAllByText(heading, { exact: true })).toHaveLength(1),
     );
   });
 
@@ -1024,10 +1138,10 @@ describe("DiffViewer files named only by their diff --git header", () => {
           focusRequest={{ fileId: getDiffFileId(name), token: 1288 }}
         />,
       );
-      // 502 rows for large.bean, then this file's header.
+      // 503 rows for large.bean, then this file's header.
       await waitFor(() =>
         expect(scrollToRow).toHaveBeenCalledWith({
-          index: 502,
+          index: 503,
           align: "start",
           behavior: "auto",
         }),
@@ -1039,9 +1153,9 @@ describe("DiffViewer files named only by their diff --git header", () => {
           "No line changes to show",
         );
       });
-      // The current-file bar names it the same way.
+      // The visible file header supplies the name.
       await waitFor(() =>
-        expect(screen.getAllByText(name, { exact: true })).toHaveLength(2),
+        expect(screen.getAllByText(name, { exact: true })).toHaveLength(1),
       );
       expect(screen.queryByText(/→/)).not.toBeInTheDocument();
     },

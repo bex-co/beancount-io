@@ -21,6 +21,12 @@ const ptCommits: Record<string, TranslationEntry> = {
     message: "Alterações",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "O bloco de alterações começa na linha {oldLine} da versão anterior e na linha {newLine} da nova versão.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Linha adicionada",
     description: "Accessible label for an added line in a source diff",

@@ -21,6 +21,12 @@ const deCommits: Record<string, TranslationEntry> = {
     message: "Änderungen",
     description: "Heading for commit changes/diff section",
   },
+  "commits.hunkStartsAt": {
+    message:
+      "Der Änderungsblock beginnt bei Zeile {oldLine} der alten Fassung und bei Zeile {newLine} der neuen Fassung.",
+    description:
+      "Accessible description of a source diff hunk's old and new starting lines",
+  },
   "commits.addedLine": {
     message: "Hinzugefügte Zeile",
     description: "Accessible label for an added line in a source diff",
