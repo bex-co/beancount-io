@@ -24,7 +24,7 @@ import { easeStandard } from "@/common/theme/motion-easing";
 import { switchTrackProps } from "@/common/theme/switch-colors";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { LEADING_TEXT_ALIGN } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -86,6 +86,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: 16,
       color: theme.text01,
       backgroundColor: theme.white,
+      textAlign: leadingInputTextAlign(),
     },
     buttonContainer: {
       flexDirection: "row",

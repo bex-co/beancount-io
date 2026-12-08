@@ -108,6 +108,7 @@ describe("text input alignment under right-to-left", () => {
     for (const file of [
       "screens/profile/profile-screen.tsx",
       "components/text-input-screen/index.tsx",
+      "components/text-input-modal/index.tsx",
       "components/search-bar/index.tsx",
       "screens/create-ledger-screen/create-ledger-screen.tsx",
       "screens/ledger-selection/index.tsx",

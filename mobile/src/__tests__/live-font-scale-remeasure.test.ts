@@ -859,7 +859,10 @@ describe("TextInputModal live font-scale remeasurement", () => {
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },
-    "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+    "@/common/rtl": {
+      LEADING_TEXT_ALIGN: "left",
+      leadingInputTextAlign: () => "left",
+    },
   });
 
   const baseProps = {
