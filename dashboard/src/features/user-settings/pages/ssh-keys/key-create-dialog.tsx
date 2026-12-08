@@ -1,6 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, type RefObject } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import * as z from "zod";
 import {
   Dialog,
@@ -50,18 +51,34 @@ type KeyCreateFormData = {
 
 interface KeyCreateDialogProps {
   children?: React.ReactNode;
+  fallbackFocusRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
  * Dialog component for creating new API keys
  */
-export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
+export function KeyCreateDialog({
+  children,
+  fallbackFocusRef,
+}: KeyCreateDialogProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const [open, setOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
   const [createKeyMutation] = useMutation(CreatePublicKeyDocument, {
     refetchQueries: [ListPublicKeysDocument],
+    update(cache, { data }) {
+      const created = data?.createPublicKey;
+      if (!created) return;
+      cache.updateQuery({ query: ListPublicKeysDocument }, (list) => {
+        if (!list || list.listPublicKeys.some(({ id }) => id === created.id)) {
+          return;
+        }
+        return { listPublicKeys: [...list.listPublicKeys, created] };
+      });
+    },
   });
 
   /**
@@ -110,8 +127,10 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
           readOnly: data.read_only || false,
         },
       });
+      saved.current = true;
       form.reset();
       setOpen(false);
+      toast.success(t("userSettings.sshKeyAdded"));
       return true;
     } catch (error) {
       console.error("Failed to create key:", error);
@@ -127,6 +146,7 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
   const { submit, pending } = usePendingSubmit(form, onSubmit);
 
   const handleOpenChange = (newOpen: boolean) => {
+    if (newOpen) saved.current = false;
     if (!newOpen) {
       form.reset();
       setErrorMessage(null);
@@ -149,7 +169,7 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
         next ? handleOpenChange(true) : requestLeave(dismiss)
       }
     >
-      <DialogTrigger asChild>
+      <DialogTrigger asChild ref={trigger}>
         {children || (
           <Button>
             <Plus className="h-4 w-4 mr-2" />
@@ -157,7 +177,18 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent busy={pending} className="sm:max-w-[500px]">
+      <DialogContent
+        busy={pending}
+        className="sm:max-w-[500px]"
+        onCloseAutoFocus={(event) => {
+          const target = fallbackFocusRef?.current;
+          // A successful first creation removes the empty state's trigger.
+          if (target && (saved.current || !trigger.current?.isConnected)) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("userSettings.createNewApiKey")}</DialogTitle>
           <DialogDescription>

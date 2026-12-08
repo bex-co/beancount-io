@@ -242,6 +242,11 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "عنوان کلید",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "به‌روزرسانی فهرست ناموفق بود",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message: "یک نام توصیفی برای این کلید تا بعداً بتوانید آن را شناسایی کنید.",
     description: "Description for key title field",
@@ -463,6 +468,10 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "کلیدهای SSH",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "کلید SSH اضافه شد",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "فعال",

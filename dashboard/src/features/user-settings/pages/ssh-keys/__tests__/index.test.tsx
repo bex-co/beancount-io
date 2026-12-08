@@ -196,8 +196,7 @@ describe("KeysSettingsPage", () => {
       const { default: KeysSettingsPage } = await import("../index");
       render(<KeysSettingsPage />);
 
-      const button = screen.getByRole("button");
-      expect(button.textContent).toContain("New SSH Key");
+      const button = screen.getByRole("button", { name: "New SSH Key" });
       expect(button).not.toBeDisabled();
     });
 

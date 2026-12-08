@@ -243,6 +243,11 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Názov klúča",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Zoznam sa nepodarilo obnoviť",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Popisný názov pre tento klúč, ktorý vám pomôže ho neskôr identifikovať.",
@@ -464,6 +469,10 @@ const skUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH kľúče",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "Kľúč SSH bol pridaný",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Aktívne",

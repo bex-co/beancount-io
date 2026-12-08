@@ -245,6 +245,11 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Schlüsseltitel",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Liste konnte nicht aktualisiert werden",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Ein beschreibender Name für diesen Schlüssel, um ihn später zu identifizieren.",
@@ -466,6 +471,10 @@ const deUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH-Schlüssel",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH-Schlüssel hinzugefügt",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Aktiv",

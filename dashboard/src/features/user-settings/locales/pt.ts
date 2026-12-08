@@ -243,6 +243,11 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     message: "Título da chave",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Não foi possível atualizar a lista",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Um nome descritivo para esta chave para ajudá-lo a identificá-la posteriormente.",
@@ -465,6 +470,10 @@ const ptUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "Chaves SSH",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "Chave SSH adicionada",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Ativa",

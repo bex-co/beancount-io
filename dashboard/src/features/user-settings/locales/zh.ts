@@ -239,6 +239,11 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "密钥标题",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "无法刷新列表",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message: "此密钥的描述性名称，以帮助你稍后识别。",
     description: "Description for key title field",
@@ -455,6 +460,10 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH 密钥",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH 密钥已添加",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "有效",

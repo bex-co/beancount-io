@@ -176,6 +176,11 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "キーのタイトル",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "一覧を更新できませんでした",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message: "後で識別しやすいように、このキーの説明的な名前を付けてください。",
     description: "Description for key title field",
@@ -435,6 +440,10 @@ const jaUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSHキー",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH キーを追加しました",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "有効",

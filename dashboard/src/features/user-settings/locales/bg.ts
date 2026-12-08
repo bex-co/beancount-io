@@ -243,6 +243,11 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Заглавие на ключа",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Списъкът не можа да се обнови",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Описателно име за този ключ, което да ви помогне да го идентифицирате по-късно.",
@@ -465,6 +470,10 @@ const bgUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH ключове",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH ключът е добавен",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Активен",

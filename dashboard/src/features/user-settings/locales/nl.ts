@@ -243,6 +243,11 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "Sleuteltitel",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "De lijst kon niet worden vernieuwd",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Een beschrijvende naam voor deze sleutel om deze later te kunnen identificeren.",
@@ -465,6 +470,10 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH-sleutels",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH-sleutel toegevoegd",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Actief",

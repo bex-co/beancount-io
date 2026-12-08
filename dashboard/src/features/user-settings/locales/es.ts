@@ -244,6 +244,11 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Título de la clave",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "No se pudo actualizar la lista",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Un nombre descriptivo para esta clave que te ayude a identificarla más tarde.",
@@ -466,6 +471,10 @@ const esUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "Claves SSH",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "Clave SSH añadida",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Activa",

@@ -179,6 +179,11 @@ const enUserSettings: Record<string, TranslationEntry> = {
     message: "Key Title",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Couldn’t refresh the list",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message: "A descriptive name for this key to help you identify it later.",
     description: "Description for key title field",
@@ -436,6 +441,10 @@ const enUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH Keys",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH key added",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Active",

@@ -243,6 +243,11 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Название ключа",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "Не удалось обновить список",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Описательное название для этого ключа, чтобы помочь вам идентифицировать его позже.",
@@ -465,6 +470,10 @@ const ruUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH-ключи",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "Ключ SSH добавлен",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Активна",

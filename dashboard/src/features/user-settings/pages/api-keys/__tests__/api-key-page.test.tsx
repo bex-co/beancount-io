@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiKeyListItem } from "../api-key-utils";
 import ApiKeysSettingsPage from "../index";
 
-const mockRefetch = vi.fn();
+const mockRefetch = vi.fn(async () => undefined);
 let queryResult: {
   data?: { apiKeys: ApiKeyListItem[] };
   loading: boolean;
@@ -67,7 +67,7 @@ describe("ApiKeysSettingsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders a recoverable load error", () => {
+  it("renders a recoverable load error", async () => {
     queryResult = {
       loading: false,
       error: new Error("offline"),
@@ -78,7 +78,9 @@ describe("ApiKeysSettingsPage", () => {
     expect(
       screen.getByText("Failed to load personal access tokens"),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const retry = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry).toBeEnabled());
     expect(mockRefetch).toHaveBeenCalledOnce();
   });
 

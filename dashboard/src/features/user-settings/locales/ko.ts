@@ -175,6 +175,11 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "키 제목",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "목록을 새로 고치지 못했습니다",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "나중에 식별하는 데 도움이 되도록 이 키의 설명적인 이름을 입력하세요.",
@@ -431,6 +436,10 @@ const koUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "SSH 키",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "SSH 키를 추가했습니다",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "활성",

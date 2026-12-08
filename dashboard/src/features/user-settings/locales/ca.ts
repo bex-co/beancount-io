@@ -244,6 +244,11 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Títol de la clau",
     description: "Label for key title field",
   },
+  "userSettings.keyListRefreshFailed": {
+    message: "No s’ha pogut actualitzar la llista",
+    description:
+      "Shown above the retained list of SSH keys or tokens after a refresh fails",
+  },
   "userSettings.keyTitleDescription": {
     message:
       "Un nom descriptiu per a aquesta clau per ajudar-vos a identificar-la més endavant.",
@@ -466,6 +471,10 @@ const caUserSettings: Record<string, TranslationEntry> = {
   "userSettings.sshKeys": {
     message: "Claus SSH",
     description: "Page title for SSH keys",
+  },
+  "userSettings.sshKeyAdded": {
+    message: "Clau SSH afegida",
+    description: "Confirmation shown after a new SSH key is saved",
   },
   "userSettings.subscriptionStatus.active": {
     message: "Actiu",

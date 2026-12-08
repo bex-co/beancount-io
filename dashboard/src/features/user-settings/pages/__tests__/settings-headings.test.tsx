@@ -309,9 +309,12 @@ describe("Settings page heading outline", () => {
       expect(
         screen.getByRole("heading", {
           level: 2,
-          name: localization.i18n.t("userSettings.failedToLoadKeys"),
+          name: localization.i18n.t("userSettings.keyListRefreshFailed"),
           exact: true,
         }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Work laptop" }),
       ).toBeVisible();
       expect(requests.map(({ name }) => name)).toEqual([
         "ListPublicKeys",
