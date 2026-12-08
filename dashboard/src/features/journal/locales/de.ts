@@ -244,6 +244,17 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Bilanzeintrag erstellen",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Ein Saldo wird zu Beginn seines Datums geprüft, vor den Buchungen dieses Tages. Für den Schlusssaldo eines Kontoauszugs verwenden Sie den Tag nach dem Ende des Auszugs.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Nächsten Tag verwenden, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Notizeintrag erstellen",
     description: "Button text to create note entry",

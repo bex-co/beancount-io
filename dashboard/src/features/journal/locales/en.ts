@@ -243,6 +243,17 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Create Balance Entry",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "A balance is checked at the start of its date, before that day's transactions. For a statement's closing balance, use the day after the statement ends.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Use the next day, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Create Note Entry",
     description: "Button text to create note entry",

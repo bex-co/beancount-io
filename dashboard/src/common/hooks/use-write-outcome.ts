@@ -2,17 +2,21 @@ import { useCallback } from "react";
 import { useQuery } from "@apollo/client/react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { GetLedgerErrorsDocument } from "@/graphql/definitions";
+import {
+  GetLedgerErrorsDocument,
+  type BeancountError,
+} from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 
-type LedgerError = { message: string };
+/** An error as the ledger reports it, with its fix when it sent one. */
+type LedgerError = Pick<BeancountError, "message" | "hint">;
 
 /** A snapshot of the ledger's errors, or null when they could not be read. */
 export type ErrorSnapshot = readonly LedgerError[] | null;
 
 // The toaster outlives individual editors and dialogs. A fixing write can
 // therefore clear a warning posted by a different hook instance.
-const warnedErrors = new Map<string, LedgerError>();
+const warnedErrors = new Map<string, Pick<LedgerError, "message">>();
 const pendingChecks = new Map<string, symbol>();
 
 /**
@@ -155,6 +159,8 @@ export function useWriteOutcome(ledgerId: string) {
       const [ledgerOwner, ledgerName] = ledgerId.split("/");
       toast.warning(t("common.writeLeftErrors", { error: first.message }), {
         id: toastId,
+        // The ledger's fix, as the Errors page shows it (w5/1380).
+        description: first.hint,
         duration: Infinity,
         onDismiss: forgetWarning,
         action: {

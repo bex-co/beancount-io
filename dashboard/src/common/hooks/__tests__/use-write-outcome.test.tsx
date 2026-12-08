@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { useWriteOutcome } from "../use-write-outcome";
 
+type Row = { message: string; lineno?: number; hint?: string | null };
 const state = vi.hoisted(() => ({
-  before: [] as { message: string; lineno?: number }[],
-  after: [] as { message: string; lineno?: number }[],
+  before: [] as Row[],
+  after: [] as Row[],
   navigate: vi.fn(),
   refetch: vi.fn(),
 }));
@@ -69,6 +70,32 @@ describe("useWriteOutcome (w3-routine/640)", () => {
       to: "/ledger/$ledgerOwner/$ledgerName/errors",
       params: { ledgerOwner: "alice", ledgerName: "books" },
     });
+  });
+
+  // w5/1380: the ledger's fix rides with the warning, as Errors shows it.
+  it("gives the first new error's hint as the warning's description", async () => {
+    const hint = 'Did you mean "beancount.plugins.auto_accounts"?';
+    state.after = [
+      {
+        message:
+          'Unknown plugin "beancount.plugins.auto_acounts": Beancount.io can\'t run this plugin',
+        hint,
+      },
+      { message: DUPLICATE_OPEN, hint: "Remove the second open." },
+    ];
+
+    expect(await writeAndReport()).toBe(true);
+    const [message, options] = vi.mocked(toast.warning).mock.calls[0]!;
+    expect(message).toContain("auto_acounts");
+    expect(message).not.toContain(hint);
+    expect(options?.description).toBe(hint);
+  });
+
+  it("gives no description to an error without a hint", async () => {
+    state.after = [{ message: DUPLICATE_OPEN, hint: null }];
+
+    expect(await writeAndReport()).toBe(true);
+    expect(vi.mocked(toast.warning).mock.calls[0]![1]?.description).toBeFalsy();
   });
 
   it("stays quiet when the write added nothing, even if lines moved", async () => {

@@ -283,6 +283,17 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Створити запис балансу",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Баланс перевіряється на початок своєї дати, до операцій цього дня. Для кінцевого залишку з виписки вкажіть день після закінчення виписки.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Використати наступний день, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Створити запис нотатки",
     description: "Button text to create note entry",

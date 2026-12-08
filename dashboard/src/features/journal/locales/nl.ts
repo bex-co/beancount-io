@@ -244,6 +244,17 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Balansregel aanmaken",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Een saldo wordt gecontroleerd aan het begin van de datum, vóór de transacties van die dag. Gebruik voor het eindsaldo van een afschrift de dag na het einde van het afschrift.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Volgende dag gebruiken, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Notitievermelding aanmaken",
     description: "Button text to create note entry",

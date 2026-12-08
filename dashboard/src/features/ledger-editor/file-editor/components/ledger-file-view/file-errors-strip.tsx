@@ -43,8 +43,20 @@ export function FileErrorsStrip({
                   {formatUngrouped(error.lineno, i18n.language)}
                 </span>
               ) : null}{" "}
-              <span className="min-w-0 flex-1 text-foreground/90 line-clamp-2">
-                {error.message}
+              <span className="min-w-0 flex-1">
+                <span className="text-foreground/90 line-clamp-2">
+                  {error.message}
+                </span>
+                {/* The ledger's fix, under the error it names (w5/1380). The
+                    space keeps the two apart in the button's name. */}
+                {error.hint && (
+                  <>
+                    {" "}
+                    <span className="text-muted-foreground line-clamp-2">
+                      {error.hint}
+                    </span>
+                  </>
+                )}
               </span>
               {error.lineno ? (
                 <ChevronRight

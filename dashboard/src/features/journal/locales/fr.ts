@@ -263,6 +263,17 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Créer une écriture de bilan",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Un solde est vérifié au début de sa date, avant les opérations de ce jour. Pour le solde de clôture d’un relevé, utilisez le lendemain de la fin du relevé.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Utiliser le lendemain, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Créer une écriture de note",
     description: "Button text to create note entry",

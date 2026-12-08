@@ -118,7 +118,10 @@ function FormLabel({
   );
 }
 
-function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
+function FormControl({
+  "aria-describedby": shared,
+  ...props
+}: React.ComponentProps<typeof Slot>) {
   const {
     error,
     formItemId,
@@ -130,9 +133,11 @@ function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
   // Name only what is on the page: a field with no `FormDescription` used to
   // point at an id that never existed, and every consumer inherited that. A
   // refusal with no message (an amount field that asks its own question)
-  // renders no `FormMessage` either.
+  // renders no `FormMessage` either. A description several fields share
+  // (`aria-describedby` on this control) joins the field's own.
   const describedBy = [
     hasDescription ? formDescriptionId : null,
+    shared,
     error?.message ? formMessageId : null,
   ]
     .filter(Boolean)

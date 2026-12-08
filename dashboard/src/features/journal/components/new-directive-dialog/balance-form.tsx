@@ -1,5 +1,6 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { addDays } from "date-fns";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,7 +16,11 @@ import {
   FormMessage,
 } from "@/common/components/ui/form";
 import { DatePicker } from "@/common/components/ui/date-picker";
-import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
+import {
+  calendarToIsoDate,
+  isoDateToCalendar,
+  todayIsoDate,
+} from "@/common/components/ui/date-picker-utils";
 import {
   BulkEntriesDocument,
   LedgerEntryType,
@@ -30,7 +35,10 @@ import {
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
 import { amountText } from "@/common/lib/beancount/typed-amount";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  getNewLedgerErrorDetail,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 
 import {
   AccountCombobox,
@@ -53,6 +61,10 @@ interface BalanceFormProps {
   /** Whether the form holds unsaved input (w2/123). */
   onDirtyChange?: (dirty: boolean) => void;
 }
+
+/** The civil day after a `yyyy-MM-dd` day. */
+const nextIsoDate = (isoDate: string) =>
+  calendarToIsoDate(addDays(isoDateToCalendar(isoDate), 1));
 
 // Zod validation schema factory. Required text is trimmed before its
 // required check, so whitespace alone is refused rather than sent as "" (w4/334).
@@ -89,7 +101,17 @@ export function BalanceForm({
   const formatError = useErrorMessage();
   const [addBalance] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
-  const [error, setError] = useState<string | null>(null);
+  // A refusal by the ledger keeps the day it refused. Beancount checks a
+  // balance at the start of its day, so a statement's closing balance dated
+  // the statement's last day fails whenever the account moved that day
+  // (w5/1415). Whatever the ledger said, the next day may be the fix; its
+  // message is never read for this (w2/013).
+  const [failure, setFailure] = useState<{
+    message: string;
+    refusedDate?: string;
+  } | null>(null);
+  const descriptionId = useId();
+  const createButton = useRef<HTMLButtonElement>(null);
   const { primaryCurrency } = useLedger();
 
   const balanceSchema = createBalanceSchema(t);
@@ -155,13 +177,18 @@ export function BalanceForm({
       } else {
         // Payload message is intentional server feedback (e.g. beancount
         // validation details) — safe to show as-is.
-        setError(
-          result.data?.bulkEntries.message ||
+        setFailure({
+          message:
+            result.data?.bulkEntries.message ||
             t("journal.failedToCreateBalance"),
-        );
+        });
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) setError(formatError(err));
+      if (isDraftSessionError(err)) return;
+      setFailure({
+        message: formatError(err),
+        refusedDate: getNewLedgerErrorDetail(err) ? data.date : undefined,
+      });
     }
   };
 
@@ -170,17 +197,39 @@ export function BalanceForm({
     form,
     onSubmit,
     onPendingChange,
-    () => setError(null),
+    () => setFailure(null),
   );
   useReportDirty(form.formState.isDirty, onDirtyChange);
+
+  // Offered only while the Date field still holds the refused day. It moves
+  // the date and nothing else, then hands focus to Create, the next step.
+  const nextDay = day && failure?.refusedDate === day ? nextIsoDate(day) : null;
 
   return (
     <Form {...form}>
       <form onSubmit={submit}>
         <fieldset disabled={pending} className="min-w-0 space-y-6 pt-1 px-1">
-          {error && (
+          {failure && (
             <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription className="gap-3">
+                <p>{failure.message}</p>
+                {nextDay && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      form.setValue("date", nextDay, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                      createButton.current?.focus();
+                    }}
+                  >
+                    {t("journal.balanceUseNextDay", { date: nextDay })}
+                  </Button>
+                )}
+              </AlertDescription>
             </Alert>
           )}
 
@@ -196,7 +245,7 @@ export function BalanceForm({
                   <FormLabel className="text-xs font-medium text-muted-foreground">
                     {t("journal.date")}
                   </FormLabel>
-                  <FormControl>
+                  <FormControl aria-describedby={descriptionId}>
                     <DatePicker
                       disabled={pending}
                       value={field.value}
@@ -243,7 +292,7 @@ export function BalanceForm({
                   <FormLabel className="text-xs font-medium text-muted-foreground">
                     {t("journal.amountLabel")}
                   </FormLabel>
-                  <FormControl>
+                  <FormControl aria-describedby={descriptionId}>
                     <ExactAmountInput
                       placeholder={t("journal.amountPlaceholder")}
                       {...field}
@@ -276,8 +325,13 @@ export function BalanceForm({
             />
           </div>
 
+          <p id={descriptionId} className="text-sm text-muted-foreground">
+            {t("journal.balanceCheckedAtStartOfDay")}
+          </p>
+
           <div className="sticky bottom-0 -mx-1 flex justify-end border-t bg-background px-1 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
             <Button
+              ref={createButton}
               type="submit"
               className="pointer-coarse:h-11"
               disabled={

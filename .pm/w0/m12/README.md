@@ -1,17 +1,17 @@
 # w0 · m12 — Reconcile against a statement: a refused balance says why, and every ledger error shows its fix
 
-**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** todo
+**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** in progress (t001, t002, t004–t006 done; t003 waits on the dashboard deploy)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | The Balance form says a balance is checked at the start of its date, and offers the next day after a refusal (w5/1415) | 45m | — |
-| [t002](./t002.md) | Errors, the editor and the save warning show the ledger's fix hint (w5/1380) | 45m | — |
+| [t001](./done/t001.md) | The Balance form says a balance is checked at the start of its date, and offers the next day after a refusal (w5/1415) — **DONE** | 45m | — |
+| [t002](./done/t002.md) | Errors, the editor and the save warning show the ledger's fix hint (w5/1380) — **DONE** | 45m | — |
 | [t003](./t003.md) | Production check after the dashboard deploy | 20m | t001, t002 |
-| [t004](./t004.md) | Adoption surface | 15m | t001, t002 |
-| [t005](./t005.md) | Simplify | 20m | t004 |
-| [t006](./t006.md) | Test coverage | 30m | t004 |
+| [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t001, t002 |
+| [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
+| [t006](./done/t006.md) | Test coverage — **DONE** | 30m | t004 |
 | [t007](./t007.md) | Closeout | 15m | t003, t006 |
 
 ## Definition of done

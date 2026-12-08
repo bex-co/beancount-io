@@ -283,6 +283,17 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Vytvoriť záznam zostatku",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Zostatok sa kontroluje na začiatku svojho dátumu, pred transakciami toho dňa. Pre konečný zostatok z výpisu použite deň po skončení výpisu.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Použiť nasledujúci deň, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Vytvoriť záznam poznámky",
     description: "Button text to create note entry",

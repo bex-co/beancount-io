@@ -1,8 +1,14 @@
 import type * as monaco from "monaco-editor";
 import type { BeancountError } from "@/graphql/definitions";
 
-/** The parts of a ledger error the file view reads: where it is and what. */
-export type FileError = Pick<BeancountError, "filename" | "lineno" | "message">;
+/**
+ * The parts of a ledger error the file view reads: where it is, what, and
+ * the ledger's fix when it sent one.
+ */
+export type FileError = Pick<
+  BeancountError,
+  "filename" | "lineno" | "message" | "hint"
+>;
 export {
   alignAmounts,
   toggleComment,
@@ -25,7 +31,8 @@ export const beancountErrorsToMarkers = (
       startColumn: 1,
       endLineNumber: error.lineno!,
       endColumn: Number.MAX_VALUE,
-      message: error.message,
+      // The hover and View Problem show the fix on its own line (w5/1380).
+      message: error.hint ? `${error.message}\n${error.hint}` : error.message,
       source: "beancount",
     }));
 };

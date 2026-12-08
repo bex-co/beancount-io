@@ -21,6 +21,7 @@ query GetLedgerErrors($ledgerId: String!) {
     message
     lineno
     filename
+    hint
   }
 }
 

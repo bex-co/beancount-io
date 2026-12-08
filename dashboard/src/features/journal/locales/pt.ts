@@ -263,6 +263,17 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Criar lançamento de saldo",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "Um saldo é verificado no início da sua data, antes das transações desse dia. Para o saldo final de um extrato, use o dia seguinte ao fim do extrato.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "Usar o dia seguinte, {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "Criar lançamento de nota",
     description: "Button text to create note entry",

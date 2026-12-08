@@ -122,7 +122,16 @@ export default function LedgerErrorsPage() {
                     <TableCell className="font-medium px-2 sm:px-3 py-1.5 sm:py-2">
                       <div className="flex items-start gap-2">
                         <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
-                        <span className="text-sm">{err.message}</span>
+                        {/* The ledger's fix comes with its error, as REST,
+                            MCP and mobile show it (w5/1380). */}
+                        <div className="space-y-1 text-sm">
+                          <p>{err.message}</p>
+                          {err.hint && (
+                            <p className="font-normal text-muted-foreground">
+                              {err.hint}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2">

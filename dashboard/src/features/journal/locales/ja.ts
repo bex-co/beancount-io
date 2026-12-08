@@ -220,6 +220,17 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "残高エントリを作成",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "残高はその日付の始まり、つまりその日の取引より前の時点で照合されます。明細書の締め残高には、明細書の最終日の翌日を使ってください。",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "翌日（{date}）を使う",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "メモエントリを作成",
     description: "Button text to create note entry",

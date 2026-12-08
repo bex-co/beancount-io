@@ -246,6 +246,17 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "ایجاد ثبت تراز",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "مانده در آغاز تاریخ خود بررسی می‌شود، پیش از تراکنش‌های همان روز. برای مانده پایانی یک صورت‌حساب، روز پس از پایان صورت‌حساب را به کار ببرید.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "استفاده از روز بعد، {date}",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "ایجاد ثبت یادداشت",
     description: "Button text to create note entry",

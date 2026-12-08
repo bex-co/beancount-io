@@ -220,6 +220,17 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "创建余额条目",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "余额在其日期当天开始时检查，早于当天的交易。对账单的期末余额，请使用对账单结束日的次日。",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "使用次日（{date}）",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "创建备注条目",
     description: "Button text to create note entry",

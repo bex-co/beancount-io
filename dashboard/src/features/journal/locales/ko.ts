@@ -220,6 +220,17 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "잔액 항목 만들기",
     description: "Button text to create balance entry",
   },
+  "journal.balanceCheckedAtStartOfDay": {
+    message:
+      "잔액은 해당 날짜가 시작될 때, 그날의 거래보다 먼저 확인됩니다. 명세서의 마감 잔액에는 명세서 마지막 날의 다음 날을 사용하세요.",
+    description:
+      "Under the New Entry Balance form's fields: when the ledger checks a balance assertion, and which date to give a bank statement's closing balance",
+  },
+  "journal.balanceUseNextDay": {
+    message: "다음 날({date}) 사용",
+    description:
+      "Button beside the ledger's refusal of a balance entry; it changes only the Date field to the following day and sends nothing. {date} is that day as yyyy-MM-dd, e.g. 2026-08-21",
+  },
   "journal.createNoteEntry": {
     message: "메모 항목 만들기",
     description: "Button text to create note entry",
