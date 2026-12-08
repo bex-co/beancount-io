@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import {
   fontSizes,
   fontWeights,
@@ -35,6 +36,7 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.medium,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     total: {
       fontSize: fontSizes.sm,

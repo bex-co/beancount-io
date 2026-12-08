@@ -97,6 +97,9 @@ const SURFACES: [string, string][] = [
   // Ledger file browser subfolder breadcrumb beside the back chevron
   // (w23-routine/291).
   ["screens/ledger-file-browser-screen/index.tsx", "breadcrumbText"],
+  // Stacked day section header date on Account Detail at accessibility sizes
+  // (w23-routine/292).
+  ["screens/transactions-screen/date-section-header.tsx", "date"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
