@@ -80,6 +80,46 @@ describe("LedgerFileBreadcrumb", () => {
     );
   });
 
+  // jsdom does no layout, so these pin the classes that keep a folder's name
+  // whole on a phone (w5/1282), where "Files" once read "File / s".
+  it("never breaks a folder name inside a word, and a narrow pane titles the file by its name alone", async () => {
+    await renderLedgerNavigation(
+      <LedgerFileBreadcrumb
+        type="file"
+        path="transactions/capital-improvements.bean"
+      />,
+      "files",
+    );
+    const files = screen.getByRole("link", { name: "Files" });
+    const folder = screen.getByRole("link", { name: "transactions" });
+    expect(files).toHaveClass("whitespace-nowrap");
+    expect(folder).toHaveClass("whitespace-nowrap");
+    // Below the pane's 2xl width the folders leave the row (the header
+    // names them above it), so they never squeeze against the name.
+    expect(files.parentElement).toHaveClass("hidden", "@2xl/pane:flex");
+    expect(files.parentElement).toContainElement(folder);
+    // A name wider than the row ends in an ellipsis instead of overflowing.
+    expect(screen.getByText("capital-improvements.bean")).toHaveClass(
+      "min-w-0",
+      "truncate",
+    );
+  });
+
+  it("wraps a folder's breadcrumb between whole names", async () => {
+    await renderLedgerNavigation(
+      <LedgerFileBreadcrumb type="dir" path="transactions/2026" />,
+      "files",
+    );
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Files",
+      "transactions",
+      "2026",
+    ]);
+    for (const link of links) expect(link).toHaveClass("whitespace-nowrap");
+    expect(links[0].parentElement).toHaveClass("flex-wrap");
+  });
+
   it.each([
     ["main.bean", "main.bean"],
     ["", undefined],
