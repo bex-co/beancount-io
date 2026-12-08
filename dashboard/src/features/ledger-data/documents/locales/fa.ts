@@ -29,6 +29,16 @@ const faDocuments: Record<string, TranslationEntry> = {
       "اسناد را به فایل‌های دفتر خود اضافه کنید تا اینجا نمایش داده شوند.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "هیچ سندی با فیلترهای فعلی شما مطابقت ندارد.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "برای دیدن سندهای دیگر، فیلترها را تغییر دهید یا پاک کنید.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "برچسب‌ها",
     description: "Table column header for tags",

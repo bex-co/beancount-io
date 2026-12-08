@@ -29,6 +29,16 @@ const bgDocuments: Record<string, TranslationEntry> = {
       "Добавете документи към файловете на книгата, за да ги видите тук.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Няма документи, които съответстват на текущите ви филтри.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Променете или изчистете филтрите, за да видите други документи.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Етикети",
     description: "Table column header for tags",

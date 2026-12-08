@@ -16,6 +16,7 @@ const FILTERED_PAGES: ReadonlyMap<string, readonly LedgerFilterField[]> =
     ["balance-sheet", ALL_FIELDS],
     ["trial-balance", ALL_FIELDS],
     ["events", ALL_FIELDS],
+    ["documents", ALL_FIELDS],
     ["statistics", ALL_FIELDS],
     ["cash-flow", ALL_FIELDS],
     // A price history narrows by date only: as in Fava, the account and

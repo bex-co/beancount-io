@@ -29,6 +29,16 @@ const esDocuments: Record<string, TranslationEntry> = {
       "Agrega documentos a tus archivos de libro mayor para verlos aquí.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Ningún documento coincide con tus filtros actuales.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Cambia o borra los filtros para ver otros documentos.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Etiquetas",
     description: "Table column header for tags",

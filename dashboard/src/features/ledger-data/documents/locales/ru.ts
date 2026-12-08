@@ -28,6 +28,16 @@ const ruDocuments: Record<string, TranslationEntry> = {
     message: "Добавьте документы в файлы вашей книги, чтобы увидеть их здесь.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Нет документов, соответствующих вашим текущим фильтрам.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Измените или сбросьте фильтры, чтобы увидеть другие документы.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Теги",
     description: "Table column header for tags",

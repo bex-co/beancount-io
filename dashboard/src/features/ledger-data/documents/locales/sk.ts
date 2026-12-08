@@ -29,6 +29,16 @@ const skDocuments: Record<string, TranslationEntry> = {
       "Pridajte dokumenty do súborov vašej knihy, aby ste ich tu videli.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Žiadne dokumenty nezodpovedajú vašim aktuálnym filtrom.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Zmeňte alebo vymažte filtre, aby ste videli ďalšie dokumenty.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Štítky",
     description: "Table column header for tags",

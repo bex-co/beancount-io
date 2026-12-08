@@ -28,6 +28,7 @@ import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 
 type LedgerDocument = GetLedgerDocumentsQuery["getLedgerDocuments"][number];
@@ -158,16 +159,25 @@ export default function LedgerDocumentsPage() {
   const { ledgerName: ledgerDisplayName } = useLedger();
   const fileNavigate = useFileNavigate();
 
+  // The header's Time, Account and filter scope narrows Documents as it does
+  // its sidebar neighbours Events and Statistics (w5/1278).
+  const { searchParams } = useLedgerSearchParams();
   const { data, loading, error, refetch } = useQuery(
     GetLedgerDocumentsDocument,
     {
       variables: {
         ledgerId: ledgerId,
+        time: searchParams.time,
+        filter: searchParams.filter,
+        account: searchParams.account,
       },
     },
   );
 
   const documents = data?.getLedgerDocuments || [];
+  const hasLedgerFilters = Boolean(
+    searchParams.time || searchParams.filter || searchParams.account,
+  );
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
@@ -242,11 +252,23 @@ export default function LedgerDocumentsPage() {
         }
         isEmpty={(d) => d.length === 0}
         emptySlot={
-          <EmptyState
-            iconName="FileText"
-            title={t("page.documents.noDocumentsFound")}
-            description={t("page.documents.noDocumentsFoundDescription")}
-          />
+          // An empty read under an active filter says nothing about the
+          // ledger as a whole, so it must not claim the ledger has none.
+          hasLedgerFilters ? (
+            <EmptyState
+              iconName="FileText"
+              title={t("page.documents.noDocumentsMatchFilters")}
+              description={t(
+                "page.documents.noDocumentsMatchFiltersDescription",
+              )}
+            />
+          ) : (
+            <EmptyState
+              iconName="FileText"
+              title={t("page.documents.noDocumentsFound")}
+              description={t("page.documents.noDocumentsFoundDescription")}
+            />
+          )
         }
       >
         {(docs) => (

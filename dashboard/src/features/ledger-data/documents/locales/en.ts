@@ -28,6 +28,16 @@ const enDocuments: Record<string, TranslationEntry> = {
     message: "Add documents to your ledger files to see them here.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "No documents match your current filters.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Change or clear the filters to see other documents.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Tags",
     description: "Table column header for tags",

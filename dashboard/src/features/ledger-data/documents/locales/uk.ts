@@ -28,6 +28,16 @@ const ukDocuments: Record<string, TranslationEntry> = {
     message: "Додайте документи до файлів вашої книги, щоб побачити їх тут.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Жоден документ не відповідає вашим поточним фільтрам.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Змініть або скиньте фільтри, щоб побачити інші документи.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Теги",
     description: "Table column header for tags",

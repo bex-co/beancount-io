@@ -29,6 +29,16 @@ const caDocuments: Record<string, TranslationEntry> = {
       "Afegiu documents als fitxers del vostre llibre per veure'ls aquí.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Cap document no coincideix amb els vostres filtres actuals.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Canvieu o esborreu els filtres per veure altres documents.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Etiquetes",
     description: "Table column header for tags",

@@ -28,6 +28,16 @@ const koDocuments: Record<string, TranslationEntry> = {
     message: "장부 파일에 문서를 추가하면 여기에 표시됩니다.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "현재 필터에 맞는 문서가 없습니다.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "다른 문서를 보려면 필터를 변경하거나 지우세요.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "태그",
     description: "Table column header for tags",

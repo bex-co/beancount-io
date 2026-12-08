@@ -15,6 +15,9 @@ describe("ledgerFilterFields", () => {
     "/ledger/alice/books/balance-sheet",
     "/ledger/alice/books/trial-balance",
     "/ledger/alice/books/events",
+    // getLedgerDocuments narrows by all three (w5/1278).
+    "/ledger/alice/books/documents",
+    "/ledger/alice/books/documents/",
     "/ledger/alice/books/statistics",
     "/ledger/alice/books/cash-flow",
     "/ledger/alice/books/account/Assets%3ABank",
@@ -37,6 +40,9 @@ describe("ledgerFilterFields", () => {
     "/ledger/alice/books/files/tree/main/events/statistics",
     "/ledger/alice/books/files/blob/main/account/cash-flow.bean",
     "/ledger/alice/books/files/tree/main/commodities",
+    "/ledger/alice/books/files/tree/main/documents",
+    "/ledger/alice/books/files/blob/main/documents/statement.pdf",
+    "/ledger/alice/books/documents/extra",
     // Owner and ledger names that read like report pages.
     "/ledger/journal/books/settings",
     "/ledger/alice/journal/settings",

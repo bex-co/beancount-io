@@ -29,6 +29,16 @@ const nlDocuments: Record<string, TranslationEntry> = {
       "Voeg documenten toe aan je grootboekbestanden om ze hier te zien.",
     description: "Empty state description for no documents",
   },
+  "page.documents.noDocumentsMatchFilters": {
+    message: "Geen documenten komen overeen met je huidige filters.",
+    description:
+      "Empty state title on the Documents page when the Time, Account or filter field in the header is set and no document matches",
+  },
+  "page.documents.noDocumentsMatchFiltersDescription": {
+    message: "Wijzig of wis de filters om andere documenten te zien.",
+    description:
+      "Empty state description on the Documents page under an active Time, Account or filter field",
+  },
   "page.documents.tags": {
     message: "Tags",
     description: "Table column header for tags",
