@@ -4,9 +4,9 @@ import type * as monaco from "monaco-editor";
 const CURRENCY_RE = "[A-Z][A-Z0-9_'.-]*";
 
 // Regex to match posting lines with amounts
-// Captures: (account/prefix) (number) (currency and rest)
+// Captures: (account/prefix) (number) (gap before currency) (currency and rest)
 const ALIGN_RE = new RegExp(
-  `^([^";]*?)\\s+([-+]?\\s*[\\d,]+(?:\\.\\d*)?)\\s+(${CURRENCY_RE}\\b.*)`,
+  `^([^";]*?)\\s+([-+]?\\s*[\\d,]+(?:\\.\\d*)?)(\\s+)(${CURRENCY_RE}\\b.*)`,
 );
 
 /**
@@ -22,7 +22,7 @@ export function alignLine(
 ): string {
   const match = ALIGN_RE.exec(line);
   if (!match) return line;
-  const [, prefix, number, rest] = match;
+  const [, prefix, number, , rest] = match;
   // Calculate spaces needed to align to currency column
   // -4 accounts for the two spaces before and after the number
   const numSpaces = currencyColumn - prefix.length - number.length - 4;
@@ -54,19 +54,57 @@ export function alignAmounts(
     lines.push(startsInString ? line : alignLine(line, currencyColumn));
   }
 
-  const newContent = lines.join("\n");
+  const newContent = lines.join(model.getEOL());
   if (newContent === model.getValue()) return;
+
+  // Keep positions in the account and move positions in each following
+  // field with its text. Positions in removed padding stop at the field edge.
+  const alignedColumn = (lineNumber: number, column: number) => {
+    const before = model.getLineContent(lineNumber);
+    const after = lines[lineNumber - 1];
+    if (before === after) return column;
+
+    const [matched, prefix, , currencyGap, rest] = ALIGN_RE.exec(before)!;
+    const prefixEnd = prefix.length + 1;
+    if (column <= prefixEnd) return column;
+
+    const currencyStart = matched.length - rest.length + 1;
+    const alignedCurrencyStart = after.length - rest.length + 1;
+    const currencyShift = alignedCurrencyStart - currencyStart;
+    if (column >= currencyStart) {
+      return Math.min(after.length + 1, column + currencyShift);
+    }
+    const alignedAmountEnd = alignedCurrencyStart - 1;
+    const amountShift = currencyShift + currencyGap.length - 1;
+    return Math.max(
+      prefixEnd,
+      Math.min(alignedAmountEnd, column + amountShift),
+    );
+  };
+  const selections = editor.getSelections()?.map((selection) => {
+    const { startLineNumber, endLineNumber } = selection;
+    const start = alignedColumn(startLineNumber, selection.startColumn);
+    const end = alignedColumn(endLineNumber, selection.endColumn);
+    // Move the endpoint that widens the range first, so its direction
+    // survives even when the new range lies entirely beyond the old one.
+    return start > selection.startColumn
+      ? selection
+          .setEndPosition(endLineNumber, end)
+          .setStartPosition(startLineNumber, start)
+      : selection
+          .setStartPosition(startLineNumber, start)
+          .setEndPosition(endLineNumber, end);
+  });
 
   // executeEdits records the edit but pushes no Undo stop, so it joined the
   // typing before it and one Undo took both (w4/969). Stops on both sides
   // make the alignment its own step.
   editor.pushUndoStop();
-  editor.executeEdits("align-amounts", [
-    {
-      range: model.getFullModelRange(),
-      text: newContent,
-    },
-  ]);
+  editor.executeEdits(
+    "align-amounts",
+    [{ range: model.getFullModelRange(), text: newContent }],
+    selections,
+  );
   editor.pushUndoStop();
 }
 

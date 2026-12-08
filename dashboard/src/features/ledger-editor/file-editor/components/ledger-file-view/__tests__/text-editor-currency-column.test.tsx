@@ -34,6 +34,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
       useEffect(() => {
         const model = {
           getLineCount: () => editor.lines.length,
+          getEOL: () => "\n",
           getLineContent: (line: number) => editor.lines[line - 1],
           getLineMaxColumn: (line: number) => editor.lines[line - 1].length + 1,
           getValue: () => editor.lines.join("\n"),
@@ -43,6 +44,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
         onMount(
           {
             getModel: () => model,
+            getSelections: () => null,
             getDomNode: () => null,
             layout: () => {},
             revealLine: () => {},

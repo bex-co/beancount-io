@@ -26,12 +26,14 @@ function editorWithHistory(initial: string) {
   const lines = () => value.split("\n");
   const model = {
     getValue: () => value,
+    getEOL: () => "\n",
     getLineCount: () => lines().length,
     getLineContent: (line: number) => lines()[line - 1] ?? "",
     getFullModelRange: () => ({}),
   };
   const editor = {
     getModel: () => model,
+    getSelections: () => null,
     executeEdits: (_source: string, edits: { text: string }[]) =>
       record(edits[0]!.text),
     pushUndoStop: close,

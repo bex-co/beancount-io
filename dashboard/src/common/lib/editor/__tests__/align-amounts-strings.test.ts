@@ -14,10 +14,12 @@ function editorWith(initial: string) {
   const editor = {
     getModel: () => ({
       getValue: () => value,
+      getEOL: () => "\n",
       getLineCount: () => lines().length,
       getLineContent: (line: number) => lines()[line - 1] ?? "",
       getFullModelRange: () => ({}),
     }),
+    getSelections: () => null,
     executeEdits: (_source: string, changes: { text: string }[]) => {
       edits += 1;
       value = changes[0]!.text;

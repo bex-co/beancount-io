@@ -13,6 +13,7 @@ const createMockEditor = () => {
   const model = {
     getLineCount: vi.fn(),
     getLineContent: vi.fn(),
+    getEOL: () => "\n",
     // The whole buffer, as the line mocks describe it.
     getValue: vi.fn((): string =>
       Array.from({ length: model.getLineCount() ?? 0 }, (_, i) =>
@@ -29,6 +30,7 @@ const createMockEditor = () => {
 
   const editor = {
     getModel: vi.fn(() => model),
+    getSelections: () => null,
     executeEdits: vi.fn(),
     pushUndoStop: vi.fn(),
     trigger: vi.fn(),
@@ -69,12 +71,16 @@ describe("Monaco Beancount Actions", () => {
         61,
       );
 
-      expect(editor.executeEdits).toHaveBeenCalledWith("align-amounts", [
-        {
-          range: model.getFullModelRange(),
-          text: expect.stringContaining("Assets:Checking"),
-        },
-      ]);
+      expect(editor.executeEdits).toHaveBeenCalledWith(
+        "align-amounts",
+        [
+          {
+            range: model.getFullModelRange(),
+            text: expect.stringContaining("Assets:Checking"),
+          },
+        ],
+        undefined,
+      );
 
       const editCall = editor.executeEdits.mock.calls[0][1][0];
       const lines = editCall.text.split("\n");
@@ -346,6 +352,7 @@ describe("Monaco Beancount Actions", () => {
       expect(editor.executeEdits).toHaveBeenCalledWith(
         "align-amounts",
         expect.any(Array),
+        undefined,
       );
     });
 
