@@ -78,6 +78,13 @@ export function LedgerCollection({
       params: { username },
       search: (previous) => ({ ...previous, ...next }),
       replace: true,
+      resetScroll: false,
+      // A replace assigns a new router history key. Keep the scroll record
+      // from this entry so Back can restore it without another scroll event.
+      state: (previous) => ({
+        profileListScrollKey:
+          previous.profileListScrollKey ?? previous.__TSR_key,
+      }),
     });
   };
 
@@ -184,7 +191,8 @@ export function LedgerCollection({
     if (from === null || visible.length < filtered.length) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    grid.current?.querySelectorAll<HTMLAnchorElement>("a")[from]?.focus();
+    const links = grid.current?.querySelectorAll<HTMLAnchorElement>("a");
+    links?.[from]?.focus({ preventScroll: true });
   }, [visible.length, filtered.length]);
 
   // At the server's cap the list is a preview, not the whole inventory, so the

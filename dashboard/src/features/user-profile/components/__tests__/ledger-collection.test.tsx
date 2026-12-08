@@ -10,6 +10,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import type { UserRepository } from "@/graphql/definitions";
+import { getScrollRestorationKey } from "@/common/lib/navigation/profile-scroll-restoration";
 import { userProfileSearchSchema } from "../../lib/search";
 import { LedgerCollection } from "../ledger-collection";
 
@@ -44,6 +45,7 @@ function buildRouter(
   options: {
     ledgerLoader?: () => Promise<void>;
     repositories?: UserRepository[];
+    scrollRestoration?: boolean;
   } = {},
 ) {
   const profileRepositories = options.repositories ?? repositories;
@@ -72,6 +74,8 @@ function buildRouter(
   return createRouter({
     routeTree: rootRoute.addChildren([profileRoute, ledgerRoute]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    scrollRestoration: options.scrollRestoration,
+    getScrollRestorationKey,
     // A held loader must stay pending rather than swap in a pending component.
     defaultPendingMs: options.ledgerLoader ? Infinity : undefined,
   });
@@ -80,10 +84,12 @@ function buildRouter(
 async function mountAt(
   initialEntry = "/ledger/owner",
   profileRepositories?: UserRepository[],
+  scrollRestoration = false,
 ) {
   cleanup();
   const router = buildRouter(initialEntry, {
     repositories: profileRepositories,
+    scrollRestoration,
   });
   await router.load();
   render(<RouterProvider router={router} />);
@@ -95,6 +101,78 @@ async function mountAt(
 
 afterEach(() => {
   cleanup();
+});
+
+function mockWindowScroll() {
+  let top = 0;
+  const original = Object.getOwnPropertyDescriptor(window, "scrollY");
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => top,
+  });
+  const scrollTo = vi
+    .spyOn(window, "scrollTo")
+    .mockImplementation((position?: number | ScrollToOptions, y?: number) => {
+      top = (typeof position === "number" ? y : position?.top) ?? top;
+    });
+  return {
+    async moveTo(value: number) {
+      top = value;
+      document.dispatchEvent(new Event("scroll"));
+      // TanStack throttles recording user scroll events for 100 ms.
+      await new Promise((resolve) => setTimeout(resolve, 125));
+    },
+    restore() {
+      scrollTo.mockRestore();
+      if (original) Object.defineProperty(window, "scrollY", original);
+    },
+  };
+}
+
+describe("LedgerCollection scroll restoration", () => {
+  it("keeps the viewport through Show more and restores it on Back without another scroll", async () => {
+    const scroll = mockWindowScroll();
+    try {
+      const router = await mountAt("/ledger/owner", makeRepositories(40), true);
+      const user = userEvent.setup();
+      await scroll.moveTo(1400);
+      const button = screen.getByRole("button", { name: "Show more ledgers" });
+      await user.click(button);
+      await screen.findByText("Showing 24 of 40 ledgers");
+      expect(window.scrollY).toBe(1400);
+      expect(button).toHaveFocus();
+
+      await user.click(screen.getAllByRole("link")[11]);
+      await screen.findByTestId("ledger-page");
+      await waitFor(() => expect(window.scrollY).toBe(0));
+      await act(async () => router.history.back());
+      await screen.findByText("Showing 24 of 40 ledgers");
+      await waitFor(() => expect(window.scrollY).toBe(1400));
+      await act(async () => router.history.forward());
+      await screen.findByTestId("ledger-page");
+      await waitFor(() => expect(window.scrollY).toBe(0));
+    } finally {
+      scroll.restore();
+    }
+  });
+
+  it("keeps the viewport when a typed query reaches the URL", async () => {
+    const scroll = mockWindowScroll();
+    try {
+      const router = await mountAt("/ledger/owner", repositories, true);
+      const user = userEvent.setup();
+      const input = screen.getByRole("searchbox");
+      await scroll.moveTo(480);
+      await user.type(input, "ledger");
+      await waitFor(() =>
+        expect(router.state.location.search.q).toBe("ledger"),
+      );
+      expect(window.scrollY).toBe(480);
+      expect(input).toHaveFocus();
+    } finally {
+      scroll.restore();
+    }
+  });
 });
 
 describe("LedgerCollection discovery", () => {
