@@ -68,7 +68,7 @@ export async function loadPublicReadme(
         return {
           ledgerId,
           path,
-          status: "ready",
+          status: result.data.getLedgerFile === null ? "missing" : "ready",
           content: decodeLedgerReadme(result.data.getLedgerFile?.content),
         };
       })

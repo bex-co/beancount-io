@@ -145,7 +145,10 @@ describe("public overview README SSR", () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       f.replyFile(content);
-      expect(await read).toMatchObject({ status: "ready", content: null });
+      expect(await read).toMatchObject({
+        status: content === null ? "missing" : "ready",
+        content: null,
+      });
       expect(
         f.client.readQuery({ query: GetLedgerFileDocument, variables }),
       ).not.toBeNull();

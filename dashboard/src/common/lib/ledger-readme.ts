@@ -4,7 +4,7 @@ import { base64Decode } from "@/common/lib/utils/encode";
 export interface InitialLedgerReadme {
   ledgerId: string;
   path: string;
-  status: "ready" | "unavailable";
+  status: "ready" | "missing" | "unavailable";
   content: string | null;
 }
 

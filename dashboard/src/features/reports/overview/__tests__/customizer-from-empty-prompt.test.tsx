@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
+import { GetLedgerFileDocument } from "@/graphql/definitions";
 import LedgerOverviewPage from "../index";
 
 const searchParamsMock = vi.hoisted(() => ({
@@ -114,7 +115,12 @@ const ALL = [
 ];
 
 describe("Overview customization from the all-hidden prompt", () => {
+  let readmeResult:
+    | { data?: unknown; loading: boolean; error?: Error }
+    | undefined;
+
   beforeEach(() => {
+    readmeResult = undefined;
     // The shared setup stubs storage with no-op mocks; the layout hook needs
     // one that actually stores.
     const store = new Map<string, string>();
@@ -132,7 +138,7 @@ describe("Overview customization from the all-hidden prompt", () => {
       STORAGE_KEY,
       JSON.stringify({ version: 1, order: ALL, hidden: ALL }),
     );
-    vi.mocked(useQuery).mockReturnValue({
+    const overviewResult = {
       data: {
         getLedgerOverview: {
           netWorthData: [{ date: "2026-07-31", balance: { USD: 1250 } }],
@@ -150,13 +156,142 @@ describe("Overview customization from the all-hidden prompt", () => {
       },
       loading: false,
       error: undefined,
-    } as never);
+    };
+    vi.mocked(useQuery).mockImplementation(
+      (document) =>
+        (document === GetLedgerFileDocument && readmeResult
+          ? readmeResult
+          : overviewResult) as never,
+    );
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     access.canWrite = true;
   });
+
+  it("omits absent notes and moves across their saved position without shifting it", async () => {
+    const user = userEvent.setup();
+    readmeResult = { data: { getLedgerFile: null }, loading: false };
+    const order = [ALL[0], "readme", ALL[1], ALL[2]];
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        order,
+        hidden: [],
+      }),
+    );
+    const { container, rerender } = render(<LedgerOverviewPage />);
+    const widgetOrder = () =>
+      [...container.querySelectorAll("[id^='overview-widget-']")].map(
+        (widget) => widget.id.replace("overview-widget-", ""),
+      );
+    expect(widgetOrder()).toEqual(ALL.slice(0, 3));
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    const panel = within(await screen.findByRole("dialog"));
+    expect(panel.getAllByRole("switch")).toHaveLength(3);
+    expect(
+      panel.queryByRole("switch", { name: "Show module: Ledger notes" }),
+    ).toBeNull();
+    expect(
+      panel.getByRole("button", { name: "Move down: Recent activity" }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(
+      panel.getByRole("button", { name: "Move down: Financial position" }),
+    );
+    expect(widgetOrder()).toEqual([ALL[1], ALL[0], ALL[2]]);
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY)!);
+    expect(saved.order).toEqual([ALL[1], "readme", ALL[0], ALL[2]]);
+
+    readmeResult = {
+      data: { getLedgerFile: { content: "Tm90ZXM=" } },
+      loading: false,
+    };
+    rerender(<LedgerOverviewPage />);
+    expect(widgetOrder()).toEqual(saved.order);
+    expect(
+      panel.getByRole("switch", { name: "Show module: Ledger notes" }),
+    ).toBeChecked();
+  });
+
+  it("offers recovery to a public reader with all available modules hidden", async () => {
+    access.canWrite = false;
+    readmeResult = { data: { getLedgerFile: null }, loading: false };
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        order: ALL,
+        hidden: ALL.slice(0, 3),
+      }),
+    );
+    render(<LedgerOverviewPage />);
+
+    const user = userEvent.setup();
+    expect(
+      screen.getByText(/All dashboard modules are hidden/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    const panel = within(await screen.findByRole("dialog"));
+    await user.click(
+      panel.getByRole("switch", { name: "Show module: Recent activity" }),
+    );
+    expect(screen.getByTestId("module-recent-activity")).toBeInTheDocument();
+    expect(screen.queryByText(/All dashboard modules are hidden/)).toBeNull();
+  });
+
+  it.each([
+    [
+      "present",
+      { loading: false, data: { getLedgerFile: { content: "Tm90ZXM=" } } },
+    ],
+    ["loading", { loading: true }],
+    [
+      "failed",
+      {
+        loading: false,
+        error: new Error("Unavailable"),
+        data: { getLedgerFile: null },
+      },
+    ],
+  ] as const)(
+    "keeps the notes controls and layout while the README is %s",
+    async (_state, result) => {
+      readmeResult = result;
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: 1,
+          order: ALL,
+          hidden: ALL.slice(0, 3),
+        }),
+      );
+      const { container } = render(<LedgerOverviewPage />);
+      expect(screen.queryByText(/All dashboard modules are hidden/)).toBeNull();
+      expect(
+        container.querySelector("#overview-widget-readme"),
+      ).toBeInTheDocument();
+
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Customize" }));
+      const panel = within(await screen.findByRole("dialog"));
+      expect(panel.getAllByRole("switch")).toHaveLength(4);
+      await user.click(
+        panel.getByRole("button", { name: "Move down: Recent activity" }),
+      );
+      expect(panel.getAllByRole("switch").at(-1)).toHaveAccessibleName(
+        "Show module: Recent activity",
+      );
+      await user.click(
+        panel.getByRole("switch", { name: "Show module: Ledger notes" }),
+      );
+      expect(
+        screen.getByText(/All dashboard modules are hidden/),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("keeps keyboard tab order after moving a module to either end", async () => {
     const user = userEvent.setup();

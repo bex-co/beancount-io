@@ -47,7 +47,6 @@ import {
 import { overviewQueryDefaults } from "./constants";
 import { ReadmeCard } from "@/common/components/readme-card";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
-import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
 import { resolveLedgerPresentation } from "@/common/lib/seo/ledger-presentation";
 import { getInvertIncomeLiabilitiesEquity } from "@/common/lib/fava-options";
 import { StarButton } from "./components/star-button";
@@ -80,20 +79,17 @@ import { useDataThrough, useOverviewMonth } from "./hooks/use-overview-month";
 import { financialPositionPeriod } from "./lib/overview-month";
 
 function PublicLedgerIntroduction({
-  ledgerId,
-  initialReadme,
+  content,
   name,
   description,
   readmeVisible,
 }: {
-  ledgerId: string;
-  initialReadme?: InitialLedgerReadme;
+  content: string | null;
   name: string;
   description?: string | null;
   readmeVisible: boolean;
 }) {
   const { t } = useTranslations();
-  const { content } = useLedgerReadme(ledgerId, initialReadme);
   const presentation = resolveLedgerPresentation({
     name,
     description,
@@ -176,6 +172,7 @@ export default function LedgerOverviewPage() {
   const initialReadme = loaderData?.readme;
 
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+  const readme = useLedgerReadme(ledgerId, initialReadme);
   const {
     primaryCurrency,
     ledgerName: ledgerDisplayName,
@@ -605,7 +602,9 @@ export default function LedgerOverviewPage() {
         summary: "col-span-full row-start-3 @4xl/overview-head:row-start-2",
       };
 
-  const visibleWidgetIds = layout.order.filter(
+  const unavailableWidget = readme.missing ? "readme" : undefined;
+  const availableOrder = layout.order.filter((id) => id !== unavailableWidget);
+  const visibleWidgetIds = availableOrder.filter(
     (id) => !layout.hidden.includes(id),
   );
   const narrativeOnly = Boolean(reportState) || !hasActivity;
@@ -648,8 +647,7 @@ export default function LedgerOverviewPage() {
             </h1>
             {publicReader && (
               <PublicLedgerIntroduction
-                ledgerId={ledgerId}
-                initialReadme={initialReadme}
+                content={readme.content}
                 name={displayName}
                 description={ledgerData.description}
                 readmeVisible={visibleWidgetIds.includes("readme")}
@@ -678,9 +676,9 @@ export default function LedgerOverviewPage() {
             )}
             <DashboardCustomizer
               showTrigger={!publicReader}
-              layout={layout}
+              layout={{ ...layout, order: availableOrder }}
               setVisible={setVisible}
-              move={move}
+              move={(id, direction) => move(id, direction, unavailableWidget)}
               reset={reset}
               open={customizing}
               onOpenChange={(open) => {

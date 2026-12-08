@@ -27,18 +27,20 @@ export function useLedgerReadme(
   );
 
   if (!hydrated) {
-    const ready =
-      initialReadme?.ledgerId === ledgerId &&
-      initialReadme.path === path &&
-      initialReadme.status === "ready";
+    const snapshot =
+      initialReadme?.ledgerId === ledgerId && initialReadme.path === path
+        ? initialReadme
+        : undefined;
     return {
-      content: ready ? initialReadme.content : null,
-      loading: !ready,
+      content: snapshot?.status === "ready" ? snapshot.content : null,
+      loading: !snapshot || snapshot.status === "unavailable",
+      missing: snapshot?.status === "missing",
     };
   }
 
   return {
     content: error ? null : content,
     loading,
+    missing: !loading && !error && data?.getLedgerFile === null,
   };
 }

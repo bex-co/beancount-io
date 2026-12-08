@@ -146,11 +146,24 @@ export function useDashboardLayout(ledgerId: string) {
   );
 
   const move = useCallback(
-    (id: DashboardWidgetId, direction: -1 | 1) => {
+    (
+      id: DashboardWidgetId,
+      direction: -1 | 1,
+      unavailable?: DashboardWidgetId,
+    ) => {
       updateLayout((current) => {
         const index = current.order.indexOf(id);
-        const target = index + direction;
-        if (index < 0 || target < 0 || target >= current.order.length) {
+        const adjacent = index + direction;
+        const target =
+          unavailable && current.order[adjacent] === unavailable
+            ? adjacent + direction
+            : adjacent;
+        if (
+          index < 0 ||
+          id === unavailable ||
+          target < 0 ||
+          target >= current.order.length
+        ) {
           return current;
         }
         const order = [...current.order];
