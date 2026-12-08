@@ -497,11 +497,6 @@ const esCommon: Record<string, TranslationEntry> = {
       "Visualiza las directivas de evento registradas en {ledgerName}. Cada entrada tiene una fecha, un tipo y una descripción: por ejemplo, un cambio de ubicación o de empleador.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Visualiza y edita archivos fuente de Beancount en {ledgerName}. Gestiona tu plan de cuentas e historial de transacciones.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analiza tus participaciones actuales y cartera en {ledgerName}. Visualiza asignación de activos, valores de mercado y ganancias no realizadas.",

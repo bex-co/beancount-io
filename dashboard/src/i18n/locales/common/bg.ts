@@ -493,11 +493,6 @@ const bgCommon: Record<string, TranslationEntry> = {
       "Преглеждайте директивите за събития, записани в {ledgerName}. Всеки запис има дата, тип и описание — например смяна на местоположение или работодател.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Преглеждайте и редактирайте изходни файлове на Beancount в {ledgerName}. Управлявайте сметкоплана и историята на транзакциите.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Анализирайте текущите си притежания и портфолио в {ledgerName}. Преглеждайте разпределение на активи, пазарни стойности и нереализирани печалби.",

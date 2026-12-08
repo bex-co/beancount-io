@@ -476,11 +476,6 @@ const zhCommon: Record<string, TranslationEntry> = {
       "查看 {ledgerName} 中记录的事件指令。每条记录都有日期、类型和描述，例如居住地或雇主的变更。",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "浏览和编辑{ledgerName}中的Beancount源文件。管理你的科目表和交易历史。",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "分析你在{ledgerName}中的当前持仓和投资组合。查看资产配置、市场价值和未实现收益。",

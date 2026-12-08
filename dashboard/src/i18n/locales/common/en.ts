@@ -492,11 +492,6 @@ const enCommon: Record<string, TranslationEntry> = {
       "View the event directives recorded in {ledgerName}. Each entry has a date, a type and a description — a change of location or employer, for example.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Browse and edit Beancount source files in {ledgerName}. Manage your chart of accounts and transaction history.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analyze your current holdings and portfolio in {ledgerName}. View asset allocation, market values, and unrealized gains.",

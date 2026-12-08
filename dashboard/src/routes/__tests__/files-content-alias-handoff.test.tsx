@@ -10,6 +10,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { filesWorkspaceLedger } from "@/common/lib/router/files-workspace-path";
 
 /**
  * A legacy `type=file` link hands off to the canonical file route after the
@@ -112,6 +113,9 @@ describe("legacy file alias handoff (w4/1094)", () => {
     await waitFor(() => expect(screen.getByTestId("directory")).toBeVisible());
     expect(router.state.location.pathname).toBe(
       "/ledger/open_ledger/example/files/content",
+    );
+    expect(filesWorkspaceLedger(router.state.location.pathname)).toBe(
+      "/ledger/open_ledger/example",
     );
   });
 });

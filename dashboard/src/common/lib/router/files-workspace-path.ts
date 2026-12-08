@@ -1,10 +1,9 @@
 /**
- * A page of the Files workspace: a folder or file (`files/tree/…`,
- * `files/blob/…`), or a file being created or uploaded into a folder
- * (`files/new/…`, `files/upload/…`).
+ * The legacy Files alias, a folder or file (`files/tree/…`, `files/blob/…`),
+ * or a file being created or uploaded (`files/new/…`, `files/upload/…`).
  */
 const FILES_WORKSPACE_PATH =
-  /^(\/ledger\/[^/]+\/[^/]+)\/files\/(?:tree|blob|new|upload)\/[^/]+(?:\/|$)/;
+  /^(\/ledger\/[^/]+\/[^/]+)\/files\/(?:content\/?$|(?:tree|blob|new|upload)\/[^/]+(?:\/|$))/;
 
 /**
  * `/ledger/<owner>/<name>` when the pathname is a page of that ledger's Files

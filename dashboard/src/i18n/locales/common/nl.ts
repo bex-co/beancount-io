@@ -494,11 +494,6 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Bekijk de gebeurtenisdirectieven die in {ledgerName} zijn vastgelegd. Elke regel heeft een datum, een type en een omschrijving — bijvoorbeeld een verhuizing of een nieuwe werkgever.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Bekijk en bewerk Beancount-bronbestanden in {ledgerName}. Beheer je rekeningschema en transactiegeschiedenis.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analyseer je huidige bezittingen en portefeuille in {ledgerName}. Bekijk activaspreiding, marktwaarden en niet-gerealiseerde winsten.",

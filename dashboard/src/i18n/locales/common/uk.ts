@@ -501,11 +501,6 @@ const ukCommon: Record<string, TranslationEntry> = {
       "Переглядайте директиви подій, записані в {ledgerName}. Кожен запис має дату, тип і опис — наприклад, зміну місця проживання або роботодавця.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Переглядайте та редагуйте вихідні файли Beancount у {ledgerName}. Керуйте планом рахунків та історією транзакцій.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Аналізуйте свої поточні володіння та портфель у {ledgerName}. Переглядайте розподіл активів, ринкові вартості та нереалізований прибуток.",

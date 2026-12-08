@@ -488,11 +488,6 @@ const jaCommon: Record<string, TranslationEntry> = {
       "{ledgerName}に記録されたイベントディレクティブを表示します。各エントリには日付、種類、説明があります（例: 居住地や勤務先の変更）。",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "{ledgerName}のBeancountソースファイルを閲覧・編集します。勘定科目表と取引履歴を管理できます。",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "{ledgerName}の現在の保有資産とポートフォリオを分析します。資産配分、市場価値、未実現損益を表示できます。",

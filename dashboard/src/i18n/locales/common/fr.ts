@@ -498,11 +498,6 @@ const frCommon: Record<string, TranslationEntry> = {
       "Consultez les directives d'événement enregistrées dans {ledgerName}. Chaque entrée comporte une date, un type et une description : un changement de lieu ou d'employeur, par exemple.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Affichez et modifiez les fichiers sources Beancount dans {ledgerName}. Gérez votre plan comptable et votre historique de transactions.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analysez vos participations actuelles et votre portefeuille dans {ledgerName}. Affichez la répartition des actifs, les valeurs marchandes et les gains non réalisés.",

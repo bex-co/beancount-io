@@ -26,6 +26,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { base64Encode } from "@/common/lib/utils/encode";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import FilesContentPage from "../../../files-content";
 import LedgerDirectoryPage from "../../index";
 
 vi.unmock("@/common/hooks/use-translations");
@@ -91,6 +92,7 @@ async function setup({
   language = "en" as "en" | "de",
   state = "ready" as "ready" | "loading" | "empty" | "error" | "missing",
   recoverOnRetry = false,
+  legacy = false,
 } = {}) {
   const requests: Array<{ name: string; variables: Record<string, unknown> }> =
     [];
@@ -170,6 +172,12 @@ async function setup({
     path: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
     component: LedgerDirectoryPage,
   });
+  const legacyRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName/files/content",
+    validateSearch: (search) => ({ path: String(search.path ?? "") }),
+    component: FilesContentPage,
+  });
   const fileRoute = createRoute({
     getParentRoute: () => root,
     path: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
@@ -188,13 +196,16 @@ async function setup({
   const router = createRouter({
     routeTree: root.addChildren([
       directoryRoute,
+      legacyRoute,
       fileRoute,
       commitsRoute,
       sshRoute,
     ]),
     history: createMemoryHistory({
       initialEntries: [
-        `/ledger/alice/books/files/tree/main${path ? `/${path}` : ""}`,
+        legacy
+          ? `/ledger/alice/books/files/content?type=dir&path=${encodeURIComponent(path)}`
+          : `/ledger/alice/books/files/tree/main${path ? `/${path}` : ""}`,
       ],
     }),
   });
@@ -234,6 +245,20 @@ function pageHeading(name: string) {
 }
 
 describe("directory page heading and real embedded README", () => {
+  it.each([
+    ["", "Files"],
+    ["FY2024", "Files / FY2024"],
+  ])(
+    "uses just the breadcrumb h1 at the legacy folder %j",
+    async (path, title) => {
+      await setup({ path, legacy: true });
+      pageHeading(title);
+      expect(
+        screen.queryByText(/Browse and edit Beancount source files/),
+      ).toBeNull();
+    },
+  );
+
   it("retries only the directory read and renders the result in place", async () => {
     const { router, requests, localization } = await setup({
       path: "FY2024",

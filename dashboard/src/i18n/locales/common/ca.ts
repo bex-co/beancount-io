@@ -497,11 +497,6 @@ const caCommon: Record<string, TranslationEntry> = {
       "Visualitzeu les directives d'esdeveniment registrades a {ledgerName}. Cada entrada té una data, un tipus i una descripció: per exemple, un canvi d'ubicació o d'empresa.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Visualitzeu i editeu fitxers font de Beancount a {ledgerName}. Gestioneu el vostre pla de comptes i l'historial de transaccions.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analitzeu les vostres participacions actuals i cartera a {ledgerName}. Visualitzeu l'assignació d'actius, valors de mercat i guanys no realitzats.",

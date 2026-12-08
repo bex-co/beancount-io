@@ -501,11 +501,6 @@ const skCommon: Record<string, TranslationEntry> = {
       "Zobrazujte direktívy udalostí zaznamenané v {ledgerName}. Každý záznam má dátum, typ a popis – napríklad zmenu miesta alebo zamestnávateľa.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Prehliadajte a upravujte zdrojové súbory Beancount v {ledgerName}. Spravujte svoj účtový rozvrh a históriu transakcií.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analyzujte svoje aktuálne držby a portfólio v {ledgerName}. Zobrazujte alokáciu aktív, trhové hodnoty a nerealizované zisky.",

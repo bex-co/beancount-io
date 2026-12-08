@@ -495,11 +495,6 @@ const deCommon: Record<string, TranslationEntry> = {
       "Zeigen Sie die in {ledgerName} erfassten Ereignisdirektiven an. Jeder Eintrag hat ein Datum, einen Typ und eine Beschreibung – etwa einen Wechsel des Wohnorts oder des Arbeitgebers.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Beancount-Quelldateien in {ledgerName} anzeigen und bearbeiten. Verwalten Sie Ihren Kontenplan und Ihre Transaktionshistorie.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Analysieren Sie Ihre aktuellen Bestände und Ihr Portfolio in {ledgerName}. Zeigen Sie Vermögensaufteilung, Marktwerte und nicht realisierte Gewinne an.",

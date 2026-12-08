@@ -500,11 +500,6 @@ const ruCommon: Record<string, TranslationEntry> = {
       "Просматривайте директивы событий, записанные в {ledgerName}. У каждой записи есть дата, тип и описание — например, смена места жительства или работодателя.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "Просматривайте и редактируйте исходные файлы Beancount в {ledgerName}. Управляйте планом счетов и историей транзакций.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "Анализируйте свои текущие владения и портфель в {ledgerName}. Просматривайте распределение активов, рыночные стоимости и нереализованную прибыль.",

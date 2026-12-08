@@ -39,8 +39,7 @@ interface LedgerDirectoryViewProps {
   initialReadFailed?: boolean;
   /**
    * `pane`: the folder side of the Files workspace, with its title row and
-   * a body that scrolls on its own. `page`: a standalone page (the legacy
-   * `/files/content` webview route).
+   * a body that scrolls on its own. `page`: a standalone directory view.
    */
   variant?: "page" | "pane";
 }

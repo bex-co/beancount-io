@@ -493,11 +493,6 @@ const faCommon: Record<string, TranslationEntry> = {
       "دستورهای رویداد ثبت‌شده در {ledgerName} را ببینید. هر مورد یک تاریخ، یک نوع و یک توضیح دارد — برای نمونه تغییر محل زندگی یا کارفرما.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "مشاهده و ویرایش فایل‌های منبع Beancount در {ledgerName}. مدیریت نمودار حساب‌ها و تاریخچه تراکنش.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "تجزیه و تحلیل دارایی‌های فعلی و پرتفوی در {ledgerName}. مشاهده تخصیص دارایی، ارزش‌های بازار و سودهای تحقق نیافته.",

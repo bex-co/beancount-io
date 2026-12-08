@@ -487,11 +487,6 @@ const koCommon: Record<string, TranslationEntry> = {
       "{ledgerName}에 기록된 이벤트 지시문을 봅니다. 각 항목에는 날짜, 유형, 설명이 있습니다. 예를 들어 거주지나 근무처의 변경입니다.",
     description: "Description for events page",
   },
-  "common.pageDescription.files": {
-    message:
-      "{ledgerName}의 Beancount 소스 파일을 탐색하고 편집합니다. 계정 차트와 거래 내역을 관리할 수 있습니다.",
-    description: "Description for files page",
-  },
   "common.pageDescription.holdings": {
     message:
       "{ledgerName}의 현재 보유 자산과 포트폴리오를 분석합니다. 자산 배분, 시장 가치, 미실현 손익을 볼 수 있습니다.",
