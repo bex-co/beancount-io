@@ -103,6 +103,9 @@ const SURFACES: [string, string][] = [
   // Merchants section headers ("RECURRING" / "ALL MERCHANTS") over mirrored
   // merchant rows (w23-routine/293).
   ["screens/merchants-screen/merchants-screen.tsx", "sectionHeaderText"],
+  // Account Picker empty-state copy and closed/opens-later match notes
+  // beneath the mirrored search bar (w23-routine/294).
+  ["screens/account-picker-screen/account-picker-screen.tsx", "emptyText"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {

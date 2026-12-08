@@ -182,6 +182,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: space.xl,
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     // Deltas only — the create row composes `listItem`/`listItemText` in the
     // JSX so it cannot drift from the real rows it sits beneath.
