@@ -347,7 +347,8 @@ describe("dashboard Edit Ledger focus return", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    await screen.findByText("alice · Updated یادداشت");
+    const row = trigger("second").closest("li") as HTMLLIElement;
+    expect(await within(row).findByText("Updated یادداشت")).toBeVisible();
     expect(writes).toEqual([
       {
         name: "UpdateLedger",

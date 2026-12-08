@@ -135,7 +135,10 @@ function MobileLedgersSection() {
                     </span>
                   </div>
                   {ledger.description && (
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    <p
+                      dir="auto"
+                      className="mt-0.5 w-fit max-w-full truncate text-xs text-muted-foreground"
+                    >
                       {ledger.description}
                     </p>
                   )}

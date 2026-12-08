@@ -171,10 +171,24 @@ function LedgerItem({
               className="block min-w-0 flex-1 text-sm"
             />
           </div>
-          <TruncatedText
-            text={metaLine}
-            className="block w-full text-xs text-muted-foreground"
-          />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex w-full min-w-0 items-baseline gap-1 text-xs text-muted-foreground">
+                {ledgerOwner && (
+                  <span className="shrink-0">
+                    <bdi>{ledgerOwner}</bdi>
+                    {" · "}
+                  </span>
+                )}
+                <span dir="auto" className="min-w-0 truncate">
+                  {meta}
+                </span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <bdi>{metaLine}</bdi>
+            </TooltipContent>
+          </Tooltip>
         </Link>
       </SidebarMenuButton>
       {ledger.permissions?.admin && (

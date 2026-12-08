@@ -18,6 +18,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { toast } from "sonner";
+import DashboardPage from "../../index";
 import { DashboardSidebar } from "../dashboard-sidebar";
 import { SidebarProvider } from "@/common/components/ui/sidebar.tsx";
 import {
@@ -77,6 +78,16 @@ vi.mock("sonner", () => ({
     success: vi.fn(),
     error: vi.fn(),
   },
+}));
+
+vi.mock("../dashboard-layout", () => ({
+  DashboardLayout: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@/features/ledger-list/components/activity-feed", () => ({
+  ActivityFeed: () => null,
+}));
+vi.mock("@/features/ledger-list/components/whats-new", () => ({
+  WhatsNew: () => null,
 }));
 
 // Mock ReactNativeBridgeProvider context (used by LimitIndicator in LedgerForm)
@@ -194,12 +205,14 @@ describe("DashboardSidebar", () => {
     }) as never);
   }
 
-  function renderSidebar() {
+  function renderSidebar(direction: "ltr" | "rtl" = "ltr") {
     router = createDashboardRouter();
     return render(
       <RouterContextProvider router={router}>
         <SidebarProvider>
-          <DashboardSidebar />
+          <div dir={direction}>
+            <DashboardSidebar />
+          </div>
         </SidebarProvider>
       </RouterContextProvider>,
     );
@@ -379,7 +392,9 @@ describe("DashboardSidebar", () => {
       expect(screen.getByText("shared-books")).toBeInTheDocument();
 
       // Meta line prefers the description
-      expect(screen.getByText("alice · Household books")).toBeInTheDocument();
+      expect(ledgerRow("personal")).toHaveAccessibleName(
+        /^Private\s*personal alice\s*·\s*Household books$/,
+      );
     });
 
     it("falls back to relative updatedAt in the meta line when description is missing", () => {
@@ -390,7 +405,50 @@ describe("DashboardSidebar", () => {
 
       renderSidebar();
 
-      expect(screen.getByText(/bob · .* ago/)).toBeInTheDocument();
+      expect(ledgerRow("shared-books")).toHaveAccessibleName(
+        /^Public\s*shared-books bob\s*·\s*.* ago$/,
+      );
+    });
+
+    it("isolates the sidebar description's direction and keeps the full tooltip and link name", async () => {
+      const user = userEvent.setup();
+      setLedgerQueryResult({
+        data: { listLedgers: [adminLedger] },
+        loading: false,
+      });
+      renderSidebar("rtl");
+
+      const description = screen.getByText("Household books");
+      expect(description).toHaveAttribute("dir", "auto");
+      expect(ledgerRow("personal")).toHaveAccessibleName(
+        /^Private\s*personal alice\s*·\s*Household books$/,
+      );
+
+      await user.hover(description);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "alice · Household books",
+      );
+    });
+
+    it("isolates the ledger card description's direction in RTL", () => {
+      setLedgerQueryResult({
+        data: { listLedgers: [adminLedger] },
+        loading: false,
+      });
+      router = createDashboardRouter();
+      render(
+        <RouterContextProvider router={router}>
+          <div dir="rtl">
+            <DashboardPage />
+          </div>
+        </RouterContextProvider>,
+      );
+
+      const cards = screen.getByRole("region", { name: "Your Ledgers" });
+      expect(within(cards).getByText("Household books")).toHaveAttribute(
+        "dir",
+        "auto",
+      );
     });
 
     it("shows the full name text in a tooltip on hover", async () => {
