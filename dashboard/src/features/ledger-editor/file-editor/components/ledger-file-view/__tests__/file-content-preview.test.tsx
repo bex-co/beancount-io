@@ -473,10 +473,15 @@ describe("file content preview through the actual editor and actions", () => {
       );
       const { calls } = await setup(file);
       if (path.endsWith(".pdf")) {
-        expect(screen.getByTitle(path)).toHaveAttribute(
+        // An object URL, not a data: URL: Chromium does not load a frame
+        // from a URL over 2 MiB (w5/1281).
+        expect(await screen.findByTitle(path)).toHaveAttribute(
           "src",
-          `data:application/pdf;base64,${file.content}`,
+          "blob:synthetic-preview",
         );
+        expect(downloadBlobs.map((blob) => blob.type)).toEqual([
+          "application/pdf",
+        ]);
       } else {
         expect(screen.getByRole("img", { name: path })).toHaveAttribute(
           "src",
@@ -500,7 +505,8 @@ describe("file content preview through the actual editor and actions", () => {
           href: `data:${path.endsWith(".png") ? "image/png" : "application/octet-stream"};base64,${file.content}`,
         },
       ]);
-      expect(downloadBlobs).toEqual([]);
+      // Download made no Blob of its own; a PDF's one is its preview.
+      expect(downloadBlobs).toHaveLength(path.endsWith(".pdf") ? 1 : 0);
       expect(calls.save).not.toHaveBeenCalled();
       expect(calls.delete).not.toHaveBeenCalled();
     },

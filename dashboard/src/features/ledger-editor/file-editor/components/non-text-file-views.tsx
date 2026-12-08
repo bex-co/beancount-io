@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { getDiffFileId } from "@/common/components/diff-viewer/diff-file-id";
@@ -34,6 +34,7 @@ import { formatDateTime } from "@/common/lib/format";
 import { formatFileSize } from "@/common/lib/format/format-file-size";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import {
+  decodeBase64Bytes,
   getFileExtension,
   downloadFile,
   downloadableContent,
@@ -431,6 +432,65 @@ export const ImageFileView = ({
   );
 };
 
+const PDF_FRAME_CLASS = "min-h-[24rem] w-full flex-1 rounded-md border";
+
+/**
+ * The PDF in a frame loaded from an object URL. Chromium does not load a
+ * frame from a URL over 2 MiB, so the old `data:` URL left a PDF over about
+ * 1.5 MB as an empty frame at about:blank#blocked (w5/1281).
+ *
+ * The URL is made after mount, never while rendering: the server renders this
+ * view too, where a URL would leak and differ from the browser's. It follows
+ * the content string, so a refetch with the same bytes keeps the reader's
+ * page; it is revoked when the content changes or the view unmounts.
+ *
+ * The type is always application/pdf, never taken from the file's name or
+ * bytes: a `blob:` URL has the app's origin, and HTML bytes in a text/html
+ * blob would run as one of its pages.
+ */
+function PdfPreview({ content, title }: { content: string; title: string }) {
+  const { t } = useTranslations();
+  const [preview, setPreview] = useState<{
+    content: string;
+    url: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let url: string | null = null;
+    try {
+      const blob = new Blob([decodeBase64Bytes(content)], {
+        type: "application/pdf",
+      });
+      url = URL.createObjectURL(blob);
+    } catch {
+      url = null;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the object URL exists only in the browser and is released in this effect's cleanup
+    setPreview({ content, url });
+    return () => {
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [content]);
+
+  if (preview?.content !== content) {
+    // The frame's own box until its URL is ready, so the page does not jump.
+    return <div aria-hidden="true" className={PDF_FRAME_CLASS} />;
+  }
+  if (preview.url === null) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <div className="text-center">
+          <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+          <p className="text-muted-foreground">
+            {t("ledgerEditor.unsupportedPreview")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return <iframe src={preview.url} title={title} className={PDF_FRAME_CLASS} />;
+}
+
 /**
  * PDF file view component - displays PDF files
  */
@@ -462,14 +522,7 @@ export const PDFFileView = ({
       );
     }
 
-    const src = `data:application/pdf;base64,${fileContent.content}`;
-    return (
-      <iframe
-        src={src}
-        title={filename}
-        className="min-h-[24rem] w-full flex-1 rounded-md border"
-      />
-    );
+    return <PdfPreview content={fileContent.content} title={filename} />;
   };
 
   return (

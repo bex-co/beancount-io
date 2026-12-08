@@ -154,7 +154,8 @@ export const getFileType = (filename: string): FileType => {
 
 const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024;
 
-const decodeBase64Bytes = (content: string) =>
+/** The bytes of base64 content; throws when it is not base64. */
+export const decodeBase64Bytes = (content: string) =>
   Uint8Array.from(atob(content), (character) => character.charCodeAt(0));
 
 /** Unknown formats may be previewed only as bounded, valid UTF-8 text. */
