@@ -112,6 +112,25 @@ describe("HierarchyList quantity precision", () => {
     expect(amounts("Liabilities:Loan:ETH")).toEqual(["-", "4.00995 ETH"]);
   });
 
+  it("prints the exact digits of amounts beyond double precision", () => {
+    ledger.renderCommas = true;
+    render(
+      <HierarchyList
+        data={[
+          node(
+            "Equity",
+            { USD: "-9007199254740993.55", ETH: "-123456789.000000001" },
+            true,
+          ),
+        ]}
+      />,
+    );
+    expect(amounts("Equity")).toEqual([
+      "9,007,199,254,740,993.55",
+      "123,456,789.000000001 ETH",
+    ]);
+  });
+
   it("keeps precision in the revealed extra units and summary rows", async () => {
     const user = userEvent.setup();
     render(

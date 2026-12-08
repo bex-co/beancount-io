@@ -16,6 +16,7 @@ import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { cn } from "@/common/lib/utils/utils";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
+import { invertDecimal } from "@/features/reports/export/model";
 import {
   StatementBranchContext,
   type BranchChoices,
@@ -128,13 +129,13 @@ function PrimaryCurrencyColumn({
   const formatNum = useFormatNumber();
   const raw = balanceData[primaryCurrency];
   if (isZeroAmount(raw)) return <Dash />;
-  const value = Number(raw);
+  const value = String(raw);
   return (
     <span className="text-sm font-mono tabular-nums whitespace-nowrap [overflow-wrap:normal]">
       {formatNum(
-        inverted ? -value : value,
+        inverted ? invertDecimal(value) : value,
         primaryCurrency,
-        fractionDigitsOf(String(raw)),
+        fractionDigitsOf(value),
       )}
     </span>
   );
@@ -174,7 +175,7 @@ function OtherBalancesCell({
         )
         .map(([commodity, value]) => ({
           commodity,
-          value: Number(value),
+          value: String(value),
           digits: fractionDigitsOf(String(value)),
         })),
     [balanceData, currencyUpper, currencyLower],
@@ -205,7 +206,11 @@ function OtherBalancesCell({
           {index > 0 && " "}
           <span className="inline-block w-full align-top text-sm whitespace-nowrap [overflow-wrap:normal] not-last:mb-1">
             <span className="text-muted-foreground font-mono tabular-nums">
-              {formatNum(inverted ? -value : value, commodity, digits)}
+              {formatNum(
+                inverted ? invertDecimal(value) : value,
+                commodity,
+                digits,
+              )}
             </span>{" "}
             <span className="text-muted-foreground">{commodity}</span>
           </span>

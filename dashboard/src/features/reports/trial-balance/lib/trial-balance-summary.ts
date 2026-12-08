@@ -1,5 +1,12 @@
 import type { HierarchyListNode } from "@/features/reports/balance-sheet/hierarchy-list-types";
-import { sumBalanceRecords } from "@/features/reports/export/model";
+import {
+  formatNumber,
+  fractionDigitsOf,
+} from "@/common/lib/format/format-number";
+import {
+  invertDecimal,
+  sumBalanceRecords,
+} from "@/features/reports/export/model";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 
 function rootBalance(node: HierarchyListNode): Record<string, unknown> {
@@ -31,6 +38,62 @@ export function computeTrialBalanceReconciliation(
     ...hierarchyData.map(rootBalance),
     ...lines.map((line) => line ?? {}),
   ]);
+}
+
+function printedBalance(
+  balance: Record<string, unknown>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(balance)
+      .filter(([, value]) => value != null && value !== "")
+      .map(([currency, value]) => {
+        const amount = String(value);
+        // Use the hierarchy's precision with ungrouped ASCII digits for sums.
+        return [
+          currency,
+          formatNumber(
+            amount,
+            false,
+            "en-US",
+            currency,
+            fractionDigitsOf(amount),
+          ),
+        ];
+      }),
+  );
+}
+
+/** Make a reconciled currency foot after each row is rounded for display. */
+export function computeTrialBalanceDisplayLines(
+  roots: HierarchyListNode[],
+  valuation: Record<string, string> | null,
+  rounding: Record<string, string> | null,
+): { valuation: Record<string, string>; rounding: Record<string, string> } {
+  // The server withholds the lines for units, incomplete conversion or ledger errors.
+  if (valuation === null) return { valuation: {}, rounding: rounding ?? {} };
+
+  const shownValuation = printedBalance(valuation);
+  const shownRounding = printedBalance(rounding ?? {});
+  const rootTotals = sumBalanceRecords(
+    roots.map((root) => printedBalance(rootBalance(root))),
+  );
+  const totalsWithRounding = sumBalanceRecords([rootTotals, shownRounding]);
+  const difference = computeTrialBalanceReconciliation(
+    roots,
+    valuation,
+    rounding,
+  );
+
+  for (const [currency, exactDifference] of Object.entries(difference)) {
+    if (!isZeroStatementAmount(exactDifference)) continue;
+    const hasValuation = !isZeroStatementAmount(valuation[currency] ?? "0");
+    const line = hasValuation ? shownValuation : shownRounding;
+    const net =
+      (hasValuation ? totalsWithRounding : rootTotals)[currency] ?? "0";
+    if (isZeroStatementAmount(net)) delete line[currency];
+    else line[currency] = invertDecimal(net);
+  }
+  return { valuation: shownValuation, rounding: shownRounding };
 }
 
 export function hasTrialBalanceReconciliationDifference(

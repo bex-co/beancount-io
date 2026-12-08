@@ -54,7 +54,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@/common/hooks/use-format-number", () => ({
-  useFormatNumber: () => (v: number) => v.toLocaleString(),
+  useFormatNumber: () => (value: number | string) =>
+    Number(value).toLocaleString("en-US"),
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({

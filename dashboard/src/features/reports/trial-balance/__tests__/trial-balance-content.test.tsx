@@ -217,7 +217,7 @@ describe("TrialBalanceContent", () => {
       expect(props.summaryRows).toEqual([
         {
           label: "Valuation/translation adjustment",
-          balance: { USD: "-109.0000" },
+          balance: { USD: "-109.00" },
           inverted: invert,
         },
         {
@@ -230,10 +230,9 @@ describe("TrialBalanceContent", () => {
   );
 
   // w1/305: on a USD-only ledger, two 3.333 USD legs against -6.67 USD leave
-  // 0.004 USD the tolerance accepted. It is rounding, not valuation, so it
-  // gets its own line and the valuation line stays away.
+  // 0.004 USD the tolerance accepted. The displayed roots already foot.
   it.each([false, true])(
-    "shows accepted rounding under its own label and nets through it (credits inverted=%s)",
+    "omits accepted rounding when the displayed roots foot (credits inverted=%s)",
     (invert) => {
       hierarchyListMock.mockClear();
       render(
@@ -264,11 +263,6 @@ describe("TrialBalanceContent", () => {
 
       expect(props.summaryRows).toEqual([
         {
-          label: "Rounding residual",
-          balance: { USD: "0.004" },
-          inverted: invert,
-        },
-        {
           label: "Reconciliation Difference",
           balance: { USD: "0.000" },
           bold: true,
@@ -276,6 +270,99 @@ describe("TrialBalanceContent", () => {
       ]);
     },
   );
+
+  it.each([
+    {
+      period: "2016-Q1",
+      assets: "52036.01839",
+      liabilities: "-682.77",
+      income: "-31475.56",
+      expenses: "22711.09",
+      residual: "0.00507",
+      shown: null,
+    },
+    {
+      period: "2016",
+      assets: "80149.80683",
+      liabilities: "-1768.88",
+      income: "-129974.58",
+      expenses: "94182.42",
+      residual: "0.01663",
+      shown: "0.01",
+    },
+  ])(
+    "makes the example's printed roots foot at cost in $period",
+    ({ assets, liabilities, income, expenses, residual, shown }) => {
+      render(
+        <Harness
+          onConversionChange={vi.fn()}
+          data={
+            {
+              assetsHierarchyData: hierarchyNode("Assets", { USD: assets }),
+              liabilitiesHierarchyData: hierarchyNode("Liabilities", {
+                USD: liabilities,
+              }),
+              incomeHierarchyData: hierarchyNode("Income", { USD: income }),
+              expensesHierarchyData: hierarchyNode("Expenses", {
+                USD: expenses,
+              }),
+              equityHierarchyData: hierarchyNode("Equity", {
+                USD: "-42588.78346",
+              }),
+              valuationAdjustment: {},
+              roundingResidual: { USD: residual },
+            } as TrialBalanceData
+          }
+        />,
+      );
+      expect(hierarchyListMock.mock.calls.at(-1)?.[0]).toMatchObject({
+        summaryRows: [
+          ...(shown === null
+            ? []
+            : [{ label: "Rounding residual", balance: { USD: shown } }]),
+          { label: "Reconciliation Difference", balance: { USD: "0.00000" } },
+        ],
+      });
+    },
+  );
+
+  it("uses the valuation line in currencies with exact valuation and the rounding line elsewhere", () => {
+    const data = {
+      assetsHierarchyData: hierarchyNode("Assets", {
+        USD: "10.005",
+        JPY: "2.51",
+        ETH: "0.000000005",
+      }),
+      equityHierarchyData: hierarchyNode("Equity", { USD: "-5", JPY: "-3.49" }),
+      liabilitiesHierarchyData: hierarchyNode("Liabilities", {}),
+      incomeHierarchyData: hierarchyNode("Income", {}),
+      expensesHierarchyData: hierarchyNode("Expenses", {}),
+      valuationAdjustment: { USD: "-5.010" },
+      roundingResidual: { USD: "0.005", JPY: "0.98", ETH: "-0.000000005" },
+    } as TrialBalanceData;
+    render(
+      <Harness
+        conversion="at_value"
+        data={data}
+        onConversionChange={vi.fn()}
+      />,
+    );
+    const props = hierarchyListMock.mock.calls.at(-1)?.[0] as {
+      summaryRows: unknown[];
+    };
+    expect(props.summaryRows).toEqual([
+      {
+        label: "Valuation/translation adjustment",
+        balance: { USD: "-5.02" },
+        inverted: false,
+      },
+      {
+        label: "Rounding residual",
+        balance: { USD: "0.01", ETH: "-0.000000005" },
+        inverted: false,
+      },
+    ]);
+  });
 
   it.each([null, {}])(
     "shows no adjustment line when the server derives none (%j)",
@@ -311,6 +398,27 @@ describe("TrialBalanceContent", () => {
     expensesHierarchyData: hierarchyNode("Expenses", {}),
     equityHierarchyData: hierarchyNode("Equity", { USD: "-1000.00" }),
   } as unknown as TrialBalanceData;
+
+  it.each([null, {}])(
+    "keeps a real at-cost difference visible with adjustment %j",
+    (valuationAdjustment) => {
+      const data = {
+        ...costBasis,
+        assetsHierarchyData: hierarchyNode("Assets", { USD: "1000.01" }),
+        valuationAdjustment,
+      } as TrialBalanceData;
+      render(<Harness data={data} onConversionChange={vi.fn()} />);
+      expect(hierarchyListMock.mock.calls.at(-1)?.[0]).toMatchObject({
+        summaryRows: [
+          {
+            label: "Reconciliation Difference",
+            balance: { USD: "0.01" },
+            bold: true,
+          },
+        ],
+      });
+    },
+  );
 
   it.each([
     { conversion: "at_value", displayedAssets: { USD: "1109.00" } },

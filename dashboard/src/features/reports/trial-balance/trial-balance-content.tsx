@@ -26,6 +26,7 @@ import {
 } from "../balance-sheet/utils";
 import type { HierarchySummaryRow } from "../balance-sheet/hierarchy-list-types";
 import {
+  computeTrialBalanceDisplayLines,
   computeTrialBalanceReconciliation,
   hasTrialBalanceReconciliationDifference,
 } from "./lib/trial-balance-summary";
@@ -162,24 +163,27 @@ export function TrialBalanceContent({
   );
 
   const trialBalanceSummaryRows = useMemo((): HierarchySummaryRow[] => {
-    if (!trialBalanceData) return [];
+    if (!trialBalanceData || !hierarchyData) return [];
     const line = (value: unknown) =>
       (value ?? null) as Record<string, string> | null;
-    // The server's lines for what valuation (w1/291) and the ledger's
-    // accepted rounding (w1/305) leave unbalanced.
+    const printed = computeTrialBalanceDisplayLines(
+      hierarchyData,
+      line(trialBalanceData.valuationAdjustment),
+      line(trialBalanceData.roundingResidual),
+    );
     const lines = [
       {
         label: t("page.trialBalance.valuationAdjustment"),
-        balance: line(trialBalanceData.valuationAdjustment),
+        balance: printed.valuation,
       },
       {
         label: t("page.trialBalance.roundingResidual"),
-        balance: line(trialBalanceData.roundingResidual),
+        balance: printed.rounding,
       },
     ];
     // Equity lines use the credit roots' display sign and conversion.
     const rows = lines.flatMap(({ label, balance }) =>
-      balance && hasTrialBalanceReconciliationDifference(balance)
+      hasTrialBalanceReconciliationDifference(balance)
         ? [{ label, balance, inverted: invertIncomeLiabilitiesEquity }]
         : [],
     );
@@ -214,6 +218,7 @@ export function TrialBalanceContent({
   }, [
     atCostData,
     conversion,
+    hierarchyData,
     trialBalanceData,
     invertIncomeLiabilitiesEquity,
     t,
