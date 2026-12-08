@@ -156,11 +156,19 @@ const components: Components = {
         href={href}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
-        className="underline hover:opacity-80 inline-flex items-center gap-1 font-medium"
+        className="underline hover:opacity-80 font-medium [&_img]:inline-block"
         {...props}
       >
         {children}
-        {isExternal && <ExternalLink className="h-3 w-3" />}
+        {isExternal && (
+          // The word joiner keeps the reserved icon space with the last word.
+          <span
+            aria-hidden="true"
+            className="relative pe-4 before:content-['\2060']"
+          >
+            <ExternalLink className="absolute end-0 top-1/2 size-3 -translate-y-1/2" />
+          </span>
+        )}
       </a>
     );
   },
