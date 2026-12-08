@@ -167,7 +167,7 @@ describe("ConsentLoginStep", () => {
         titleKey="auth.oauthSignInToContinue"
       />,
     );
-    expect(state.loginFormProps?.["oidcNext"]).toBe("/oauth/consent?uid=abc");
+    expect(state.loginFormProps?.["returnTo"]).toBe("/oauth/consent?uid=abc");
   });
 });
 

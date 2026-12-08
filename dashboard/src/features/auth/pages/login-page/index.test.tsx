@@ -1,11 +1,12 @@
 import { act, render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from ".";
 
 const mocks = vi.hoisted(() => ({
   getDefaultLedger: vi.fn(),
   navigate: vi.fn(),
   hardNavigate: vi.fn(),
+  loginForm: vi.fn(),
   onSuccess: null as null | ((token: { accessToken: string }) => Promise<void>),
   search: {} as { next?: string; reason?: string },
 }));
@@ -17,6 +18,10 @@ vi.mock("@/common/lib/navigation/hard-navigate", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mocks.navigate,
   useSearch: () => mocks.search,
+  useLocation: () => ({
+    href:
+      window.location.pathname + window.location.search + window.location.hash,
+  }),
 }));
 
 vi.mock("@apollo/client/react", () => ({
@@ -43,7 +48,10 @@ vi.mock("@/common/lib/utils/ledger-utils", () => ({
 }));
 
 vi.mock("@/features/auth/components/login-form", () => ({
-  LoginForm: () => <div>login form</div>,
+  LoginForm: (props: unknown) => {
+    mocks.loginForm(props);
+    return <div>login form</div>;
+  },
 }));
 
 vi.mock("@/common/components/seo/page-seo", () => ({
@@ -59,12 +67,56 @@ vi.mock("@/common/hooks/use-deployment-info", () => ({
 }));
 
 describe("LoginPage redirect continuation", () => {
+  const initialUrl = window.location.href;
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.onSuccess = null;
     mocks.search = {};
     mocks.getDefaultLedger.mockResolvedValue(null);
     vi.spyOn(window, "postMessage").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => window.history.replaceState(null, "", initialUrl));
+
+  it("restores the inherited file fragment to the continuation", async () => {
+    const next = "/x/commit/abc?lang=de";
+    const hash = "#diff-file-accounts%2Fmain.bean";
+    mocks.search = { next, reason: "expired" };
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login?next=${encodeURIComponent(next)}&reason=expired${hash}`,
+    );
+    render(<LoginPage />);
+
+    expect(mocks.loginForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ returnTo: next + hash }),
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: { next: next + hash, reason: "expired" },
+        hash: "",
+        replace: true,
+      }),
+    );
+    await act(() => mocks.onSuccess?.({ accessToken: "auth-token" }));
+    expect(mocks.hardNavigate).toHaveBeenCalledWith(next + hash);
+  });
+
+  it("keeps a fragment already specified in next", async () => {
+    const next = "/x/commit/abc#diff-file-other.bean";
+    mocks.search = { next };
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login?next=${encodeURIComponent(next)}#diff-file-main.bean`,
+    );
+    render(<LoginPage />);
+
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    await act(() => mocks.onSuccess?.({ accessToken: "auth-token" }));
+    expect(mocks.hardNavigate).toHaveBeenCalledWith(next);
   });
 
   it("returns to a relative next path with a document navigation", async () => {
@@ -101,6 +153,11 @@ describe("LoginPage redirect continuation", () => {
     "/\\evil.example/invite",
   ])("never reuses an unsafe next value (%s)", async (next) => {
     mocks.search = { next };
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login?next=${encodeURIComponent(next)}#diff-file-main.bean`,
+    );
     render(<LoginPage />);
 
     await act(async () => {

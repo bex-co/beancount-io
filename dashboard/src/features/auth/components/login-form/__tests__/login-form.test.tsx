@@ -11,9 +11,13 @@ vi.mock("@tanstack/react-router", () => ({
   }: {
     to: string;
     children: React.ReactNode;
-    search?: unknown;
+    search?: (previous: { next?: string }) => { next?: string };
   }) => (
-    <a href={to} data-search={typeof search === "function" ? "carry" : "none"}>
+    <a
+      href={to}
+      data-search={typeof search === "function" ? "carry" : "none"}
+      data-return-to={search?.({})?.next}
+    >
       {children}
     </a>
   ),
@@ -89,13 +93,31 @@ describe("LoginForm provider sign-in", () => {
 
   it("starts provider sign-in and returns to the given path", () => {
     deployment.oidcProviderName = "Keycloak";
-    render(<LoginForm {...defaultProps} oidcNext="/ledger?x=1" />);
+    render(<LoginForm {...defaultProps} returnTo="/ledger?x=1" />);
     expect(
       screen.getByRole("link", { name: "Sign in with Keycloak" }),
     ).toHaveAttribute(
       "href",
       "/api-gateway/auth/oidc/start?next=%2Fledger%3Fx%3D1",
     );
+  });
+
+  it("shares the validated file continuation across all alternative sign-in links", () => {
+    deployment.oidcProviderName = "Keycloak";
+    const next = "/x/commit/abc#diff-file-accounts%2Fmain.bean";
+    render(<LoginForm {...defaultProps} returnTo={next} />);
+    for (const name of ["Forgot Password?", "Sign Up"]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "data-return-to",
+        next,
+      );
+    }
+    const provider = screen.getByRole("link", {
+      name: "Sign in with Keycloak",
+    });
+    const url = new URL(provider.getAttribute("href")!, window.location.origin);
+    expect(url.searchParams.get("next")).toBe(next);
+    expect(url.hash).toBe("");
   });
 });
 

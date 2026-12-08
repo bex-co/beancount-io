@@ -217,9 +217,38 @@ describe("the real login form and Apollo recovery mutations", () => {
     },
   );
 
-  it("offers recovery after throttling and sends exactly one explicit request with the safe continuation", async () => {
-    const next = "/ledger/owner/book?view=journal#latest";
-    mocks.search = { next };
+  it("returns to the inherited file fragment after the password sign-in completes", async () => {
+    const path = "/ledger/owner/book/commit/abc";
+    const hash = "#diff-file-accounts%2Fmain.bean";
+    mocks.search = { next: path };
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login/?next=${encodeURIComponent(path)}${hash}`,
+    );
+    const api = network();
+    render(api.page());
+
+    const user = await credentials();
+    await user.click(
+      screen.getByRole("button", { name: "Sign In", exact: true }),
+    );
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () =>
+      api.pending[0].succeed({ signIn: session.signInWithEmailCode }),
+    );
+    expect(mocks.hardNavigate).toHaveBeenCalledExactlyOnceWith(path + hash);
+  });
+
+  it("offers recovery after throttling and sends exactly one request with the inherited continuation", async () => {
+    const path = "/ledger/owner/book?view=journal";
+    const next = `${path}#latest`;
+    mocks.search = { next: path };
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login/?next=${encodeURIComponent(path)}#latest`,
+    );
     const api = network();
     const view = render(api.page());
     expect(api.pending).toHaveLength(0);
@@ -257,7 +286,9 @@ describe("the real login form and Apollo recovery mutations", () => {
       screen.queryByLabelText("Six-digit verification code"),
     ).not.toBeInTheDocument();
     expect(mocks.postMobile).not.toHaveBeenCalled();
-    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ search: { next }, replace: true }),
+    );
     expect(mocks.hardNavigate).not.toHaveBeenCalled();
   });
 

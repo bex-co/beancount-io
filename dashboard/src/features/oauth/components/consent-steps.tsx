@@ -86,7 +86,7 @@ export function ConsentLoginStep({
         onForgotPasswordClick={onForgotPasswordClick}
         onRegisterClick={onRegisterClick}
         showSignUpLink={signUpOpen}
-        oidcNext={href}
+        returnTo={href}
       />
     </div>
   );

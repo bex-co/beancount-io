@@ -27,8 +27,8 @@ export type LoginFormProps = {
   onForgotPasswordClick?: () => void;
   onRegisterClick?: () => void;
   onRecoveryClick?: (email: string) => void;
-  /** Where "Sign in with …" returns to. */
-  oidcNext?: string;
+  /** Validated destination shared by sign-up and sign-in links. */
+  returnTo?: string;
 };
 
 export function LoginForm({
@@ -40,7 +40,7 @@ export function LoginForm({
   onForgotPasswordClick,
   onRegisterClick,
   onRecoveryClick,
-  oidcNext,
+  returnTo,
 }: LoginFormProps) {
   const { t } = useTranslations();
   const { oidcProviderName } = useDeploymentInfo();
@@ -135,7 +135,7 @@ export function LoginForm({
                 // Carry the current search along (each route's schema strips
                 // what it doesn't declare) so a `?next=` destination survives
                 // the login ⇄ forgot-password hop.
-                search={(prev) => prev}
+                search={(prev) => ({ ...prev, next: returnTo })}
                 className="text-sm font-medium text-muted-foreground hover:text-primary/80 transition-colors"
               >
                 {t("auth.forgotPassword")}
@@ -190,7 +190,7 @@ export function LoginForm({
         <Button asChild variant="outline" className="w-full" size="lg">
           <a
             href={`/api-gateway/auth/oidc/start${
-              oidcNext ? `?next=${encodeURIComponent(oidcNext)}` : ""
+              returnTo ? `?next=${encodeURIComponent(returnTo)}` : ""
             }`}
           >
             {t("auth.signInWith", { name: oidcProviderName })}
@@ -215,7 +215,7 @@ export function LoginForm({
               // Carry the current search along (each route's schema strips
               // what it doesn't declare) so a `?next=` destination — e.g. the
               // pricing page mid-checkout — survives the login ⇄ sign-up hop.
-              search={(prev) => prev}
+              search={(prev) => ({ ...prev, next: returnTo })}
               className="text-primary hover:text-primary/80 transition-colors font-medium"
             >
               {t("auth.signUp")}

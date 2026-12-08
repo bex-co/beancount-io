@@ -1,5 +1,5 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useApolloClient } from "@apollo/client/react";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
@@ -9,6 +9,7 @@ import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLoginForm } from "@/features/auth/hooks/use-login-form";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { SignInRecovery } from "@/features/auth/components/sign-in-recovery";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
@@ -20,12 +21,35 @@ import { oidcErrorKey } from "@/features/auth/lib/oidc-error";
 export default function LoginPage() {
   const navigate = useNavigate();
   const search = useSearch({ from: "/auth/login/" });
+  const { href } = useLocation();
+  const hydrated = useHydrated();
   const { t } = useTranslations();
   const client = useApolloClient();
   const { signUpOpen } = useDeploymentInfo();
   const [recoveryEmail, setRecoveryEmail] = useState<string>();
   const recovering = Boolean(search.recovery) || recoveryEmail !== undefined;
-  const safeNext = getSafeRedirectPath(search.next);
+
+  // A full-page redirect cannot include a fragment it never received. The
+  // browser carries it to the sign-in URL, where the hydrated page can read it.
+  const hashAt = hydrated ? href.indexOf("#") : -1;
+  const inheritedHash =
+    hashAt !== -1 && search.next && !search.next.includes("#")
+      ? href.slice(hashAt)
+      : "";
+  const safeNext = getSafeRedirectPath(
+    search.next && search.next + inheritedHash,
+  );
+
+  useEffect(() => {
+    if (!inheritedHash || !safeNext) return;
+    void navigate({
+      to: "/auth/login",
+      search: { ...search, next: safeNext },
+      hash: "",
+      replace: true,
+      resetScroll: false,
+    });
+  }, [inheritedHash, navigate, safeNext, search]);
 
   const onSuccess = async (token: Token) => {
     postLegacyMobileAuthToken(token.accessToken, "password");
@@ -109,7 +133,7 @@ export default function LoginPage() {
               serverError={serverError}
               onRecoveryClick={isRateLimited ? setRecoveryEmail : undefined}
               showSignUpLink={signUpOpen}
-              oidcNext={search.next}
+              returnTo={safeNext}
             />
           )}
         </div>
