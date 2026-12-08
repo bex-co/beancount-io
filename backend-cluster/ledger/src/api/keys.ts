@@ -15,14 +15,17 @@ interface KeyPublic {
 }
 
 function toKeyPublic(key: PublicKey): KeyPublic {
-  const k = key as Record<string, unknown>;
+  const { created_at, last_used_at } = key;
+  // Gitea initializes its last-used timestamp to the creation time.
+  const hasBeenUsed =
+    last_used_at && Date.parse(last_used_at) > Date.parse(created_at ?? "");
   return {
-    id: k.id as number,
-    fingerprint: k.fingerprint as string,
-    key: k.key as string,
-    last_used_at: (k.last_used_at as string) ?? null,
-    title: k.title as string,
-    created_at: k.created_at as string,
+    id: key.id as number,
+    fingerprint: key.fingerprint as string,
+    key: key.key as string,
+    last_used_at: hasBeenUsed ? last_used_at : null,
+    title: key.title as string,
+    created_at: created_at as string,
   };
 }
 
