@@ -77,32 +77,41 @@ export const TransactionsListSkeleton = () => {
     // Fades out over the rows that replace it: the list renders those cells
     // itself, so there is no loaded branch to fade in instead.
     <FadeOutView style={styles.container}>
-      {ROW_WIDTHS.map((width, index) => (
-        <View key={width + index}>
-          {index % ROWS_PER_SECTION === 0 && (
-            <View style={styles.sectionHeader}>
-              <LoadingTile style={styles.sectionHeaderTile} />
+      {ROW_WIDTHS.map((width, index) => {
+        const leading = (
+          <>
+            <LoadingTile style={styles.iconTile} />
+            <View style={styles.nameWrap}>
+              <LoadingTile height={16} style={{ width }} />
+              {index % 2 === 0 && (
+                <LoadingTile height={12} style={styles.secondaryTile} />
+              )}
             </View>
-          )}
-          <View style={[styles.row, stacked && styles.rowStacked]}>
-            <View style={stacked ? styles.stackedMain : styles.row}>
-              <LoadingTile style={styles.iconTile} />
-              <View style={styles.nameWrap}>
-                <LoadingTile height={16} style={{ width }} />
-                {index % 2 === 0 && (
-                  <LoadingTile height={12} style={styles.secondaryTile} />
-                )}
+          </>
+        );
+        return (
+          <View key={width + index}>
+            {index % ROWS_PER_SECTION === 0 && (
+              <View style={styles.sectionHeader}>
+                <LoadingTile style={styles.sectionHeaderTile} />
               </View>
+            )}
+            <View style={[styles.row, stacked && styles.rowStacked]}>
+              {stacked ? (
+                <View style={styles.stackedMain}>{leading}</View>
+              ) : (
+                leading
+              )}
+              <LoadingTile
+                style={StyleSheet.flatten([
+                  styles.amountTile,
+                  stacked && styles.amountTileStacked,
+                ])}
+              />
             </View>
-            <LoadingTile
-              style={StyleSheet.flatten([
-                styles.amountTile,
-                stacked && styles.amountTileStacked,
-              ])}
-            />
           </View>
-        </View>
-      ))}
+        );
+      })}
     </FadeOutView>
   );
 };
