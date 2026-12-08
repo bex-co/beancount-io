@@ -1,97 +1,106 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
+import { describe, expect, it } from "vitest";
 import { createLocalization } from "@/i18n/init";
-const i18n = createLocalization().i18n;
-vi.spyOn(i18n, "t");
+import { SUPPORTED_LANGUAGES } from "@/i18n/config";
+import { Route } from "../ledger.$username";
 
-// Mock locale-map module
-vi.mock("@/common/lib/seo/locale-map", () => ({
-  getOgLocale: vi.fn(() => "en_US"),
-}));
+const username = "user-name_123";
+const pathname = `/ledger/${username}`;
+const canonicalUrl = `https://beancount.io${pathname}`;
+const profileHead = Route.options.head!;
 
-describe("User Profile Route SEO Metadata", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+async function head({
+  search = {},
+  status = "success",
+  profileExists = true,
+}: {
+  search?: Record<string, unknown>;
+  status?: "success" | "error" | "notFound";
+  profileExists?: boolean;
+} = {}) {
+  return profileHead({
+    params: { username },
+    match: {
+      pathname,
+      search,
+      status,
+      context: { localization: createLocalization() },
+    },
+    loaderData: profileExists ? { profileExists: true } : undefined,
+  } as Parameters<typeof profileHead>[0]);
+}
+
+describe("Public profile route head", () => {
+  it("emits one title, description and complete social preview", async () => {
+    const title = `${username} - User Profile`;
+    const description = `View ${username}'s profile, ledgers, and activity on beancount.io.`;
+    const result = await head();
+    const meta = (result.meta ?? []) as Array<Record<string, unknown>>;
+    const values = (key: string) =>
+      meta
+        .filter((item) => (item.name ?? item.property) === key)
+        .map((item) => item.content);
+
+    expect(meta.filter((item) => "title" in item)).toEqual([{ title }]);
+    expect(values("description")).toEqual([description]);
+    expect(values("og:locale")).toEqual(["en_US"]);
+    expect(values("og:title")).toEqual([title]);
+    expect(values("og:description")).toEqual([description]);
+    expect(values("og:image")).toEqual([
+      "https://beancount.io/lgasset/logo.png",
+    ]);
+    expect(values("og:image:type")).toEqual(["image/png"]);
+    expect(values("og:image:width")).toEqual(["256"]);
+    expect(values("og:image:height")).toEqual(["256"]);
+    expect(values("og:image:alt")).toHaveLength(1);
+    expect(values("twitter:card")).toEqual(["summary"]);
+    expect(values("twitter:title")).toEqual([title]);
+    expect(values("twitter:description")).toEqual([description]);
+    expect(values("twitter:image")).toEqual(values("og:image"));
+    expect(values("twitter:image:alt")).toEqual(values("og:image:alt"));
+    expect(values("robots")).toEqual([]);
+    expect(values("apple-itunes-app")).toEqual([]);
   });
 
-  it("should have SEO metadata for user profile page", () => {
-    const mockI18n = vi.mocked(i18n.t);
-    mockI18n.mockImplementation(
-      (key: string, params?: Record<string, string>) => {
-        if (key === "seo.userProfile.title")
-          return `${params?.username} - User Profile`;
-        if (key === "seo.userProfile.description")
-          return `View ${params?.username}'s profile, repositories, and activity on beancount.io.`;
-        return key;
+  it.each([
+    { search: {}, href: canonicalUrl },
+    { search: { tab: "starred" }, href: canonicalUrl },
+    {
+      search: {
+        lang: "de",
+        tab: "starred",
+        q: "stocks",
+        show: 24,
+        sort: "name",
       },
-    );
+      href: canonicalUrl + "?lang=de",
+    },
+    { search: { lang: "xx", tab: "starred" }, href: canonicalUrl },
+  ])(
+    "canonicalizes $search to $href and keeps every language alternate",
+    async ({ search, href }) => {
+      const { links } = await head({ search });
+      expect(links?.filter((link) => link?.rel === "canonical")).toEqual([
+        { rel: "canonical", href },
+      ]);
+      expect(links?.filter((link) => link?.rel === "alternate")).toEqual([
+        ...SUPPORTED_LANGUAGES.map((lang) => ({
+          rel: "alternate",
+          hrefLang: lang,
+          href: canonicalUrl + "?lang=" + lang,
+        })),
+        { rel: "alternate", hrefLang: "x-default", href: canonicalUrl },
+      ]);
+    },
+  );
 
-    const metadata = getSEOMetadata(
-      i18n,
-      "seo.userProfile.title",
-      "seo.userProfile.description",
-      { username: "testuser" },
-    );
-    const headMeta = createHeadMeta(i18n, metadata);
-
-    expect(metadata.title).toBe("testuser - User Profile");
-    expect(metadata.description).toBe(
-      "View testuser's profile, repositories, and activity on beancount.io.",
-    );
-    expect(headMeta.meta).toHaveLength(3);
-    expect(headMeta.meta[0]).toEqual({
-      title: "testuser - User Profile",
-    });
-    expect(headMeta.meta[1]).toEqual({
-      name: "description",
-      content:
-        "View testuser's profile, repositories, and activity on beancount.io.",
-    });
-    expect(headMeta.meta[2]).toEqual({
-      property: "og:locale",
-      content: "en_US",
-    });
-  });
-
-  it("should use correct translation keys with params for user profile page", () => {
-    const mockI18n = vi.mocked(i18n.t);
-    mockI18n.mockImplementation(() => "Test");
-
-    const params = { username: "johndoe" };
-    getSEOMetadata(
-      i18n,
-      "seo.userProfile.title",
-      "seo.userProfile.description",
-      params,
-    );
-
-    expect(mockI18n).toHaveBeenCalledWith("seo.userProfile.title", params);
-    expect(mockI18n).toHaveBeenCalledWith(
-      "seo.userProfile.description",
-      params,
-    );
-  });
-
-  it("should handle special characters in username", () => {
-    const mockI18n = vi.mocked(i18n.t);
-    mockI18n.mockImplementation(
-      (key: string, params?: Record<string, string>) => {
-        if (key === "seo.userProfile.title")
-          return `${params?.username} - User Profile`;
-        if (key === "seo.userProfile.description")
-          return `View ${params?.username}'s profile, repositories, and activity on beancount.io.`;
-        return key;
-      },
-    );
-
-    const metadata = getSEOMetadata(
-      i18n,
-      "seo.userProfile.title",
-      "seo.userProfile.description",
-      { username: "user-name_123" },
-    );
-
-    expect(metadata.title).toBe("user-name_123 - User Profile");
-    expect(metadata.description).toContain("user-name_123");
-  });
+  it.each([
+    { profileExists: false },
+    { status: "notFound" },
+    { status: "error" },
+  ] as const)(
+    "leaves the head to the unavailable profile view for %j",
+    async (options) => {
+      expect(await head(options)).toEqual({ meta: [], links: [] });
+    },
+  );
 });

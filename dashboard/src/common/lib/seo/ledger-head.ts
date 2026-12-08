@@ -13,7 +13,6 @@ import { getSEOMetadata, createHeadMeta } from "./seo-helpers";
 import { createHreflangLinks } from "./hreflang";
 import { resolveLedgerPresentation } from "./ledger-presentation";
 import { withLedgerFileTitlePrefix } from "./ledger-file-title";
-import { SOCIAL_IMAGE } from "./social-image";
 import {
   getSelfCanonicalUrl,
   getLedgerAgentCanonicalUrl,
@@ -146,21 +145,14 @@ export function createLedgerHead(
     });
   } else if (!noIndex) canonical = getSelfCanonicalUrl(canonicalLocation);
 
-  const meta: Array<Record<string, string>> = [
-    ...createHeadMeta(i18n, { title, description }, { noIndex }).meta,
-    { property: "og:title", content: title },
-    { property: "og:description", content: description },
-    { property: "og:image", content: SOCIAL_IMAGE.url },
-    { property: "og:image:type", content: SOCIAL_IMAGE.type },
-    { property: "og:image:width", content: SOCIAL_IMAGE.width },
-    { property: "og:image:height", content: SOCIAL_IMAGE.height },
-    { property: "og:image:alt", content: SOCIAL_IMAGE.alt },
-    { name: "twitter:card", content: SOCIAL_IMAGE.card },
-    { name: "twitter:title", content: title },
-    { name: "twitter:description", content: description },
-    { name: "twitter:image", content: SOCIAL_IMAGE.url },
-    { name: "twitter:image:alt", content: SOCIAL_IMAGE.alt },
-  ];
+  const { meta } = createHeadMeta(
+    i18n,
+    { title, description },
+    {
+      noIndex,
+      socialPreview: true,
+    },
+  );
   if (ledger?.private === false)
     meta.push({
       name: "apple-itunes-app",

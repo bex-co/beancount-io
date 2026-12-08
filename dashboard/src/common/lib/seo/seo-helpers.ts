@@ -1,6 +1,7 @@
 import type { i18n } from "i18next";
 import { getOgLocale } from "./locale-map";
 import { NOINDEX_ROBOTS_CONTENT } from "./indexability";
+import { SOCIAL_IMAGE } from "./social-image";
 
 interface SEOMetadata {
   title: string;
@@ -60,6 +61,8 @@ interface HeadMetaOptions {
    * Default false — public ledger overview / user profile stay indexable.
    */
   noIndex?: boolean;
+  /** Include the Open Graph and Twitter preview fields for a shareable page. */
+  socialPreview?: boolean;
 }
 
 /**
@@ -96,6 +99,24 @@ export function createHeadMeta(
       name: "robots",
       content: NOINDEX_ROBOTS_CONTENT,
     });
+  }
+
+  if (options?.socialPreview) {
+    const { title, description } = metadata;
+    meta.push(
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+      { property: "og:image", content: SOCIAL_IMAGE.url },
+      { property: "og:image:type", content: SOCIAL_IMAGE.type },
+      { property: "og:image:width", content: SOCIAL_IMAGE.width },
+      { property: "og:image:height", content: SOCIAL_IMAGE.height },
+      { property: "og:image:alt", content: SOCIAL_IMAGE.alt },
+      { name: "twitter:card", content: SOCIAL_IMAGE.card },
+      { name: "twitter:title", content: title },
+      { name: "twitter:description", content: description },
+      { name: "twitter:image", content: SOCIAL_IMAGE.url },
+      { name: "twitter:image:alt", content: SOCIAL_IMAGE.alt },
+    );
   }
 
   return { meta };

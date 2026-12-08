@@ -412,6 +412,35 @@ describe("directory routes through the actual SSR boundary", () => {
 });
 
 describe("matched entity routes through the actual SSR boundary", () => {
+  it.each([
+    ["?tab=starred", ""],
+    ["?lang=de&tab=starred&show=24&q=stocks", "?lang=de"],
+    ["?lang=unknown&tab=starred", ""],
+  ])(
+    "renders the public profile head for %s",
+    async (search, canonicalSearch) => {
+      const { response, html, robots } = await serve(`/ledger/alice${search}`);
+      expect(response.status).toBe(200);
+      expect(robots).toEqual([]);
+      const canonicals = [
+        ...html.matchAll(/<link rel="canonical" href="([^"]+)"/g),
+      ];
+      expect(canonicals.map((match) => match[1])).toEqual([
+        `${origin}/ledger/alice${canonicalSearch}`,
+      ]);
+      expect(html.match(/<link rel="alternate"/g)).toHaveLength(16);
+      expect(html.match(/<title>alice - User Profile<\/title>/g)).toHaveLength(
+        1,
+      );
+      expect(
+        html.match(/property="og:title" content="alice - User Profile"/g),
+      ).toHaveLength(1);
+      expect(
+        html.match(/name="twitter:title" content="alice - User Profile"/g),
+      ).toHaveLength(1);
+    },
+  );
+
   it.each(entities)(
     "serves a real $name as 200 with its existing metadata",
     async ({ name, path }) => {
@@ -469,6 +498,9 @@ describe("matched entity routes through the actual SSR boundary", () => {
       expect(result.html).not.toContain(`Existing ${name} body`);
       if (name === "profile") {
         expect(result.html).toContain("User not found");
+        expect(result.html).toContain(
+          'property="og:title" content="User not found"',
+        );
         expect(result.html).toContain("Go to dashboard");
         expect(result.html).not.toContain("Try again");
         expect(result.html).not.toContain("alice - User Profile");
@@ -501,10 +533,18 @@ describe("matched entity routes through the actual SSR boundary", () => {
 
   it.each(entities)(
     "keeps network failures on $name as errors",
-    async ({ path }) => {
+    async ({ name, path }) => {
       const result = await serve(path, { networkError: true });
       expect(result.response.status).toBe(500);
       expect(result.html).not.toContain("Existing account body");
+      if (name === "profile") {
+        expect(result.robots).toHaveLength(1);
+        expect(result.robots[0]).toContain("noindex");
+        expect(result.html).not.toMatch(
+          /rel="canonical"|rel="alternate"|alice - User Profile/,
+        );
+        expect(result.html).toContain('property="og:title" content="Error"');
+      }
     },
   );
 
