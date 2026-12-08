@@ -26,7 +26,7 @@ describe("Create file after a ledger switch", () => {
   it("names the ledger the file was created in", () => {
     expect(
       source.includes(
-        't("ledgerCreateFileSuccessIn",{name:filename,ledger:ledgerId,})',
+        't("ledgerCreateFileSuccessIn",{name:isolateFileName(filename),ledger:isolateFileName(ledgerId),})',
       ),
     ).toBe(true);
     expect(en.ledgerCreateFileSuccessIn).toBe("Created {{name}} in {{ledger}}");

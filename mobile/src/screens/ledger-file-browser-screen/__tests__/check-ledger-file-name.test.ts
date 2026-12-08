@@ -93,7 +93,7 @@ describe("New Ledger File dialog", () => {
       screen
         .replace(/\s+/g, " ")
         .includes(
-          't("ledgerFileNameExists", { name: check.existing ?? check.filename, })',
+          't("ledgerFileNameExists", { name: isolateFileName(check.existing ?? check.filename ?? ""), })',
         ),
     ).toBe(true);
     expect(screen.includes('t("ledgerFileNameExtension")')).toBe(true);
@@ -265,7 +265,7 @@ describe("clashingFileName", () => {
       .replace(/\s+/g, "");
     expect(
       screen.includes(
-        't("ledgerFileNameExists",{name:check.existing??check.filename,})',
+        't("ledgerFileNameExists",{name:isolateFileName(check.existing??check.filename??""),})',
       ),
     ).toBe(true);
     expect(
@@ -273,9 +273,11 @@ describe("clashingFileName", () => {
         "constclash=createClash(createError,filename,filePath);constexisting=clash.name;",
       ),
     ).toBe(true);
-    expect(screen.includes('t("ledgerFileNameExists",{name:existing})')).toBe(
-      true,
-    );
+    expect(
+      screen.includes(
+        't("ledgerFileNameExists",{name:isolateFileName(existing),})',
+      ),
+    ).toBe(true);
   });
 });
 
@@ -307,7 +309,7 @@ describe("a new file into a folder spelled another way", () => {
       .replace(/\s+/g, "");
     expect(
       screen.includes(
-        'case"folderExists":returnt("ledgerFolderNameExists",{name:check.existing});',
+        'case"folderExists":returnt("ledgerFolderNameExists",{name:isolateFileName(check.existing??""),});',
       ),
     ).toBe(true);
     for (const locale of translationLocales()) {
@@ -428,7 +430,7 @@ describe("a twin the server names below the first level", () => {
       .replace(/\s+/g, "");
     expect(
       source.includes(
-        'if(clash.folder){toast.showToast({message:t("ledgerFolderNameExists",{name:existing}),',
+        'if(clash.folder){toast.showToast({message:t("ledgerFolderNameExists",{name:isolateFileName(existing),}),',
       ),
     ).toBe(true);
   });

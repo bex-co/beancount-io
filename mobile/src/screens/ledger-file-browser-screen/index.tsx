@@ -79,6 +79,7 @@ import {
   checkLedgerFileName,
   createClash,
   deleteEmptiesFolder,
+  isolateFileName,
   listingHasFile,
   parentDirectory,
   isFolderGone,
@@ -578,10 +579,12 @@ export function LedgerFileBrowserScreen(): JSX.Element {
           return false;
         case "exists":
           return t("ledgerFileNameExists", {
-            name: check.existing ?? check.filename,
+            name: isolateFileName(check.existing ?? check.filename ?? ""),
           });
         case "folderExists":
-          return t("ledgerFolderNameExists", { name: check.existing });
+          return t("ledgerFolderNameExists", {
+            name: isolateFileName(check.existing ?? ""),
+          });
         case "extension":
           return t("ledgerFileNameExtension");
         case "git":
@@ -709,12 +712,16 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         toast.showToast({
           message:
             included === false
-              ? t("ledgerCreateFileIncludeFailed", { name: filename })
+              ? t("ledgerCreateFileIncludeFailed", {
+                  name: isolateFileName(filename),
+                })
               : stayedHere
-                ? t("ledgerCreateFileSuccess", { name: filename })
+                ? t("ledgerCreateFileSuccess", {
+                    name: isolateFileName(filename),
+                  })
                 : t("ledgerCreateFileSuccessIn", {
-                    name: filename,
-                    ledger: ledgerId,
+                    name: isolateFileName(filename),
+                    ledger: isolateFileName(ledgerId),
                   }),
           type: included === false ? "error" : "success",
         });
@@ -742,14 +749,18 @@ export function LedgerFileBrowserScreen(): JSX.Element {
           // and not remembered as a name of this folder (w21/989).
           if (clash.folder) {
             toast.showToast({
-              message: t("ledgerFolderNameExists", { name: existing }),
+              message: t("ledgerFolderNameExists", {
+                name: isolateFileName(existing),
+              }),
               type: "error",
             });
             return;
           }
           setKnownExisting((known) => [...known, existing]);
           toast.showToast({
-            message: t("ledgerFileNameExists", { name: existing }),
+            message: t("ledgerFileNameExists", {
+              name: isolateFileName(existing),
+            }),
             type: "error",
           });
           return;
@@ -807,7 +818,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         });
         haptics.success();
         toast.showToast({
-          message: t("ledgerDeleteFileSuccess", { name: entry.name }),
+          message: t("ledgerDeleteFileSuccess", {
+            name: isolateFileName(entry.name),
+          }),
           type: "success",
         });
         // The folder's last file takes the folder with it: list its parent.
@@ -865,7 +878,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       if (!canWrite || !canDeleteLedgerFile(entry.path)) return;
       Alert.alert(
         t("ledgerDeleteFileTitle"),
-        t("ledgerDeleteFileMessage", { name: entry.name }),
+        t("ledgerDeleteFileMessage", { name: isolateFileName(entry.name) }),
         [
           { text: t("cancel"), style: "cancel" },
           {
@@ -878,8 +891,8 @@ export function LedgerFileBrowserScreen(): JSX.Element {
                 Alert.alert(
                   t("ledgerDeleteFileTitle"),
                   t("ledgerDeleteFileIncludedMessage", {
-                    name: entry.name,
-                    includers: includers.join(", "),
+                    name: isolateFileName(entry.name),
+                    includers: includers.map(isolateFileName).join(", "),
                   }),
                   [
                     { text: t("cancel"), style: "cancel" },

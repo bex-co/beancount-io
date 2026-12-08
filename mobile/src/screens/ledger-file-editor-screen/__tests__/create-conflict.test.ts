@@ -36,9 +36,11 @@ describe("a create over a file that already exists", () => {
         'constclash=createClash(createError,filename,filePath);constexisting=clash.name;voidinvalidateLedgerData(client,"file");',
       ),
     ).toBe(true);
-    expect(handler.includes('t("ledgerFileNameExists",{name:existing})')).toBe(
-      true,
-    );
+    expect(
+      handler.includes(
+        't("ledgerFileNameExists",{name:isolateFileName(existing),})',
+      ),
+    ).toBe(true);
   });
 
   it("is the changed-elsewhere alert in the editor's Recreate, the one a lost save uses", () => {

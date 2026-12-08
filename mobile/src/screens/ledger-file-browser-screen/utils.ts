@@ -1,5 +1,20 @@
+import { isolateLtr, isolatePath } from "../../common/bidi";
 import { isBeancountFile } from "../../common/ledger-file-types";
 import { isLedgerGone } from "../../common/graphql-error-codes";
+
+/**
+ * Isolate a file or folder path interpolated into a translated sentence
+ * (toast, alert, or inline validation error). Paths containing RTL letters get
+ * segment-by-segment isolation via `isolatePath`; non-RTL names still get
+ * `isolateLtr` so digit-leading names such as `2026.bean` or `2026/jan.bean`
+ * do not reorder to `bean.2026` / `jan.bean/2026` inside a Persian RTL
+ * sentence (w23-routine/308).
+ */
+export function isolateFileName(path: string): string {
+  if (!path) return path;
+  const isolated = isolatePath(path);
+  return isolated === path ? isolateLtr(path) : isolated;
+}
 
 /** Why a typed name can't be created, or the name it creates. */
 export type LedgerFileNameCheck =
