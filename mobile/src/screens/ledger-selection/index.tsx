@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -18,7 +18,12 @@ import {
   GetLedgerDocument,
   type GetLedgerQuery,
 } from "@/generated-graphql/graphql";
-import { prefersStackedLayout, space, useTheme } from "@/common/theme";
+import {
+  prefersStackedLayout,
+  relaxLineHeights,
+  space,
+  useTheme,
+} from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -52,7 +57,7 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.text01,
       fontSize: 15,
       lineHeight: 22,
-      textAlign: LEADING_TEXT_ALIGN,
+      textAlign: "center",
     },
     muted: {
       color: theme.black80,
@@ -109,7 +114,12 @@ const getStyles = (theme: ColorTheme) =>
       justifyContent: "center",
     },
     state: { padding: 24, alignItems: "center", gap: 12 },
-    link: { color: theme.primary, fontSize: 15, lineHeight: 22 },
+    link: {
+      color: theme.primary,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: "center",
+    },
     dim: { opacity: 0.4 },
   });
 
@@ -128,9 +138,13 @@ function discoveryNameParts(fullName: string): { owner: string; name: string } {
 export function LedgerSelectionScreen() {
   const router = useRouter();
   const client = useApolloClient();
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { fontScale } = useWindowDimensions();
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   const stacked = prefersStackedLayout(fontScale);
   const { t } = useTranslations();
   const toast = useToast();
