@@ -383,6 +383,17 @@ describe("root preload recovery with asynchronous language imports", () => {
     await waitFor(() => expect(page.localization.i18n.language).toBe("ja"));
   });
 
+  it("does not reload or consume the online reload guard for an offline preload", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const page = await mountPage();
+    const offline = new TypeError(
+      "Failed to fetch dynamically imported module: https://example.test/budget.js",
+    );
+    await expect(viteImport(Promise.reject(offline))).rejects.toBe(offline);
+    await nextTask();
+    expectCurrentGerman(page);
+  });
+
   it("does not mistake a distinct critical error with an identical message for the claimed locale error", async () => {
     const page = await mountPage();
     await page.selectJapanese();

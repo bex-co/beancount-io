@@ -1,7 +1,6 @@
 /**
- * How each browser reports a dynamic import whose file is gone, plus Vite's
- * message for a stylesheet it could not preload. After a deploy these mean the
- * open page belongs to a build whose assets no longer exist.
+ * Browser dynamic import failures and Vite stylesheet preload failures.
+ * A missing asset and a network failure can produce the same message.
  */
 const CHUNK_LOAD_MESSAGES = [
   "Failed to fetch dynamically imported module",
@@ -43,11 +42,11 @@ const RELOAD_KEY = "beancount.staleChunkReloadAt";
 const RELOAD_WINDOW_MS = 60_000;
 
 /**
- * Reloads the page to pick up the current build, at most once per window so a
- * chunk that is still missing after the reload surfaces as an error instead of
- * a reload loop. Returns whether a reload was started.
+ * Reloads an online page to pick up the current build, at most once per window
+ * so a second failure surfaces as an error. Returns whether a reload started.
  */
 export function reloadOnceForStaleChunk(): boolean {
+  if (navigator.onLine === false) return false;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY));
     if (last && Date.now() - last < RELOAD_WINDOW_MS) return false;

@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 import { resolve } from "node:path";
 
 import { devtools } from "@tanstack/devtools-vite";
@@ -10,6 +10,10 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
+const routesDir = normalizePath(resolve(__dirname, "src/routes"));
+const generatedLazyComponentImport =
+  /^import\s*\{\s*lazyRouteComponent\s*\}\s*from\s*["']@tanstack\/react-router["'];?/m;
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -17,6 +21,27 @@ export default defineConfig({
     tsconfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
     tanstackStart(),
+    {
+      // The router compiler hard-codes this import for client route chunks.
+      // Keep its generated importers and let the dashboard own reload recovery.
+      name: "dashboard:route-chunk-recovery",
+      transform(code, id) {
+        if (
+          this.environment.name !== "client" ||
+          !id.startsWith(`${routesDir}/`) ||
+          !generatedLazyComponentImport.test(code)
+        ) {
+          return;
+        }
+        return {
+          code: code.replace(
+            generatedLazyComponentImport,
+            'import { lazyRouteComponent } from "@/common/lib/navigation/lazy-route-component";',
+          ),
+          map: null,
+        };
+      },
+    },
     viteReact(),
     nitro({
       // Global middleware (a routed one fails to register in this nitro build);

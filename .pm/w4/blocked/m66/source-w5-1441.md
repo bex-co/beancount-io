@@ -66,7 +66,7 @@ Searched `.pm/**`, including `done/` and `blocked/`, for `registerProtectedDraft
 - [w5/1167](../../../w5/done/1167.md) (done, `de0cba08c`, live in this build) fixed New Entry and the file editor and added the registry. It does not name these pages.
 - [w5/1311](../../done/m61/source-w5-1311.md) (open) is Smart Import only.
 - [w5/1437](../../../w5/1437.md) (open) loses input typed into Overview's Ask box and Ledger Settings before the page has hydrated. That is a different cause.
-- [w5/1376](../../../w5/1376.md) (open) loses a typed query when an offline hover reloads the page. Also a different cause.
+- [w5/1376](../../../w5/done/1376.md) (done) loses a typed query when an offline hover reloads the page. Also a different cause.
 - [w5/1367](../../../w5/done/1367.md) covered a signed-out visitor losing an Ask question at sign-in on a public ledger. That visitor was never signed in, so the registry does not apply.
 
 Not deployment lag: none of the five pages mounts `DraftSessionNotice` at HEAD `866fbbbbb`.

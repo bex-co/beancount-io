@@ -11,7 +11,8 @@ import {
 export const RootComponent = () => {
   // Leave Vite's rejection intact so optional imports can claim their own
   // errors. Check after promise reactions settle; unclaimed chunks still
-  // reload once to adopt the current build, even if the error unmounts root.
+  // reload once while online to adopt the current build, even if the error
+  // unmounts root.
   useEffect(() => {
     const onPreloadError = (event: Event) => {
       const error = (event as Event & { payload?: unknown }).payload;
