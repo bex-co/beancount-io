@@ -144,6 +144,11 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Zadajte svoje meno nižšie",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Meno úspešne aktualizované",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Zadajte svoje nové používateľské meno nižšie",
     description: "Instructions in change username dialog",

@@ -145,6 +145,11 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Introduïu el vostre nom a continuació",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Nom actualitzat correctament",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Introduïu el vostre nom d'usuari nou a continuació",
     description: "Instructions in change username dialog",

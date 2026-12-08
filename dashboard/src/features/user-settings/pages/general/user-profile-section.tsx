@@ -128,7 +128,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
     UpdateProfileMutationVariables
   >(UpdateProfileDocument, {
     onCompleted: () => {
-      toast.success(t("page.dashboard.ledgerUpdatedSuccess"));
+      toast.success(t("userSettings.nameUpdatedSuccess"));
       setIsNameDialogOpen(false);
       setNewFirstName("");
       setNewLastName("");

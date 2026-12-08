@@ -144,6 +144,11 @@ const frUserSettings: Record<string, TranslationEntry> = {
     message: "Entrez votre nom ci-dessous",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Nom mis à jour avec succès",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Saisissez votre nouveau nom d'utilisateur ci-dessous",
     description: "Instructions in change username dialog",

@@ -144,6 +144,11 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Въведете вашето име по-долу",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Името е актуализирано успешно",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Въведете новото си потребителско име по-долу",
     description: "Instructions in change username dialog",

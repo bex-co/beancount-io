@@ -560,6 +560,11 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "아래에 이름을 입력하세요",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "이름이 성공적으로 업데이트되었습니다",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.aiCfoUsage": {
     message: "AI 토큰",
     description: "Label for AI CFO usage section",

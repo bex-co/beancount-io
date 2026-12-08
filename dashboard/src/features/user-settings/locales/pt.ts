@@ -144,6 +144,11 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     message: "Digite seu nome abaixo",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Nome atualizado com sucesso",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Digite seu novo nome de usuário abaixo",
     description: "Instructions in change username dialog",

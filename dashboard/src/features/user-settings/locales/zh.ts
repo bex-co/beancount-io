@@ -141,6 +141,11 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "请在下方输入你的姓名",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "姓名更新成功",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "在下方输入你的新用户名",
     description: "Instructions in change username dialog",

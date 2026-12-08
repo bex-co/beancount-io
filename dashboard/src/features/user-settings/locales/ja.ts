@@ -564,6 +564,11 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "下に名前を入力してください",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "氏名が正常に更新されました",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.aiCfoUsage": {
     message: "AIトークン",
     description: "Label for AI CFO usage section",

@@ -144,6 +144,11 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "Voer hieronder je naam in",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Naam succesvol bijgewerkt",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Voer hieronder je nieuwe gebruikersnaam in",
     description: "Instructions in change username dialog",

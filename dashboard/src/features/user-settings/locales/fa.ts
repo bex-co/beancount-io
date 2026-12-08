@@ -143,6 +143,11 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "نام خود را در زیر وارد کنید",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "نام با موفقیت به‌روزرسانی شد",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "نام کاربری جدید خود را در زیر وارد کنید",
     description: "Instructions in change username dialog",

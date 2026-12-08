@@ -144,6 +144,11 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Введите ваше имя ниже",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Имя успешно обновлено",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Введите новое имя пользователя ниже",
     description: "Instructions in change username dialog",

@@ -145,6 +145,11 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Geben Sie unten Ihren Namen ein",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Name erfolgreich aktualisiert",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.enterNewUsername": {
     message: "Geben Sie unten Ihren neuen Benutzernamen ein",
     description: "Instructions in change username dialog",

@@ -565,6 +565,11 @@ const enUserSettings: Record<string, TranslationEntry> = {
     message: "Enter your name below",
     description: "Instructions in change name dialog",
   },
+  "userSettings.nameUpdatedSuccess": {
+    message: "Name updated successfully",
+    description:
+      "Success toast after saving the first and last name in the Change Name dialog",
+  },
   "userSettings.aiCfoUsage": {
     message: "AI Tokens",
     description: "Label for AI CFO usage section",
