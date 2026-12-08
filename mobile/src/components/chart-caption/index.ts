@@ -1,3 +1,4 @@
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { fontSizes, fontWeights } from "@/common/theme";
 
 /**
@@ -17,6 +18,7 @@ export const chartCaptionStyles = {
     flexShrink: 1,
     fontSize: fontSizes.md,
     fontWeight: fontWeights.medium,
+    textAlign: LEADING_TEXT_ALIGN,
   },
   captionChevron: {
     marginStart: 2,

@@ -87,6 +87,9 @@ const SURFACES: [string, string][] = [
   // Stacked Accounts rows move balance notes under the account name, where
   // they follow the leading edge in both LTR and RTL (w23-routine/287).
   ["components/account-table/account-table.tsx", "amountNoteStacked"],
+  // Shared valuation caption above Home and Account Detail charts
+  // (w23-routine/289).
+  ["components/chart-caption/index.ts", "captionText"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {
