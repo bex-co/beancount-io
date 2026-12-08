@@ -1,4 +1,5 @@
 import type { ColorTheme } from "@/types/theme-props";
+import { isolatePath } from "../../common/bidi";
 import { sameLedgerFile } from "../../common/ledger-file-path";
 
 type FileError = {
@@ -81,10 +82,12 @@ export function fileBannerErrors(
 /**
  * The line that says where a nested file lives, or null at the root. The
  * header shows the file name only, so `books/2025/jan.bean` and
- * `books/2026/jan.bean` looked the same before saving (w21/590).
+ * `books/2026/jan.bean` looked the same before saving (w21/590). Paths with
+ * right-to-left segments are isolated segment-by-segment so CoreText keeps
+ * folder and filename order root-first (w23-routine/307).
  */
 export function editorPathLine(path: string): string | null {
-  return path.includes("/") ? path : null;
+  return path.includes("/") ? isolatePath(path) : null;
 }
 
 /**
