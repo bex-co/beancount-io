@@ -25,6 +25,7 @@ import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { useState, useEffect, useId, useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { normalizeListSearchOffset } from "@/common/lib/list-search-params";
+import { keepListScrollKey } from "@/common/lib/navigation/list-scroll-restoration";
 import {
   ACCOUNT_JOURNAL_MAX_OFFSET,
   ACCOUNT_VIEWS,
@@ -179,6 +180,8 @@ export function AccountJournalTable({
         offset: newOffset > 0 ? newOffset : undefined,
       }),
       replace: true,
+      resetScroll: false,
+      state: keepListScrollKey,
     });
   };
 
@@ -193,6 +196,7 @@ export function AccountJournalTable({
     useState<JournalDirectiveType | null>(null);
   const entryOpenerRef = useRef<HTMLElement | null>(null);
   const entryFallbackRef = useRef<HTMLDivElement | null>(null);
+  const journalStartRef = useRef<HTMLDivElement>(null);
 
   const {
     data: journalData,
@@ -311,7 +315,10 @@ export function AccountJournalTable({
     <>
       {/* The Journal's own frame: its filters above, the list flush to the
           card's edges, and the pages below. */}
-      <div className="border-y bg-muted/20 px-2 py-2 sm:px-3">
+      <div
+        ref={journalStartRef}
+        className="border-y bg-muted/20 px-2 py-2 sm:px-3"
+      >
         <JournalFilters
           selectedDirectiveTypes={selectedDirectiveTypes}
           onDirectiveTypesChange={setSelectedDirectiveTypes}
@@ -329,7 +336,14 @@ export function AccountJournalTable({
           onDensityChange={setDensity}
         />
       </div>
-      <div ref={entryFallbackRef} tabIndex={-1} className="outline-none">
+      {/* While the skeleton is visible, keep the pane's restored position
+          instead of letting the browser anchor it to a temporary row. */}
+      <div
+        ref={entryFallbackRef}
+        tabIndex={-1}
+        className="outline-none"
+        data-disable-scroll-anchoring={journalLoading || undefined}
+      >
         {journalFailure ? (
           <div className="p-4">
             <ReportErrorState
@@ -388,6 +402,7 @@ export function AccountJournalTable({
           resultCount={journalError ? 0 : journalTableData.length}
           scopeKey={paginationScope}
           fallbackFocusRef={entryFallbackRef}
+          pageStartRef={journalStartRef}
         />
       </div>
 

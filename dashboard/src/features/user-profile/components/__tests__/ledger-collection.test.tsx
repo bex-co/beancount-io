@@ -10,7 +10,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import type { UserRepository } from "@/graphql/definitions";
-import { getScrollRestorationKey } from "@/common/lib/navigation/profile-scroll-restoration";
+import { getScrollRestorationKey } from "@/common/lib/navigation/list-scroll-restoration";
 import { userProfileSearchSchema } from "../../lib/search";
 import { LedgerCollection } from "../ledger-collection";
 

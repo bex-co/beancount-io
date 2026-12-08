@@ -5,7 +5,7 @@ import { createLocalization } from "./i18n/init";
 import { LocalizationProvider } from "./i18n/provider";
 import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
-import { getScrollRestorationKey } from "./common/lib/navigation/profile-scroll-restoration";
+import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
 
 export type { RouterContext } from "@/common/types/router-context";
 

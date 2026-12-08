@@ -97,7 +97,11 @@ type Request = {
   reject: () => void;
 };
 
-async function setup(kind: Kind, language: "en" | "de" = "en") {
+async function setup(
+  kind: Kind,
+  language: "en" | "de" = "en",
+  scrollRestoration = false,
+) {
   const requests: Request[] = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -191,6 +195,7 @@ async function setup(kind: Kind, language: "en" | "de" = "en") {
   });
   const router = createRouter({
     routeTree: root.addChildren([ledger.addChildren([journal, account])]),
+    scrollRestoration,
     history: createMemoryHistory({
       initialEntries: [
         `/ledger/alice/books/${kind === "journal" ? "journal" : "account/Assets%3ACash"}`,
@@ -220,6 +225,61 @@ async function setup(kind: Kind, language: "en" | "de" = "en") {
     limit: kind === "journal" ? 60 : 20,
   };
 }
+
+it("reveals the new account journal rows after a page button, without scrolling on a filter reset", async () => {
+  const resetScroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const reveal = vi.spyOn(Element.prototype, "scrollIntoView");
+  try {
+    const { pagination, user, t, requests, router } = await setup(
+      "account",
+      "en",
+      true,
+    );
+    resetScroll.mockClear();
+    reveal.mockClear();
+    const next = within(pagination()).getByRole("button", {
+      name: t("common.goToNextPage"),
+    });
+    await user.click(next);
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1].query.offset).toBe(20);
+    expect.soft(resetScroll).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
+    expect(screen.queryByText("row-20")).not.toBeInTheDocument();
+
+    await act(async () => requests[1].resolve());
+    await screen.findByText("row-20");
+    expect.soft(reveal).toHaveBeenCalledExactlyOnceWith({
+      block: "start",
+      inline: "nearest",
+    });
+    expect(next).toHaveFocus();
+
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(t("journal.entryTypes")) }),
+    );
+    resetScroll.mockClear();
+    reveal.mockClear();
+    const previousReadCount = requests.length;
+    await user.click(
+      screen.getByRole("button", { name: t("journal.balance"), exact: true }),
+    );
+    await waitFor(() => {
+      expect(requests.length).toBeGreaterThan(previousReadCount);
+      expect(requests.at(-1)?.query.offset).toBe(0);
+    });
+    await act(async () => {
+      requests.slice(previousReadCount).forEach((request) => request.resolve());
+    });
+    await screen.findByText("row-0");
+    expect(router.state.location.search).not.toHaveProperty("offset");
+    expect.soft(resetScroll).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
+  } finally {
+    resetScroll.mockRestore();
+    reveal.mockRestore();
+  }
+});
 
 describe("owning Journal and Account journal pagination focus", () => {
   it.each(

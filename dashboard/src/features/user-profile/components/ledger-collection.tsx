@@ -15,6 +15,7 @@ import {
   normalizeListSearchCount,
   normalizeListSearchText,
 } from "@/common/lib/list-search-params";
+import { keepListScrollKey } from "@/common/lib/navigation/list-scroll-restoration";
 import {
   DEFAULT_LEDGER_COLLECTION_SORT,
   isLedgerCollectionSort,
@@ -79,12 +80,7 @@ export function LedgerCollection({
       search: (previous) => ({ ...previous, ...next }),
       replace: true,
       resetScroll: false,
-      // A replace assigns a new router history key. Keep the scroll record
-      // from this entry so Back can restore it without another scroll event.
-      state: (previous) => ({
-        profileListScrollKey:
-          previous.profileListScrollKey ?? previous.__TSR_key,
-      }),
+      state: keepListScrollKey,
     });
   };
 

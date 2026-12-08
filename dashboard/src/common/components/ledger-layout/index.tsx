@@ -183,7 +183,7 @@ export function LedgerLayout() {
               <div
                 data-scroll-restoration-id="ledger-content"
                 className={cn(
-                  "relative flex min-h-0 flex-1 flex-col",
+                  "relative flex min-h-0 flex-1 flex-col has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
                   isCommitWorkspace || isFilesWorkspace
                     ? "overflow-hidden"
                     : "overflow-auto",

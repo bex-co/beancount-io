@@ -28,6 +28,7 @@ interface JournalPaginationProps {
   resultCount?: number;
   scopeKey?: string;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
+  pageStartRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -43,12 +44,14 @@ export function JournalPagination({
   resultCount = Math.min(limit, Math.max(0, total - offset)),
   scopeKey = "",
   fallbackFocusRef,
+  pageStartRef,
 }: JournalPaginationProps) {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
   const containerRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<{
     offset: number;
+    nextOffset: number;
     scopeKey: string;
     button: HTMLButtonElement;
     ownsFocus: boolean;
@@ -65,6 +68,12 @@ export function JournalPagination({
     }
     if (loading || offset === request.offset) return;
     requestRef.current = null;
+    if (offset === request.nextOffset && resultCount > 0) {
+      pageStartRef?.current?.scrollIntoView({
+        block: "start",
+        inline: "nearest",
+      });
+    }
     const active = document.activeElement;
     if (
       !request.ownsFocus ||
@@ -80,9 +89,18 @@ export function JournalPagination({
         containerRef.current?.querySelector<HTMLButtonElement>(
           '[aria-current="page"]',
         ) ?? fallbackFocusRef?.current;
-      target?.focus();
+      target?.focus({ preventScroll: Boolean(pageStartRef) });
     }
-  }, [loading, offset, scopeKey, currentPage, totalPages, fallbackFocusRef]);
+  }, [
+    loading,
+    offset,
+    scopeKey,
+    currentPage,
+    totalPages,
+    fallbackFocusRef,
+    pageStartRef,
+    resultCount,
+  ]);
 
   const changePage = (
     event: MouseEvent<HTMLButtonElement>,
@@ -92,6 +110,7 @@ export function JournalPagination({
     if (loading || requestRef.current || next === offset) return;
     requestRef.current = {
       offset,
+      nextOffset: next,
       scopeKey,
       button: event.currentTarget,
       ownsFocus: document.activeElement === event.currentTarget,
