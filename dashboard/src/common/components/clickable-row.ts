@@ -32,15 +32,17 @@ function isFromInteractiveChild(
   event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
 ): boolean {
   const target = event.target;
+  const row = event.currentTarget;
 
-  if (!(target instanceof Element) || target === event.currentTarget) {
+  if (!(target instanceof Element) || target === row) {
     return false;
   }
 
-  const interactiveElement = target.closest(interactiveElementSelector);
-  return (
-    interactiveElement !== null && interactiveElement !== event.currentTarget
-  );
+  // React events from a row's portals bubble to the row outside its DOM tree.
+  if (!row.contains(target)) return true;
+
+  const control = target.closest(interactiveElementSelector);
+  return control !== null && control !== row && row.contains(control);
 }
 
 export function getClickableRowProps<T extends HTMLElement>(

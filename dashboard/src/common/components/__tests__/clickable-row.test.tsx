@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { getClickableRowProps } from "../clickable-row";
 
@@ -45,6 +46,40 @@ describe("getClickableRowProps", () => {
     await user.keyboard("{Enter}");
 
     expect(onNestedClick).toHaveBeenCalledTimes(2);
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("activates a plain cell inside a focusable panel", async () => {
+    const onActivate = vi.fn();
+    render(
+      <div role="tabpanel" tabIndex={0}>
+        <table>
+          <tbody>
+            <tr
+              {...getClickableRowProps<HTMLTableRowElement>(onActivate, {
+                preserveTableSemantics: true,
+              })}
+            >
+              <td>Price</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>,
+    );
+
+    await userEvent.click(screen.getByRole("cell", { name: "Price" }));
+    expect(onActivate).toHaveBeenCalledOnce();
+  });
+
+  it("ignores clicks on non-interactive portal content rendered by the row", async () => {
+    const onActivate = vi.fn();
+    render(
+      <div {...getClickableRowProps<HTMLDivElement>(onActivate)}>
+        {createPortal(<p>Portal content</p>, document.body)}
+      </div>,
+    );
+
+    await userEvent.click(screen.getByText("Portal content"));
     expect(onActivate).not.toHaveBeenCalled();
   });
 

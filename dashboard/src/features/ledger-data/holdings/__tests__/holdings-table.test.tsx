@@ -5,6 +5,7 @@ import { DatasetTable } from "../holdings-table";
 import { unitsFirstRowsFilter } from "../utils";
 import { useQuery } from "@apollo/client/react";
 import { QueryShellDocument } from "@/graphql/definitions";
+import { Tabs, TabsContent } from "@/common/components/ui/tabs";
 
 // Mock Apollo's useQuery
 vi.mock("@apollo/client/react", () => ({
@@ -483,7 +484,7 @@ describe("DatasetTable", () => {
   });
 
   describe("account row activation", () => {
-    it("preserves native row semantics and activates on a plain row click", async () => {
+    it("preserves native row semantics and activates on a plain row click inside its tab panel", async () => {
       const user = userEvent.setup();
       vi.mocked(useQuery).mockReturnValue({
         data: {
@@ -501,13 +502,18 @@ describe("DatasetTable", () => {
       });
 
       render(
-        <DatasetTable
-          query={mockQuery}
-          ledgerId={mockLedgerId}
-          ariaLabel="Holdings"
-        />,
+        <Tabs defaultValue="holdings">
+          <TabsContent value="holdings">
+            <DatasetTable
+              query={mockQuery}
+              ledgerId={mockLedgerId}
+              ariaLabel="Holdings"
+            />
+          </TabsContent>
+        </Tabs>,
       );
 
+      expect(screen.getByRole("tabpanel")).toHaveAttribute("tabindex", "0");
       const accountLink = screen.getByRole("link", {
         name: "Assets:Bank:Checking",
       });
