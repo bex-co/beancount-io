@@ -29,6 +29,12 @@ const esReportsShared = {
 };
 
 const esReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Este estado excluye las cuentas que están fuera de las categorías raíz del libro mayor principal ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Unidades que se muestran en el gráfico",
     description:

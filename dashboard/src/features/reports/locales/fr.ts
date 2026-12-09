@@ -29,6 +29,12 @@ const frReportsShared = {
 };
 
 const frReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Cet état exclut les comptes en dehors des catégories racines du grand livre principal ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Unités affichées dans le graphique",
     description:

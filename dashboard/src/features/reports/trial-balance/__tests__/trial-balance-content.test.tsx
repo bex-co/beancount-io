@@ -145,6 +145,49 @@ function renderContent(onConversionChange = vi.fn()) {
 describe("TrialBalanceContent", () => {
   const rootOrder = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
 
+  it.each(["at_cost", "USD"] as const)(
+    "includes the extra root in the table and reconciliation at %s",
+    (conversion) => {
+      const data = {
+        assetsHierarchyData: hierarchyNode("Assets", { USD: "100.00" }),
+        liabilitiesHierarchyData: hierarchyNode("Liabilities", {}),
+        equityHierarchyData: hierarchyNode("Equity", { USD: "-100.00" }),
+        incomeHierarchyData: hierarchyNode("Income", { USD: "-3000.00" }),
+        expensesHierarchyData: hierarchyNode("Expenses", {}),
+        otherHierarchyData: [hierarchyNode("Vermögen", { USD: "3000.00" })],
+        valuationAdjustment: {},
+        roundingResidual: {},
+      } as unknown as TrialBalanceData;
+      render(
+        <Harness
+          data={data}
+          atCostData={data}
+          conversion={conversion}
+          onConversionChange={vi.fn()}
+        />,
+      );
+      const table = screen.getByRole("table", { name: "Trial Balance" });
+      expect(
+        within(table)
+          .getAllByRole("rowheader")
+          .map((cell) => cell.textContent),
+      ).toEqual([
+        ...rootOrder,
+        "Vermögen",
+        conversion === "at_cost"
+          ? "Reconciliation Difference"
+          : "Reconciliation Difference (at cost)",
+      ]);
+      expect(
+        within(table).getByRole("row", { name: /Vermögen/ }),
+      ).toHaveTextContent(/3,?000\.00/);
+      const props = hierarchyListMock.mock.calls.at(-1)?.[0] as {
+        summaryRows: Array<{ balance: Record<string, string> }>;
+      };
+      expect(props.summaryRows).toMatchObject([{ balance: { USD: "0.00" } }]);
+    },
+  );
+
   it("lists roots in the account type order before the summary", () => {
     renderContent();
     const table = screen.getByRole("table", { name: "Trial Balance" });

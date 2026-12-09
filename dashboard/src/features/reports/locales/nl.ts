@@ -28,6 +28,12 @@ const nlReportsShared = {
 };
 
 const nlReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Dit overzicht laat rekeningen weg die buiten de hoofdgroepen van het grootboek vallen ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Eenheden in de grafiek",
     description:

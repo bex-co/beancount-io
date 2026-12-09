@@ -153,6 +153,7 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   GetLedgerBalanceSheet: (v) => ({
     getLedgerBalanceSheet: {
+      unrootedAccounts: null,
       netWorthData: series(v),
       assetsData: series(v),
       liabilitiesData: [],
@@ -166,6 +167,7 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   GetLedgerIncomeStatement: (v) => ({
     getLedgerIncomeStatement: {
+      unrootedAccounts: null,
       netProfitData: series(v),
       incomeData: series(v, "Income:Salary"),
       expensesData: [],
@@ -210,6 +212,7 @@ const ANSWERS: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   GetLedgerTrialBalance: () => ({
     getLedgerTrialBalance: {
+      otherHierarchyData: null,
       assetsHierarchyData: tree("Assets"),
       liabilitiesHierarchyData: tree("Liabilities"),
       incomeHierarchyData: tree("Income"),

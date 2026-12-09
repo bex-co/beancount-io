@@ -7,6 +7,12 @@ import enOverview from "../overview/locales/en";
 import enExport from "../export/locales/en";
 
 const enReportsShared = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "This statement excludes accounts outside the main ledger’s root categories ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Units shown in chart",
     description:

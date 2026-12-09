@@ -29,6 +29,12 @@ const caReportsShared = {
 };
 
 const caReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Aquest estat exclou els comptes que queden fora de les categories principals del llibre major ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Unitats que es mostren al gràfic",
     description:

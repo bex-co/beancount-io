@@ -28,6 +28,12 @@ const bgReportsShared = {
 };
 
 const bgReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Този отчет не включва сметките извън кореновите категории на основната счетоводна книга ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Единици, показани в диаграмата",
     description:

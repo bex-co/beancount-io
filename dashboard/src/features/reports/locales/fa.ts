@@ -27,6 +27,12 @@ const faReportsShared = {
 };
 
 const faReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "این صورت مالی حساب‌های خارج از ریشه‌های دفتر کل اصلی را در بر نمی‌گیرد ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "واحدهای نمایش‌داده‌شده در نمودار",
     description:

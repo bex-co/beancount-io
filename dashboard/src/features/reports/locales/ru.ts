@@ -28,6 +28,12 @@ const ruReportsShared = {
 };
 
 const ruReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "В этот отчёт не входят счета вне корневых категорий основной книги учёта ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Единицы на графике",
     description:

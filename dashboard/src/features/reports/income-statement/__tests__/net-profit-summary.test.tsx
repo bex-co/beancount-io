@@ -38,7 +38,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string, values?: { sectionName?: string }) => {
+    t: (key: string, values?: { sectionName?: string; accounts?: string }) => {
       if (key === "common.netProfit") return "Net Profit";
       if (key === "common.income") return "Income";
       if (key === "common.expenses") return "Expenses";
@@ -46,8 +46,10 @@ vi.mock("@/common/hooks/use-translations", () => ({
         return `${values?.sectionName} List`;
       }
       if (key === "common.noDataFound") return "No data found.";
+      if (values?.accounts) return `${key} ${values.accounts}`;
       return key;
     },
+    i18n: { language: "en" },
   }),
 }));
 vi.mock("@/common/hooks/use-cookie-storage-state", () => ({
@@ -146,6 +148,23 @@ const sharedProps = {
 describe("Income Statement Net Profit summary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("names accounts outside the ledger roots in the statement notice", () => {
+    const data = {
+      incomeHierarchyData: node("Income", "-1000"),
+      expensesHierarchyData: node("Expenses", "400"),
+      incomeData: [],
+      expensesData: [],
+      netProfitData: [],
+      unrootedAccounts: ["Vermögen:Bank:Girokonto"],
+    } as unknown as GetLedgerIncomeStatementQuery["getLedgerIncomeStatement"];
+    render(
+      <IncomeStatementContent {...sharedProps} incomeStatementData={data} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Vermögen:Bank:Girokonto",
+    );
   });
 
   it("renders Net Profit after the detail lists, with real account links intact", () => {

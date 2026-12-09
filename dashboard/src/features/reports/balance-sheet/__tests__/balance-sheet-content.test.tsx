@@ -32,7 +32,12 @@ vi.mock("@/common/hooks/use-format-number", () => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, string>) =>
-      params?.account ? `${key}:${params.account}` : key,
+      params?.accounts
+        ? `${key} ${params.accounts}`
+        : params?.account
+          ? `${key}:${params.account}`
+          : key,
+    i18n: { language: "en" },
   }),
 }));
 
@@ -93,7 +98,7 @@ const balanceSheetData = {
   equityData: [],
 } as unknown as GetLedgerBalanceSheetQuery["getLedgerBalanceSheet"];
 
-function renderContent() {
+function renderContent(data = balanceSheetData) {
   render(
     <BalanceSheetContent
       // The page owns the selection, so this render is controlled as in
@@ -102,7 +107,7 @@ function renderContent() {
       onSelectedTabChange={() => {}}
       unitSelections={{}}
       onUnitSelectionChange={() => {}}
-      balanceSheetData={balanceSheetData}
+      balanceSheetData={data}
       primaryCurrency="USD"
       reportingEntityName="Acme, Inc."
       reportingEntitySource="ledger_title"
@@ -130,6 +135,16 @@ function renderContent() {
 }
 
 describe("BalanceSheetContent", () => {
+  it("names accounts outside the ledger roots in the statement notice", () => {
+    renderContent({
+      ...balanceSheetData,
+      unrootedAccounts: ["Vermögen:Bank:Girokonto", "Aktiva:Bar"],
+    } as typeof balanceSheetData);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Vermögen:Bank:Girokonto",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Aktiva:Bar");
+  });
   it("keeps collapsed account branches collapsed when charts are toggled", async () => {
     const user = userEvent.setup();
     renderContent();

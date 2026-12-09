@@ -28,6 +28,12 @@ const ukReportsShared = {
 };
 
 const ukReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Цей звіт не включає рахунки поза кореневими категоріями головної книги ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Одиниці, показані на графіку",
     description:

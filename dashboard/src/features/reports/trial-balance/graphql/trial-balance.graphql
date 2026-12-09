@@ -57,6 +57,15 @@ query GetLedgerTrialBalance(
       cost
       costChildren
     }
+    otherHierarchyData {
+      account
+      balance
+      balanceChildren
+      children
+      hasTxns
+      cost
+      costChildren
+    }
     valuationAdjustment
     roundingResidual
   }

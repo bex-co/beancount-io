@@ -27,6 +27,11 @@ const zhReportsShared = {
 };
 
 const zhReports = {
+  "page.reports.unrootedAccounts": {
+    message: "此报表不包含主账本根类别之外的账户（{accounts}）。",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "图表中显示的单位",
     description:

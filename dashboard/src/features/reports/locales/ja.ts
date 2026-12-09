@@ -27,6 +27,12 @@ const jaReportsShared = {
 };
 
 const jaReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "この財務諸表には、メイン台帳のルート分類に属さない勘定科目（{accounts}）は含まれません。",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "グラフに表示する単位",
     description:

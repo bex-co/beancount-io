@@ -46,5 +46,6 @@ query GetLedgerIncomeStatement(
       hasTxns
       children
     }
+    unrootedAccounts
   }
 }

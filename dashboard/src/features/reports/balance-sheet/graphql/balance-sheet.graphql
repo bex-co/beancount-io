@@ -57,5 +57,6 @@ query GetLedgerBalanceSheet(
       date
       balance
     }
+    unrootedAccounts
   }
 }

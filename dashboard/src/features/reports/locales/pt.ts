@@ -27,6 +27,12 @@ const ptReportsShared = {
 };
 
 const ptReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Este demonstrativo exclui as contas que não pertencem às categorias principais do livro-razão ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Unidades exibidas no gráfico",
     description:

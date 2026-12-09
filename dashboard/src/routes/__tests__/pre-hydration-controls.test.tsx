@@ -572,6 +572,7 @@ function fixture(
     case "GetLedgerBalanceSheet":
       return {
         getLedgerBalanceSheet: {
+          unrootedAccounts: null,
           assetsHierarchyData: assets,
           equityHierarchyData: equity,
           liabilitiesHierarchyData: liabilities,
@@ -584,6 +585,7 @@ function fixture(
     case "GetLedgerIncomeStatement":
       return {
         getLedgerIncomeStatement: {
+          unrootedAccounts: null,
           incomeData: flows("-1000"),
           expensesData: flows("800"),
           netProfitData: series("200"),
@@ -594,6 +596,7 @@ function fixture(
     case "GetLedgerTrialBalance":
       return {
         getLedgerTrialBalance: {
+          otherHierarchyData: null,
           incomeHierarchyData: income,
           liabilitiesHierarchyData: liabilities,
           equityHierarchyData: equity,

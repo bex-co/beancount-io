@@ -14,6 +14,7 @@ import {
   CollapsibleChartsSection,
 } from "../components/collapsible-charts-section";
 import { useChartsVisibility } from "../components/use-charts-visibility";
+import { UnrootedAccountsNotice } from "../components/unrooted-accounts-notice";
 import type { ChartInterval, ConversionOption } from "@/common/types/chart";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
 import { IntervalSelect } from "@/common/components/interval-select";
@@ -270,6 +271,9 @@ export function IncomeStatementContent({
             </div>
           </ClientOnly>
         }
+      />
+      <UnrootedAccountsNotice
+        accounts={incomeStatementData?.unrootedAccounts}
       />
       {/* Collapsible Chart Section */}
       <CollapsibleChartsSection

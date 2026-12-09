@@ -86,6 +86,7 @@ function statement(): GetLedgerIncomeStatementQuery {
   return {
     getLedgerIncomeStatement: {
       __typename: "IncomeStatementData",
+      unrootedAccounts: null,
       incomeData: [],
       expensesData: [],
       netProfitData: [

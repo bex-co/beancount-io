@@ -27,6 +27,12 @@ const skReportsShared = {
 };
 
 const skReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Tento výkaz nezahŕňa účty mimo koreňových skupín hlavnej účtovnej knihy ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Jednotky zobrazené v grafe",
     description:

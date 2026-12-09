@@ -18,6 +18,7 @@ import {
   CollapsibleChartsSection,
 } from "../components/collapsible-charts-section";
 import { useChartsVisibility } from "../components/use-charts-visibility";
+import { UnrootedAccountsNotice } from "../components/unrooted-accounts-notice";
 import { IntervalSelect } from "@/common/components/interval-select";
 import { ConversionSelect } from "@/common/components/conversion-select";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
@@ -240,6 +241,7 @@ export function BalanceSheetContent({
           </ClientOnly>
         }
       />
+      <UnrootedAccountsNotice accounts={balanceSheetData?.unrootedAccounts} />
       {/* Collapsible Chart Section */}
       <CollapsibleChartsSection
         id={chartsSectionId}

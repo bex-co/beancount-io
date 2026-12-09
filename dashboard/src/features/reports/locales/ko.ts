@@ -27,6 +27,12 @@ const koReportsShared = {
 };
 
 const koReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "이 재무제표에는 기본 원장의 최상위 계정 분류에 속하지 않는 계정({accounts})이 포함되지 않습니다.",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "차트에 표시할 단위",
     description:

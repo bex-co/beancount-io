@@ -135,6 +135,9 @@ export function TrialBalanceContent({
         trialBalanceData.equityHierarchyData as SerializableTreeNode,
         filterOptions,
       ),
+      other: (trialBalanceData.otherHierarchyData ?? []).map((root) =>
+        filterAccountHierarchy(root as SerializableTreeNode, filterOptions),
+      ),
     };
   }, [
     trialBalanceData,
@@ -147,13 +150,15 @@ export function TrialBalanceContent({
 
   const hierarchyData = useMemo(
     () =>
-      hierarchies &&
-      TRIAL_BALANCE_VIEWS.map((view) => {
-        const hierarchy = hierarchies[view];
-        return view === "assets" || view === "expenses"
-          ? hierarchy
-          : { ...hierarchy, inverted: invertIncomeLiabilitiesEquity };
-      }),
+      hierarchies && [
+        ...TRIAL_BALANCE_VIEWS.map((view) => {
+          const hierarchy = hierarchies[view];
+          return view === "assets" || view === "expenses"
+            ? hierarchy
+            : { ...hierarchy, inverted: invertIncomeLiabilitiesEquity };
+        }),
+        ...hierarchies.other,
+      ],
     [hierarchies, invertIncomeLiabilitiesEquity],
   );
 
@@ -195,6 +200,7 @@ export function TrialBalanceContent({
         basis.incomeHierarchyData,
         basis.assetsHierarchyData,
         basis.expensesHierarchyData,
+        ...(basis.otherHierarchyData ?? []),
       ] as SerializableTreeNode[],
       line(basis.valuationAdjustment),
       line(basis.roundingResidual),

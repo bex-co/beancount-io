@@ -28,6 +28,12 @@ const deReportsShared = {
 };
 
 const deReports = {
+  "page.reports.unrootedAccounts": {
+    message:
+      "Dieser Bericht lässt Konten außerhalb der obersten Kontogruppen des Hauptbuchs aus ({accounts}).",
+    description:
+      "Notice naming accounts omitted from a balance sheet or income statement because their root is outside the main ledger's configured account types",
+  },
   "page.reports.chartUnits": {
     message: "Im Diagramm angezeigte Einheiten",
     description:
