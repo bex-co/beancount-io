@@ -158,6 +158,47 @@ describe("DatasetTable", () => {
   });
 
   describe("table rendering", () => {
+    it("includes the unit separator in the actual holdings cell text", () => {
+      vi.mocked(useQuery).mockReturnValue({
+        data: {
+          queryShell: {
+            resultType: "table",
+            table: {
+              types: [
+                { name: "units" },
+                { name: "book_value" },
+                { name: "market_value" },
+              ],
+              rows: [
+                [{ USD: "2754.06" }, { USD: "2754.06" }, { USD: "2754.06" }],
+                [{ GLD: "2" }, { USD: "411.56" }, { USD: "613.82" }],
+              ],
+            },
+            text: null,
+          },
+        },
+        loading: false,
+      });
+      render(
+        <DatasetTable
+          query={mockQuery}
+          ledgerId={mockLedgerId}
+          ariaLabel="Holdings"
+        />,
+      );
+
+      expect(
+        screen.getAllByRole("cell").map((cell) => cell.textContent),
+      ).toEqual([
+        "2754.06 USD",
+        "2754.06 USD",
+        "2754.06 USD",
+        "2 GLD",
+        "411.56 USD",
+        "613.82 USD",
+      ]);
+    });
+
     it("should render table with headers and data", () => {
       vi.mocked(useQuery).mockReturnValue({
         data: {

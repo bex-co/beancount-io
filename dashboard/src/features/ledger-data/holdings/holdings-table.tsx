@@ -56,9 +56,9 @@ const renderObject = (
     ({ currency, amount }) => {
       return (
         <div key={currency} className="text-sm leading-relaxed">
-          <Amount>
-            <span>{amount}</span>
-            <span className="text-muted-foreground ml-1">{currency}</span>
+          <Amount className="[word-spacing:-0.3em]">
+            <span>{amount}</span>{" "}
+            <span className="text-muted-foreground">{currency}</span>
           </Amount>
         </div>
       );

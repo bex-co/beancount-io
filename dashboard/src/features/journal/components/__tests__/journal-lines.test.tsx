@@ -118,6 +118,18 @@ async function renderLines(
 }
 
 describe("the Journal's compact lines", () => {
+  it("preserves a space for copying before the unit hidden on a phone", async () => {
+    await renderLines([dinner]);
+
+    const row = screen.getByRole("row", { name: /Uncle Boons/ });
+    const unit = row.querySelector(".max-sm\\:sr-only")!;
+    const amount = unit.closest("bdi");
+    expect(amount).toHaveTextContent("-45.19 USD");
+    expect(unit.textContent).toBe("USD");
+    expect(unit.previousElementSibling?.textContent).toBe(" ");
+    expect(unit.previousElementSibling).toHaveClass("whitespace-pre");
+  });
+
   it("keeps directive labels and separates non-transaction details on one line", async () => {
     const date = "2026-05-01";
     await renderLines([

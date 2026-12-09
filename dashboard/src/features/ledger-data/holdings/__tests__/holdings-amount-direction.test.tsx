@@ -179,7 +179,7 @@ describe("holdings amount reading direction", () => {
         expect(isolated).not.toBeNull();
         expect(isolated).toContainElement(within(row).getByText(unit));
         // Existing spacing is CSS margin, not an inserted character.
-        expect(isolated?.textContent).toBe(`${amount}${unit}`);
+        expect(isolated?.textContent).toBe(`${amount} ${unit}`);
       }
       for (const text of ["9007199254740993.0000000001", "-0.004"]) {
         const amount = within(row).getByText(text);
@@ -207,8 +207,8 @@ describe("holdings amount reading direction", () => {
           .map((cell) => cell.textContent),
       ).toEqual([
         accountName,
-        "+4.0000ACME-0.0000000000000000000123456789ETH-13VACHR",
-        "100.25EUR-33.71USD",
+        "+4.0000 ACME-0.0000000000000000000123456789 ETH-13 VACHR",
+        "100.25 EUR-33.71 USD",
         "9007199254740993.0000000001",
         "-0.004",
       ]);

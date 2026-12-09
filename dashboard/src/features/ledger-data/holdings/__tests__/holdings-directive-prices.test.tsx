@@ -156,32 +156,32 @@ describe("Holdings values each view from price directives (w5/1231)", () => {
     // account, units, cost, price, book value, market value, gain, acquired
     expect(rows).toContainEqual([
       "Assets:BrokerEur",
-      "10VTI",
+      "10 VTI",
       "180.00",
       "",
-      "1800.00EUR",
-      "1800.00EUR",
+      "1800.00 EUR",
+      "1800.00 EUR",
       "0",
       "2026-07-01",
     ]);
     expect(rows).toContainEqual([
       "Assets:QaMargin",
-      "10VEUR",
+      "10 VEUR",
       "50.00",
       "",
-      "500.00EUR",
-      "500.00EUR",
+      "500.00 EUR",
+      "500.00 EUR",
       "0",
       "2026-07-01",
     ]);
     // An explicit quote still values its lot.
     expect(rows).toContainEqual([
       "Assets:Mixed",
-      "4VTI",
+      "4 VTI",
       "200.00",
       "210.00",
-      "800.00USD",
-      "840.00USD",
+      "800.00 USD",
+      "840.00 USD",
       "5.00",
       "2026-07-03",
     ]);
@@ -212,17 +212,22 @@ describe("Holdings values each view from price directives (w5/1231)", () => {
     [
       "by-account",
       "Holdings by Account",
-      ["Assets:BrokerEur", "10VTI", "1800.00EUR", "1800.00EUR", "0"],
+      ["Assets:BrokerEur", "10 VTI", "1800.00 EUR", "1800.00 EUR", "0"],
     ],
     [
       "by-currency",
       "Holdings by Currency",
-      ["27VTI", "181.48148148", "", "4900.00EUR", "4900.00EUR", "0"],
+      ["27 VTI", "181.48148148", "", "4900.00 EUR", "4900.00 EUR", "0"],
     ],
     [
       "by-cost-currency",
       "Holdings by Cost Currency",
-      ["5QACUTOFF1QAMIRROR10VEUR27VTI", "5860.00EUR", "5905.00EUR", "0.77"],
+      [
+        "5 QACUTOFF1 QAMIRROR10 VEUR27 VTI",
+        "5860.00 EUR",
+        "5905.00 EUR",
+        "0.77",
+      ],
     ],
   ])("values %s the same way", async (view, name, row) => {
     await mountView(view);
@@ -333,10 +338,10 @@ describe("Holdings displays a known zero basis (w5/1432)", () => {
     const marketAt = heading.findIndex(
       (cell) => cell.textContent === "Market Value",
     );
-    const grantRow = within(table).getByRole("row", { name: /100QAAD/ });
+    const grantRow = within(table).getByRole("row", { name: /100 QAAD/ });
     const cells = within(grantRow).getAllByRole("cell");
-    expect(cells[bookAt]).toHaveTextContent("0USD");
-    expect(cells[marketAt]).toHaveTextContent("200.00USD");
+    expect(cells[bookAt]).toHaveTextContent("0 USD");
+    expect(cells[marketAt]).toHaveTextContent("200.00 USD");
     expect(
       within(grantRow).getByRole("cell", { name: "Not applicable" }),
     ).toHaveTextContent("—");
@@ -358,31 +363,31 @@ describe("Holdings displays a known zero basis (w5/1432)", () => {
       expect.arrayContaining([
         [
           "Assets:Qa:Unpriced",
-          "5QAFREE",
+          "5 QAFREE",
           "0",
           "",
-          "0USD",
+          "0 USD",
           "",
           "0",
           "2026-09-04",
         ],
         [
           "Assets:Qa:Cash",
-          "120.00USD",
+          "120.00 USD",
           "",
           "",
-          "120.00USD",
-          "120.00USD",
+          "120.00 USD",
+          "120.00 USD",
           "0",
           "",
         ],
         [
           "Assets:Qa:Paid",
-          "10QAAD",
+          "10 QAAD",
           "1",
           "2.00",
-          "10.00USD",
-          "20.00USD",
+          "10.00 USD",
+          "20.00 USD",
           "100.00",
           "2026-09-03",
         ],

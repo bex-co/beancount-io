@@ -1,4 +1,4 @@
-import { Amount } from "@/common/components/amount";
+import { Amount, AmountCurrency } from "@/common/components/amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 
@@ -39,11 +39,7 @@ export function LedgerAmount({
         : ""}
       {formatNumber(number)}
       {tolerance && ` ~ ${formatNumber(tolerance)}`}
-      {currencyClassName ? (
-        <span className={currencyClassName}> {currency}</span>
-      ) : (
-        <> {currency}</>
-      )}
+      <AmountCurrency currency={currency} className={currencyClassName} />
     </Amount>
   );
 }

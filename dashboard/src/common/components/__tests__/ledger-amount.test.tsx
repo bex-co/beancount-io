@@ -38,6 +38,23 @@ async function shown(
 }
 
 describe("LedgerAmount", () => {
+  it("puts a real space before the unit even when CSS hides the unit", () => {
+    const { container } = render(
+      <LocalizationProvider localization={createLocalization()}>
+        <LedgerAmount
+          number="-33.71"
+          currency="USD"
+          currencyClassName="max-sm:sr-only"
+        />
+      </LocalizationProvider>,
+    );
+    const amount = container.querySelector("bdi")!;
+    const unit = amount.querySelector(".max-sm\\:sr-only")!;
+    expect(amount.textContent).toBe("-33.71 USD");
+    expect(unit.textContent).toBe("USD");
+    expect(unit.previousSibling?.textContent).toBe(" ");
+  });
+
   it("writes 10500.00 USD as German readers read it", async () => {
     expect(await shown("10500.00", "USD", { language: "de" })).toBe(
       "10.500,00 USD",

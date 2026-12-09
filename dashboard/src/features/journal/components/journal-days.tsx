@@ -16,7 +16,7 @@ import {
   type TransactionSummary,
   summarizeTransaction,
 } from "@/common/lib/beancount/transaction-summary";
-import { Amount } from "@/common/components/amount";
+import { Amount, AmountCurrency } from "@/common/components/amount";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
@@ -230,7 +230,8 @@ export function TransactionAmount({
               {currencyMinorDigits(amount.currency) === undefined
                 ? formatLedgerNumber(shown)
                 : formatNumber(shown, amount.currency)}
-              <span
+              <AmountCurrency
+                currency={amount.currency}
                 className={
                   quietPrimaryOnPhone
                     ? amount.currency === money.primaryCurrency
@@ -240,10 +241,7 @@ export function TransactionAmount({
                         "max-sm:block max-sm:text-xs max-sm:font-normal max-sm:text-muted-foreground"
                     : undefined
                 }
-              >
-                {" "}
-                {amount.currency}
-              </span>
+              />
             </Amount>
           </span>
         );
