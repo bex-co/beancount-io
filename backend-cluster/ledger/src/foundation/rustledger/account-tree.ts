@@ -35,6 +35,22 @@ function parentOf(account: string): string {
   return idx === -1 ? "" : account.slice(0, idx);
 }
 
+/** Posted paths the entry file's account roots do not classify. */
+export function postedAccountsOutsideRoots(
+  directives: readonly DirectiveJson[],
+  roots: readonly string[],
+): string[] {
+  const known = new Set(roots);
+  const accounts = new Set<string>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    for (const { account, units } of directive.postings) {
+      if (units && !known.has(account.split(":", 1)[0])) accounts.add(account);
+    }
+  }
+  return [...accounts].sort(compareCodePoints);
+}
+
 /** All currencies appearing in posting units across the ledger. */
 export function ledgerCurrencies(directives: DirectiveJson[]): Set<string> {
   const currencies = new Set<string>();
@@ -307,14 +323,14 @@ function acceptedRounding(
   return left.reduceScaled(parseConversion(target), priceMap, date);
 }
 
-/** A valued trial balance's two lines, which together net its five roots. */
+/** A valued trial balance's two lines, which together net its root balances. */
 export interface TrialBalanceLines {
   valuation_adjustment: Record<string, string>;
   rounding_residual: Record<string, string>;
 }
 
 /**
- * What a valued trial balance's five roots leave unbalanced, negated, so the
+ * What a valued trial balance's root balances leave unbalanced, negated, so the
  * roots plus these lines sum to zero in every currency, split as
  * `bea report trial-balance` splits it (w1/287, w1/291, w1/304):
  *

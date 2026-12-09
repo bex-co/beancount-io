@@ -22,6 +22,7 @@ import {
   parseDateRange,
   parseFavaOptions,
   parseLedgerFiles,
+  postedAccountsOutsideRoots,
   stockKeptEntries,
   resolveConversion,
   TimeFilterParseError,
@@ -202,6 +203,10 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       valuationDate,
       fiscalYearEnd,
     );
+    const unrooted = postedAccountsOutsideRoots(
+      directives,
+      Object.values(roots),
+    );
     return {
       net_profit_data: periodic([roots.income, roots.expenses]).map((row) => ({
         date: row.date,
@@ -211,6 +216,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       expenses_data: periodic([roots.expenses]),
       income_hierarchy_data: tree(roots.income),
       expenses_hierarchy_data: tree(roots.expenses),
+      ...(unrooted.length > 0 && { unrooted_accounts: unrooted }),
     };
   }
 
@@ -264,6 +270,10 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         window,
         { fiscalYearEnd },
       );
+    const unrooted = postedAccountsOutsideRoots(
+      directives,
+      Object.values(roots),
+    );
     return {
       net_worth_data: cumulative([roots.assets, roots.liabilities]),
       assets_data: cumulative([roots.assets]),
@@ -298,6 +308,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         priceMap,
         valuationDate,
       ),
+      ...(unrooted.length > 0 && { unrooted_accounts: unrooted }),
     };
   }
 
@@ -306,7 +317,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
   ): Promise<TrialBalanceDataPublic> {
     const { ledgerId, userId, account, filter, time, conversion } = params;
 
-    // The engine computes the 5 account-hierarchy trees directly, valuing each
+    // The engine computes the account hierarchies directly, valuing each
     // in the target currency via the price map, over the (possibly clamped)
     // directive stream.
     const {
@@ -337,7 +348,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       accountHierarchy(stream, root, target, priceMap, valuationDate, {
         flowRoots: [roots.income, roots.expenses],
       });
-    // Valued, the five trees net only through two lines, valuation and the
+    // Valued, the trees net through two lines, valuation and the
     // rounding the ledger's tolerance accepted (w1/305), and the clamp's
     // conversion booking folds into the first, as `bea` does: with and
     // without `time` the equity tree is the booked equity and the lines are
@@ -351,11 +362,20 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       expenses_hierarchy_data: tree(roots.expenses),
       assets_hierarchy_data: tree(roots.assets),
     };
+    const unrooted = postedAccountsOutsideRoots(booked, Object.values(roots));
+    const otherRoots = new Set(
+      unrooted.map((account) => account.split(":", 1)[0]),
+    );
+    const otherTrees = otherRoots.size
+      ? tree("", booked).children.filter(({ account }) =>
+          otherRoots.has(account),
+        )
+      : [];
     // Withheld with ledger errors: they would absorb an unbalanced entry.
     const lines =
       valued && !ledgerErrors
         ? trialBalanceLines(
-            Object.values(trees),
+            [...Object.values(trees), ...otherTrees],
             booked,
             target,
             priceMap,
@@ -364,6 +384,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         : null;
     return {
       ...trees,
+      ...(otherTrees.length > 0 && { other_hierarchy_data: otherTrees }),
       valuation_adjustment: lines?.valuation_adjustment ?? null,
       rounding_residual: lines?.rounding_residual ?? null,
     };

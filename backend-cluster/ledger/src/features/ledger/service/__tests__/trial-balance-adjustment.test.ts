@@ -145,10 +145,11 @@ function sum(...balances: Array<Record<string, string> | null>) {
   );
 }
 
-/** The five roots plus the adjustment and rounding lines. */
+/** All root totals plus the adjustment and rounding lines. */
 const net = (report: TrialBalanceDataPublic) =>
   sum(
     ...ROOTS.map((root) => report[root].balance_children),
+    ...(report.other_hierarchy_data ?? []).map((root) => root.balance_children),
     report.valuation_adjustment,
     report.rounding_residual,
   );
@@ -172,6 +173,89 @@ const FORMS = [
   { form: "at cost", conversion: "at_cost", time: undefined },
   { form: "at cost, time", conversion: "at_cost", time: "2024-01" },
 ];
+
+describe("accounts outside the entry file's roots (w5/1495)", () => {
+  const bank = "Vermögen:Bank:Girokonto";
+  const sharedPrefix = "AssetsReserve:Cash";
+  const unposted = "Vermögen:Unused";
+
+  beforeEach(() => {
+    configure([
+      ...PLAIN,
+      ...[bank, sharedPrefix, unposted, "Income:Salary"].map(open),
+      txn("2024-01-10", [
+        units(bank, "3000.00", "USD"),
+        units(sharedPrefix, "20.00", "USD"),
+        units("Income:Salary", "-3020.00", "USD"),
+      ]),
+    ]);
+  });
+
+  it.each(FORMS)(
+    "keeps those balances in their own root trees at $form",
+    async ({ conversion, time }) => {
+      const report = await finance().getTrialBalance({
+        ...params,
+        conversion,
+        time,
+      });
+      expect(report).toMatchObject({
+        other_hierarchy_data: [
+          {
+            account: "AssetsReserve",
+            balance_children: { USD: "20.00" },
+            children: [{ account: sharedPrefix }],
+          },
+          {
+            account: "Vermögen",
+            balance_children: { USD: "3000.00" },
+            children: expect.arrayContaining([
+              expect.objectContaining({
+                account: "Vermögen:Bank",
+                balance_children: { USD: "3000.00" },
+                children: [expect.objectContaining({ account: bank })],
+              }),
+            ]),
+          },
+        ],
+        valuation_adjustment: {},
+        rounding_residual: {},
+      });
+      expect(net(report)).toEqual({});
+    },
+  );
+
+  it("identifies the posted paths omitted by each statement without including open-only accounts", async () => {
+    const service = finance();
+    const [balance, income] = await Promise.all([
+      service.getBalanceSheet(params),
+      service.getIncomeStatement(params),
+    ]);
+    expect(balance).toMatchObject({ unrooted_accounts: [sharedPrefix, bank] });
+    expect(income).toMatchObject({ unrooted_accounts: [sharedPrefix, bank] });
+    expect(balance.assets_hierarchy_data.balance_children).toEqual({
+      USD: "988.00",
+    });
+    expect(income.income_hierarchy_data.balance_children).toEqual({
+      USD: "-3020.00",
+    });
+  });
+
+  it("leaves the fields absent when the applied filter keeps only the entry file's roots", async () => {
+    const service = finance();
+    const filtered = { ...params, account: "Assets:Bank" };
+    expect(await service.getTrialBalance(filtered)).not.toHaveProperty(
+      "other_hierarchy_data",
+    );
+    expect(await service.getBalanceSheet(filtered)).not.toHaveProperty(
+      "unrooted_accounts",
+    );
+    expect(await service.getIncomeStatement(filtered)).not.toHaveProperty(
+      "unrooted_accounts",
+    );
+  });
+});
+
 const LINE: Record<string, Record<string, string>> = {
   market: { USD: "-109.0000" },
   "at cost": { EUR: "-90.00", USD: "99.00" },
