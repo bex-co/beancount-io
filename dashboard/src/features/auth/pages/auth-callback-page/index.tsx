@@ -9,7 +9,6 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useOnMounted } from "@/common/hooks/use-on-mounted";
 import { Token } from "@/common/types/token";
-import { PageSEO } from "@/common/components/seo/page-seo";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { postLegacyMobileAuthToken } from "@/common/providers/react-native-bridge-provider/legacy-auth-bridge";
 import { getSafeRedirectPath } from "@/common/lib/auth/auth";
@@ -85,25 +84,16 @@ const AuthWithOneTimeToken = ({
   });
 
   return (
-    <>
-      <PageSEO
-        titleKey="seo.authCallback.title"
-        descriptionKey="seo.authCallback.description"
-        noIndex
-      />
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <div className="w-full max-w-md">
-          <div className="pt-6">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-              <p className="text-muted-foreground">
-                {t("auth.authenticating")}
-              </p>
-            </div>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="w-full max-w-md">
+        <div className="pt-6">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+            <p className="text-muted-foreground">{t("auth.authenticating")}</p>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 };
 

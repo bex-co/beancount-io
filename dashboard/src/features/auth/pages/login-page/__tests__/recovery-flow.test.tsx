@@ -197,16 +197,10 @@ describe("the real login form and Apollo recovery mutations", () => {
           expect(
             head.querySelector('meta[name="robots"]')?.getAttribute("content"),
           ).toBe("noindex, follow");
-          expect(
-            head
-              .querySelector('meta[name="referrer"]')
-              ?.getAttribute("content"),
-          ).toBe("no-referrer");
           expect(head.querySelector('link[rel="canonical"]')).toBeNull();
           expect(head.querySelector('link[rel="alternate"]')).toBeNull();
         } else {
           expect(head.querySelector('meta[name="robots"]')).toBeNull();
-          expect(head.querySelector('meta[name="referrer"]')).toBeNull();
           expect(
             head.querySelector('link[rel="canonical"]')?.getAttribute("href"),
           ).toBe("https://beancount.io/auth/login/");

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/auth/callback")({
         "seo.authCallback.title",
         "seo.authCallback.description",
       ),
-      { noIndex: true },
+      { noIndex: true, socialPreview: true },
     ),
   ssr: false,
 });

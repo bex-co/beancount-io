@@ -5,7 +5,6 @@ import {
   searchBoolean,
   searchString,
 } from "@/common/lib/search-params/tolerant";
-import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
 import { registerBeforeLoad } from "@/features/auth/pages/register/loader";
 
 const signUpSearchSchema = z.object({
@@ -19,15 +18,7 @@ const signUpSearchSchema = z.object({
 
 export const Route = createFileRoute("/auth/sign-up")({
   component: RegisterFlow,
+  staticData: { pageOwnsTitle: true },
   beforeLoad: registerBeforeLoad,
   validateSearch: (search) => signUpSearchSchema.parse(search),
-  head: ({ match }) =>
-    createHeadMeta(
-      match.context.localization.i18n,
-      getSEOMetadata(
-        match.context.localization.i18n,
-        "seo.signUp.title",
-        "seo.signUp.description",
-      ),
-    ),
 });

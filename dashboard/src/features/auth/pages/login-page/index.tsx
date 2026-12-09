@@ -81,7 +81,6 @@ export default function LoginPage() {
         descriptionKey="seo.login.description"
         noIndex={Boolean(search.recovery)}
       />
-      {search.recovery ? <meta name="referrer" content="no-referrer" /> : null}
       <AuthFrameBoundary titleKey="auth.signIn">
         <AuthPageLayout>
           <div className="space-y-8">

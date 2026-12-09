@@ -4,6 +4,7 @@ import RegisterPage from "./register";
 import SignUpOtpPage from "./register-otp";
 import { finishSignUp } from "@/features/auth/lib/finish-sign-up";
 import { AuthFrameBoundary } from "@/features/auth/components/auth-frame-boundary";
+import { PageSEO } from "@/common/components/seo/page-seo";
 
 type RegistrationStep = "register" | "otp";
 
@@ -46,25 +47,36 @@ export default function RegisterFlow() {
     setRegistrationData(null);
   };
 
+  const otp = step === "otp" ? registrationData : null;
+
   return (
-    <AuthFrameBoundary titleKey="auth.createYourAccount">
-      {step === "otp" && registrationData ? (
-        <SignUpOtpPage
-          sessionId={registrationData.sessionId}
-          email={registrationData.email}
-          next={search.next}
-          onSuccess={handleOtpSuccess}
-          onBack={handleBackToRegister}
-        />
-      ) : (
-        <RegisterPage
-          withDefaultLedger={search.withDefaultLedger ?? false}
-          inviteSrc={search.src}
-          inviteBy={search.by}
-          onSuccess={handleRegisterSuccess}
-          onSignedIn={handleSignedIn}
-        />
-      )}
-    </AuthFrameBoundary>
+    <>
+      <PageSEO
+        titleKey={otp ? "seo.signUpOtp.title" : "seo.signUp.title"}
+        descriptionKey={
+          otp ? "seo.signUpOtp.description" : "seo.signUp.description"
+        }
+        noIndex={Boolean(otp)}
+      />
+      <AuthFrameBoundary titleKey="auth.createYourAccount">
+        {otp ? (
+          <SignUpOtpPage
+            sessionId={otp.sessionId}
+            email={otp.email}
+            next={search.next}
+            onSuccess={handleOtpSuccess}
+            onBack={handleBackToRegister}
+          />
+        ) : (
+          <RegisterPage
+            withDefaultLedger={search.withDefaultLedger ?? false}
+            inviteSrc={search.src}
+            inviteBy={search.by}
+            onSuccess={handleRegisterSuccess}
+            onSignedIn={handleSignedIn}
+          />
+        )}
+      </AuthFrameBoundary>
+    </>
   );
 }

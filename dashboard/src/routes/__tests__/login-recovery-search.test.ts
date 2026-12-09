@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { createLocalization } from "@/i18n/init";
 import { Route } from "../auth.login.index";
 
 const parse = Route.options.validateSearch as (
@@ -7,10 +6,7 @@ const parse = Route.options.validateSearch as (
 ) => Record<string, unknown>;
 const recovery = `rcv_${"a".repeat(64)}`;
 const head = Route.options.head as (input: {
-  match: {
-    context: { localization: ReturnType<typeof createLocalization> };
-    search: Record<string, unknown>;
-  };
+  match: { search: Record<string, unknown> };
 }) => { meta: Array<Record<string, string>> };
 
 describe("the real login recovery route search contract", () => {
@@ -55,26 +51,16 @@ describe("the real login recovery route search contract", () => {
   );
 
   it.each([undefined, "rcv_short", recovery])(
-    "keeps only a valid recovery link out of search and referrers (%s)",
+    "suppresses referrers only for a valid recovery link (%s)",
     (challenge) => {
       const metadata = head({
         match: {
-          context: { localization: createLocalization() },
           search: parse({ recovery: challenge }),
         },
       });
-      expect(metadata.meta).toContainEqual({
-        title: "Sign In to Beancount — Free Plain-Text Accounting",
-      });
-      const privateMeta = metadata.meta.filter(
-        (item) => item.name === "robots" || item.name === "referrer",
-      );
-      expect(privateMeta).toEqual(
+      expect(metadata.meta).toEqual(
         challenge === recovery
-          ? [
-              { name: "robots", content: "noindex, follow" },
-              { name: "referrer", content: "no-referrer" },
-            ]
+          ? [{ name: "referrer", content: "no-referrer" }]
           : [],
       );
       expect(JSON.stringify(metadata)).not.toContain(recovery);

@@ -7,4 +7,5 @@ import { requireAuth } from "@/common/lib/auth/auth";
 export const Route = createFileRoute("/ledger/")({
   beforeLoad: requireAuth("/ledger"),
   component: DashboardPage,
+  staticData: { pageOwnsTitle: true },
 });

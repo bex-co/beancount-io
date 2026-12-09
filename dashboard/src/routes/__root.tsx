@@ -16,6 +16,13 @@ import { detectLanguage } from "@/i18n/detect-language";
 // (style.css pins Tailwind's sources; yarn build checks the file exists, w5/1467).
 import appCss from "../style.css?url";
 
+declare module "@tanstack/router-core" {
+  interface StaticDataRouteOption {
+    /** The page renders its title through PageSEO. */
+    pageOwnsTitle?: boolean;
+  }
+}
+
 const CONSENT_TITLE_ROUTES = new Set([
   "/oauth/consent",
   "/oauth/identity-consent",
@@ -33,6 +40,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       routeId: string;
       status: string;
       globalNotFound?: boolean;
+      staticData?: { pageOwnsTitle?: boolean };
     }>;
   }) => ({
     meta: [
@@ -53,6 +61,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
           item.globalNotFound ||
           item.status === "notFound" ||
           item.status === "error" ||
+          item.staticData?.pageOwnsTitle ||
           CONSENT_TITLE_ROUTES.has(item.routeId) ||
           item.routeId === "/ledger/$ledgerOwner/$ledgerName",
       )

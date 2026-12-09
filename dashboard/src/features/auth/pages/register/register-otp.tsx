@@ -8,7 +8,6 @@ import {
 } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
-import { PageSEO } from "@/common/components/seo/page-seo";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useOtpForm } from "@/features/auth/hooks/use-otp-form";
 import { OtpForm } from "@/features/auth/components/otp-form";
@@ -43,78 +42,64 @@ export default function SignUpOtpPage({
 
   if (!sessionId) {
     return (
-      <>
-        <PageSEO
-          titleKey="seo.signUpOtp.title"
-          descriptionKey="seo.signUpOtp.description"
-          noIndex
-        />
-        <main className="min-h-screen flex items-center justify-center bg-background py-12 px-4 sm:px-6 lg:px-8">
-          <div className="w-full max-w-md">
-            <Card>
-              <CardHeader className="space-y-1">
-                <CardTitle className="text-2xl font-bold text-center">
-                  {t("auth.sessionExpired")}
-                </CardTitle>
-                <CardDescription className="text-center">
-                  {t("auth.sessionExpiredDescription")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    {t("auth.sessionExpiredMessage")}
-                  </AlertDescription>
-                </Alert>
-                <div className="mt-4 text-center">
-                  {onBack ? (
-                    <Button
-                      variant="link"
-                      onClick={onBack}
-                      className="text-sm font-medium text-muted-foreground hover:text-primary/80"
-                    >
-                      {t("auth.backToSignUp")}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="link"
-                      onClick={() => navigate({ to: "/auth/sign-up" })}
-                      className="text-sm font-medium text-muted-foreground hover:text-primary/80"
-                    >
-                      {t("auth.backToSignUp")}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </main>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <PageSEO
-        titleKey="seo.signUpOtp.title"
-        descriptionKey="seo.signUpOtp.description"
-        noIndex
-      />
       <main className="min-h-screen flex items-center justify-center bg-background py-12 px-4 sm:px-6 lg:px-8">
         <div className="w-full max-w-md">
           <Card>
-            <CardContent className="pt-6">
-              <OtpForm
-                email={email}
-                onSubmit={onSubmit}
-                isLoading={isLoading}
-                serverError={serverError}
-                onBack={onBack ?? (() => navigate({ to: "/auth/sign-up" }))}
-              />
+            <CardHeader className="space-y-1">
+              <CardTitle className="text-2xl font-bold text-center">
+                {t("auth.sessionExpired")}
+              </CardTitle>
+              <CardDescription className="text-center">
+                {t("auth.sessionExpiredDescription")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {t("auth.sessionExpiredMessage")}
+                </AlertDescription>
+              </Alert>
+              <div className="mt-4 text-center">
+                {onBack ? (
+                  <Button
+                    variant="link"
+                    onClick={onBack}
+                    className="text-sm font-medium text-muted-foreground hover:text-primary/80"
+                  >
+                    {t("auth.backToSignUp")}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="link"
+                    onClick={() => navigate({ to: "/auth/sign-up" })}
+                    className="text-sm font-medium text-muted-foreground hover:text-primary/80"
+                  >
+                    {t("auth.backToSignUp")}
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         </div>
       </main>
-    </>
+    );
+  }
+
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-background py-12 px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md">
+        <Card>
+          <CardContent className="pt-6">
+            <OtpForm
+              email={email}
+              onSubmit={onSubmit}
+              isLoading={isLoading}
+              serverError={serverError}
+              onBack={onBack ?? (() => navigate({ to: "/auth/sign-up" }))}
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </main>
   );
 }

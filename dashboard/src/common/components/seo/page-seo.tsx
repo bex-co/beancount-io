@@ -42,6 +42,7 @@ interface PageSEOProps {
  * It supports title, description, Open Graph, and Twitter Card meta tags.
  *
  * Use this component for pages that don't have ledger context (auth pages, settings, gallery, etc.).
+ * Set `staticData.pageOwnsTitle` on the route to suppress the root fallback title.
  * Ledger-specific pages use their route's createLedgerHead instead.
  *
  * @example
