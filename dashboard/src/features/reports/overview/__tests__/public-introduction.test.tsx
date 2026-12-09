@@ -145,6 +145,24 @@ beforeEach(() => {
 });
 
 describe("public overview introduction", () => {
+  it("holds the entrance frame only during each section's delay", () => {
+    const { container } = render(<LedgerOverviewPage />);
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    const widget = container.querySelector<HTMLElement>(
+      '[id^="overview-widget-"]',
+    )!;
+
+    expect(header.style.getPropertyValue("--tw-animation-delay")).toBe("0ms");
+    expect(widget.style.getPropertyValue("--tw-animation-delay")).toBe("70ms");
+    for (const section of [header, widget]) {
+      // Both would keep blur(0px) after entrance and rasterize the PDF text.
+      expect(section.style.getPropertyValue("--tw-animation-fill-mode")).toBe(
+        "backwards",
+      );
+      expect(section).toHaveClass("motion-reduce:animate-none");
+    }
+  });
+
   it("renders the authored title and introduction, with the full README after reports on the server", () => {
     const container = document.createElement("div");
     container.innerHTML = renderToString(<LedgerOverviewPage />);

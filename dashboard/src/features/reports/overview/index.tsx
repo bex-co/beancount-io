@@ -141,7 +141,7 @@ const SECTION_ENTRANCE =
 const sectionDelay = (index: number) =>
   ({
     "--tw-animation-delay": `${Math.min(index, 6) * 70}ms`,
-    "--tw-animation-fill-mode": "both",
+    "--tw-animation-fill-mode": "backwards",
   }) as CSSProperties;
 
 const NO_INTERVALS: never[] = [];

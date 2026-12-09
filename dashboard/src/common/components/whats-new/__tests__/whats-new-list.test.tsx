@@ -75,6 +75,25 @@ describe("WhatsNewList", () => {
     expect(summary.className).not.toContain("block");
   });
 
+  it("stops applying the entrance filter once a release row has appeared", () => {
+    render(
+      <WhatsNewList
+        items={releases}
+        isUnread={() => false}
+        onOpen={() => undefined}
+      />,
+    );
+    const delayed = screen.getAllByTestId("release-row")[1];
+
+    expect(delayed.style.animationDelay).toBe("70ms");
+    // Both would keep blur(0px), causing Chrome to print the row as an image.
+    expect(delayed).toHaveClass(
+      "fill-mode-backwards",
+      "motion-reduce:animate-none",
+    );
+    expect(delayed).not.toHaveClass("fill-mode-both");
+  });
+
   it("reports a release opened into a background tab by middle-click", () => {
     const onOpen = vi.fn();
     render(

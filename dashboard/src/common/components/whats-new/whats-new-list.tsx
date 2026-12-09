@@ -116,7 +116,7 @@ export function WhatsNewList({
                 "group relative flex flex-col gap-1 border-s-2 px-4 py-3.5 outline-none",
                 "transition-colors duration-150 ease-out hover:bg-muted/40",
                 "focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                "animate-in fade-in-0 slide-in-from-bottom-1 fill-mode-both animation-duration-300",
+                "animate-in fade-in-0 slide-in-from-bottom-1 fill-mode-backwards animation-duration-300",
                 "motion-reduce:animate-none motion-reduce:transition-none",
                 "sm:flex-row sm:items-baseline sm:gap-3 sm:pe-11",
                 unread ? "border-s-primary" : "border-s-transparent",
