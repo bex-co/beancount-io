@@ -1,4 +1,3 @@
-import { useContext } from "react";
 import {
   TableBody,
   TableCell,
@@ -9,9 +8,7 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ChartDataTable } from "./chart-data-table";
 import { LedgerAmount } from "@/common/components/ledger-amount";
-import { roundDecimalToScale } from "@/common/lib/format/format-derived-decimal";
-import { currencyMinorDigits } from "@/common/lib/format/format-number";
-import { PeriodDataDisclosureContext } from "./period-data-disclosures";
+import { usePeriodAmount } from "./use-period-amount";
 
 /** A plotted point: a date and whatever units it holds. */
 interface ChartPeriodPoint {
@@ -49,16 +46,7 @@ export function ChartPeriodTable({
   series,
 }: ChartPeriodTableProps) {
   const { t } = useTranslations();
-  const conversion = useContext(PeriodDataDisclosureContext)?.conversion;
-  const periodAmount = (value: string | number, unit: string) => {
-    const digits =
-      conversion && conversion !== "units"
-        ? currencyMinorDigits(unit)
-        : undefined;
-    return digits === undefined
-      ? value
-      : roundDecimalToScale(String(value), digits);
-  };
+  const periodAmount = usePeriodAmount();
   const unitSeries = series?.reduce((groups, item) => {
     const segments = groups.get(item.unit);
     if (segments) segments.push(item);

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -7,7 +7,6 @@ import {
   negateDecimalNumber,
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
-import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 import type {
   EChartsOption,
@@ -26,6 +25,7 @@ import {
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import type { ChartPeriodSeries } from "../components/chart-period-table";
 import { ReportChartFrame } from "../components/report-chart-frame";
+import { usePeriodAmount } from "../components/use-period-amount";
 import type { LegendSelectionProps } from "../lib/legend-selection";
 
 interface LineChartProps extends LegendSelectionProps {
@@ -34,6 +34,7 @@ interface LineChartProps extends LegendSelectionProps {
   interval?: ChartInterval;
   primarySeries?: string;
   inverted?: boolean;
+  showMissingAsDash?: boolean;
   labelledBy?: string;
 }
 
@@ -49,11 +50,13 @@ export function LineChart({
   interval,
   primarySeries = "USD",
   inverted,
+  showMissingAsDash,
   labelledBy,
   legendSelection,
   onLegendSelectionChange,
 }: LineChartProps) {
-  const formatNum = useFormatNumber();
+  const formatNum = useFormatLedgerNumber();
+  const periodAmount = usePeriodAmount();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
@@ -123,26 +126,19 @@ export function LineChart({
     // The table and tooltip read the ledger's own decimal instead, inverted
     // exactly when the chart inverts, with the plotted zero for a gap
     // (w4/1001).
-    const exactOf = (item: DateAndBalance, commodity: string) => {
-      const exact =
-        parseDecimalNumber(String(item.balance[commodity] ?? "0")) ?? "0";
+    const exactOf = (balance: unknown) => {
+      const exact = parseDecimalNumber(String(balance ?? "0")) ?? "0";
       return inverted ? negateDecimalNumber(exact) : exact;
     };
-    const sourceText = new Map<string, string>();
-    data.forEach((item) => {
-      commodities.forEach((commodity) => {
-        sourceText.set(
-          `${item.date}\u0000${commodity}`,
-          exactOf(item, commodity),
-        );
-      });
-    });
+    const balancesByDate = new Map(
+      data.map(({ date, balance }) => [date, balance]),
+    );
 
     return {
       commodities,
       periodSeries: commodities.map((commodity) => ({
         unit: commodity,
-        values: data.map((item) => exactOf(item, commodity)),
+        values: data.map((item) => exactOf(item.balance[commodity])),
       })),
       chartOption: {
         tooltip: {
@@ -153,32 +149,27 @@ export function LineChart({
             snap: true,
           },
           formatter: ((params: TooltipComponentFormatterCallbackParams) => {
-            if (Array.isArray(params)) {
-              // For axis tooltips, the axis value is typically the name of the first param
-              const date = formatDateAxis(
-                params[0].name,
-                interval ?? "monthly",
-                fiscalYearEnd,
-              );
-              let tooltip = `<div style="font-weight: bold; margin-bottom: 8px;">${date}</div>`;
-              params.forEach((param) => {
-                if (
-                  param.value &&
-                  Array.isArray(param.value) &&
-                  param.value[1] !== 0
-                ) {
-                  const exact =
-                    sourceText.get(`${param.name}\u0000${param.seriesName}`) ??
-                    (param.value[1] as number) / axisScale;
-                  tooltip += `<div style="margin: 4px 0;">
+            if (!Array.isArray(params) || params.length === 0) return "";
+            const date = formatDateAxis(
+              params[0].name,
+              interval ?? "monthly",
+              fiscalYearEnd,
+            );
+            let tooltip = `<div style="font-weight: bold; margin-bottom: 8px;">${date}</div>`;
+            params.forEach((param) => {
+              const unit = param.seriesName;
+              if (!unit) return;
+              const balance = balancesByDate.get(param.name)?.[unit];
+              const amount =
+                showMissingAsDash && balance == null
+                  ? "—"
+                  : formatNum(periodAmount(exactOf(balance), unit));
+              tooltip += `<div style="margin: 4px 0;">
                   <span style="display: inline-block; width: 10px; height: 10px; background-color: ${param.color || "#000"}; margin-right: 8px; border-radius: 50%;"></span>
-                  ${param.seriesName || "Unknown"}: ${formatNum(exact, param.seriesName, fractionDigitsOf(exact))}
+                  ${unit}: ${amount}
                 </div>`;
-                }
-              });
-              return tooltip;
-            }
-            return "";
+            });
+            return tooltip;
           }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
         },
         legend: { data: commodities },
@@ -250,7 +241,9 @@ export function LineChart({
     language,
     primarySeries,
     inverted,
+    showMissingAsDash,
     formatNum,
+    periodAmount,
     isDark,
   ]);
 

@@ -7,26 +7,10 @@ import { SingleDateBalanceChart } from "./single-date-balance-chart";
  * Displays net profit data as a bar chart with multiple commodities
  */
 export function DateBalanceChart({
-  data,
-  interval,
-  primarySeries = "USD",
   chartMode = "single",
-  inverted,
-  labelledBy,
-  legendSelection,
-  onLegendSelectionChange,
+  ...props
 }: DateBalanceChartProps) {
   const Chart =
     chartMode === "stacked" ? StackDateBalanceChart : SingleDateBalanceChart;
-  return (
-    <Chart
-      data={data}
-      interval={interval}
-      primarySeries={primarySeries}
-      inverted={inverted}
-      labelledBy={labelledBy}
-      legendSelection={legendSelection}
-      onLegendSelectionChange={onLegendSelectionChange}
-    />
-  );
+  return <Chart {...props} />;
 }

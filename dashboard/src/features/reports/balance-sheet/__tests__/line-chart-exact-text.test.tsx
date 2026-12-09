@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PeriodDataDisclosures } from "../../components/period-data-disclosures";
 import { LineChart } from "../line-chart";
 
 /**
@@ -41,7 +42,8 @@ function tooltipText(date: string, unit: string, value: number) {
       { name: date, seriesName: unit, color: "#000", value: [date, value] },
     ])
     .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 async function periodRows() {
@@ -93,7 +95,7 @@ describe("LineChart exact quantities", () => {
       "TOK: 9,007,199,254,740,993.125",
     );
     expect(tooltipText("2016-02-29", "TOK", plotted[1]!)).toContain(
-      "TOK: 9,007,199,254,740,993.25",
+      "TOK: 9,007,199,254,740,993.250",
     );
   });
 
@@ -126,7 +128,7 @@ describe("LineChart exact quantities", () => {
     );
   });
 
-  it("keeps ordinary, zero and negative quantities as before", async () => {
+  it("shows both recorded and filled zeroes in a statement tooltip", async () => {
     render2([
       { date: "2016-01-31", balance: { TOK: "4.00995", ETH: "-0.125" } },
       { date: "2016-02-29", balance: { TOK: "0" } },
@@ -137,5 +139,43 @@ describe("LineChart exact quantities", () => {
       "2016-02-290 TOK0 ETH",
     ]);
     expect(tooltipText("2016-01-31", "TOK", 4.00995)).toContain("TOK: 4.00995");
+    expect(tooltipText("2016-02-29", "TOK", 0)).toBe("2016-02 TOK: 0");
+    expect(tooltipText("2016-02-29", "ETH", 0)).toBe("2016-02 ETH: 0");
+  });
+
+  it("distinguishes an absent account balance from a recorded zero", () => {
+    render(
+      <LineChart
+        data={[
+          { date: "2016-01-31", balance: { TOK: "0.000" } },
+          { date: "2016-02-29", balance: {} },
+        ]}
+        showMissingAsDash
+      />,
+    );
+    expect(tooltipText("2016-02-29", "TOK", 0)).toContain("TOK: —");
+    expect(tooltipText("2016-01-31", "TOK", 0)).toBe("2016-01 TOK: 0.000");
+  });
+
+  it("uses the Period data precision for converted balances", () => {
+    render(
+      <PeriodDataDisclosures
+        value={{
+          conversion: "at_cost",
+          isOpen: () => true,
+          setOpen: () => {},
+        }}
+      >
+        <h2 id="title">Net Worth</h2>
+        <LineChart
+          data={[{ date: "2015-10-31", balance: { USD: "35697.58500" } }]}
+          labelledBy="title"
+        />
+      </PeriodDataDisclosures>,
+    );
+    expect(screen.getByRole("cell", { name: "35,697.59 USD" })).toBeVisible();
+    expect(tooltipText("2015-10-31", "USD", 35697.585)).toBe(
+      "2015-10 USD: 35,697.59",
+    );
   });
 });

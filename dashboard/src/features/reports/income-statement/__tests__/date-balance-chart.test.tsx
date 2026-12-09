@@ -303,6 +303,36 @@ describe("DateBalanceChart", () => {
       expect(option.tooltip.trigger).toBe("axis");
     });
 
+    it("shows missing account changes as a dash and signs only positive quantities", () => {
+      const data = [
+        { date: "2015-01-31", balance: { IRAUSD: "2400.00" } },
+        { date: "2015-07-31", balance: { IRAUSD: "-2400.00" } },
+        { date: "2015-08-31", balance: {} },
+        { date: "2015-09-30", balance: { IRAUSD: "0.00" } },
+      ];
+      render(<DateBalanceChart data={data} showMissingAsDash />);
+      const tooltip = capturedOption!.tooltip as {
+        formatter: (params: unknown[]) => string;
+      };
+      const text = (index: number, value: number) =>
+        tooltip
+          .formatter([
+            {
+              name: data[index].date,
+              seriesName: "IRAUSD",
+              value,
+              color: "#000",
+            },
+          ])
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      expect(text(2, 0)).toBe("2015-08 IRAUSD: —");
+      expect(text(3, 0)).toBe("2015-09 IRAUSD: 0.00");
+      expect(text(0, 2400)).toBe("2015-01 IRAUSD: +2,400.00");
+      expect(text(1, -2400)).toBe("2015-07 IRAUSD: -2,400.00");
+    });
+
     it("keeps the canvas legend hidden while it filters the series", () => {
       render(<DateBalanceChart data={mockData} />);
 

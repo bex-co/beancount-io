@@ -12,13 +12,8 @@ export interface DateAndBalance {
   accountBalances?: Record<string, unknown>;
 }
 
-export interface DateBalanceChartProps extends LegendSelectionProps {
-  data: DateAndBalance[];
-  interval?: ChartInterval;
-  primarySeries?: string;
+export interface DateBalanceChartProps extends BaseChartProps {
   chartMode?: "stacked" | "single";
-  inverted?: boolean;
-  labelledBy?: string;
 }
 
 export interface BaseChartProps extends LegendSelectionProps {
@@ -27,6 +22,7 @@ export interface BaseChartProps extends LegendSelectionProps {
   primarySeries?: string;
   inverted?: boolean;
   labelledBy?: string;
+  showMissingAsDash?: boolean;
 }
 
 /** The table reads the source decimal with the chart's sign and zero-fill. */

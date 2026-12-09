@@ -695,6 +695,7 @@ export default function AccountPage() {
                       data={settledReport.accountBalanceData}
                       interval={timeInterval}
                       primarySeries={primaryCurrency}
+                      showMissingAsDash
                       legendSelection={balanceUnits}
                       onLegendSelectionChange={setBalanceUnits}
                     />
@@ -736,6 +737,7 @@ export default function AccountPage() {
                       data={settledReport.intervalTotalsData}
                       interval={timeInterval}
                       primarySeries={primaryCurrency}
+                      showMissingAsDash
                       legendSelection={changeUnits}
                       onLegendSelectionChange={setChangeUnits}
                     />

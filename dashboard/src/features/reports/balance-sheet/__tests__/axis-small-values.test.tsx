@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import * as echarts from "echarts";
 import type { EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PeriodDataDisclosures } from "../../components/period-data-disclosures";
 import { LineChart } from "../line-chart";
 
 /**
@@ -163,32 +164,48 @@ describe("balance line chart axis labels", () => {
     expect([0, 1000, 4500].map(format)).toEqual(["0.0", "1.0k", "4.5k"]);
   });
 
-  it("writes cash at its minor units and other commodities at their source digits in the tooltip (w4/966)", () => {
-    render(
-      <LineChart
-        data={[
-          { date: "2025-12-31", balance: { USD: "4559.8", ETH: "4.00995" } },
-        ]}
-        interval="monthly"
-        primarySeries="USD"
-      />,
-    );
-    const option = captured.at(-1)!;
-    const tooltip = option.tooltip as {
-      formatter: (params: unknown[]) => string;
-    };
-    const html = tooltip.formatter(
-      ["USD", "ETH"].map((seriesName, index) => ({
-        name: "2025-12-31",
-        seriesName,
-        color: "#000",
-        value: ["2025-12-31", index === 0 ? 4559.8 : 4.00995],
-      })),
-    );
+  it.each([
+    ["at_cost", "4,559.80"],
+    ["units", "4,559.8"],
+  ] as const)(
+    "uses the %s display precision for cash and preserves commodity digits",
+    (conversion, expected) => {
+      render(
+        <PeriodDataDisclosures
+          value={{ conversion, isOpen: () => false, setOpen: () => {} }}
+        >
+          <LineChart
+            data={[
+              {
+                date: "2025-12-31",
+                balance: { USD: "4559.8", ETH: "4.00995" },
+              },
+            ]}
+            interval="monthly"
+            primarySeries="USD"
+          />
+        </PeriodDataDisclosures>,
+      );
+      const option = captured.at(-1)!;
+      const tooltip = option.tooltip as {
+        formatter: (params: unknown[]) => string;
+      };
+      const html = tooltip.formatter(
+        ["USD", "ETH"].map((seriesName, index) => ({
+          name: "2025-12-31",
+          seriesName,
+          color: "#000",
+          value: ["2025-12-31", index === 0 ? 4559.8 : 4.00995],
+        })),
+      );
 
-    expect(html).toContain("USD: 4,559.80");
-    expect(html).toContain("ETH: 4.00995");
-  });
+      const text = html
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      expect(text).toBe(`2025-12 USD: ${expected} ETH: 4.00995`);
+    },
+  );
 
   it("keeps the small balance visible and labeled when the larger series is hidden", () => {
     const balance = "0.000000000000000000000001";

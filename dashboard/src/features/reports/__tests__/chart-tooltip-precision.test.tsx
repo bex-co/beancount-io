@@ -186,14 +186,14 @@ describe("changes over time tooltip", () => {
     ).toContain("-1.5");
   });
 
-  it("still shows a zero change as +0", () => {
+  it("shows a recorded zero change without a positive sign", () => {
     expect(
       renderAndFormat([{ date: "2026-06", balance: { ETH: "0" } }], {
         date: "2026-06",
         series: "ETH",
         value: 0,
       }),
-    ).toContain("+0");
+    ).toBe("2026-06 ETH: 0");
   });
 
   it("keeps an ordinary USD change in its usual shape", () => {

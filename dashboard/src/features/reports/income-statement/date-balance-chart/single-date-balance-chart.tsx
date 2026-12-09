@@ -1,9 +1,9 @@
 import { useMemo } from "react";
-import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import type {
   EChartsOption,
   BarSeriesOption,
@@ -14,6 +14,7 @@ import type {
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import type { ChartPeriodSeries } from "../../components/chart-period-table";
 import { ReportChartFrame } from "../../components/report-chart-frame";
+import { usePeriodAmount } from "../../components/use-period-amount";
 import {
   createEmptyStatementChart,
   createStatementChartOption,
@@ -29,11 +30,13 @@ export function SingleDateBalanceChart({
   interval,
   primarySeries = "USD",
   inverted,
+  showMissingAsDash,
   labelledBy,
   legendSelection,
   onLegendSelectionChange,
 }: BaseChartProps) {
-  const formatNum = useFormatNumber();
+  const formatNum = useFormatLedgerNumber();
+  const periodAmount = usePeriodAmount();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
@@ -86,17 +89,9 @@ export function SingleDateBalanceChart({
     // Prepare x-axis data (dates)
     const dates = data.map((item) => item.date);
 
-    // The bars carry numbers, so remember how much precision each source
-    // decimal had before it was parsed.
-    const sourceDigits = new Map<string, number>();
-    data.forEach((item) => {
-      Object.entries(item.balance).forEach(([commodity, raw]) => {
-        sourceDigits.set(
-          `${item.date}\u0000${commodity}`,
-          fractionDigitsOf(raw as string),
-        );
-      });
-    });
+    const balancesByDate = new Map(
+      data.map(({ date, balance }) => [date, balance]),
+    );
 
     const tooltip: TooltipComponentOption = {
       trigger: "axis",
@@ -104,27 +99,27 @@ export function SingleDateBalanceChart({
         type: "shadow",
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
-        if (Array.isArray(params)) {
-          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
-          params.forEach((param) => {
-            const value = param.value;
-            const digits =
-              sourceDigits.get(`${param.name}\u0000${param.seriesName}`) ?? 0;
+        if (!Array.isArray(params) || params.length === 0) return "";
+        let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
+        params.forEach((param) => {
+          const unit = param.seriesName;
+          if (!unit) return;
+          const balance = balancesByDate.get(param.name)?.[unit];
+          const amount = String(
+            periodAmount(periodBalanceText(balance, inverted), unit),
+          );
+          const sign = isPositiveDecimalNumber(amount) ? "+" : "";
+          const formattedValue =
+            showMissingAsDash && balance == null
+              ? "—"
+              : `${sign}${formatNum(amount)}`;
 
-            const formattedValue =
-              typeof value === "number"
-                ? value >= 0
-                  ? `+${formatNum(value, param.seriesName, digits)}`
-                  : formatNum(value, param.seriesName, digits)
-                : "0";
-            result += `<div style="color: ${param.color}">
+          result += `<div style="color: ${param.color}">
               <span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${param.color};"></span>
-              ${param.seriesName}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
+              ${unit}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
             </div>`;
-          });
-          return result;
-        }
-        return "";
+        });
+        return result;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
@@ -154,7 +149,9 @@ export function SingleDateBalanceChart({
     language,
     primarySeries,
     inverted,
+    showMissingAsDash,
     formatNum,
+    periodAmount,
     isDark,
   ]);
 
