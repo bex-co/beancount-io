@@ -220,8 +220,8 @@ describe("assertValidAccountPattern", () => {
   // name. The ledger service's journal and statements refuse these values,
   // and so do the register, holdings and capital gains, in the same words.
   const ONE_TEXT_TWO_WAYS =
-    "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*";
-  const TOO_LONG = "Filter pattern exceeds 256 characters";
+    "Account filter is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*";
+  const TOO_LONG = "Account filter exceeds 256 characters";
   it.each([
     ["(.|.)*Z", "(.|.)*Z", ONE_TEXT_TWO_WAYS],
     ["(a+)+$", "(a+)+$", ONE_TEXT_TWO_WAYS],
@@ -229,12 +229,12 @@ describe("assertValidAccountPattern", () => {
     [
       ".*.*.*Z",
       ".*.*.*Z",
-      "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+      "Account filter is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
     ],
     [
       "(.|.){32}",
       "(.|.){32}",
-      "Filter pattern is too complex: it can match the same text in more than 64 ways",
+      "Account filter is too complex: it can match the same text in more than 64 ways",
     ],
     ["257 characters", "a".repeat(257), TOO_LONG],
     [

@@ -319,10 +319,11 @@ function foldForSearch(text: string): string {
 function makeMatcher(
   rawSearch: string,
   uncompilable: UncompilableSearch = plainTextSearch,
+  patternLabel: "Filter pattern" | "Account filter" = "Filter pattern",
 ): FilterValueMatcher {
   if (rawSearch.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
-      `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
+      `${patternLabel} exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
   const search = foldForSearch(rawSearch);
@@ -334,7 +335,7 @@ function makeMatcher(
       return uncompilable(search, error);
     }
     if (error instanceof UnsupportedPatternError) {
-      throw new AdvancedFilterParseError(`Filter pattern ${error.message}`);
+      throw new AdvancedFilterParseError(`${patternLabel} ${error.message}`);
     }
     throw error;
   }
@@ -344,7 +345,7 @@ function makeMatcher(
   } catch {
     // Python compiles it, so matching it as plain text would differ from Fava.
     throw new AdvancedFilterParseError(
-      "Filter pattern cannot be matched as Python's re reads it",
+      `${patternLabel} cannot be matched as Python's re reads it`,
     );
   }
   // Refused before any text is searched, on the API thread's validation pass
@@ -352,7 +353,7 @@ function makeMatcher(
   // reads the pattern as written; the rest reads the pattern that runs.
   const refusal = patternRefusal(source, regex.flags, rawSearch);
   if (refusal !== undefined) {
-    throw new AdvancedFilterParseError(`Filter pattern is ${refusal}`);
+    throw new AdvancedFilterParseError(`${patternLabel} is ${refusal}`);
   }
   return (value): boolean =>
     regex.test(foldForSearch(stringifyFilterValue(value)));
@@ -392,7 +393,7 @@ export function makeAccountNameMatcher(
   value: string,
 ): (accountName: string) => boolean {
   const matches = REGEX_SYNTAX.test(value)
-    ? makeMatcher(value, refuseAccountPattern(value))
+    ? makeMatcher(value, refuseAccountPattern(value), "Account filter")
     : makeComponentRunMatcher(value);
   return (accountName) => matches(accountName);
 }
@@ -422,7 +423,7 @@ function refuseAccountPattern(value: string): UncompilableSearch {
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
   if (run.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
-      `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
+      `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
   const regex = new RegExp(

@@ -972,6 +972,23 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message: "필터 필드의 패턴이 너무 깁니다. 256자 이하로 입력하세요.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "필터 필드의 패턴이 너무 복잡합니다. 반복 부분이 같은 텍스트와 여러 방식으로 일치할 수 있습니다. ‘.*’ 같은 불필요한 반복을 제거하세요.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "필터 표현식의 중첩이 100단계를 넘습니다. 불필요한 괄호나 연속된 빼기 기호를 제거하세요.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "이 보고서는 보고서 하나가 표시할 수 있는 것보다 많은 구간으로 나뉩니다(최대 일 단위 10년). 더 긴 구간을 선택하거나 기간 필터를 좁혀 주세요.",
@@ -989,6 +1006,16 @@ const koCommon: Record<string, TranslationEntry> = {
       "계정 필터가 계정 이름도, 이 원장이 읽을 수 있는 패턴도 아닙니다. Expenses:Food 또는 Assets:Bank:(Checking|Savings), .*Food.* 같은 패턴을 사용해 보세요.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "계정 필터가 너무 깁니다. 256자 이하로 입력하세요.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "계정 필터의 패턴이 너무 복잡합니다. 반복 부분이 같은 텍스트와 여러 방식으로 일치할 수 있습니다. ‘.*’ 같은 불필요한 반복을 제거하세요.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

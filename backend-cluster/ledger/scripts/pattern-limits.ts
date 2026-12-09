@@ -109,7 +109,7 @@ export async function verifyPatternLimits(): Promise<void> {
       filtered.error as { metadata?: { originalMessage?: string } } | undefined
     )?.metadata?.originalMessage;
     assert(
-      workerMessage?.includes("Filter pattern is too complex: ") === true,
+      workerMessage?.includes("Account filter is too complex: ") === true,
       "a filter task refuses the pattern inside the worker too",
     );
     const elapsed = Date.now() - started;
@@ -141,7 +141,7 @@ export async function verifyPatternLimits(): Promise<void> {
   const refused = await settled(read("(.|.)*Z"));
   assert(
     refused.error instanceof BadUserInputError &&
-      refused.error.message.startsWith("Filter pattern is too complex: ") &&
+      refused.error.message.startsWith("Account filter is too complex: ") &&
       Date.now() - started < PARSE_BUDGET_MS,
     "the journal answers a pattern too complex to run as bad input, at once",
   );

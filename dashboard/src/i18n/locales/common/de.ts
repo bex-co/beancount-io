@@ -983,6 +983,24 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Ein Muster im Feld „Filter“ ist zu lang. Verwenden Sie höchstens 256 Zeichen.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Ein Muster im Feld „Filter“ ist zu komplex. Ein wiederholter Teil kann auf mehrere Arten zum selben Text passen. Entfernen Sie eine überflüssige Wiederholung wie „.*“.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "Der Filterausdruck ist über 100 Ebenen tief verschachtelt. Entfernen Sie überflüssige Klammern oder wiederholte Minuszeichen.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Dieser Bericht würde in mehr Intervalle zerfallen, als ein Bericht anzeigen kann (höchstens zehn Jahre in Tagen). Wählen Sie ein längeres Intervall oder grenzen Sie den Zeitfilter ein.",
@@ -1000,6 +1018,17 @@ const deCommon: Record<string, TranslationEntry> = {
       "Der Kontofilter ist weder ein Kontoname noch ein Muster, das dieses Hauptbuch lesen kann. Versuchen Sie Expenses:Food oder ein Muster wie Assets:Bank:(Checking|Savings) oder .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "Der Kontofilter ist zu lang. Verwenden Sie höchstens 256 Zeichen.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Das Muster im Kontofilter ist zu komplex. Ein wiederholter Teil kann auf mehrere Arten zum selben Text passen. Entfernen Sie eine überflüssige Wiederholung wie „.*“.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

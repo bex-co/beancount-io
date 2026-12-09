@@ -986,6 +986,24 @@ const esCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Un patrón del campo «Filtro» es demasiado largo. Usa un máximo de 256 caracteres.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Un patrón del campo «Filtro» es demasiado complejo. Una parte repetida puede coincidir con el mismo texto de varias maneras. Quita una repetición innecesaria, como «.*».",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "La expresión del campo «Filtro» supera los 100 niveles de anidamiento. Quita los paréntesis innecesarios o los signos menos repetidos.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Este informe se dividiría en más intervalos de los que puede mostrar un solo informe (como máximo diez años de días). Elige un intervalo más largo o acota el filtro de tiempo.",
@@ -1003,6 +1021,17 @@ const esCommon: Record<string, TranslationEntry> = {
       "El filtro de cuenta no es un nombre de cuenta ni un patrón que este libro pueda leer. Prueba Expenses:Food o un patrón como Assets:Bank:(Checking|Savings) o .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "El filtro de cuenta es demasiado largo. Usa un máximo de 256 caracteres.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "El patrón del filtro de cuenta es demasiado complejo. Una parte repetida puede coincidir con el mismo texto de varias maneras. Quita una repetición innecesaria, como «.*».",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "La validación falló. Revisa los datos e inténtalo de nuevo.",

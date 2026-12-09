@@ -956,6 +956,23 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message: "“筛选”字段中的模式过长。请使用不超过 256 个字符。",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "“筛选”字段中的模式过于复杂。重复部分可能以多种方式匹配同一段文本。请删除不必要的重复，例如“.*”。",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "“筛选”字段中的表达式嵌套超过 100 层。请删除多余的括号或重复的减号。",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "此报表会被拆分成超过单个报表可显示的区间数（最多十年的逐日区间）。请选择更长的区间，或缩小时间筛选范围。",
@@ -972,6 +989,16 @@ const zhCommon: Record<string, TranslationEntry> = {
       "账户筛选既不是账户名称，也不是此账本可读取的模式。请尝试 Expenses:Food，或 Assets:Bank:(Checking|Savings)、.*Food.* 这样的模式。",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "账户筛选条件过长。请使用不超过 256 个字符。",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "账户筛选中的模式过于复杂。重复部分可能以多种方式匹配同一段文本。请删除不必要的重复，例如“.*”。",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "校验失败，请检查输入内容后重试。",

@@ -973,6 +973,24 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "「フィルター」欄のパターンが長すぎます。256文字以内にしてください。",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "「フィルター」欄のパターンが複雑すぎます。繰り返し部分が同じテキストに複数の方法で一致する可能性があります。「.*」のような不要な繰り返しを削除してください。",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "フィルター式の入れ子が100階層を超えています。不要な括弧や連続するマイナス記号を削除してください。",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "このレポートは、1 つのレポートで表示できる数より多くの区間に分かれます（最大で日単位の 10 年分）。より長い区間を選ぶか、期間フィルターを絞り込んでください。",
@@ -990,6 +1008,16 @@ const jaCommon: Record<string, TranslationEntry> = {
       "口座フィルターが口座名でも、この台帳で読み取れるパターンでもありません。Expenses:Food、または Assets:Bank:(Checking|Savings) や .*Food.* のようなパターンを試してください。",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "勘定科目フィルターが長すぎます。256文字以内にしてください。",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "勘定科目フィルターのパターンが複雑すぎます。繰り返し部分が同じテキストに複数の方法で一致する可能性があります。「.*」のような不要な繰り返しを削除してください。",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

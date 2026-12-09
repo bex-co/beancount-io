@@ -982,6 +982,24 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Een patroon in het veld ‘Filter’ is te lang. Gebruik maximaal 256 tekens.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Een patroon in het veld ‘Filter’ is te complex. Een herhaald deel kan op meerdere manieren op dezelfde tekst passen. Verwijder een overbodige herhaling, zoals ‘.*’.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "De expressie in het veld ‘Filter’ is meer dan 100 niveaus diep genest. Verwijder overbodige haakjes of herhaalde mintekens.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Dit rapport zou in meer intervallen worden opgesplitst dan één rapport kan tonen (hoogstens tien jaar aan dagen). Kies een langer interval of verklein het tijdfilter.",
@@ -999,6 +1017,16 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Het rekeningfilter is geen rekeningnaam of patroon dat dit grootboek kan lezen. Probeer Expenses:Food, of een patroon zoals Assets:Bank:(Checking|Savings) of .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "Het rekeningfilter is te lang. Gebruik maximaal 256 tekens.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Het patroon in het rekeningfilter is te complex. Een herhaald deel kan op meerdere manieren op dezelfde tekst passen. Verwijder een overbodige herhaling, zoals ‘.*’.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "Validatie mislukt. Controleer je invoer en probeer het opnieuw.",

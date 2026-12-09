@@ -254,7 +254,7 @@ describe("runLegacyJournal", () => {
     it("answers a pattern too complex to run as the caller's bad input", () => {
       expect(() => narrationsFor("(.|.)*Z")).toThrow(BadUserInputError);
       expect(() => narrationsFor("(.|.)*Z")).toThrow(
-        /^Filter pattern is too complex: /,
+        /^Account filter is too complex: /,
       );
       expect(narrationsFor("^Assets:Cash(App)?$")).toEqual(["cash", "cashapp"]);
     });

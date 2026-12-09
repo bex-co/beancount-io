@@ -987,6 +987,24 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Un patró del camp «Filtre» és massa llarg. Feu servir com a màxim 256 caràcters.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Un patró del camp «Filtre» és massa complex. Una part repetida pot coincidir amb el mateix text de més d’una manera. Traieu alguna repetició innecessària, com ara «.*».",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "L’expressió del camp «Filtre» té més de 100 nivells d’imbricació. Traieu els parèntesis innecessaris o els signes menys repetits.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Aquest informe es dividiria en més intervals dels que pot mostrar un sol informe (com a màxim deu anys de dies). Trieu un interval més llarg o restringiu el filtre de temps.",
@@ -1004,6 +1022,17 @@ const caCommon: Record<string, TranslationEntry> = {
       "El filtre de compte no és un nom de compte ni un patró que aquest llibre pugui llegir. Proveu Expenses:Food, o un patró com Assets:Bank:(Checking|Savings) o .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "El filtre de compte és massa llarg. Feu servir com a màxim 256 caràcters.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "El patró del filtre de compte és massa complex. Una part repetida pot coincidir amb el mateix text de més d’una manera. Traieu alguna repetició innecessària, com ara «.*».",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "La validació ha fallat. Reviseu les dades i torneu-ho a provar.",

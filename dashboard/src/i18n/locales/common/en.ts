@@ -988,6 +988,24 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "A pattern in the Filter field is too long. Use 256 characters or fewer.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "A pattern in the Filter field is too complex. A repeated part can match the same text in more than one way. Remove an unnecessary repeat such as .*.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "The Filter expression nests more than 100 levels deep. Remove unnecessary parentheses or repeated minus signs.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "This report would split into more intervals than one report can show (at most ten years of days). Pick a longer interval, or narrow the Time filter.",
@@ -1005,6 +1023,16 @@ const enCommon: Record<string, TranslationEntry> = {
       "The Account filter isn't an account name or a pattern this ledger can read. Try Expenses:Food, or a pattern like Assets:Bank:(Checking|Savings) or .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "The Account filter is too long. Use 256 characters or fewer.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "The Account filter pattern is too complex. A repeated part can match the same text in more than one way. Remove an unnecessary repeat such as .*.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "Validation failed. Please review your input and try again.",

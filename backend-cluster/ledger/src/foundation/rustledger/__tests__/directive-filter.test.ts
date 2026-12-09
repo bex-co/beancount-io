@@ -959,6 +959,12 @@ describe("filterDirectives — AdvancedFilter parity", () => {
       ]);
     });
 
+    it("names the Account filter when its pattern uses an unsupported construct", () => {
+      expect(() => payees({ account: "(?a)\\w" })).toThrow(
+        "Account filter uses (?a), Python's ASCII-only mode",
+      );
+    });
+
     it.each([
       ['"(?a)\\w"', "Filter pattern uses (?a), Python's ASCII-only mode"],
       ['"(?-i:Latte)"', "Filter pattern uses (?-i:...)"],

@@ -981,6 +981,24 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Шаблон в полето „Филтър“ е прекалено дълъг. Използвайте най-много 256 знака.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Шаблон в полето „Филтър“ е прекалено сложен. Повтаряща се част може да съвпадне с един и същ текст по няколко начина. Премахнете ненужно повторение като „.*“.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "Изразът в полето „Филтър“ е вложен на повече от 100 нива. Премахнете излишните скоби или повтарящите се знаци минус.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Този отчет би се разделил на повече интервали, отколкото може да покаже един отчет (най-много десет години по дни). Изберете по-дълъг интервал или стеснете филтъра за време.",
@@ -998,6 +1016,17 @@ const bgCommon: Record<string, TranslationEntry> = {
       "Филтърът за сметка не е име на сметка или шаблон, който тази книга може да прочете. Опитайте Expenses:Food или шаблон като Assets:Bank:(Checking|Savings) или .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "Филтърът за сметки е прекалено дълъг. Използвайте най-много 256 знака.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Шаблонът във филтъра за сметки е прекалено сложен. Повтаряща се част може да съвпадне с един и същ текст по няколко начина. Премахнете ненужно повторение като „.*“.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

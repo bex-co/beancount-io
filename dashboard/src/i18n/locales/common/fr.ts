@@ -987,6 +987,24 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Un motif dans le champ « Filtre » est trop long. Utilisez 256 caractères au maximum.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Un motif dans le champ « Filtre » est trop complexe. Une partie répétée peut correspondre au même texte de plusieurs façons. Supprimez une répétition superflue comme « .* ».",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "L’expression du champ « Filtre » dépasse 100 niveaux d’imbrication. Supprimez les parenthèses inutiles ou les signes moins répétés.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Ce rapport serait découpé en plus d'intervalles qu'un rapport ne peut en afficher (au plus dix ans de jours). Choisissez un intervalle plus long ou restreignez le filtre de période.",
@@ -1004,6 +1022,17 @@ const frCommon: Record<string, TranslationEntry> = {
       "Le filtre de compte n'est ni un nom de compte ni un motif que ce registre sait lire. Essayez Expenses:Food, ou un motif comme Assets:Bank:(Checking|Savings) ou .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "Le filtre de compte est trop long. Utilisez 256 caractères au maximum.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Le motif du filtre de compte est trop complexe. Une partie répétée peut correspondre au même texte de plusieurs façons. Supprimez une répétition superflue comme « .* ».",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

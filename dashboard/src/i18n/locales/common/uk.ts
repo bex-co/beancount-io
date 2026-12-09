@@ -987,6 +987,24 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "Шаблон у полі «Фільтр» задовгий. Використовуйте не більше 256 символів.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "Шаблон у полі «Фільтр» надто складний. Повторювана частина може збігатися з тим самим текстом кількома способами. Приберіть зайве повторення, наприклад «.*».",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "Вираз у полі «Фільтр» має понад 100 рівнів вкладеності. Приберіть зайві дужки або повторювані знаки мінуса.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Цей звіт розбився б на більшу кількість інтервалів, ніж може показати один звіт (щонайбільше десять років по днях). Виберіть довший інтервал або звузьте фільтр часу.",
@@ -1004,6 +1022,17 @@ const ukCommon: Record<string, TranslationEntry> = {
       "Фільтр рахунку — не назва рахунку й не шаблон, який ця книга може прочитати. Спробуйте Expenses:Food або шаблон на кшталт Assets:Bank:(Checking|Savings) чи .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message:
+      "Фільтр за рахунком задовгий. Використовуйте не більше 256 символів.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Шаблон фільтра за рахунком надто складний. Повторювана частина може збігатися з тим самим текстом кількома способами. Приберіть зайве повторення, наприклад «.*».",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

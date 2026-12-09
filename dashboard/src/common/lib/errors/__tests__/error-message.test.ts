@@ -193,8 +193,6 @@ describe("header filter diagnostics (w0/020)", () => {
     'Illegal character "." in filter — quote the whole value, e.g. narration:"3M.Co"',
     'Illegal character "$" in filter — a comparison takes a plain number, e.g. >100',
     'Illegal character "\u00a0" in filter — separate terms with plain spaces',
-    "Filter pattern exceeds 256 characters",
-    "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
     // w31-routine/278: a construct the ledger cannot match as Python's re does.
     "Filter pattern uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
   ])("names newer filter diagnostics: %s", (message) => {
@@ -206,12 +204,62 @@ describe("header filter diagnostics (w0/020)", () => {
     );
   });
 
+  it.each([
+    [
+      "Account filter exceeds 256 characters",
+      undefined,
+      "common.errors.accountFilterTooLong",
+    ],
+    [
+      "Filter pattern exceeds 256 characters",
+      "account",
+      "common.errors.accountFilterTooLong",
+    ],
+    [
+      "Filter pattern exceeds 256 characters",
+      undefined,
+      "common.errors.filterPatternTooLong",
+    ],
+    [
+      "Account filter is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+      undefined,
+      "common.errors.accountFilterTooComplex",
+    ],
+    [
+      "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*",
+      "account",
+      "common.errors.accountFilterTooComplex",
+    ],
+    [
+      "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*",
+      undefined,
+      "common.errors.filterPatternTooComplex",
+    ],
+    [
+      "Unexpected token ( in filter — the filter nests more than 100 levels deep, and each (, any(, all( and - opens one: remove redundant parentheses and repeated - signs",
+      undefined,
+      "common.errors.filterTooDeep",
+    ],
+  ])("recognizes the field and limit for %s", (message, field, key) => {
+    expect(
+      getErrorMessageKey(
+        new CombinedGraphQLErrors({
+          errors: [{ message, extensions: { code: "BAD_USER_INPUT", field } }],
+        }),
+      ),
+    ).toBe(key);
+    expect(getErrorMessageKey(badInput(message, "INTERNAL_SERVER_ERROR"))).toBe(
+      "common.errors.internal",
+    );
+  });
+
   // w31-routine/281: `*Food*` in the Account filter answered empty reports; the
   // ledger and backend-v2 now refuse it, and the words name that filter.
   it.each([
     "Invalid account filter '*Food*': nothing to repeat. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.",
     "Invalid account filter '[': unterminated character set. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.",
     "Account filter '(?a)\\w' uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w.",
+    "Account filter uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
   ])("names the Account filter: %s", (message) => {
     expect(getErrorMessageKey(badInput(message))).toBe(
       "common.errors.invalidAccountFilter",

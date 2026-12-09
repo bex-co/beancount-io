@@ -48,24 +48,29 @@ const refusal = (account: string) =>
   `Invalid account filter '${account}': ${PYTHON_REFUSES[account]}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`;
 
 /**
- * [label, value, the ledger service's words]: values past its limits on how
- * long and how complex a pattern may be (`pattern-complexity.ts`, w31-routine/387).
+ * [label, value, the ledger service's words]: patterns past its limits or using
+ * syntax the service cannot match faithfully (w31-routine/387, w5/1469).
  */
 const PAST_LIMITS: [string, string, string][] = [
   [
     "(.|.)*Z",
     "(.|.)*Z",
-    "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*",
+    "Account filter is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*",
   ],
   [
     ".*.*.*Z",
     ".*.*.*Z",
-    "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+    "Account filter is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
   ],
   [
     "a 323-character alternative",
     `^Assets:Bank:Checking$|${"x".repeat(300)}`,
-    "Filter pattern exceeds 256 characters",
+    "Account filter exceeds 256 characters",
+  ],
+  [
+    "Python ASCII-only mode",
+    "(?a)\\w",
+    "Account filter uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
   ],
 ];
 
@@ -397,7 +402,7 @@ describe("an account pattern past the ledger service's limits", () => {
     const account = "[a-z]".repeat(40_000);
     const refused = {
       code: "BAD_USER_INPUT",
-      message: expect.stringContaining("Filter pattern exceeds 256 characters"),
+      message: expect.stringContaining("Account filter exceeds 256 characters"),
     };
     f.factory.getPublicApiClient.mockClear();
     expect({

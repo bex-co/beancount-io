@@ -979,6 +979,24 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message:
+      "یکی از الگوهای فیلد «فیلتر» بیش از حد طولانی است. حداکثر ۲۵۶ نویسه وارد کنید.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "یکی از الگوهای فیلد «فیلتر» بیش از حد پیچیده است. بخش تکرارشونده می‌تواند به چند روش با یک متن یکسان مطابقت داشته باشد. تکرار اضافی، مانند «.*»، را حذف کنید.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "عبارت فیلتر بیش از ۱۰۰ سطح تودرتو دارد. پرانتزهای اضافی یا علامت‌های منفی تکراری را حذف کنید.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "این گزارش به بازه‌هایی بیش از آنچه یک گزارش می‌تواند نشان دهد تقسیم می‌شود (حداکثر ده سال به‌صورت روزانه). بازهٔ بلندتری انتخاب کنید یا فیلتر زمان را محدودتر کنید.",
@@ -996,6 +1014,16 @@ const faCommon: Record<string, TranslationEntry> = {
       "فیلتر حساب نام حساب یا الگویی نیست که این دفتر بتواند بخواند. Expenses:Food یا الگویی مثل Assets:Bank:(Checking|Savings) یا .*Food.* را امتحان کنید.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "فیلتر حساب بیش از حد طولانی است. حداکثر ۲۵۶ نویسه وارد کنید.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "الگوی فیلتر حساب بیش از حد پیچیده است. بخش تکرارشونده می‌تواند به چند روش با یک متن یکسان مطابقت داشته باشد. تکرار اضافی، مانند «.*»، را حذف کنید.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message:

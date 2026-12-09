@@ -174,7 +174,7 @@ export function isAccountSpelling(
 function accountSearch(pattern: string): RegExp {
   if (pattern.length > MAX_PATTERN_LENGTH) {
     throw new BadUserInputError(
-      `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
+      `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
       "account",
     );
   }
@@ -183,10 +183,7 @@ function accountSearch(pattern: string): RegExp {
     source = translatePythonPattern(pattern);
   } catch (error) {
     if (error instanceof UnsupportedPatternError) {
-      throw new BadUserInputError(
-        `Account filter '${echoValue(pattern)}' ${error.message}.`,
-        "account",
-      );
+      throw new BadUserInputError(`Account filter ${error.message}`, "account");
     }
     // A value nested deeper than the stack allows is refused by its length.
     if (!(error instanceof PythonPatternError)) throw error;
@@ -201,13 +198,13 @@ function accountSearch(pattern: string): RegExp {
   } catch {
     // Python compiles it, so no other reading would match as `bea report` does.
     throw new BadUserInputError(
-      `Account filter '${echoValue(pattern)}' cannot be matched as Python's re reads it.`,
+      "Account filter cannot be matched as Python's re reads it",
       "account",
     );
   }
   const refusal = patternRefusal(source, search.flags, pattern);
   if (refusal !== undefined) {
-    throw new BadUserInputError(`Filter pattern is ${refusal}`, "account");
+    throw new BadUserInputError(`Account filter is ${refusal}`, "account");
   }
   return search;
 }

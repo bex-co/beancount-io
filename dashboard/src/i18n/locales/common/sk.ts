@@ -987,6 +987,23 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.filterPatternTooLong": {
+    message: "V poli „Filter“ je príliš dlhý vzor. Použite najviac 256 znakov.",
+    description:
+      "Error when a regular expression in the header Filter field exceeds 256 characters",
+  },
+  "common.errors.filterPatternTooComplex": {
+    message:
+      "V poli „Filter“ je príliš zložitý vzor. Opakujúca sa časť môže zodpovedať tomu istému textu viacerými spôsobmi. Odstráňte nadbytočné opakovanie, napríklad „.*“.",
+    description:
+      "Error when a regular expression in the header Filter field contains ambiguous repeats. Keep .* as written.",
+  },
+  "common.errors.filterTooDeep": {
+    message:
+      "Výraz v poli „Filter“ má viac ako 100 úrovní vnorenia. Odstráňte nadbytočné zátvorky alebo opakované znamienka mínus.",
+    description:
+      "Error when the expression in the header Filter field exceeds 100 nested levels",
+  },
   "common.errors.tooManyIntervals": {
     message:
       "Tento prehľad by sa rozdelil na viac intervalov, než dokáže zobraziť jeden prehľad (najviac desať rokov po dňoch). Vyberte dlhší interval alebo zúžte časový filter.",
@@ -1004,6 +1021,16 @@ const skCommon: Record<string, TranslationEntry> = {
       "Filter účtu nie je názov účtu ani vzor, ktorý táto kniha dokáže prečítať. Skúste Expenses:Food alebo vzor ako Assets:Bank:(Checking|Savings) či .*Food.*.",
     description:
       "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
+  "common.errors.accountFilterTooLong": {
+    message: "Filter účtov je príliš dlhý. Použite najviac 256 znakov.",
+    description: "Error when the header Account filter exceeds 256 characters",
+  },
+  "common.errors.accountFilterTooComplex": {
+    message:
+      "Vzor vo filtri účtov je príliš zložitý. Opakujúca sa časť môže zodpovedať tomu istému textu viacerými spôsobmi. Odstráňte nadbytočné opakovanie, napríklad „.*“.",
+    description:
+      "Error when the header Account filter contains ambiguous repeats. Keep .* as written.",
   },
   "common.errors.validationFailed": {
     message: "Overenie zlyhalo. Skontrolujte zadané údaje a skúste to znova.",

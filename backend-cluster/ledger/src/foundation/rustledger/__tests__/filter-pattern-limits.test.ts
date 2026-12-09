@@ -53,7 +53,7 @@ describe("filter patterns", () => {
         AdvancedFilterParseError,
       );
       expect(() => filterDirectives(ledger, { account })).toThrow(
-        /^Filter pattern is too complex: /,
+        /^Account filter is too complex: /,
       );
     }
   });
@@ -90,6 +90,12 @@ describe("filter patterns", () => {
   it("names the length limit for a longer pattern", () => {
     expect(() =>
       filterDirectives(ledger, { account: `^${"a".repeat(256)}` }),
+    ).toThrow("Account filter exceeds 256 characters");
+    expect(() =>
+      filterDirectives(ledger, { account: "a".repeat(257) }),
+    ).toThrow("Account filter exceeds 256 characters");
+    expect(() =>
+      filterDirectives(ledger, { filter: `payee:"${"a".repeat(257)}"` }),
     ).toThrow("Filter pattern exceeds 256 characters");
   });
 

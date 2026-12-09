@@ -64,9 +64,7 @@ const limitKey = (owner: unknown) =>
  * The ledger's filter diagnostics are forwarded as
  * BAD_USER_INPUT. They name which header filter failed, which the generic
  * "information provided is invalid" did not (w0/020). Only the category is
- * used; the server text itself is never shown. "Filter pattern" covers a
- * pattern too long, too complex, or using a construct the ledger cannot
- * match as Python's re does (w31-routine/278).
+ * used. A matcher refusal names its field and the limit it reached.
  */
 const TIME_FILTER_ERROR = /^Failed to parse date:/;
 const REVERSED_TIME_RANGE = / — the range ends before it begins\. [^—]*$/;
@@ -77,7 +75,13 @@ const REVERSED_TIME_RANGE = / — the range ends before it begins\. [^—]*$/;
  * journal and backend-v2's register, holdings and capital gains refuse it
  * in these words.
  */
-const ACCOUNT_FILTER_ERROR = /^(?:Invalid account filter '|Account filter ')/;
+const ACCOUNT_FILTER_ERROR = /^(?:Invalid account filter '|Account filter )/;
+const PATTERN_TOO_LONG =
+  /^(?:Account filter|Filter pattern) exceeds 256 characters\b/;
+const PATTERN_TOO_COMPLEX =
+  /^(?:Account filter|Filter pattern) is too complex:/;
+const FILTER_TOO_DEEP =
+  /^Unexpected token (?:\(|-|any\(|all\() in filter — the filter nests more than 100 levels deep\b/;
 const ADVANCED_FILTER_ERROR =
   /^(?:Illegal character|Trailing tokens|Unexpected end of filter|Unexpected token|Unterminated or misplaced quote|Unexpected .+ after "|Expected .+, got|Expected : or comparison|Filter pattern )/;
 /**
@@ -131,6 +135,22 @@ export function getErrorMessageKey(
         return REVERSED_TIME_RANGE.test(gqlError.message)
           ? "common.errors.reversedTimeFilter"
           : "common.errors.invalidTimeFilter";
+      }
+      const isAccountFilter =
+        gqlError.extensions?.field === "account" ||
+        gqlError.message.startsWith("Account filter ");
+      if (PATTERN_TOO_LONG.test(gqlError.message)) {
+        return isAccountFilter
+          ? "common.errors.accountFilterTooLong"
+          : "common.errors.filterPatternTooLong";
+      }
+      if (PATTERN_TOO_COMPLEX.test(gqlError.message)) {
+        return isAccountFilter
+          ? "common.errors.accountFilterTooComplex"
+          : "common.errors.filterPatternTooComplex";
+      }
+      if (FILTER_TOO_DEEP.test(gqlError.message)) {
+        return "common.errors.filterTooDeep";
       }
       if (ACCOUNT_FILTER_ERROR.test(gqlError.message)) {
         return "common.errors.invalidAccountFilter";
