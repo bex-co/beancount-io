@@ -745,11 +745,15 @@ export const nl: Translations = {
   budgetIntervalMonthly: "Maandelijks",
   budgetIntervalQuarterly: "Per kwartaal",
   budgetIntervalYearly: "Jaarlijks",
+  budgetIntervalFiscalYear: "Per boekjaar",
+  budgetIntervalFiscalQuarter: "Per boekjaarkwartaal",
   budgetIntervalAdjDaily: "dagelijkse",
   budgetIntervalAdjWeekly: "wekelijkse",
   budgetIntervalAdjMonthly: "maandelijkse",
   budgetIntervalAdjQuarterly: "driemaandelijkse",
   budgetIntervalAdjYearly: "jaarlijkse",
+  budgetIntervalAdjFiscalYear: "op het boekjaar gebaseerde",
+  budgetIntervalAdjFiscalQuarter: "op het boekjaarkwartaal gebaseerde",
   // add / update budget
   budgetAdd: "Budget toevoegen",
   budgetUpdate: "Budget bijwerken",
@@ -759,6 +763,8 @@ export const nl: Translations = {
   budgetAccountHelp:
     "Budgetten gelden voor één rekening. Een nieuwere regel voor dezelfde rekening en valuta geldt vanaf de datum.",
   budgetInterval: "Interval",
+  budgetIntervalNotWritable:
+    "De app kan geen budget per boekjaar of boekjaarkwartaal opslaan. Kies een ander interval om dit budget bij te werken.",
   budgetSelectInterval: "Interval selecteren",
   budgetAmount: "Bedrag",
   budgetAmountInvalid: "Voer een getal in, zoals 500 of 49.99.",

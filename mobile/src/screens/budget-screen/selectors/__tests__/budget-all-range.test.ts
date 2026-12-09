@@ -127,8 +127,13 @@ describe("Budget card on ALL", () => {
           "if(time===undefined&&last&&currentPeriodKnown(time,currentData)){",
         ),
     ).toBe(true);
+    // In the ledger's fiscal periods where it has them (w23-routine/314).
     expect(
-      source.includes("periodsThrough(last.date, group.interval, today)"),
+      source
+        .replace(/\s+/gu, "")
+        .includes(
+          "periodsThrough(last.date,group.interval,today,fiscalYearEnd,)",
+        ),
     ).toBe(true);
   });
 });
@@ -205,7 +210,7 @@ describe("ALL with a future-dated entry", () => {
     expect(source.includes("skip:time!==undefined,")).toBe(true);
     expect(
       source.includes(
-        "`${currentPeriodRange(group.interval,today).start}-${today}`",
+        "`${currentPeriodRange(group.interval,today,fiscalYearEnd).start}-${today}`",
       ),
     ).toBe(true);
   });

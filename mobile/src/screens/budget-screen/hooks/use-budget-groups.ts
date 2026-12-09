@@ -3,6 +3,7 @@ import { useApolloClient, useReactiveVar } from "@apollo/client";
 import {
   GetLedgerJournalDocument,
   useGetLedgerJournalQuery,
+  useLedgerFiscalYearEndQuery,
   useLedgerReadContextQuery,
   type GetLedgerJournalQuery,
 } from "@/generated-graphql/graphql";
@@ -10,7 +11,9 @@ import { useToday } from "@/common/hooks/use-today";
 import { ledgerRevisionVar } from "@/common/apollo/invalidate-ledger";
 import { readBudgetPages } from "./read-budget-pages";
 import { DirectiveType } from "@/screens/transactions-screen/types";
+import { isFiscalInterval } from "@/common/fiscal-year";
 import {
+  budgetCadence,
   groupBudgetEntries,
   type BudgetEntry,
 } from "@/screens/budget-screen/selectors/budget-selectors";
@@ -122,36 +125,73 @@ export function useBudgetGroups(ledgerId?: string, refreshSignal = 0) {
   const incomeRoot =
     readContext?.getLedger.options.nameIncome || DEFAULT_INCOME_ROOT;
 
+  const entries = useMemo(
+    () =>
+      (complete && firstPage
+        ? [...firstPage.data, ...(restForPage?.data ?? [])]
+        : []) as unknown as BudgetEntry[],
+    [complete, firstPage, restForPage],
+  );
+
+  // A `fiscal_year` or `fiscal_quarter` budget counts its periods from the
+  // ledger's `fiscal-year-end`; read by the month, a July–June rent budget lost
+  // the year's spending under ALL (w23-routine/314). Read only when a directive
+  // needs it, and its groups wait for it rather than count calendar periods.
+  const needsFiscalYear = useMemo(
+    () =>
+      entries.some((entry) => {
+        const interval = entry?.values?.[1];
+        return (
+          typeof interval === "string" &&
+          isFiscalInterval(budgetCadence(interval))
+        );
+      }),
+    [entries],
+  );
+  const fiscal = useLedgerFiscalYearEndQuery({
+    variables: { ledgerId: ledgerId! },
+    skip: !ledgerId || !needsFiscalYear,
+  });
+  const fiscalYearEnd = fiscal.data?.getLedger.favaOptions.fiscalYearEnd;
+  const fiscalPending = needsFiscalYear && !fiscalYearEnd;
+
   // Which directive is in effect depends on the day: a change scheduled for
   // 1 November must take over on a Home or Budget screen left open across it,
   // where Apollo hands back the same `data` (w21/078).
   const today = useToday();
   const groups = useMemo(
     () =>
-      groupBudgetEntries(
-        (complete && firstPage
-          ? [...firstPage.data, ...(restForPage?.data ?? [])]
-          : []) as unknown as BudgetEntry[],
-        today,
-        incomeRoot,
-      ),
-    [complete, firstPage, incomeRoot, restForPage, today],
+      fiscalPending
+        ? []
+        : groupBudgetEntries(
+            entries,
+            today,
+            incomeRoot,
+            needsFiscalYear ? fiscalYearEnd : undefined,
+          ),
+    [entries, fiscalPending, fiscalYearEnd, incomeRoot, needsFiscalYear, today],
   );
 
+  const refetchFiscal = fiscal.refetch;
   const reload = useCallback(
     (...args: Parameters<typeof refetch>) => {
       setAttempt((current) => current + 1);
+      if (needsFiscalYear) void refetchFiscal().catch(() => undefined);
       return refetch(...args);
     },
-    [refetch],
+    [needsFiscalYear, refetch, refetchFiscal],
   );
 
+  const fiscalError = fiscalPending ? fiscal.error : undefined;
   // An empty `groups` cannot tell "no budgets" from "not loaded yet".
   return {
     groups,
-    loaded: complete,
-    loading: loading || (!!firstPage && !complete && !restError),
-    error: error ?? restError,
+    loaded: complete && !fiscalPending,
+    loading:
+      loading ||
+      (!!firstPage && !complete && !restError) ||
+      (fiscalPending && !fiscalError),
+    error: error ?? restError ?? fiscalError,
     refetch: reload,
   };
 }

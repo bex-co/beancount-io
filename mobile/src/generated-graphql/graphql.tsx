@@ -335,6 +335,13 @@ export type UnstarDiscoveryLedgerMutationVariables = Exact<{
 
 export type UnstarDiscoveryLedgerMutation = { unstarLedger: { success: boolean, isStarred: boolean, message: string | null } };
 
+export type LedgerFiscalYearEndQueryVariables = Exact<{
+  ledgerId: string;
+}>;
+
+
+export type LedgerFiscalYearEndQuery = { getLedger: { id: string, favaOptions: { fiscalYearEnd: { month: number, day: number } } } };
+
 export type LedgerManagedPricesQueryVariables = Exact<{
   ledgerId: string;
 }>;
@@ -2346,6 +2353,55 @@ export function useUnstarDiscoveryLedgerMutation(baseOptions?: Apollo.MutationHo
 export type UnstarDiscoveryLedgerMutationHookResult = ReturnType<typeof useUnstarDiscoveryLedgerMutation>;
 export type UnstarDiscoveryLedgerMutationResult = Apollo.MutationResult<UnstarDiscoveryLedgerMutation>;
 export type UnstarDiscoveryLedgerMutationOptions = Apollo.BaseMutationOptions<UnstarDiscoveryLedgerMutation, UnstarDiscoveryLedgerMutationVariables>;
+export const LedgerFiscalYearEndDocument = gql`
+    query LedgerFiscalYearEnd($ledgerId: String!) {
+  getLedger(ledgerId: $ledgerId) {
+    id
+    favaOptions {
+      fiscalYearEnd {
+        month
+        day
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useLedgerFiscalYearEndQuery__
+ *
+ * To run a query within a React component, call `useLedgerFiscalYearEndQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLedgerFiscalYearEndQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLedgerFiscalYearEndQuery({
+ *   variables: {
+ *      ledgerId: // value for 'ledgerId'
+ *   },
+ * });
+ */
+export function useLedgerFiscalYearEndQuery(baseOptions: Apollo.QueryHookOptions<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables> & ({ variables: LedgerFiscalYearEndQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>(LedgerFiscalYearEndDocument, options);
+      }
+export function useLedgerFiscalYearEndLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>(LedgerFiscalYearEndDocument, options);
+        }
+// @ts-ignore
+export function useLedgerFiscalYearEndSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>;
+export function useLedgerFiscalYearEndSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerFiscalYearEndQuery | undefined, LedgerFiscalYearEndQueryVariables>;
+export function useLedgerFiscalYearEndSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>(LedgerFiscalYearEndDocument, options);
+        }
+export type LedgerFiscalYearEndQueryHookResult = ReturnType<typeof useLedgerFiscalYearEndQuery>;
+export type LedgerFiscalYearEndLazyQueryHookResult = ReturnType<typeof useLedgerFiscalYearEndLazyQuery>;
+export type LedgerFiscalYearEndSuspenseQueryHookResult = ReturnType<typeof useLedgerFiscalYearEndSuspenseQuery>;
+export type LedgerFiscalYearEndQueryResult = Apollo.QueryResult<LedgerFiscalYearEndQuery, LedgerFiscalYearEndQueryVariables>;
 export const LedgerManagedPricesDocument = gql`
     query LedgerManagedPrices($ledgerId: String!) {
   getLedgerManagedPrices(ledgerId: $ledgerId) {

@@ -759,12 +759,16 @@ export const en = {
   budgetIntervalMonthly: "Monthly",
   budgetIntervalQuarterly: "Quarterly",
   budgetIntervalYearly: "Yearly",
+  budgetIntervalFiscalYear: "Per fiscal year",
+  budgetIntervalFiscalQuarter: "Per fiscal quarter",
   // The cadence as an adjective agreeing with "budget" in budgetDeleteMessage.
   budgetIntervalAdjDaily: "daily",
   budgetIntervalAdjWeekly: "weekly",
   budgetIntervalAdjMonthly: "monthly",
   budgetIntervalAdjQuarterly: "quarterly",
   budgetIntervalAdjYearly: "yearly",
+  budgetIntervalAdjFiscalYear: "fiscal-year",
+  budgetIntervalAdjFiscalQuarter: "fiscal-quarter",
   // add / update budget
   budgetAdd: "Add Budget",
   budgetUpdate: "Update Budget",
@@ -774,6 +778,8 @@ export const en = {
   budgetAccountHelp:
     "Budgets apply to one account. A newer entry for the same account and currency takes effect on its date.",
   budgetInterval: "Interval",
+  budgetIntervalNotWritable:
+    "The app can’t save a budget per fiscal year or fiscal quarter. Choose another interval to update this budget.",
   budgetSelectInterval: "Select interval",
   budgetAmount: "Amount",
   budgetAmountInvalid: "Enter a number, like 500 or 49.99.",

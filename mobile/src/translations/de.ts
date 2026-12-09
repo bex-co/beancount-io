@@ -761,11 +761,15 @@ export const de: Translations = {
   budgetIntervalMonthly: "Monatlich",
   budgetIntervalQuarterly: "Vierteljährlich",
   budgetIntervalYearly: "Jährlich",
+  budgetIntervalFiscalYear: "Pro Geschäftsjahr",
+  budgetIntervalFiscalQuarter: "Pro Geschäftsquartal",
   budgetIntervalAdjDaily: "tägliche",
   budgetIntervalAdjWeekly: "wöchentliche",
   budgetIntervalAdjMonthly: "monatliche",
   budgetIntervalAdjQuarterly: "vierteljährliche",
   budgetIntervalAdjYearly: "jährliche",
+  budgetIntervalAdjFiscalYear: "auf das Geschäftsjahr bezogene",
+  budgetIntervalAdjFiscalQuarter: "auf das Geschäftsquartal bezogene",
   // add / update budget
   budgetAdd: "Budget hinzufügen",
   budgetUpdate: "Budget aktualisieren",
@@ -775,6 +779,8 @@ export const de: Translations = {
   budgetAccountHelp:
     "Budgets gelten für ein Konto. Ein neuerer Eintrag für dasselbe Konto und dieselbe Währung gilt ab seinem Datum.",
   budgetInterval: "Intervall",
+  budgetIntervalNotWritable:
+    "Budgets pro Geschäftsjahr oder Geschäftsquartal können in der App nicht gespeichert werden. Wählen Sie ein anderes Intervall, um dieses Budget zu aktualisieren.",
   budgetSelectInterval: "Intervall auswählen",
   budgetAmount: "Betrag",
   budgetAmountInvalid: "Geben Sie eine Zahl ein, z. B. 500 oder 49.99.",

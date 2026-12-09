@@ -1,0 +1,11 @@
+query LedgerFiscalYearEnd($ledgerId: String!) {
+  getLedger(ledgerId: $ledgerId) {
+    id
+    favaOptions {
+      fiscalYearEnd {
+        month
+        day
+      }
+    }
+  }
+}

@@ -756,11 +756,15 @@ export const ru: Translations = {
   budgetIntervalMonthly: "Ежемесячно",
   budgetIntervalQuarterly: "Ежеквартально",
   budgetIntervalYearly: "Ежегодно",
+  budgetIntervalFiscalYear: "По финансовым годам",
+  budgetIntervalFiscalQuarter: "По финансовым кварталам",
   budgetIntervalAdjDaily: "ежедневный",
   budgetIntervalAdjWeekly: "еженедельный",
   budgetIntervalAdjMonthly: "ежемесячный",
   budgetIntervalAdjQuarterly: "ежеквартальный",
   budgetIntervalAdjYearly: "ежегодный",
+  budgetIntervalAdjFiscalYear: "фискальный годовой",
+  budgetIntervalAdjFiscalQuarter: "фискальный квартальный",
   // add / update budget
   budgetAdd: "Добавить бюджет",
   budgetUpdate: "Обновить бюджет",
@@ -770,6 +774,8 @@ export const ru: Translations = {
   budgetAccountHelp:
     "Бюджет применяется к одному счёту. Более новая запись для того же счёта и валюты действует с указанной даты.",
   budgetInterval: "Интервал",
+  budgetIntervalNotWritable:
+    "Приложение не может сохранить бюджет по финансовым годам или кварталам. Выберите другой интервал, чтобы обновить этот бюджет.",
   budgetSelectInterval: "Выберите интервал",
   budgetAmount: "Сумма",
   budgetAmountInvalid: "Введите число, например 500 или 49.99.",

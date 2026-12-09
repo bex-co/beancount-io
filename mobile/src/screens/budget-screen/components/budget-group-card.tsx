@@ -260,6 +260,7 @@ export function BudgetGroupCard({
       t,
       locale,
       windowEnd !== undefined && windowEnd < today ? windowEnd : undefined,
+      group.fiscalYearEnd,
     ),
   );
   const periodDates = series.map((point) => point.date);

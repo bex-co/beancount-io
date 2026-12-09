@@ -97,7 +97,7 @@ export function useBudgetPanel({
       groups
         .map(
           (group) =>
-            `${group.account}::${group.currency}::${group.amount}::${group.interval}`,
+            `${group.account}::${group.currency}::${group.amount}::${group.interval}::${group.fiscalYearEnd?.month}-${group.fiscalYearEnd?.day}`,
         )
         .join("|"),
     [groups],
@@ -142,7 +142,11 @@ export function useBudgetPanel({
           groups,
           BUDGET_PANEL_BATCH,
           async (group) => {
-            const { end, start } = currentPeriodRange(group.interval, today);
+            const { end, start } = currentPeriodRange(
+              group.interval,
+              today,
+              group.fiscalYearEnd,
+            );
             const totals = (
               fetchPolicy: "network-only" | "cache-only",
               window: string = time,

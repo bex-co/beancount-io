@@ -763,11 +763,15 @@ export const sk: Translations = {
   budgetIntervalMonthly: "Mesačne",
   budgetIntervalQuarterly: "Štvrťročne",
   budgetIntervalYearly: "Ročne",
+  budgetIntervalFiscalYear: "Podľa fiškálneho roka",
+  budgetIntervalFiscalQuarter: "Podľa fiškálneho štvrťroka",
   budgetIntervalAdjDaily: "denný",
   budgetIntervalAdjWeekly: "týždenný",
   budgetIntervalAdjMonthly: "mesačný",
   budgetIntervalAdjQuarterly: "štvrťročný",
   budgetIntervalAdjYearly: "ročný",
+  budgetIntervalAdjFiscalYear: "fiškálny ročný",
+  budgetIntervalAdjFiscalQuarter: "fiškálny štvrťročný",
   // add / update budget
   budgetAdd: "Pridať rozpočet",
   budgetUpdate: "Aktualizovať rozpočet",
@@ -777,6 +781,8 @@ export const sk: Translations = {
   budgetAccountHelp:
     "Rozpočet sa vzťahuje na jeden účet. Novší záznam pre rovnaký účet a menu platí od svojho dátumu.",
   budgetInterval: "Interval",
+  budgetIntervalNotWritable:
+    "Aplikácia nedokáže uložiť rozpočet podľa fiškálneho roka ani fiškálneho štvrťroka. Ak chcete tento rozpočet aktualizovať, vyberte iný interval.",
   budgetSelectInterval: "Vyberte interval",
   budgetAmount: "Suma",
   budgetAmountInvalid: "Zadajte číslo, napríklad 500 alebo 49.99.",

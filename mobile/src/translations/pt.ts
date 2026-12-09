@@ -757,11 +757,15 @@ export const pt: Translations = {
   budgetIntervalMonthly: "Mensal",
   budgetIntervalQuarterly: "Trimestral",
   budgetIntervalYearly: "Anual",
+  budgetIntervalFiscalYear: "Por ano fiscal",
+  budgetIntervalFiscalQuarter: "Por trimestre fiscal",
   budgetIntervalAdjDaily: "diário",
   budgetIntervalAdjWeekly: "semanal",
   budgetIntervalAdjMonthly: "mensal",
   budgetIntervalAdjQuarterly: "trimestral",
   budgetIntervalAdjYearly: "anual",
+  budgetIntervalAdjFiscalYear: "por ano fiscal",
+  budgetIntervalAdjFiscalQuarter: "por trimestre fiscal",
   // add / update budget
   budgetAdd: "Adicionar orçamento",
   budgetUpdate: "Atualizar orçamento",
@@ -771,6 +775,8 @@ export const pt: Translations = {
   budgetAccountHelp:
     "Os orçamentos se aplicam a uma conta. Uma entrada mais recente para a mesma conta e moeda entra em vigor na sua data.",
   budgetInterval: "Intervalo",
+  budgetIntervalNotWritable:
+    "O aplicativo não consegue salvar um orçamento por ano fiscal ou por trimestre fiscal. Escolha outro intervalo para atualizar este orçamento.",
   budgetSelectInterval: "Selecionar intervalo",
   budgetAmount: "Valor",
   budgetAmountInvalid: "Insira um número, como 500 ou 49.99.",

@@ -7,6 +7,7 @@ import {
   AccountReportDocument,
   AccountJournalDocument,
   LedgerAccountCloseDatesDocument,
+  LedgerFiscalYearEndDocument,
   QueryShellDocument,
   UpdateLedgerFileDocument,
   DeleteLedgerFileDocument,
@@ -134,6 +135,19 @@ describe("guest read isolation", () => {
       QueryShellDocument,
       { query: "SELECT 1" },
       { queryShell: { table: { rows: [], types: [] } } },
+    ],
+    // w23-routine/314: a fiscal-year budget on Home counts its periods from
+    // the ledger's fiscal year end.
+    [
+      "fiscal year end",
+      LedgerFiscalYearEndDocument,
+      {},
+      {
+        getLedger: {
+          id: "x",
+          favaOptions: { fiscalYearEnd: { month: 6, day: 30 } },
+        },
+      },
     ],
   ] as const) {
     it(`loads the shared ${name} screen's actual operation anonymously`, async () => {

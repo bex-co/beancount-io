@@ -101,6 +101,8 @@ export function selectBudgetPanelRows(
         group.budgetHistory,
         asOf,
         windowStart,
+        undefined,
+        group.fiscalYearEnd,
       ),
     );
     const stats = selectBudgetCardStats(

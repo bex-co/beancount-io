@@ -740,11 +740,15 @@ export const bg: Translations = {
   budgetIntervalMonthly: "Месечно",
   budgetIntervalQuarterly: "Тримесечно",
   budgetIntervalYearly: "Годишно",
+  budgetIntervalFiscalYear: "По финансови години",
+  budgetIntervalFiscalQuarter: "По финансови тримесечия",
   budgetIntervalAdjDaily: "дневният",
   budgetIntervalAdjWeekly: "седмичният",
   budgetIntervalAdjMonthly: "месечният",
   budgetIntervalAdjQuarterly: "тримесечният",
   budgetIntervalAdjYearly: "годишният",
+  budgetIntervalAdjFiscalYear: "фискалният годишен",
+  budgetIntervalAdjFiscalQuarter: "фискалният тримесечен",
   // add / update budget
   budgetAdd: "Добавяне на бюджет",
   budgetUpdate: "Актуализиране на бюджета",
@@ -754,6 +758,8 @@ export const bg: Translations = {
   budgetAccountHelp:
     "Бюджетът важи за една сметка. По-нов запис за същата сметка и валута влиза в сила на своята дата.",
   budgetInterval: "Интервал",
+  budgetIntervalNotWritable:
+    "Приложението не може да запази бюджет по финансови години или тримесечия. Изберете друг интервал, за да обновите този бюджет.",
   budgetSelectInterval: "Изберете интервал",
   budgetAmount: "Сума",
   budgetAmountInvalid: "Въведете число, например 500 или 49.99.",

@@ -62,6 +62,8 @@ import {
 import {
   BUDGET_INTERVALS,
   intervalLabelKey,
+  nearestWritableInterval,
+  writableBudgetInterval,
 } from "@/screens/budget-screen/selectors/budget-labels";
 import { getFormatDate } from "@/common/format-util";
 import {
@@ -248,8 +250,13 @@ function AddBudgetScreenImpl(): JSX.Element {
   const isUpdate = Boolean(lockedAccount);
 
   const [account, setAccount] = useState(lockedAccount ?? "");
-  const [interval, setInterval] = useState(
-    (params.interval || "MONTHLY").toUpperCase(),
+  // An Update keeps the card's cadence, written as the schema names it: `year`
+  // is YEARLY. A fiscal one has no name there, so nothing is chosen until one
+  // is, and the form says why before Done; sent as FISCAL_YEAR it was refused
+  // and read as a save the server "didn't confirm" (w23-routine/314).
+  const cardInterval = params.interval ?? "";
+  const [interval, setInterval] = useState<string | null>(() =>
+    cardInterval ? writableBudgetInterval(cardInterval) : "MONTHLY",
   );
   const [amount, setAmount] = useState("");
   const [pickedCurrency, setPickedCurrency] = useState(params.currency ?? "");
@@ -324,6 +331,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   const canSubmit =
     closedAt === undefined &&
     opensLater === undefined &&
+    interval !== null &&
     account.trim().length > 0 &&
     amountOk &&
     currency.trim().length > 0 &&
@@ -345,7 +353,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   };
 
   const handleSubmit = async () => {
-    if (!canSubmit) {
+    if (!canSubmit || interval === null) {
       return;
     }
     setSubmitError(null);
@@ -462,7 +470,7 @@ function AddBudgetScreenImpl(): JSX.Element {
 
           <FormRow
             label={t("budgetInterval")}
-            value={t(intervalLabelKey(interval))}
+            value={t(intervalLabelKey(interval ?? cardInterval))}
             onPress={() => setPicker("interval")}
           />
 
@@ -504,6 +512,12 @@ function AddBudgetScreenImpl(): JSX.Element {
           />
         </View>
 
+        {interval === null ? (
+          <InlineError
+            style={styles.error}
+            message={t("budgetIntervalNotWritable")}
+          />
+        ) : null}
         {amountInvalid ? (
           <InlineError
             style={styles.error}
@@ -562,7 +576,11 @@ function AddBudgetScreenImpl(): JSX.Element {
         title={
           picker === "interval" ? t("budgetSelectInterval") : t("currency")
         }
-        selectedValue={picker === "interval" ? interval : currency}
+        selectedValue={
+          picker === "interval"
+            ? (interval ?? nearestWritableInterval(cardInterval))
+            : currency
+        }
         items={picker === "interval" ? intervalItems : currencyItems}
         onSelect={(item) => {
           if (picker === "interval") {

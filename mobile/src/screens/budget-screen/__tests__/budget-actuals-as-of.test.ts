@@ -19,7 +19,7 @@ describe("useBudgetActuals", () => {
       .replace(/\s+/gu, "");
     expect(
       source.includes(
-        "budgetForIntervalExact(budgetedThrough(date,group.interval,today),group.interval,history,today,windowStart,endsOn,)",
+        "budgetForIntervalExact(budgetedThrough(date,group.interval,today,fiscalYearEnd),group.interval,history,today,windowStart,endsOn,fiscalYearEnd,)",
       ),
     ).toBe(true);
   });

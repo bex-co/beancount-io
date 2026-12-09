@@ -54,6 +54,9 @@ const PUBLIC_OPERATIONS = new Set([
   // (w21/337) were refused for guests (w21/635).
   "LedgerAccountCloseDates",
   "QueryShell",
+  // Home's budget panel counts a fiscal-year budget's periods from it
+  // (w23-routine/314).
+  "LedgerFiscalYearEnd",
 ]);
 
 // The read of one entry: its NOT_FOUND says that entry is gone, which the screen

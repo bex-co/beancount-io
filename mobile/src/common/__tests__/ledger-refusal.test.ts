@@ -217,6 +217,59 @@ describe("ledgerWriteFailureMessage", () => {
     );
   });
 
+  // w23-routine/314: Update Budget sent `FISCAL_YEAR`, which `BudgetInterval`
+  // does not have. GraphQL refused the variable with a 400 before running
+  // anything, and the form said the server "didn't confirm the save".
+  it("does not call a request GraphQL refused before running it unconfirmed", () => {
+    const refusedWith = (status: number, code: string) =>
+      Object.assign(new Error("Response not successful"), {
+        networkError: Object.assign(
+          new Error(`Received status code ${status}`),
+          {
+            statusCode: status,
+            result: {
+              errors: [
+                {
+                  message:
+                    'Variable "$entries" got invalid value "FISCAL_YEAR"; Value "FISCAL_YEAR" does not exist in "BudgetInterval" enum.',
+                  extensions: { code },
+                },
+              ],
+            },
+          },
+        ),
+      });
+    for (const code of [
+      "BAD_USER_INPUT",
+      "GRAPHQL_VALIDATION_FAILED",
+      "GRAPHQL_PARSE_FAILED",
+    ]) {
+      expect([
+        code,
+        ledgerWriteFailureMessage(refusedWith(400, code), i18n),
+      ]).toEqual([code, null]);
+      expect([
+        code,
+        ledgerWriteFailureMessage(
+          refusedWith(400, code),
+          i18n,
+          undefined,
+          "delete",
+        ),
+      ]).toEqual([code, null]);
+    }
+    // A body GraphQL did not write, or a gateway's status, may still have run.
+    expect(
+      ledgerWriteFailureMessage(
+        refusedWith(400, "INTERNAL_SERVER_ERROR"),
+        i18n,
+      ),
+    ).toBe(i18n.t("ledgerWriteUnconfirmed"));
+    expect(
+      ledgerWriteFailureMessage(refusedWith(502, "BAD_USER_INPUT"), i18n),
+    ).toBe(i18n.t("ledgerWriteUnconfirmed"));
+  });
+
   it("keeps a ledger validation's own text", () => {
     const refused = Object.assign(new Error("Transaction does not balance"), {
       graphQLErrors: [

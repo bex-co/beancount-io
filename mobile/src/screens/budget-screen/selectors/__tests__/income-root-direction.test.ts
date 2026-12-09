@@ -149,6 +149,10 @@ describe("the budget groups both screens read", () => {
         "readContext?.getLedger.options.nameIncome||DEFAULT_INCOME_ROOT;",
       ),
     ).toBe(true);
-    expect(hook.includes("today,incomeRoot,),")).toBe(true);
+    expect(
+      hook.includes(
+        "today,incomeRoot,needsFiscalYear?fiscalYearEnd:undefined,),",
+      ),
+    ).toBe(true);
   });
 });

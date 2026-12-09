@@ -113,7 +113,7 @@ describe("the Budget screen's series", () => {
       .replace(/\s+/g, "");
     expect(
       hook.includes(
-        "budgetForIntervalExact(budgetedThrough(date,group.interval,today),group.interval,",
+        "budgetForIntervalExact(budgetedThrough(date,group.interval,today,fiscalYearEnd),group.interval,",
       ),
     ).toBe(true);
   });

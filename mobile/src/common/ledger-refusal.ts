@@ -310,6 +310,40 @@ function responseStatus(error: unknown): number | null {
 /** Failures raised before any write request was sent. */
 const PRE_SEND_FAILURE = /OAuth refresh failed/i;
 
+/** The codes GraphQL refuses a request with before running any of it. */
+const PRE_EXECUTION_CODES = new Set([
+  "GRAPHQL_PARSE_FAILED",
+  "GRAPHQL_VALIDATION_FAILED",
+  "BAD_USER_INPUT",
+]);
+
+/**
+ * Whether a 400 is GraphQL refusing the request before running it: a document
+ * or a variable it cannot accept, answered with its errors in the body. Nothing
+ * ran, so nothing was written: an Update that sent `FISCAL_YEAR`, which
+ * `BudgetInterval` does not have, read "The server didn't confirm the save"
+ * (w23-routine/314). A 400 without such a body (a proxy's) may still be
+ * anything.
+ */
+function refusedBeforeRunning(error: unknown): boolean {
+  if (responseStatus(error) !== 400) return false;
+  const result = (error as { networkError?: { result?: unknown } } | null)
+    ?.networkError?.result;
+  const errors = (result as { errors?: unknown } | null | undefined)?.errors;
+  return (
+    Array.isArray(errors) &&
+    errors.length > 0 &&
+    errors.every((entry) =>
+      PRE_EXECUTION_CODES.has(
+        String(
+          (entry as { extensions?: { code?: unknown } } | null)?.extensions
+            ?.code,
+        ),
+      ),
+    )
+  );
+}
+
 function errorText(error: unknown): string {
   const read = (candidate: unknown): string => {
     const message = (candidate as { message?: unknown } | null)?.message;
@@ -397,6 +431,8 @@ export function ledgerWriteFailureMessage(
   ) {
     return i18n.t(unconfirmed);
   }
+  // Refused before it ran: the screen's own failure, not an unconfirmed save.
+  if (refusedBeforeRunning(error)) return null;
   // A response means the server was reached, so the write may have committed:
   // "You're offline. Nothing was saved." was wrong, and invited a retry that
   // wrote a duplicate (w21/327).

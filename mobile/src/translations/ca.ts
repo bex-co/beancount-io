@@ -761,11 +761,15 @@ export const ca: Translations = {
   budgetIntervalMonthly: "Mensual",
   budgetIntervalQuarterly: "Trimestral",
   budgetIntervalYearly: "Anual",
+  budgetIntervalFiscalYear: "Per exercici fiscal",
+  budgetIntervalFiscalQuarter: "Per trimestre fiscal",
   budgetIntervalAdjDaily: "diari",
   budgetIntervalAdjWeekly: "setmanal",
   budgetIntervalAdjMonthly: "mensual",
   budgetIntervalAdjQuarterly: "trimestral",
   budgetIntervalAdjYearly: "anual",
+  budgetIntervalAdjFiscalYear: "per exercici fiscal",
+  budgetIntervalAdjFiscalQuarter: "per trimestre fiscal",
   // add / update budget
   budgetAdd: "Afegeix pressupost",
   budgetUpdate: "Actualitza el pressupost",
@@ -775,6 +779,8 @@ export const ca: Translations = {
   budgetAccountHelp:
     "Els pressupostos s'apliquen a un sol compte. Una entrada més recent per al mateix compte i moneda entra en vigor en la seva data.",
   budgetInterval: "Interval",
+  budgetIntervalNotWritable:
+    "L’aplicació no pot desar un pressupost per exercici fiscal ni per trimestre fiscal. Trieu un altre interval per actualitzar aquest pressupost.",
   budgetSelectInterval: "Selecciona un interval",
   budgetAmount: "Import",
   budgetAmountInvalid: "Introduïu un número, com ara 500 o 49.99.",

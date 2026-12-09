@@ -57,6 +57,7 @@ describe("readBudgetPages", () => {
         "(complete&&firstPage?[...firstPage.data,...(restForPage?.data??[])]:[])",
       ),
     ).toBe(true);
-    expect(hook.includes("loaded:complete,")).toBe(true);
+    // And for the fiscal year end a fiscal cadence counts from (w23-routine/314).
+    expect(hook.includes("loaded:complete&&!fiscalPending,")).toBe(true);
   });
 });

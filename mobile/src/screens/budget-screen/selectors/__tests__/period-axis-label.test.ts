@@ -45,7 +45,7 @@ describe("periodAxisLabel", () => {
       .replace(/\s+/g, "");
     expect(
       card.includes(
-        "periodAxisLabel(point.date,group.interval,t,locale,windowEnd!==undefined&&windowEnd<today?windowEnd:undefined,)",
+        "periodAxisLabel(point.date,group.interval,t,locale,windowEnd!==undefined&&windowEnd<today?windowEnd:undefined,group.fiscalYearEnd,)",
       ),
     ).toBe(true);
   });

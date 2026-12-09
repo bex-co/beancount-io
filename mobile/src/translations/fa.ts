@@ -733,11 +733,15 @@ export const fa: Translations = {
   budgetIntervalMonthly: "ماهانه",
   budgetIntervalQuarterly: "فصلی",
   budgetIntervalYearly: "سالانه",
+  budgetIntervalFiscalYear: "بر اساس سال مالی",
+  budgetIntervalFiscalQuarter: "بر اساس فصل مالی",
   budgetIntervalAdjDaily: "روزانه",
   budgetIntervalAdjWeekly: "هفتگی",
   budgetIntervalAdjMonthly: "ماهانه",
   budgetIntervalAdjQuarterly: "فصلی",
   budgetIntervalAdjYearly: "سالانه",
+  budgetIntervalAdjFiscalYear: "سال مالی",
+  budgetIntervalAdjFiscalQuarter: "فصل مالی",
   // add / update budget
   budgetAdd: "افزودن بودجه",
   budgetUpdate: "به‌روزرسانی بودجه",
@@ -747,6 +751,8 @@ export const fa: Translations = {
   budgetAccountHelp:
     "هر بودجه برای یک حساب اعمال می‌شود. مورد جدیدتر برای همان حساب و ارز از تاریخ خود اعمال می‌شود.",
   budgetInterval: "بازه زمانی",
+  budgetIntervalNotWritable:
+    "برنامه نمی‌تواند بودجه بر اساس سال مالی یا فصل مالی را ذخیره کند. برای به‌روزرسانی این بودجه، بازه زمانی دیگری انتخاب کنید.",
   budgetSelectInterval: "انتخاب بازه زمانی",
   budgetAmount: "مبلغ",
   budgetAmountInvalid: "یک عدد وارد کنید، مثلاً 500 یا 49.99.",

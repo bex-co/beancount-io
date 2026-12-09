@@ -104,7 +104,7 @@ describe("the today watcher", () => {
       ),
       "utf8",
     );
-    expect(source.includes("restForPage, today]")).toBe(true);
+    expect(source.includes("needsFiscalYear, today]")).toBe(true);
   });
 
   // w21/233: two readers still froze today at mount.
@@ -150,9 +150,11 @@ describe("the today watcher", () => {
       );
       expect(panel.includes("const today = useToday();")).toBe(true);
       expect(panel.includes("getFormatDate(new Date())")).toBe(false);
-      expect(panel.includes("currentPeriodRange(group.interval, today)")).toBe(
-        true,
-      );
+      expect(
+        panel.includes(
+          "currentPeriodRange( group.interval, today, group.fiscalYearEnd, )",
+        ),
+      ).toBe(true);
       expect(panel.includes("budgetPanelWindow(today)")).toBe(true);
       expect(panel.includes("attempt, today, ]")).toBe(true);
       // A change of interval re-runs the panel too.

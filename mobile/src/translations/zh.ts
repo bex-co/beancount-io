@@ -670,11 +670,15 @@ export const zh: Translations = {
   budgetIntervalMonthly: "每月",
   budgetIntervalQuarterly: "每季",
   budgetIntervalYearly: "每年",
+  budgetIntervalFiscalYear: "按财年",
+  budgetIntervalFiscalQuarter: "按财季",
   budgetIntervalAdjDaily: "每日",
   budgetIntervalAdjWeekly: "每周",
   budgetIntervalAdjMonthly: "每月",
   budgetIntervalAdjQuarterly: "每季度",
   budgetIntervalAdjYearly: "每年",
+  budgetIntervalAdjFiscalYear: "财年",
+  budgetIntervalAdjFiscalQuarter: "财季",
   // add / update budget
   budgetAdd: "添加预算",
   budgetUpdate: "更新预算",
@@ -684,6 +688,8 @@ export const zh: Translations = {
   budgetAccountHelp:
     "预算适用于单个账户。同一账户和币种的新条目从其日期起生效。",
   budgetInterval: "时间间隔",
+  budgetIntervalNotWritable:
+    "应用无法保存按财年或按财季设定的预算。请选择其他时间间隔来更新此预算。",
   budgetSelectInterval: "选择间隔",
   budgetAmount: "金额",
   budgetAmountInvalid: "请输入数字，例如 500 或 49.99。",

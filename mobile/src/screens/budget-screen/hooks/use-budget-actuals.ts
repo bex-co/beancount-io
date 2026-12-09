@@ -87,11 +87,14 @@ export function useBudgetActuals({
   // All time runs to the last posting, even a future one, so its current period
   // is read again from its start to today, as a windowed range is (w21/168,
   // w21/332).
+  // A fiscal year's current period starts in July, not this month: read by
+  // the month, ALL dropped the year's 3,600 spent (w23-routine/314).
+  const { fiscalYearEnd } = group;
   const currentWindow = useGetLedgerIntervalTotalsQuery({
     variables: budgetTotalsVariables({
       ledgerId,
       group,
-      time: `${currentPeriodRange(group.interval, today).start} - ${today}`,
+      time: `${currentPeriodRange(group.interval, today, fiscalYearEnd).start} - ${today}`,
     }),
     skip: time !== undefined,
   });
@@ -110,6 +113,7 @@ export function useBudgetActuals({
             currentData?.getLedgerIntervalTotals,
             group.interval,
             today,
+            fiscalYearEnd,
           )
         : fetched;
     // Prepared once per group: `budgetForInterval` runs per charted period, and
@@ -130,12 +134,13 @@ export function useBudgetActuals({
         budgetForIntervalExact(
           // The row dated today is the period in progress, judged in full
           // (w22/015).
-          budgetedThrough(date, group.interval, today),
+          budgetedThrough(date, group.interval, today, fiscalYearEnd),
           group.interval,
           history,
           today,
           windowStart,
           endsOn,
+          fiscalYearEnd,
         ),
       );
       return {
@@ -158,6 +163,7 @@ export function useBudgetActuals({
           previous.date,
           group.interval,
           item.date,
+          fiscalYearEnd,
         )) {
           points.push(point(date, "0"));
         }
@@ -180,7 +186,12 @@ export function useBudgetActuals({
     // spent in, as YTD and 1Y show them (w21/010).
     const last = items[items.length - 1];
     if (time === undefined && last && currentPeriodKnown(time, currentData)) {
-      for (const date of periodsThrough(last.date, group.interval, today)) {
+      for (const date of periodsThrough(
+        last.date,
+        group.interval,
+        today,
+        fiscalYearEnd,
+      )) {
         points.push(point(date, "0"));
       }
     }
@@ -192,6 +203,7 @@ export function useBudgetActuals({
     direction,
     group.interval,
     group.budgetHistory,
+    fiscalYearEnd,
     endsOn,
     budgetedCurrencies,
     time,

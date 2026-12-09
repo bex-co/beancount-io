@@ -15,8 +15,15 @@ import {
 } from "../../../common/number-utils";
 import { formatTimeFilter } from "../../transactions-screen/filters/select-filter-query";
 import {
+  formatFiscalPeriod,
+  isFiscalInterval,
+  type FiscalYearEnd,
+} from "../../../common/fiscal-year";
+import {
   addDaysISO,
+  budgetCadence,
   nextIntervalStartISO,
+  type BudgetCadence,
   type VarianceStatus,
 } from "./budget-selectors";
 
@@ -33,18 +40,25 @@ export function historyCountLabel(
   return localizeDigits(t("budgetHistoryCount", { count }), locale);
 }
 
-/** Translation key for a directive's cadence, e.g. "monthly" → budgetIntervalMonthly. */
-const INTERVAL_LABEL_KEYS: Record<string, string> = {
+/**
+ * Translation key for a directive's cadence, e.g. "monthly" or "month" →
+ * budgetIntervalMonthly. Keyed by the raw text, `year` and `fiscal_year` read
+ * as Monthly (w23-routine/314).
+ */
+const INTERVAL_LABEL_KEYS: Record<BudgetCadence, string> = {
   daily: "budgetIntervalDaily",
   weekly: "budgetIntervalWeekly",
   monthly: "budgetIntervalMonthly",
   quarterly: "budgetIntervalQuarterly",
   yearly: "budgetIntervalYearly",
+  fiscal_year: "budgetIntervalFiscalYear",
+  fiscal_quarter: "budgetIntervalFiscalQuarter",
 };
 
 export function intervalLabelKey(interval: string): string {
+  const cadence = budgetCadence(interval);
   // Unknown cadences label as monthly, matching the proration fallback.
-  return INTERVAL_LABEL_KEYS[interval.toLowerCase()] ?? "budgetIntervalMonthly";
+  return cadence ? INTERVAL_LABEL_KEYS[cadence] : "budgetIntervalMonthly";
 }
 
 /**
@@ -68,18 +82,31 @@ export function periodAxisLabel(
    * "1/4", a date of the next year (w21/764).
    */
   windowEnd?: string,
+  fiscalYearEnd?: FiscalYearEnd,
 ): string {
-  const normalized = interval.toLowerCase();
-  if (normalized === "yearly") {
+  const cadence = budgetCadence(interval);
+  if (cadence === "yearly") {
     return localizeDigits(date.slice(0, 4), locale);
   }
-  if (normalized === "daily") {
+  if (cadence === "daily") {
     return formatLedgerMonthDay(date, locale);
   }
-  const periodEnd = addDaysISO(nextIntervalStartISO(date, interval), -1);
+  // Fava's own name for a fiscal period, as the dashboard labels it: the bars
+  // of a July–June year read "JUN" and "DEC" (w23-routine/314).
+  if (isFiscalInterval(cadence) && fiscalYearEnd) {
+    const [year, month, day] = date.slice(0, 10).split("-").map(Number);
+    return localizeDigits(
+      formatFiscalPeriod({ year, month, day }, cadence, fiscalYearEnd),
+      locale,
+    );
+  }
+  const periodEnd = addDaysISO(
+    nextIntervalStartISO(date, interval, fiscalYearEnd),
+    -1,
+  );
   const end =
     windowEnd !== undefined && windowEnd < periodEnd ? windowEnd : periodEnd;
-  if (normalized === "weekly") {
+  if (cadence === "weekly") {
     return formatLedgerMonthDay(end, locale);
   }
   return t(end.slice(5, 7));
@@ -91,19 +118,21 @@ export function periodAxisLabel(
  * lowercased into the delete alert it read "Das monatlich Budget" and
  * "ежемесячно бюджет" (w21/097).
  */
-const INTERVAL_ADJECTIVE_KEYS: Record<string, string> = {
+const INTERVAL_ADJECTIVE_KEYS: Record<BudgetCadence, string> = {
   daily: "budgetIntervalAdjDaily",
   weekly: "budgetIntervalAdjWeekly",
   monthly: "budgetIntervalAdjMonthly",
   quarterly: "budgetIntervalAdjQuarterly",
   yearly: "budgetIntervalAdjYearly",
+  fiscal_year: "budgetIntervalAdjFiscalYear",
+  fiscal_quarter: "budgetIntervalAdjFiscalQuarter",
 };
 
 export function intervalAdjectiveKey(interval: string): string {
-  return (
-    INTERVAL_ADJECTIVE_KEYS[interval.toLowerCase()] ??
-    "budgetIntervalAdjMonthly"
-  );
+  const cadence = budgetCadence(interval);
+  return cadence
+    ? INTERVAL_ADJECTIVE_KEYS[cadence]
+    : "budgetIntervalAdjMonthly";
 }
 
 /** Cadences offered by the add form, in chronological order. */
@@ -114,6 +143,37 @@ export const BUDGET_INTERVALS = [
   "QUARTERLY",
   "YEARLY",
 ] as const;
+
+type WritableBudgetInterval = (typeof BUDGET_INTERVALS)[number];
+
+/**
+ * The schema's `BudgetInterval` an Update writes a directive's cadence as:
+ * `year` → YEARLY. Null for a fiscal cadence, which `BudgetInterval` cannot
+ * name: sent upper-cased, `FISCAL_YEAR` was refused and the form said the
+ * server "didn't confirm the save" (w23-routine/314). One Fava does not know
+ * labels and prorates as Monthly, so it is written as that.
+ */
+export function writableBudgetInterval(
+  interval: string,
+): WritableBudgetInterval | null {
+  const cadence = budgetCadence(interval);
+  if (isFiscalInterval(cadence)) return null;
+  return (cadence?.toUpperCase() ?? "MONTHLY") as WritableBudgetInterval;
+}
+
+/**
+ * The calendar cadence nearest a fiscal one, where the Interval picker opens
+ * when the card's own cadence cannot be written: a fiscal year's twin is a
+ * year, not the first option, Daily.
+ */
+export function nearestWritableInterval(
+  interval: string,
+): WritableBudgetInterval {
+  const cadence = budgetCadence(interval);
+  if (cadence === "fiscal_year") return "YEARLY";
+  if (cadence === "fiscal_quarter") return "QUARTERLY";
+  return writableBudgetInterval(interval) ?? "MONTHLY";
+}
 
 /** Exhaustive, so a new variance status is a compile error rather than "On target". */
 export const STATUS_LABEL_KEYS: Record<VarianceStatus, string> = {
@@ -313,11 +373,12 @@ export function budgetChartSummary(
       currency,
     );
   const last = labels.length - 1;
-  // A year-long axis label is its own year; any other gets the year of its day.
+  // A year-long axis label is its own year, as is a fiscal period's ("FY2027");
+  // any other gets the year of its day.
   const named = (index: number) => {
     const label = labels[index]!;
     const year = dates?.[index]?.slice(0, 4);
-    return year && !/^\d{4}$/.test(label) ? `${label} ${year}` : label;
+    return year && !/^(\d{4}$|FY)/.test(label) ? `${label} ${year}` : label;
   };
   const crossesYear =
     dates !== undefined &&

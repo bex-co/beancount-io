@@ -761,11 +761,15 @@ export const fr: Translations = {
   budgetIntervalMonthly: "Mensuel",
   budgetIntervalQuarterly: "Trimestriel",
   budgetIntervalYearly: "Annuel",
+  budgetIntervalFiscalYear: "Par exercice fiscal",
+  budgetIntervalFiscalQuarter: "Par trimestre fiscal",
   budgetIntervalAdjDaily: "quotidien",
   budgetIntervalAdjWeekly: "hebdomadaire",
   budgetIntervalAdjMonthly: "mensuel",
   budgetIntervalAdjQuarterly: "trimestriel",
   budgetIntervalAdjYearly: "annuel",
+  budgetIntervalAdjFiscalYear: "par exercice fiscal",
+  budgetIntervalAdjFiscalQuarter: "par trimestre fiscal",
   // add / update budget
   budgetAdd: "Ajouter un budget",
   budgetUpdate: "Mettre à jour le budget",
@@ -775,6 +779,8 @@ export const fr: Translations = {
   budgetAccountHelp:
     "Un budget s’applique à un seul compte. Une entrée plus récente pour le même compte et la même devise prend effet à sa date.",
   budgetInterval: "Intervalle",
+  budgetIntervalNotWritable:
+    "L’application ne peut pas enregistrer un budget par exercice fiscal ou par trimestre fiscal. Choisissez un autre intervalle pour mettre à jour ce budget.",
   budgetSelectInterval: "Choisir un intervalle",
   budgetAmount: "Montant",
   budgetAmountInvalid: "Saisissez un nombre, par exemple 500 ou 49.99.",

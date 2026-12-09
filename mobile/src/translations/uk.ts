@@ -754,11 +754,15 @@ export const uk: Translations = {
   budgetIntervalMonthly: "Щомісяця",
   budgetIntervalQuarterly: "Щоквартально",
   budgetIntervalYearly: "Щорічно",
+  budgetIntervalFiscalYear: "За фінансовими роками",
+  budgetIntervalFiscalQuarter: "За фінансовими кварталами",
   budgetIntervalAdjDaily: "щоденний",
   budgetIntervalAdjWeekly: "щотижневий",
   budgetIntervalAdjMonthly: "щомісячний",
   budgetIntervalAdjQuarterly: "щоквартальний",
   budgetIntervalAdjYearly: "щорічний",
+  budgetIntervalAdjFiscalYear: "фіскальний річний",
+  budgetIntervalAdjFiscalQuarter: "фіскальний квартальний",
   // add / update budget
   budgetAdd: "Додати бюджет",
   budgetUpdate: "Оновити бюджет",
@@ -768,6 +772,8 @@ export const uk: Translations = {
   budgetAccountHelp:
     "Бюджет застосовується до одного рахунку. Новіший запис для того самого рахунку й валюти діє зі своєї дати.",
   budgetInterval: "Інтервал",
+  budgetIntervalNotWritable:
+    "Застосунок не може зберегти бюджет за фінансовими роками чи кварталами. Виберіть інший інтервал, щоб оновити цей бюджет.",
   budgetSelectInterval: "Оберіть інтервал",
   budgetAmount: "Сума",
   budgetAmountInvalid: "Введіть число, наприклад 500 або 49.99.",

@@ -150,7 +150,9 @@ function BudgetScreenImpl(): JSX.Element {
         params: group
           ? {
               account: group.account,
-              interval: group.interval.toUpperCase(),
+              // As the directive spells it: the form decides how, or whether,
+              // the schema can write it (w23-routine/314).
+              interval: group.interval,
               currency: group.currency,
               // Shown as the Amount placeholder, never prefilled (w21/034).
               currentAmount: group.amount,
