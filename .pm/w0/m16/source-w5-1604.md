@@ -33,6 +33,6 @@ Tests: `signInRefusalKey` maps a `FORBIDDEN` refusal to the new key; a rendered 
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for `banned`, `isBlocked`, `bannedUserMessage`, `blocked account`, `FORBIDDEN` with sign-in, and "You don't have permission" with sign-in. [w5/1492](./blocked/1492.md) (blocked on deploy) fixed rejected credentials and focus, not this refusal. [w3-routine/done/651](../w3-routine/done/651.md) and [w0/done/m7](../w0/done/m7/README.md) are server-side bans and budgets. No item covers what a blocked account reads.
+Searched `.pm/**`, including `done/` and `blocked/`, for `banned`, `isBlocked`, `bannedUserMessage`, `blocked account`, `FORBIDDEN` with sign-in, and "You don't have permission" with sign-in. [w5/1492](../../w5/blocked/1492.md) (blocked on deploy) fixed rejected credentials and focus, not this refusal. [w3-routine/done/651](../../w3-routine/done/651.md) and [w0/done/m7](../../w0/done/m7/README.md) are server-side bans and budgets. No item covers what a blocked account reads.
 
 **Unverified:** a real blocked account (none is available to QA); the OAuth consent pages and the recovery form live.

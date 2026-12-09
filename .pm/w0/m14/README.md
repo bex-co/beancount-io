@@ -1,0 +1,43 @@
+# w0 · m14 — Smart Import never books a running balance as an amount, and previews a year of rows
+
+**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** todo
+
+## Tasks (in order)
+
+| id | title | est | depends_on |
+| --- | --- | --- | --- |
+| [t001](./t001.md) | Find the header among the first records, skip preamble and `sep=` lines, and take the delimiter from the header record (w5/1530) | 60m | — |
+| [t002](./t002.md) | Read each catalog's translated column names and common bank names, and refuse a header-shaped first row by naming its cells instead of reading it by position (w5/1561) | 60m | t001 |
+| [t003](./t003.md) | Preview renders a bounded window: 20,000 rows reach Preview without a crash, and a file past the row limit is refused with the limit named (w5/1532) | 60m | — |
+| [t004](./t004.md) | A one-currency Source Account sets Currency, and a currency it refuses gets a notice before Import (w5/1563) | 45m | — |
+| [t005](./t005.md) | Production check after the backend-v2 and dashboard deploys | 20m | t001, t002, t003, t004 |
+| [t006](./t006.md) | Adoption surface | 15m | t001, t002, t003, t004 |
+| [t007](./t007.md) | Simplify | 20m | t006 |
+| [t008](./t008.md) | Test coverage | 30m | t006 |
+| [t009](./t009.md) | Closeout | 15m | t005, t008 |
+
+## Definition of done
+
+- On production, signed in on the QA owner's disposable ledger, with mutations and AI calls aborted in the browser unless a step says otherwise, at 1440×1000 and 390×844:
+  - [source-w5-1530.md](./source-w5-1530.md)'s preamble `Date,Description,Amount,Balance` file previews -4.50 and 1234.56 as amounts, never 995.50 or 2230.06, does not list the header as a row, and says how many lines above the header it skipped. The preamble `Date,Payee,Description,Amount` file previews 2 Valid and 0 Errors. The `sep=;` file previews 1 Valid with -12.50 and no AI offer. The Sparkasse-style file is not reported as malformed at record 1.
+  - In German, [source-w5-1561.md](./source-w5-1561.md)'s `Datum;Beschreibung;Betrag;Saldo` file previews 2 Valid with -4.50 and 1234.56 and no Saldo cell anywhere, or it is refused with the unrecognized header cells named and no row previewed. `Fecha,Concepto,Importe,Saldo` never previews 995.50 or 2230.06 as an amount. `Datum;Beschreibung;Betrag` previews on the free path, or the German hint no longer tells the reader to use those names.
+  - [source-w5-1532.md](./source-w5-1532.md)'s 20,000-row CSV reaches Preview with "20,000 Valid" in under 2 s on a desktop browser, without a crash. A 60,000-row CSV either previews or is refused with a message naming the row limit, and the tab never crashes. Editing or deleting a row on a later page still updates the counts.
+  - With [source-w5-1563.md](./source-w5-1563.md)'s EUR card as Source Account on a USD ledger, Currency becomes `EUR`, and the import writes `-4.50 EUR` / `4.50 EUR` on the first try (written once on the disposable ledger, then restored byte for byte). With Currency set to `USD` by the reader, a notice shows before Import.
+  - A headerless `2026-08-01,Acme,Coffee,-4.50` file and the English `Date,Payee,Description,Amount` control read exactly as before, and w0/m11's and w4/m65's fixtures still behave as their definitions of done say.
+- Parser and rendered tests cover each file above and fail on the pre-change code. The dashboard gates (`yarn format:check`, `yarn lint`, `yarn test`, `yarn build`) pass, and `yarn i18n:check` is clean.
+
+## Source + Goal linkage
+
+- **Source:** `/pm-brainstorm for w0` item 1, 2026-12-09, routed to w0 by the user via `/pmx` on 2026-12-09. It promotes four notes filed by the `dashboard-qa` routine, whose full reports are kept here: [source-w5-1530.md](./source-w5-1530.md), [source-w5-1561.md](./source-w5-1561.md), [source-w5-1532.md](./source-w5-1532.md) and [source-w5-1563.md](./source-w5-1563.md).
+- **Evidence:**
+  - Failures on the shipped surface (2026-12-07/08). w5/1530 (major): a line above the header makes Preview read each row's running balance as its amount, with "2 Valid" and Continue enabled; it still reproduced after `410f20d74` (w0/m11). w5/1561 (major): a German file headed the way the German upload hint asks reads the balance as the amount, or is sent to paid AI parsing. w5/1532 (major): a 20,000-row, 815 KB CSV crashes the tab on `https://beancount.io`, though the page promises files up to 10 MB. w5/1563 (minor): a EUR card on a USD ledger imports as USD and is refused only after Import.
+  - People build around messy bank CSVs at their own cost: [beancount/beangulp#196](https://github.com/beancount/beangulp/issues/196) (opened 2025-12-11, last activity 2026-01-04) describes bank exports with "a variable number of header lines" that importers must skip up to the column header, and a commenter gave up on `csvbase` and wrote importers from scratch. Those users write Python; Beancount.io's hosted users meet the same exports through this page instead.
+  - How often Smart Import is used is not known: analytics could not be read from the session that proposed this. The owner was asked for the `import_completed` and `import_failed` counts.
+- **Goal linkage:** **A2 — Frictionless onboarding.** The first import is a newcomer's first ledger write, and two of these failures write wrong amounts that pass every check.
+- **Expected outcome:** after the deploys, someone uploads the CSV their bank gave them, with its account line on top, its German column names or a year of rows, and reaches Preview on the free path with the bank's amounts, or reads one sentence that says what to change. In GA4, `import_failed` as a share of import attempts should fall, and `import_completed` per visitor of the import page should rise, against the two weeks before the deploy; the owner reads those numbers.
+- **Why now:** w0/m11 and w4/m65 just rebuilt the header reader (`use-csv-parser.ts`, `csv-validator.ts`), and their production checks wait on the same dashboard deploy. Landing this first lets one deploy and one check cover the whole import page. w5/1563 is the last form left from w0/m13's account currencies, whose field is on `main`.
+- **Adoption surface:** included. The upload hint and the new refusals are what a reader follows, in 15 languages.
+
+## Scope and dedupe
+
+Searched `.pm/**` (open, `done/`, `blocked/`, `## Dropped`) on 2026-12-09 for preamble, `sep=`, Datum, Betrag, localized headers, virtualization, row limit, Source Account currency and `defaultCurrency`. w0/m11 and w4/m65 (both blocked on the deploy) cover English bank column names, date spellings and extra columns under a first-row header; this milestone does not change those rules. w5/1531 (no Payee column) is satisfied on `main` by w0/m11 and stays in w5 for its production check. Reading separate debit and credit columns, the CLI's `bea import`, and receipt review's payment-account currency (unless it fits in t004's change) are out of scope.
