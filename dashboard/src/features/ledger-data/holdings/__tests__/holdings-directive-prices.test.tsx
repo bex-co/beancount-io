@@ -58,10 +58,10 @@ const NOTICE =
 
 let i18n = createInstance();
 
-beforeEach(async () => {
+function serveHoldings(answers = ANSWERS) {
   mockQuery.mockImplementation(
     (_document, options: { variables: { query: string }; skip?: boolean }) => {
-      const answer = ANSWERS.get(options.variables.query);
+      const answer = answers.get(options.variables.query);
       if (options.skip || !answer) {
         return { loading: false, error: undefined, data: undefined };
       }
@@ -82,6 +82,10 @@ beforeEach(async () => {
       };
     },
   );
+}
+
+beforeEach(async () => {
+  serveHoldings();
   i18n = createInstance();
   await i18n.init({
     lng: "en",
@@ -225,5 +229,164 @@ describe("Holdings values each view from price directives (w5/1231)", () => {
     const table = await screen.findByRole("table", { name });
     expect(rowsOf(table)).toContainEqual(row);
     expect(screen.getByText(NOTICE)).toBeInTheDocument();
+  });
+});
+
+describe("Holdings displays a known zero basis (w5/1432)", () => {
+  const common = ["currency", "cost_currency"];
+  const zeroLots = new Map([
+    [
+      holdingsPricesStatement,
+      {
+        headers: ["date", "currency", "rate", "quote"],
+        rows: [["2026-11-01", "QAAD", "2.00", "USD"]],
+      },
+    ],
+    [
+      holdingsStatement,
+      {
+        headers: [
+          "account",
+          "units",
+          "cost",
+          "book_value",
+          "acquisition_date",
+          ...common,
+        ],
+        rows: [
+          [
+            "Assets:Qa:Wallet",
+            { QAAD: "100" },
+            "0",
+            {},
+            "2026-09-03",
+            "QAAD",
+            "USD",
+          ],
+          [
+            "Assets:Qa:Unpriced",
+            { QAFREE: "5" },
+            "0",
+            {},
+            "2026-09-04",
+            "QAFREE",
+            "USD",
+          ],
+          [
+            "Assets:Qa:Cash",
+            { USD: "120.00" },
+            null,
+            { USD: "120.00" },
+            null,
+            "USD",
+            null,
+          ],
+          [
+            "Assets:Qa:Paid",
+            { QAAD: "10" },
+            "1",
+            { USD: "10" },
+            "2026-09-03",
+            "QAAD",
+            "USD",
+          ],
+        ],
+      },
+    ],
+    [
+      holdingsStatementByAccount,
+      {
+        headers: ["account", "units", "book_value", ...common],
+        rows: [["Assets:Qa:Wallet", { QAAD: "100" }, {}, "QAAD", "USD"]],
+      },
+    ],
+    [
+      holdingsStatementByCurrency,
+      {
+        headers: ["units", "average_cost", "book_value", ...common],
+        rows: [[{ QAAD: "100" }, "0", {}, "QAAD", "USD"]],
+      },
+    ],
+    [
+      holdingsStatementByCostCurrency,
+      {
+        headers: ["units", "book_value", ...common],
+        rows: [[{ QAAD: "100" }, {}, "QAAD", "USD"]],
+      },
+    ],
+  ]);
+
+  it.each([
+    ["holdings", "Holdings"],
+    ["by-account", "Holdings by Account"],
+    ["by-currency", "Holdings by Currency"],
+    ["by-cost-currency", "Holdings by Cost Currency"],
+  ])("shows the basis and exports an empty gain in %s", async (view, name) => {
+    serveHoldings(zeroLots);
+    const user = userEvent.setup();
+    await mountView(view);
+    const table = await screen.findByRole("table", { name });
+    const heading = within(table).getAllByRole("columnheader");
+    const bookAt = heading.findIndex(
+      (cell) => cell.textContent === "Book Value",
+    );
+    const marketAt = heading.findIndex(
+      (cell) => cell.textContent === "Market Value",
+    );
+    const grantRow = within(table).getByRole("row", { name: /100QAAD/ });
+    const cells = within(grantRow).getAllByRole("cell");
+    expect(cells[bookAt]).toHaveTextContent("0USD");
+    expect(cells[marketAt]).toHaveTextContent("200.00USD");
+    expect(
+      within(grantRow).getByRole("cell", { name: "Not applicable" }),
+    ).toHaveTextContent("—");
+    expect(
+      within(table).queryByRole("columnheader", { name: /cost currency/i }),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+    const csv = vi.mocked(downloadCSV).mock.calls[0]![0];
+    expect(csv).toContain('"0 USD","200.00 USD",""');
+    expect(csv.split(/\r?\n/)[0]).not.toContain("cost_currency");
+  });
+
+  it("keeps the gain for cash, a paid lot, and an unpriced grant", async () => {
+    serveHoldings(zeroLots);
+    await mountView("holdings");
+    const table = await screen.findByRole("table", { name: "Holdings" });
+    expect(rowsOf(table)).toEqual(
+      expect.arrayContaining([
+        [
+          "Assets:Qa:Unpriced",
+          "5QAFREE",
+          "0",
+          "",
+          "0USD",
+          "",
+          "0",
+          "2026-09-04",
+        ],
+        [
+          "Assets:Qa:Cash",
+          "120.00USD",
+          "",
+          "",
+          "120.00USD",
+          "120.00USD",
+          "0",
+          "",
+        ],
+        [
+          "Assets:Qa:Paid",
+          "10QAAD",
+          "1",
+          "2.00",
+          "10.00USD",
+          "20.00USD",
+          "100.00",
+          "2026-09-03",
+        ],
+      ]),
+    );
   });
 });

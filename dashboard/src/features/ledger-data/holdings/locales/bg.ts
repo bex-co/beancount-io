@@ -69,6 +69,11 @@ const bgHoldings: Record<string, TranslationEntry> = {
     description:
       "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
   },
+  "page.holdings.percentageNotApplicable": {
+    message: "Не е приложимо",
+    description:
+      "Accessible label for a holding's profit percentage when its basis is zero",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "Заявката не върна данни",
     description: "Message when query returns empty result",

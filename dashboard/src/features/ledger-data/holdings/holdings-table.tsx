@@ -14,7 +14,12 @@ import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { ChevronRight, Download } from "lucide-react";
 import { downloadCSV } from "@/common/lib/utils/csv-export";
 import React from "react";
-import { tableToCSV, formatNumber, formatHoldingsInventory } from "./utils";
+import {
+  tableToCSV,
+  formatNumber,
+  formatHoldingsInventory,
+  UNREALIZED_PROFIT_PCT_COLUMN,
+} from "./utils";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "@/common/lib/utils/utils";
@@ -288,11 +293,12 @@ export const DatasetTable = React.memo(
       const numericColumns = headers.map(
         (header, index) =>
           header.toLowerCase() !== "account" &&
-          rows.some(
-            (row) =>
-              isNumericCell(row[index]) ||
-              (typeof row[index] === "object" && row[index] !== null),
-          ),
+          (header === UNREALIZED_PROFIT_PCT_COLUMN ||
+            rows.some(
+              (row) =>
+                isNumericCell(row[index]) ||
+                (typeof row[index] === "object" && row[index] !== null),
+            )),
       );
 
       if (rows.length === 0) {
@@ -390,18 +396,29 @@ export const DatasetTable = React.memo(
                         headerName?.toLowerCase() === "account";
                       const pct = isPercentColumn(headerName);
                       const num = isNumericCell(cell) ? Number(cell) : null;
+                      const notApplicable =
+                        headerName === UNREALIZED_PROFIT_PCT_COLUMN &&
+                        cell === null;
                       const cellValue =
                         typeof cell === "object" && cell !== null ? (
                           renderObject(cell, headerName, table.recordedPlaces)
                         ) : !isAccountColumn && isNumericCell(cell) ? (
                           <Amount>{formatNumber(cell, headerName)}</Amount>
                         ) : (
-                          formatNumber(cell ?? "", headerName)
+                          formatNumber(
+                            cell ?? (notApplicable ? "—" : ""),
+                            headerName,
+                          )
                         );
 
                       return (
                         <TableCell
                           key={cellIndex}
+                          aria-label={
+                            notApplicable
+                              ? t("page.holdings.percentageNotApplicable")
+                              : undefined
+                          }
                           className={cn(
                             "text-xs sm:text-sm font-mono whitespace-nowrap px-2.5 lg:px-3 py-2 tabular-nums",
                             isAccountColumn ? "font-medium text-primary" : "",

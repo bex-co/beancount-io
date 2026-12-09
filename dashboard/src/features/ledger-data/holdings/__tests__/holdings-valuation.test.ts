@@ -227,13 +227,13 @@ describe("the gain is signed (w4/1019)", () => {
     ).toBe(gain);
   });
 
-  it("reads a zero basis as no gain, and still values the lot", () => {
+  it("shows the zero basis and values the lot without a gain percentage", () => {
     expect(lotAt("100", "0", [["2026-02-01", "QAX", "7.50", "USD"]])).toEqual(
       expect.objectContaining({
         price: "7.50",
-        book_value: {},
+        book_value: { USD: "0" },
         market_value: { USD: "750.00" },
-        unrealized_profit_pct: "0",
+        unrealized_profit_pct: null,
       }),
     );
   });

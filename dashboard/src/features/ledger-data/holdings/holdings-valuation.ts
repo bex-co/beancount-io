@@ -251,16 +251,14 @@ function addMoney(cells: readonly Money[]): Money {
 
 /**
  * Gain over the book value, in percent: market value minus book value, over
- * the book value's magnitude, signed (w4/1019); a zero basis is 0, as BQL's
- * `safediv`.
+ * the book value's magnitude, signed (w4/1019). A nonzero market value over a
+ * zero basis has no percentage.
  */
-function gainPercent(market: Money, book: Money): string {
+function gainPercent(market: Money, book: Money): string | null {
   const basis = numberOf(book);
-  if (isZero(basis)) return "0";
-  const gain = sumDecimalNumbers([
-    numberOf(market),
-    negateDecimalNumber(basis),
-  ]);
+  const marketValue = numberOf(market);
+  if (isZero(basis)) return isZero(marketValue) ? "0" : null;
+  const gain = sumDecimalNumbers([marketValue, negateDecimalNumber(basis)]);
   return textOf(
     normalized(
       times(
@@ -269,6 +267,25 @@ function gainPercent(market: Money, book: Money): string {
       ),
     ),
   );
+}
+
+/** An empty cost inventory can still describe a known zero in the lot's cost currency. */
+function displayedBookValue(
+  book: unknown,
+  units: Money,
+  costCurrency: string,
+): unknown {
+  if (
+    costCurrency &&
+    book !== null &&
+    typeof book === "object" &&
+    !Array.isArray(book) &&
+    Object.keys(book).length === 0 &&
+    Object.values(units).some((amount) => !isZero(amount))
+  ) {
+    return { [costCurrency]: "0" };
+  }
+  return book;
 }
 
 /** What one row is worth: its cells, its quote, book value and market value. */
@@ -378,6 +395,7 @@ function holdingsValuation(options: {
       recordPlaces(heldIn, Number(row[costPlacesAt]));
       const cells = row.flatMap((cell, index) => {
         if (HELPER_COLUMNS.has(headers[index]!)) return [];
+        if (index === bookAt) return [displayedBookValue(cell, units, heldIn)];
         return [
           index === costAt && typeof cell === "string"
             ? formatDerivedDecimal(cell, heldIn)
@@ -410,11 +428,16 @@ function holdingsValuation(options: {
         groups.set(lot.heldIn, group);
       }
       kept = ["units", "book_value"];
-      valued = [...groups.values()].map((group) => {
+      valued = [...groups.entries()].map(([heldIn, group]) => {
         const units = addMoney(group.map((lot) => lot.units));
         const book = addMoney(group.map((lot) => lot.book));
         const market = addMoney(group.map((lot) => lot.market));
-        return { cells: [units, book], price: "", book, market };
+        return {
+          cells: [units, displayedBookValue(book, units, heldIn)],
+          price: "",
+          book,
+          market,
+        };
       });
     }
     const bookColumn = kept.indexOf("book_value");

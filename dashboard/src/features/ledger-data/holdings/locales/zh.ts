@@ -68,6 +68,11 @@ const zhHoldings: Record<string, TranslationEntry> = {
     description:
       "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
   },
+  "page.holdings.percentageNotApplicable": {
+    message: "不适用",
+    description:
+      "Accessible label for a holding's profit percentage when its basis is zero",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "查询未返回数据",
     description: "Message when query returns empty result",

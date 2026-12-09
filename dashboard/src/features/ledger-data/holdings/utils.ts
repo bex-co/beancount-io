@@ -34,7 +34,9 @@ export function formatHoldingsInventory(
 ) {
   const entries = formatInventoryEntries(value);
   if (!isValueColumn(column)) return entries;
-  return entries.map(({ currency, amount }) => {
+  return entries.map((entry) => {
+    const { currency, amount } = entry;
+    if (column === "book_value" && amount === "0") return entry;
     const minorDigits = currencyMinorDigits(currency);
     return {
       currency,

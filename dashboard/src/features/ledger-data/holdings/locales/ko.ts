@@ -68,6 +68,11 @@ const koHoldings: Record<string, TranslationEntry> = {
     description:
       "Note above the Holdings table naming the commodity→cost currency pairs the ledger has no price directive for; those lots are valued at cost",
   },
+  "page.holdings.percentageNotApplicable": {
+    message: "해당 없음",
+    description:
+      "Accessible label for a holding's profit percentage when its basis is zero",
+  },
   "page.holdings.noDataReturnedFromQuery": {
     message: "쿼리에서 반환된 데이터가 없습니다",
     description: "Message when query returns empty result",
