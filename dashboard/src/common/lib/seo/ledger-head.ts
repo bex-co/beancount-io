@@ -125,25 +125,33 @@ export function createLedgerHead(
     pathname,
     search: match.search as Record<string, unknown>,
   };
-  let canonical: string | undefined;
-  if (seoKey === "ledgerAsk") canonical = getLedgerAgentCanonicalUrl(params);
+  let stableCanonical: string | undefined;
+  if (seoKey === "ledgerAsk")
+    stableCanonical = getLedgerAgentCanonicalUrl(params);
   else if (params.commitSha)
-    canonical = getLedgerCommitCanonicalUrl({
+    stableCanonical = getLedgerCommitCanonicalUrl({
       ...params,
       commitSha: params.commitSha,
     });
   else if (params.entryHash)
-    canonical = getLedgerEntryCanonicalUrl({
+    stableCanonical = getLedgerEntryCanonicalUrl({
       ...params,
       entryHash: params.entryHash,
     });
   else if (isFileBlob) {
-    canonical = getLedgerFileCanonicalUrl({
+    stableCanonical = getLedgerFileCanonicalUrl({
       ...params,
       branch: params.branch || "main",
       filePath: params._splat || "",
     });
-  } else if (!noIndex) canonical = getSelfCanonicalUrl(canonicalLocation);
+  }
+  // Apply the same language and search policy to every indexable ledger page.
+  const canonical = noIndex
+    ? stableCanonical
+    : getSelfCanonicalUrl({
+        ...canonicalLocation,
+        pathname: stableCanonical ?? pathname,
+      });
 
   const { meta } = createHeadMeta(
     i18n,
@@ -156,7 +164,7 @@ export function createLedgerHead(
   if (ledger?.private === false)
     meta.push({
       name: "apple-itunes-app",
-      content: `app-id=1527950512, app-argument=${canonical ?? getSelfCanonicalUrl(canonicalLocation)}`,
+      content: `app-id=1527950512, app-argument=${stableCanonical ?? canonical ?? getSelfCanonicalUrl(canonicalLocation)}`,
     });
   const links: Array<{ rel: string; href: string; hrefLang?: string }> = [];
   if (canonical) links.push({ rel: "canonical", href: canonical });

@@ -164,7 +164,7 @@ describe("ledger route metadata", () => {
           routeId: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
           pathname:
             "/ledger/open_ledger/stock-example/files/blob/main/accounts/stock.bean",
-          search: { editMode: true },
+          search: { editMode: true, lang: "de" },
         },
       },
       "ledgerFiles",
@@ -237,7 +237,77 @@ describe("ledger route metadata", () => {
       "Private transaction narration",
     );
     expect(head.links.find((link) => link.rel === "canonical")?.href).toBe(
-      "https://beancount.io/ledger/open_ledger/stock-example/entry/abc123",
+      "https://beancount.io/ledger/open_ledger/stock-example/entry/abc123?lang=en",
+    );
+  });
+
+  describe.each([
+    {
+      name: "commit",
+      seoKey: "ledgerCommit",
+      path: "/commit/deadbeef",
+      route: "/commit/$commitSha",
+      params: { commitSha: "deadbeef" },
+    },
+    {
+      name: "entry",
+      seoKey: "ledgerEntry",
+      path: "/entry/abc123",
+      route: "/entry/$entryHash",
+      params: { entryHash: "abc123" },
+    },
+    {
+      name: "file",
+      seoKey: "ledgerFiles",
+      path: "/files/blob/main/books/Read%20me.md",
+      route: "/files/blob/$branch/$",
+      params: { branch: "main", _splat: "books/Read me.md" },
+    },
+    {
+      name: "Ask",
+      seoKey: "ledgerAsk",
+      path: "/agent",
+      route: "/agent",
+      params: {},
+    },
+  ])("$name canonical", ({ seoKey, path, route, params }) => {
+    it.each(["de", "zz", undefined])(
+      "preserves only a supported lang (%s)",
+      (lang) => {
+        const input = args();
+        const pathname = `/ledger/open_ledger/stock-example${path}`;
+        const plainUrl = `https://beancount.io${pathname}`;
+        const head = createLedgerHead(
+          {
+            ...input,
+            params: { ...input.params, ...params },
+            match: {
+              ...input.match,
+              pathname,
+              routeId: `/ledger/$ledgerOwner/$ledgerName${route}`,
+              search: { lang, lineNumber: 12, utm_source: "share" },
+            },
+          },
+          seoKey,
+        );
+        const href = lang === "de" ? `${plainUrl}?lang=de` : plainUrl;
+        expect(head.links.filter((link) => link.rel === "canonical")).toEqual([
+          { rel: "canonical", href },
+        ]);
+        expect(head.links).toContainEqual({
+          rel: "alternate",
+          hrefLang: "de",
+          href: `${plainUrl}?lang=de`,
+        });
+        expect(head.links).toContainEqual({
+          rel: "alternate",
+          hrefLang: "x-default",
+          href: plainUrl,
+        });
+        expect(values(head, "apple-itunes-app")).toEqual([
+          `app-id=1527950512, app-argument=${plainUrl}`,
+        ]);
+      },
     );
   });
 

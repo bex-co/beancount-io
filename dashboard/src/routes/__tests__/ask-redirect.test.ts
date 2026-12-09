@@ -45,4 +45,15 @@ describe("/ask lands on /agent", () => {
   it("drops a blank question", () => {
     expect(destination({ q: "" }).search).toEqual({});
   });
+
+  it("keeps a supported language with the question", () => {
+    expect(destination({ q: "Rent?", lang: "ru" }).search).toEqual({
+      q: "Rent?",
+      lang: "ru",
+    });
+  });
+
+  it("drops an unsupported language", () => {
+    expect(destination({ lang: "zz" }).search).toEqual({});
+  });
 });
