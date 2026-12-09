@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { ReportErrorState } from "@/common/components/state-components";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { getClickableRowProps } from "@/common/components/clickable-row";
+import { AccountPath } from "@/common/components/account-name";
 import { Amount } from "@/common/components/amount";
 import { holdingsPricesStatement } from "./holdings-statement";
 import type { HoldingsValuation, ValuedHoldings } from "./holdings-valuation";
@@ -349,7 +350,7 @@ export const DatasetTable = React.memo(
                   <TableHead
                     key={header}
                     className={cn(
-                      "text-xs font-medium text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5",
+                      "text-xs font-medium text-muted-foreground whitespace-nowrap px-2.5 lg:px-3 py-2.5 lg:whitespace-normal lg:[overflow-wrap:normal]",
                       numericColumns[index] && "text-end",
                     )}
                   >
@@ -421,7 +422,8 @@ export const DatasetTable = React.memo(
                           }
                           className={cn(
                             "text-xs sm:text-sm font-mono whitespace-nowrap px-2.5 lg:px-3 py-2 tabular-nums",
-                            isAccountColumn ? "font-medium text-primary" : "",
+                            isAccountColumn &&
+                              "font-medium text-primary lg:max-w-72 lg:wrap-anywhere lg:whitespace-normal",
                             numericColumns[cellIndex] && "text-end",
                             pct && num !== null && num > 0 && "text-gain",
                             pct && num !== null && num < 0 && "text-loss",
@@ -435,10 +437,14 @@ export const DatasetTable = React.memo(
                                 ledgerName,
                                 accountName,
                               }}
-                              className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              aria-label={accountName}
+                              className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-block lg:max-w-72 lg:align-middle"
                               onClick={(event) => event.stopPropagation()}
                             >
-                              {cellValue}
+                              <AccountPath
+                                account={accountName}
+                                className="max-lg:[&_wbr]:hidden"
+                              />
                             </Link>
                           ) : (
                             cellValue

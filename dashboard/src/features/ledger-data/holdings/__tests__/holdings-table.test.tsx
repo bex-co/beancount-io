@@ -204,6 +204,47 @@ describe("DatasetTable", () => {
       expect(screen.getByText("-500.00")).toBeInTheDocument();
     });
 
+    it("wraps an account path while keeping the full link and amount", () => {
+      const account =
+        "Assets:US:Vanguard:TotalInternationalStockIndexFundAdmiralShares:JointTaxable";
+      vi.mocked(useQuery).mockReturnValue({
+        data: {
+          queryShell: {
+            resultType: "table",
+            table: {
+              types: [{ name: "account" }, { name: "market_value" }],
+              rows: [[account, { EUR: "12392812000.00" }]],
+            },
+            text: null,
+          },
+        },
+        loading: false,
+        error: undefined,
+      });
+
+      render(
+        <DatasetTable
+          query={mockQuery}
+          ledgerId={mockLedgerId}
+          ariaLabel="Holdings"
+        />,
+      );
+
+      const link = screen.getByRole("link", { name: account });
+      expect(link).toHaveTextContent(account);
+      expect(link.querySelectorAll("wbr")).toHaveLength(
+        account.split(":").length - 1,
+      );
+      expect(link.closest("td")).toHaveClass(
+        "lg:max-w-72",
+        "lg:whitespace-normal",
+      );
+      expect(screen.getByText("12392812000.00").closest("td")).toHaveClass(
+        "whitespace-nowrap",
+        "text-end",
+      );
+    });
+
     it("retains a zero-valued grouped position through the real table (w4/1064)", () => {
       vi.mocked(useQuery).mockReturnValue({
         data: {
