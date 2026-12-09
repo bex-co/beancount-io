@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { summarizeTransaction } from "@/common/lib/beancount/transaction-summary";
-import { DirectiveType, type JournalTransaction } from "@/common/types/journal";
+import {
+  DirectiveType,
+  type JournalPosting,
+  type JournalTransaction,
+} from "@/common/types/journal";
 import { moneyFlow, shortAccountNames } from "../journal-money-flow";
 
 describe("compact account pairs", () => {
@@ -15,7 +19,12 @@ describe("compact account pairs", () => {
 });
 
 function transaction(
-  legs: [account: string, number: string, currency?: string][],
+  legs: [
+    account: string,
+    number: string,
+    currency?: string,
+    valuation?: Pick<JournalPosting, "cost" | "price">,
+  ][],
 ): JournalTransaction {
   return {
     entry_hash: "test",
@@ -24,9 +33,10 @@ function transaction(
     flag: "*",
     tags: [],
     links: [],
-    postings: legs.map(([account, number, currency = "USD"]) => ({
+    postings: legs.map(([account, number, currency = "USD", valuation]) => ({
       account,
       units: { number, currency },
+      ...valuation,
     })),
   };
 }
@@ -102,8 +112,118 @@ describe("moneyFlow", () => {
       incomeRoot: "Income",
       expensesRoot: "Expenses",
     });
-    return moneyFlow(legs, { accountFilter, change: amounts[0]?.value });
+    return moneyFlow(legs, { accountFilter, change: amounts[0] });
   }
+
+  const checking = "Assets:US:BofA:Checking";
+  const allowance = "Assets:US:Federal:PreTax401k";
+  const allowanceExpense = "Expenses:Taxes:Y2016:US:Federal:PreTax401k";
+  const vacation = "Assets:US:Hoogle:Vacation";
+  const vacationIncome = "Income:US:Hoogle:Vacation";
+  const multiUnitPayroll = transaction([
+    [salary, "-4615.38"],
+    [checking, "1350.60"],
+    [cash, "1200.00"],
+    [allowance, "-1200.00", "IRAUSD"],
+    [allowanceExpense, "1200.00", "IRAUSD"],
+    [vacation, "5", "VACHR"],
+    [vacationIncome, "-5", "VACHR"],
+  ]);
+
+  it.each([
+    [vacation, { VACHR: "5" }, [vacationIncome, vacation]],
+    [vacationIncome, { VACHR: "-5" }, [vacationIncome, vacation]],
+    [allowance, { IRAUSD: "-1200.00" }, [allowance, allowanceExpense]],
+    [allowanceExpense, { IRAUSD: "1200.00" }, [allowance, allowanceExpense]],
+    [cash, { USD: "1200.00" }, [salary, cash]],
+  ] as const)("uses the payroll leg for %s", (account, change, accounts) => {
+    const expected = { accounts, directed: true, more: 5 };
+    expect.soft(filteredFlow(multiUnitPayroll, account)).toEqual(expected);
+    expect(
+      moneyFlow(multiUnitPayroll, {
+        accountFilter: "",
+        change: undefined,
+        register: { account, withChildren: false },
+        registerChange: change,
+      }),
+    ).toEqual(expected);
+  });
+
+  it("keeps a costed purchase ahead of its commission in the cash register", () => {
+    const shares = "Assets:Broker:ITOT";
+    const purchase = transaction([
+      [cash, "-1005.00"],
+      [
+        shares,
+        "10",
+        "ITOT",
+        {
+          cost: { number: "100.00", currency: "USD", date: "2026-07-01" },
+          price: { number: "95", currency: "EUR" },
+        },
+      ],
+      ["Expenses:Commissions", "5.00"],
+    ]);
+    expect(
+      moneyFlow(purchase, {
+        accountFilter: "",
+        change: undefined,
+        register: { account: cash, withChildren: false },
+        registerChange: { USD: "-1005.00" },
+      }),
+    ).toEqual({ accounts: [cash, shares], directed: true, more: 1 });
+  });
+
+  it("uses a priced posting’s weight when another unit comes first", () => {
+    const shares = "Assets:Broker:ITOT";
+    const purchase = transaction([
+      ["Equity:Opening", "-20", "EUR"],
+      ["Expenses:Food", "20", "EUR"],
+      [cash, "-100.00"],
+      [shares, "1", "ITOT", { price: { number: "100.00", currency: "USD" } }],
+    ]);
+    expect(filteredFlow(purchase, cash)).toEqual({
+      accounts: [cash, shares],
+      directed: true,
+      more: 2,
+    });
+  });
+
+  it("uses the sold lot’s cost currency when its register displays shares", () => {
+    const shares = "Assets:Broker:ITOT";
+    const sale = transaction([
+      ["Equity:Opening", "-20", "EUR"],
+      ["Expenses:Food", "20", "EUR"],
+      [
+        shares,
+        "-1",
+        "ITOT",
+        { cost: { number: "100.00", currency: "USD", date: "2026-07-01" } },
+      ],
+      [cash, "100.00"],
+    ]);
+    expect(
+      moneyFlow(sale, {
+        accountFilter: "",
+        change: undefined,
+        register: { account: shares, withChildren: false, conversion: "units" },
+        registerChange: { ITOT: "-1" },
+      }),
+    ).toEqual({ accounts: [shares, cash], directed: true, more: 2 });
+  });
+
+  it("keeps the prior counterpart when there is no matching weight", () => {
+    const foreignCash = "Assets:Cash:EUR";
+    const exchange = transaction([
+      [cash, "-100.00"],
+      [foreignCash, "90.00", "EUR"],
+    ]);
+    expect(filteredFlow(exchange, cash)).toEqual({
+      accounts: [cash, foreignCash],
+      directed: true,
+      more: 0,
+    });
+  });
 
   it.each([
     { filter: cash, accounts: [salary, cash] },
@@ -156,7 +276,10 @@ describe("moneyFlow", () => {
       [bank, "50.00"],
       [cash, "1150.00"],
     ]);
-    const scope = { accountFilter: bank, change: -1150 };
+    const scope = {
+      accountFilter: bank,
+      change: { currency: "USD", value: -1150 },
+    };
     expect(
       moneyFlow(transfer, {
         ...scope,

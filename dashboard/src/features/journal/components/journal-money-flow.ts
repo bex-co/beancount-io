@@ -1,4 +1,8 @@
-import type { JournalTransaction } from "@/common/types/journal";
+import type {
+  JournalPosting,
+  JournalTransaction,
+} from "@/common/types/journal";
+import type { CurrencyAmount } from "@/common/lib/beancount/currency-amount";
 import { makeAccountMatcher } from "@/common/lib/beancount/transaction-summary";
 import { accountMatchesJournalSelection } from "../lib/derive-account-units";
 import type { JournalRegister, JournalTableItem } from "./journal-register";
@@ -9,12 +13,19 @@ export type MoneyFlow = {
   more: number;
 };
 
+const postingSign = (posting: JournalPosting) =>
+  Math.sign(Number(posting.units?.number));
+
+// Beancount balances in the cost currency first, then the price, then units.
+const weightCurrency = (posting: JournalPosting) =>
+  posting.cost?.currency ?? posting.price?.currency ?? posting.units?.currency;
+
 /** Names the first distinct source and destination, or lists the accounts when a direction is unavailable. */
 export function moneyFlow(
   transaction: JournalTransaction,
   scope?: {
     accountFilter: string;
-    change: number | undefined;
+    change: CurrencyAmount | undefined;
     register?: JournalRegister;
     registerChange?: JournalTableItem["change"];
   },
@@ -32,7 +43,7 @@ export function moneyFlow(
   const from = new Set<string>();
   const to = new Set<string>();
   for (const posting of postings) {
-    const side = Number(posting.units?.number) < 0 ? from : to;
+    const side = postingSign(posting) < 0 ? from : to;
     side.add(posting.account);
   }
 
@@ -52,16 +63,43 @@ export function moneyFlow(
       // Follow the first displayed change when the row holds multiple units.
       const change =
         register && scope.registerChange
-          ? Object.values(scope.registerChange)
-              .map(Number)
-              .find((value) => value > 0 || value < 0)
+          ? Object.entries(scope.registerChange)
+              .map(([currency, amount]) => ({
+                currency,
+                value: Number(amount),
+              }))
+              .find(({ value }) => value > 0 || value < 0)
           : scope.change;
-      if (change) {
-        const incoming = change > 0;
+      if (change?.value) {
+        const incoming = change.value > 0;
+        const direction = incoming ? 1 : -1;
         const scopedSide = incoming ? to : from;
         const otherSide = incoming ? from : to;
-        const scopedAccount = [...scopedSide].find(matches);
-        const other = [...otherSide].find((account) => !matches(account));
+        const scopedPostings = postings.filter(
+          (posting) =>
+            postingSign(posting) === direction && matches(posting.account),
+        );
+        const changedPosting =
+          scopedPostings.find(
+            (posting) => posting.units?.currency === change.currency,
+          ) ??
+          scopedPostings.find(
+            (posting) => weightCurrency(posting) === change.currency,
+          ) ??
+          scopedPostings[0];
+        const weight = changedPosting && weightCurrency(changedPosting);
+        const preferred = weight
+          ? postings.find(
+              (posting) =>
+                postingSign(posting) === -direction &&
+                !matches(posting.account) &&
+                weightCurrency(posting) === weight,
+            )?.account
+          : undefined;
+        const scopedAccount =
+          changedPosting?.account ?? [...scopedSide].find(matches);
+        const other =
+          preferred ?? [...otherSide].find((account) => !matches(account));
         if (scopedAccount && other) {
           return show(
             incoming ? [other, scopedAccount] : [scopedAccount, other],

@@ -129,7 +129,7 @@ function LineRows({
       transaction
         ? moneyFlow(transaction, {
             accountFilter: money.accountFilter,
-            change: summary?.amounts[0]?.value,
+            change: summary?.amounts[0],
             register,
             registerChange: item.change,
           })
