@@ -64,6 +64,8 @@ describe("report series rows (w31-routine/392)", () => {
             return type.getFields();
           })(),
         )
+          // Omitted account names are report metadata, separate from series rows.
+          .filter((child) => child.name !== "unrootedAccounts")
           .map((child) => child.type)
           .filter(isList);
     expect(series.length).toBeGreaterThan(0);

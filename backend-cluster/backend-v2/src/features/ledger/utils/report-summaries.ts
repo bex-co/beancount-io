@@ -91,6 +91,8 @@ export interface BalanceSheetSummary {
   readonly otherCurrencies?: OtherCurrencies;
   /** Present only when the requested conversion did not reach everything. */
   readonly missingPrices?: readonly MissingPrice[];
+  /** Posted accounts omitted because they sit outside the entry file's roots. */
+  readonly unrootedAccounts?: readonly string[];
   readonly assets: number;
   readonly liabilities: number;
   readonly equity: number;
@@ -124,6 +126,8 @@ export interface IncomeStatementSummary {
   readonly otherCurrencies?: OtherCurrencies;
   /** Present only when the requested conversion did not reach everything. */
   readonly missingPrices?: readonly MissingPrice[];
+  /** Posted accounts omitted because they sit outside the entry file's roots. */
+  readonly unrootedAccounts?: readonly string[];
   readonly byAccount: readonly AccountBalance[];
 }
 
@@ -454,6 +458,9 @@ export function summarizeBalanceSheet(
           : "latest-price",
     ...others,
     ...missingPrices(requested, currency, namesOf(others), accounts),
+    ...(data.unrooted_accounts?.length && {
+      unrootedAccounts: data.unrooted_accounts,
+    }),
     assets,
     liabilities,
     equity,
@@ -520,6 +527,9 @@ export function summarizeIncomeStatement(
       namesOf(others),
       accounts,
     ),
+    ...(data.unrooted_accounts?.length && {
+      unrootedAccounts: data.unrooted_accounts,
+    }),
     byAccount: [
       ...flattenHierarchy(data.income_hierarchy_data, currency),
       ...flattenHierarchy(data.expenses_hierarchy_data, currency),

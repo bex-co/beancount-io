@@ -127,6 +127,13 @@ class BalanceSheetData {
 
   @Field(() => SerializableTreeNode)
   equityHierarchyData: SerializableTreeNode;
+
+  @Field(() => [String], {
+    nullable: true,
+    description:
+      "Posted accounts omitted because they sit outside the entry file's roots.",
+  })
+  unrootedAccounts?: string[];
 }
 
 @ObjectType()
@@ -145,6 +152,13 @@ class IncomeStatementData {
 
   @Field(() => SerializableTreeNode)
   expensesHierarchyData: SerializableTreeNode;
+
+  @Field(() => [String], {
+    nullable: true,
+    description:
+      "Posted accounts omitted because they sit outside the entry file's roots.",
+  })
+  unrootedAccounts?: string[];
 }
 
 @ObjectType()
@@ -164,17 +178,24 @@ class TrialBalanceData {
   @Field(() => SerializableTreeNode)
   assetsHierarchyData: SerializableTreeNode;
 
+  @Field(() => [SerializableTreeNode], {
+    nullable: true,
+    description:
+      "Trees for posted accounts outside the entry file's five roots, sorted by root.",
+  })
+  otherHierarchyData?: SerializableTreeNode[];
+
   @Field(() => GraphQLJSONObject, {
     nullable: true,
     description:
-      "What valuing leaves the five roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion); the roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.",
+      "What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.",
   })
   valuationAdjustment: Record<string, string> | null;
 
   @Field(() => GraphQLJSONObject, {
     nullable: true,
     description:
-      "The rest of what the five roots leave unbalanced, negated per currency: the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none; null whenever valuationAdjustment is.",
+      "The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none. Null whenever valuationAdjustment is.",
   })
   roundingResidual: Record<string, string> | null;
 }
@@ -603,6 +624,9 @@ export class LedgerFinanceQueryResolver {
       })),
       incomeHierarchyData: this.mapTreeNode(data.income_hierarchy_data),
       expensesHierarchyData: this.mapTreeNode(data.expenses_hierarchy_data),
+      ...(data.unrooted_accounts?.length && {
+        unrootedAccounts: data.unrooted_accounts,
+      }),
     };
   }
 
@@ -649,6 +673,9 @@ export class LedgerFinanceQueryResolver {
         data.liabilities_hierarchy_data,
       ),
       equityHierarchyData: this.mapTreeNode(data.equity_hierarchy_data),
+      ...(data.unrooted_accounts?.length && {
+        unrootedAccounts: data.unrooted_accounts,
+      }),
     };
   }
 
@@ -679,6 +706,11 @@ export class LedgerFinanceQueryResolver {
       equityHierarchyData: this.mapTreeNode(data.equity_hierarchy_data),
       expensesHierarchyData: this.mapTreeNode(data.expenses_hierarchy_data),
       assetsHierarchyData: this.mapTreeNode(data.assets_hierarchy_data),
+      ...(data.other_hierarchy_data?.length && {
+        otherHierarchyData: data.other_hierarchy_data.map((tree) =>
+          this.mapTreeNode(tree),
+        ),
+      }),
       // A ledger service older than w1/291 (w1/305) sends no line.
       valuationAdjustment: data.valuation_adjustment ?? null,
       roundingResidual: data.rounding_residual ?? null,

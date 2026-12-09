@@ -65,6 +65,7 @@ it("describes the trial balance it returns", () => {
   )!;
   expect(trial).not.toContain("debit and credit totals —");
   expect(trial).toContain("signed trees under the five roots");
+  expect(trial).toContain("other_hierarchy_data");
 });
 
 it("does not call a merged or rejected pull request created", () => {

@@ -66,10 +66,13 @@ const rounded = {
   rounding_residual: { USD: "0.004" },
 };
 const envelope = (data: unknown) => ({ data: { success: true, data } });
+const extra = root("Vermögen", { USD: "3000.00" });
 let resolver: LedgerFinanceQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
-async function fixture(payload: typeof valued) {
+async function fixture(
+  payload: typeof valued & { other_hierarchy_data?: ReturnType<typeof root>[] },
+) {
   const auth = new AuthorizationService(
     { check: jest.fn().mockResolvedValue(true) },
     jest.fn(),
@@ -107,8 +110,20 @@ async function fixture(payload: typeof valued) {
   return {
     reports,
     /** The trial balance's adjustment line and equity root on one surface. */
-    read: async (surface: string, query: Record<string, string>) => {
+    read: async (
+      surface: string,
+      query: Record<string, string>,
+      includeOther = false,
+    ) => {
       const search = new URLSearchParams(query).toString();
+      const extraRoots = (body: typeof payload) =>
+        includeOther && {
+          other:
+            body.other_hierarchy_data?.map(({ account, balance_children }) => ({
+              account,
+              balanceChildren: balance_children,
+            })) ?? null,
+        };
       if (surface === "rest") {
         const response = await fetch(
           `${rest.url}/api-gateway/v1/ledgers/alice/main/trial-balance?${search}`,
@@ -119,6 +134,7 @@ async function fixture(payload: typeof valued) {
           line: body.valuation_adjustment,
           rounding: body.rounding_residual,
           equity: body.equity_hierarchy_data.balance_children,
+          ...extraRoots(body),
         };
       }
       if (surface === "mcp") {
@@ -132,6 +148,7 @@ async function fixture(payload: typeof valued) {
           line: body.valuation_adjustment,
           rounding: body.rounding_residual,
           equity: body.equity_hierarchy_data.balance_children,
+          ...extraRoots(body),
         };
       }
       const args = Object.entries(query)
@@ -139,7 +156,7 @@ async function fixture(payload: typeof valued) {
         .join("");
       const result = await graphql({
         schema,
-        source: `{ getLedgerTrialBalance(ledgerId: "alice/main"${args}) { valuationAdjustment roundingResidual equityHierarchyData { balanceChildren } } }`,
+        source: `{ getLedgerTrialBalance(ledgerId: "alice/main"${args}) { valuationAdjustment roundingResidual equityHierarchyData { balanceChildren } ${includeOther ? "otherHierarchyData { account balanceChildren }" : ""} } }`,
         contextValue: { identity: pinnedReadToken },
       });
       expect(result.errors).toBeUndefined();
@@ -147,11 +164,13 @@ async function fixture(payload: typeof valued) {
         valuationAdjustment: unknown;
         roundingResidual: unknown;
         equityHierarchyData: { balanceChildren: unknown };
+        otherHierarchyData?: unknown;
       };
       return {
         line: data.valuationAdjustment,
         rounding: data.roundingResidual,
         equity: data.equityHierarchyData.balanceChildren,
+        ...(includeOther && { other: data.otherHierarchyData }),
       };
     },
     close: async () => {
@@ -163,6 +182,24 @@ async function fixture(payload: typeof valued) {
 }
 
 describe.each(["rest", "gql", "mcp"])("the trial balance via %s", (surface) => {
+  it("returns additional account roots beside the named roots", async () => {
+    const f = await fixture({
+      ...valued,
+      valuation_adjustment: {},
+      other_hierarchy_data: [extra],
+    });
+    try {
+      expect(await f.read(surface, { conversion: "at_cost" }, true)).toEqual({
+        line: {},
+        rounding: {},
+        equity: { USD: "-1000.00" },
+        other: [{ account: "Vermögen", balanceChildren: { USD: "3000.00" } }],
+      });
+    } finally {
+      await f.close();
+    }
+  });
+
   it("returns the valuation adjustment beside the trees", async () => {
     const f = await fixture(valued);
     try {

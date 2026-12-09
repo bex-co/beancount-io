@@ -121,16 +121,17 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Get the trial balance
 
-     Each account's balance per currency, as signed trees under the five roots (Assets, Liabilities,
-    Equity, Income, Expenses): debits positive, credits negative. No debit or credit totals are
-    returned. Valued in a currency or at cost or value, the roots plus two lines sum to zero.
-    `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a
-    currency's translation, at cost a priced exchange's conversion); the equity tree leaves the time
-    filter's conversion booking to it. `rounding_residual` is the rounding Beancount's tolerance
-    accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004
-    USD`), valued like the roots; with a time filter it starts at the period's first day. Both are null
-    under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the
-    conversion could not value.
+     Each account's balance per currency, as signed trees under the five roots the ledger configures
+    (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits
+    negative. Posted accounts outside those roots are returned as additional trees in
+    `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or
+    value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves
+    unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced
+    exchange's conversion). The equity tree leaves the time filter's conversion booking to it.
+    `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs
+    (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time
+    filter it starts at the period's first day. Both are null under `units` and `units_by_cost`, with
+    ledger errors, and while a root holds a commodity the conversion could not value.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -195,16 +196,17 @@ def sync(
 ) -> Any | V1Error | None:
     """Get the trial balance
 
-     Each account's balance per currency, as signed trees under the five roots (Assets, Liabilities,
-    Equity, Income, Expenses): debits positive, credits negative. No debit or credit totals are
-    returned. Valued in a currency or at cost or value, the roots plus two lines sum to zero.
-    `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a
-    currency's translation, at cost a priced exchange's conversion); the equity tree leaves the time
-    filter's conversion booking to it. `rounding_residual` is the rounding Beancount's tolerance
-    accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004
-    USD`), valued like the roots; with a time filter it starts at the period's first day. Both are null
-    under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the
-    conversion could not value.
+     Each account's balance per currency, as signed trees under the five roots the ledger configures
+    (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits
+    negative. Posted accounts outside those roots are returned as additional trees in
+    `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or
+    value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves
+    unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced
+    exchange's conversion). The equity tree leaves the time filter's conversion booking to it.
+    `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs
+    (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time
+    filter it starts at the period's first day. Both are null under `units` and `units_by_cost`, with
+    ledger errors, and while a root holds a commodity the conversion could not value.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -264,16 +266,17 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Get the trial balance
 
-     Each account's balance per currency, as signed trees under the five roots (Assets, Liabilities,
-    Equity, Income, Expenses): debits positive, credits negative. No debit or credit totals are
-    returned. Valued in a currency or at cost or value, the roots plus two lines sum to zero.
-    `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a
-    currency's translation, at cost a priced exchange's conversion); the equity tree leaves the time
-    filter's conversion booking to it. `rounding_residual` is the rounding Beancount's tolerance
-    accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004
-    USD`), valued like the roots; with a time filter it starts at the period's first day. Both are null
-    under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the
-    conversion could not value.
+     Each account's balance per currency, as signed trees under the five roots the ledger configures
+    (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits
+    negative. Posted accounts outside those roots are returned as additional trees in
+    `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or
+    value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves
+    unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced
+    exchange's conversion). The equity tree leaves the time filter's conversion booking to it.
+    `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs
+    (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time
+    filter it starts at the period's first day. Both are null under `units` and `units_by_cost`, with
+    ledger errors, and while a root holds a commodity the conversion could not value.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -336,16 +339,17 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Get the trial balance
 
-     Each account's balance per currency, as signed trees under the five roots (Assets, Liabilities,
-    Equity, Income, Expenses): debits positive, credits negative. No debit or credit totals are
-    returned. Valued in a currency or at cost or value, the roots plus two lines sum to zero.
-    `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a
-    currency's translation, at cost a priced exchange's conversion); the equity tree leaves the time
-    filter's conversion booking to it. `rounding_residual` is the rounding Beancount's tolerance
-    accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004
-    USD`), valued like the roots; with a time filter it starts at the period's first day. Both are null
-    under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the
-    conversion could not value.
+     Each account's balance per currency, as signed trees under the five roots the ledger configures
+    (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits
+    negative. Posted accounts outside those roots are returned as additional trees in
+    `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or
+    value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves
+    unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced
+    exchange's conversion). The equity tree leaves the time filter's conversion booking to it.
+    `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs
+    (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time
+    filter it starts at the period's first day. Both are null under `units` and `units_by_cost`, with
+    ledger errors, and while a root holds a commodity the conversion could not value.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

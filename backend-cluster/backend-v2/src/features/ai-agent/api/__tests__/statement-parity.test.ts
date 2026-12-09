@@ -220,6 +220,41 @@ async function fixture() {
 }
 
 describe("statement adapter contracts", () => {
+  it.each(fixtures.filter(({ path }) => path.startsWith("statements/")))(
+    "identifies the accounts omitted by $field in both statement shapes",
+    async (entry) => {
+      const f = await fixture();
+      const omitted = ["Vermögen:Bank:Girokonto"];
+      f.reports[entry.field].mockResolvedValue(
+        envelope({ ...entry.payload, unrooted_accounts: omitted }),
+      );
+      try {
+        const graph = await f.gql(
+          `${entry.field}(ledgerId: "alice/main") { unrootedAccounts }`,
+        );
+        expect(graph.errors).toBeUndefined();
+        expect(graph.data?.[entry.field]).toEqual({
+          unrootedAccounts: omitted,
+        });
+        const fullPath = `${entry.path}?shape=fava`;
+        for (const result of [
+          await f.mcp(fullPath),
+          await (await f.rest(fullPath)).json(),
+        ]) {
+          expect(result).toMatchObject({ unrooted_accounts: omitted });
+        }
+        for (const result of [
+          await f.mcp(entry.path),
+          await (await f.rest(entry.path)).json(),
+        ]) {
+          expect(result).toMatchObject({ unrootedAccounts: omitted });
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it.each(
     fixtures.flatMap((entry) =>
       [false, true].map((filtered) => ({ ...entry, filtered })),
