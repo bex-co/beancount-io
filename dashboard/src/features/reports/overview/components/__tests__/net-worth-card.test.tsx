@@ -744,6 +744,46 @@ describe("NetWorthCard monthly change", () => {
   );
 
   it.each([
+    {
+      from: "1000",
+      to: "1500",
+      text: "+500 USD · +50%",
+      color: "text-emerald-700",
+    },
+    {
+      from: "-1000",
+      to: "-500",
+      text: "+500 USD · +50%",
+      color: "text-emerald-700",
+    },
+    { from: "-1000", to: "500", text: "+1500 USD", color: "text-emerald-700" },
+    { from: "1000", to: "-500", text: "-1500 USD", color: "text-rose-700" },
+    { from: "0", to: "500", text: "+500 USD", color: "text-emerald-700" },
+    {
+      from: "1000",
+      to: "0",
+      text: "-1000 USD · -100%",
+      color: "text-rose-700",
+    },
+    {
+      from: "-1000",
+      to: "0",
+      text: "+1000 USD · +100%",
+      color: "text-emerald-700",
+    },
+  ])("compares $from with $to as $text", ({ from, to, text, color }) => {
+    renderCard([
+      { date: "2016-01-31", balance: { USD: from } },
+      { date: "2016-02-29", balance: { USD: to } },
+    ]);
+    const badge = screen.getByText(
+      "page.overview.fromPreviousMonth",
+    ).previousElementSibling;
+    expect(badge?.textContent).toBe(text);
+    expect(badge).toHaveClass(color);
+  });
+
+  it.each([
     { balance: "1000", shareText: "· 0%" },
     { balance: "1200", shareText: "· +20%" },
     { balance: "800", shareText: "· -20%" },

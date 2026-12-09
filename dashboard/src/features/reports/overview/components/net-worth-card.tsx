@@ -35,6 +35,7 @@ import type { DataSeries } from "../lib/overview-utils";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import {
   amountDifference,
+  changeRatio,
   type CurrencyAmount,
   getBalanceAmounts,
   getComparableAmount,
@@ -418,18 +419,21 @@ export function NetWorthCard({
   // The exact subtraction normalizes signed zero.
   const rising = change !== null && isPositiveDecimalNumber(change);
   const falling = change?.startsWith("-") ?? false;
-  // The change as a share of last month, when last month held something to
-  // be a share of. A ratio, so the doubles are fine here.
-  const previousValue = previousComparable
-    ? Number(previousComparable.exact ?? previousComparable.value)
-    : 0;
+  const ratio =
+    latestComparable && previousComparable && change !== null
+      ? changeRatio(
+          previousComparable.value,
+          latestComparable.value,
+          Number(change),
+        )
+      : null;
   const changeShare =
-    change !== null && previousValue !== 0
+    ratio !== null
       ? new Intl.NumberFormat(language, {
           style: "percent",
           maximumFractionDigits: 1,
           signDisplay: "exceptZero",
-        }).format(Number(change) / Math.abs(previousValue))
+        }).format(ratio)
       : null;
   const [headline, ...otherUnits] = latestAmounts;
   // The page describes `positionPoint` from its own read, so a past month's

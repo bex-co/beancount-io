@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MoneyMovementSection } from "../money-movement-section";
@@ -258,6 +258,64 @@ describe("Money movement averages", () => {
       balance,
       accountBalances: {},
     }));
+
+  it.each([
+    {
+      pastIncome: "-100.00",
+      currentIncome: "50.00",
+      average: "100.00 USD",
+      total: "-50.00 USD",
+      verdict: null,
+    },
+    {
+      pastIncome: "100.00",
+      currentIncome: "-50.00",
+      average: "-100.00 USD",
+      total: "50.00 USD",
+      verdict: null,
+    },
+    {
+      pastIncome: "-100.00",
+      currentIncome: "-50.00",
+      average: "100.00 USD",
+      total: "50.00 USD",
+      verdict: "50% below",
+    },
+    {
+      pastIncome: "100.00",
+      currentIncome: "50.00",
+      average: "-100.00 USD",
+      total: "-50.00 USD",
+      verdict: "50% above",
+    },
+  ])(
+    "compares income of $total with an average of $average",
+    ({ pastIncome, currentIncome, average, total, verdict }) => {
+      render(
+        <Section
+          {...props}
+          income={[
+            ...quarter({ USD: pastIncome }),
+            {
+              date: "2026-04-30",
+              balance: { USD: currentIncome },
+              accountBalances: {},
+            },
+          ]}
+          expenses={[]}
+        />,
+      );
+      const moneyIn = screen
+        .getByRole("heading", { name: "Money in" })
+        .closest<HTMLElement>('[data-slot="card"]')!;
+      const averageRow =
+        within(moneyIn).getByText("3-month average").parentElement!;
+      expect(within(moneyIn).getByText(total)).toBeVisible();
+      expect(averageRow).toHaveTextContent(average);
+      if (verdict) expect(within(averageRow).getByText(verdict)).toBeVisible();
+      else expect(averageRow).not.toHaveTextContent(/% (above|below)/);
+    },
+  );
 
   it("shows a commodity's small averages beside the USD ones", () => {
     render(

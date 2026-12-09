@@ -10,6 +10,7 @@ import type {
   MovementSnapshot,
 } from "../lib/overview-utils";
 import {
+  changeRatio,
   formatPeriodMonth,
   getMovementSnapshot,
   isPeriodIncomplete,
@@ -67,25 +68,31 @@ function AverageComparison({
   if (!total || !average || previousCount === 0) {
     return <p className="mt-2 h-5" aria-hidden="true" />;
   }
-  const baseline = Math.abs(average.value);
-  const ratio = baseline > 0 ? (total.value - average.value) / baseline : 0;
+  const ratio = changeRatio(average.value, total.value);
   // A whole percent or more is a difference worth naming.
-  const verdict = complete && Math.round(Math.abs(ratio) * 100) >= 1;
-  const percent = new Intl.NumberFormat(i18n.language, {
-    style: "percent",
-    maximumFractionDigits: 0,
-  }).format(Math.abs(ratio));
+  const verdict =
+    complete && ratio !== null && Math.round(Math.abs(ratio) * 100) >= 1
+      ? t(
+          ratio > 0
+            ? "page.overview.aboveAverage"
+            : "page.overview.belowAverage",
+          {
+            percent: new Intl.NumberFormat(i18n.language, {
+              style: "percent",
+              maximumFractionDigits: 0,
+            }).format(Math.abs(ratio)),
+          },
+        )
+      : null;
   return (
     <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground">
       <span>{t("page.overview.monthsAverage", { count: previousCount })}</span>
       <FormattedAmounts amounts={[average]} className="text-foreground" />
-      {verdict && (
+      {verdict !== null && (
         // The verdict as its own quiet tag, apart from the figure it is
         // measured against.
         <span className="ml-1 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-xs font-medium text-foreground">
-          {ratio > 0
-            ? t("page.overview.aboveAverage", { percent })
-            : t("page.overview.belowAverage", { percent })}
+          {verdict}
         </span>
       )}
     </p>

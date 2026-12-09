@@ -193,6 +193,25 @@ export function amountDifference(
   ]);
 }
 
+/**
+ * Change relative to the baseline's magnitude, defined from a nonzero start
+ * through the same side of zero or up to zero itself.
+ * Pass a difference from exact decimals when the displayed amount already has one.
+ */
+export function changeRatio(
+  baseline: number,
+  value: number,
+  difference = value - baseline,
+): number | null {
+  if (
+    baseline === 0 ||
+    (value !== 0 && Math.sign(value) !== Math.sign(baseline))
+  ) {
+    return null;
+  }
+  return difference / Math.abs(baseline);
+}
+
 export function getComparableAmount(
   amounts: CurrencyAmount[],
   preferredCurrency: string,
