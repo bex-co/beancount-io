@@ -135,7 +135,7 @@ export function RecentActivityCard({
               <div className="px-6 py-10 text-center text-sm text-destructive">
                 {t("page.overview.recentActivityError")}
               </div>
-            ) : loading && transactions.length === 0 ? (
+            ) : loading && !data ? (
               <div className="space-y-1 px-5 py-4">
                 {Array.from({ length: 5 }).map((_, index) => (
                   <div
