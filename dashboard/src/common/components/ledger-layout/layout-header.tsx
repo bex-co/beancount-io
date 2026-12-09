@@ -111,6 +111,7 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
               >
                 <LedgerSearchControls
                   ledgerId={ledgerId}
+                  pathname={location.pathname}
                   layout="inline"
                   fields={filterFields}
                 />

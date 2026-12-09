@@ -15,6 +15,7 @@ import {
   Outlet,
   retainSearchParams,
   RouterProvider,
+  useLocation,
   useParams,
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -157,12 +158,14 @@ async function mountControls(layout: "inline" | "stack" = "inline") {
     },
     component: () => (
       <LedgerSearchParamsProvider>
+        <ControlsPage />
         <Outlet />
       </LedgerSearchParamsProvider>
     ),
   });
   function ControlsPage() {
     const params = useParams({ strict: false });
+    const pathname = useLocation({ select: (location) => location.pathname });
     const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
     return (
       <>
@@ -179,7 +182,7 @@ async function mountControls(layout: "inline" | "stack" = "inline") {
             </SheetContent>
           </Sheet>
         ) : (
-          <LedgerSearchControls ledgerId={ledgerId} />
+          <LedgerSearchControls ledgerId={ledgerId} pathname={pathname} />
         )}
         <PrimaryRead ledgerId={ledgerId} />
       </>
@@ -191,10 +194,15 @@ async function mountControls(layout: "inline" | "stack" = "inline") {
     validateSearch: (search) => ({
       view: typeof search.view === "string" ? search.view : "accounts",
     }),
-    component: ControlsPage,
+  });
+  const journal = createRoute({
+    getParentRoute: () => ledgerRoute,
+    path: "/journal",
   });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([ledgerRoute.addChildren([reportRoute])]),
+    routeTree: rootRoute.addChildren([
+      ledgerRoute.addChildren([reportRoute, journal]),
+    ]),
     history: createMemoryHistory({
       initialEntries: [
         "/ledger/open_ledger/example/income-statement?time=2017-09&account=Expenses&filter=%23already&view=accounts",
@@ -237,6 +245,87 @@ function fields() {
 }
 
 describe("LedgerSearchControls when suggestions fail", () => {
+  it.each(["inline", "stack"] as const)(
+    "keeps a draft and focus through a failed and then successful %s retry",
+    async (layout) => {
+      const { router, attributeReads, primaryReads } =
+        await mountControls(layout);
+      await resolve(primaryReads()[0], statement());
+      await act(async () => attributeReads()[0].reject());
+      const retry = await screen.findByRole("button", {
+        name: en["common.tryAgain"],
+      });
+      const { account } = fields();
+      const user = userEvent.setup();
+      await user.click(account);
+      await user.clear(account);
+      await user.type(account, "FirstTravel");
+      await user.click(retry);
+      expect(retry).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(fields().account).toBe(account);
+      expect(account).toHaveValue("FirstTravel");
+      expect(router.state.location.search.account).toBe("Expenses");
+      await waitFor(() => expect(attributeReads()).toHaveLength(2));
+      await act(async () => attributeReads()[1].reject());
+      expect(retry).not.toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("alert")).toBeVisible();
+
+      act(() => retry.focus());
+      expect(router.state.location.search.account).toBe("Expenses");
+      await user.keyboard("{Enter}");
+      expect(retry).toHaveFocus();
+      await waitFor(() => expect(attributeReads()).toHaveLength(3));
+      await resolve(attributeReads()[2], attributes());
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(fields().account).toBe(account);
+      expect(account).toHaveValue("FirstTravel");
+      expect(account).toHaveFocus();
+      expect(
+        await screen.findByRole("option", { name: "Expenses:FirstTravel" }),
+      ).toBeVisible();
+      expect(router.state.location.search.account).toBe("Expenses");
+    },
+  );
+
+  it.each(["recovers", "fails again"] as const)(
+    "does one automatic retry after a report change when the network %s",
+    async (result) => {
+      const { router, attributeReads, primaryReads } = await mountControls();
+      await resolve(primaryReads()[0], statement());
+      await act(async () => attributeReads()[0].reject());
+      const warning = await screen.findByRole("alert");
+      const { account } = fields();
+      await act(async () =>
+        router.navigate({
+          to: "/ledger/$ledgerOwner/$ledgerName/journal",
+          params: { ledgerOwner: "open_ledger", ledgerName: "example" },
+        }),
+      );
+      await waitFor(() => expect(attributeReads()).toHaveLength(2));
+      expect(warning).toBeVisible();
+      expect(fields().account).toBe(account);
+      if (result === "recovers") {
+        await resolve(attributeReads()[1], attributes());
+        expect(warning).not.toBeInTheDocument();
+      } else {
+        await act(async () => attributeReads()[1].reject());
+        await act(async () =>
+          router.navigate({
+            to: "/ledger/$ledgerOwner/$ledgerName/income-statement",
+            params: { ledgerOwner: "open_ledger", ledgerName: "example" },
+            search: { view: "accounts" },
+          }),
+        );
+        expect(warning).toBeVisible();
+        expect(
+          screen.getByRole("button", { name: en["common.tryAgain"] }),
+        ).toBeEnabled();
+      }
+      expect(attributeReads()).toHaveLength(2);
+    },
+  );
+
   it.each(["inline", "stack"] as const)(
     "keeps applied %s fields editable and clears the actual URL while the primary read succeeds",
     async (layout) => {

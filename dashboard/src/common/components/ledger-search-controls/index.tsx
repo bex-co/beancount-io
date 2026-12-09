@@ -1,4 +1,13 @@
-import { type ReactNode, useContext, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   CalendarDays,
   ListFilter,
@@ -9,6 +18,7 @@ import {
 import { Button } from "@/common/components/ui/button.tsx";
 import { Skeleton } from "@/common/components/ui/skeleton.tsx";
 import { Alert, AlertDescription } from "@/common/components/ui/alert.tsx";
+import { NetworkStatus } from "@apollo/client";
 import { useQuery } from "@apollo/client/react";
 import { cn } from "@/common/lib/utils/utils.ts";
 import { GetLedgerAttributesDocument } from "@/graphql/definitions.ts";
@@ -29,6 +39,8 @@ import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { AccountPath } from "@/common/components/account-name";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { useSuggestionsRetryFocus } from "@/common/components/ledger-comboboxes/use-suggestions-fallback";
 
 /**
  * A suggestion is either the literal text it offers, or a value plus the text
@@ -49,6 +61,7 @@ interface SearchControlComboboxProps {
   triggerOn?: "change" | "blur";
   /** `term` completes the word at the caret (see `Combobox`). */
   completion?: "field" | "term";
+  "aria-describedby"?: string;
   /**
    * A leading glyph naming what the field filters by. With it the field also
    * takes a quiet filled look, so a row of empty filters in the header reads
@@ -73,6 +86,7 @@ export const SearchControlCombobox = ({
   triggerOn = "change",
   completion,
   icon: Icon,
+  "aria-describedby": describedBy,
 }: SearchControlComboboxProps) => {
   const { t } = useTranslations();
   const defaultPlaceholder = placeholder || t("component.combobox.placeholder");
@@ -108,6 +122,7 @@ export const SearchControlCombobox = ({
         emptyText={t("component.combobox.noMatchesFound")}
         triggerOn={triggerOn}
         completion={completion}
+        aria-describedby={describedBy}
         className={
           Icon
             ? // An edge that says "field" (3:1), not a grey patch.
@@ -121,10 +136,13 @@ export const SearchControlCombobox = ({
 
 export const LedgerSearchControls = ({
   ledgerId,
+  pathname,
   layout = "inline",
   fields = LEDGER_FILTER_FIELDS,
 }: {
   ledgerId: string;
+  /** Enables one retry when the persistent header moves to another page. */
+  pathname?: string;
   /** `stack` stacks the fields for narrow filter sheets. */
   layout?: "inline" | "stack";
   /** The filters the page takes; all three by default. */
@@ -134,9 +152,70 @@ export const LedgerSearchControls = ({
   const { searchParams, setSearchParams } = useContext(
     LedgerSearchParamsContext,
   );
-  const { data, loading, error } = useQuery(GetLedgerAttributesDocument, {
-    variables: { ledgerId },
+  const { data, error, loading, networkStatus, refetch } = useQuery(
+    GetLedgerAttributesDocument,
+    {
+      variables: { ledgerId },
+    },
+  );
+  const { pending, run } = usePendingAction();
+  const busy = pending || loading || networkStatus === NetworkStatus.refetch;
+  const [failedLedger, setFailedLedger] = useState<string | null>(null);
+  if (error && failedLedger !== ledgerId) setFailedLedger(ledgerId);
+  if (!error && !busy && failedLedger !== null) setFailedLedger(null);
+  const failed = Boolean(error) || (busy && failedLedger === ledgerId);
+  const retry = useCallback(() => {
+    if (busy) return;
+    void run(() =>
+      refetch().then(
+        () => true,
+        () => false,
+      ),
+    );
+  }, [busy, refetch, run]);
+
+  const previousPage = useRef({
+    ledgerId,
+    pathname,
+    failed: false,
+    retried: false,
   });
+  useEffect(() => {
+    const previous = previousPage.current;
+    const sameLedger = ledgerId === previous.ledgerId;
+    const changedPage =
+      pathname !== undefined && pathname !== previous.pathname;
+    const retryOnNavigation =
+      sameLedger &&
+      changedPage &&
+      previous.failed &&
+      failed &&
+      !previous.retried &&
+      !busy;
+    previousPage.current = {
+      ledgerId,
+      pathname,
+      failed,
+      retried: failed && sameLedger && (previous.retried || retryOnNavigation),
+    };
+    if (retryOnNavigation) retry();
+  }, [ledgerId, pathname, failed, busy, retry]);
+
+  const noticeId = useId();
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const lastField = useRef<HTMLInputElement | null>(null);
+  const { retryButton, rememberField } = useSuggestionsRetryFocus(
+    failed,
+    () => {
+      const field = lastField.current;
+      return field && controlsRef.current?.contains(field)
+        ? field
+        : (controlsRef.current?.querySelector<HTMLInputElement>(
+            'input[role="combobox"]',
+          ) ?? null);
+    },
+  );
+  const describedBy = failed ? noticeId : undefined;
 
   // A same-ledger refresh (e.g. the cache eviction after a write) must not
   // replace already-rendered controls with Skeletons: that unmounts the
@@ -170,7 +249,7 @@ export const LedgerSearchControls = ({
   const isStack = layout === "stack";
 
   // Loading state (initial load only; a refresh keeps the controls above)
-  if (loading && !shownData && !error) {
+  if (busy && !shownData && !failed) {
     return (
       <div
         className={cn(
@@ -190,7 +269,7 @@ export const LedgerSearchControls = ({
   }
 
   // No data state
-  if (!shownData?.getLedgerAttributes && !error) {
+  if (!shownData?.getLedgerAttributes && !failed) {
     return null;
   }
 
@@ -202,7 +281,7 @@ export const LedgerSearchControls = ({
     years = [],
     links = [],
     payees = [],
-  } = (error ? undefined : shownData?.getLedgerAttributes) ?? {};
+  } = (failed ? undefined : shownData?.getLedgerAttributes) ?? {};
 
   // Generate all partial account paths and sort hierarchically
   const sortedAccounts = generateAllAccountPaths(accounts);
@@ -257,6 +336,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={false}
             triggerOn="blur"
+            aria-describedby={describedBy}
           />
         )}
 
@@ -273,6 +353,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={true}
             triggerOn="blur"
+            aria-describedby={describedBy}
           />
         )}
 
@@ -287,6 +368,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={false}
             triggerOn="blur"
+            aria-describedby={describedBy}
             // Filter terms compose (`#trip payee:"…"`): suggestions complete
             // the term at the caret, so a second term gets them too.
             completion="term"
@@ -296,15 +378,58 @@ export const LedgerSearchControls = ({
     </div>
   );
 
-  if (!error) return controls;
-
   return (
-    <div className={cn("flex flex-col", isStack ? "w-full gap-3" : "gap-1")}>
-      <Alert className="w-auto border-0 bg-transparent p-0">
-        <AlertDescription className="text-xs leading-4">
-          {t("component.searchControls.failedToLoad")}
-        </AlertDescription>
-      </Alert>
+    <div
+      ref={controlsRef}
+      className={cn("flex flex-col", isStack ? "w-full gap-3" : "gap-1")}
+      onFocusCapture={(event) => {
+        if (
+          event.target instanceof HTMLInputElement &&
+          event.target.getAttribute("role") === "combobox"
+        ) {
+          lastField.current = event.target;
+        }
+      }}
+      onBlurCapture={(event) => {
+        // A keyboard move directly to Try Again keeps the input's draft.
+        if (
+          retryButton.current &&
+          event.target === lastField.current &&
+          event.relatedTarget === retryButton.current
+        ) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      {failed && (
+        <Alert className="w-auto border-0 bg-transparent p-0">
+          <AlertDescription className="flex flex-wrap items-center gap-x-2 text-xs leading-4">
+            <span id={noticeId}>
+              {t("component.searchControls.failedToLoad")}
+            </span>
+            <Button
+              ref={retryButton}
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              aria-disabled={busy || undefined}
+              aria-busy={busy || undefined}
+              onMouseDown={(event) => {
+                if (document.activeElement === lastField.current)
+                  event.preventDefault();
+              }}
+              onClick={() => {
+                if (busy) return;
+                rememberField();
+                retry();
+              }}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {controls}
     </div>
   );

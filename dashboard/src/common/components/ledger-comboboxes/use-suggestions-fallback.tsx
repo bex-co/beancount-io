@@ -9,6 +9,31 @@ interface SuggestionsQuery {
   refetch: () => Promise<unknown>;
 }
 
+/** Return focus to a field when a successful retry removes its button. */
+export function useSuggestionsRetryFocus(
+  failed: boolean,
+  findField: () => HTMLElement | null,
+) {
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const field = returnTo.current;
+    if (failed || !field) return;
+    returnTo.current = null;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.contains(field);
+    if (lost && field.isConnected) field.focus();
+  }, [failed]);
+
+  return {
+    retryButton,
+    rememberField: () => {
+      returnTo.current =
+        document.activeElement === retryButton.current ? findField() : null;
+    },
+  };
+}
+
 /**
  * A suggestions read only offers options; the value belongs to the parent
  * form (w4/m35). When the read fails the field stays mounted and editable,
@@ -35,25 +60,13 @@ export function useSuggestionsFallback(
   // focusable while it runs (a disabled button drops focus to the dialog),
   // so a failed attempt leaves focus on it; a successful one removes it, and
   // focus goes to the field it was offered for, unless the reader moved on.
-  const retryButton = useRef<HTMLButtonElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    const field = returnTo.current;
-    if (failed || !field) return;
-    returnTo.current = null;
-    const active = document.activeElement;
-    const lost = !active || active === document.body || active.contains(field);
-    if (lost && field.isConnected) field.focus();
-  }, [failed]);
+  const { retryButton, rememberField } = useSuggestionsRetryFocus(failed, () =>
+    document.querySelector<HTMLElement>(`[aria-describedby~="${noticeId}"]`),
+  );
 
   const retry = () => {
     if (retrying) return;
-    returnTo.current =
-      document.activeElement === retryButton.current
-        ? document.querySelector<HTMLElement>(
-            `[aria-describedby~="${noticeId}"]`,
-          )
-        : null;
+    rememberField();
     void refetch().catch(() => undefined);
   };
 
