@@ -5,6 +5,7 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   act,
   cleanup,
@@ -163,6 +164,77 @@ afterEach(() => {
 });
 
 describe("the real login form and Apollo recovery mutations", () => {
+  it.each(["button click", "button Enter", "password Enter"])(
+    "reports a rejected password and keeps editing focus after %s",
+    async (activation) => {
+      const api = network();
+      render(api.page());
+      const user = await credentials();
+      const password = screen.getByLabelText("Password", { exact: true });
+      const submit = screen.getByRole("button", {
+        name: "Sign In",
+        exact: true,
+      });
+      if (activation === "button click") await user.click(submit);
+      else {
+        if (activation === "button Enter") act(() => submit.focus());
+        await user.keyboard("{Enter}");
+      }
+      await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+      await act(async () => api.pending[0].refuse("BAD_USER_INPUT"));
+      expect
+        .soft(await screen.findByRole("alert"))
+        .toHaveTextContent("The email or password is incorrect.");
+      expect(password).toHaveFocus();
+      expect(password).toHaveValue(PASSWORD);
+      expect(password).toHaveAccessibleDescription(
+        "The email or password is incorrect.",
+      );
+      expect(password).not.toHaveAttribute("aria-invalid");
+      expect(api.pending).toHaveLength(1);
+    },
+  );
+
+  it("keeps focus where the reader moved it while signing in", async () => {
+    const api = network();
+    render(api.page());
+    const user = await credentials();
+    await user.click(
+      screen.getByRole("button", { name: "Sign In", exact: true }),
+    );
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    const email = screen.getByLabelText("Email address");
+    await user.click(email);
+    await act(async () => api.pending[0].refuse("BAD_USER_INPUT"));
+    expect(email).toHaveFocus();
+  });
+
+  it("keeps a refusal from opening the default ledger distinct from rejected credentials", async () => {
+    mocks.getDefaultLedger.mockRejectedValueOnce(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "synthetic ledger refusal",
+            extensions: { code: "BAD_USER_INPUT" },
+          },
+        ],
+      }),
+    );
+    const api = network();
+    render(api.page());
+    const user = await credentials();
+    await user.click(
+      screen.getByRole("button", { name: "Sign In", exact: true }),
+    );
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () =>
+      api.pending[0].succeed({ signIn: session.signInWithEmailCode }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Some of the information provided is invalid",
+    );
+  });
+
   it.each([false, true])(
     "renders private metadata only for a mailed recovery link (recovery=%s)",
     (privateRecovery) => {
@@ -252,6 +324,9 @@ describe("the real login form and Apollo recovery mutations", () => {
     );
     await waitFor(() => expect(api.pending).toHaveLength(1));
     await act(async () => api.pending[0].refuse("RATE_LIMITED", 900));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Too many sign-in attempts",
+    );
     await user.click(
       screen.getByRole("button", { name: "Verify email to sign in" }),
     );

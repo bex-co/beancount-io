@@ -196,7 +196,7 @@ const bgAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Неуспешен вход",
+    message: "Имейл адресът или паролата са неправилни.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

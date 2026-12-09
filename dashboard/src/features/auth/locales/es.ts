@@ -197,7 +197,7 @@ const esAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Falló el inicio de sesión",
+    message: "El correo electrónico o la contraseña no son correctos.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

@@ -194,7 +194,7 @@ const zhAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "登录失败",
+    message: "电子邮件地址或密码不正确。",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

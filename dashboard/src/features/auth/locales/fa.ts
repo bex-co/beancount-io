@@ -196,7 +196,7 @@ const faAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "ورود ناموفق بود",
+    message: "آدرس ایمیل یا رمز عبور نادرست است.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

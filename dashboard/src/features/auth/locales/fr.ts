@@ -198,7 +198,7 @@ const frAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Échec de la connexion",
+    message: "L’adresse e-mail ou le mot de passe est incorrect.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

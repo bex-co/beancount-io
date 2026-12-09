@@ -196,7 +196,7 @@ const ukAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Не вдалося увійти",
+    message: "Неправильна електронна адреса або пароль.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

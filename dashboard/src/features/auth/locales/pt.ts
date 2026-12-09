@@ -196,7 +196,7 @@ const ptAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Login falhou",
+    message: "E-mail ou senha incorretos.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

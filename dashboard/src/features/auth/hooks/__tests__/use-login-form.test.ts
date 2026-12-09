@@ -18,11 +18,12 @@ describe("signInRefusalKey", () => {
     );
   });
 
-  it("keeps the login-failed message for rejected credentials", () => {
-    expect(signInRefusalKey(refusal("UNAUTHENTICATED"))).toBe(
-      "auth.loginFailed",
-    );
-  });
+  it.each(["BAD_USER_INPUT", "UNAUTHENTICATED"])(
+    "uses the credentials message for the sign-in refusal %s",
+    (code) => {
+      expect(signInRefusalKey(refusal(code))).toBe("auth.loginFailed");
+    },
+  );
 
   it("leaves other refusals to the shared error messages", () => {
     expect(signInRefusalKey(refusal("SERVICE_UNAVAILABLE"))).toBeNull();

@@ -175,7 +175,7 @@ const koAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "로그인에 실패했습니다",
+    message: "이메일 주소 또는 비밀번호가 올바르지 않습니다.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

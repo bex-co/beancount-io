@@ -197,7 +197,7 @@ const caAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "L'inici de sessió ha fallat",
+    message: "L’adreça electrònica o la contrasenya no són correctes.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

@@ -14,15 +14,17 @@ import { readAuthRetry } from "@/features/auth/lib/auth-retry";
 /**
  * The sign-in-specific message for a refused password sign-in, or null for one
  * the shared error messages describe. UNAUTHENTICATED here means rejected
- * credentials, not an expired session. RATE_LIMITED is usually the account's
- * wrong-password budget (w0/m7), so say how to get out, not just "wait a
- * moment".
+ * credentials, as does the SignIn mutation's BAD_USER_INPUT. For RATE_LIMITED,
+ * explain how to recover from the wrong-password budget (w0/m7).
  */
 export function signInRefusalKey(
   err: unknown,
 ): "auth.loginFailed" | "auth.loginRateLimited" | null {
-  if (isUnauthenticatedError(err)) return "auth.loginFailed";
-  if (getErrorMessageKey(err) === "common.errors.rateLimited") {
+  const key = getErrorMessageKey(err);
+  if (isUnauthenticatedError(err) || key === "common.errors.badUserInput") {
+    return "auth.loginFailed";
+  }
+  if (key === "common.errors.rateLimited") {
     return "auth.loginRateLimited";
   }
   return null;
@@ -49,21 +51,24 @@ export function useLoginForm({ onSuccess }: UseLoginFormOptions) {
     try {
       const result = await signIn({
         variables: { email: data.email, password: data.password },
+      }).catch((err: unknown) => {
+        setRefusal(readAuthRetry(err));
+        const key = signInRefusalKey(err);
+        setServerError(key ? t(key) : formatError(err));
+        return null;
       });
-      if (result.data) {
+      if (result?.data) {
         track("login", { method: "password" });
         const token: Token = {
           accessToken: result.data.signIn.token,
           expiresAt: result.data.signIn.expireAt,
         };
         await onSuccess(token);
-      } else {
-        setServerError(t("auth.loginFailed"));
+      } else if (result) {
+        setServerError(t("common.errors.generic"));
       }
     } catch (err: unknown) {
-      setRefusal(readAuthRetry(err));
-      const key = signInRefusalKey(err);
-      setServerError(key ? t(key) : formatError(err));
+      setServerError(formatError(err));
     } finally {
       setIsLoading(false);
     }

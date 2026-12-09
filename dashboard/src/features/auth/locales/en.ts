@@ -180,8 +180,8 @@ const enAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Login failed",
-    description: "Error title when login fails",
+    message: "The email or password is incorrect.",
+    description: "Error shown when a password sign-in is refused",
   },
   "auth.loginRateLimited": {
     message:

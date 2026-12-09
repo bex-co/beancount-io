@@ -196,7 +196,7 @@ const nlAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Inloggen mislukt",
+    message: "Het e-mailadres of wachtwoord is onjuist.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

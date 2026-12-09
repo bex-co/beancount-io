@@ -177,7 +177,7 @@ const jaAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "ログインに失敗しました",
+    message: "メールアドレスまたはパスワードが正しくありません。",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

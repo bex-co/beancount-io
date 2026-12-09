@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -69,6 +69,7 @@ export function LoginForm({
     handleSubmit,
     trigger,
     getValues,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -76,6 +77,16 @@ export function LoginForm({
   });
 
   const hydrated = useHydrated();
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const serverErrorId = useId();
+  useLayoutEffect(() => {
+    if (!serverError || isLoading || isSubmitting) return;
+    // A focused submit button loses focus when it becomes disabled.
+    const active = document.activeElement;
+    if (active === document.body || active === submitButton.current) {
+      setFocus("password");
+    }
+  }, [serverError, isLoading, isSubmitting, setFocus]);
 
   return (
     // Defence in depth: a native submission puts fields in a body, not
@@ -117,7 +128,13 @@ export function LoginForm({
           maxLength={128}
           {...register("password")}
           aria-invalid={errors.password ? true : undefined}
-          aria-describedby={errors.password ? "password-error" : undefined}
+          aria-describedby={
+            errors.password
+              ? "password-error"
+              : serverError
+                ? serverErrorId
+                : undefined
+          }
         />
         {showForgotPasswordLink && (
           <div className="flex justify-end -mt-1">
@@ -155,7 +172,7 @@ export function LoginForm({
       </div>
 
       {serverError && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" id={serverErrorId}>
           <AlertDescription>{serverError}</AlertDescription>
         </Alert>
       )}
@@ -176,6 +193,7 @@ export function LoginForm({
 
       <ScriptRequiredNotice />
       <Button
+        ref={submitButton}
         type="submit"
         disabled={!hydrated || isSubmitting || isLoading}
         className="w-full"

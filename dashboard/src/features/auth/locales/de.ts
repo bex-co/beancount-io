@@ -197,7 +197,7 @@ const deAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Anmeldung fehlgeschlagen",
+    message: "Die E-Mail-Adresse oder das Passwort ist falsch.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {

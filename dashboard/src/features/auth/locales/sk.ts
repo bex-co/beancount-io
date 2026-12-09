@@ -196,7 +196,7 @@ const skAuth: Record<string, TranslationEntry> = {
     description: "Button label for login or signup",
   },
   "auth.loginFailed": {
-    message: "Prihlásenie zlyhalo",
+    message: "Nesprávny e-mail alebo heslo.",
     description: "Error title when login fails",
   },
   "auth.loginRateLimited": {
