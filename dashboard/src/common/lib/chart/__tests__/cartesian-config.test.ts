@@ -4,9 +4,11 @@ import {
   createCommonGridConfig,
 } from "../cartesian-config";
 
-// Mock chart utilities to avoid numbro dependency issues
 vi.mock("@/common/lib/chart/chart", () => ({
   formatDateAxis: (value: string) => value,
+}));
+
+vi.mock("@/common/lib/chart/y-axis-tick-formatter", () => ({
   yAxisTickFormatter: (language: string) => (value: number) =>
     `${language}:${value}`,
 }));

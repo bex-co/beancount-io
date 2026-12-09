@@ -44,3 +44,4 @@ jobs:
       - run: yarn build
         env:
           VITE_API_URL: https://beancount.io/api-gateway/
+      - run: yarn perf:locales

@@ -17,11 +17,8 @@ import type { DateAndBalance } from "@/graphql/definitions";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { getChartColors } from "@/common/lib/chart/color";
 import type { ChartInterval } from "@/common/types/chart";
-import {
-  formatDateAxis,
-  smallValueAxisScale,
-  yAxisTickFormatter,
-} from "@/common/lib/chart/chart";
+import { formatDateAxis, smallValueAxisScale } from "@/common/lib/chart/chart";
+import { yAxisTickFormatter } from "@/common/lib/chart/y-axis-tick-formatter";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import type { ChartPeriodSeries } from "../components/chart-period-table";
 import { ReportChartFrame } from "../components/report-chart-frame";

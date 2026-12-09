@@ -1,7 +1,8 @@
 import type { EChartsOption } from "echarts";
 import type { ChartInterval } from "@/common/types/chart";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
-import { formatDateAxis, yAxisTickFormatter } from "@/common/lib/chart/chart";
+import { formatDateAxis } from "./chart";
+import { yAxisTickFormatter } from "./y-axis-tick-formatter";
 import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 
 /**

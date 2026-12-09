@@ -30,6 +30,7 @@ and sums gzip level-9 bytes of the initial JavaScript graph. It fails if:
 
 - any non-English language loses its own dynamic entry;
 - an initial/route chunk eagerly imports a non-English locale;
+- the initial source maps include a non-English locale file or a multilingual dictionary;
 - one locale eagerly imports another locale; or
 - the initial JavaScript graph exceeds 370,000 gzip bytes.
 
@@ -40,10 +41,40 @@ To inspect an archived build, pass its public-assets directory:
 node scripts/check-locale-budget.mjs tmp/previous-build/public
 ```
 
-Keep this command alongside the normal package checks when changing translation
-loading, route imports, or dependencies. The budget has modest headroom over the
-measured result; investigate regressions before changing it. It measures built
-JavaScript, not CSS, HTML, SSR translation payloads, or field Web Vitals.
+CI runs the command after the production build. Investigate regressions before
+changing the budget. It measures built JavaScript. CSS, HTML, SSR translation
+payloads, and field Web Vitals are outside this measurement.
+
+## December 2026 bundle check
+
+Local production builds on December 9, 2026 used Node 22, each revision's lockfile,
+and the same public API URL. Each manifest's initial static graph contained one
+JavaScript asset.
+
+| Build | Initial asset | Raw bytes | Gzip bytes |
+| --- | --- | ---: | ---: |
+| September 19 baseline (`9645a92a4`) | `main-O3OnlHua.js` | 1,432,852 | 348,636 |
+| After the per-language catalog split (`6ce2b0799`) | `main-BJgE3fg6.js` | 1,486,396 | 380,057 |
+| After deferring the chart tick formatter | `main-D3sjMt_A.js` | 1,444,370 | 364,507 |
+
+The December source maps attribute 40,483 additional raw bytes to `numbro`,
+23,163 to `date-fns`, and 35,268 to the generated GraphQL documents. The number
+of generated GraphQL operations rose from 122 to 144. More English copy also
+ships in the initial graph, including the common, journal, importer, and BQL
+catalogs. Some English strings moved into those locale modules during the catalog
+split. Source-map figures are uncompressed estimates. The table records the
+measured asset sizes.
+
+Overview's time-filter loader imports the date-axis helper synchronously. Moving
+the `numbro` value-axis formatter into its own module leaves the date helper
+available to the loader and puts `numbro` in an asset loaded by chart routes. The
+initial graph saves 15,550 gzip bytes and has 5,493 bytes of headroom under the
+370,000-byte cap. All 14 non-English locales retain their dynamic entries.
+
+Chromium used the smaller entry on login and the filtered public Overview, and
+fetched the formatter on Balance Sheet and Income Statement. A scratch build
+with a deliberately oversized static import measured 416,118 gzip bytes and
+failed the check.
 
 ## m21 evidence — 2026-09-05
 

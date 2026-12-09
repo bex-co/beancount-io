@@ -1,10 +1,10 @@
 import { afterEach, describe, it, expect } from "vitest";
 import {
-  yAxisTickFormatter,
   formatDateAxis,
   localizeNumberText,
   type ChartInterval,
 } from "../chart";
+import { yAxisTickFormatter } from "../y-axis-tick-formatter";
 
 /** Every English case below reads exactly as before w5/1257. */
 const formatYAxisNumber = yAxisTickFormatter("en");
