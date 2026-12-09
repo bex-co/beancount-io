@@ -28,6 +28,7 @@ import {
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { downloadFile, downloadableContent } from "../../../shared/lib/utils";
+import { EditorSaveShortcutHint } from "../../../shared/components/editor-keyboard-hint";
 import { useIsMac } from "../../hooks/use-platform";
 import { FileActionButtons } from "../non-text-file-views";
 import {
@@ -80,14 +81,7 @@ function SaveButton({ isDirty, isSaving, onSave, className }: SaveButtonProps) {
     >
       <Icon aria-hidden="true" className="h-4 w-4" />
       <span aria-hidden="true">{label}</span>
-      {canSave && (
-        <span
-          aria-hidden="true"
-          className="hidden text-xs tracking-widest text-primary-foreground lg:inline pointer-coarse:hidden"
-        >
-          {isMac ? "⌘S" : "Ctrl+S"}
-        </span>
-      )}
+      {canSave && <EditorSaveShortcutHint isMac={isMac} />}
     </Button>
   );
 }

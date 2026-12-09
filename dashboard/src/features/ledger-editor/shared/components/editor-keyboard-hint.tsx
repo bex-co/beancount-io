@@ -31,3 +31,14 @@ export function EditorKeyboardHint({
     </>
   );
 }
+
+export function EditorSaveShortcutHint({ isMac }: { isMac: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="hidden text-xs tracking-widest text-primary-foreground lg:inline pointer-coarse:hidden"
+    >
+      {isMac ? "⌘S" : "Ctrl+S"}
+    </span>
+  );
+}

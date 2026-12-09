@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   useBlocker,
   useHydrated,
@@ -35,6 +35,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { toast } from "sonner";
 import { getFileLanguage } from "@/features/ledger-editor/shared/lib/utils";
@@ -49,10 +50,14 @@ import {
 } from "../shared/components/files-workspace";
 import LedgerFileBreadcrumb from "../shared/components/ledger-file-breadcrumb";
 import { useBeancountSuggestions } from "@/features/ledger-editor/shared/hooks/use-beancount-suggestions";
-import { EditorKeyboardHint } from "@/features/ledger-editor/shared/components/editor-keyboard-hint";
+import {
+  EditorKeyboardHint,
+  EditorSaveShortcutHint,
+} from "@/features/ledger-editor/shared/components/editor-keyboard-hint";
 import { useEditorKeyboardExit } from "@/features/ledger-editor/shared/hooks/use-editor-keyboard-exit";
 import { useFileEditorOptions } from "@/features/ledger-editor/shared/hooks/use-file-editor-options";
 import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder-names";
+import { useIsMac } from "../file-editor/hooks/use-platform";
 import { createFileNameIssue } from "./validate-create-file-name";
 import {
   canIncludeNewFile,
@@ -87,6 +92,7 @@ const CreateFilePage = () => {
   const refreshAfterWrite = useLedgerWriteRefresh();
   const writeOutcome = useWriteOutcome(ledgerId);
   const editorTheme = useBeancountEditorTheme();
+  const isMac = useIsMac();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   // False for anonymous readers and while permissions are unresolved.
@@ -337,6 +343,30 @@ const CreateFilePage = () => {
     }
   };
 
+  const handleSaveShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      isCompositionKey(event) ||
+      !(event.metaKey || event.ctrlKey) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.key.toLowerCase() !== "s"
+    )
+      return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && blocker.status !== "blocked") void handleSave();
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleSaveShortcut(event);
+    // Capture before Monaco handles its own keys, including when its editor
+    // is read-only during a pending save.
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
   const nameField = () =>
     Array.from(
       document.querySelectorAll<HTMLInputElement>("input[data-new-file-name]"),
@@ -441,10 +471,12 @@ const CreateFilePage = () => {
       size="sm"
       onClick={handleSave}
       disabled={isSaveDisabled}
+      aria-keyshortcuts={isMac ? "Meta+S" : "Control+S"}
       className={cn("gap-1.5 pointer-coarse:min-h-11", className)}
     >
       <FilePlus aria-hidden="true" className="h-4 w-4" />
       {isSaving ? t("ledgerEditor.creatingFile") : t("ledgerEditor.createFile")}
+      {!isSaveDisabled && <EditorSaveShortcutHint isMac={isMac} />}
     </Button>
   );
   const createFailure = failure?.path === fullPath && (

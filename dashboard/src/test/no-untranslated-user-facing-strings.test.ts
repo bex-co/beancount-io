@@ -77,8 +77,8 @@ const INTENTIONAL_FINGERPRINTS = new Set([
   "features/ledger-editor/file-editor/components/ledger-file-view/file-edit-mode.tsx | JSX expression | Ctrl+Alt+[",
   "features/ledger-editor/file-editor/components/ledger-file-view/file-edit-mode.tsx | JSX expression | Ctrl+Alt+]",
   "features/ledger-editor/file-editor/components/ledger-file-view/file-edit-mode.tsx | JSX expression | Ctrl+D",
-  "features/ledger-editor/file-editor/components/ledger-file-view/file-edit-mode.tsx | JSX expression | Ctrl+S",
   "features/ledger-editor/file-editor/components/non-text-file-views.tsx | JSX expression | Ctrl+E",
+  "features/ledger-editor/shared/components/editor-keyboard-hint.tsx | JSX expression | Ctrl+S",
   "features/ledger-editor/upload-files/index.tsx | JSX text | KB)",
 ]);
 

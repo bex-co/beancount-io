@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  createEvent,
   render,
   screen,
   fireEvent,
@@ -191,6 +192,88 @@ describe("CreateFilePage while creating", () => {
 
     fireEvent.change(text(), { target: { value: "another revision\n" } });
     expect(blockerState.shouldBlockFn?.(next)).toBe(true);
+  });
+
+  it.each([
+    { field: "editor", modifiers: { metaKey: true } },
+    { field: "name", modifiers: { ctrlKey: true } },
+  ])(
+    "suppresses browser Save and creates exactly once from the $field",
+    async ({ field, modifiers }) => {
+      let finish!: () => void;
+      create.mutate.mockImplementation(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+      render(<CreateFilePage />);
+      draft("qa-create.txt", "saved revision\n");
+      if (field === "name") fireEvent.doubleClick(draftRow());
+      const target = field === "editor" ? text() : name();
+      target.focus();
+      for (const repeat of [false, true, false]) {
+        const event = createEvent.keyDown(target, {
+          key: "s",
+          ...modifiers,
+          repeat,
+        });
+        fireEvent(target, event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(create.mutate).toHaveBeenCalledTimes(1);
+      }
+
+      await act(async () => finish());
+      expect(create.mutate).toHaveBeenCalledWith({
+        variables: expect.objectContaining({ path: "qa-create.txt" }),
+      });
+      expect(create.navigate).toHaveBeenCalledExactlyOnceWith({
+        to: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
+        params: {
+          ledgerOwner: "owner",
+          ledgerName: "books",
+          branch: "main",
+          _splat: "qa-create.txt",
+        },
+        search: { editMode: true },
+      });
+    },
+  );
+
+  it("suppresses browser Save for a refused name and leaves composing keys alone", () => {
+    render(<CreateFilePage />);
+    fireEvent.change(name(), { target: { value: "../bad.bean" } });
+    const target = name();
+    const composing = createEvent.keyDown(target, {
+      key: "s",
+      metaKey: true,
+      isComposing: true,
+    });
+    fireEvent(target, composing);
+    expect(composing.defaultPrevented).toBe(false);
+
+    const saveKey = createEvent.keyDown(target, { key: "s", metaKey: true });
+    fireEvent(target, saveKey);
+    expect(saveKey.defaultPrevented).toBe(true);
+    expect(create.mutate).not.toHaveBeenCalled();
+    expect(target).toHaveValue("../bad.bean");
+  });
+
+  it.each([
+    ["MacIntel", "Meta+S", "⌘S"],
+    ["Win32", "Control+S", "Ctrl+S"],
+  ])("advertises the Create File shortcut on %s", (platform, keys, hint) => {
+    const platformGetter = vi
+      .spyOn(window.navigator, "platform", "get")
+      .mockReturnValue(platform);
+    try {
+      render(<CreateFilePage />);
+      draft("qa-create.txt", "saved revision\n");
+      const button = screen.getByRole("button", {
+        name: "ledgerEditor.createFile",
+      });
+      expect(button).toHaveAttribute("aria-keyshortcuts", keys);
+      expect(button).toHaveTextContent(hint);
+    } finally {
+      platformGetter.mockRestore();
+    }
   });
 
   it("keeps the draft editable after a failed create", async () => {
