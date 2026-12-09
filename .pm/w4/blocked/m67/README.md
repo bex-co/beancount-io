@@ -51,4 +51,4 @@
 
 ## Scope and dedupe
 
-w5/1239 was part of the brainstorm candidate and is already done in w5. [w5/1472](../../../w5/1472.md) (screen readers hear nothing after Execute) was not in the routed scope and stays in w5.
+w5/1239 was part of the brainstorm candidate and is already done in w5. [w5/1472](../../../w5/blocked/1472.md) (screen readers hear nothing after Execute) was not in the routed scope and stays in w5.
