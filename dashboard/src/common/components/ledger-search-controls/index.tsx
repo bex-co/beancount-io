@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import {
   CalendarDays,
   ListFilter,
@@ -28,6 +28,7 @@ import { getIndentLevel, serializePayeeFilter } from "./utils.ts";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { AccountPath } from "@/common/components/account-name";
 
 /**
  * A suggestion is either the literal text it offers, or a value plus the text
@@ -38,6 +39,7 @@ export type SearchControlItem = string | { value: string; searchText: string };
 interface SearchControlComboboxProps {
   items: SearchControlItem[];
   foldSearch?: (text: string) => string;
+  renderLabel?: (label: string) => ReactNode;
   selected: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -61,6 +63,7 @@ interface SearchControlComboboxProps {
 export const SearchControlCombobox = ({
   items,
   foldSearch,
+  renderLabel,
   selected,
   onChange,
   placeholder,
@@ -97,6 +100,7 @@ export const SearchControlCombobox = ({
       <Combobox
         options={options}
         foldSearch={foldSearch}
+        renderLabel={renderLabel}
         value={selected}
         onValueChange={onChange}
         placeholder={defaultPlaceholder}
@@ -260,6 +264,7 @@ export const LedgerSearchControls = ({
           <SearchControlCombobox
             items={sortedAccounts}
             foldSearch={foldAccountSearch}
+            renderLabel={(account) => <AccountPath account={account} />}
             selected={searchParams.account}
             onChange={(value) => handleFilterChange("account", value)}
             placeholder={t("component.searchControls.account")}

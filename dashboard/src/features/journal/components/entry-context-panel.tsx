@@ -15,6 +15,7 @@ import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Amount } from "@/common/components/amount";
+import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
@@ -312,7 +313,7 @@ function EntryBalancesTable({
             {readEntryBalances(balances).map((balance) => (
               <TableRow key={balance.account} className="border-border">
                 <TableCell className="font-mono text-sm py-2 align-top">
-                  {balance.account}
+                  <AccountPath account={balance.account} />
                 </TableCell>
                 <TableCell className="font-mono text-sm text-end text-foreground py-2">
                   <EntryBalanceAmounts amounts={balance.amounts} />

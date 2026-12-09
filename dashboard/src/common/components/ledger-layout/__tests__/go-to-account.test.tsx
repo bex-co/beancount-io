@@ -55,6 +55,26 @@ describe("AccountCombobox", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("offers a break after each colon without changing the sidebar option's name", async () => {
+    render(
+      <SidebarProvider>
+        <AccountCombobox>
+          <button>Go to Account</button>
+        </AccountCombobox>
+      </SidebarProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Go to Account" }));
+    const account = "Assets:Bank:Checking";
+    const option = await screen.findByRole("option", {
+      name: account,
+      exact: true,
+    });
+
+    expect(option.textContent).toBe(account);
+    expect(option.querySelectorAll("wbr")).toHaveLength(2);
+  });
+
   it("ranks the original spelling ahead of a folded match in sidebar search", async () => {
     const accented = "Assets:Café";
     const plain = "Assets:Cafe";

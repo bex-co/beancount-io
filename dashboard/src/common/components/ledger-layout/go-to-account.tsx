@@ -26,6 +26,7 @@ import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { createLedgerId } from "@/common/lib/utils/encode.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useSidebar } from "@/common/components/ui/sidebar.tsx";
+import { AccountPath } from "@/common/components/account-name";
 
 type AccountComboboxProps = {
   children: React.ReactNode;
@@ -154,6 +155,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                       <CommandItem
                         key={acc}
                         value={acc}
+                        aria-label={acc}
                         onSelect={(value) => {
                           void navigate({
                             to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
@@ -170,7 +172,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                           }
                         }}
                       >
-                        {acc}
+                        <AccountPath account={acc} />
                       </CommandItem>
                     ))}
                   </CommandGroup>

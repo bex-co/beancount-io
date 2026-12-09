@@ -58,6 +58,8 @@ interface ComboboxProps extends ComboboxFieldProps {
   options: ComboboxOption[];
   /** Optional matching fold. Literal matches remain first and picks keep their value. */
   foldSearch?: (text: string) => string;
+  /** Optional visual rendering. The plain label still names the option. */
+  renderLabel?: (label: string) => React.ReactNode;
   value: string;
   onValueChange: (value: string) => void;
   /**
@@ -94,6 +96,7 @@ interface ComboboxProps extends ComboboxFieldProps {
 export function Combobox({
   options,
   foldSearch,
+  renderLabel,
   value,
   onValueChange,
   onPick,
@@ -535,6 +538,7 @@ export function Combobox({
                   key={option.value}
                   id={optionId(index)}
                   role="option"
+                  aria-label={renderLabel ? option.label : undefined}
                   aria-selected={highlightedIndex === index}
                   onClick={() => pickOption(option.value)}
                   onMouseDown={(event) => event.preventDefault()}
@@ -554,7 +558,7 @@ export function Combobox({
                       : undefined
                   }
                 >
-                  {option.label}
+                  {renderLabel ? renderLabel(option.label) : option.label}
                 </div>
               ))
             )}

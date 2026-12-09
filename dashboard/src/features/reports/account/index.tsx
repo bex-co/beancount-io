@@ -1,4 +1,5 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
+import { AccountPath } from "@/common/components/account-name";
 import { RelatedLinks } from "@/common/components/related-links";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
@@ -549,13 +550,18 @@ export default function AccountPage() {
     data?.getLedgerAccountReport,
   );
   const settledReport = settled.pending ? undefined : settled.data;
+  // A long segment can be only a few pixels wider than the phone's heading.
+  // Tighter tracking keeps it together while retaining the heading's size.
+  const accountTitle = (
+    <AccountPath account={accountName} className="max-sm:tracking-tighter" />
+  );
 
   if (reportRetry.failure) {
     // The account stays the page's name above the error (w5/1233).
     return (
       <LedgerPage className="space-y-5 sm:space-y-6">
         <LedgerPageHeading
-          title={accountName}
+          title={accountTitle}
           description={t("common.pageDescription.account", {
             ledgerName: ledgerDisplayName ?? ledgerName,
           })}
@@ -600,7 +606,7 @@ export default function AccountPage() {
     return (
       <LedgerPage className="space-y-5 sm:space-y-6">
         <LedgerPageHeading
-          title={accountName}
+          title={accountTitle}
           description={t("common.pageDescription.account", {
             ledgerName: ledgerDisplayName ?? ledgerName,
           })}
@@ -628,7 +634,7 @@ export default function AccountPage() {
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
       <LedgerPageHeading
-        title={accountName}
+        title={accountTitle}
         description={t("common.pageDescription.account", {
           ledgerName: ledgerDisplayName ?? ledgerName,
         })}
@@ -755,7 +761,8 @@ export default function AccountPage() {
             {t("page.accountReport.accountJournal")}
           </CardTitle>
           <CardDescription>
-            {t("page.accountReport.accountJournalDescription")} {accountName}
+            {t("page.accountReport.accountJournalDescription")}{" "}
+            <AccountPath account={accountName} />
           </CardDescription>
         </CardHeader>
         <AccountJournalTable

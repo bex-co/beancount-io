@@ -11,6 +11,7 @@ const filters = vi.hoisted(() => ({
   searchParams: { account: "", filter: "", time: "" },
   setSearchParams: vi.fn(),
 }));
+const accountName = "Liabilities:Current:SafeguardingCustomerCryptoLiabilities";
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 
@@ -19,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({
     ledgerOwner: "demo",
     ledgerName: "empty",
-    accountName: "Assets:Cash",
+    accountName,
   }),
   useSearch: () => ({}),
   useNavigate: () => vi.fn(),
@@ -95,7 +96,9 @@ describe("AccountPage empty chart state", () => {
   it("keeps interval controls and journal when chart aggregates are zero", () => {
     render(<AccountPage />);
 
-    expect(screen.getByText("Assets:Cash")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: accountName, exact: true }),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByText("No account data found for this account.").length,
     ).toBeGreaterThan(0);
@@ -112,6 +115,30 @@ describe("AccountPage empty chart state", () => {
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
     expect(screen.queryByTestId("line-chart")).not.toBeInTheDocument();
     expect(screen.getByTestId("related-links")).toBeInTheDocument();
+  });
+
+  it("offers a line break after each colon in the heading and journal description", () => {
+    render(<AccountPage />);
+
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: accountName,
+      exact: true,
+    });
+    const description = screen.getByText(
+      (_, element) =>
+        element?.getAttribute("data-slot") === "card-description" &&
+        element.textContent.endsWith(accountName),
+    );
+
+    expect(heading.textContent).toBe(accountName);
+    for (const element of [heading, description]) {
+      const breaks = Array.from(element.querySelectorAll("wbr"));
+      expect(breaks).toHaveLength(2);
+      for (const position of breaks) {
+        expect(position.previousSibling?.textContent).toMatch(/:$/);
+      }
+    }
   });
 
   it.each(["time", "account", "filter"] as const)(

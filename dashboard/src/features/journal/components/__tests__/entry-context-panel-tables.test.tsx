@@ -175,6 +175,15 @@ function expectTable(
     expect(header).toHaveAttribute("scope", "col");
   }
   expect(tableRows(table)).toEqual(rows);
+  for (const [account] of rows) {
+    const cell = within(table).getByRole("cell", {
+      name: account,
+      exact: true,
+    });
+    expect(cell.querySelectorAll("wbr")).toHaveLength(
+      account.split(":").length - 1,
+    );
+  }
   return table;
 }
 

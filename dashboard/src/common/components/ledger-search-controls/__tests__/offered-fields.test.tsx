@@ -22,7 +22,7 @@ const attributesMock = {
     data: {
       getLedgerAttributes: {
         __typename: "LedgerAttributes",
-        accounts: ["Assets:Bank"],
+        accounts: ["Assets:Bank:Checking"],
         years: ["2016", "2017"],
         tags: ["trip"],
         links: [],
@@ -61,6 +61,26 @@ describe("LedgerSearchControls offered fields", () => {
     expect(await screen.findByPlaceholderText("Time")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Account")).toBeInTheDocument();
     expect(screen.getByPlaceholderText(FILTER_PLACEHOLDER)).toBeInTheDocument();
+  });
+
+  it("wraps an account option between segments and picks the plain account", async () => {
+    const user = userEvent.setup();
+    const { setSearchParams } = renderControls({
+      time: "",
+      account: "",
+      filter: "",
+    });
+    await user.type(await screen.findByPlaceholderText("Account"), "Checking");
+
+    const account = "Assets:Bank:Checking";
+    const option = await screen.findByRole("option", {
+      name: account,
+      exact: true,
+    });
+    expect(option.textContent).toBe(account);
+    expect(option.querySelectorAll("wbr")).toHaveLength(2);
+    await user.click(option);
+    expect(setSearchParams).toHaveBeenCalledWith({ account });
   });
 
   it("renders only the offered filter", async () => {
