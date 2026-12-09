@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -39,6 +39,92 @@ function ControlledDatePicker({
     />
   );
 }
+
+describe("DatePicker keyboard focus", () => {
+  it("opens on the typed day and confirms it with Enter, restoring the input", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<ControlledDatePicker onValue={onValue} />);
+    const input = screen.getByRole("textbox");
+
+    await user.type(input, "2026-03-15");
+    await user.keyboard("{ArrowDown}");
+    expect(
+      screen.getByRole("button", { name: /March 15.*selected/i }),
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(input).toHaveValue("2026-03-15");
+    expect(onValue).toHaveBeenLastCalledWith("2026-03-15");
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  it("moves to the next day with ArrowRight and chooses it with Enter", async () => {
+    const user = userEvent.setup();
+    render(<ControlledDatePicker initial="2026-03-15" onValue={vi.fn()} />);
+    const input = screen.getByRole("textbox");
+    input.focus();
+    await user.keyboard("{ArrowDown}{ArrowRight}");
+    expect(screen.getByRole("button", { name: /March 16/ })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(input).toHaveValue("2026-03-16");
+  });
+
+  it("keeps Today just before the day grid and restores the input on Escape", async () => {
+    const user = userEvent.setup();
+    render(<ControlledDatePicker initial="2026-03-15" onValue={vi.fn()} />);
+    const input = screen.getByRole("textbox");
+    input.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(
+      screen.getByRole("button", { name: /March 15.*selected/i }),
+    ).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(
+      screen.getByRole("button", { name: "Today", exact: true }),
+    ).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue("2026-03-15");
+  });
+
+  it.each(["", "invalid"])(
+    "focuses today's day cell when the date draft is %j",
+    async (draft) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 4, 12));
+      try {
+        const user = userEvent.setup();
+        render(<ControlledDatePicker initial="2026-03-15" onValue={vi.fn()} />);
+        const input = screen.getByRole("textbox");
+        await user.clear(input);
+        if (draft) await user.type(input, draft);
+        await user.keyboard("{ArrowDown}");
+        expect(
+          screen.getByRole("button", { name: /Today.*December 4/i }),
+        ).toHaveFocus();
+        expect(input).toHaveValue(draft);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("leaves focus on an outside control when it dismisses the keyboard-opened calendar", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <ControlledDatePicker initial="2026-03-15" onValue={vi.fn()} />
+        <button>After date</button>
+      </>,
+    );
+    screen.getByRole("textbox").focus();
+    await user.keyboard("{ArrowDown}");
+    const next = screen.getByRole("button", { name: "After date" });
+    await user.click(next);
+    await waitFor(() => expect(next).toHaveFocus());
+  });
+});
 
 describe("DatePicker pending lock (w4/1069)", () => {
   it("closes an open calendar and locks input and trigger when disabled", async () => {
@@ -89,8 +175,17 @@ describe("DatePicker calendar clear (w4/1070)", () => {
     await user.click(day());
     expect(input).toHaveValue("");
 
-    // No phantom selection remains: choosing the same day selects it again.
+    // The empty picker opens on today. Returning to October and choosing the
+    // former day selects it again, even when the form echoed its default.
     await user.click(screen.getByRole("button", { name: "Select date" }));
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Choose the Year" }),
+      "2026",
+    );
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Choose the Month" }),
+      "9",
+    );
     await user.click(day());
     expect(input).toHaveValue("2026-10-01");
   });

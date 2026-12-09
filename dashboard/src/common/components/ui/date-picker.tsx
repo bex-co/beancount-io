@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CalendarIcon } from "lucide-react";
+import { MonthGrid } from "react-day-picker";
 
 import { Button } from "@/common/components/ui/button";
 import { Calendar } from "@/common/components/ui/calendar";
@@ -56,6 +57,19 @@ interface DatePickerProps {
 /** Every date field shows a date the way the ledger writes it. */
 const DISPLAY_PATTERN = ISO_PATTERN;
 
+const TodayAction = React.createContext<React.ReactNode>(null);
+
+// Put Today directly before the day grid in the visual and keyboard order.
+function MonthGridWithToday(props: React.ComponentProps<typeof MonthGrid>) {
+  const today = React.useContext(TodayAction);
+  return (
+    <>
+      {today}
+      <MonthGrid {...props} />
+    </>
+  );
+}
+
 export function DatePicker({
   id,
   label,
@@ -79,6 +93,8 @@ export function DatePicker({
   const hint = getPatternHint(DISPLAY_PATTERN);
   const typedHint = getPatternHint(typedPattern);
   const [open, setOpen] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const restoreInputFocus = React.useRef(false);
   const [month, setMonth] = React.useState<Date | undefined>(
     value ? isoDateToCalendar(value) : undefined,
   );
@@ -193,6 +209,12 @@ export function DatePicker({
   const { startMonth, endMonth } = rollingCalendarBounds(
     month ?? selected ?? calendarToday(),
   );
+  const openCalendar = (fromInput: boolean) => {
+    if (disabled) return;
+    restoreInputFocus.current = fromInput;
+    setMonth(selected ?? calendarToday());
+    setOpen(true);
+  };
 
   return (
     <div className={`space-y-2 ${className}`}>
@@ -204,6 +226,7 @@ export function DatePicker({
       <div className="relative flex gap-2 w-[160px]">
         <Input
           id={id}
+          ref={inputRef}
           disabled={disabled}
           value={inputValue}
           placeholder={hint}
@@ -226,7 +249,7 @@ export function DatePicker({
             // move focus and end the composition (w4/288).
             if (e.key === "ArrowDown" && !isCompositionKey(e.nativeEvent)) {
               e.preventDefault();
-              setOpen(true);
+              openCalendar(true);
             }
           }}
           required={required}
@@ -244,8 +267,8 @@ export function DatePicker({
         <Popover
           open={open && !disabled}
           onOpenChange={(next) => {
-            if (disabled && next) return;
-            setOpen(next);
+            if (next) openCalendar(false);
+            else setOpen(false);
           }}
         >
           <PopoverTrigger asChild>
@@ -269,29 +292,67 @@ export function DatePicker({
             align="end"
             alignOffset={-8}
             sideOffset={10}
+            onOpenAutoFocus={(event) => {
+              // Radix has paused the parent dialog's focus trap at this point.
+              // Earlier focus from DayPicker can be pulled back to the input.
+              const content = event.currentTarget;
+              if (!(content instanceof HTMLElement)) return;
+              const day = content.querySelector<HTMLButtonElement>(
+                '[role="grid"] button[tabindex="0"]',
+              );
+              if (!day) return;
+              event.preventDefault();
+              day.focus();
+            }}
+            onInteractOutside={() => {
+              restoreInputFocus.current = false;
+            }}
+            onCloseAutoFocus={(event) => {
+              if (restoreInputFocus.current && !disabled) {
+                event.preventDefault();
+                inputRef.current?.focus({ preventScroll: true });
+              }
+              restoreInputFocus.current = false;
+            }}
           >
-            <div className="flex items-center justify-between border-b px-3 py-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleTodayClick}
-                className="h-7 text-xs"
-              >
-                {t("common.today")}
-              </Button>
-            </div>
-            <Calendar
-              mode="single"
-              dateLib={civilCalendarDateLib}
-              selected={selected}
-              captionLayout="dropdown"
-              month={month}
-              startMonth={startMonth}
-              endMonth={endMonth}
-              onMonthChange={setMonth}
-              onSelect={handleCalendarSelect}
-            />
+            <TodayAction.Provider
+              value={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleTodayClick}
+                  className="h-7 self-start text-xs"
+                >
+                  {t("common.today")}
+                </Button>
+              }
+            >
+              <Calendar
+                mode="single"
+                dateLib={civilCalendarDateLib}
+                selected={selected}
+                captionLayout="dropdown"
+                month={month}
+                startMonth={startMonth}
+                endMonth={endMonth}
+                onMonthChange={setMonth}
+                components={{ MonthGrid: MonthGridWithToday }}
+                onDayKeyDown={(_, modifiers, event) => {
+                  // Enter confirms the focused day. Clicking an already
+                  // selected day still clears it (w4/1070).
+                  if (
+                    event.key === "Enter" &&
+                    modifiers.selected &&
+                    !isCompositionKey(event.nativeEvent)
+                  ) {
+                    event.preventDefault();
+                    setOpen(false);
+                  }
+                }}
+                onSelect={handleCalendarSelect}
+              />
+            </TodayAction.Provider>
           </PopoverContent>
         </Popover>
       </div>

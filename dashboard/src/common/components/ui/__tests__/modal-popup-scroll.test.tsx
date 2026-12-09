@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { enUS } from "react-day-picker/locale/en-US";
 import { describe, expect, it, vi } from "vitest";
 import { Combobox } from "../combobox";
@@ -37,6 +38,30 @@ function wheel(target: Element) {
 }
 
 describe("picker popups inside modals", () => {
+  it("focuses the selected day each time the DatePicker opens from inside a dialog", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Open Account</DialogTitle>
+          <DialogDescription>QA</DialogDescription>
+          <DatePicker value="2026-03-15" onChange={() => {}} />
+        </DialogContent>
+      </Dialog>,
+    );
+    const input = screen.getByRole("textbox");
+    input.focus();
+    for (const dismiss of ["Enter", "Escape"]) {
+      await user.keyboard("{ArrowDown}");
+      expect(
+        screen.getByRole("button", { name: /March 15.*selected/i }),
+      ).toHaveFocus();
+      await user.keyboard(`{${dismiss}}`);
+      await waitFor(() => expect(input).toHaveFocus());
+      expect(input).toHaveValue("2026-03-15");
+    }
+  });
+
   it("lets a DatePicker in a dialog scroll, keeps the page locked and caps its height", () => {
     render(
       <>
