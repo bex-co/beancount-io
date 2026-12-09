@@ -267,14 +267,15 @@ export function getCashFlowSummaryItems(
   return items.filter((item): item is CashFlowSummaryItem => item !== null);
 }
 
-/** Keep sparse-zero summary lines, without inventing an unobserved unit. */
+/** Show every observed unit on each summary line, with zeros where absent. */
 export function getCashFlowSummaryAmounts(
   document: StatementExportDocument,
   row: StatementRow,
 ): readonly (StatementPresentationAmount | null)[] {
-  if (row.amounts.length > 0) return row.amounts;
   const units = orderedUnits(document);
-  return units.length > 0 ? presentationAmounts({}, units) : [null];
+  return units.length > 0
+    ? presentationAmounts(displayAmountsByUnit(row), units)
+    : [null];
 }
 
 /** Account detail per activity, without the activity total rows. */

@@ -239,6 +239,44 @@ describe("sparse Cash Flow summary amounts in actual renderers", () => {
   );
 
   it.each(renderers)(
+    "prints every observed unit on every summary line in %s",
+    (renderer) => {
+      const document = buildDocument({
+        ...transferStatement(),
+        totals: {
+          operating: { USD: "500.00", IRAUSD: "-125.00", VACHR: "5" },
+          investing: { USD: "-200.00", IRAUSD: "125.00", VACHR: "-5" },
+          financing: { USD: "-30.00" },
+        },
+        opening: { USD: "50.00" },
+        netChange: { USD: "270.00" },
+        closing: { USD: "320.00" },
+      });
+
+      expectUnchanged(document, renderer, [
+        [operating, "USD", "500.00"],
+        [operating, "IRAUSD", "(125.00)"],
+        [operating, "VACHR", "5.00"],
+        [investing, "USD", "(200.00)"],
+        [investing, "IRAUSD", "125.00"],
+        [investing, "VACHR", "(5.00)"],
+        [financing, "USD", "(30.00)"],
+        [financing, "IRAUSD", "0.00"],
+        [financing, "VACHR", "0.00"],
+        [opening, "USD", "50.00"],
+        [opening, "IRAUSD", "0.00"],
+        [opening, "VACHR", "0.00"],
+        [netChange, "USD", "270.00"],
+        [netChange, "IRAUSD", "0.00"],
+        [netChange, "VACHR", "0.00"],
+        [closing, "USD", "320.00"],
+        [closing, "IRAUSD", "0.00"],
+        [closing, "VACHR", "0.00"],
+      ]);
+    },
+  );
+
+  it.each(renderers)(
     "keeps truthful placeholders with no observed units in %s",
     (renderer) => {
       const document = buildDocument(
@@ -292,14 +330,17 @@ describe("sparse Cash Flow summary amounts in actual renderers", () => {
       document.context.filters.filter = "tag:scope";
       expectUnchanged(document, renderer, [
         [operating, "USD", "(9,007,199,254,740,993.12)"],
+        [operating, "VACHR", "0.00"],
         [investing, "USD", "0.00"],
         [investing, "VACHR", "0.00"],
         [financing, "USD", "0.00"],
         [financing, "VACHR", "0.00"],
         [rounding, "USD", "0.00"],
+        [rounding, "VACHR", "0.00"],
         [opening, "USD", "9,007,199,254,740,994.12"],
         [opening, "VACHR", "3.00000000000000000001"],
         [netChange, "USD", "(9,007,199,254,740,993.12)"],
+        [netChange, "VACHR", "0.00"],
         [closing, "USD", "1.00"],
         [closing, "VACHR", "3.00000000000000000001"],
       ]);
