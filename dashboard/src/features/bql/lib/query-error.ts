@@ -42,7 +42,7 @@ const TOKEN = String.raw`([A-Za-z0-9_.,;()*=!~+#-]{1,32}|['"])`;
 
 /**
  * The engine's parser diagnostic: `… syntax error at position 16: unexpected
- * token 'FROM'`. The position is a 0-based character offset.
+ * token 'FROM'`. The position is a 0-based UTF-8 byte offset.
  */
 const SYNTAX_ERROR_PATTERN = new RegExp(
   String.raw`\bsyntax error at position (\d{1,6}): unexpected token '${TOKEN}'(?!\S)`,
@@ -210,13 +210,18 @@ function characterAtByteOffset(
   query: string,
   byteOffset: number,
   token: string,
+  ignoreCase: boolean,
 ): number | null {
   let bytes = 0;
   let units = 0;
   let characters = 0;
   for (const character of query) {
     if (bytes === byteOffset) {
-      return query.startsWith(token, units) ? characters + 1 : null;
+      const actual = query.slice(units, units + token.length);
+      const matches = ignoreCase
+        ? actual.toLowerCase() === token.toLowerCase()
+        : actual === token;
+      return matches ? characters + 1 : null;
     }
     if (bytes > byteOffset) return null;
     bytes += utf8.encode(character).length;
@@ -266,28 +271,27 @@ export function getQueryErrorFeedback(
           params: { column: match[1] },
         };
       }
-      const syntax = SYNTAX_ERROR_PATTERN.exec(gqlError.message);
-      const found = FOUND_TOKEN_PATTERN.exec(gqlError.message);
-      if ((syntax || found) && query && /^\s*\.?run\s/i.test(query)) {
-        // The engine offset points into the stored BQL, outside the editor.
-        return { key: "bql.errors.storedQuerySyntax" };
-      }
-      if (syntax) {
-        return {
-          key: "bql.errors.syntaxError",
-          // Readers count characters from 1; the engine counts from 0.
-          params: { token: syntax[2], position: String(Number(syntax[1]) + 1) },
-        };
-      }
-      const position =
-        found && query !== undefined
-          ? characterAtByteOffset(query, Number(found[1]), found[2])
-          : null;
-      if (found && position !== null) {
-        return {
-          key: "bql.errors.syntaxError",
-          params: { token: found[2], position: String(position) },
-        };
+      const unexpected = SYNTAX_ERROR_PATTERN.exec(gqlError.message);
+      const syntax = unexpected ?? FOUND_TOKEN_PATTERN.exec(gqlError.message);
+      if (syntax && query !== undefined) {
+        if (/^\s*\.?run\s/i.test(query)) {
+          // The engine offset points into the stored BQL, outside the editor.
+          return { key: "bql.errors.storedQuerySyntax" };
+        }
+        const [, bytes, token] = syntax;
+        // The unexpected-token form can lowercase an unknown leading word.
+        const position = characterAtByteOffset(
+          query,
+          Number(bytes),
+          token,
+          unexpected !== null,
+        );
+        if (position !== null) {
+          return {
+            key: "bql.errors.syntaxError",
+            params: { token, position: String(position) },
+          };
+        }
       }
       const ungrouped = UNGROUPED_COLUMN_PATTERN.exec(gqlError.message);
       if (ungrouped) {

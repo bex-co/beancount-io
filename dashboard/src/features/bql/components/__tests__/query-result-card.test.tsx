@@ -226,6 +226,32 @@ describe("QueryResultCard", () => {
     expect(screen.getByText("common.errors.generic")).toBeInTheDocument();
   });
 
+  it("shows the unexpected token's character position after Japanese text", () => {
+    const query = "SELECT '日本' AS x, account WHERE";
+    const error = new CombinedGraphQLErrors({
+      errors: [
+        {
+          message:
+            "Invalid BQL query: syntax error at position 30: unexpected token 'WHERE'",
+          extensions: { code: "BAD_USER_INPUT" },
+        },
+      ],
+    });
+
+    render(
+      <QueryResultCard
+        {...defaultProps}
+        query={query}
+        error={error}
+        isInitiallyOpen
+      />,
+    );
+
+    expect(
+      screen.getByText("bql.errors.syntaxError:WHERE,27"),
+    ).toBeInTheDocument();
+  });
+
   it("should render loading state", () => {
     render(<QueryResultCard {...defaultProps} loading={true} />);
 

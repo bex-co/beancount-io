@@ -73,28 +73,50 @@ describe("getQueryErrorFeedback", () => {
     expect(enBql["bql.errors.unknownColumn"].message).toContain("{column}");
   });
 
-  it("names the unexpected token and its 1-based position for a syntax error", () => {
-    expect(
-      getQueryErrorFeedback(
-        graphQLError(
-          "Invalid BQL query: syntax error at position 16: unexpected token 'FROM'",
-          "BAD_USER_INPUT",
-        ),
-      ),
-    ).toEqual({
-      key: "bql.errors.syntaxError",
-      params: { token: "FROM", position: "17" },
-    });
-    expect(
-      getQueryErrorFeedback(
-        graphQLError(
-          "Invalid BQL query: syntax error at position 0: unexpected token 'SELEC'",
-          "BAD_USER_INPUT",
-        ),
-      ),
-    ).toEqual({
-      key: "bql.errors.syntaxError",
-      params: { token: "SELEC", position: "1" },
+  describe("unexpected token offsets (w5/1436)", () => {
+    const unexpected = (byte: number, token: string) =>
+      graphQLError(
+        `Invalid BQL query: syntax error at position ${byte}: unexpected token '${token}'`,
+        "BAD_USER_INPUT",
+      );
+
+    it.each([
+      ["SELECT account WHERE payee = 'xxxx' AND )", "AND", 36, "37"],
+      ["SELECT account WHERE payee = 'Café' AND )", "AND", 37, "37"],
+      ["SELECT account WHERE payee = '日本' AND )", "AND", 38, "35"],
+      ["SELECT account WHERE payee = '😀' AND )", "AND", 36, "34"],
+      ["SELECT '日本' AS x, account WHERE", "WHERE", 30, "27"],
+      ["SELECT 'ab' AS x, account WHERE", "WHERE", 26, "27"],
+      ["SELEC account", "selec", 0, "1"],
+      ["SELECT account, FROM postings", "postings", 21, "22"],
+      [
+        "SELECT account\nWHERE account ~ 'Assets'\n  AND AND number > 0",
+        "number",
+        50,
+        "51",
+      ],
+      ["SELECT account WHERE payee = 'ایران' AND )", "AND", 42, "38"],
+      ["SELECT account\r\nWHERE payee = '日本' AND )", "AND", 39, "36"],
+    ])(
+      "names the token at its character in %j",
+      (query, token, byte, position) => {
+        expect(getQueryErrorFeedback(unexpected(byte, token), query)).toEqual({
+          key: "bql.errors.syntaxError",
+          params: { token, position },
+        });
+      },
+    );
+
+    it("uses generic feedback when the byte offset cannot identify the token", () => {
+      const query = "SELECT account WHERE payee = '日本' AND )";
+      const generic = { key: "common.errors.badUserInput" };
+      expect(getQueryErrorFeedback(unexpected(36, "AND"), query)).toEqual(
+        generic,
+      );
+      expect(getQueryErrorFeedback(unexpected(38, "WHERE"), query)).toEqual(
+        generic,
+      );
+      expect(getQueryErrorFeedback(unexpected(38, "AND"))).toEqual(generic);
     });
   });
 
