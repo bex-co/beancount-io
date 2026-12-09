@@ -401,7 +401,7 @@ export function PrintableStatement({
                                 paddingInlineStart: `${0.5 + row.depth * 1.25}rem`,
                               }}
                             >
-                              {row.label}
+                              <bdi>{row.accountPath}</bdi>
                             </th>
                             <td>{amount?.unit ?? "—"}</td>
                             <td className="statement-print-amount">

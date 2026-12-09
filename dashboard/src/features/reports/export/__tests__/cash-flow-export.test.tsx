@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { buildCashFlowDocument, sumBalanceRecords } from "../model";
 import { statementToCSV } from "../csv";
@@ -456,6 +456,34 @@ describe("cash flow bottom-line reconciliation", () => {
 });
 
 describe("cash flow printable statement", () => {
+  it("distinguishes accounts that share a last segment in supporting detail", () => {
+    const paths = [
+      "Expenses:Health:Medical:Insurance",
+      "Expenses:Health:Vision:Insurance",
+    ];
+    const printed = buildCashFlowDocument({
+      title: "Cash Flow",
+      statement: {
+        ...statement,
+        rows: paths.map((accountPath) => ({
+          accountPath,
+          label: "Insurance",
+          activity: "operating",
+          roleSource: "declared",
+          amounts: { USD: "-711.88" },
+        })),
+      },
+      labels,
+      ...baseContext,
+    });
+    render(<PrintableStatement document={printed} />);
+
+    for (const path of paths) {
+      const row = screen.getByRole("row", { name: path + " USD (711.88)" });
+      expect(within(row).getByRole("rowheader", { name: path })).toBeVisible();
+    }
+  });
+
   it("prints the summary and the disclosure notices", () => {
     render(<PrintableStatement document={document} />);
 
@@ -468,7 +496,9 @@ describe("cash flow printable statement", () => {
     expect(
       screen.getByText("reports.export.cashFlowCashEquivalentsNotice"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Salary")).toBeInTheDocument();
+    expect(
+      screen.getByRole("rowheader", { name: "Income:Salary" }),
+    ).toBeInTheDocument();
   });
 
   it("omits the inferred-classification notices when every row is declared", () => {

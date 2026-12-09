@@ -325,7 +325,7 @@ describe("sparse Cash Flow summary amounts in actual renderers", () => {
         expect(screen.getByText("Assets:Bank")).toBeInTheDocument();
         expect(screen.getByText("tag:scope")).toBeInTheDocument();
         const fees = screen
-          .getByRole("rowheader", { name: "Fees" })
+          .getByRole("rowheader", { name: "Expenses:Fees" })
           .closest("tr")!;
         expect(
           within(fees).getByText("(9,007,199,254,740,993.12)"),
