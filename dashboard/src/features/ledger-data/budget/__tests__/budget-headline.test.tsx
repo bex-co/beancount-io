@@ -400,7 +400,7 @@ describe("Budget card variance at large amounts", () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 9, 31, 12));
+    vi.setSystemTime(new Date(2026, 10, 1, 12));
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -429,6 +429,7 @@ describe("Budget card variance at large amounts", () => {
     render(
       <BudgetChartCard
         time={undefined}
+        asOf="2026-10-31"
         group={group}
         ledgerId="l1"
         conversion="AT_COST"

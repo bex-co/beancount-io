@@ -128,7 +128,7 @@ describe("Budget card quantity precision", () => {
     expect(valueAfter("Current budget")).toBe("0.0007 BTC");
     expect(valueAfter("Latest actual")).toBe("0.0007 BTC");
     expect(variance()).toBe("0 BTC");
-    expect(screen.getByText("On target")).toBeInTheDocument();
+    expect(screen.getByText("In progress")).toBeInTheDocument();
   });
 
   it("takes the actual's precision when it is finer than the target's", () => {

@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from "react";
-import { format } from "date-fns";
 import { AlertCircle, ArrowUp, ChevronRight, Pencil } from "lucide-react";
 import { BudgetTargetBar } from "./budget-target-bar";
 import { BudgetNoTarget } from "./budget-no-target";
@@ -48,6 +47,7 @@ import { BudgetHistoryTable } from "./budget-history-table";
 import {
   BUDGET_INTERVAL_LABEL_KEYS,
   type BudgetAccountSpan,
+  budgetPeriodInProgress,
   budgetPeriodName,
   calendarBudgetInterval,
   parseBudgetAmount,
@@ -137,6 +137,7 @@ export function BudgetChartCard({
     progressPercent,
     endsOn,
     asOf: summaryDay,
+    today,
   } = useBudgetSnapshot({
     group,
     ledgerId,
@@ -167,13 +168,17 @@ export function BudgetChartCard({
           headline.end,
           fiscalYearEnd,
         );
-  const today = format(new Date(), "yyyy-MM-dd");
-  const summarisingNow = !spanEnded && (asOf ?? today) === today;
+  const summarisingNow = !spanEnded && summaryDay === today;
   // Once the budget has ended at its account's close, Update would write a
   // budget dated on or after that close, which the ledger refuses as it
   // refuses an unopened account (w1/468). The card offers none, as mobile's
   // (w21/624); a close still ahead keeps it.
   const ended = endsOn !== null && endsOn <= today;
+  // The headline uses the whole target even when the plotted bucket is clipped.
+  const overspentBucket =
+    summarisingNow && displayDirection > 0 && varianceStatus === "above"
+      ? headline?.bucket
+      : null;
 
   // The labels, not `t`, feed the option: `t` is new on every render, so an
   // option memoized on it was rebuilt on every render and redrawn whether or
@@ -310,13 +315,19 @@ export function BudgetChartCard({
           color: colors[1],
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
-            color: (params: { dataIndex: number }) =>
-              periodRows[params.dataIndex]?.budget === null ||
-              (periodRows[params.dataIndex]?.date ?? "") > summaryDay
-                ? opacity(colors[1], 0.35)
-                : offTarget[params.dataIndex]
-                  ? overColor
-                  : colors[1],
+            color: ({ dataIndex }: { dataIndex: number }) => {
+              const row = periodRows[dataIndex];
+              if (!row) return colors[1];
+              const overspent = dataIndex === overspentBucket;
+              if (
+                row.budget === null ||
+                (!overspent &&
+                  budgetPeriodInProgress(row.date, summaryDay, today, endsOn))
+              ) {
+                return opacity(colors[1], 0.35);
+              }
+              return overspent || offTarget[dataIndex] ? overColor : colors[1];
+            },
           },
           barMaxWidth: 48,
         },
@@ -339,6 +350,9 @@ export function BudgetChartCard({
   }, [
     periodRows,
     summaryDay,
+    today,
+    endsOn,
+    overspentBucket,
     chartData.length,
     chartInterval,
     fiscalYearEnd,

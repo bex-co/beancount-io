@@ -60,16 +60,22 @@ vi.mock("../delete-budget-dialog", () => ({ DeleteBudgetDialog: () => null }));
 type Ledger = {
   dataThrough: string;
   budget: BudgetEntry;
-  /** USD spent per month, by the month's last day. */
+  bucketEnds?: string[];
+  /** USD actuals by the period's last day. */
   spent?: Record<string, string>;
 };
 
-const monthly = (account: string, date: string, number: string) => ({
+const budgetEntry = (
+  account: string,
+  date: string,
+  number: string,
+  interval = "monthly",
+): BudgetEntry => ({
   date,
   entry_hash: account,
   directive_type: "custom",
   type: "budget",
-  values: [account, "monthly", { number, currency: "USD" }],
+  values: [account, interval, { number, currency: "USD" }],
 });
 
 /** Every month's last day from `start`'s month through `end`'s. */
@@ -109,7 +115,9 @@ beforeEach(async () => {
       ];
       return {
         data: {
-          getLedgerIntervalTotals: monthEnds(start, end).map((date) => ({
+          getLedgerIntervalTotals: (
+            ledger.bucketEnds ?? monthEnds(start, end)
+          ).map((date) => ({
             date,
             balance: ledger.spent?.[date] ? { USD: ledger.spent[date] } : {},
             accountBalances: {},
@@ -201,7 +209,7 @@ describe("Budget's Last year on a ledger that stopped (w5/1234)", () => {
   it("says the example's entries end before the year, and keeps its row", async () => {
     ledger = {
       dataThrough: "2017-09-08",
-      budget: monthly("Expenses:Food:Restaurant", "2026-10-30", "600"),
+      budget: budgetEntry("Expenses:Food:Restaurant", "2026-10-30", "600"),
     };
     await mountPage();
     const { note, row } = await summaryAfterChoosing("Last year");
@@ -215,7 +223,7 @@ describe("Budget's Last year on a ledger that stopped (w5/1234)", () => {
   it("judges December as complete when the entries end before the year", async () => {
     ledger = {
       dataThrough: "2024-06-15",
-      budget: monthly("Expenses:Food:Groceries", "2024-01-01", "200"),
+      budget: budgetEntry("Expenses:Food:Groceries", "2024-01-01", "200"),
     };
     await mountPage();
     const { note, row, card } = await summaryAfterChoosing("Last year");
@@ -232,7 +240,7 @@ describe("Budget's Last year on a ledger that stopped (w5/1234)", () => {
   it("names no later day when the entries end after the year", async () => {
     ledger = {
       dataThrough: "2026-08-28",
-      budget: monthly("Expenses:Food:Groceries", "2025-01-01", "300"),
+      budget: budgetEntry("Expenses:Food:Groceries", "2025-01-01", "300"),
     };
     await mountPage();
     const lastYear = await summaryAfterChoosing("Last year");
@@ -254,7 +262,7 @@ describe("Budget's Last year on a ledger that stopped (w5/1234)", () => {
   it("reads its last whole month when the entries end inside the year", async () => {
     ledger = {
       dataThrough: "2025-06-15",
-      budget: monthly("Expenses:Food:Groceries", "2025-01-01", "300"),
+      budget: budgetEntry("Expenses:Food:Groceries", "2025-01-01", "300"),
       spent: { "2025-05-31": "120" },
     };
     await mountPage();
@@ -281,7 +289,7 @@ describe("Budget's first partial month on a ledger that stopped (w5/1509)", () =
     async (span, dataThrough, period) => {
       ledger = {
         dataThrough,
-        budget: monthly("Expenses:Food:Groceries", "2024-01-01", "300"),
+        budget: budgetEntry("Expenses:Food:Groceries", "2024-01-01", "300"),
       };
       await mountPage();
       const { note, row, card } = await summaryAfterChoosing(span);
@@ -291,6 +299,40 @@ describe("Budget's first partial month on a ledger that stopped (w5/1509)", () =
       );
       expect(row).toContain(period);
       expect(card).toContain(period);
+    },
+  );
+});
+
+describe("Budget on the last day of a live period (w5/1510)", () => {
+  it.each([
+    ["Expenses:Groceries", "monthly", "March 2028", "20", "In progress"],
+    ["Expenses:Coffee", "quarterly", "Q1 2028", "20", "In progress"],
+    ["Expenses:Insurance", "daily", "2028-03-31", "20", "In progress"],
+    ["Income:Salary", "monthly", "March 2028", "-20", "In progress"],
+    ["Expenses:Groceries", "monthly", "March 2028", "120", "Above target"],
+  ])(
+    "shows %s (%s) for %s with an actual of %s as %s",
+    async (account, interval, period, actual, verdict) => {
+      vi.setSystemTime(new Date(2028, 2, 31, 17, 30));
+      ledger = {
+        dataThrough: "2028-02-29",
+        budget: budgetEntry(
+          account,
+          "2028-01-01",
+          account === "Income:Salary" ? "-100" : "100",
+          interval,
+        ),
+        bucketEnds: ["2028-03-31"],
+        spent: { "2028-03-31": actual },
+      };
+      await mountPage();
+      const { note, row, card } = await summaryAfterChoosing("This year");
+
+      expect(note).toBe("");
+      for (const reading of [row, card]) {
+        expect(reading).toContain(period);
+        expect(reading).toContain(verdict);
+      }
     },
   );
 });

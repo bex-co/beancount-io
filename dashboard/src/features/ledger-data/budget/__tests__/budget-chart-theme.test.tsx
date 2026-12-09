@@ -57,21 +57,32 @@ function ThemeMenu() {
  * A daily 100 USD target set on December 31: December 30 has no target yet
  * (pale), and December 31 spent 150 USD, a missed target (red).
  */
-function renderMissedTarget(defaultTheme: Theme = "light") {
+function renderMissedTarget(
+  defaultTheme: Theme = "light",
+  target = { account: ACCOUNT, budget: "100", actual: "150" },
+) {
   const entries: BudgetEntry[] = [
     {
       date: "2025-12-31",
       entry_hash: "target",
       directive_type: "custom",
       type: "budget",
-      values: [ACCOUNT, "daily", { number: "100", currency: "USD" }],
+      values: [
+        target.account,
+        "daily",
+        { number: target.budget, currency: "USD" },
+      ],
     },
   ];
   vi.mocked(apolloClient.useQuery).mockReturnValue({
     data: {
       getLedgerIntervalTotals: [
         { date: "2025-12-30", balance: { USD: "20" }, accountBalances: {} },
-        { date: "2025-12-31", balance: { USD: "150" }, accountBalances: {} },
+        {
+          date: "2025-12-31",
+          balance: { USD: target.actual },
+          accountBalances: {},
+        },
       ],
     },
     loading: false,
@@ -139,6 +150,7 @@ beforeEach(() => {
   root.setProperty("--primary", "oklch(0.52 0.17 138)");
   chartOptions.length = 0;
 });
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -171,5 +183,34 @@ describe("Budget chart colors after a theme change (w5/1299)", () => {
     renderMissedTarget("dark");
     expect(drawn()).toEqual(expected(CHART_PALETTE.dark));
     expect(drawn().missedBar).toBe("#f94144");
+  });
+});
+
+describe("Budget chart on the last day of a live period (w5/1510)", () => {
+  it.each([
+    {
+      day: "on its last day",
+      date: new Date(2025, 11, 31, 17, 30),
+      color: opacity(CHART_PALETTE.light[1], 0.35),
+    },
+    {
+      day: "the next day",
+      date: new Date(2026, 0, 1, 12),
+      color: CHART_PALETTE.light[7],
+    },
+  ])("colors a below-target income period $day", ({ date, color }) => {
+    vi.setSystemTime(date);
+    renderMissedTarget("light", {
+      account: "Income:Salary",
+      budget: "-100",
+      actual: "-20",
+    });
+    expect(drawn().missedBar).toBe(color);
+  });
+
+  it("marks spending above the target on the last day", () => {
+    vi.setSystemTime(new Date(2025, 11, 31, 17, 30));
+    renderMissedTarget();
+    expect(drawn().missedBar).toBe(CHART_PALETTE.light[7]);
   });
 });

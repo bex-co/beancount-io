@@ -24,6 +24,7 @@ import {
   budgetGroupDirection,
   budgetHeadlinePeriod,
   budgetHistoryAsRead,
+  budgetPeriodInProgress,
   budgetPeriodStart,
   budgetSpanEnded,
   budgetSpanStart,
@@ -348,8 +349,7 @@ export function useBudgetSnapshot({
   // Until then the variance has a verdict only once the actual is above target.
   const inProgress =
     headline !== null &&
-    headline.end > asOf &&
-    (endsOn === null || endsOn > asOf);
+    budgetPeriodInProgress(headline.end, asOf, today, endsOn);
   const varianceStatus = useMemo((): BudgetVarianceStatus | null => {
     if (variance === null) return null;
     const above = isPositiveDecimalNumber(variance);
@@ -413,6 +413,7 @@ export function useBudgetSnapshot({
     inProgress,
     endsOn,
     asOf,
+    today,
   };
 }
 

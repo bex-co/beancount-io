@@ -517,6 +517,17 @@ export function budgetSpanEnded(
   return end !== undefined && end < today;
 }
 
+/** A live period includes its last day; a quiet summary day is already complete. */
+export function budgetPeriodInProgress(
+  end: string,
+  asOf: string,
+  today: string,
+  endsOn: string | null,
+): boolean {
+  const calendarPeriodOpen = asOf === today ? end >= today : end > asOf;
+  return calendarPeriodOpen && (endsOn === null || endsOn > asOf);
+}
+
 /**
  * The first day of a Budget time filter that is an explicit range: This year
  * and Last year from 1 January, Last 12 months from the same day a year back.
