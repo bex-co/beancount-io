@@ -24,6 +24,7 @@ import { MarkFilterLink } from "@/common/components/mark-filter-link";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
+import { parseRouterSearch } from "@/common/lib/search-params/router-search";
 import {
   GetLedgerAttributesDocument,
   GetLedgerDocument,
@@ -291,6 +292,7 @@ function buildRouter(initialEntry: string) {
       profileRoute,
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    parseSearch: parseRouterSearch,
     defaultPendingMs: Infinity,
   });
 }
@@ -401,6 +403,34 @@ describe("Journal requests from a document mark", () => {
     );
     expect(queryState.variables.at(-1)?.query.directiveTypes).toBeUndefined();
     expect(localStorage.getItem(key)).toBe("[]");
+  });
+});
+
+describe("literal filter text in Journal links", () => {
+  it.each([
+    ["%22Mr.%20Marcel%22", '"Mr. Marcel"'],
+    ["%2230%25%22", '"30%"'],
+    ["%22Uncle%20Boons%22", '"Uncle Boons"'],
+    ["true", "true"],
+    ["false", "false"],
+    ["null", "null"],
+    ["1e2", "1e2"],
+    ["narration%3A%2230%25%22", 'narration:"30%"'],
+    ["%22%5C%22Mr.+Marcel%5C%22%22", '"Mr. Marcel"'],
+    ["%22%5C%22(%3FP%3Cx%3EMerc)%5C%22%22", '"(?P<x>Merc)"'],
+    ["%22%5C%22Mercadito%5C%22%22", '"Mercadito"'],
+  ])("sends ?filter=%s as %j", async (encoded, filter) => {
+    await mountAt(`/ledger/alice/books/journal?filter=${encoded}`);
+    expect(queryState.variables.at(-1)?.query.filter).toBe(filter);
+  });
+
+  it.each([
+    ["2016", "2016"],
+    ["%222016%22", "2016"],
+    ["2016-Q1", "2016-Q1"],
+  ])("keeps ?time=%s compatible with existing links", async (encoded, time) => {
+    await mountAt(`/ledger/alice/books/journal?time=${encoded}`);
+    expect(queryState.variables.at(-1)?.query.time).toBe(time);
   });
 });
 

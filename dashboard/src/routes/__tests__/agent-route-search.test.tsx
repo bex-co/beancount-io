@@ -25,7 +25,12 @@ import {
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthStatus } from "@/common/server-fn/user";
+import {
+  parseRouterSearch,
+  rewriteSearchInput,
+} from "@/common/lib/search-params/router-search";
 import { Route as AgentRoute } from "../ledger.$ledgerOwner.$ledgerName.agent";
+import { Route as AskRoute } from "../ledger.$ledgerOwner.$ledgerName.ask";
 
 const { sendMessage, uploadFile, useAuthStatus, canWrite } = vi.hoisted(() => ({
   sendMessage: vi.fn(),
@@ -84,7 +89,7 @@ afterEach(() => {
 const placeholder = "Ask about your ledger, or attach a receipt or statement…";
 
 /** Opens `/ledger/alice/books/agent<query>` through the real route. */
-async function openAsk(query: string) {
+async function openAsk(query: string, route = "agent") {
   const root = createRootRoute({ component: Outlet });
   const agentRoute = createRoute({
     getParentRoute: () => root,
@@ -97,11 +102,19 @@ async function openAsk(query: string) {
     path: "/auth/login",
     component: () => <h1>Sign in</h1>,
   });
+  const askRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName/ask",
+    validateSearch: AskRoute.options.validateSearch,
+    beforeLoad: AskRoute.options.beforeLoad,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([agentRoute, loginRoute]),
+    routeTree: root.addChildren([agentRoute, askRoute, loginRoute]),
     history: createMemoryHistory({
-      initialEntries: [`/ledger/alice/books/agent${query}`],
+      initialEntries: [`/ledger/alice/books/${route}${query}`],
     }),
+    parseSearch: parseRouterSearch,
+    rewrite: { input: rewriteSearchInput },
     isServer: false,
   });
   await router.load();
@@ -115,8 +128,15 @@ describe("/ledger/$ledgerOwner/$ledgerName/agent ?q=", () => {
   it.each([
     ["2016", "2016"],
     ["true", "true"],
-    ["%5B1%5D", ""],
-    ["null", ""],
+    ["%5B1%5D", "[1]"],
+    ["null", "null"],
+    ["1.10", "1.10"],
+    ["1e3", "1e3"],
+    ["12345678901234567890", "12345678901234567890"],
+    ["1e400", "1e400"],
+    ["-0", "-0"],
+    ["007", "007"],
+    ["%2B5", "+5"],
     // Controls: words, and the quoted form the router writes itself.
     ["how+much", "how much"],
     ["%222016%22", "2016"],
@@ -129,6 +149,35 @@ describe("/ledger/$ledgerOwner/$ledgerName/agent ?q=", () => {
   it("opens Ask with an empty box when there is no q", async () => {
     expect((await openAsk("")).composer).toHaveValue("");
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(["1.10", "-12.50"])(
+    "preserves %s through the /ask redirect",
+    async (q) => {
+      const { composer, router } = await openAsk(`?q=${q}`, "ask");
+      expect(router.state.location.pathname).toBe("/ledger/alice/books/agent");
+      expect(composer).toHaveValue(q);
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the default decoding for q on other routes and for unrelated keys", () => {
+    const gallery = new URL("https://example.test/gallery?q=1.10&next=true");
+    expect(
+      parseRouterSearch(rewriteSearchInput({ url: gallery }).search),
+    ).toEqual({
+      q: 1.1,
+      next: true,
+    });
+    const agent = new URL(
+      "https://example.test/ledger/alice/books/agent?q=1.10&next=true",
+    );
+    expect(
+      parseRouterSearch(rewriteSearchInput({ url: agent }).search),
+    ).toEqual({
+      q: "1.10",
+      next: true,
+    });
   });
 });
 

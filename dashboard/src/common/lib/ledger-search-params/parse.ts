@@ -1,10 +1,10 @@
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
 
 /**
- * Coerce a single ledger filter value from router JSON search.
+ * Coerce a single ledger filter from validated route search.
  *
- * TanStack Router's default parser turns numeric-looking years (`2016`) into
- * numbers. Legacy UI links also double-encoded filter strings, so after the
+ * A validated calendar year (`2016`) is stored as a number for clean URLs.
+ * Legacy UI links also double-encoded filter strings, so after the
  * platform's single URLSearchParams decode the value may still contain `%XX`.
  * Never throw on malformed encodings — recover with the best available string.
  */

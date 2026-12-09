@@ -6,6 +6,10 @@ import { LocalizationProvider } from "./i18n/provider";
 import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
 import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
+import {
+  parseRouterSearch,
+  rewriteSearchInput,
+} from "./common/lib/search-params/router-search";
 
 export type { RouterContext } from "@/common/types/router-context";
 
@@ -17,10 +21,11 @@ export function getRouter() {
   const localization = createLocalization();
   const router = createTanStackRouter({
     routeTree,
+    parseSearch: parseRouterSearch,
     // Route canonicalization must serialize through URL so encoded < > " { }
     // and backticks cannot become raw characters in a repeating redirect.
-    // Remove after adopting router-core >=1.171.14 (TanStack/router#7695).
-    rewrite: { input: ({ url }) => url },
+    // The input rewrite also preserves the text of Ask questions.
+    rewrite: { input: rewriteSearchInput },
     scrollRestoration: respectPreHydrationScroll(SCROLL_CONTAINERS),
     getScrollRestorationKey,
     scrollToTopSelectors: SCROLL_CONTAINERS,
