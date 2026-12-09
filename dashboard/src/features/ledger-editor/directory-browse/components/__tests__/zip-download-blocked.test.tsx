@@ -18,7 +18,8 @@ import LedgerCloneUrlMenu from "../ledger-clone-url-menu";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: React.ReactNode }) => (
     <span>{children}</span>
   ),

@@ -1,5 +1,12 @@
-import { act, waitFor } from "@testing-library/react";
-import { hydrateRoot } from "react-dom/client";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GetLedgerDirContentDocument } from "@/graphql/definitions";
@@ -47,27 +54,21 @@ vi.mock("@apollo/client/react", () => ({
       ? { data: { getLedgerDirContent: entries }, loading: false }
       : { data: undefined, loading: false },
 }));
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
-  Link: ({
-    children,
-    className,
-  }: {
-    children: React.ReactNode;
-    className?: string;
-  }) => (
-    <a href="#entry" className={className}>
-      {children}
-    </a>
-  ),
-}));
-vi.mock("@/common/hooks/use-file-navigate", () => ({
-  useFileNavigate: () => vi.fn(),
-}));
 vi.mock("@/common/components/ledger-permission/write", () => ({
-  LedgerWritePermission: () => null,
+  LedgerWritePermission: ({ children }: { children: React.ReactNode }) =>
+    children,
 }));
-vi.mock("../ledger-clone-url-menu", () => ({ default: () => null }));
+vi.mock("@/common/providers/ledger-provider", () => ({
+  useLedger: () => ({
+    ledgerData: {
+      httpUrl: "https://example.test/alice/books.git",
+      sshUrl: null,
+    },
+  }),
+}));
+vi.mock("@/common/components/authenticated", () => ({
+  Authenticated: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("../../../shared/components/ledger-file-breadcrumb", () => ({
   default: () => <span>Files</span>,
 }));
@@ -79,29 +80,60 @@ vi.mock("../../../shared/components/ledger-file-breadcrumb", () => ({
 const originalTz = process.env.TZ;
 afterEach(() => {
   process.env.TZ = originalTz;
-  document.body.innerHTML = "";
 });
 
-const view = () => (
-  <LocalizationProvider localization={createLocalization()}>
-    <LedgerDirectoryView ledgerId="synthetic-ledger" currentPath="" />
-  </LocalizationProvider>
-);
+const prefix = "/ledger/alice/books";
+
+async function directoryView(
+  currentPath = "",
+  variant: "page" | "pane" = "page",
+) {
+  const root = createRootRoute();
+  const ledger = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName",
+  });
+  const pages = [
+    "/files/tree/$branch/$",
+    "/files/blob/$branch/$",
+    "/files/new/$branch/$",
+    "/files/upload/$branch/$",
+    "/commits",
+  ].map((path) => createRoute({ getParentRoute: () => ledger, path }));
+  const router = createRouter({
+    routeTree: root.addChildren([ledger.addChildren(pages)]),
+    history: createMemoryHistory({
+      initialEntries: [prefix + "/files/tree/main"],
+    }),
+    isServer: false,
+  });
+  await router.load();
+  return (
+    <RouterContextProvider router={router}>
+      <LocalizationProvider localization={createLocalization()}>
+        <LedgerDirectoryView
+          ledgerId="alice/books"
+          currentPath={currentPath}
+          variant={variant}
+        />
+      </LocalizationProvider>
+    </RouterContextProvider>
+  );
+}
 
 async function serverThenHydrate(zone: string) {
   process.env.TZ = "UTC";
+  const view = await directoryView();
   const container = document.createElement("div");
   document.body.appendChild(container);
-  container.innerHTML = renderToString(view());
+  container.innerHTML = renderToString(view);
   const times = [...container.querySelectorAll("time")];
   const rows = [...container.querySelectorAll("li")];
   const serverTexts = times.map((time) => time.textContent);
 
   process.env.TZ = zone;
   const recoverable = vi.fn();
-  await act(async () => {
-    hydrateRoot(container, view(), { onRecoverableError: recoverable });
-  });
+  render(view, { container, hydrate: true, onRecoverableError: recoverable });
   return { container, times, rows, serverTexts, recoverable };
 }
 
@@ -116,6 +148,45 @@ const inZone = (iso: string, timeZone?: string) =>
   });
 
 describe("LedgerDirectoryView hydration", () => {
+  it.each(["page", "pane"] as const)(
+    "serves native navigation and opens Git Clone on the first activation in the %s",
+    async (variant) => {
+      const user = userEvent.setup();
+      const ui = await directoryView("imports/2026 Q4", variant);
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(ui);
+      const view = within(container);
+      const destinations = [
+        ["Create File", "/files/new/main/imports/2026%20Q4"],
+        ["Upload Files", "/files/upload/main/imports/2026%20Q4"],
+        ["Version History", "/commits"],
+        ...(variant === "page" ? [["Back", "/files/tree/main/imports"]] : []),
+      ];
+      const expectLinks = () => {
+        for (const [name, path] of destinations) {
+          expect
+            .soft(view.queryByRole("link", { name }))
+            .toHaveAttribute("href", prefix + path);
+        }
+      };
+      expectLinks();
+      const clone = view.getByRole("button", { name: "Git Clone" });
+      expect.soft(clone).toBeDisabled();
+      expect(clone).toHaveAttribute("aria-expanded", "false");
+
+      const onRecoverableError = vi.fn();
+      document.body.appendChild(container);
+      render(ui, { container, hydrate: true, onRecoverableError });
+      expectLinks();
+      expect(clone).toBeEnabled();
+      await user.click(clone);
+      expect(
+        screen.getByRole("dialog", { name: "Clone Repository" }),
+      ).toBeVisible();
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the server's rows and then names each time in the reader's zone", async () => {
     const h = await serverThenHydrate("America/Mexico_City");
 

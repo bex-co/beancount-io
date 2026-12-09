@@ -16,7 +16,8 @@ const viewer = vi.hoisted(() => ({
   next: "/ledger/alice/books/files/tree/main/statements?lang=fa#L4",
 }));
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({
     children,
     to,

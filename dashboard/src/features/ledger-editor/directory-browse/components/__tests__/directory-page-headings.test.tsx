@@ -188,6 +188,12 @@ async function setup({
     path: "/ledger/$ledgerOwner/$ledgerName/commits",
     component: () => <h1>History destination</h1>,
   });
+  const writeRoutes = ["new", "upload"].map((action) =>
+    createRoute({
+      getParentRoute: () => root,
+      path: `/ledger/$ledgerOwner/$ledgerName/files/${action}/$branch/$`,
+    }),
+  );
   const sshRoute = createRoute({
     getParentRoute: () => root,
     path: "/settings/ssh-keys",
@@ -199,6 +205,7 @@ async function setup({
       legacyRoute,
       fileRoute,
       commitsRoute,
+      ...writeRoutes,
       sshRoute,
     ]),
     history: createMemoryHistory({
@@ -398,8 +405,7 @@ describe("directory page heading and real embedded README", () => {
       const user = userEvent.setup();
       await screen.findByRole("heading", { name: "Synthetic ledger" });
       const folder = () => screen.getByRole("link", { name: /^FY2024$/ });
-      // The folder pane: its heading's breadcrumb, then the listing, each
-      // row read as "name, size".
+      // The pane reads in order from the breadcrumb to its toolbar and listing.
       const pane = screen
         .getByRole("heading", { level: 1 })
         .closest("section") as HTMLElement;
@@ -409,6 +415,9 @@ describe("directory page heading and real embedded README", () => {
           .map((link) => link.textContent?.trim()),
       ).toEqual([
         t("ledgerEditor.files"),
+        t("ledgerEditor.createFile"),
+        t("ledgerEditor.uploadFiles"),
+        t("commits.versionHistory"),
         "FY2024",
         "main.bean, 42 B",
         "README.md, 42 B",
@@ -420,6 +429,12 @@ describe("directory page heading and real embedded README", () => {
 
       await user.click(folder());
       await screen.findByRole("link", { name: /^FY2024\.bean/ });
+      expect(
+        screen.getByRole("link", { name: t("ledgerEditor.createFile") }),
+      ).toHaveAttribute("href", "/ledger/alice/books/files/new/main/FY2024");
+      expect(
+        screen.getByRole("link", { name: t("ledgerEditor.uploadFiles") }),
+      ).toHaveAttribute("href", "/ledger/alice/books/files/upload/main/FY2024");
       const heading = pageHeading(`${t("ledgerEditor.files")} / FY2024`);
       await user.click(
         within(heading).getByRole("link", { name: t("ledgerEditor.files") }),
@@ -458,7 +473,7 @@ describe("directory page heading and real embedded README", () => {
       await act(async () => router.history.back());
       await screen.findByRole("link", { name: /^FY2024\.bean/ });
       await user.click(
-        screen.getByRole("button", { name: t("commits.versionHistory") }),
+        screen.getByRole("link", { name: t("commits.versionHistory") }),
       );
       await screen.findByRole("heading", { name: "History destination" });
       expect(router.state.location.pathname).toBe(

@@ -20,7 +20,7 @@ import {
 } from "@/graphql/definitions";
 import { GitBranch, Copy, Check, KeyRound, Download } from "lucide-react";
 import { useState, useEffect, useId, useRef } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { toast } from "sonner";
@@ -186,6 +186,7 @@ export default function LedgerCloneUrlMenu({
   compact = false,
 }: LedgerCloneUrlMenuProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const headingId = useId();
   const httpTabId = useId();
   const sshTabId = useId();
@@ -248,6 +249,7 @@ export default function LedgerCloneUrlMenu({
         <Button
           variant="outline"
           size="sm"
+          disabled={!hydrated}
           aria-label={compact ? t("ledgerEditor.gitClone") : undefined}
           className={cn(
             "pointer-coarse:min-h-11 pointer-coarse:px-4 data-[state=open]:bg-accent dark:data-[state=open]:bg-accent",

@@ -14,7 +14,7 @@ import {
 import { GetLedgerDirContentDocument } from "@/graphql/definitions";
 import { cn } from "@/common/lib/utils/utils";
 import { formatDateTime } from "@/common/lib/format";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { formatFileSize } from "@/common/lib/format/format-file-size";
 import { compareDirEntries, getParentPath } from "../../shared/lib/utils";
@@ -26,7 +26,6 @@ import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import LedgerCloneUrlMenu from "./ledger-clone-url-menu";
-import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { ReadmeCard } from "@/common/components/readme-card";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -144,52 +143,11 @@ export default function LedgerDirectoryView({
   const dateIn = hydrated ? undefined : { timeZone: "UTC" };
 
   const dirContent = data?.getLedgerDirContent;
-  const navigate = useNavigate();
-  const fileNavigate = useFileNavigate();
   const { t, i18n } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
   const branch = "main";
-
-  const handleBackClick = () => {
-    if (currentPath) {
-      fileNavigate(ledgerId, "dir", getParentPath(currentPath));
-    }
-  };
-
-  const handleCreateFile = () => {
-    void navigate({
-      to: "/ledger/$ledgerOwner/$ledgerName/files/new/$branch/$",
-      params: {
-        ledgerOwner,
-        ledgerName,
-        branch: "main",
-        _splat: currentPath,
-      },
-    });
-  };
-
-  const handleUpdateFiles = () => {
-    void navigate({
-      to: "/ledger/$ledgerOwner/$ledgerName/files/upload/$branch/$",
-      params: {
-        ledgerOwner,
-        ledgerName,
-        branch: "main",
-        _splat: currentPath,
-      },
-      search: {},
-    });
-  };
-
-  const handleVersionHistory = () => {
-    void navigate({
-      to: "/ledger/$ledgerOwner/$ledgerName/commits",
-      params: {
-        ledgerOwner,
-        ledgerName,
-      },
-    });
-  };
+  const ledgerParams = { ledgerOwner, ledgerName };
+  const folderParams = { ...ledgerParams, branch, _splat: currentPath };
 
   const readmeFile = dirContent?.find(
     (item) => item.type === "file" && item.name.toLowerCase() === "readme.md",
@@ -211,39 +169,57 @@ export default function LedgerDirectoryView({
     <>
       <LedgerWritePermission>
         <Button
+          asChild
           variant="default"
           size="sm"
-          onClick={handleCreateFile}
           className="max-sm:size-8 max-sm:px-0 pointer-coarse:min-h-11 pointer-coarse:px-4 max-sm:pointer-coarse:size-11 max-sm:pointer-coarse:px-0"
-          aria-label={t("ledgerEditor.createFile")}
         >
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">
-            {t("ledgerEditor.createFile")}
-          </span>
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/files/new/$branch/$"
+            params={folderParams}
+            aria-label={t("ledgerEditor.createFile")}
+          >
+            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">
+              {t("ledgerEditor.createFile")}
+            </span>
+          </Link>
         </Button>
         <Button
+          asChild
           variant="outline"
           size="sm"
-          onClick={handleUpdateFiles}
           className="max-sm:size-8 max-sm:px-0 pointer-coarse:min-h-11 pointer-coarse:px-4 max-sm:pointer-coarse:size-11 max-sm:pointer-coarse:px-0"
-          aria-label={t("ledgerEditor.uploadFiles")}
         >
-          <Upload aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">
-            {t("ledgerEditor.uploadFiles")}
-          </span>
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/files/upload/$branch/$"
+            params={folderParams}
+            search={{}}
+            aria-label={t("ledgerEditor.uploadFiles")}
+          >
+            <Upload aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">
+              {t("ledgerEditor.uploadFiles")}
+            </span>
+          </Link>
         </Button>
       </LedgerWritePermission>
       <Button
+        asChild
         variant="outline"
         size="sm"
-        onClick={handleVersionHistory}
         className="max-md:size-8 max-md:px-0 pointer-coarse:min-h-11 pointer-coarse:px-4 max-md:pointer-coarse:size-11 max-md:pointer-coarse:px-0"
-        aria-label={t("commits.versionHistory")}
       >
-        <History aria-hidden="true" className="h-4 w-4 shrink-0" />
-        <span className="hidden md:inline">{t("commits.versionHistory")}</span>
+        <Link
+          to="/ledger/$ledgerOwner/$ledgerName/commits"
+          params={ledgerParams}
+          aria-label={t("commits.versionHistory")}
+        >
+          <History aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="hidden md:inline">
+            {t("commits.versionHistory")}
+          </span>
+        </Link>
       </Button>
       <LedgerCloneUrlMenu ledgerId={ledgerId} compact />
     </>
@@ -411,53 +387,77 @@ export default function LedgerDirectoryView({
           <div className="flex flex-wrap items-center gap-2">
             <LedgerWritePermission>
               <Button
+                asChild
                 variant="default"
                 size="sm"
-                onClick={handleCreateFile}
                 className="flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:px-4"
-                aria-label={t("ledgerEditor.createFile")}
               >
-                <Plus className="h-4 w-4 shrink-0" />
-                <span>{t("ledgerEditor.createFile")}</span>
+                <Link
+                  to="/ledger/$ledgerOwner/$ledgerName/files/new/$branch/$"
+                  params={folderParams}
+                  aria-label={t("ledgerEditor.createFile")}
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span>{t("ledgerEditor.createFile")}</span>
+                </Link>
               </Button>
             </LedgerWritePermission>
 
             <LedgerWritePermission>
               <Button
+                asChild
                 variant="outline"
                 size="sm"
-                onClick={handleUpdateFiles}
                 className="flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:px-4"
-                aria-label={t("ledgerEditor.uploadFiles")}
               >
-                <Upload className="h-4 w-4 shrink-0" />
-                <span>{t("ledgerEditor.uploadFiles")}</span>
+                <Link
+                  to="/ledger/$ledgerOwner/$ledgerName/files/upload/$branch/$"
+                  params={folderParams}
+                  search={{}}
+                  aria-label={t("ledgerEditor.uploadFiles")}
+                >
+                  <Upload className="h-4 w-4 shrink-0" />
+                  <span>{t("ledgerEditor.uploadFiles")}</span>
+                </Link>
               </Button>
             </LedgerWritePermission>
 
             <Button
+              asChild
               variant="outline"
               size="sm"
-              onClick={handleVersionHistory}
               className="flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:px-4"
-              aria-label={t("commits.versionHistory")}
             >
-              <GitBranch className="h-4 w-4 shrink-0" />
-              <span>{t("commits.versionHistory")}</span>
+              <Link
+                to="/ledger/$ledgerOwner/$ledgerName/commits"
+                params={ledgerParams}
+                aria-label={t("commits.versionHistory")}
+              >
+                <GitBranch className="h-4 w-4 shrink-0" />
+                <span>{t("commits.versionHistory")}</span>
+              </Link>
             </Button>
 
             <LedgerCloneUrlMenu ledgerId={ledgerId} />
 
             {currentPath && (
               <Button
+                asChild
                 variant="outline"
                 size="sm"
-                onClick={handleBackClick}
                 className="flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:px-4"
-                aria-label={t("common.back")}
               >
-                <ArrowLeft className="h-4 w-4 shrink-0 rtl:rotate-180" />
-                <span>{t("common.back")}</span>
+                <Link
+                  to="/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$"
+                  params={{
+                    ...folderParams,
+                    _splat: getParentPath(currentPath),
+                  }}
+                  aria-label={t("common.back")}
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0 rtl:rotate-180" />
+                  <span>{t("common.back")}</span>
+                </Link>
               </Button>
             )}
           </div>

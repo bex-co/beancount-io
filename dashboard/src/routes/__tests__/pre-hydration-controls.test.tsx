@@ -59,28 +59,6 @@ type Page =
   | "income-statement"
   | "trial-balance";
 
-/**
- * Controls the server still renders enabled although they act only once
- * hydrated, each owned by the open item that gates it. When that item lands
- * it deletes its entries here: an entry that no longer matches an enabled
- * control fails the last test. Never add an entry to land a new ungated
- * control; gate it. A control that genuinely works without JavaScript gets a
- * rule, with its reason, in `operableBeforeHydration` instead.
- */
-const STILL_OPEN: {
-  /** "shell" is the ledger header and sidebar, on every page. */
-  page: Page | "shell";
-  /** `role "accessible name"`, as the failure messages print it. */
-  control: string | RegExp;
-  item: string;
-}[] = [
-  // Files toolbar.
-  { page: "files", control: 'button "Create File"', item: "w5/1439" },
-  { page: "files", control: 'button "Upload Files"', item: "w5/1439" },
-  { page: "files", control: 'button "Version History"', item: "w5/1439" },
-  { page: "files", control: 'button "Git Clone"', item: "w5/1439" },
-];
-
 /** Each page, and one control proving its body was served, not an error. */
 const PAGES: { page: Page; path: string; shows: string }[] = [
   // A month with one on either side, so both month arrows are live.
@@ -537,77 +515,29 @@ async function serve(viewer: Viewer, path: string) {
   }
 }
 
-// Each page is served once per viewer and shared by the tests below.
-const served = new Map<string, ReturnType<typeof serve>>();
-function serveOnce(viewer: Viewer, path: string) {
-  const key = `${viewer} ${path}`;
-  if (!served.has(key)) served.set(key, serve(viewer, path));
-  return served.get(key)!;
-}
-
-const matches = (
-  entry: (typeof STILL_OPEN)[number],
-  page: Page,
-  { signature }: Control,
-) =>
-  (entry.page === "shell" || entry.page === page) &&
-  (typeof entry.control === "string"
-    ? entry.control === signature
-    : entry.control.test(signature));
-
 const viewers = Object.keys(VIEWERS) as Viewer[];
 
-describe.each(PAGES)(
-  "the $page page before hydration",
-  ({ page, path, shows }) => {
-    it.each(viewers)(
-      "offers no enabled control that waits for hydration (%s)",
-      async (viewer) => {
-        const { status, controls, unanswered } = await serveOnce(viewer, path);
-        // The page and the ledger shell were served, not an error view.
-        expect(status).toBe(200);
-        expect(unanswered).toEqual([]);
-        const signatures = controls.map(({ signature }) => signature);
-        expect(signatures).toContainEqual(
-          expect.stringMatching(/^button "(Collapse|Expand) sidebar"$/),
-        );
-        expect(signatures).toContain(shows);
+describe.each(PAGES)("the $page page before hydration", ({ path, shows }) => {
+  it.each(viewers)(
+    "offers no enabled control that waits for hydration (%s)",
+    async (viewer) => {
+      const { status, controls, unanswered } = await serve(viewer, path);
+      // The page and the ledger shell were served, not an error view.
+      expect(status).toBe(200);
+      expect(unanswered).toEqual([]);
+      const signatures = controls.map(({ signature }) => signature);
+      expect(signatures).toContainEqual(
+        expect.stringMatching(/^button "(Collapse|Expand) sidebar"$/),
+      );
+      expect(signatures).toContain(shows);
 
-        const ungated = controls
-          .filter(({ operable }) => operable)
-          .filter(
-            (control) =>
-              !STILL_OPEN.some((entry) => matches(entry, page, control)),
-          )
-          .map(({ signature, html }) => `${signature}: ${html}`);
-        expect(
-          ungated,
-          "enabled in the server HTML but inert until hydration; gate each with useHydrated() or make it a real link",
-        ).toEqual([]);
-      },
-    );
-  },
-);
-
-describe("the STILL_OPEN allowlist", () => {
-  it("names only controls that are still enabled before hydration", async () => {
-    const seen = new Set<(typeof STILL_OPEN)[number]>();
-    for (const viewer of viewers) {
-      for (const { page, path } of PAGES) {
-        const { controls } = await serveOnce(viewer, path);
-        for (const control of controls.filter(({ operable }) => operable)) {
-          for (const entry of STILL_OPEN) {
-            if (matches(entry, page, control)) seen.add(entry);
-          }
-        }
-      }
-    }
-    const stale = STILL_OPEN.filter((entry) => !seen.has(entry)).map(
-      ({ page, control, item }) => `${item} (${page}): ${String(control)}`,
-    );
-    expect(
-      stale,
-      "gated or gone; the item that fixed them deletes these entries",
-    ).toEqual([]);
-  });
+      const ungated = controls
+        .filter(({ operable }) => operable)
+        .map(({ signature, html }) => `${signature}: ${html}`);
+      expect(
+        ungated,
+        "enabled in the server HTML but inert until hydration; gate each with useHydrated() or make it a real link",
+      ).toEqual([]);
+    },
+  );
 });

@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 const mockUseQuery = vi.fn();
-const mockNavigate = vi.fn();
-const mockFileNavigate = vi.fn();
 const mockT = vi.fn((key: string) => key);
 
 vi.mock("@apollo/client/react", () => ({
@@ -11,34 +9,28 @@ vi.mock("@apollo/client/react", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mockNavigate,
   Link: ({
     to,
     params,
     children,
-    className,
+    ...props
   }: {
     to: string;
     params: Record<string, string>;
     children: React.ReactNode;
-    className?: string;
-  }) => (
+  } & React.ComponentProps<"a">) => (
     <a
+      {...props}
       href={Object.entries(params).reduce(
         (path, [key, value]) => path.replace(`$${key}`, value),
         to.replace("/$", "/"),
       )}
-      className={className}
       data-to={to}
       data-splat={params._splat}
     >
       {children}
     </a>
   ),
-}));
-
-vi.mock("@/common/hooks/use-file-navigate", () => ({
-  useFileNavigate: () => mockFileNavigate,
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
@@ -50,22 +42,6 @@ vi.mock("@/common/lib/utils/encode", () => ({
     ledgerOwner: "owner",
     ledgerName: "name",
   }),
-}));
-
-vi.mock("@/common/components/ui/button", () => ({
-  Button: ({
-    children,
-    onClick,
-    "aria-label": ariaLabel,
-  }: {
-    children: React.ReactNode;
-    onClick?: () => void;
-    "aria-label"?: string;
-  }) => (
-    <button onClick={onClick} aria-label={ariaLabel} data-testid="button">
-      {children}
-    </button>
-  ),
 }));
 
 vi.mock(
@@ -263,16 +239,16 @@ describe("LedgerDirectoryView", () => {
     render(<LedgerDirectoryView ledgerId="test-ledger" currentPath="docs" />);
 
     expect(
-      screen.getByRole("button", { name: "commits.versionHistory" }),
+      screen.getByRole("link", { name: "commits.versionHistory" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "ledgerEditor.createFile" }),
+      screen.getByRole("link", { name: "ledgerEditor.createFile" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "ledgerEditor.uploadFiles" }),
+      screen.getByRole("link", { name: "ledgerEditor.uploadFiles" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "common.back" }),
+      screen.getByRole("link", { name: "common.back" }),
     ).toBeInTheDocument();
   });
 
@@ -346,7 +322,7 @@ describe("LedgerDirectoryView", () => {
     render(<LedgerDirectoryView ledgerId="test-ledger" currentPath="" />);
 
     expect(
-      screen
+      within(screen.getByRole("list"))
         .getAllByRole("link")
         .map((link) => link.getAttribute("data-splat")),
     ).toEqual(["2025", "12.bean", "qa-1.bean", "qa-2.bean", "qa-10.bean"]);
