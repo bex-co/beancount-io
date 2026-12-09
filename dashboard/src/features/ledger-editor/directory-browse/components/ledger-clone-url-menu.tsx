@@ -57,7 +57,7 @@ export function CloneUrlInput({
   copyLabel,
   labelledBy,
 }: CloneUrlInputProps) {
-  const formatError = useErrorMessage();
+  const { t } = useTranslations();
   const [copied, setCopied] = useState<boolean>(false);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null);
 
@@ -81,7 +81,7 @@ export function CloneUrlInput({
       timerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       console.error("Failed to copy URL:", err);
-      toast.error(formatError(err));
+      toast.error(t("common.copyFailed"));
     }
   };
 

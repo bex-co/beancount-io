@@ -105,4 +105,10 @@ describe("VisibilitySection embed code (w5/1245)", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.textContent?.trim()).toBe("page.settings.embedViewOnBeancount");
   });
+
+  it("delegates clipboard writing to the embedded ledger", () => {
+    const { iframe } = renderEmbedSnippet();
+
+    expect(iframe.getAttribute("allow")).toBe("clipboard-write");
+  });
 });

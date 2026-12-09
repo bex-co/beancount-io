@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { CommitMetadata } from "../commit-metadata";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 describe("CommitMetadata", () => {
   beforeEach(() => {
@@ -67,5 +70,31 @@ describe("CommitMetadata", () => {
     expect(
       screen.getByRole("button", { name: "Copied 1234567890abcdef" }),
     ).toBeInTheDocument();
+  });
+
+  it("reports the copy failure when clipboard writes are denied", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
+      new DOMException("Clipboard write blocked", "NotAllowedError"),
+    );
+    render(
+      <CommitMetadata
+        sha="1234567890abcdef"
+        message="Compact title"
+        author={{
+          name: "Ada",
+          email: "ada@example.com",
+          date: "2026-07-27T12:00:00.000Z",
+        }}
+        fileCount={1}
+        stats={{ additions: 1, deletions: 0, total: 1 }}
+      />,
+    );
+
+    const copy = screen.getByRole("button", { name: "Copy 1234567890abcdef" });
+    await user.click(copy);
+
+    expect(toast.error).toHaveBeenCalledWith("Failed to copy");
+    expect(copy).toHaveAccessibleName("Copy 1234567890abcdef");
   });
 });

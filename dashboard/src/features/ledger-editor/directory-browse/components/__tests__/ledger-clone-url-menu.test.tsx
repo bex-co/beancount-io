@@ -2,6 +2,7 @@ import { MockedProvider } from "@apollo/client/testing/react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { toast } from "sonner";
 import { GetLedgerArchiveDownloadUrlDocument } from "@/graphql/definitions";
 import LedgerCloneUrlMenu from "../ledger-clone-url-menu";
 
@@ -78,6 +79,25 @@ const openDownloadMenu = async (
   await user.click(screen.getByRole("button", { name: /git clone/i }));
   return screen.findByRole("button", { name: /download zip/i });
 };
+
+it("reports the clone URL copy failure when clipboard writes are denied", async () => {
+  const user = userEvent.setup();
+  const writeText = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValue(
+      new DOMException("Clipboard write blocked", "NotAllowedError"),
+    );
+  render(
+    <MockedProvider>
+      <LedgerCloneUrlMenu ledgerId={LEDGER_ID} />
+    </MockedProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: /git clone/i }));
+  await user.click(screen.getByRole("button", { name: "Copy SSH clone URL" }));
+
+  expect(writeText).toHaveBeenCalledWith(ledgerUrls.sshUrl);
+  expect(toast.error).toHaveBeenCalledWith("Failed to copy");
+});
 
 describe("LedgerCloneUrlMenu download ZIP failures", () => {
   let openSpy: ReturnType<typeof vi.spyOn>;

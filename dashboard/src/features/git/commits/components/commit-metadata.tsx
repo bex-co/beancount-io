@@ -56,7 +56,7 @@ export function CommitMetadata({
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error(t("common.errors.generic"));
+      toast.error(t("common.copyFailed"));
     }
   };
 

@@ -48,6 +48,7 @@ function buildEmbedCode(
   <div style="position: relative; padding-bottom: 75%; height: 0; overflow: hidden;">
     <iframe
       src="${shareableUrl}"
+      allow="clipboard-write"
       style="position: absolute; top: 0; left: 0; width: 166.667%; height: 166.667%; transform: scale(0.6); transform-origin: top left; border: none;"
       title="${ledgerName}"
       frameborder="0"
