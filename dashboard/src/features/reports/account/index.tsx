@@ -501,7 +501,10 @@ export default function AccountPage() {
   const [balanceUnits, setBalanceUnits] = useState<LegendSelection>();
   const [changeUnits, setChangeUnits] = useState<LegendSelection>();
   // Each chart's Period data choice, for the same reason (w5/1233).
-  const periodData = usePeriodDataDisclosures(`${ledgerId}/${accountName}`);
+  const periodData = usePeriodDataDisclosures(
+    `${ledgerId}/${accountName}`,
+    conversion,
+  );
 
   const reportVariables = {
     accountName: accountName,

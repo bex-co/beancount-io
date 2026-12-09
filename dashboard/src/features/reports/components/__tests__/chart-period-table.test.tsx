@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChartPeriodTable } from "../chart-period-table";
+import { PeriodDataDisclosures } from "../period-data-disclosures";
 
 /**
  * The account charts draw their periods on a canvas, and at 390px the
@@ -50,6 +51,34 @@ function rows() {
 }
 
 describe("ChartPeriodTable", () => {
+  it.each([
+    ["at_cost", "45,639.49 USD"],
+    ["units", "45,639.49403 USD"],
+  ] as const)(
+    "uses %s precision for a currency and keeps non-ISO commodity digits",
+    (conversion, currencyAmount) => {
+      render(
+        <>
+          <h2 id="card-title">Account Balance</h2>
+          <PeriodDataDisclosures
+            value={{ conversion, isOpen: () => false, setOpen: vi.fn() }}
+          >
+            <ChartPeriodTable
+              data={[
+                {
+                  date: "2026-02-28",
+                  balance: { USD: "45639.49403", BTC: "4.00995" },
+                },
+              ]}
+              labelledBy="card-title"
+            />
+          </PeriodDataDisclosures>
+        </>,
+      );
+      expect(rows()).toEqual([["2026-02-28", currencyAmount + "4.00995 BTC"]]);
+    },
+  );
+
   it("offers a named disclosure holding the plotted periods", () => {
     renderTable([{ date: "2026-02-28", balance: { USD: "14598" } }]);
 

@@ -155,6 +155,63 @@ function balanceIn(row: HTMLElement, label: string) {
 }
 
 describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
+  it("rounds converted ISO figures using the precision recorded on the page", async () => {
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: paycheck,
+          change: { USD: "-0.00170" },
+          balance: { USD: "53999.99683", VACHR: "25" },
+        },
+      ],
+      { conversion: "at_cost" },
+    );
+    const row = rowOf("Synthetic Employer");
+
+    expect(balanceIn(row, t("journal.balanceHeader"))).toEqual([
+      "54,000.00 USD",
+      "25 VACHR",
+    ]);
+    expect(amountsIn(row)).toContain("0.00 USD");
+    expect(amountsIn(row)).not.toContain("-0.00170 USD");
+  });
+
+  it("uses written sub-cent precision across the whole journal page", async () => {
+    const fractional: JournalTransaction = {
+      ...rent,
+      postings: [
+        {
+          account,
+          units: { number: "0.0040", currency: "USD" },
+        },
+      ],
+    };
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: paycheck,
+          change: { USD: "0.00125" },
+          balance: { USD: "53999.99683" },
+        },
+        {
+          directive: fractional,
+          change: { USD: "0.0040" },
+          balance: { USD: "53999.99853" },
+        },
+      ],
+      { conversion: "at_value" },
+    );
+    const earlier = rowOf("Synthetic Employer");
+
+    expect(amountsIn(earlier)).toContain("+0.0013 USD");
+    expect(balanceIn(earlier, t("journal.balanceHeader"))).toEqual([
+      "53,999.9968 USD",
+    ]);
+    expect(amountsIn(rowOf("Synthetic Landlord"))).toContain("+0.0040 USD");
+  });
+
   it.each([
     ["at_cost", "100.00"],
     ["units", "99.99999999999999999999999999"],

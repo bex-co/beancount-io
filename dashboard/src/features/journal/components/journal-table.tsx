@@ -1,7 +1,10 @@
+import { useMemo } from "react";
 import {
   isJournalBalance,
+  isJournalTransaction,
   type JournalDirectiveType,
 } from "@/common/types/journal";
+import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useBalanceAccountOpenDates } from "../hooks/use-balance-account-open-dates";
 import { JournalDays, type JournalMoney } from "./journal-days";
@@ -9,6 +12,25 @@ import { JournalLines } from "./journal-lines";
 import type { JournalRegister, JournalTableItem } from "./journal-register";
 
 export type { JournalTableItem } from "./journal-register";
+
+/** Use the precision written in the page's postings, including cost and price. */
+function journalPostingScales(data: JournalTableItem[]) {
+  const scales = new Map<string, number>();
+  for (const { directive } of data) {
+    if (!isJournalTransaction(directive)) continue;
+    for (const posting of directive.postings ?? []) {
+      for (const amount of [posting?.units, posting?.cost, posting?.price]) {
+        if (!amount?.currency || amount.number == null) continue;
+        const { currency, number } = amount;
+        scales.set(
+          currency,
+          Math.max(scales.get(currency) ?? 0, fractionDigitsOf(number)),
+        );
+      }
+    }
+  }
+  return scales;
+}
 
 interface JournalTableProps {
   data: JournalTableItem[];
@@ -81,12 +103,18 @@ function JournalTableLayout({
 }: JournalTableProps) {
   const { t } = useTranslations();
   const Layout = layout === "lines" ? JournalLines : JournalDays;
+  const registerWithScales = useMemo(() => {
+    if (!register?.conversion || register.conversion === "units") {
+      return register;
+    }
+    return { ...register, recordedScales: journalPostingScales(data) };
+  }, [data, register]);
   return (
     <Layout
       data={data}
       openedAccounts={openedAccounts}
       money={money}
-      register={register}
+      register={registerWithScales}
       showMetadata={showMetadata}
       showPostings={showPostings}
       onEntryClick={onEntryClick}

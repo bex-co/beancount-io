@@ -11,7 +11,14 @@ import {
   isJournalTransaction,
 } from "@/common/types/journal";
 import { cn } from "@/common/lib/utils/utils";
-import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
+import {
+  formatDerivedDecimal,
+  roundDecimalToScale,
+} from "@/common/lib/format/format-derived-decimal";
+import {
+  currencyMinorDigits,
+  fractionDigitsOf,
+} from "@/common/lib/format/format-number";
 import type { ConversionOption } from "@/common/types/chart";
 import {
   accountMatchesJournalSelection,
@@ -37,6 +44,7 @@ export type JournalRegister = {
   /** Postings to the account's sub-accounts count as its own. */
   withChildren: boolean;
   conversion?: ConversionOption;
+  recordedScales?: ReadonlyMap<string, number>;
 };
 
 const amountsOf = (amounts?: Record<string, string>) =>
@@ -76,15 +84,15 @@ function Figures({
   amounts,
   signed = false,
   quietCurrency,
-  converted = false,
+  register,
 }: {
   amounts: ReadonlyArray<readonly [string, string]>;
   signed?: boolean;
   quietCurrency?: string;
-  converted?: boolean;
+  register?: JournalRegister;
 }) {
   return amounts.map(([currency, number]) => {
-    const shown = converted ? formatDerivedDecimal(number, currency) : number;
+    const shown = registerAmount(number, currency, register);
     return (
       <span
         key={currency}
@@ -103,6 +111,23 @@ function Figures({
       </span>
     );
   });
+}
+
+function registerAmount(
+  value: string,
+  currency: string,
+  register: JournalRegister | undefined,
+): string {
+  if (!register || register.conversion === "units") return value;
+  const digits = currencyMinorDigits(currency);
+  const recorded = register.recordedScales;
+  if (digits === undefined || !recorded?.size) {
+    return formatDerivedDecimal(value, currency);
+  }
+  const scale = Math.max(digits, recorded.get(currency) ?? 0);
+  return fractionDigitsOf(value) > scale
+    ? roundDecimalToScale(value, scale)
+    : value;
 }
 
 /**
@@ -141,7 +166,7 @@ export function RegisterChange({
         amounts={change}
         signed
         quietCurrency={quietCurrencyOnPhone}
-        converted={register.conversion !== "units"}
+        register={register}
       />
       {otherUnits.length > 0 && (
         <span className="block text-xs font-normal text-muted-foreground">
@@ -233,7 +258,7 @@ export function RegisterBalance({
         <Figures
           amounts={balance}
           quietCurrency={quietCurrencyOnPhone}
-          converted={register.conversion !== "units"}
+          register={register}
         />
       </span>
     </span>

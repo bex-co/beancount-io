@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import {
   TableBody,
   TableCell,
@@ -8,6 +9,9 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ChartDataTable } from "./chart-data-table";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { roundDecimalToScale } from "@/common/lib/format/format-derived-decimal";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
+import { PeriodDataDisclosureContext } from "./period-data-disclosures";
 
 /** A plotted point: a date and whatever units it holds. */
 interface ChartPeriodPoint {
@@ -45,6 +49,16 @@ export function ChartPeriodTable({
   series,
 }: ChartPeriodTableProps) {
   const { t } = useTranslations();
+  const conversion = useContext(PeriodDataDisclosureContext)?.conversion;
+  const periodAmount = (value: string | number, unit: string) => {
+    const digits =
+      conversion && conversion !== "units"
+        ? currencyMinorDigits(unit)
+        : undefined;
+    return digits === undefined
+      ? value
+      : roundDecimalToScale(String(value), digits);
+  };
   const unitSeries = series?.reduce((groups, item) => {
     const segments = groups.get(item.unit);
     if (segments) segments.push(item);
@@ -97,7 +111,7 @@ export function ChartPeriodTable({
                       <div key={segment} className="whitespace-nowrap">
                         {item.account && <span>{item.account}: </span>}
                         <LedgerAmount
-                          number={item.values[index]!}
+                          number={periodAmount(item.values[index]!, unit)}
                           currency={unit}
                         />
                       </div>
@@ -121,7 +135,10 @@ export function ChartPeriodTable({
                   : balances.map(([currency, value]) => (
                       <div key={currency} className="whitespace-nowrap">
                         <LedgerAmount
-                          number={value as string | number}
+                          number={periodAmount(
+                            value as string | number,
+                            currency,
+                          )}
                           currency={currency}
                         />
                       </div>

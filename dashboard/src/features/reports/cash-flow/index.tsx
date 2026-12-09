@@ -100,7 +100,7 @@ export default function LedgerCashFlowPage() {
     Partial<Record<string, LegendSelection>>
   >({});
   // Each chart's Period data choice, for the same reason (w5/1233).
-  const periodData = usePeriodDataDisclosures(ledgerId);
+  const periodData = usePeriodDataDisclosures(ledgerId, conversion);
 
   const roots = useMemo(
     () => ledgerAccountRoots(ledgerData.options),

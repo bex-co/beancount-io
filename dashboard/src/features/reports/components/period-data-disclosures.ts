@@ -1,6 +1,8 @@
 import { createContext, useMemo, useState } from "react";
+import type { ConversionOption } from "@/common/types/chart";
 
 interface PeriodDataDisclosureState {
+  conversion: ConversionOption;
   isOpen: (key: string) => boolean;
   setOpen: (key: string, open: boolean) => void;
 }
@@ -16,15 +18,18 @@ const NONE_OPEN: Readonly<Record<string, boolean>> = {};
  * reopens with the new rows, and one they closed stays closed (w5/1233, as
  * w4/1106 does for Budget). Keyed by the chart's heading id; another `scope`
  * (ledger, account) starts closed. Nothing is persisted. Provide the result
- * through `PeriodDataDisclosures`; `ChartDataTable` follows it.
+ * through `PeriodDataDisclosures`. The report's conversion gives the period
+ * tables their display precision.
  */
 export function usePeriodDataDisclosures(
   scope: string,
+  conversion: ConversionOption,
 ): PeriodDataDisclosureState {
   const [state, setState] = useState({ scope, open: NONE_OPEN });
   const open = state.scope === scope ? state.open : NONE_OPEN;
   return useMemo(
     () => ({
+      conversion,
       isOpen: (key) => open[key] === true,
       setOpen: (key, value) =>
         setState((previous) => ({
@@ -35,7 +40,7 @@ export function usePeriodDataDisclosures(
           },
         })),
     }),
-    [open, scope],
+    [conversion, open, scope],
   );
 }
 
