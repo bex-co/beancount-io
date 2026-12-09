@@ -43,6 +43,46 @@ describe("CommitMetadata", () => {
     expect(time).toHaveAttribute("tabIndex", "0");
   });
 
+  it("shows the exact time on a touch tap and dismisses it on a second tap, Escape or an outside tap", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <CommitMetadata
+        sha="1234567890abcdef"
+        message="Compact title"
+        author={{
+          name: "Ada",
+          email: "ada@example.com",
+          date: "2026-07-27T12:00:00.000Z",
+        }}
+        fileCount={1}
+        stats={{ additions: 1, deletions: 0, total: 1 }}
+      />,
+    );
+    const time = container.querySelector("time")!;
+    const exact = time.getAttribute("aria-label")!;
+    const tap = (target: Element = time) =>
+      user.pointer({ keys: "[TouchA]", target });
+    const bubble = () =>
+      document.querySelector('[data-slot="tooltip-content"]');
+
+    expect(bubble()).not.toBeInTheDocument();
+    await tap();
+    expect(bubble()).toBeVisible();
+    expect(bubble()).toHaveTextContent(exact);
+    expect(time).toHaveAccessibleName(exact);
+
+    await tap();
+    expect(bubble()).not.toBeInTheDocument();
+    await tap();
+    expect(bubble()).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(bubble()).not.toBeInTheDocument();
+    await tap();
+    expect(bubble()).toBeVisible();
+    await tap(screen.getByRole("heading", { name: "Compact title" }));
+    expect(bubble()).not.toBeInTheDocument();
+  });
+
   it("copies the full SHA and announces success", async () => {
     const user = userEvent.setup();
     const writeText = vi

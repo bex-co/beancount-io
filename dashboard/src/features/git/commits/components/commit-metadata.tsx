@@ -30,6 +30,8 @@ export function CommitMetadata({
   const hydrated = useHydrated();
   const hydratedTime = useHydratedTime();
   const [copied, setCopied] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  const timeOpenBeforeTap = useRef<boolean | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messageParts = message.split("\n");
   const firstLine = messageParts[0];
@@ -84,13 +86,29 @@ export function CommitMetadata({
           {author.name}
         </span>
         <span aria-hidden="true">·</span>
-        <Tooltip>
+        <Tooltip open={timeOpen} onOpenChange={setTimeOpen}>
           <TooltipTrigger asChild>
             <time
               dateTime={author.date}
               tabIndex={0}
               aria-label={exactTime}
-              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onPointerDown={(event) => {
+                // Radix closes an open tooltip on pointerdown. Remember the
+                // starting state so the following tap toggles it exactly once.
+                timeOpenBeforeTap.current =
+                  event.pointerType === "touch" ? timeOpen : null;
+              }}
+              onPointerCancel={() => {
+                timeOpenBeforeTap.current = null;
+              }}
+              onClick={(event) => {
+                const wasOpen = timeOpenBeforeTap.current;
+                if (wasOpen === null) return;
+                timeOpenBeforeTap.current = null;
+                event.preventDefault();
+                setTimeOpen(!wasOpen);
+              }}
+              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:inline-flex pointer-coarse:min-h-6 pointer-coarse:items-center pointer-coarse:underline pointer-coarse:decoration-dotted pointer-coarse:underline-offset-2"
             >
               {relativeTime}
             </time>
