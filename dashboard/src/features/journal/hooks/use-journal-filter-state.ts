@@ -37,6 +37,16 @@ const transactionSubtypesStorage = allowedListStorage(
 const documentSubtypesStorage = allowedListStorage(JOURNAL_SUBTYPES.document);
 const customSubtypesStorage = allowedListStorage(JOURNAL_SUBTYPES.custom);
 
+/** Add missing kinds to an active selection. An empty selection lists all kinds. */
+export function includeDirectiveTypes(
+  selected: DirectiveType[],
+  requested: readonly DirectiveType[],
+): DirectiveType[] {
+  if (selected.length === 0) return selected;
+  const missing = requested.filter((type) => !selected.includes(type));
+  return missing.length > 0 ? [...selected, ...missing] : selected;
+}
+
 /**
  * A journal's entry-type filters and display toggles, kept in localStorage
  * under `scope` (one ledger's Journal, one account's journal). Stored rather

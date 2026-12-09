@@ -42,11 +42,9 @@ function markLinkProps(
 }
 
 /**
- * A `#tag` or `^link` as a control rather than a label: it opens the Journal
- * filtered by that term, listing every entry and document that carries it,
- * the way a click on one adds it to Fava's filter. A real link, so ⌘/Ctrl- and
- * middle-click open the list in a new tab. The shared account and time
- * filters ride along; the filter becomes this term alone.
+ * Opens the Journal filtered by this `#tag` or `^link`, with Document and
+ * Note added to its Entry types. The shared account and time filters ride
+ * along. The link carries the same request when copied or opened in a new tab.
  *
  * Pass a `Badge` around it with `asChild` to give it a badge's shape.
  */
@@ -69,7 +67,7 @@ export function MarkFilterLink({
       )}
       to="/ledger/$ledgerOwner/$ledgerName/journal"
       params={{ ledgerOwner, ledgerName }}
-      search={{ filter: mark }}
+      search={{ filter: mark, showMarkedEntries: true }}
     >
       {mark}
     </Link>

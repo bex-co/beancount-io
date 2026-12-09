@@ -46,6 +46,8 @@ export interface JournalActionSearch {
   directive?: JournalDirectiveAction;
   /** Journal page offset in rows; absent means the first page. */
   offset?: number;
+  /** Adds Document and Note to the reader's selection when following a mark. */
+  showMarkedEntries?: true;
 }
 
 export const OPEN_ACCOUNT_ACTION_SEARCH = {
@@ -88,6 +90,7 @@ export const journalActionSearchSchema = z
     filter: z.unknown().optional(),
     time: z.unknown().optional(),
     offset: z.unknown().optional(),
+    showMarkedEntries: z.unknown().optional(),
     action: z.unknown().optional(),
     directive: z.unknown().optional(),
   })
@@ -101,6 +104,8 @@ export const journalActionSearchSchema = z
     );
     if (account) search.account = account;
     if (filter) search.filter = filter;
+    if (filter && raw.showMarkedEntries === true)
+      search.showMarkedEntries = true;
     if (time !== undefined) search.time = time;
 
     const offset = normalizeListSearchOffset(raw.offset, JOURNAL_MAX_OFFSET);

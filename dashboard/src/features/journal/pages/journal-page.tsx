@@ -16,7 +16,10 @@ import {
   JournalTable,
   type JournalTableItem,
 } from "@/features/journal/components/journal-table";
-import { type JournalDirectiveType } from "@/common/types/journal";
+import {
+  DirectiveType,
+  type JournalDirectiveType,
+} from "@/common/types/journal";
 import { Button } from "@/common/components/ui/button";
 import {
   ArrowRight,
@@ -30,6 +33,7 @@ import {
 import { toast } from "sonner";
 import {
   useEffect,
+  useEffectEvent,
   useState,
   useMemo,
   useRef,
@@ -37,7 +41,10 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { useJournalFilterState } from "@/features/journal/hooks/use-journal-filter-state";
+import {
+  includeDirectiveTypes,
+  useJournalFilterState,
+} from "@/features/journal/hooks/use-journal-filter-state";
 import { useJournalMoney } from "@/features/journal/hooks/use-journal-money";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { NewDirectiveDialog } from "@/features/journal/components/new-directive-dialog";
@@ -68,6 +75,8 @@ import {
 import { normalizeListSearchOffset } from "@/common/lib/list-search-params";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 
+const MARKED_ENTRY_TYPES = [DirectiveType.DOCUMENT, DirectiveType.NOTE];
+
 const JournalContent = () => {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
@@ -90,7 +99,7 @@ const JournalContent = () => {
   // page remounts per ledger (see `key` below) because the hook reads its key
   // only on mount.
   const {
-    selectedDirectiveTypes,
+    selectedDirectiveTypes: storedDirectiveTypes,
     setSelectedDirectiveTypes,
     selectedTransactionSubtypes,
     setSelectedTransactionSubtypes,
@@ -105,6 +114,37 @@ const JournalContent = () => {
     density,
     setDensity,
   } = useJournalFilterState(`journal.${ledgerId}`);
+
+  const showMarkedEntries = actionSearch.showMarkedEntries === true;
+  const selectedDirectiveTypes = useMemo(
+    () =>
+      showMarkedEntries
+        ? includeDirectiveTypes(storedDirectiveTypes, MARKED_ENTRY_TYPES)
+        : storedDirectiveTypes,
+    [showMarkedEntries, storedDirectiveTypes],
+  );
+
+  const applyMarkedEntries = useEffectEvent(() => {
+    if (selectedDirectiveTypes !== storedDirectiveTypes) {
+      setSelectedDirectiveTypes(selectedDirectiveTypes);
+    }
+    // Consume the request so a later picker change survives a reload.
+    void navigate({
+      to: "/ledger/$ledgerOwner/$ledgerName/journal",
+      params: { ledgerOwner, ledgerName },
+      search: (previous) => ({
+        ...previous,
+        showMarkedEntries: undefined,
+        offset: undefined,
+      }),
+      replace: true,
+      ignoreBlocker: true,
+    });
+  });
+
+  useEffect(() => {
+    if (showMarkedEntries) applyMarkedEntries();
+  }, [showMarkedEntries]);
 
   const filterKey = useMemo(
     () =>
@@ -133,8 +173,9 @@ const JournalContent = () => {
   // history and explicit links can restore both a scope and its page offset.
   // Re-coerced here: the router still surfaces raw URL values the route schema
   // omitted, so `?offset=-5` or `?offset=abc` must not reach the query.
-  const searchOffset =
-    normalizeListSearchOffset(actionSearch.offset, JOURNAL_MAX_OFFSET) ?? 0;
+  const searchOffset = showMarkedEntries
+    ? 0
+    : (normalizeListSearchOffset(actionSearch.offset, JOURNAL_MAX_OFFSET) ?? 0);
   const [appliedFilterKey, setAppliedFilterKey] = useState(filterKey);
   const offset = appliedFilterKey === filterKey ? searchOffset : 0;
 
@@ -505,11 +546,9 @@ const JournalContent = () => {
           // them, as the picker would add it: the reader returns to the entry
           // they made, not to an unchanged count (w5/1248). An empty choice
           // lists every kind. Listing it queries the journal afresh.
-          if (
-            selectedDirectiveTypes.length > 0 &&
-            !selectedDirectiveTypes.includes(type)
-          ) {
-            setSelectedDirectiveTypes([...selectedDirectiveTypes, type]);
+          const types = includeDirectiveTypes(selectedDirectiveTypes, [type]);
+          if (types !== selectedDirectiveTypes) {
+            setSelectedDirectiveTypes(types);
             return;
           }
           // Evict journal query cache and refetch to ensure fresh data

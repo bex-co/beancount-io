@@ -20,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LedgerLayout } from "@/common/components/ledger-layout";
+import { MarkFilterLink } from "@/common/components/mark-filter-link";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
@@ -38,6 +39,7 @@ interface JournalRequest {
     account?: string;
     filter?: string;
     transactionSubtypes?: string[];
+    directiveTypes?: string[];
   };
 }
 
@@ -262,6 +264,17 @@ function buildRouter(initialEntry: string) {
     path: "/account/$accountName",
     component: () => <div data-testid="account-page">account detail</div>,
   });
+  const documentsRoute = createRoute({
+    getParentRoute: () => ledgerRoute,
+    path: "/documents",
+    component: () => (
+      <MarkFilterLink
+        ledgerOwner="alice"
+        ledgerName="books"
+        mark="^invoice-7"
+      />
+    ),
+  });
   // A destination whose params are nothing like the journal's. Its loader can
   // be held open, so a navigation toward it stays pending while the journal is
   // still on screen — which is when a relative write would inherit its params.
@@ -274,7 +287,7 @@ function buildRouter(initialEntry: string) {
 
   return createRouter({
     routeTree: rootRoute.addChildren([
-      ledgerRoute.addChildren([journalRoute, accountRoute]),
+      ledgerRoute.addChildren([journalRoute, accountRoute, documentsRoute]),
       profileRoute,
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -317,6 +330,78 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("Journal requests from a document mark", () => {
+  const key = "journal.alice/books.directiveTypes";
+
+  it("leaves the default Journal entry types alone", async () => {
+    await mountAt("/ledger/alice/books/journal");
+    expect(queryState.variables.at(-1)?.query.directiveTypes).toEqual([
+      "Transaction",
+      "Balance",
+    ]);
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("adds documents and notes when the reader follows a mark and keeps later edits on reload", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      key,
+      JSON.stringify(["Transaction", "Balance", "Open"]),
+    );
+    const router = buildRouter("/ledger/alice/books/documents?time=2016");
+    await router.load();
+    render(<RouterProvider router={router} />);
+
+    const badge = screen.getByRole("link", {
+      name: "Filter Journal by ^invoice-7",
+    });
+    await user.click(badge);
+    await waitFor(() =>
+      expect(queryState.variables.at(-1)?.query).toMatchObject({
+        directiveTypes: ["Transaction", "Balance", "Open", "Document", "Note"],
+        filter: "^invoice-7",
+        time: "2016",
+        offset: 0,
+      }),
+    );
+    expect(queryState.variables[0]?.query.directiveTypes).toContain("Document");
+    await waitFor(() =>
+      expect(router.state.location.search).not.toHaveProperty(
+        "showMarkedEntries",
+      ),
+    );
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([
+      "Transaction",
+      "Balance",
+      "Open",
+      "Document",
+      "Note",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /^Entry types/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Document", exact: true }),
+    );
+    await mountAt(router.state.location.href);
+    expect(queryState.variables.at(-1)?.query).toMatchObject({
+      directiveTypes: ["Transaction", "Balance", "Open", "Note"],
+      filter: "^invoice-7",
+    });
+  });
+
+  it("keeps the all-types selection when opening a copied mark link", async () => {
+    localStorage.setItem(key, "[]");
+    const router = await mountAt(
+      "/ledger/alice/books/journal?filter=%23receipt&showMarkedEntries=true",
+    );
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ filter: "#receipt" }),
+    );
+    expect(queryState.variables.at(-1)?.query.directiveTypes).toBeUndefined();
+    expect(localStorage.getItem(key)).toBe("[]");
+  });
 });
 
 describe("empty Journal reads", () => {

@@ -150,8 +150,16 @@ describe("DocumentRow", () => {
     });
     expect(tag).toHaveTextContent("#receipt");
     expect(link).toHaveTextContent("^invoice-7");
-    expect(journalSearch(tag)).toEqual({ time: "2026", filter: "#receipt" });
-    expect(journalSearch(link)).toEqual({ time: "2026", filter: "^invoice-7" });
+    expect(journalSearch(tag)).toEqual({
+      time: "2026",
+      filter: "#receipt",
+      showMarkedEntries: "true",
+    });
+    expect(journalSearch(link)).toEqual({
+      time: "2026",
+      filter: "^invoice-7",
+      showMarkedEntries: "true",
+    });
 
     // A new-tab click stays a new-tab click and opens nothing in place.
     fireEvent.click(tag, { metaKey: true });
@@ -166,6 +174,7 @@ describe("DocumentRow", () => {
     expect(router.state.location.search).toEqual({
       time: 2026,
       filter: "#receipt",
+      showMarkedEntries: true,
     });
     expect(onActivate).not.toHaveBeenCalled();
   });
@@ -204,7 +213,10 @@ describe("DocumentRow", () => {
     ).toHaveFocus();
     await user.keyboard("{Enter}");
     await waitFor(() =>
-      expect(router.state.location.search).toEqual({ filter: "^invoice-7" }),
+      expect(router.state.location.search).toEqual({
+        filter: "^invoice-7",
+        showMarkedEntries: true,
+      }),
     );
     expect(router.state.location.pathname).toBe("/ledger/alice/books/journal");
     expect(onActivate).not.toHaveBeenCalled();
