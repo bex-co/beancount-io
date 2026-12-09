@@ -72,3 +72,32 @@ export function foldAccountSearch(text: string): string {
     .replace(LATIN_ACCENTS, "$1")
     .normalize("NFC");
 }
+
+/** Rank a name for form completion, keeping literal and contiguous matches first. */
+export function scoreAccountCompletion(
+  search: string,
+): (account: string) => number {
+  const literalSearch = search.toLowerCase().normalize("NFC");
+  const foldedSearch = foldAccountSearch(search);
+
+  return (account) => {
+    const literalName = account.toLowerCase().normalize("NFC");
+    if (literalName === literalSearch) return 5;
+    if (literalName.includes(literalSearch)) return 4;
+    if (!foldedSearch) return 0;
+
+    const foldedName = foldAccountSearch(account);
+    if (foldedName === foldedSearch) return 3;
+    if (foldedName.includes(foldedSearch)) return 2;
+
+    // Abbreviations can skip letters. The query's punctuation and spacing
+    // still belong to the match, so a colon stays an account separator.
+    let next = 0;
+    for (const character of foldedSearch) {
+      const match = foldedName.indexOf(character, next);
+      if (match === -1) return 0;
+      next = match + character.length;
+    }
+    return 1;
+  };
+}

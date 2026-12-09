@@ -56,6 +56,68 @@ function selectedOptions() {
 }
 
 describe("Combobox active option", () => {
+  it.each(["{Enter}", "{Tab}"])(
+    "picks the automatic highlight with %s",
+    async (key) => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      const { onValueChange } = renderCombobox({
+        autoSelect: true,
+        onPick,
+      });
+
+      await user.type(input(), "201");
+      expect(activeOption()).toHaveTextContent("2017");
+      expect(selectedOptions().map((option) => option.textContent)).toEqual([
+        "2017",
+      ]);
+      await user.keyboard(key);
+
+      expect(input()).toHaveValue("2017");
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith("2017");
+      expect(onPick).toHaveBeenCalledExactlyOnceWith("2017");
+    },
+  );
+
+  it("keeps the literal draft after Escape dismisses automatic selection", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const { onValueChange } = renderCombobox({ autoSelect: true, onPick });
+
+    await user.type(input(), "201");
+    expect(activeOption()).toHaveTextContent("2017");
+    await user.keyboard("{Escape}{Enter}");
+
+    expect(activeOption()).toBeNull();
+    expect(input()).toHaveValue("201");
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("201");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("moves from the automatic first option with ArrowDown", async () => {
+    const user = userEvent.setup();
+    const { onValueChange } = renderCombobox({ autoSelect: true });
+
+    await user.type(input(), "201");
+    await user.keyboard("{ArrowDown}{Tab}");
+
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith("2016");
+  });
+
+  it("does not pick an account when passing through an empty field", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const { onValueChange } = renderCombobox({ autoSelect: true, onPick });
+
+    await user.click(input());
+    expect(activeOption()).toBeNull();
+    await user.tab();
+
+    expect(input()).toHaveValue("");
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onValueChange).not.toHaveBeenCalledWith("2017");
+  });
+
   it("points at the highlighted option, and only that one reports selected", async () => {
     const user = userEvent.setup();
     renderCombobox();

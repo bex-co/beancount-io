@@ -73,7 +73,46 @@ const RENAMED = [
   "Capital:Apertura",
 ];
 
+const groceries = "Expenses:Food:Groceries";
+const checking = "Assets:US:BofA:Checking";
+const bofa = "Assets:US:BofA";
+const groupLife = "Expenses:Health:Life:GroupTermLife";
+const vanguard = "Assets:US:Vanguard:VBMPX";
+const example = [checking, bofa, groupLife, groceries, vanguard];
+
 describe("AccountCombobox filterRoots", () => {
+  it.each([
+    ["ex:fo:gr", [groceries]],
+    ["exp:food:groc", [groceries]],
+    ["exfoodgroc", [groceries]],
+    ["us:boa", [checking, bofa]],
+    ["efg", [checking, groceries, groupLife]],
+    ["food groc", []],
+    ["bofa check", []],
+  ])("finds the example accounts for %s", async (query, expected) => {
+    await openOptions(["Assets", "Expenses"], example, groceries);
+    const input = screen.getByRole("combobox", { name: "Account" });
+    fireEvent.change(input, { target: { value: query } });
+    const choices = screen
+      .queryAllByRole("option")
+      .map((option) => option.textContent);
+    expect(choices.sort()).toEqual([...expected].sort());
+  });
+
+  it.each([
+    ["groc", "{Enter}", groceries],
+    ["groc", "{Tab}", groceries],
+    ["vbmpx", "{Tab}", vanguard],
+  ])("completes %s with %s", async (query, key, expected) => {
+    const user = userEvent.setup();
+    await openOptions(["Assets", "Expenses"], example, expected);
+    const input = screen.getByRole("combobox", { name: "Account" });
+    await user.type(input, query);
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent(expected);
+    await user.keyboard(key);
+    expect(input).toHaveValue(expected);
+  });
+
   it("suggests accent-folded accounts and ranks the original spelling first", async () => {
     const user = userEvent.setup();
     const accented = "Assets:Café";

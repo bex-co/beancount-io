@@ -13,9 +13,18 @@ import {
   type GetLedgerAccountsQueryVariables,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { scoreAccountCompletion } from "@/common/lib/beancount/account-search";
 import { accountAvailabilityOnDate } from "@/common/lib/beancount/account-availability";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
+
+function filterAccountOptions(options: ComboboxOption[], search: string) {
+  const score = scoreAccountCompletion(search);
+  return options
+    .map((option) => ({ option, score: score(option.value) }))
+    .filter((match) => match.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((match) => match.option);
+}
 
 interface AccountComboboxProps extends ComboboxFieldProps {
   ledgerId: string;
@@ -104,7 +113,8 @@ export function AccountCombobox({
   return (
     <Combobox
       options={fallback.failed ? [] : options}
-      foldSearch={foldAccountSearch}
+      filterOptions={filterAccountOptions}
+      autoSelect
       value={value}
       onValueChange={onValueChange}
       placeholder={defaultPlaceholder}

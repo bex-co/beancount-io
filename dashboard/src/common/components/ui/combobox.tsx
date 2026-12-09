@@ -58,13 +58,20 @@ interface ComboboxProps extends ComboboxFieldProps {
   options: ComboboxOption[];
   /** Optional matching fold. Literal matches remain first and picks keep their value. */
   foldSearch?: (text: string) => string;
+  /** Replaces the default filter when the field ranks its own matches. */
+  filterOptions?: (
+    options: ComboboxOption[],
+    search: string,
+  ) => ComboboxOption[];
+  /** Highlight the first suggestion for a draft and let Tab pick it, too. */
+  autoSelect?: boolean;
   /** Optional visual rendering. The plain label still names the option. */
   renderLabel?: (label: string) => React.ReactNode;
   value: string;
   onValueChange: (value: string) => void;
   /**
    * Called with the field's new value, after `onValueChange`, when the reader
-   * picks a suggestion (a click, or Enter on the highlighted one). Typing,
+   * picks a suggestion (a click, Enter or an opted-in Tab). Typing,
    * Enter on typed text and blur do not call it.
    */
   onPick?: (value: string) => void;
@@ -96,6 +103,8 @@ interface ComboboxProps extends ComboboxFieldProps {
 export function Combobox({
   options,
   foldSearch,
+  filterOptions,
+  autoSelect = false,
   renderLabel,
   value,
   onValueChange,
@@ -122,7 +131,7 @@ export function Combobox({
   const [popoverWidth, setPopoverWidth] = React.useState<number | undefined>(
     undefined,
   );
-  const [highlightedIndex, setHighlightedIndex] = React.useState(-1);
+  const [chosenIndex, setChosenIndex] = React.useState(-1);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   // The popup and its list are named like the field: by its label when it
@@ -187,6 +196,7 @@ export function Combobox({
   // Filter options based on input value
   const filteredOptions = React.useMemo(() => {
     if (!search) return options;
+    if (filterOptions) return filterOptions(options, search);
 
     const literalKey = (text: string) => {
       const lower = text.toLowerCase();
@@ -206,9 +216,19 @@ export function Combobox({
           !seen.has(option) && optionMatches(option, foldedSearch, foldSearch),
       ),
     );
-  }, [options, search, foldSearch]);
+  }, [options, search, foldSearch, filterOptions]);
   const hasOptions = filteredOptions.length > 0;
   const listboxOpen = open && hasOptions;
+  const firstSuggestion =
+    listboxOpen &&
+    autoSelect &&
+    search &&
+    !filteredOptions.some((option) => option.value === inputValue)
+      ? 0
+      : -1;
+  const highlightedIndex =
+    listboxOpen && chosenIndex >= 0 ? chosenIndex : firstSuggestion;
+  const highlightedOption = filteredOptions[highlightedIndex];
   const customHint =
     !hasOptions && allowCustom && inputValue
       ? t("component.combobox.useCustomValue", { value: inputValue })
@@ -228,10 +248,10 @@ export function Combobox({
       send(selectedValue);
     }
     setOpen(false);
-    setHighlightedIndex(-1);
+    setChosenIndex(-1);
   };
 
-  // A click or Enter on an option. In term mode it completes the word at the
+  // A click or keyboard pick. In term mode it completes the word at the
   // caret and keeps the rest of the text.
   const pickOption = (optionValue: string) => {
     if (completion !== "term") {
@@ -333,12 +353,11 @@ export function Combobox({
         return;
       }
       setOpen(false);
-      setHighlightedIndex(-1);
+      setChosenIndex(-1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
-        // Select the highlighted option
-        pickOption(filteredOptions[highlightedIndex].value);
+      if (highlightedOption) {
+        pickOption(highlightedOption.value);
       } else if (allowCustom) {
         // Use custom value
         committedRef.current = inputValue;
@@ -351,23 +370,27 @@ export function Combobox({
       e.preventDefault();
       if (!open) {
         setOpen(true);
-        setHighlightedIndex(0);
+        setChosenIndex(0);
       } else {
-        setHighlightedIndex((prev) =>
-          prev < filteredOptions.length - 1 ? prev + 1 : prev,
+        setChosenIndex(
+          Math.min(highlightedIndex + 1, filteredOptions.length - 1),
         );
       }
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) {
         setOpen(true);
-        setHighlightedIndex(filteredOptions.length - 1);
+        setChosenIndex(filteredOptions.length - 1);
       } else {
-        setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0));
+        setChosenIndex(Math.max(highlightedIndex - 1, 0));
       }
     } else if (e.key === "Tab" && open) {
-      setOpen(false);
-      setHighlightedIndex(-1);
+      if (autoSelect && highlightedOption) {
+        pickOption(highlightedOption.value);
+      } else {
+        setOpen(false);
+        setChosenIndex(-1);
+      }
     }
   };
 
@@ -385,13 +408,13 @@ export function Combobox({
 
   // Reset highlighted index when filtered options change
   React.useEffect(() => {
-    setHighlightedIndex(-1);
+    setChosenIndex(-1);
   }, [filteredOptions]);
 
   // Reset highlighted index when dropdown closes
   React.useEffect(() => {
     if (!open) {
-      setHighlightedIndex(-1);
+      setChosenIndex(-1);
     }
   }, [open]);
 
@@ -408,7 +431,7 @@ export function Combobox({
         });
       }
     }
-  }, [highlightedIndex, open, instanceId]);
+  }, [highlightedIndex, open, instanceId, filteredOptions]);
 
   // Measure container width for popover
   React.useLayoutEffect(() => {
@@ -453,11 +476,7 @@ export function Combobox({
               aria-autocomplete="list"
               aria-controls={listboxOpen ? listboxId : undefined}
               aria-activedescendant={
-                open &&
-                highlightedIndex >= 0 &&
-                highlightedIndex < filteredOptions.length
-                  ? optionId(highlightedIndex)
-                  : undefined
+                highlightedOption ? optionId(highlightedIndex) : undefined
               }
             />
 
@@ -542,7 +561,7 @@ export function Combobox({
                   aria-selected={highlightedIndex === index}
                   onClick={() => pickOption(option.value)}
                   onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setHighlightedIndex(index)}
+                  onMouseEnter={() => setChosenIndex(index)}
                   data-combobox-item-index={`${instanceId}-${index}`}
                   className={cn(
                     // The accent palette disappears in forced colors; the
