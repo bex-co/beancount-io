@@ -28,10 +28,11 @@ import { useLedger } from "@/common/hooks/use-ledger";
 import type { ConversionOption } from "@/common/types/chart";
 import type { BudgetGroup } from "./types";
 import { useBudgetEntries } from "./use-budget-entries";
-import { groupBudgetEntries } from "./budget-utils";
+import { calendarBudgetInterval, groupBudgetEntries } from "./budget-utils";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { cn } from "@/common/lib/utils/utils";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { BudgetSummary } from "./budget-summary";
 import { budgetKey, budgetSummaryDay } from "./budget-snapshot";
 
@@ -135,6 +136,7 @@ export default function LedgerBudgetPage() {
   const [selectedTimeSpan, setSelectedTimeSpan] = useState<string>("all");
   const conversion: ConversionOption = "units";
   const { primaryCurrency, ledgerData } = useLedger();
+  const fiscalYearEnd = useFiscalYearEnd();
   const { data: trialBalance, loading: trialBalanceLoading } = useQuery(
     GetLedgerTrialBalanceDocument,
     { variables: { ledgerId, conversion: "units" }, skip: !isAddOpen },
@@ -328,8 +330,10 @@ export default function LedgerBudgetPage() {
   );
 
   // Only the cadences the ledger's budgets use, and All.
-  const usedIntervals = new Set(
-    (budgetGroups ?? []).map((g) => g.interval.toUpperCase()),
+  const usedIntervals = new Set<string>(
+    (budgetGroups ?? []).flatMap(
+      (group) => calendarBudgetInterval(group.interval) ?? [],
+    ),
   );
   const intervalOptions = allIntervalOptions.filter(
     (option) => option.value === "ALL" || usedIntervals.has(option.value),
@@ -341,7 +345,7 @@ export default function LedgerBudgetPage() {
       const matchesSearch = !query || g.account.toLowerCase().includes(query);
       const matchesInterval =
         selectedInterval === "ALL" ||
-        g.interval.toUpperCase() === selectedInterval;
+        calendarBudgetInterval(g.interval) === selectedInterval;
       return matchesSearch && matchesInterval;
     });
   }, [budgetGroups, search, selectedInterval]);
@@ -597,6 +601,7 @@ export default function LedgerBudgetPage() {
                   time={timeFilter}
                   asOf={asOf}
                   accounts={accounts}
+                  fiscalYearEnd={fiscalYearEnd}
                 />
               )}
             </div>
@@ -619,6 +624,7 @@ export default function LedgerBudgetPage() {
                 time={timeFilter}
                 asOf={asOf}
                 accounts={accounts}
+                fiscalYearEnd={fiscalYearEnd}
                 onDelete={openDeleteBudget}
                 onUpdateSuccess={rememberUpdateFocus}
               />

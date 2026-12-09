@@ -179,6 +179,66 @@ describe("groupBudgetEntries", () => {
 });
 
 describe("calculateBudgetForInterval", () => {
+  const fiscalYearEnd = { month: 6, day: 30 };
+  const rent = [historyEntry("2026-01-01", "fiscal_year", "21600.00 USD")];
+
+  it("prorates the first and window-clipped fiscal years as Fava does", () => {
+    expect(
+      calculateBudgetForInterval(
+        "2026-06-30",
+        "fiscal_year",
+        rent,
+        2,
+        null,
+        null,
+        fiscalYearEnd,
+      ),
+    ).toBe("10711.23");
+    expect(
+      calculateBudgetForInterval(
+        "2026-12-31",
+        "fiscal_year",
+        rent,
+        2,
+        null,
+        "2026-01-01",
+        fiscalYearEnd,
+      ),
+    ).toBe("10888.77");
+    expect(
+      calculateBudgetForInterval(
+        "2027-06-30",
+        "fiscal_year",
+        rent,
+        2,
+        null,
+        null,
+        fiscalYearEnd,
+      ),
+    ).toBe("21600.00");
+  });
+
+  it("counts a fiscal quarter from the ledger's first fiscal month", () => {
+    const history = [
+      historyEntry("2026-01-01", "FISCAL_QUARTER", "600.00 USD"),
+    ];
+    const end = { month: 5, day: 31 };
+    expect(budgetPeriodStart("2026-08-31", "fiscal_quarter", null, end)).toBe(
+      "2026-06-01",
+    );
+    expect(
+      calculateBudgetForInterval(
+        "2026-08-31",
+        "fiscal_quarter",
+        history,
+        2,
+        null,
+        null,
+        end,
+      ),
+    ).toBe("600.00");
+  });
+
   it("converts a monthly target to its daily equivalent", () => {
     const history = [historyEntry("2025-01-01", "monthly", "310 USD")];
 

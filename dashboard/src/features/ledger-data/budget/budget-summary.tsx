@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
-import { BudgetInterval } from "@/graphql/definitions";
 import { Badge } from "@/common/components/ui/badge";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { AccountName, AccountPath } from "@/common/components/account-name";
@@ -8,7 +7,12 @@ import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { cn } from "@/common/lib/utils/utils";
 import type { ConversionOption } from "@/common/types/chart";
-import { type BudgetAccountSpan, budgetPeriodName } from "./budget-utils";
+import { type FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
+import {
+  BUDGET_INTERVAL_LABEL_KEYS,
+  type BudgetAccountSpan,
+  budgetPeriodName,
+} from "./budget-utils";
 import { budgetKey, useBudgetSnapshot, varianceTone } from "./budget-snapshot";
 import { BudgetTargetBar } from "./budget-target-bar";
 import { BudgetNoTarget } from "./budget-no-target";
@@ -35,6 +39,7 @@ type SummaryContext = {
   asOf: string;
   /** The ledger's accounts and closes; a budget ends with its account (w1/470). */
   accounts?: readonly BudgetAccountSpan[];
+  fiscalYearEnd?: FiscalYearEnd;
 };
 
 type HiddenUntil = (breakpoint: "@lg" | "@2xl") => string;
@@ -257,6 +262,7 @@ function BudgetSummaryRow({
 }) {
   const { t, i18n } = useTranslations();
   const {
+    chartInterval,
     headline,
     headlineStart,
     latestActual,
@@ -270,14 +276,9 @@ function BudgetSummaryRow({
     showNumber,
   } = useBudgetSnapshot({ group, ...context });
 
-  const cadences: Record<string, string> = {
-    [BudgetInterval.Daily]: t("page.budget.budgetIntervalDaily"),
-    [BudgetInterval.Weekly]: t("page.budget.budgetIntervalWeekly"),
-    [BudgetInterval.Monthly]: t("page.budget.budgetIntervalMonthly"),
-    [BudgetInterval.Quarterly]: t("page.budget.budgetIntervalQuarterly"),
-    [BudgetInterval.Yearly]: t("page.budget.budgetIntervalYearly"),
-  };
-  const cadence = cadences[group.interval.toUpperCase()] ?? group.interval;
+  const cadence = chartInterval
+    ? t(BUDGET_INTERVAL_LABEL_KEYS[chartInterval])
+    : group.interval;
   const period =
     headline === null || headlineStart === null
       ? null
@@ -289,6 +290,7 @@ function BudgetSummaryRow({
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
           headline.end,
+          context.fiscalYearEnd,
         );
 
   const cut = group.account.lastIndexOf(":");

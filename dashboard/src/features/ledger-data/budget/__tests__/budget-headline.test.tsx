@@ -90,6 +90,18 @@ describe("the headline verdict of a month in progress", () => {
 });
 
 describe("budgetHeadlinePeriod", () => {
+  it("uses the fiscal bucket containing the summary date", () => {
+    expect(
+      budgetHeadlinePeriod(
+        ["2026-06-30", "2027-06-30"],
+        "fiscal_year",
+        "2026-07-31",
+        false,
+        { month: 6, day: 30 },
+      ),
+    ).toEqual({ end: "2027-06-30", bucket: 1 });
+  });
+
   it("headlines the current month of a calendar year, not December", () => {
     const year = monthEnds("2026-01", "2026-12");
     expect(budgetHeadlinePeriod(year, "monthly", TODAY, false)).toEqual({

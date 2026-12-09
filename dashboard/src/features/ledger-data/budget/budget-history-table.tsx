@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { Trash2 } from "lucide-react";
-import { BudgetInterval } from "@/graphql/definitions";
 import { Badge } from "@/common/components/ui/badge";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -15,11 +14,20 @@ import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { absDecimalNumber } from "@/common/lib/beancount/decimal-number";
+import {
+  END_OF_YEAR,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
+import {
+  BUDGET_INTERVAL_LABEL_KEYS,
+  budgetChartInterval,
+} from "./budget-utils";
 import type { BudgetGroup } from "./types";
 
 interface BudgetHistoryTableProps {
   group: BudgetGroup;
   onDelete: (group: BudgetGroup, opener: HTMLElement | null) => void;
+  fiscalYearEnd?: FiscalYearEnd;
   /**
    * Ids of the card's account title and currency badge. Both are needed:
    * `groupBudgetEntries` keys a group by account *and* currency, so the
@@ -28,35 +36,21 @@ interface BudgetHistoryTableProps {
   ariaLabelledBy: string;
 }
 
-function toIntervalEnum(interval: string): BudgetInterval | undefined {
-  const upper = interval.toUpperCase();
-  return Object.values(BudgetInterval).find((value) => value === upper);
-}
-
 export function BudgetHistoryTable({
   group,
   onDelete,
   ariaLabelledBy,
+  fiscalYearEnd = END_OF_YEAR,
 }: BudgetHistoryTableProps) {
   const { t } = useTranslations();
   const { canWrite } = useLedgerPermission();
-  const intervalLabels = useMemo(
-    () => ({
-      [BudgetInterval.Daily]: t("page.budget.budgetIntervalDaily"),
-      [BudgetInterval.Weekly]: t("page.budget.budgetIntervalWeekly"),
-      [BudgetInterval.Monthly]: t("page.budget.budgetIntervalMonthly"),
-      [BudgetInterval.Quarterly]: t("page.budget.budgetIntervalQuarterly"),
-      [BudgetInterval.Yearly]: t("page.budget.budgetIntervalYearly"),
-    }),
-    [t],
-  );
   const history = useMemo(
     () => [...group.budgetHistory].reverse(),
     [group.budgetHistory],
   );
   const intervalLabel = (interval: string) => {
-    const known = toIntervalEnum(interval);
-    return known ? intervalLabels[known] : interval;
+    const cadence = budgetChartInterval(interval, fiscalYearEnd);
+    return cadence ? t(BUDGET_INTERVAL_LABEL_KEYS[cadence]) : interval;
   };
   // Each Delete names the directive it removes; rows that would read the same
   // (same date, amount and interval) also get their position, so no two

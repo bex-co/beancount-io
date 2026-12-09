@@ -22,6 +22,16 @@ import {
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
 import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
+import { formatDateAxis } from "@/common/lib/chart/chart";
+import {
+  availableChartIntervals,
+  END_OF_YEAR,
+  fiscalPeriodStart,
+  isFiscalInterval,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
+import { CHART_INTERVALS, type ChartInterval } from "@/common/types/chart";
+import { BudgetInterval } from "@/graphql/definitions";
 import type {
   BudgetEntry,
   BudgetGroup,
@@ -240,38 +250,107 @@ export function groupBudgetEntries(
     );
 }
 
-function normalizeInterval(interval: string): string {
-  const normalized = interval.toLowerCase();
-  return normalized === "daily" ? "day" : normalized.replace(/ly$/, "");
+const CALENDAR_ALIASES = new Map<string, ChartInterval>([
+  ["day", "daily"],
+  ["week", "weekly"],
+  ["month", "monthly"],
+  ["quarter", "quarterly"],
+  ["year", "yearly"],
+]);
+
+export const BUDGET_INTERVAL_LABEL_KEYS = {
+  daily: "page.budget.budgetIntervalDaily",
+  weekly: "page.budget.budgetIntervalWeekly",
+  monthly: "page.budget.budgetIntervalMonthly",
+  quarterly: "page.budget.budgetIntervalQuarterly",
+  yearly: "page.budget.budgetIntervalYearly",
+  fiscal_year: "component.intervalSelect.fiscalYear",
+  fiscal_quarter: "component.intervalSelect.fiscalQuarter",
+} as const satisfies Record<ChartInterval, string>;
+
+function normalizeInterval(interval: string): ChartInterval | undefined {
+  const name = interval.toLowerCase();
+  return (
+    CALENDAR_ALIASES.get(name) ??
+    CHART_INTERVALS.find((value) => value === name)
+  );
 }
 
-export function getIntervalStart(date: Date, interval: string): Date {
-  switch (normalizeInterval(interval)) {
-    case "day":
+/** The budget's read interval, if Fava accepts it for this ledger. */
+export function budgetChartInterval(
+  interval: string,
+  fiscalYearEnd: FiscalYearEnd,
+): ChartInterval | undefined {
+  const cadence = normalizeInterval(interval);
+  if (
+    isFiscalInterval(cadence) &&
+    !availableChartIntervals(fiscalYearEnd).includes(cadence)
+  )
+    return undefined;
+  return cadence;
+}
+
+/** The five calendar cadences used by the Interval filter and budget writes. */
+export function calendarBudgetInterval(
+  interval: string,
+): BudgetInterval | undefined {
+  const value = normalizeInterval(interval)?.toUpperCase();
+  return Object.values(BudgetInterval).find((candidate) => candidate === value);
+}
+
+function getIntervalStart(
+  date: Date,
+  interval: ChartInterval | undefined,
+  fiscalYearEnd: FiscalYearEnd,
+): Date {
+  switch (interval) {
+    case "daily":
       return startOfDay(date);
-    case "week":
+    case "weekly":
       return startOfWeek(date, { weekStartsOn: 1 });
-    case "quarter":
+    case "quarterly":
       return startOfQuarter(date);
-    case "year":
+    case "yearly":
       return startOfYear(date);
+    case "fiscal_year":
+    case "fiscal_quarter": {
+      const start = startOfDay(date);
+      const { year, month, day } = fiscalPeriodStart(
+        {
+          year: date.getFullYear(),
+          month: date.getMonth() + 1,
+          day: date.getDate(),
+        },
+        interval,
+        fiscalYearEnd,
+      );
+      start.setFullYear(year, month - 1, day);
+      return start;
+    }
     default:
       return startOfMonth(date);
   }
 }
 
-function getNextIntervalStart(date: Date, interval: string): Date {
-  switch (normalizeInterval(interval)) {
-    case "day":
-      return addDays(getIntervalStart(date, interval), 1);
-    case "week":
-      return addWeeks(getIntervalStart(date, interval), 1);
-    case "quarter":
-      return addQuarters(getIntervalStart(date, interval), 1);
-    case "year":
-      return addYears(getIntervalStart(date, interval), 1);
+function getNextIntervalStart(
+  date: Date,
+  interval: ChartInterval | undefined,
+  fiscalYearEnd: FiscalYearEnd,
+): Date {
+  const start = getIntervalStart(date, interval, fiscalYearEnd);
+  switch (interval) {
+    case "daily":
+      return addDays(start, 1);
+    case "weekly":
+      return addWeeks(start, 1);
+    case "quarterly":
+    case "fiscal_quarter":
+      return addQuarters(start, 1);
+    case "yearly":
+    case "fiscal_year":
+      return addYears(start, 1);
     default:
-      return addMonths(getIntervalStart(date, interval), 1);
+      return addMonths(start, 1);
   }
 }
 
@@ -285,15 +364,23 @@ export function budgetPeriodStart(
   end: string,
   interval: string,
   windowStart: string | null = null,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): string {
-  const start = format(getIntervalStart(parseISO(end), interval), "yyyy-MM-dd");
+  const start = format(
+    getIntervalStart(parseISO(end), normalizeInterval(interval), fiscalYearEnd),
+    "yyyy-MM-dd",
+  );
   return windowStart !== null && windowStart > start ? windowStart : start;
 }
 
-function getDaysInBudgetPeriod(date: Date, interval: string): number {
+function getDaysInBudgetPeriod(
+  date: Date,
+  interval: ChartInterval,
+  fiscalYearEnd: FiscalYearEnd,
+): number {
   return differenceInCalendarDays(
-    getNextIntervalStart(date, interval),
-    getIntervalStart(date, interval),
+    getNextIntervalStart(date, interval, fiscalYearEnd),
+    getIntervalStart(date, interval, fiscalYearEnd),
   );
 }
 
@@ -307,13 +394,14 @@ function getDaysInBudgetPeriod(date: Date, interval: string): number {
  * a share that does not terminate (100 a month over a 7-day week) is rounded
  * the way the card writes it (w4/m55).
  *
- * The first target counts from the start of the period it falls in, not from
+ * The first calendar target counts from the start of the period it falls in, not from
  * its own day: a budget set on the 27th is a budget for that month, whose
  * actual holds the spending from before the 27th (w5/1252, as mobile's
  * w21/301). Every directive dated that day back-fills, so the last of them, a
  * same-day correction, is the target (w21/622), and its own period bounds the
  * back-fill, so a monthly target changed to yearly the next day does not claim
- * the whole year (w21/762). Later directives take effect on their own dates.
+ * the whole year (w21/762). Fiscal targets and later directives take effect
+ * on their own dates.
  *
  * `through` is the budget's last day (`budgetEnd`): the period holding it
  * counts its share up to that day, and a later period counts nothing (w1/470).
@@ -328,12 +416,23 @@ export function calculateBudgetForInterval(
   digits: number,
   through: string | null = null,
   windowStart: string | null = null,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): string {
-  const start = budgetPeriodStart(intervalEnd, chartInterval, windowStart);
+  const start = budgetPeriodStart(
+    intervalEnd,
+    chartInterval,
+    windowStart,
+    fiscalYearEnd,
+  );
   const end = through !== null && through < intervalEnd ? through : intervalEnd;
   const ordered = [...history]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((entry) => ({ ...entry, ...parseBudgetAmount(entry.amount) }));
+    .flatMap((entry) => {
+      const interval = budgetChartInterval(entry.interval, fiscalYearEnd);
+      return interval
+        ? [{ ...entry, interval, ...parseBudgetAmount(entry.amount) }]
+        : [];
+    });
 
   // Only the period holding the first target's day back-fills, to the start of
   // that target's own period holding it but no earlier than this one's: a
@@ -342,8 +441,11 @@ export function calculateBudgetForInterval(
   const firstDate = ordered[0]?.date ?? "";
   const governing = ordered.filter((entry) => entry.date === firstDate).at(-1);
   const backfillFrom =
-    governing && firstDate > start && firstDate <= end
-      ? budgetPeriodStart(firstDate, governing.interval, start)
+    governing &&
+    !isFiscalInterval(governing.interval) &&
+    firstDate > start &&
+    firstDate <= end
+      ? budgetPeriodStart(firstDate, governing.interval, start, fiscalYearEnd)
       : firstDate;
   const effectiveFrom = (entry: { date: string }) =>
     entry.date === firstDate ? backfillFrom : entry.date;
@@ -363,7 +465,11 @@ export function calculateBudgetForInterval(
 
     const active = ordered[activeIndex];
     if (!active) continue;
-    const periodDays = getDaysInBudgetPeriod(day, active.interval);
+    const periodDays = getDaysInBudgetPeriod(
+      day,
+      active.interval,
+      fiscalYearEnd,
+    );
     const last = terms.at(-1);
     if (last?.value === active.exact && last.denominator === periodDays) {
       last.numerator += 1;
@@ -418,6 +524,7 @@ export function budgetHeadlinePeriod(
   interval: string,
   today: string,
   spanEnded: boolean,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): { end: string; bucket: number | null } | null {
   if (spanEnded) {
     if (bucketEnds.length === 0) return null;
@@ -428,14 +535,16 @@ export function budgetHeadlinePeriod(
   }
   const day = parseISO(today);
   const end = format(
-    addDays(getNextIntervalStart(day, interval), -1),
+    addDays(
+      getNextIntervalStart(day, normalizeInterval(interval), fiscalYearEnd),
+      -1,
+    ),
     "yyyy-MM-dd",
   );
   const bucket = bucketEnds.findIndex(
     (bucketEnd) =>
       bucketEnd >= today &&
-      format(getIntervalStart(parseISO(bucketEnd), interval), "yyyy-MM-dd") <=
-        today,
+      budgetPeriodStart(bucketEnd, interval, null, fiscalYearEnd) <= today,
   );
   return { end, bucket: bucket === -1 ? null : bucket };
 }
@@ -480,13 +589,21 @@ export function budgetPeriodName(
   quarterOf: (quarter: number, year: number) => string,
   weekOf: (day: string) => string,
   end?: string,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): string {
-  if (end !== undefined && budgetPeriodStart(end, interval) !== start) {
+  const cadence = normalizeInterval(interval);
+  if (isFiscalInterval(cadence)) {
+    return formatDateAxis(end ?? start, cadence, fiscalYearEnd);
+  }
+  if (
+    end !== undefined &&
+    budgetPeriodStart(end, interval, null, fiscalYearEnd) !== start
+  ) {
     return `${start} – ${end}`;
   }
   const [year, month] = start.split("-").map(Number);
-  switch (interval.toUpperCase()) {
-    case "MONTHLY": {
+  switch (cadence) {
+    case "monthly": {
       // Not Date.UTC, which reads years 0–99 as 1900–1999: a budget opening
       // in year 50 named "March 1950" (w4/283, w4/1032).
       const first = new Date(0);
@@ -497,11 +614,11 @@ export function budgetPeriodName(
         timeZone: "UTC",
       }).format(first);
     }
-    case "QUARTERLY":
+    case "quarterly":
       return quarterOf(Math.floor((month - 1) / 3) + 1, year);
-    case "YEARLY":
+    case "yearly":
       return String(year);
-    case "WEEKLY":
+    case "weekly":
       return weekOf(start);
     default:
       return start;

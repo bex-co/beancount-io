@@ -12,9 +12,14 @@ import {
   isPositiveDecimalNumber,
   negateDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
-import type { ChartInterval, ConversionOption } from "@/common/types/chart";
+import type { ConversionOption } from "@/common/types/chart";
+import {
+  END_OF_YEAR,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
 import {
   type BudgetAccountSpan,
+  budgetChartInterval,
   budgetEnd,
   budgetGroupDirection,
   budgetHeadlinePeriod,
@@ -24,7 +29,6 @@ import {
   budgetSpanStart,
   budgetVariance,
   calculateBudgetForInterval,
-  getIntervalStart,
   parseBudgetAmount,
   readSparseBalanceAmount,
 } from "./budget-utils";
@@ -68,6 +72,7 @@ export function useBudgetSnapshot({
   asOf: asOfDay,
   incomeRoot,
   accounts,
+  fiscalYearEnd = END_OF_YEAR,
 }: {
   group: BudgetGroup;
   ledgerId: string;
@@ -84,11 +89,12 @@ export function useBudgetSnapshot({
    * Unknown, it runs on.
    */
   accounts?: readonly BudgetAccountSpan[];
+  fiscalYearEnd?: FiscalYearEnd;
 }) {
   const formatNum = useFormatNumber();
   const today = format(new Date(), "yyyy-MM-dd");
   const asOf = asOfDay ?? today;
-  const chartInterval = group.interval.toLowerCase() as ChartInterval;
+  const chartInterval = budgetChartInterval(group.interval, fiscalYearEnd);
 
   const { exact: currentBudgetValue, currency: budgetCurrency } = useMemo(
     () => parseBudgetAmount(group.amount),
@@ -100,8 +106,11 @@ export function useBudgetSnapshot({
   // The targets the card prorates; on the income root every one is a target
   // to earn, whichever sign its line was written with (w1/455).
   const budgetHistory = useMemo(
-    () => budgetHistoryAsRead(group, incomeRoot),
-    [group, incomeRoot],
+    () =>
+      budgetHistoryAsRead(group, incomeRoot).filter((entry) =>
+        budgetChartInterval(entry.interval, fiscalYearEnd),
+      ),
+    [group, incomeRoot, fiscalYearEnd],
   );
   // The budget's last day, once its account and every account under it are
   // closed; nothing after it is budgeted, as in `bea report budget` (w1/470).
@@ -115,31 +124,35 @@ export function useBudgetSnapshot({
   /** Whether the period ending on `end` begins after the budget ended. */
   const endedBefore = useCallback(
     (end: string) =>
+      !!chartInterval &&
       endsOn !== null &&
-      endsOn < budgetPeriodStart(end, group.interval, windowStart),
-    [endsOn, group.interval, windowStart],
+      endsOn <
+        budgetPeriodStart(end, chartInterval, windowStart, fiscalYearEnd),
+    [endsOn, chartInterval, windowStart, fiscalYearEnd],
   );
 
   const { data, loading, error } = useQuery(GetLedgerIntervalTotalsDocument, {
     variables: {
       ledgerId,
       accountName: group.account,
-      interval: chartInterval,
+      interval: chartInterval ?? group.interval,
       conversion,
       time,
     },
-    skip: !ledgerId || !group.account,
+    skip: !ledgerId || !group.account || !chartInterval,
     fetchPolicy: "cache-first",
   });
 
   const chartData = useMemo(
     () =>
-      (data?.getLedgerIntervalTotals ?? []).map((item) => ({
-        date: item.date,
-        balance: item.balance as Record<string, unknown>,
-        accountBalances: item.accountBalances as Record<string, unknown>,
-      })),
-    [data],
+      (chartInterval ? (data?.getLedgerIntervalTotals ?? []) : []).map(
+        (item) => ({
+          date: item.date,
+          balance: item.balance as Record<string, unknown>,
+          accountBalances: item.accountBalances as Record<string, unknown>,
+        }),
+      ),
+    [data, chartInterval],
   );
 
   // A commodity is shown at the finest precision the ledger recorded for this
@@ -180,43 +193,47 @@ export function useBudgetSnapshot({
    */
   const periodRows = useMemo(
     (): BudgetPeriodRow[] =>
-      chartData.map((item) => {
-        const budget = calculateBudgetForInterval(
-          item.date,
-          group.interval,
-          budgetHistory,
-          amountDigits,
-          endsOn,
-          windowStart,
-        );
-        return {
-          date: item.date,
-          budget:
-            (firstTargetDate !== "" && item.date < firstTargetDate) ||
-            endedBefore(item.date)
-              ? null
-              : displayDirection < 0
-                ? negateDecimalNumber(budget)
-                : budget,
-          actual:
-            readSparseBalanceAmount(
-              item.balance,
-              displayCurrency,
-              displayDirection,
-            ) ?? "0",
-        };
-      }),
+      chartInterval
+        ? chartData.map((item) => {
+            const budget = calculateBudgetForInterval(
+              item.date,
+              chartInterval,
+              budgetHistory,
+              amountDigits,
+              endsOn,
+              windowStart,
+              fiscalYearEnd,
+            );
+            return {
+              date: item.date,
+              budget:
+                (firstTargetDate !== "" && item.date < firstTargetDate) ||
+                endedBefore(item.date)
+                  ? null
+                  : displayDirection < 0
+                    ? negateDecimalNumber(budget)
+                    : budget,
+              actual:
+                readSparseBalanceAmount(
+                  item.balance,
+                  displayCurrency,
+                  displayDirection,
+                ) ?? "0",
+            };
+          })
+        : [],
     [
       chartData,
       displayCurrency,
       displayDirection,
       budgetHistory,
-      group.interval,
+      chartInterval,
       amountDigits,
       firstTargetDate,
       endsOn,
       endedBefore,
       windowStart,
+      fiscalYearEnd,
     ],
   );
 
@@ -244,20 +261,24 @@ export function useBudgetSnapshot({
   // read for its last whole month, not for the empty December after it —
   // and otherwise by its last period.
   const headline = useMemo(() => {
+    if (!chartInterval) return null;
     const ends = chartData.map((item) => item.date);
     if (spanEnded) {
       const holding = ends.findIndex(
         (end) =>
           end >= asOf &&
-          format(
-            getIntervalStart(parseISO(end), group.interval),
-            "yyyy-MM-dd",
-          ) <= asOf,
+          budgetPeriodStart(end, chartInterval, null, fiscalYearEnd) <= asOf,
       );
       if (holding !== -1) return { end: ends[holding], bucket: holding };
     }
-    return budgetHeadlinePeriod(ends, group.interval, asOf, spanEnded);
-  }, [chartData, group.interval, asOf, spanEnded]);
+    return budgetHeadlinePeriod(
+      ends,
+      chartInterval,
+      asOf,
+      spanEnded,
+      fiscalYearEnd,
+    );
+  }, [chartData, chartInterval, asOf, spanEnded, fiscalYearEnd]);
 
   const latestActual = useMemo(() => {
     if (chartData.length === 0 || headline === null) return null;
@@ -288,17 +309,19 @@ export function useBudgetSnapshot({
   // the latest configured budget is not an answer — it showed 200 USD for a
   // year whose target was 0 — so the value stays unknown instead.
   const comparisonBudgetValue = useMemo((): string | null => {
+    if (!chartInterval) return null;
     if (spanEnded && (loading || error)) return null;
     if (noTarget !== null) return null;
     if (headline === null) return spanEnded ? null : displayBudgetValue;
     return absDecimalNumber(
       calculateBudgetForInterval(
         headline.end,
-        group.interval,
+        chartInterval,
         budgetHistory,
         amountDigits,
         endsOn,
         windowStart,
+        fiscalYearEnd,
       ),
     );
   }, [
@@ -307,7 +330,8 @@ export function useBudgetSnapshot({
     endsOn,
     windowStart,
     displayBudgetValue,
-    group.interval,
+    chartInterval,
+    fiscalYearEnd,
     budgetHistory,
     amountDigits,
     spanEnded,
@@ -356,9 +380,14 @@ export function useBudgetSnapshot({
   // 2025", or its days when the span cuts it off); unknown until the read
   // settles.
   const headlineStart =
-    headline === null
+    headline === null || !chartInterval
       ? null
-      : budgetPeriodStart(headline.end, group.interval, windowStart);
+      : budgetPeriodStart(
+          headline.end,
+          chartInterval,
+          windowStart,
+          fiscalYearEnd,
+        );
 
   return {
     loading,

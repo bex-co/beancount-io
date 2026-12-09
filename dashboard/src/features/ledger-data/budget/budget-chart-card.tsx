@@ -9,7 +9,6 @@ import type {
   TooltipComponentFormatterCallbackParams,
   TooltipComponentOption,
 } from "echarts";
-import { BudgetInterval } from "@/graphql/definitions";
 import { Badge } from "@/common/components/ui/badge";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/common/components/ui/card";
@@ -28,6 +27,11 @@ import { LedgerWritePermission } from "@/common/components/ledger-permission/wri
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getChartColors, opacity } from "@/common/lib/chart/color";
+import { formatDateAxis } from "@/common/lib/chart/chart";
+import {
+  isFiscalInterval,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { cn } from "@/common/lib/utils/utils";
 import type { ConversionOption } from "@/common/types/chart";
@@ -42,17 +46,14 @@ import {
 import { AddBudgetDialog } from "./add-budget-dialog";
 import { BudgetHistoryTable } from "./budget-history-table";
 import {
+  BUDGET_INTERVAL_LABEL_KEYS,
   type BudgetAccountSpan,
   budgetPeriodName,
+  calendarBudgetInterval,
   parseBudgetAmount,
 } from "./budget-utils";
 import { useBudgetSnapshot, varianceTone } from "./budget-snapshot";
 import type { BudgetGroup } from "./types";
-
-function toIntervalEnum(interval: string): BudgetInterval | undefined {
-  const upper = interval.toUpperCase();
-  return Object.values(BudgetInterval).find((value) => value === upper);
-}
 
 interface BudgetChartCardProps {
   group: BudgetGroup;
@@ -66,6 +67,7 @@ interface BudgetChartCardProps {
   asOf?: string;
   /** The ledger's accounts and closes; the budget ends with its account (w1/470). */
   accounts?: readonly BudgetAccountSpan[];
+  fiscalYearEnd?: FiscalYearEnd;
   /** The card's id, for the summary row that links to it. */
   anchorId?: string;
   /** The summary's id, for the card's way back to it. */
@@ -92,6 +94,7 @@ export function BudgetChartCard({
   time,
   asOf,
   accounts,
+  fiscalYearEnd,
   anchorId,
   summaryAnchor = "budget-summary",
   onDelete,
@@ -111,20 +114,7 @@ export function BudgetChartCard({
   const { t, i18n } = useTranslations();
   const { language } = i18n;
   const isDark = useIsDarkTheme();
-  const currentInterval = toIntervalEnum(group.interval);
-  const intervalLabels = useMemo(
-    () => ({
-      [BudgetInterval.Daily]: t("page.budget.budgetIntervalDaily"),
-      [BudgetInterval.Weekly]: t("page.budget.budgetIntervalWeekly"),
-      [BudgetInterval.Monthly]: t("page.budget.budgetIntervalMonthly"),
-      [BudgetInterval.Quarterly]: t("page.budget.budgetIntervalQuarterly"),
-      [BudgetInterval.Yearly]: t("page.budget.budgetIntervalYearly"),
-    }),
-    [t],
-  );
-  const intervalLabel = currentInterval
-    ? intervalLabels[currentInterval]
-    : group.interval;
+  const currentInterval = calendarBudgetInterval(group.interval);
 
   const {
     loading,
@@ -156,7 +146,11 @@ export function BudgetChartCard({
     time,
     asOf,
     accounts,
+    fiscalYearEnd,
   });
+  const intervalLabel = chartInterval
+    ? t(BUDGET_INTERVAL_LABEL_KEYS[chartInterval])
+    : group.interval;
 
   // The period the figures describe, by name: they are never left to mean
   // "now" when the ledger's data stops earlier.
@@ -171,6 +165,7 @@ export function BudgetChartCard({
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
           headline.end,
+          fiscalYearEnd,
         );
   const today = format(new Date(), "yyyy-MM-dd");
   const summarisingNow = !spanEnded && (asOf ?? today) === today;
@@ -189,7 +184,7 @@ export function BudgetChartCard({
   const missedLabel = t("page.budget.budgetLegendMissed");
   const notJudgedLabel = t("page.budget.budgetLegendNotJudged");
   const chartOption = useMemo((): EChartsOption => {
-    if (chartData.length === 0) {
+    if (!chartInterval || chartData.length === 0) {
       return {
         title: {
           text: noDataLabel,
@@ -243,6 +238,7 @@ export function BudgetChartCard({
       dates,
       language,
       chartInterval,
+      fiscalYearEnd,
     );
 
     return {
@@ -345,6 +341,7 @@ export function BudgetChartCard({
     summaryDay,
     chartData.length,
     chartInterval,
+    fiscalYearEnd,
     displayDirection,
     language,
     noDataLabel,
@@ -536,6 +533,7 @@ export function BudgetChartCard({
           </p>
           <BudgetHistoryTable
             group={group}
+            fiscalYearEnd={fiscalYearEnd}
             onDelete={onDelete}
             ariaLabelledBy={`${titleId} ${currencyId}`}
           />
@@ -583,7 +581,13 @@ export function BudgetChartCard({
                   {periodRows.map((row) => (
                     <TableRow key={row.date}>
                       <TableCell className="whitespace-nowrap text-base tabular-nums sm:text-sm">
-                        {row.date}
+                        {isFiscalInterval(chartInterval)
+                          ? formatDateAxis(
+                              row.date,
+                              chartInterval,
+                              fiscalYearEnd,
+                            )
+                          : row.date}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-end text-base tabular-nums sm:text-sm">
                         {row.budget === null ? "—" : showAmount(row.budget)}

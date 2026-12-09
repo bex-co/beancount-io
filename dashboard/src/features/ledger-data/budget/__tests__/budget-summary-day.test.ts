@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { budgetSummaryDay } from "../budget-snapshot";
-import { budgetPeriodName } from "../budget-utils";
+import {
+  budgetChartInterval,
+  budgetPeriodName,
+  calendarBudgetInterval,
+} from "../budget-utils";
 
 describe("the day a Budget page summarises", () => {
   it("is today for a ledger in use", () => {
@@ -28,6 +32,32 @@ describe("a budget period's name", () => {
     ["2025-09-30", "DAILY", "2025-09-30"],
   ])("names %s (%s) %s", (start, interval, name) => {
     expect(budgetPeriodName(start, interval, "en", quarter, week)).toBe(name);
+  });
+
+  it.each([
+    ["DAY", "DAILY"],
+    ["week", "WEEKLY"],
+    ["MonTh", "MONTHLY"],
+    ["QUARTER", "QUARTERLY"],
+    ["year", "YEARLY"],
+  ])("names the %s cadence like %s", (alias, canonical) => {
+    expect(calendarBudgetInterval(alias)).toBe(canonical);
+    expect(budgetPeriodName("2026-07-01", alias, "en", quarter, week)).toBe(
+      budgetPeriodName("2026-07-01", canonical, "en", quarter, week),
+    );
+  });
+
+  it.each([
+    ["2026-07-01", "fiscal_year", "2027-06-30", "FY2027"],
+    ["2026-07-01", "fiscal_quarter", "2026-09-30", "FY2027-Q1"],
+    ["2026-01-01", "fiscal_year", "2026-06-30", "FY2026"],
+  ])("names a %s fiscal period %s through %s", (start, interval, end, name) => {
+    expect(
+      budgetPeriodName(start, interval, "en", quarter, week, end, {
+        month: 6,
+        day: 30,
+      }),
+    ).toBe(name);
   });
 
   it.each([
@@ -62,4 +92,15 @@ describe("a budget period's name", () => {
       );
     },
   );
+});
+
+describe("budgetChartInterval", () => {
+  it("requires a configured fiscal year and a month-aligned fiscal quarter", () => {
+    const calendar = { month: 12, day: 31 };
+    const midMonth = { month: 4, day: 5 };
+    expect(budgetChartInterval("fiscal_year", calendar)).toBeUndefined();
+    expect(budgetChartInterval("fiscal_quarter", calendar)).toBeUndefined();
+    expect(budgetChartInterval("fiscal_quarter", midMonth)).toBeUndefined();
+    expect(budgetChartInterval("fiscal_year", midMonth)).toBe("fiscal_year");
+  });
 });
