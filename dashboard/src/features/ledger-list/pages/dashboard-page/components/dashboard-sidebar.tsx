@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { useMutation } from "@apollo/client/react";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { Button, buttonVariants } from "@/common/components/ui/button";
 import { EmptyState } from "@/common/components/empty-state";
 import { LedgerVisibilityIcon } from "@/common/components/ledger-layout/ledger-visibility-icon";
@@ -32,6 +34,7 @@ import {
   SidebarMenuAction,
   SidebarMenuSkeleton,
   SidebarRail,
+  useSidebar,
 } from "@/common/components/ui/sidebar.tsx";
 import { SidebarNavigation } from "@/common/components/sidebar-navigation";
 import {
@@ -91,6 +94,9 @@ interface LedgerItemProps {
 }
 
 interface ErrorStateProps {
+  message: string;
+  retryLabel: string;
+  retrying: boolean;
   onRetry: () => void;
 }
 
@@ -228,15 +234,11 @@ function LedgerItem({
   );
 }
 
-/**
- * Loading skeleton for sidebar ledger list
- * Row count approximates the user's real ledger count when known
- */
-function SidebarLedgerSkeleton({ count }: { count: number }) {
+function SidebarLedgerSkeleton() {
   return (
     <div aria-busy="true">
       <SidebarMenu aria-hidden="true">
-        {Array.from({ length: count }).map((_, i) => (
+        {Array.from({ length: 3 }).map((_, i) => (
           <SidebarMenuSkeleton key={i} index={i} showIcon={false} />
         ))}
       </SidebarMenu>
@@ -247,17 +249,27 @@ function SidebarLedgerSkeleton({ count }: { count: number }) {
 /**
  * Error state for sidebar ledger list with retry
  */
-function SidebarLedgerError({ onRetry }: ErrorStateProps) {
-  const { t } = useTranslations();
+function SidebarLedgerError({
+  message,
+  retryLabel,
+  retrying,
+  onRetry,
+}: ErrorStateProps) {
   return (
     <div className="p-4 text-center">
       <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-2" />
-      <p className="text-sm mb-2 text-muted-foreground">
-        {t("page.dashboard.failedToLoadLedgers")}
+      <p role="status" className="text-sm mb-2 text-muted-foreground">
+        {message}
       </p>
-      <Button onClick={onRetry} size="sm" variant="outline">
+      <Button
+        onClick={onRetry}
+        loading={retrying}
+        size="sm"
+        variant="outline"
+        className="pointer-coarse:min-h-11"
+      >
         <RefreshCw className="h-4 w-4 mr-2" />
-        {t("page.dashboard.retry")}
+        {retryLabel}
       </Button>
     </div>
   );
@@ -328,6 +340,7 @@ function LedgerListData({
  */
 export function DashboardSidebar() {
   const navigate = useNavigate();
+  const { isMobile, openMobile } = useSidebar();
   const cleanCache = useApolloCacheClear();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -351,12 +364,16 @@ export function DashboardSidebar() {
     setIsCreateDialogOpen(true);
   };
 
-  const {
-    data,
-    loadingFirstPage: isLoading,
-    error,
-    refetch,
-  } = useAllLedgers({ fetchPolicy: "cache-and-network" });
+  const { data, loadingFirstPage, error, refetch } = useAllLedgers({
+    fetchPolicy: "cache-and-network",
+  });
+  const hasList = data?.listLedgers !== undefined;
+  const ledgers = data?.listLedgers ?? [];
+  const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  // The mobile sheet's modal overlay blocks the toast action outside it.
+  const retryInDrawer = isMobile && openMobile;
+  useRefreshFailedToast(hasList && !retryInDrawer ? error : undefined, retry);
+
   const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
     ListLedgersDocument,
     GetCurrentUserDocument,
@@ -386,8 +403,6 @@ export function DashboardSidebar() {
       refetchQueries: [ListLedgersDocument, GetCurrentUserDocument],
     },
   );
-
-  const ledgers = data?.listLedgers || [];
 
   const handleCreateLedger = async (data: CreateLedgerFormValues) => {
     try {
@@ -495,17 +510,32 @@ export function DashboardSidebar() {
                 {t("page.dashboard.yourLedgers")}
               </SidebarGroupLabel>
               <SidebarGroupContent>
-                {isLoading && (
-                  <SidebarLedgerSkeleton count={ledgers.length || 3} />
-                )}
-                {error && <SidebarLedgerError onRetry={() => refetch()} />}
-                {!isLoading && (!error || data) && (
-                  <LedgerListData
-                    ledgers={ledgers}
-                    onEdit={handleEditLedger}
-                    onDelete={handleSetDeletingLedger}
-                    onCreateLedger={openCreateDialog}
+                {!hasList && failure ? (
+                  <SidebarLedgerError
+                    message={t("page.dashboard.failedToLoadLedgers")}
+                    retryLabel={t("page.dashboard.retry")}
+                    retrying={retrying}
+                    onRetry={retry}
                   />
+                ) : !hasList && loadingFirstPage ? (
+                  <SidebarLedgerSkeleton />
+                ) : (
+                  <>
+                    {retryInDrawer && failure && (
+                      <SidebarLedgerError
+                        message={formatError(failure)}
+                        retryLabel={t("common.tryAgain")}
+                        retrying={retrying}
+                        onRetry={retry}
+                      />
+                    )}
+                    <LedgerListData
+                      ledgers={ledgers}
+                      onEdit={handleEditLedger}
+                      onDelete={handleSetDeletingLedger}
+                      onCreateLedger={openCreateDialog}
+                    />
+                  </>
                 )}
               </SidebarGroupContent>
             </SidebarGroup>

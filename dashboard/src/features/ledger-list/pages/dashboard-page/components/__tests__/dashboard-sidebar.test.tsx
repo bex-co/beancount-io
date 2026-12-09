@@ -291,7 +291,7 @@ describe("DashboardSidebar", () => {
       expect(screen.queryByTestId("ledger-item")).not.toBeInTheDocument();
     });
 
-    it("sizes the skeleton by the cached ledger count when available", () => {
+    it("keeps cached ledger rows visible with a refresh in progress", () => {
       setLedgerQueryResult({
         data: { listLedgers: [adminLedger, viewerLedger] },
         loading: true,
@@ -299,11 +299,8 @@ describe("DashboardSidebar", () => {
 
       const { container } = renderSidebar();
 
-      const busyContainer = container.querySelector('[aria-busy="true"]');
-      expect(busyContainer).toBeInTheDocument();
-      expect(
-        busyContainer?.querySelectorAll('[data-sidebar="menu-skeleton"]'),
-      ).toHaveLength(2);
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+      expect(screen.getAllByTestId("ledger-item")).toHaveLength(2);
     });
   });
 

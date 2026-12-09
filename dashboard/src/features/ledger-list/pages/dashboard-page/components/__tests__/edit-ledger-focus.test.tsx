@@ -24,6 +24,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
 import { ReactNativeContext } from "@/common/providers/react-native-bridge-provider/react-native-bridge-context";
 import { createLocalization } from "@/i18n/init";
@@ -32,6 +33,9 @@ import { DashboardSidebar } from "../dashboard-sidebar";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
 
 function ledger(name: string) {
   const repo = name.toLowerCase();
@@ -79,16 +83,23 @@ afterEach(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   clients.splice(0).forEach((client) => client.stop());
+  vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/ledger");
 });
 
-async function setup(language: "en" | "de", currentLedger = false) {
+async function setup(
+  language: "en" | "de",
+  currentLedger = false,
+  homeOnly = false,
+) {
   let ledgers = [ledger("First"), ledger("Second")];
   const writes: Array<{ name: string; variables: Record<string, unknown> }> =
     [];
   const requests: string[] = [];
+  let holdLists = false;
+  const pendingLists: Array<{ succeed: () => void; fail: () => void }> = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -96,7 +107,17 @@ async function setup(language: "en" | "de", currentLedger = false) {
         new Observable((observer) => {
           requests.push(operation.operationName);
           if (operation.operationName === "ListLedgers") {
-            observer.next({ data: { listLedgers: ledgers } });
+            const succeed = () => {
+              observer.next({ data: { listLedgers: ledgers } });
+              observer.complete();
+            };
+            if (holdLists) {
+              pendingLists.push({
+                succeed,
+                fail: () => observer.error(new Error("Network request failed")),
+              });
+            } else succeed();
+            return;
           } else if (operation.operationName === "GetCurrentUser") {
             observer.next({
               data: {
@@ -155,7 +176,7 @@ async function setup(language: "en" | "de", currentLedger = false) {
   const root = createRootRoute({
     component: () => (
       <SidebarProvider>
-        <DashboardSidebar />
+        {!homeOnly && <DashboardSidebar />}
         <Outlet />
       </SidebarProvider>
     ),
@@ -163,7 +184,12 @@ async function setup(language: "en" | "de", currentLedger = false) {
   const dashboard = createRoute({
     getParentRoute: () => root,
     path: "/ledger",
-    component: () => <h1>Dashboard destination</h1>,
+    component: () => (
+      <>
+        {homeOnly && <DashboardSidebar />}
+        <h1>Dashboard destination</h1>
+      </>
+    ),
   });
   const detail = createRoute({
     getParentRoute: () => root,
@@ -195,7 +221,17 @@ async function setup(language: "en" | "de", currentLedger = false) {
       }),
     });
   };
-  return { localization, router, writes, requests, trigger };
+  return {
+    localization,
+    router,
+    writes,
+    requests,
+    trigger,
+    pendingLists,
+    holdListReads() {
+      holdLists = true;
+    },
+  };
 }
 
 async function openEdit(
@@ -219,6 +255,62 @@ async function openEdit(
   await waitFor(() => expect(name).toHaveFocus());
   return { dialog, name };
 }
+
+async function returnToDashboardWithHeldRefresh() {
+  const fixture = await setup("en", false, true);
+  const { router, pendingLists, holdListReads } = fixture;
+  await act(async () => {
+    await router.navigate({
+      to: "/ledger/$ledgerOwner/$ledgerName",
+      params: { ledgerOwner: "alice", ledgerName: "first" },
+    });
+  });
+  expect(screen.queryByText("second")).not.toBeInTheDocument();
+
+  holdListReads();
+  await act(async () => {
+    await router.navigate({ to: "/ledger" });
+  });
+  await waitFor(() => expect(pendingLists).toHaveLength(1));
+  return fixture;
+}
+
+describe("dashboard catalog refresh", () => {
+  it("shows cached rows while a return to the dashboard refreshes them", async () => {
+    const { pendingLists } = await returnToDashboardWithHeldRefresh();
+    const first = screen.getByText("first");
+    expect(screen.getByText("second")).toBeVisible();
+    expect(document.querySelector('[data-sidebar="menu-skeleton"]')).toBeNull();
+
+    await act(async () => pendingLists[0].succeed());
+    expect(screen.getByText("first")).toBe(first);
+  });
+
+  it("retains cached rows and offers a retry after a failed refresh", async () => {
+    const { pendingLists } = await returnToDashboardWithHeldRefresh();
+    await act(async () => pendingLists[0].fail());
+
+    expect(screen.getByText("first")).toBeVisible();
+    expect(screen.getByText("second")).toBeVisible();
+    expect(
+      screen.queryByText("Failed to Load Ledgers"),
+    ).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        action: expect.objectContaining({ label: "Try Again" }),
+      }),
+    );
+
+    const action = vi.mocked(toast.error).mock.lastCall?.[1]?.action as {
+      onClick: () => void;
+    };
+    await act(async () => action.onClick());
+    expect(pendingLists).toHaveLength(2);
+    await act(async () => pendingLists[1].succeed());
+    expect(screen.getByText("second")).toBeVisible();
+  });
+});
 
 describe("dashboard Edit Ledger focus return", () => {
   it.each([
@@ -331,14 +423,23 @@ describe("dashboard Edit Ledger focus return", () => {
   );
 
   it("preserves a successful edit's exact ledger target and stays on the dashboard", async () => {
-    const { trigger, localization, writes, router } = await setup("en");
+    const {
+      trigger,
+      localization,
+      writes,
+      router,
+      pendingLists,
+      holdListReads,
+    } = await setup("en");
+    const second = trigger("second");
     const user = userEvent.setup();
-    const { dialog } = await openEdit(trigger("second"), localization, user);
+    const { dialog } = await openEdit(second, localization, user);
     const description = within(dialog).getByRole("textbox", {
       name: localization.i18n.t("page.dashboard.descriptionOptional"),
     });
     await user.clear(description);
     await user.type(description, "Updated یادداشت");
+    holdListReads();
     await user.click(
       within(dialog).getByRole("button", {
         name: localization.i18n.t("common.save"),
@@ -347,6 +448,9 @@ describe("dashboard Edit Ledger focus return", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    expect(pendingLists).toHaveLength(1);
+    await waitFor(() => expect(second).toHaveFocus());
+    await act(async () => pendingLists[0].succeed());
     const row = trigger("second").closest("li") as HTMLLIElement;
     expect(await within(row).findByText("Updated یادداشت")).toBeVisible();
     expect(writes).toEqual([
