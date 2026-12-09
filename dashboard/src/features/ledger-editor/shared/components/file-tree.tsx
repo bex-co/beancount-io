@@ -65,7 +65,7 @@ interface FileTreeProps {
   currentPath: string;
   currentType: "file" | "dir";
   /** After a file link is followed (a sheet closes itself here). */
-  onNavigate?: () => void;
+  onNavigate?: (path: string) => void;
   newFile?: NewFileState;
 }
 
@@ -245,7 +245,7 @@ interface FolderEntriesProps {
   openFolders: ReadonlySet<string>;
   onToggle: (folder: string, open: boolean) => void;
   errorCounts: ReadonlyMap<string, number>;
-  onNavigate?: () => void;
+  onNavigate?: (path: string) => void;
   onRendered: () => void;
   newFile?: NewFileState;
 }
@@ -654,7 +654,18 @@ function FileRow({
         to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
         params={{ ledgerOwner, ledgerName, branch: "main", _splat: path }}
         aria-current={isCurrent ? "page" : undefined}
-        onClick={onNavigate}
+        onClick={(event) => {
+          if (
+            !event.defaultPrevented &&
+            event.button === 0 &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            onNavigate?.(path);
+          }
+        }}
         className={cn(
           ROW,
           isCurrent &&

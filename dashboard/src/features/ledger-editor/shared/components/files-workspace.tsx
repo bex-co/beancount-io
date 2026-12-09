@@ -2,11 +2,17 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  useRouter,
+  useRouterState,
+  type AnyRouter,
+} from "@tanstack/react-router";
 import { FilePlus, FolderTree, Plus, Upload } from "lucide-react";
 import { LedgerPage } from "@/common/components/ledger-page";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
@@ -43,6 +49,7 @@ const WorkspaceContext = FilesWorkspaceContext;
 
 /** The tree sheet below 1024px, and a file being created in the tree. */
 const TreeSheetContext = createContext<{
+  router: AnyRouter;
   open: boolean;
   setOpen: (open: boolean) => void;
   newFile?: NewFileState;
@@ -52,6 +59,35 @@ const TreeSheetContext = createContext<{
    */
   takeStartedDraft: () => boolean;
 } | null>(null);
+
+interface FileFocusRequest {
+  from: string;
+  to: string;
+}
+
+// The source pane and its sheet can unmount before the destination mounts.
+// Keep the handoff with the router so it survives either order.
+const pendingFileFocus = new WeakMap<AnyRouter, FileFocusRequest>();
+const mountedFileButtons = new WeakMap<
+  AnyRouter,
+  { file: string; button: HTMLButtonElement }
+>();
+const fileFocusKey = (ledgerId: string, path: string) =>
+  JSON.stringify([ledgerId, path]);
+
+function focusSelectedFile(router: AnyRouter) {
+  const request = pendingFileFocus.get(router);
+  const trigger = mountedFileButtons.get(router);
+  if (!request || !trigger) return;
+  if (trigger.file === request.from && trigger.file !== request.to) return;
+  pendingFileFocus.delete(router);
+  if (
+    trigger.file === request.to &&
+    !document.activeElement?.closest('[data-slot="editor-frame"]')
+  ) {
+    trigger.button.focus({ preventScroll: true });
+  }
+}
 
 /**
  * The Files workspace: the ledger's file tree beside the folder or file
@@ -73,6 +109,7 @@ export function FilesWorkspace({
   children: ReactNode;
 }) {
   const { t } = useTranslations();
+  const router = useRouter();
   // A new file is named in the tree, as in VS Code. Below 1024px the tree is
   // a sheet: it opens for the name and closes once the draft begins.
   const narrow = useIsMobile(1024);
@@ -114,6 +151,7 @@ export function FilesWorkspace({
     <WorkspaceContext.Provider value={{ ledgerId, currentPath, currentType }}>
       <TreeSheetContext.Provider
         value={{
+          router,
           open: sheetOpen,
           setOpen: setSheetOpen,
           newFile,
@@ -267,15 +305,37 @@ function FilesTreeButton() {
   const hydrated = useHydrated();
   const scope = useContext(WorkspaceContext);
   const sheetState = useContext(TreeSheetContext);
+  const router = sheetState?.router;
   const { t } = useTranslations();
   const [localOpen, setLocalOpen] = useState(false);
   const open = sheetState ? sheetState.open : localOpen;
   const setOpen = sheetState ? sheetState.setOpen : setLocalOpen;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const selectedFile = useRef<FileFocusRequest | null>(null);
+  const file = scope ? fileFocusKey(scope.ledgerId, scope.currentPath) : null;
+  useLayoutEffect(() => {
+    const button = triggerRef.current;
+    if (!router || !hydrated || !button || file === null) return;
+    const trigger = { file, button };
+    mountedFileButtons.set(router, trigger);
+    focusSelectedFile(router);
+    return () => {
+      if (mountedFileButtons.get(router) === trigger)
+        mountedFileButtons.delete(router);
+    };
+  }, [file, hydrated, router]);
   if (!scope) return null;
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet
+      open={open}
+      onOpenChange={(open) => {
+        if (open && router) pendingFileFocus.delete(router);
+        setOpen(open);
+      }}
+    >
       <SheetTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="ghost"
           size="icon"
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground lg:hidden pointer-coarse:size-11"
@@ -292,13 +352,26 @@ function FilesTreeButton() {
         onCloseAutoFocus={(event) => {
           // A confirmed name goes on in its draft, not back to this button.
           // An editor still loading takes focus itself once it is ready.
-          if (!sheetState?.takeStartedDraft()) return;
+          if (sheetState?.takeStartedDraft()) {
+            event.preventDefault();
+            document
+              .querySelector<HTMLElement>(
+                '[data-slot="new-file-editor"] :is(textarea, .native-edit-context)',
+              )
+              ?.focus();
+            return;
+          }
+          const request = selectedFile.current;
+          if (!router || !request) return;
+          selectedFile.current = null;
           event.preventDefault();
-          document
-            .querySelector<HTMLElement>(
-              '[data-slot="new-file-editor"] :is(textarea, .native-edit-context)',
-            )
-            ?.focus();
+          pendingFileFocus.set(router, request);
+          focusSelectedFile(router);
+          // A slow load can leave this pane in place while the sheet closes.
+          // Keep a focus target until the selected file's header renders.
+          if (document.activeElement === document.body) {
+            triggerRef.current?.focus({ preventScroll: true });
+          }
         }}
         onOpenAutoFocus={(event) => {
           const sheet = event.currentTarget;
@@ -351,7 +424,15 @@ function FilesTreeButton() {
             currentPath={scope.currentPath}
             currentType={scope.currentType}
             newFile={sheetState?.newFile}
-            onNavigate={() => setOpen(false)}
+            onNavigate={(path) => {
+              if (router) {
+                selectedFile.current = {
+                  from: fileFocusKey(scope.ledgerId, scope.currentPath),
+                  to: fileFocusKey(scope.ledgerId, path),
+                };
+              }
+              setOpen(false);
+            }}
           />
         </nav>
       </SheetContent>
