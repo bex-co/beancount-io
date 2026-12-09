@@ -15,7 +15,12 @@ import {
   startV1TestServer,
   readOnlyToken,
   pinnedReadToken,
+  sessionIdentity,
 } from "@/server/rest/__tests__/v1-test-server";
+import {
+  AuthorizationService,
+  SourceBackedRelationshipEvaluator,
+} from "@/server/api/authorization";
 import { ForbiddenError } from "@/shared/errors";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -43,33 +48,70 @@ let currentResolver: LedgerQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
 async function fixture(
-  identity: Identity = readOnlyToken,
+  caller: Identity | null = readOnlyToken,
   appConfig: AppConfig = config,
+  missingOwner?: { private: boolean },
 ) {
+  const identity = caller ?? undefined;
   const authorizeOrThrow = jest.fn().mockResolvedValue(undefined);
+  const repository = missingOwner
+    ? { ...ledger, id: 42, ...missingOwner }
+    : ledger;
   const ledgers = {
     listLedgers: jest.fn().mockResolvedValue(envelope([ledger])),
-    getLedger: jest.fn().mockResolvedValue(envelope(ledger)),
+    getLedger: jest.fn().mockResolvedValue(envelope(repository)),
     listUserLedgers: jest.fn().mockResolvedValue(envelope([ledger])),
     searchLedgers: jest.fn().mockResolvedValue(envelope({ data: [ledger] })),
   };
+  const giteaFactory = {
+    getAdminApiClient: () => ({
+      repos: { repoGet: async () => ({ data: repository }) },
+    }),
+    getUserApiClient: async () => ({
+      user: { userCurrentCheckStarring: async () => ({ status: 404 }) },
+    }),
+  };
+  const user = {
+    getById: async () => ({ ledger_username: "visitor" }),
+    getUserByUsername: async () => null,
+  };
   const factory = {
     getPublicApiClient: async () => ({ ledgers }),
+    getAdminClient: () => ({
+      ledgers: { getLedger: async () => envelope(repository) },
+    }),
     getApiContext: async () => ({
-      favaApiClient: { ledgers },
+      favaApiClient: {
+        ledgers,
+        collaborators: {
+          getLedgerCollaboratorPermission: async () =>
+            envelope({ permission: "none" }),
+        },
+      },
       favaUser: { username: "alice" },
     }),
   };
+  const authorization = missingOwner
+    ? new AuthorizationService(
+        new SourceBackedRelationshipEvaluator(
+          {} as never,
+          { user } as never,
+          giteaFactory as never,
+          factory as never,
+        ),
+        jest.fn(),
+      )
+    : ({ authorizeOrThrow } as never);
   const workflow = new LedgerWorkflow(
     factory as never,
-    {} as never,
+    giteaFactory as never,
     {} as never,
     {} as never,
     {} as never,
     {} as never,
     {} as never,
     appConfig,
-    { authorizeOrThrow } as never,
+    authorization,
   );
   currentResolver = new LedgerQueryResolver(workflow);
   schemaPromise ??= buildSchema({
@@ -87,7 +129,7 @@ async function fixture(
   rest.setIdentity(identity);
   const server = assembleMcpRegistry(
     {
-      identity,
+      identity: identity ?? readOnlyToken,
       ledgerWorkflow: workflow,
     } as unknown as McpRequestContext,
     appConfig,
@@ -311,6 +353,74 @@ describe("catalog adapters", () => {
         f.client.readResource({ uri: "beancount://catalog/ledgers/owned" }),
       ).rejects.toThrow();
       expect(f.ledgers.listUserLedgers).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+describe("ledger metadata when the owner account is missing", () => {
+  it("keeps anonymous GraphQL reads of an explicitly public ledger", async () => {
+    const f = await fixture(null, config, { private: false });
+    try {
+      const gql = await f.gql('getLedger(ledgerId: "alice/main")');
+      expect(gql.errors).toBeUndefined();
+      expect(gql.data?.getLedger).toMatchObject({
+        fullName: "alice/main",
+        private: false,
+      });
+      expect((await f.rest("alice/main")).status).toBe(401);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each([
+    ["signed-in visitor", sessionIdentity],
+    ["scoped reader", readOnlyToken],
+  ])("reads an explicitly public ledger for a %s", async (_type, identity) => {
+    const f = await fixture(identity, config, { private: false });
+    try {
+      const response = await f.rest("alice/main");
+      expect(response.status).toBe(200);
+      const rest = await response.json();
+      expect(rest).toMatchObject({ fullName: "alice/main", private: false });
+      const gql = await f.gql('getLedger(ledgerId: "alice/main")');
+      expect(gql.errors).toBeUndefined();
+      expect(rest).toMatchObject(gql.data?.getLedger as object);
+      const resource = await f.client.readResource({
+        uri: "beancount://alice/main/metadata",
+      });
+      const content = resource.contents[0];
+      if (!("text" in content)) throw new Error("Expected JSON resource text");
+      expect(JSON.parse(content.text)).toEqual(rest);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("conceals a private ledger across surfaces for a non-collaborator", async () => {
+    const f = await fixture(readOnlyToken, config, { private: true });
+    try {
+      const rest = await f.rest("alice/main");
+      expect(rest.status).toBe(404);
+      expect(await rest.json()).toMatchObject({
+        error: {
+          code: "NOT_FOUND",
+          metadata: { reason: "relationship_denied" },
+        },
+      });
+      const gql = await f.gql('getLedger(ledgerId: "alice/main")');
+      const error = gql.errors?.[0];
+      expect(error).toBeDefined();
+      expect(formatError(error!.toJSON(), error!).extensions).toMatchObject({
+        code: "NOT_FOUND",
+        reason: "relationship_denied",
+      });
+      await expect(
+        f.client.readResource({ uri: "beancount://alice/main/metadata" }),
+      ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
+      expect(f.ledgers.getLedger).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }

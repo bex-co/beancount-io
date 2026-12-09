@@ -54,12 +54,27 @@ describe("assertLedgerAccess", () => {
     expect(mockGetUserByUsername).not.toHaveBeenCalled();
   });
 
-  it("should throw ForbiddenError when owner does not exist", async () => {
+  it("grants only read to a signed-in public visitor when the owner account is missing", async () => {
     mockGetUserByUsername.mockResolvedValue(null);
+    mockGetById.mockResolvedValue({
+      id: "user1",
+      ledger_username: "visitor",
+    });
+    mockGetLedgerCollaboratorPermission.mockResolvedValue({
+      data: { success: true, data: { permission: "none" } },
+    });
+    mockGetLedger.mockResolvedValue({
+      data: { success: true, data: { private: false, id: 999 } },
+    });
 
     await expect(
       assertLedgerAccess("owner/ledger", "user1", deps),
-    ).rejects.toThrow(ForbiddenError);
+    ).resolves.toEqual({ permission: "read", ledgerRepoId: 999 });
+    expect(mockGetLedgerCollaboratorPermission).toHaveBeenCalledWith(
+      "owner",
+      "ledger",
+      "visitor",
+    );
   });
 
   it("should return admin permission when requesting user is the ledger owner", async () => {
@@ -72,7 +87,6 @@ describe("assertLedgerAccess", () => {
 
     expect(result).toEqual({
       permission: "admin",
-      ledgerOwnerId: "user1",
       ledgerRepoId: 999,
     });
   });
@@ -132,7 +146,6 @@ describe("assertLedgerAccess", () => {
           }),
         ).resolves.toEqual({
           permission: "read",
-          ledgerOwnerId: "user1",
           ledgerRepoId: 999,
         });
 
@@ -193,7 +206,6 @@ describe("assertLedgerAccess", () => {
 
     expect(result).toEqual({
       permission: "read",
-      ledgerOwnerId: "ownerUser",
       ledgerRepoId: 999,
     });
   });
@@ -228,7 +240,6 @@ describe("assertLedgerAccess", () => {
 
     expect(result).toEqual({
       permission: "write",
-      ledgerOwnerId: "ownerUser",
       ledgerRepoId: 999,
     });
     expect(mockGetLedgerCollaboratorPermission).toHaveBeenCalledWith(
@@ -274,7 +285,6 @@ describe("assertLedgerAccess", () => {
 
     expect(result).toEqual({
       permission: "read",
-      ledgerOwnerId: "ownerUser",
       ledgerRepoId: 999,
     });
     expect(mockGetLedger).toHaveBeenCalled();
@@ -335,7 +345,6 @@ describe("assertLedgerAccess", () => {
 
       expect(result).toEqual({
         permission: "read",
-        ledgerOwnerId: "ownerUser",
         ledgerRepoId: 999,
       });
     });

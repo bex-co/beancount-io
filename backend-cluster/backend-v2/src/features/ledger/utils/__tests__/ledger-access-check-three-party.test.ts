@@ -102,7 +102,6 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
 
       expect(result).toEqual({
         permission: "admin",
-        ledgerOwnerId: "alice-id",
         ledgerRepoId: 555,
       });
       expect(mockUserModel.getUserByUsername).toHaveBeenCalledWith(
@@ -140,7 +139,6 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
 
       expect(result).toEqual({
         permission: "write",
-        ledgerOwnerId: "alice-id",
         ledgerRepoId: 555,
       });
       expect(mockUserModel.getUserByUsername).toHaveBeenCalledWith(
@@ -239,19 +237,28 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
 
       expect(result).toEqual({
         permission: "read",
-        ledgerOwnerId: "alice-id",
         ledgerRepoId: 555,
       });
     });
 
-    it("should throw ForbiddenError when ledger owner does not exist", async () => {
+    it("refuses a private ledger to a non-collaborator when the owner account is missing", async () => {
       mockUserModel.getUserByUsername.mockResolvedValue(null);
+      mockUserModel.getById.mockResolvedValue(
+        createMockUser({ id: "bob-id", ledger_username: "bob" }),
+      );
+      mockGetLedgerCollaboratorPermission.mockResolvedValue({
+        data: { success: true, data: { permission: "none" } },
+      });
 
       await expect(
         assertLedgerAccess("nonexistent-user/some-ledger", "bob-id", deps),
       ).rejects.toThrow(ForbiddenError);
 
-      expect(mockGetLedgerCollaboratorPermission).not.toHaveBeenCalled();
+      expect(mockGetLedgerCollaboratorPermission).toHaveBeenCalledWith(
+        "nonexistent-user",
+        "some-ledger",
+        "bob",
+      );
     });
 
     it("should throw ForbiddenError when current user does not exist", async () => {
@@ -310,7 +317,6 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
 
       expect(result).toEqual({
         permission: "read",
-        ledgerOwnerId: "alice-id",
         ledgerRepoId: 555,
       });
       expect(mockGetLedger).toHaveBeenCalled();
@@ -332,7 +338,6 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
 
       expect(result).toEqual({
         permission: "admin",
-        ledgerOwnerId: "alice-id",
         ledgerRepoId: 555,
       });
     });

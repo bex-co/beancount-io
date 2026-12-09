@@ -41,13 +41,9 @@ function asLedgerPermission(
 }
 
 /**
- * `userId` is optional so this one function also serves anonymous callers —
- * the read-only, non-private-ledger access that `FavaClientFactory
- * .getPublicApiClient` has always granted implicitly when no user id is
- * given. Every existing caller passes a real userId, so their code path
- * (owner check, then collaborator lookup, then the public-ledger fallback)
- * is unchanged; `userId === undefined` only adds a new branch that skips
- * straight to that same public-ledger fallback.
+ * The backend account establishes ownership. Collaborator grants and public
+ * visibility come from the current repository, including when no owner
+ * account exists. Anonymous callers can only read a public repository.
  */
 export async function assertLedgerAccess(
   ledgerId: string,
@@ -56,7 +52,6 @@ export async function assertLedgerAccess(
   options: AssertLedgerAccessOptions = {},
 ): Promise<{
   permission: LedgerPermission;
-  ledgerOwnerId: string;
   ledgerRepoId: number;
 }> {
   let ledgerOwner: string;
@@ -75,16 +70,6 @@ export async function assertLedgerAccess(
     deps.db,
     ledgerOwner,
   );
-
-  if (!ledgerOwnerUser) {
-    accessLogger.warn("Access denied", {
-      reason: "ledger_owner_not_found",
-      ledgerId,
-    });
-    throw new ForbiddenError("Forbidden - ledger owner does not exist");
-  }
-
-  const ledgerOwnerId = ledgerOwnerUser.id;
 
   // Fetched once, up front, so every permission branch below (admin,
   // collaborator, public) can return the numeric ledgerRepoId.
@@ -131,8 +116,8 @@ export async function assertLedgerAccess(
   }
   const ledgerRepoId = ledgerData.id;
 
-  if (userId !== undefined && ledgerOwnerUser.id === userId) {
-    return { permission: "admin", ledgerOwnerId, ledgerRepoId };
+  if (userId !== undefined && ledgerOwnerUser?.id === userId) {
+    return { permission: "admin", ledgerRepoId };
   }
 
   // Anonymous callers skip the owner/collaborator checks entirely — there is
@@ -190,17 +175,13 @@ export async function assertLedgerAccess(
     }
 
     if (collaboratorPermission) {
-      return {
-        permission: collaboratorPermission,
-        ledgerOwnerId,
-        ledgerRepoId,
-      };
+      return { permission: collaboratorPermission, ledgerRepoId };
     }
   }
 
   // Not a collaborator (or no identity at all) — check if the ledger is public
   if (ledgerData.private === false) {
-    return { permission: "read", ledgerOwnerId, ledgerRepoId };
+    return { permission: "read", ledgerRepoId };
   }
 
   accessLogger.warn("Access denied", { reason: "not_authorized", ledgerId });
