@@ -1144,6 +1144,11 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Veraltet – zum Aktualisieren klicken",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Das Buch wird aktualisiert…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Ansicht",
     description: "Accessible label for a view selector",

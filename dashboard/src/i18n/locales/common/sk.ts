@@ -1141,6 +1141,11 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Neaktuálne – kliknutím obnovíte",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Účtovná kniha sa obnovuje…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Zobraziť",
     description: "Accessible label for a view selector",

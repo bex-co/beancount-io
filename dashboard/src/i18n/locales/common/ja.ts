@@ -1131,6 +1131,11 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "期限切れ — クリックして更新してください",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "台帳を更新しています…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "表示",
     description: "Accessible label for a view selector",

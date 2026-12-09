@@ -1102,6 +1102,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "已过时 — 单击刷新",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "正在刷新账本…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "查看",
     description: "Accessible label for a view selector",

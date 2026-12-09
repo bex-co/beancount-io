@@ -1138,6 +1138,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Desatualizado — clique para atualizar",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Atualizando o livro contábil…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Ver",
     description: "Accessible label for a view selector",

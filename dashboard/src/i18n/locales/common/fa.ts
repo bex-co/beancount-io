@@ -1133,6 +1133,11 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "قدیمی است — برای بازخوانی کلیک کنید",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "در حال بازخوانی دفتر…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "مشاهده",
     description: "Accessible label for a view selector",

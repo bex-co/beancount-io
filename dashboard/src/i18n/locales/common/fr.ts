@@ -1147,6 +1147,11 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Obsolète — cliquez pour actualiser",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Actualisation du registre…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Afficher",
     description: "Accessible label for a view selector",

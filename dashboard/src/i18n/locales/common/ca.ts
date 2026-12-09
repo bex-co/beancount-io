@@ -1143,6 +1143,11 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Obsolet: feu clic per actualitzar",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "S’està actualitzant el llibre comptable…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Veure",
     description: "Accessible label for a view selector",

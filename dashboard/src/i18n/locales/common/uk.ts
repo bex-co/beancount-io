@@ -1140,6 +1140,11 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Застарілий — натисніть, щоб оновити",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Оновлення облікової книги…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Переглянути",
     description: "Accessible label for a view selector",

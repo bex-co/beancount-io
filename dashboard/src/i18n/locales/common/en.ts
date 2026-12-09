@@ -1141,6 +1141,11 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Out of date — click to refresh",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Refreshing ledger…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "View",
     description: "Accessible label for a view selector",

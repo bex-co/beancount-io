@@ -1135,6 +1135,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Изтекъл — щракнете, за да опресните",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Опресняване на счетоводната книга…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Преглед",
     description: "Accessible label for a view selector",

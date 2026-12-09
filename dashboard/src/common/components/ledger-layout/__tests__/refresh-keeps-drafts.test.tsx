@@ -57,7 +57,7 @@ import { AddBudgetDialog } from "@/features/ledger-data/budget/add-budget-dialog
 import { LedgerLayout } from "../index";
 
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
   Toaster: () => null,
 }));
 vi.mock("@/common/lib/navigation/hard-navigate", () => ({

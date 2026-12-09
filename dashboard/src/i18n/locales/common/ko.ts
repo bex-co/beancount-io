@@ -1125,6 +1125,11 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "오래됨 — 새로 고치려면 클릭하세요.",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "원장을 새로 고치는 중…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "보기",
     description: "Accessible label for a view selector",

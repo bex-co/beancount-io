@@ -1143,6 +1143,11 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Устарело — нажмите, чтобы обновить",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Обновление книги учёта…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Посмотреть",
     description: "Accessible label for a view selector",

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { RefreshCw } from "lucide-react";
 import { ClientOnly } from "@tanstack/react-router";
 import { useQuery, useReactiveVar } from "@apollo/client/react";
+import { toast } from "sonner";
 import { Button } from "@/common/components/ui/button";
 import {
   Tooltip,
@@ -13,6 +14,7 @@ import {
   useApolloCacheClear,
 } from "@/common/hooks/use-apollo-cache";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { focusMainContent } from "@/common/lib/main-content";
 import { GetLatestLedgerCommitDocument } from "@/graphql/definitions";
 
 function OutOfDateIndicatorInner({ ledgerId }: { ledgerId: string }) {
@@ -62,9 +64,13 @@ function OutOfDateIndicatorInner({ ledgerId }: { ledgerId: string }) {
 
   if (!isOutOfDate) return null;
 
-  const handleClick = () => {
+  const handleClick = ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    if (currentTarget.contains(document.activeElement)) {
+      focusMainContent({ scroll: false });
+    }
     setLocalSha(remoteSha);
     clearCache();
+    toast.info(t("common.ledgerRefreshing"));
   };
 
   return (

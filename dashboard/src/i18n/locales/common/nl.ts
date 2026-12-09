@@ -1137,6 +1137,11 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Verouderd — klik om te vernieuwen",
     description: "Tooltip for refreshing a stale ledger",
   },
+  "common.ledgerRefreshing": {
+    message: "Het grootboek wordt vernieuwd…",
+    description:
+      "Notification after the reader starts refreshing a stale ledger",
+  },
   "common.view": {
     message: "Bekijken",
     description: "Accessible label for a view selector",
