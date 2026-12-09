@@ -24,3 +24,28 @@
     grid-row: 1;
   }
 }
+
+@media print {
+  .query-result-card,
+  .query-result-card > details {
+    display: block;
+    overflow: visible;
+  }
+
+  .query-result-card > .query-result-actions {
+    display: none;
+  }
+
+  .query-result-table-scroll {
+    overflow: visible;
+  }
+
+  .query-result-table-scroll [role="table"] {
+    min-width: 0 !important;
+  }
+
+  .query-result-table-scroll :is([role="columnheader"], [role="cell"]) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

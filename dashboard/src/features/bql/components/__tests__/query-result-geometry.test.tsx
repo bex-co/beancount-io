@@ -11,7 +11,13 @@
  * they fail the moment rows are pinned to a fixed height again.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { QueryResultCard } from "../query-result-card";
 
 vi.mock("../query-result-chart", () => ({
@@ -288,6 +294,52 @@ describe("BQL result table geometry", () => {
     // Row indexes stay semantic for the whole result, not just the window.
     expect(screen.getByRole("table").getAttribute("aria-rowcount")).toBe("401");
   });
+
+  it.each([100, 275])(
+    "lays out all %i rows as soon as the browser starts printing",
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, index) => [
+        `Expenses:Category:${index + 1}`,
+        EIGHT_UNITS,
+      ]);
+      renderCard(
+        tableResult(
+          [
+            { name: "account", dtype: "str" },
+            { name: "balance", dtype: "Inventory" },
+          ],
+          rows,
+        ),
+      );
+
+      const screenList = await screen.findByRole("rowgroup");
+      expect(screenList.style.height).toBe("600px");
+      if (count > 200) expect(rowOffsets().length).toBeLessThan(count);
+
+      // The print layout must exist when the native event returns.
+      const previous = globalThis.IS_REACT_ACT_ENVIRONMENT;
+      globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        window.dispatchEvent(new Event("beforeprint"));
+      } finally {
+        globalThis.IS_REACT_ACT_ENVIRONMENT = previous;
+      }
+
+      const printRows = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="rowgroup"] > [role="row"]',
+        ),
+      ].filter((row) => row.parentElement !== screenList);
+      expect(printRows).toHaveLength(count);
+      expect(printRows.every((row) => row.style.position === "")).toBe(true);
+      expect(printRows.at(-1)).toHaveTextContent(`Expenses:Category:${count}`);
+      expect(printRows.at(-1)).toHaveTextContent("-13 VACHR");
+
+      act(() => window.dispatchEvent(new Event("afterprint")));
+      expect(screen.getByRole("rowgroup")).toBe(screenList);
+      expect(printRows[0]).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("BQL result End navigation (w4/183)", () => {

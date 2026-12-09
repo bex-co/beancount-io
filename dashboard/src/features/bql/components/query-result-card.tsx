@@ -3,18 +3,16 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Button } from "@/common/components/ui/button";
 import { ChevronRight, Trash2 } from "lucide-react";
-import {
-  List,
-  useDynamicRowHeight,
-  useListRef,
-  type RowComponentProps,
-} from "react-window";
+import { List, useDynamicRowHeight, useListRef } from "react-window";
 import { cn } from "@/common/lib/utils/utils";
 import { Amount } from "@/common/components/amount";
 import {
@@ -131,13 +129,13 @@ function ResultRow({
   style,
   rows,
   dtypes,
-}: RowComponentProps<ResultRowProps>) {
+}: ResultRowProps & { index: number; style?: CSSProperties }) {
   return (
     <div
       role="row"
       aria-rowindex={index + 2}
       style={style}
-      className="flex border-b last:border-b-0"
+      className="flex border-b last:border-b-0 print:break-inside-avoid"
     >
       {rows[index].map((cell, cellIndex) => (
         <div key={cellIndex} role="cell" className={COLUMN_CLASS}>
@@ -211,10 +209,26 @@ function QueryResultTable({ table }: { table: ResultTable }) {
     }
   };
 
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const beforePrint = () => {
+      if (!tableRef.current?.closest("details")?.open) return;
+      // The print snapshot can start as soon as this event returns.
+      flushSync(() => setPrinting(true));
+    };
+    const afterPrint = () => setPrinting(false);
+    window.addEventListener("beforeprint", beforePrint);
+    window.addEventListener("afterprint", afterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", beforePrint);
+      window.removeEventListener("afterprint", afterPrint);
+    };
+  }, []);
+
   // A copy starts wherever the selection does, often above the table, so
   // listen on the document; a copy that covers this table's cells writes
   // its rows and columns (w5/1444).
-  const tableRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const copyRows = (event: ClipboardEvent) => {
       if (!tableRef.current || !event.clipboardData || event.defaultPrevented)
@@ -265,12 +279,12 @@ function QueryResultTable({ table }: { table: ResultTable }) {
         {t("bql.rowCount", { count: rows.length })}
       </div>
       {rows.length > FULLY_RENDERED_ROWS && (
-        <p className="sr-only">
+        <p className="sr-only print:hidden">
           {t("page.bql.largeResultHint", { count: rows.length })}
         </p>
       )}
       {/* One horizontal scroll owner wraps header + body so columns stay aligned. */}
-      <div className="overflow-x-auto border rounded-lg">
+      <div className="query-result-table-scroll overflow-x-auto border rounded-lg">
         <div
           ref={tableRef}
           role="table"
@@ -281,7 +295,7 @@ function QueryResultTable({ table }: { table: ResultTable }) {
           <div
             role="row"
             aria-rowindex={1}
-            className="flex border-b bg-muted/50 font-medium text-sm"
+            className="flex border-b bg-muted/50 font-medium text-sm print:break-after-avoid"
           >
             {headers.map((header) => (
               <div key={header} role="columnheader" className={COLUMN_CLASS}>
@@ -295,7 +309,10 @@ function QueryResultTable({ table }: { table: ResultTable }) {
             // own, and keyboard scrolling (End above) needs the focus here.
             tabIndex={0}
             aria-label={t("page.bql.queryResult")}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              printing && "print:hidden",
+            )}
             overscanCount={
               rows.length <= FULLY_RENDERED_ROWS ? rows.length : undefined
             }
@@ -322,6 +339,13 @@ function QueryResultTable({ table }: { table: ResultTable }) {
             }}
             rowComponent={ResultRow}
           />
+          {printing && (
+            <div role="rowgroup" className="hidden print:block">
+              {rows.map((_, index) => (
+                <ResultRow key={index} index={index} {...rowProps} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
