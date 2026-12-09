@@ -67,6 +67,7 @@ import {
 } from "@/common/components/state-components";
 import { EntryContextDialog } from "@/features/journal/components/entry-context-dialog";
 import { useLedger } from "@/common/hooks/use-ledger";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import {
   isRetryableQueryError,
@@ -509,6 +510,7 @@ export default function AccountPage() {
   const [timeInterval, setTimeInterval] = useReportInterval(
     "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
   );
+  const fiscalYearEnd = useFiscalYearEnd();
   const [conversion, setConversion] = useReportConversion(
     ledgerId,
     conversionCurrencies,
@@ -742,6 +744,8 @@ export default function AccountPage() {
                     />
                     <ChartPeriodTable
                       data={settledReport.accountBalanceData}
+                      interval={timeInterval}
+                      fiscalYearEnd={fiscalYearEnd}
                       labelledBy={accountBalanceTitleId}
                     />
                   </>
@@ -780,6 +784,8 @@ export default function AccountPage() {
                     />
                     <ChartPeriodTable
                       data={settledReport.intervalTotalsData}
+                      interval={timeInterval}
+                      fiscalYearEnd={fiscalYearEnd}
                       labelledBy={changesOverTimeTitleId}
                     />
                   </>

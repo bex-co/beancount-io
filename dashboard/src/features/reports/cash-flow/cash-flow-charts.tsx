@@ -142,6 +142,8 @@ export function NetCashFlowChart({
   return (
     <ReportChartFrame
       data={data}
+      interval={interval ?? "monthly"}
+      fiscalYearEnd={fiscalYearEnd}
       chartOption={built.chartOption}
       units={built.units}
       primarySeries={primarySeries}
@@ -308,6 +310,8 @@ export function ActivityBreakdownChart({
   return (
     <ReportChartFrame
       data={data}
+      interval={interval ?? "monthly"}
+      fiscalYearEnd={fiscalYearEnd}
       chartOption={built.chartOption}
       units={built.units}
       primarySeries={primarySeries}

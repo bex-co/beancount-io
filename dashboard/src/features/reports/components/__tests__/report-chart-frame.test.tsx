@@ -90,6 +90,7 @@ describe("ReportChartFrame", () => {
     onLegendSelectionChange?: (selected: Record<string, boolean>) => void;
   }) => (
     <ReportChartFrame
+      interval="monthly"
       data={[{ date: "2026-01-01" }, { date: "2026-02-01" }]}
       chartOption={createStatementChartOption({
         dates: ["2026-01-01", "2026-02-01"],

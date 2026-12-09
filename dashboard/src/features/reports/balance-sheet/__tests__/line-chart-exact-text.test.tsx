@@ -53,7 +53,7 @@ async function periodRows() {
   return within(screen.getByRole("table"))
     .getAllByRole("row")
     .slice(1)
-    .map((row) => row.textContent);
+    .map((row) => Array.from(row.children, (cell) => cell.textContent));
 }
 
 const render2 = (
@@ -88,8 +88,8 @@ describe("LineChart exact quantities", () => {
     expect(plotted[0]).toBe(plotted[1]);
 
     expect(await periodRows()).toEqual([
-      "2016-01-319,007,199,254,740,993.125 TOK",
-      "2016-02-299,007,199,254,740,993.250 TOK",
+      ["2016-01", "9,007,199,254,740,993.125 TOK"],
+      ["2016-02", "9,007,199,254,740,993.250 TOK"],
     ]);
     expect(tooltipText("2016-01-31", "TOK", plotted[0]!)).toContain(
       "TOK: 9,007,199,254,740,993.125",
@@ -102,8 +102,8 @@ describe("LineChart exact quantities", () => {
   it("negates the exact quantity for an inverted chart", async () => {
     render2(large, true);
     expect(await periodRows()).toEqual([
-      "2016-01-31-9,007,199,254,740,993.125 TOK",
-      "2016-02-29-9,007,199,254,740,993.250 TOK",
+      ["2016-01", "-9,007,199,254,740,993.125 TOK"],
+      ["2016-02", "-9,007,199,254,740,993.250 TOK"],
     ]);
     expect(tooltipText("2016-01-31", "TOK", -1)).toContain(
       "TOK: -9,007,199,254,740,993.125",
@@ -134,9 +134,9 @@ describe("LineChart exact quantities", () => {
       { date: "2016-02-29", balance: { TOK: "0" } },
     ]);
     expect(await periodRows()).toEqual([
-      "2016-01-314.00995 TOK-0.125 ETH",
+      ["2016-01", "4.00995 TOK", "-0.125 ETH"],
       // An absent unit is the chart's plotted zero.
-      "2016-02-290 TOK0 ETH",
+      ["2016-02", "0 TOK", "0 ETH"],
     ]);
     expect(tooltipText("2016-01-31", "TOK", 4.00995)).toContain("TOK: 4.00995");
     expect(tooltipText("2016-02-29", "TOK", 0)).toBe("2016-02 TOK: 0");

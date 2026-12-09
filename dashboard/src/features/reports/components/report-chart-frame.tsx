@@ -5,6 +5,8 @@ import { ReactECharts } from "@/common/components/react-echarts";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { cn } from "@/common/lib/utils/utils";
+import type { ChartInterval } from "@/common/types/chart";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import {
   useLegendSelection,
   type LegendSelectionProps,
@@ -14,6 +16,8 @@ import { ChartPeriodTable, type ChartPeriodSeries } from "./chart-period-table";
 export interface ReportChartFrameProps extends LegendSelectionProps {
   /** Interval points; only their dates reach the reader's period table. */
   data: Array<{ date: string }>;
+  interval: ChartInterval;
+  fiscalYearEnd?: FiscalYearEnd;
   chartOption: EChartsOption;
   units: string[];
   primarySeries: string;
@@ -28,6 +32,8 @@ export interface ReportChartFrameProps extends LegendSelectionProps {
  */
 export function ReportChartFrame({
   data,
+  interval,
+  fiscalYearEnd,
   chartOption,
   units,
   primarySeries,
@@ -110,6 +116,8 @@ export function ReportChartFrame({
       {labelledBy && (
         <ChartPeriodTable
           data={data}
+          interval={interval}
+          fiscalYearEnd={fiscalYearEnd}
           series={periodSeries}
           labelledBy={labelledBy}
         />

@@ -250,6 +250,8 @@ export function LineChart({
   return (
     <ReportChartFrame
       data={data}
+      interval={interval ?? "monthly"}
+      fiscalYearEnd={fiscalYearEnd}
       chartOption={built.chartOption}
       units={built.commodities}
       primarySeries={primarySeries}

@@ -1,3 +1,5 @@
+import { formatDateAxis } from "@/common/lib/chart/chart";
+import type { ChartInterval } from "@/common/types/chart";
 import { useState, type ComponentProps } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -238,7 +240,11 @@ async function openTable(title: string, disclosure = "Period data") {
   return within(panel).getByRole("table", { name: `${title} ${disclosure}` });
 }
 
-function tableMatchesChart(table: HTMLElement, chart: ChartOption) {
+function tableMatchesChart(
+  table: HTMLElement,
+  chart: ChartOption,
+  interval: ChartInterval = "monthly",
+) {
   const units = [...new Set(chart.series.map((series) => series.name))];
   expect(
     within(table)
@@ -249,7 +255,7 @@ function tableMatchesChart(table: HTMLElement, chart: ChartOption) {
   expect(rows).toHaveLength(chart.xAxis.data.length);
   rows.forEach((row, index) => {
     expect(within(row).getByRole("rowheader")).toHaveTextContent(
-      chart.xAxis.data[index],
+      formatDateAxis(chart.xAxis.data[index], interval),
     );
     const cells = within(row).getAllByRole("cell");
     units.forEach((unit, column) => {
@@ -326,9 +332,13 @@ describe("statement period data", () => {
       const table = within(screen.getByRole("tabpanel")).getByRole("table", {
         name: `${title} Period data`,
       });
-      tableMatchesChart(table, option());
-      expect(table).toHaveTextContent("2025-12-31");
-      expect(table).not.toHaveTextContent("2026-01-31");
+      tableMatchesChart(table, option(), "yearly");
+      expect(
+        within(table).getByRole("rowheader", { name: "2025" }),
+      ).toBeInTheDocument();
+      expect(
+        within(table).queryByRole("rowheader", { name: "2026-01" }),
+      ).not.toBeInTheDocument();
       expect(table).not.toHaveTextContent("USD");
     },
   );

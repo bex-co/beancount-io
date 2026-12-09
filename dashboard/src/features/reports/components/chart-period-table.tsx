@@ -9,6 +9,10 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { ChartDataTable } from "./chart-data-table";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { usePeriodAmount } from "./use-period-amount";
+import { formatDateAxis } from "@/common/lib/chart/chart";
+import type { ChartInterval } from "@/common/types/chart";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
+import { isPartialPeriodEnd } from "../export/reporting-period";
 
 /** A plotted point: a date and whatever units it holds. */
 interface ChartPeriodPoint {
@@ -29,6 +33,8 @@ export interface ChartPeriodSeries {
 
 type ChartPeriodTableProps = {
   labelledBy: string;
+  interval: ChartInterval;
+  fiscalYearEnd?: FiscalYearEnd;
 } & (
   | { data: ChartPeriodPoint[]; series?: undefined }
   | { data: Array<{ date: string }>; series: ChartPeriodSeries[] }
@@ -43,6 +49,8 @@ type ChartPeriodTableProps = {
 export function ChartPeriodTable({
   data,
   labelledBy,
+  interval,
+  fiscalYearEnd,
   series,
 }: ChartPeriodTableProps) {
   const { t } = useTranslations();
@@ -81,15 +89,24 @@ export function ChartPeriodTable({
       </TableHeader>
       <TableBody>
         {data.map((point, index) => {
+          const date = point.date.split("T", 1)[0];
+          const period = formatDateAxis(date, interval, fiscalYearEnd);
+          const periodHeading = (
+            <TableHead
+              scope="row"
+              className="whitespace-nowrap font-mono text-xs tabular-nums"
+            >
+              <span dir="auto">
+                {isPartialPeriodEnd(date, interval, fiscalYearEnd)
+                  ? t("page.accountReport.periodThrough", { period, date })
+                  : period}
+              </span>
+            </TableHead>
+          );
           if (unitSeries) {
             return (
               <TableRow key={point.date}>
-                <TableHead
-                  scope="row"
-                  className="whitespace-nowrap font-mono text-xs tabular-nums"
-                >
-                  {point.date}
-                </TableHead>
+                {periodHeading}
                 {Array.from(unitSeries, ([unit, segments]) => (
                   <TableCell
                     key={unit}
@@ -114,9 +131,7 @@ export function ChartPeriodTable({
           ).filter(([, value]) => value !== null && value !== undefined);
           return (
             <TableRow key={point.date}>
-              <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums">
-                {point.date}
-              </TableCell>
+              {periodHeading}
               <TableCell className="text-end font-mono text-sm tabular-nums">
                 {balances.length === 0
                   ? "—"

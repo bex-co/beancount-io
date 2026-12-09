@@ -98,6 +98,11 @@ const jaAccountReport: Record<string, TranslationEntry> = {
     message: "期間別データ",
     description: "Disclosure label for the account chart's period data table",
   },
+  "page.accountReport.periodThrough": {
+    message: "{period}（{date}まで）",
+    description:
+      "Label when a chart period ends early. {period} is the chart's label, and {date} is the last day included in yyyy-MM-dd form.",
+  },
 };
 
 export default jaAccountReport;

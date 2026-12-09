@@ -202,6 +202,8 @@ export function StackDateBalanceChart({
   return (
     <ReportChartFrame
       data={data}
+      interval={interval ?? "monthly"}
+      fiscalYearEnd={fiscalYearEnd}
       chartOption={built.chartOption}
       units={built.units}
       primarySeries={primarySeries}

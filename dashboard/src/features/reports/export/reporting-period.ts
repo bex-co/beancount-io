@@ -250,6 +250,22 @@ function intervalStart(
   return reportDate;
 }
 
+/** A shortened bucket stops before the next interval starts. */
+export function isPartialPeriodEnd(
+  date: string,
+  interval: ChartInterval,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
+): boolean {
+  if (interval === "daily") return false;
+  const [year, month, day] = date.split("-").map(Number);
+  const end = utcDate(year, month, day);
+  if (!end) return false;
+  const next = addDays(end, 1);
+  if (!isCoverableDate(next)) return false;
+  const nextDay = toISODate(next);
+  return intervalStart(nextDay, interval, fiscalYearEnd) !== nextDay;
+}
+
 /**
  * The date a statement without an explicit time selection runs through.
  *

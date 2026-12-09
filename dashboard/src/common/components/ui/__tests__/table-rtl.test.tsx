@@ -113,6 +113,7 @@ describe("table primitives under dir=rtl", () => {
       <>
         <h2 id="card-title">Account Balance</h2>
         <ChartPeriodTable
+          interval="daily"
           data={[{ date: "2026-02-28", balance: { USD: "-918.72" } }]}
           labelledBy="card-title"
         />
@@ -125,7 +126,8 @@ describe("table primitives under dir=rtl", () => {
     const amount = screen.getByRole("columnheader", { name: "مبلغ" });
     expect(amount).toHaveClass("text-end");
     expect(amount).not.toHaveClass("text-right");
-    const [dateCell, amountCell] = screen.getAllByRole("cell");
+    const dateCell = screen.getByRole("rowheader");
+    const amountCell = screen.getByRole("cell");
     expect(dateCell).not.toHaveClass("text-left", "text-right");
     expect(amountCell).toHaveClass("text-end");
     expect(amountCell).not.toHaveClass("text-right");

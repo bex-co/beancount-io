@@ -22,7 +22,10 @@ vi.mock("@/common/hooks/use-format-number", () => {
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string) => key,
+    t: (key: string, values?: { period: string; date: string }) =>
+      key === "page.accountReport.periodThrough" && values
+        ? `${values.period}, through ${values.date}`
+        : key,
     i18n: { language: "en", dir: () => "ltr" },
   }),
 }));
@@ -152,9 +155,9 @@ describe("Cash Flow chart period data", () => {
         .map((header) => header.textContent),
     ).toEqual(["page.accountReport.period", "USD", "EUR"]);
     expect(rows(table)).toEqual([
-      ["2026-01-01", "2,500.00 USD", "-10.50 EUR"],
+      ["2026-01, through 2026-01-01", "2,500.00 USD", "-10.50 EUR"],
       // A unit absent from a period is the chart's plotted zero.
-      ["2026-02-01", "100.00 USD", "0 EUR"],
+      ["2026-02, through 2026-02-01", "100.00 USD", "0 EUR"],
     ]);
   });
 
@@ -176,13 +179,13 @@ describe("Cash Flow chart period data", () => {
     });
     expect(rows(table)).toEqual([
       [
-        "2026-01-01",
+        "2026-01, through 2026-01-01",
         "page.cashFlow.operating: 3,500.00 USD" +
           "page.cashFlow.investing: -1,000.00 USD" +
           "page.cashFlow.financing: 0 USD",
       ],
       [
-        "2026-02-01",
+        "2026-02, through 2026-02-01",
         "page.cashFlow.operating: -100.00 USD" +
           "page.cashFlow.investing: 0 USD" +
           "page.cashFlow.financing: 200.00 USD",
@@ -200,7 +203,7 @@ describe("Cash Flow chart period data", () => {
     await openPeriodData();
     rerender(view(points.slice(1)));
     expect(rows(screen.getByRole("table"))).toEqual([
-      ["2026-02-01", "100.00 USD"],
+      ["2026-02, through 2026-02-01", "100.00 USD"],
     ]);
 
     rerender(view([]));

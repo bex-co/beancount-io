@@ -101,6 +101,11 @@ const ptAccountReport: Record<string, TranslationEntry> = {
     message: "Dados por período",
     description: "Disclosure label for the account chart's period data table",
   },
+  "page.accountReport.periodThrough": {
+    message: "{period}, até {date} inclusive",
+    description:
+      "Label when a chart period ends early. {period} is the chart's label, and {date} is the last day included in yyyy-MM-dd form.",
+  },
 };
 
 export default ptAccountReport;

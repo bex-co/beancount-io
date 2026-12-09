@@ -102,6 +102,11 @@ const esAccountReport: Record<string, TranslationEntry> = {
     message: "Datos por período",
     description: "Disclosure label for the account chart's period data table",
   },
+  "page.accountReport.periodThrough": {
+    message: "{period}, hasta el {date}",
+    description:
+      "Label when a chart period ends early. {period} is the chart's label, and {date} is the last day included in yyyy-MM-dd form.",
+  },
 };
 
 export default esAccountReport;

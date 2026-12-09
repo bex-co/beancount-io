@@ -2,6 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChartPeriodTable } from "../chart-period-table";
 import { PeriodDataDisclosures } from "../period-data-disclosures";
+import type { ChartInterval } from "@/common/types/chart";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 
 /**
  * The account charts draw their periods on a canvas, and at 390px the
@@ -13,22 +15,31 @@ import { PeriodDataDisclosures } from "../period-data-disclosures";
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     i18n: { language: "en" },
-    t: (key: string) =>
-      ({
-        "page.accountReport.period": "Period",
-        "page.accountReport.periodAmount": "Amount",
-        "page.accountReport.periodData": "Period data",
-      })[key] ?? key,
+    t: (key: string, values?: { period: string; date: string }) =>
+      key === "page.accountReport.periodThrough" && values
+        ? `${values.period}, through ${values.date}`
+        : ({
+            "page.accountReport.period": "Period",
+            "page.accountReport.periodAmount": "Amount",
+            "page.accountReport.periodData": "Period data",
+          }[key] ?? key),
   }),
 }));
 
 function renderTable(
   data: Array<{ date: string; balance: Record<string, unknown> }>,
+  interval: ChartInterval = "daily",
+  fiscalYearEnd?: FiscalYearEnd,
 ) {
   return render(
     <>
       <h2 id="card-title">Account Balance</h2>
-      <ChartPeriodTable data={data} labelledBy="card-title" />
+      <ChartPeriodTable
+        data={data}
+        interval={interval}
+        fiscalYearEnd={fiscalYearEnd}
+        labelledBy="card-title"
+      />
     </>,
   );
 }
@@ -43,14 +54,63 @@ function rows() {
   return within(screen.getByRole("table"))
     .getAllByRole("row")
     .slice(1)
-    .map((row) =>
-      within(row)
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent?.trim()),
-    );
+    .map((row) => Array.from(row.children, (cell) => cell.textContent?.trim()));
 }
 
 describe("ChartPeriodTable", () => {
+  it.each([
+    [
+      "yearly",
+      ["2015-12-31", "2016-12-31", "2017-12-31"],
+      ["2015", "2016", "2017"],
+    ],
+    [
+      "quarterly",
+      ["2016-03-31", "2016-05-15"],
+      ["2016-Q1", "2016-Q2, through 2016-05-15"],
+    ],
+    [
+      "weekly",
+      ["2016-02-07", "2016-02-28", "2016-02-29"],
+      ["2016-W05", "2016-W08", "2016-W09, through 2016-02-29"],
+    ],
+    [
+      "weekly",
+      ["2020-12-31", "2021-01-03"],
+      ["2020-W53, through 2020-12-31", "2020-W53"],
+    ],
+    [
+      "monthly",
+      ["2016-01-31", "2016-02-15"],
+      ["2016-01", "2016-02, through 2016-02-15"],
+    ],
+    ["fiscal_year", ["2026-03-31"], ["FY2026"]],
+    [
+      "fiscal_quarter",
+      ["2025-06-30", "2025-09-15"],
+      ["FY2026-Q1", "FY2026-Q2, through 2025-09-15"],
+    ],
+  ] as const)(
+    "names %s buckets by their chart period and dates shortened ends (%j)",
+    (interval, dates, expected) => {
+      render(
+        <>
+          <h2 id="card-title">Net Profit</h2>
+          <ChartPeriodTable
+            data={dates.map((date) => ({ date }))}
+            series={[{ unit: "USD", values: dates.map(() => 10) }]}
+            interval={interval}
+            fiscalYearEnd={{ month: 3, day: 31 }}
+            labelledBy="card-title"
+          />
+        </>,
+      );
+
+      expect(
+        screen.getAllByRole("rowheader").map((heading) => heading.textContent),
+      ).toEqual(expected);
+    },
+  );
   it.each([
     ["BTC", "3.02233333 BTC"],
     ["units", "3.022333333333333333333333333 BTC"],
@@ -65,6 +125,7 @@ describe("ChartPeriodTable", () => {
             value={{ conversion, isOpen: () => false, setOpen: vi.fn() }}
           >
             <ChartPeriodTable
+              interval="daily"
               data={[{ date: "2026-02-28" }]}
               series={[
                 { unit: "BTC", values: ["3.022333333333333333333333333"] },
@@ -91,6 +152,7 @@ describe("ChartPeriodTable", () => {
             value={{ conversion, isOpen: () => false, setOpen: vi.fn() }}
           >
             <ChartPeriodTable
+              interval="daily"
               data={[
                 {
                   date: "2026-02-28",
@@ -133,7 +195,7 @@ describe("ChartPeriodTable", () => {
     ]);
 
     const amounts = within(screen.getByRole("table")).getAllByRole("row")[1];
-    const cell = within(amounts).getAllByRole("cell")[1];
+    const cell = within(amounts).getByRole("cell");
     // Each unit on its own line, and no combined total anywhere.
     expect(cell.textContent).toContain("14,598 USD");
     expect(cell.textContent).toContain("150 ACME");
@@ -175,6 +237,7 @@ describe("ChartPeriodTable", () => {
       <div dir="rtl" lang="fa">
         <h2 id="card-title">Account Balance</h2>
         <ChartPeriodTable
+          interval="daily"
           data={[
             { date: "2016-01-31", balance: { USD: "-918.72", ACME: "150" } },
             { date: "2016-02-29", balance: { USD: "0" } },
@@ -223,11 +286,12 @@ describe("ChartPeriodTable", () => {
       <>
         <h2 id="card-title">Account Balance</h2>
         <ChartPeriodTable
+          interval="yearly"
           data={[{ date: "2016-12-31", balance: { USD: "6377.23" } }]}
           labelledBy="card-title"
         />
       </>,
     );
-    expect(rows()).toEqual([["2016-12-31", "6,377.23 USD"]]);
+    expect(rows()).toEqual([["2016", "6,377.23 USD"]]);
   });
 });
