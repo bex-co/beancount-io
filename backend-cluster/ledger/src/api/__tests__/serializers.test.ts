@@ -62,7 +62,9 @@ describe("query-params coercion", () => {
   it("intQuery parses ints, rejects garbage, unwraps arrays", () => {
     expect(intQuery("5")).toBe(5);
     expect(intQuery(["7", "8"])).toBe(7);
-    expect(intQuery("x")).toBeUndefined();
+    // Non-integer shapes are refused, never silently dropped: the OpenAPI
+    // contract types these params as integer.
+    expect(() => intQuery("x")).toThrow("value must be an integer");
     expect(intQuery(undefined)).toBeUndefined();
   });
   it("boolQuery accepts true/1 only", () => {
