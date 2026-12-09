@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   View,
   StyleSheet,
@@ -21,6 +22,7 @@ import { useSession } from "@/common/hooks/use-session";
 import { useThemeStyle, useToast } from "@/common/hooks";
 import { buildReferralUrl } from "@/common/referral-url";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
+import { relaxLineHeights, space } from "@/common/theme";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -40,6 +42,7 @@ const getStyles = (theme: ColorTheme) =>
     title: {
       fontSize: 20,
       fontWeight: "bold",
+      textAlign: "center",
       color: theme.text01,
     },
     summary: {
@@ -70,6 +73,7 @@ const getStyles = (theme: ColorTheme) =>
     copyBtn: {
       minHeight: 48,
       paddingHorizontal: contentPadding,
+      paddingVertical: space.sm,
       justifyContent: "center",
       alignItems: "center",
     },
@@ -97,7 +101,11 @@ export const ReferralScreen = () => {
   // label is the Button's, which keys itself.
   const { fontScale } = useWindowDimensions();
   const shareLink = buildReferralUrl(Platform.OS, userId);
-  const styles = useThemeStyle(getStyles);
+  const baseStyles = useThemeStyle(getStyles);
+  const styles = useMemo(
+    () => relaxLineHeights(baseStyles, fontScale),
+    [baseStyles, fontScale],
+  );
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
