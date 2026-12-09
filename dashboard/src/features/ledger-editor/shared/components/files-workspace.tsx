@@ -31,6 +31,7 @@ import { FileDraftGuard } from "./file-draft-guard";
 import { FileTree, type NewFileState } from "./file-tree";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { useIsMobile } from "@/common/hooks/use-mobile";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useHasUnsavedFiles } from "../hooks/use-file-drafts";
 import {
   FilesWorkspaceContext,
@@ -263,6 +264,7 @@ function FileTreeHeader({ inSheet = false }: { inSheet?: boolean }) {
  * start edge. Nothing outside the Files workspace renders it.
  */
 function FilesTreeButton() {
+  const hydrated = useHydrated();
   const scope = useContext(WorkspaceContext);
   const sheetState = useContext(TreeSheetContext);
   const { t } = useTranslations();
@@ -278,6 +280,7 @@ function FilesTreeButton() {
           size="icon"
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground lg:hidden pointer-coarse:size-11"
           aria-label={t("ledgerEditor.files")}
+          disabled={!hydrated}
         >
           <FolderTree aria-hidden="true" className="size-4" />
         </Button>
@@ -361,6 +364,7 @@ function FilesTreeButton() {
  * once it has been closed.
  */
 export function NameFileButton() {
+  const hydrated = useHydrated();
   const sheetState = useContext(TreeSheetContext);
   const { t } = useTranslations();
   return (
@@ -368,6 +372,7 @@ export function NameFileButton() {
       type="button"
       className="pointer-coarse:min-h-11 lg:hidden"
       onClick={() => sheetState?.setOpen(true)}
+      disabled={!hydrated}
     >
       <FilePlus aria-hidden="true" className="size-4" />
       {t("ledgerEditor.nameYourFile")}

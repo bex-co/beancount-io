@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardLayout } from "./components/dashboard-layout";
@@ -41,6 +41,7 @@ import {
  */
 function MobileLedgersSection() {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const formatError = useErrorMessage();
   const { data, loading, error, refetch } = useAllLedgers();
@@ -91,6 +92,7 @@ function MobileLedgersSection() {
         </h2>
         <Button
           type="button"
+          disabled={!hydrated}
           size="sm"
           variant="outline"
           onClick={(event) => {

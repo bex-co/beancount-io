@@ -13,6 +13,21 @@ const state = vi.hoisted(() => ({ dark: false }));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => undefined,
   useHydrated: () => true,
+  Link: ({
+    children,
+    disabled,
+  }: {
+    children: React.ReactNode;
+    disabled?: boolean;
+  }) => (
+    <a
+      href={disabled ? undefined : "#files"}
+      role="link"
+      aria-disabled={disabled || undefined}
+    >
+      {children}
+    </a>
+  ),
   useParams: () => ({ ledgerOwner: "owner", ledgerName: "books", _splat: "" }),
   useNavigate: () => vi.fn(),
   useBlocker: () => ({ status: "idle", reset: vi.fn(), proceed: vi.fn() }),

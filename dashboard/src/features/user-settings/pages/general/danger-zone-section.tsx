@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@apollo/client/react";
-import { useNavigate } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import {
   Card,
@@ -37,6 +37,7 @@ import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
  */
 export function DangerZoneSection() {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const formatError = useErrorMessage();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [confirmUsername, setConfirmUsername] = useState("");
@@ -102,7 +103,12 @@ export function DangerZoneSection() {
             }}
           >
             <DialogTrigger asChild>
-              <Button variant="destructive" size="sm" className="shrink-0">
+              <Button
+                variant="destructive"
+                size="sm"
+                className="shrink-0"
+                disabled={!hydrated}
+              >
                 <Trash2 className="h-4 w-4 mr-2" />
                 {t("userSettings.deleteAccount")}
               </Button>

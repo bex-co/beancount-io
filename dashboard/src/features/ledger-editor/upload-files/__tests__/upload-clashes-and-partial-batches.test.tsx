@@ -19,7 +19,9 @@ vi.mock("@tanstack/react-router", () => ({
     _splat: "transactions",
   }),
   useNavigate: () => vi.fn(),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children }: { children: React.ReactNode }) => (
+    <a href="#files">{children}</a>
+  ),
 }));
 
 const { mutate, refreshAfterWrite } = vi.hoisted(() => ({
@@ -244,7 +246,7 @@ describe("Upload Files clashes, duplicates and partial batches (w3-routine/563)"
     // Two commits, one refresh for the batch.
     expect(refreshAfterWrite).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("button", { name: "common.relatedLinks.files" }),
+      screen.getByRole("link", { name: "common.relatedLinks.files" }),
     ).toBeEnabled();
   });
 

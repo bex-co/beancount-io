@@ -1,4 +1,9 @@
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useHydrated,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { useId } from "react";
 import { useUserProfile } from "../hooks/use-user-profile";
 import { FollowButton } from "../components/follow-button";
@@ -27,6 +32,7 @@ import { isProfileNotFound } from "../lib/profile-not-found";
 
 export default function UserProfilePage() {
   const followDescriptionId = useId();
+  const hydrated = useHydrated();
   const { username: requestedUsername } = useParams({
     from: "/ledger/$username",
   });
@@ -211,6 +217,7 @@ export default function UserProfilePage() {
                       <Button
                         variant="outline"
                         onClick={() => void copyProfileLink()}
+                        disabled={!hydrated}
                         className="min-h-11 min-w-0 flex-1 px-4 whitespace-normal md:flex-none"
                       >
                         <LinkIcon aria-hidden="true" className="size-4" />

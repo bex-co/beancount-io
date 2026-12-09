@@ -2,7 +2,7 @@ import { Button } from "@/common/components/ui/button";
 import { UserPlus, UserCheck } from "lucide-react";
 import { useFollowUser } from "../hooks/use-follow-user";
 import { useUnfollowUser } from "../hooks/use-unfollow-user";
-import { useNavigate } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
@@ -20,6 +20,7 @@ export function FollowButton({
   descriptionId,
   className,
 }: FollowButtonProps) {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const { t } = useTranslations();
   const { followUser, loading: followLoading } = useFollowUser();
@@ -54,6 +55,7 @@ export function FollowButton({
       size="default"
       onClick={handleClick}
       loading={loading}
+      disabled={!hydrated}
       className={className}
       aria-describedby={descriptionId}
     >

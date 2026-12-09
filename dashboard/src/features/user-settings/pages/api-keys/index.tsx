@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { AlertCircle, KeyRound, Loader2, Plus } from "lucide-react";
 import {
@@ -19,6 +20,7 @@ import { ApiKeyUpgradeLink } from "./api-key-upgrade-link";
 
 export default function ApiKeysSettingsPage() {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const newButton = useRef<HTMLButtonElement>(null);
   // The root route loads the profile. Observe it here for plan changes.
   const { data: profile } = useQuery(GetCurrentUserDocument, {
@@ -53,7 +55,7 @@ export default function ApiKeysSettingsPage() {
             </p>
           </div>
           <ApiKeyCreateDialog>
-            <Button ref={newButton}>
+            <Button ref={newButton} disabled={!hydrated}>
               <Plus className="h-4 w-4 mr-2" />
               {t("userSettings.apiKeyNew")}
             </Button>

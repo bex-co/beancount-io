@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  Link,
   useBlocker,
   useHydrated,
   useNavigate,
@@ -224,23 +225,12 @@ const CreateFilePage = () => {
     withResolver: true,
   });
 
-  const navigateToTree = () => {
-    void navigate({
-      to: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
-      params: {
-        ledgerOwner,
-        ledgerName,
-        branch: "main",
-        _splat: dirPath || "",
-      },
-    });
+  const treeDestination = {
+    to: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$" as const,
+    params: { ledgerOwner, ledgerName, branch: "main", _splat: dirPath },
   };
-
-  /**
-   * Handle cancel button click - navigate back to files view
-   */
-  const handleCancel = () => {
-    navigateToTree();
+  const navigateToTree = () => {
+    void navigate(treeDestination);
   };
 
   /**
@@ -455,13 +445,14 @@ const CreateFilePage = () => {
 
   const cancelButton = (
     <Button
+      asChild
       variant="ghost"
       size="sm"
-      onClick={handleCancel}
-      disabled={isSaving}
       className="pointer-coarse:min-h-11"
     >
-      {t("common.cancel")}
+      <Link {...treeDestination} disabled={isSaving}>
+        {t("common.cancel")}
+      </Link>
     </Button>
   );
 

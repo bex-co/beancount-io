@@ -715,7 +715,7 @@ describe("Create File normalized targets through the real form and mutation", ()
       });
       const user = userEvent.setup();
       await user.click(
-        screen.getByRole("button", {
+        screen.getByRole("link", {
           name: localization.i18n.t("common.cancel"),
         }),
       );
@@ -738,7 +738,7 @@ describe("Create File normalized targets through the real form and mutation", ()
         "/files/new/main/FY2024",
       );
       await user.click(
-        screen.getByRole("button", {
+        screen.getByRole("link", {
           name: localization.i18n.t("common.cancel"),
         }),
       );
@@ -844,7 +844,7 @@ describe("Create File normalized targets through the real form and mutation", ()
   it("cancels a clean form without a draft prompt", async () => {
     const { localization, mutations } = await setup();
     await userEvent.setup().click(
-      screen.getByRole("button", {
+      screen.getByRole("link", {
         name: localization.i18n.t("common.cancel"),
       }),
     );
@@ -945,7 +945,7 @@ describe("Create File normalized targets through the real form and mutation", ()
     expect(save()).toBeEnabled();
     expect(router.state.location.pathname).toContain("/files/new/main/FY2024");
     await user.click(
-      screen.getByRole("button", {
+      screen.getByRole("link", {
         name: localization.i18n.t("common.cancel"),
       }),
     );

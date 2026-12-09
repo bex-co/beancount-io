@@ -1,4 +1,5 @@
 import { act, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -93,10 +94,15 @@ describe("Files upload chooser before and after hydration", () => {
     )!;
     const input =
       container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const comment =
+      container.querySelector<HTMLInputElement>("#commit-message")!;
 
     // Before hydration: honestly unavailable, with its instructions readable.
     expect(button).toBeDisabled();
     expect(input).toBeDisabled();
+    expect(comment).toHaveAttribute("readonly");
+    comment.focus();
+    expect(comment).toHaveFocus();
     expect(container).toHaveTextContent("ledgerEditor.dragFilesHere");
 
     const recoverable = vi.fn();
@@ -107,6 +113,9 @@ describe("Files upload chooser before and after hydration", () => {
     });
     await waitFor(() => expect(button).toBeEnabled());
     expect(input).toBeEnabled();
+    expect(comment).not.toHaveAttribute("readonly");
+    await userEvent.setup().type(comment, "First upload comment");
+    expect(comment).toHaveValue("First upload comment");
 
     const choose = vi.spyOn(HTMLInputElement.prototype, "click");
     button.click();

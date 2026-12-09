@@ -15,6 +15,21 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   // The real useHydrated: false on the server and through hydration's first
   // pass, true once hydrated.
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({
+    children,
+    disabled,
+  }: {
+    children: React.ReactNode;
+    disabled?: boolean;
+  }) => (
+    <a
+      href={disabled ? undefined : "#files"}
+      role="link"
+      aria-disabled={disabled || undefined}
+    >
+      {children}
+    </a>
+  ),
   useParams: () => ({ ledgerOwner: "owner", ledgerName: "books", _splat: "" }),
   useNavigate: () => vi.fn(),
   useBlocker: () => ({ status: "idle", reset: vi.fn(), proceed: vi.fn() }),

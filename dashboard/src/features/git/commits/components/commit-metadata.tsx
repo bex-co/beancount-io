@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -26,6 +27,7 @@ export function CommitMetadata({
   fileCount,
 }: CommitMetadataProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const hydratedTime = useHydratedTime();
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,6 +106,7 @@ export function CommitMetadata({
             size="icon"
             className="size-7"
             onClick={() => void handleCopySha()}
+            disabled={!hydrated}
             aria-label={`${copied ? t("common.copied") : t("common.copy")} ${sha}`}
           >
             {copied ? (

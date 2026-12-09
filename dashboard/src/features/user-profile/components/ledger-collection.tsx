@@ -345,6 +345,7 @@ export function LedgerCollection({
           {visible.length < filtered.length && (
             <Button
               variant="outline"
+              disabled={!hydrated}
               onClick={(event) => {
                 revealedFrom.current =
                   document.activeElement === event.currentTarget

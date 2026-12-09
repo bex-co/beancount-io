@@ -13,6 +13,8 @@ import {
 } from "@tanstack/react-router/ssr/server";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
+import { FIRST_LEDGER_PAGE } from "@/common/hooks/use-all-ledgers";
+import { ListLedgersDocument } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { routeTree } from "@/routeTree.gen";
@@ -88,6 +90,65 @@ const PAGES: { page: Page; path: string; shows: string }[] = [
   },
 ];
 
+const commitSha = "a".repeat(40);
+const accountPages: {
+  page: string;
+  path: string;
+  shows: string[];
+  emptyCatalog?: boolean;
+}[] = [
+  {
+    page: "dashboard",
+    path: "/ledger",
+    shows: ['button "Create Ledger"', 'link "Go to dashboard"'],
+  },
+  {
+    page: "dashboard with an empty ledger list",
+    path: "/ledger",
+    shows: ['button "Create Ledger"'],
+    emptyCatalog: true,
+  },
+  {
+    page: "personal access tokens",
+    path: "/settings/api-keys",
+    shows: ['button "New token"'],
+  },
+  {
+    page: "account danger zone",
+    path: "/settings/danger-zone",
+    shows: ['button "Delete Account"'],
+  },
+  {
+    page: "own profile",
+    path: "/ledger/alice",
+    shows: [
+      'button "Copy link"',
+      'button "Show more ledgers"',
+      'button "Show all activity"',
+    ],
+  },
+  {
+    page: "another reader's profile",
+    path: "/ledger/bob",
+    shows: ['button "Follow"', 'button "Show all activity"'],
+  },
+  {
+    page: "commit detail",
+    path: `/ledger/alice/books/commit/${commitSha}`,
+    shows: ['button "Version History"', `button "Copy ${commitSha}"`],
+  },
+  {
+    page: "upload files",
+    path: "/ledger/alice/books/files/upload/main/imports?dirPath=",
+    shows: ['textbox "Upload comment (optional)"', 'link "Cancel"'],
+  },
+  {
+    page: "create file",
+    path: "/ledger/alice/books/files/new/main/imports",
+    shows: ['link "Cancel"'],
+  },
+];
+
 /** Who is reading decides which controls the server draws. */
 const VIEWERS = {
   "owner, private ledger": { signedIn: true, public: false },
@@ -97,6 +158,7 @@ const VIEWERS = {
 type Viewer = keyof typeof VIEWERS;
 
 const CONTROL_SELECTOR = [
+  "a[href]",
   "button",
   "input:not([type=hidden])",
   "select",
@@ -140,6 +202,7 @@ function operableBeforeHydration(element: Element): boolean {
 function roleOf(element: Element): string {
   const role = element.getAttribute("role");
   if (role) return role;
+  if (element.matches("a[href]")) return "link";
   if (element.tagName === "INPUT") {
     const type = element.getAttribute("type") ?? "text";
     if (type === "checkbox" || type === "radio") return type;
@@ -263,10 +326,23 @@ const file = (name: string, type: "file" | "dir", content: string | null) => ({
   lastCommitterDate: "2026-11-30T00:00:00Z",
 });
 
+const commitAuthor = {
+  name: "Alice Example",
+  email: "alice@example.test",
+  date: "2026-11-30T00:00:00Z",
+};
+const commit = {
+  sha: commitSha,
+  shortSha: commitSha.slice(0, 7),
+  message: "Record the November books",
+  author: commitAuthor,
+};
+
 /** What the API answers each read the pages' loaders send. */
 function fixture(
   operation: string,
   viewer: (typeof VIEWERS)[Viewer],
+  variables: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
   switch (operation) {
     case "GetCurrentUser":
@@ -291,6 +367,77 @@ function fixture(
               },
             }
           : null,
+      };
+    case "GetFeed":
+    case "GetChangelog":
+      return { getFeed: { items: [], total: 0, hasMore: false } };
+    case "ListLedgers":
+      return {
+        listLedgers: [
+          {
+            id: "alice/books",
+            name: "books",
+            fullName: "alice/books",
+            httpUrl: "https://beancount.io/git/alice/books.git",
+            sshUrl: "git@beancount.io:alice/books.git",
+            private: true,
+            empty: false,
+            size: 1024,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: commitAuthor.date,
+            description: "Household books",
+            permissions: { admin: true, pull: true, push: true },
+          },
+        ],
+      };
+    case "GetUserProfile": {
+      const username = String(variables.username);
+      return {
+        getUserProfile: {
+          profile: {
+            username,
+            fullName: username === "alice" ? "Alice Example" : "Bob Example",
+            avatarUrl: null,
+            bio: null,
+            location: null,
+            website: null,
+            followersCount: 2,
+            followingCount: 0,
+            starredReposCount: 0,
+            created: "2026-01-01T00:00:00Z",
+          },
+          isFollowing: false,
+          activities: Array.from({ length: 6 }, (_, index) => ({
+            id: `activity-${index}`,
+            type: "commit",
+            content: `Activity ${index}`,
+            createdAt: commitAuthor.date,
+            repoName: "books",
+            repoFullName: `${username}/books`,
+          })),
+          repositories: Array.from({ length: 13 }, (_, index) => ({
+            name: `books-${index}`,
+            fullName: `${username}/books-${index}`,
+            description: null,
+            isPrivate: false,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: commitAuthor.date,
+          })),
+        },
+      };
+    }
+    case "ListCommits":
+      return { listCommits: [commit] };
+    case "GetCommitDetails":
+      return {
+        getCommitDetails: {
+          ...commit,
+          committer: commitAuthor,
+          files: [],
+          stats: { additions: 0, deletions: 0, total: 0 },
+          diff: "",
+          parents: [],
+        },
       };
     case "GetLedger":
       return {
@@ -463,15 +610,15 @@ function fixture(
 
 type Control = { signature: string; operable: boolean; html: string };
 
-async function serve(viewer: Viewer, path: string) {
+async function serve(viewer: Viewer, path: string, emptyCatalog = false) {
   const unanswered: string[] = [];
   const client = new ApolloClient({
     ssrMode: true,
     cache: new InMemoryCache(),
     link: new ApolloLink(
-      ({ operationName }) =>
+      ({ operationName, variables }) =>
         new Observable((observer) => {
-          const data = fixture(operationName ?? "", VIEWERS[viewer]);
+          const data = fixture(operationName ?? "", VIEWERS[viewer], variables);
           if (data) observer.next({ data });
           else {
             unanswered.push(operationName ?? "(anonymous)");
@@ -481,6 +628,13 @@ async function serve(viewer: Viewer, path: string) {
         }),
     ),
   });
+  if (emptyCatalog) {
+    client.writeQuery({
+      query: ListLedgersDocument,
+      variables: FIRST_LEDGER_PAGE,
+      data: { listLedgers: [] },
+    });
+  }
   const localization = createLocalization();
   const router = createRouter({
     routeTree,
@@ -494,7 +648,7 @@ async function serve(viewer: Viewer, path: string) {
   });
   try {
     const response = await createRequestHandler({
-      request: new Request(new URL(`${LEDGER}${path}`, ORIGIN)),
+      request: new Request(new URL(path, ORIGIN)),
       createRouter: () => router,
     })(defaultRenderHandler);
     const { document } = new JSDOM(await response.text()).window;
@@ -509,7 +663,12 @@ async function serve(viewer: Viewer, path: string) {
           .slice(0, 240),
       }),
     );
-    return { status: response.status, controls, unanswered };
+    return {
+      status: response.status,
+      location: response.headers.get("location"),
+      controls,
+      unanswered,
+    };
   } finally {
     client.stop();
   }
@@ -521,7 +680,10 @@ describe.each(PAGES)("the $page page before hydration", ({ path, shows }) => {
   it.each(viewers)(
     "offers no enabled control that waits for hydration (%s)",
     async (viewer) => {
-      const { status, controls, unanswered } = await serve(viewer, path);
+      const { status, controls, unanswered } = await serve(
+        viewer,
+        `${LEDGER}${path}`,
+      );
       // The page and the ledger shell were served, not an error view.
       expect(status).toBe(200);
       expect(unanswered).toEqual([]);
@@ -541,3 +703,32 @@ describe.each(PAGES)("the $page page before hydration", ({ path, shows }) => {
     },
   );
 });
+
+describe.each(accountPages)(
+  "the $page page before hydration",
+  ({ path, shows, emptyCatalog }) => {
+    it("serves the page controls without offering an enabled client-only action", async () => {
+      const { status, location, controls, unanswered } = await serve(
+        "owner, private ledger",
+        path,
+        emptyCatalog,
+      );
+      expect(status, location ?? path).toBe(200);
+      expect(unanswered).toEqual([]);
+      const signatures = controls.map(({ signature }) => signature);
+      for (const control of shows) expect.soft(signatures).toContain(control);
+      if (emptyCatalog) {
+        expect(
+          controls.some(({ html }) =>
+            html.includes('data-testid="empty-state-create-ledger-btn"'),
+          ),
+        ).toBe(true);
+      }
+      expect(
+        controls
+          .filter(({ operable }) => operable)
+          .map(({ signature, html }) => `${signature}: ${html}`),
+      ).toEqual([]);
+    });
+  },
+);

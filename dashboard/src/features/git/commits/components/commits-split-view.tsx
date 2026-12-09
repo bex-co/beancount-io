@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  useHydrated,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { History } from "lucide-react";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -55,6 +59,7 @@ function CommitsWorkspace({
   selectedCommitSha,
 }: CommitsSplitViewProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const [historyOpen, setHistoryOpen] = useState(false);
   const paging = useRef(false);
@@ -255,7 +260,12 @@ function CommitsWorkspace({
             <div className="sticky top-0 z-30 flex h-11 items-center border-b border-border bg-background/95 px-3 backdrop-blur xl:hidden">
               <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="outline" size="sm" className="max-w-full">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-w-full"
+                    disabled={!hydrated}
+                  >
                     <History className="size-4" aria-hidden="true" />
                     <span className="truncate">
                       {t("commits.versionHistory")}

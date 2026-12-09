@@ -10,7 +10,7 @@ import { Button } from "@/common/components/ui/button";
 import { LedgerActivityText } from "@/common/components/ledger-activity";
 import { ledgerActivityFromType } from "@/common/lib/ledger-activity";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import type {
   UserActivityFeedItem,
@@ -27,6 +27,7 @@ export function ProfileActivity({
   example?: UserRepository;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const { exactTime, relativeTime } = useHydratedTime();
   const [expanded, setExpanded] = useState(false);
   const recent = [...activities].sort(
@@ -144,6 +145,7 @@ export function ProfileActivity({
           <Button
             variant="ghost"
             onClick={() => setExpanded(!expanded)}
+            disabled={!hydrated}
             aria-expanded={expanded}
             aria-controls="profile-activity-list"
             className="mt-5 h-10 w-full border-t pt-3 text-muted-foreground"

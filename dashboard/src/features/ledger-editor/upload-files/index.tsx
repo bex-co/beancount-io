@@ -3,7 +3,12 @@ import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useState, useRef, useId, useMemo, useEffect } from "react";
 import type { DragEvent } from "react";
-import { useHydrated, useParams, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  useHydrated,
+  useParams,
+  useNavigate,
+} from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
@@ -173,19 +178,12 @@ const UploadFilesPage = () => {
     hasNonPortableFiles ||
     awaitsFolderCheck;
 
-  /**
-   * Handle cancel button click - navigate back to files view
-   */
+  const treeDestination = {
+    to: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$" as const,
+    params: { ledgerOwner, ledgerName, branch: "main", _splat: dirPath },
+  };
   const navigateToTree = () => {
-    void navigate({
-      to: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
-      params: {
-        ledgerOwner,
-        ledgerName,
-        branch: "main",
-        _splat: dirPath || "",
-      },
-    });
+    void navigate(treeDestination);
   };
 
   /**
@@ -452,15 +450,16 @@ const UploadFilesPage = () => {
           actions={
             <>
               <Button
+                asChild
                 variant="ghost"
                 size="sm"
-                onClick={navigateToTree}
-                disabled={isUploading}
                 className="pointer-coarse:min-h-11"
               >
-                {notLoaded.length
-                  ? t("common.relatedLinks.files")
-                  : t("common.cancel")}
+                <Link {...treeDestination} disabled={isUploading}>
+                  {notLoaded.length
+                    ? t("common.relatedLinks.files")
+                    : t("common.cancel")}
+                </Link>
               </Button>
               {!phone && uploadButton("pointer-coarse:px-4")}
             </>
@@ -703,7 +702,7 @@ const UploadFilesPage = () => {
                 placeholder={t("ledgerEditor.addFilesViaUpload")}
                 value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)}
-                disabled={isUploading}
+                readOnly={isUploading || !hydrated}
                 className="pointer-coarse:h-11"
               />
             </div>

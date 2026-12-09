@@ -44,8 +44,8 @@ const activities: UserActivityFeedItem[] = Array.from(
     type: "commit_repo",
     content: `Synthetic activity ${i}`,
     createdAt: new Date(Date.UTC(2026, 6, 27, 12, 30 - i)).toISOString(),
-    repoFullName: null,
-    repoName: null,
+    repoFullName: "qa/books",
+    repoName: "books",
   }),
 );
 
@@ -70,7 +70,9 @@ async function serverThenHydrate(
   container.innerHTML = renderToString(view());
   const times = [...container.querySelectorAll("time")];
   const showAll = container.querySelector("button")!;
-  showAll.focus();
+  const activityLink = container.querySelector<HTMLAnchorElement>("ol a")!;
+  activityLink.focus();
+  expect(showAll).toBeDisabled();
   const serverTitles = times.map((time) => time.title);
 
   process.env.TZ = zone;
@@ -79,7 +81,8 @@ async function serverThenHydrate(
   await act(async () => {
     hydrateRoot(container, view(), { onRecoverableError: recoverable });
   });
-  return { container, times, showAll, serverTitles, recoverable };
+  expect(showAll).toBeEnabled();
+  return { container, times, showAll, activityLink, serverTitles, recoverable };
 }
 
 const browserTitle = (iso: string) =>
@@ -112,7 +115,7 @@ describe("ProfileActivity hydration", () => {
         expect(time.isConnected).toBe(true);
         expect(time.getAttribute("datetime")).toBe(activities[i]!.createdAt);
       });
-      expect(document.activeElement).toBe(h.showAll);
+      expect(document.activeElement).toBe(h.activityLink);
       expect(h.recoverable).not.toHaveBeenCalled();
     },
   );

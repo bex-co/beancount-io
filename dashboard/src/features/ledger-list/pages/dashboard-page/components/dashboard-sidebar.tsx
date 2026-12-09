@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import {
   Plus,
   Edit,
@@ -286,6 +286,7 @@ function LedgerListData({
   onCreateLedger,
 }: LedgerListDataProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
 
   // Empty state
   if (ledgers.length === 0) {
@@ -298,6 +299,7 @@ function LedgerListData({
           action={
             <Button
               onClick={(event) => onCreateLedger(event.currentTarget)}
+              disabled={!hydrated}
               size="sm"
               variant="outline"
               data-testid="empty-state-create-ledger-btn"
@@ -339,6 +341,7 @@ function LedgerListData({
  * Delegates UI rendering to child components
  */
 export function DashboardSidebar() {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const { isMobile, openMobile } = useSidebar();
   const cleanCache = useApolloCacheClear();
@@ -494,6 +497,7 @@ export function DashboardSidebar() {
                 <div className="px-2">
                   <Button
                     onClick={(event) => openCreateDialog(event.currentTarget)}
+                    disabled={!hydrated}
                     variant="outline"
                     size="sm"
                     className="w-full justify-start"

@@ -82,7 +82,7 @@ describe("Upload Files on Back, Cancel and reload", () => {
     expect(screen.getByText("march.bean")).toBeVisible();
     expect(reloadIsWarned()).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("link", { name: "Cancel" }));
     expect(
       await screen.findByRole("dialog", { name: "Discard what you typed?" }),
     ).toBeVisible();
@@ -119,6 +119,9 @@ describe("Upload Files on Back, Cancel and reload", () => {
     await choose("march.bean");
     await user.click(uploadButton());
     await waitFor(() => expect(mutate).toHaveBeenCalledOnce());
+    const cancel = screen.getByRole("link", { name: "Cancel" });
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    expect(cancel).not.toHaveAttribute("href");
 
     pressBack();
     expect(

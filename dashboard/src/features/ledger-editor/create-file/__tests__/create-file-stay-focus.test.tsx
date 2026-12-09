@@ -132,6 +132,7 @@ async function setup() {
   await user.paste(draft);
   const button = (name: string) =>
     screen.getByRole("button", { name: t(name) });
+  const cancel = () => screen.getByRole("link", { name: t("common.cancel") });
   const decision = async () =>
     screen.findByRole("dialog", { name: t("ledgerEditor.unsavedChanges") });
   /** Resolve the decision from the keyboard and let the dialog detach. */
@@ -152,31 +153,31 @@ async function setup() {
     );
     expect(mutate).not.toHaveBeenCalled();
   };
-  return { router, user, contents, button, choose, retainsDraft };
+  return { router, user, contents, button, choose, retainsDraft, cancel };
 }
 
 describe("Create File keeps the keyboard position when leaving is cancelled", () => {
   it("returns Stay to Cancel, and Tab continues to Create File", async () => {
-    const { user, button, choose, retainsDraft } = await setup();
-    button("common.cancel").focus();
+    const { user, button, choose, retainsDraft, cancel } = await setup();
+    cancel().focus();
     await user.keyboard("{Enter}");
     await choose("ledgerEditor.stay");
 
-    await waitFor(() => expect(button("common.cancel")).toHaveFocus());
+    await waitFor(() => expect(cancel()).toHaveFocus());
     await user.tab();
     expect(button("ledgerEditor.createFile")).toHaveFocus();
     retainsDraft();
   });
 
   it("returns Escape to Cancel", async () => {
-    const { user, button, retainsDraft } = await setup();
-    button("common.cancel").focus();
+    const { user, retainsDraft, cancel } = await setup();
+    cancel().focus();
     await user.keyboard("{Enter}");
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(button("common.cancel")).toHaveFocus());
+    await waitFor(() => expect(cancel()).toHaveFocus());
     retainsDraft();
   });
 

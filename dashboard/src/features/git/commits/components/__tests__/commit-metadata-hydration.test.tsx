@@ -49,7 +49,8 @@ async function serverThenHydrate(
   container.innerHTML = renderToString(view());
   const time = container.querySelector("time")!;
   const copy = container.querySelector("button")!;
-  copy.focus();
+  time.focus();
+  expect(copy).toBeDisabled();
   const serverText = time.textContent;
   const serverLabel = time.getAttribute("aria-label");
 
@@ -59,7 +60,8 @@ async function serverThenHydrate(
   await act(async () => {
     hydrateRoot(container, view(), { onRecoverableError: recoverable });
   });
-  return { container, time, copy, serverText, serverLabel, recoverable };
+  expect(copy).toBeEnabled();
+  return { container, time, serverText, serverLabel, recoverable };
 }
 
 describe("CommitMetadata hydration", () => {
@@ -83,8 +85,7 @@ describe("CommitMetadata hydration", () => {
       expect(h.serverText).toContain("Jul 27, 2026");
       await waitFor(() => expect(h.time.textContent).toMatch(/ago$/));
       expect(h.container.querySelector("time")).toBe(h.time);
-      expect(document.activeElement).toBe(h.copy);
-      expect(h.copy.isConnected).toBe(true);
+      expect(document.activeElement).toBe(h.time);
       expect(h.time.getAttribute("datetime")).toBe(authorDate);
       expect(h.recoverable).not.toHaveBeenCalled();
     },

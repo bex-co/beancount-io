@@ -16,7 +16,8 @@ import UserProfilePage from "../user-profile-page";
  * and their labels may wrap — which is exactly what the fix restores.
  */
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useParams: () => ({ username: "open_ledger" }),
   useSearch: () => ({}),
   Link: ({ children, ...rest }: { children?: React.ReactNode }) => (
