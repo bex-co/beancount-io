@@ -11,10 +11,19 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
+import { Link } from "@tanstack/react-router";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueryShellQuery } from "@/graphql/definitions";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/common/components/ui/sheet";
+import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import {
   pressBack,
   reloadIsWarned,
@@ -50,7 +59,31 @@ vi.mock("@/common/analytics", () => ({ track: vi.fn() }));
 
 const TYPED = "SELECT account WHERE number > 0";
 
-function renderQuery(url: string) {
+function MobileSidebar() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Toggle Sidebar
+      </button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="left">
+          <SheetTitle>Ledger navigation</SheetTitle>
+          <SheetDescription>Pages in this ledger</SheetDescription>
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/journal"
+            params={{ ledgerOwner: "alice", ledgerName: "books" }}
+            onClick={() => setOpen(false)}
+          >
+            Journal
+          </Link>
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function renderQuery(url: string, mobile = false) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -79,7 +112,14 @@ function renderQuery(url: string) {
   return renderAfterJournal(
     {
       path: "/ledger/$ledgerOwner/$ledgerName/query",
-      component: LedgerQueryPage,
+      component: () => (
+        <>
+          {mobile && <MobileSidebar />}
+          <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+            <LedgerQueryPage />
+          </main>
+        </>
+      ),
       validateSearch: (search) => ({
         query: typeof search.query === "string" ? search.query : undefined,
       }),
@@ -100,6 +140,31 @@ beforeEach(() => {
 });
 
 describe("Query page draft on Back and reload", () => {
+  it.each(["Keep editing", "Escape"] as const)(
+    "returns focus to the editor with %s after the mobile sidebar closes",
+    async (action) => {
+      const user = userEvent.setup();
+      await renderQuery("/ledger/alice/books/query", true);
+      const editor = screen.getByRole("textbox", { name: "BQL query" });
+      await user.clear(editor);
+      await user.type(editor, TYPED);
+      await user.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+      await user.click(screen.getByRole("link", { name: "Journal" }));
+      expect(
+        await screen.findByRole("dialog", { name: "Discard what you typed?" }),
+      ).toBeVisible();
+
+      if (action === "Escape") {
+        await user.keyboard("{Escape}");
+      } else {
+        await user.click(screen.getByRole("button", { name: action }));
+      }
+      await waitFor(() => expect(editor).toHaveFocus());
+      expect(editor).toHaveValue(TYPED);
+      expect(window.location.pathname).toBe("/ledger/alice/books/query");
+    },
+  );
+
   it("asks before Back or a reload throws away a typed query", async () => {
     const user = userEvent.setup();
     await renderQuery("/ledger/alice/books/query");

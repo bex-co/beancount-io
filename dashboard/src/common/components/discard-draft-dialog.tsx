@@ -9,20 +9,23 @@ import {
   DialogTitle,
 } from "@/common/components/ui/dialog";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 
 /**
  * The "Discard what you typed?" question. Keep editing, Escape and an outside
- * click return focus to `returnFocusTo`, else to whatever had focus when the
- * question opened; Discard leaves focus to the departure.
+ * click restore the specified focus target or the opener. A fallback can
+ * resume editing when the opener unmounts. Discard leaves focus to the departure.
  */
 export function DiscardDraftDialog({
   open,
   returnFocusTo,
+  fallbackFocusTo,
   onKeep,
   onDiscard,
 }: {
   open: boolean;
   returnFocusTo?: HTMLElement | null;
+  fallbackFocusTo?: () => HTMLElement | null;
   onKeep: () => void;
   onDiscard: () => void;
 }) {
@@ -41,15 +44,15 @@ export function DiscardDraftDialog({
         onOpenAutoFocus={() => {
           const active = document.activeElement;
           origin.current =
-            returnFocusTo ?? (active instanceof HTMLElement ? active : null);
+            returnFocusTo ??
+            (active instanceof HTMLElement && active !== document.body
+              ? active
+              : null);
         }}
         onCloseAutoFocus={(event) => {
           if (!keeping.current) return;
           keeping.current = false;
-          if (origin.current?.isConnected) {
-            event.preventDefault();
-            origin.current.focus();
-          }
+          restoreFocusOnDialogClose(event, origin.current, fallbackFocusTo?.());
         }}
       >
         <DialogHeader>

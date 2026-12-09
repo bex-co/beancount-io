@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
+import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-transition";
 
 /**
@@ -22,6 +24,21 @@ export function PageDraftGuard({
   dirty: boolean;
   writing?: boolean;
 }) {
+  const lastPageFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const main = document.getElementById(MAIN_CONTENT_ID);
+    if (!main) return;
+    const remember = (target: EventTarget | null) => {
+      if (target instanceof HTMLElement && main.contains(target)) {
+        lastPageFocus.current = target;
+      }
+    };
+    remember(document.activeElement);
+    const onFocus = (event: FocusEvent) => remember(event.target);
+    main.addEventListener("focusin", onFocus);
+    return () => main.removeEventListener("focusin", onFocus);
+  }, []);
+
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       dirty && !isLanguageOnlyTransition(current, next),
@@ -38,6 +55,11 @@ export function PageDraftGuard({
   return (
     <DiscardDraftDialog
       open={blocker.status === "blocked"}
+      fallbackFocusTo={() =>
+        lastPageFocus.current?.isConnected
+          ? lastPageFocus.current
+          : document.getElementById(MAIN_CONTENT_ID)
+      }
       onKeep={() => blocker.reset?.()}
       onDiscard={() => blocker.proceed?.()}
     />
