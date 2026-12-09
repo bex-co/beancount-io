@@ -44,7 +44,7 @@ Leave the default copy alone when the selection is entirely outside the rows (th
 
 - [w5/1247](../../../w5/done/1247.md) (open) shows a zero amount as an empty cell; that is a display question, but it is also what makes the `6` slide left in today's plain-text copy.
 - [w5/1395](../../../w5/blocked/1395.md) tracks Query print truncation and is waiting for a dashboard deployment.
-- [w5/1442](../../../w5/1442.md) and [w5/1443](../../../w5/1443.md) are other copy defects found in the same run (Holdings amounts, doubled account names).
+- [w5/1442](../../../w5/done/1442.md) and [w5/1443](../../../w5/1443.md) are other copy defects found in the same run (Holdings amounts, doubled account names).
 
 ## Dedupe
 
