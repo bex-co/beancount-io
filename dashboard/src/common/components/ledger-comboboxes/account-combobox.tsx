@@ -7,12 +7,14 @@ import {
 } from "@/common/components/ui/combobox";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerAccountsDocument,
   type GetLedgerAccountsQuery,
   type GetLedgerAccountsQueryVariables,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { accountAvailabilityOnDate } from "@/common/lib/beancount/account-availability";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
 
 interface AccountComboboxProps extends ComboboxFieldProps {
@@ -22,6 +24,8 @@ interface AccountComboboxProps extends ComboboxFieldProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** The entry's yyyy-MM-dd day, when the field belongs to a dated entry. */
+  date?: string | null;
   /**
    * The ledger's root names to list, under the names the ledger itself uses
    * (`option "name_assets"`). An account is listed when it is a root or sits
@@ -31,10 +35,7 @@ interface AccountComboboxProps extends ComboboxFieldProps {
   filterRoots?: readonly string[];
 }
 
-/**
- * AccountCombobox component - searchable combobox for account selection
- * Uses GetLedgerAvailableAccounts GraphQL query to fetch non-closed accounts
- */
+/** Searches accounts available on the entry date or the ledger's open accounts. */
 export function AccountCombobox({
   ledgerId,
   value,
@@ -42,42 +43,57 @@ export function AccountCombobox({
   placeholder,
   disabled = false,
   className,
+  date,
   filterRoots,
   ...fieldProps
 }: AccountComboboxProps) {
   const { t } = useTranslations();
   const defaultPlaceholder = placeholder || t("journal.selectAccount");
 
-  const query = useQuery<
+  const openAccounts = useQuery<
     GetLedgerAccountsQuery,
     GetLedgerAccountsQueryVariables
   >(GetLedgerAccountsDocument, {
     variables: { ledgerId, status: "open" },
-    skip: !ledgerId,
+    skip: !ledgerId || Boolean(date),
     notifyOnNetworkStatusChange: true,
   });
-  const { data } = query;
+  const datedAccounts = useQuery(GetLedgerAccountDirectivesDocument, {
+    variables: { ledgerId },
+    skip: !ledgerId || !date,
+    fetchPolicy: "cache-first",
+    notifyOnNetworkStatusChange: true,
+  });
+  const directory = datedAccounts.data?.getLedgerAccountDirectives;
+  const openNames = openAccounts.data?.getLedgerAccounts;
 
   // Convert accounts to ComboboxOption format, optionally filtering by root
   const options: ComboboxOption[] = useMemo(() => {
-    if (!data?.getLedgerAccounts) return [];
+    const names = date
+      ? directory
+          ?.filter(
+            (item) => accountAvailabilityOnDate(item, date).kind === "open",
+          )
+          .map((item) => item.account)
+      : openNames;
+    if (!names) return [];
 
     const accounts = filterRoots
-      ? data.getLedgerAccounts.filter((a) =>
+      ? names.filter((a) =>
           filterRoots.some((root) => a === root || a.startsWith(`${root}:`)),
         )
-      : data.getLedgerAccounts;
+      : names;
 
     return accounts.map((account) => ({
       value: account,
       label: account,
       indent: account.split(":").length - 1, // Calculate indent based on colon separators
     }));
-  }, [data, filterRoots]);
+  }, [date, directory, openNames, filterRoots]);
 
   const fallback = useSuggestionsFallback(
-    query,
-    Boolean(data?.getLedgerAccounts),
+    date ? datedAccounts : openAccounts,
+    Boolean(date ? directory : openNames),
     fieldProps["aria-describedby"],
   );
 

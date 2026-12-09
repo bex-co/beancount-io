@@ -6,12 +6,14 @@ import {
   type AddEntryInput,
 } from "@/graphql/definitions";
 import { useOpenAccountSchema } from "@/common/hooks/use-open-account-schema";
+import {
+  accountAvailabilityOnDate,
+  type AccountDateAvailability,
+} from "@/common/lib/beancount/account-availability";
 
 type Availability =
-  | { kind: "open" }
-  | { kind: "unknown"; canOpen: boolean }
-  | { kind: "closed"; closedAt: string }
-  | { kind: "notYetOpen"; openedAt: string };
+  | AccountDateAvailability
+  | { kind: "unknown"; canOpen: boolean };
 
 export type AccountAvailabilityCheck = ReturnType<
   typeof useAccountAvailability
@@ -57,13 +59,7 @@ export function useAccountAvailability(ledgerId: string) {
           canOpen: schema.shape.account.safeParse(name).success,
         };
       }
-      if (known.openedAt > day) {
-        return { kind: "notYetOpen", openedAt: known.openedAt };
-      }
-      if (known.closedAt && known.closedAt < day) {
-        return { kind: "closed", closedAt: known.closedAt };
-      }
-      return { kind: "open" };
+      return accountAvailabilityOnDate(known, day);
     },
     [directory, schema],
   );

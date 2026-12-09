@@ -181,6 +181,7 @@ export function NoteForm({
                   <FormControl>
                     <AccountCombobox
                       ledgerId={ledgerId}
+                      date={day}
                       value={field.value}
                       onValueChange={field.onChange}
                       placeholder={t("journal.accountPlaceholder")}

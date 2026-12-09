@@ -277,6 +277,7 @@ export function BalanceForm({
                   <FormControl>
                     <AccountCombobox
                       ledgerId={ledgerId}
+                      date={day}
                       value={field.value}
                       onValueChange={(value) => {
                         field.onChange(value);

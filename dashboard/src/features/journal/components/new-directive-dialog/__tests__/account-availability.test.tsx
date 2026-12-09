@@ -6,39 +6,34 @@ import { BalanceForm } from "../balance-form";
 import { NoteForm } from "../note-form";
 import { TransactionForm } from "../transaction-form";
 
+const closedAccount = "Assets:Qa20261204w5wClosed";
+const laterAccount = "Assets:Qa20261204w5wLater";
+const directives = [
+  { account: "Assets:Cash", openedAt: "2026-01-01", closedAt: null },
+  { account: "Expenses:Food", openedAt: "2026-01-01", closedAt: null },
+  { account: "Assets:OldBank", openedAt: "2025-01-01", closedAt: "2025-12-31" },
+  { account: "Assets:Future", openedAt: "2027-01-01", closedAt: null },
+  { account: closedAccount, openedAt: "2026-01-01", closedAt: "2026-06-30" },
+  { account: laterAccount, openedAt: "2027-01-01", closedAt: null },
+];
+
 vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => ({ refetchQueries: async () => [] }),
   useMutation: vi.fn(),
-  useQuery: (document: { definitions: { name?: { value: string } }[] }) =>
-    document.definitions[0]?.name?.value === "GetLedgerAccountDirectives"
-      ? {
+  useQuery: (document: { definitions: { name?: { value: string } }[] }) => {
+    switch (document.definitions[0]?.name?.value) {
+      case "GetLedgerAccountDirectives":
+        return { data: { getLedgerAccountDirectives: directives } };
+      case "GetLedgerAccounts":
+        return {
           data: {
-            getLedgerAccountDirectives: [
-              {
-                account: "Assets:Cash",
-                openedAt: "2026-01-01",
-                closedAt: null,
-              },
-              {
-                account: "Expenses:Food",
-                openedAt: "2026-01-01",
-                closedAt: null,
-              },
-              {
-                account: "Assets:OldBank",
-                openedAt: "2025-01-01",
-                closedAt: "2025-12-31",
-              },
-              {
-                account: "Assets:Future",
-                openedAt: "2027-01-01",
-                closedAt: null,
-              },
-            ],
+            getLedgerAccounts: directives
+              .filter((directive) => directive.closedAt === null)
+              .map((directive) => directive.account),
           },
-          loading: false,
-        }
-      : {
+        };
+      default:
+        return {
           data: {
             getLedger: {
               options: {
@@ -50,8 +45,9 @@ vi.mock("@apollo/client/react", () => ({
               },
             },
           },
-          loading: false,
-        },
+        };
+    }
+  },
 }));
 
 vi.mock("@/common/hooks/use-ledger", () => ({
@@ -76,15 +72,28 @@ const { field } = vi.hoisted(() => ({
     ),
 }));
 
-vi.mock("@/common/components/ledger-comboboxes", () => ({
-  AccountCombobox: field("Account"),
+vi.mock("@/common/components/ledger-comboboxes", async () => ({
+  ...(await import("@/common/components/ledger-comboboxes/account-combobox")),
+
   CurrencyCombobox: field("Currency"),
   PayeesCombobox: () => <input aria-label="Payee" />,
   NarrationsCombobox: () => <input aria-label="Narration" />,
 }));
 
 vi.mock("@/common/components/ui/date-picker", () => ({
-  DatePicker: () => <input aria-label="Date" readOnly />,
+  DatePicker: ({
+    value,
+    onChange,
+  }: {
+    value?: string;
+    onChange: (day: string) => void;
+  }) => (
+    <input
+      aria-label="Date"
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
 }));
 
 const mockUseMutation = vi.mocked(useMutation);
@@ -109,7 +118,7 @@ afterEach(() => {
 
 const setAccount = (value: string, index = 0) =>
   fireEvent.change(
-    screen.getAllByRole("textbox", { name: "Account" })[index]!,
+    screen.getAllByRole("combobox", { name: /account/i })[index]!,
     {
       target: { value },
     },
@@ -162,7 +171,9 @@ describe("New Entry refuses accounts the ledger would reject (w3-routine/560)", 
 
     const submit = screen.getByRole("button", { name: "Create Balance Entry" });
     await waitFor(() => expect(submit).toBeEnabled());
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Assets:Cash isn't open in this ledger."),
+    ).not.toBeInTheDocument();
     await user.click(submit);
 
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
@@ -249,4 +260,40 @@ describe("New Entry refuses accounts the ledger would reject (w3-routine/560)", 
     });
     expect(entries[1].type).toBe("TRANSACTION");
   });
+});
+
+describe("New Entry account suggestions use the entry date", () => {
+  it.each([
+    ["Transaction", TransactionForm],
+    ["Balance", BalanceForm],
+    ["Note", NoteForm],
+  ] as const)(
+    "keeps the %s picker open while updating the accounts available that day",
+    (_, Form) => {
+      render(<Form ledgerId="owner/ledger" />);
+      const date = screen.getByRole("textbox", { name: "Date" });
+      const input = screen.getAllByRole("combobox", { name: /account/i })[0]!;
+      fireEvent.change(date, { target: { value: "2026-03-15" } });
+      fireEvent.change(input, { target: { value: "Qa2026" } });
+
+      for (const [day, expected] of [
+        ["2026-03-15", [closedAccount]],
+        ["2025-12-31", []],
+        ["2026-01-01", [closedAccount]],
+        ["2026-06-30", [closedAccount]],
+        ["2026-08-01", []],
+        ["2027-01-01", [laterAccount]],
+        ["2027-02-01", [laterAccount]],
+      ] as const) {
+        fireEvent.change(date, { target: { value: day } });
+        expect(screen.getAllByRole("combobox", { name: /account/i })[0]).toBe(
+          input,
+        );
+        expect(input).toHaveValue("Qa2026");
+        expect(
+          screen.queryAllByRole("option").map((option) => option.textContent),
+        ).toEqual(expected);
+      }
+    },
+  );
 });
