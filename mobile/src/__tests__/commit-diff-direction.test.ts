@@ -32,22 +32,85 @@ const scrollers: ts.JsxOpeningElement[] = [];
   }
   ts.forEachChild(node, visit);
 })(source);
-const attribute = (element: ts.JsxOpeningElement, name: string) =>
-  element.attributes.properties
+function styleObject(name: string): ts.ObjectLiteralExpression | undefined {
+  let found: ts.ObjectLiteralExpression | undefined;
+  (function visit(node: ts.Node) {
+    if (
+      !found &&
+      ts.isPropertyAssignment(node) &&
+      node.name.getText() === name &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      found = node.initializer;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  })(source);
+  return found;
+}
+
+function styleProps(name: string): Map<string, string> {
+  const style = styleObject(name);
+  expect(style !== undefined).toBe(true);
+  return new Map(
+    style!.properties
+      .filter(ts.isPropertyAssignment)
+      .map((prop) => [prop.name.getText(), prop.initializer.getText()]),
+  );
+}
+
+function jsxAttrExpression(
+  element: ts.JsxOpeningElement,
+  name: string,
+): ts.Expression | undefined {
+  const init = element.attributes.properties
     .filter(ts.isJsxAttribute)
-    .find((attr) => attr.name.getText() === name)
-    ?.initializer?.getText();
+    .find((attr) => attr.name.getText() === name)?.initializer;
+  if (init && ts.isJsxExpression(init)) {
+    return init.expression;
+  }
+  return undefined;
+}
+
+function styleTokens(expr: ts.Expression | undefined): string[] {
+  if (!expr) return [];
+  if (ts.isArrayLiteralExpression(expr)) {
+    return expr.elements.map((el) => el.getText());
+  }
+  return [expr.getText()];
+}
+
 const contains = (element: ts.JsxOpeningElement, text: string) =>
   (element.parent as ts.JsxElement).getText().includes(text);
 
-describe("commit diff source direction", () => {
-  it("pins the diff scroller and its content left-to-right", () => {
+describe("commit diff source direction and fill", () => {
+  it("pins the diff scroller and its content left-to-right and stretches narrow diffs edge-to-edge", () => {
     const diff = scrollers.filter((scroller) =>
       contains(scroller, "DiffLineView"),
     );
     expect(diff.length).toBe(1);
-    expect(attribute(diff[0], "style")).toBe("{LTR_SOURCE}");
-    expect(attribute(diff[0], "contentContainerStyle")).toBe("{LTR_SOURCE}");
+    expect(styleTokens(jsxAttrExpression(diff[0], "style"))).toEqual([
+      "LTR_SOURCE",
+    ]);
+
+    const contentStyle = styleTokens(
+      jsxAttrExpression(diff[0], "contentContainerStyle"),
+    );
+    expect(contentStyle.includes("LTR_SOURCE")).toBe(true);
+    expect(contentStyle.includes("styles.diffScrollContent")).toBe(true);
+
+    // w23-routine/310: without flexGrow: 1 on both the horizontal ScrollView's
+    // content container and diffContainer, narrow diffs shrink to the longest
+    // line and leave an unfilled strip along the right edge in LTR and RTL.
+    const scrollContent = styleProps("diffScrollContent");
+    expect(scrollContent.get("flexGrow")).toBe("1");
+
+    const container = styleProps("diffContainer");
+    expect(container.get("flexGrow")).toBe("1");
+    // flex: 1 would set flexBasis: 0 and flexShrink: 1, risking wide-diff
+    // truncation inside the horizontal scroller and height collapse on the
+    // empty-diff panel.
+    expect(container.has("flex")).toBe(false);
   });
 
   it("keeps the interface around the source in the app's direction", () => {

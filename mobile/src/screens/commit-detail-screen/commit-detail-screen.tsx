@@ -154,7 +154,11 @@ const getStyles = (theme: ColorTheme) =>
       paddingBottom: 8,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    diffScrollContent: {
+      flexGrow: 1,
+    },
     diffContainer: {
+      flexGrow: 1,
       backgroundColor: theme.black10,
     },
     diffLineAdded: {
@@ -417,7 +421,10 @@ function CommitDetailScreenImpl({
                     horizontal
                     showsHorizontalScrollIndicator
                     style={LTR_SOURCE}
-                    contentContainerStyle={LTR_SOURCE}
+                    contentContainerStyle={[
+                      LTR_SOURCE,
+                      styles.diffScrollContent,
+                    ]}
                   >
                     <View style={styles.diffContainer}>
                       <FlatList
