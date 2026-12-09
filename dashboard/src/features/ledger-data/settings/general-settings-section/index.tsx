@@ -61,7 +61,10 @@ export function GeneralSettingsSection({
   const hydrated = useHydrated();
   const [ledgerName, setLedgerName] = useState(ledger.name || "");
   const [ledgerDescription, setLedgerDescription] = useState(
-    ledger.description || "",
+    ledger.description ?? "",
+  );
+  const [savedDescription, setSavedDescription] = useState(
+    ledger.description ?? "",
   );
 
   const [updateLedger, { loading: updatingLedger }] = useMutation<
@@ -70,7 +73,7 @@ export function GeneralSettingsSection({
   >(UpdateLedgerDocument);
 
   const previousLedgerNameRef = useRef(ledger.name);
-  const previousLedgerDescriptionRef = useRef(ledger.description || "");
+  const previousLedgerDescriptionRef = useRef(ledger.description);
 
   useEffect(() => {
     if (previousLedgerNameRef.current !== ledger.name) {
@@ -81,8 +84,12 @@ export function GeneralSettingsSection({
 
   useEffect(() => {
     if (previousLedgerDescriptionRef.current !== ledger.description) {
-      previousLedgerDescriptionRef.current = ledger.description || "";
-      queueMicrotask(() => setLedgerDescription(ledger.description || ""));
+      previousLedgerDescriptionRef.current = ledger.description;
+      const description = ledger.description ?? "";
+      queueMicrotask(() => {
+        setLedgerDescription(description);
+        setSavedDescription(description);
+      });
     }
   }, [ledger.description]);
 
@@ -118,9 +125,13 @@ export function GeneralSettingsSection({
     descriptionLength > LEDGER_DESCRIPTION_MAX
       ? t("page.dashboard.descriptionMaxLength")
       : null;
+  const descriptionToSave = ledgerDescription.trim();
+  const hasNameChanges = slug !== "" && slug !== ledger.name;
+  const hasDescriptionChanges = descriptionToSave !== savedDescription.trim();
+  const hasChanges = hasNameChanges || hasDescriptionChanges;
 
   const handleUpdateGeneral = async () => {
-    if (!ledgerId || nameError || descriptionError) return;
+    if (!ledgerId || !hasChanges || nameError || descriptionError) return;
 
     const variables: {
       ledgerId: string;
@@ -128,29 +139,30 @@ export function GeneralSettingsSection({
       description?: string | null;
     } = { ledgerId };
 
-    const hasNameChanges = slug !== "" && slug !== ledger.name;
-    const hasDescriptionChanges =
-      ledgerDescription !== (ledger.description || "");
-
     if (hasNameChanges) {
       variables.name = slug;
     }
 
     if (hasDescriptionChanges) {
-      variables.description = ledgerDescription.trim() || null;
-    }
-
-    if (!hasNameChanges && !hasDescriptionChanges) {
-      return;
+      variables.description = descriptionToSave || null;
     }
 
     try {
       const result = await updateLedger({ variables });
+      const saved = result.data?.updateLedger;
 
-      if (hasNameChanges && result.data?.updateLedger) {
-        const newLedgerId = result.data.updateLedger.id;
-        const { ledgerOwner, ledgerName: newLedgerName } =
-          decodeLedgerId(newLedgerId);
+      if (saved) {
+        previousLedgerNameRef.current = saved.name;
+        previousLedgerDescriptionRef.current = saved.description;
+        const description = saved.description ?? "";
+        setLedgerDescription(description);
+        setSavedDescription(description);
+      }
+
+      if (hasNameChanges && saved) {
+        const { ledgerOwner, ledgerName: newLedgerName } = decodeLedgerId(
+          saved.id,
+        );
         void navigate({
           to: `/ledger/$ledgerOwner/$ledgerName/settings`,
           params: { ledgerOwner, ledgerName: newLedgerName },
@@ -160,12 +172,6 @@ export function GeneralSettingsSection({
         });
       } else {
         toast.success(t("page.settings.settingsUpdated"));
-      }
-
-      if (result.data?.updateLedger) {
-        previousLedgerNameRef.current = result.data.updateLedger.name;
-        previousLedgerDescriptionRef.current =
-          result.data.updateLedger.description || "";
       }
     } catch (error) {
       // An ended session keeps the edits, and says so above Save.
@@ -190,11 +196,6 @@ export function GeneralSettingsSection({
     return formatError(error);
   };
 
-  const hasNameChanges = slug !== "" && slug !== ledger.name;
-  const hasDescriptionChanges =
-    ledgerDescription !== (ledger.description || "");
-  const hasChanges = hasNameChanges || hasDescriptionChanges;
-
   return (
     <Card>
       {/* A save in flight is not unsaved input: its edits are on their way. */}
@@ -216,7 +217,7 @@ export function GeneralSettingsSection({
             id="ledger-name"
             value={ledgerName}
             onChange={(e) => setLedgerName(e.target.value)}
-            readOnly={!isAdmin}
+            readOnly={!isAdmin || updatingLedger}
             disabled={isAdmin && !hydrated}
             placeholder={
               isAdmin ? t("page.dashboard.enterLedgerName") : undefined
@@ -255,7 +256,7 @@ export function GeneralSettingsSection({
             }
             value={ledgerDescription}
             onChange={(e) => setLedgerDescription(e.target.value)}
-            readOnly={!isAdmin}
+            readOnly={!isAdmin || updatingLedger}
             disabled={isAdmin && !hydrated}
             maxLength={LEDGER_DESCRIPTION_MAX}
             rows={3}

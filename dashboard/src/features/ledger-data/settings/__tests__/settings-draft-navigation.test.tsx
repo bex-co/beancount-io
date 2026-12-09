@@ -12,7 +12,7 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider, useQuery } from "@apollo/client/react";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
 import { GraphQLError } from "graphql";
 import userEvent from "@testing-library/user-event";
@@ -176,14 +176,25 @@ function SettingsRoute() {
   const ledgerId = `${ledgerOwner}/${ledgerName}`;
   const { data } = useQuery(GetLedgerDocument, { variables: { ledgerId } });
   return data?.getLedger ? (
-    <GeneralSettingsSection ledger={data.getLedger} ledgerId={ledgerId} />
+    <>
+      <Link
+        to="/ledger/$ledgerOwner/$ledgerName/journal"
+        params={{ ledgerOwner, ledgerName }}
+      >
+        Journal
+      </Link>
+      <GeneralSettingsSection ledger={data.getLedger} ledgerId={ledgerId} />
+    </>
   ) : null;
 }
 
-async function renderSettings() {
-  ledgers.set("alice/books", { name: "books", description: "Household books" });
+async function renderSettings(
+  savedDescription: string | null = "Household books",
+  cache = new InMemoryCache(),
+) {
+  ledgers.set("alice/books", { name: "books", description: savedDescription });
   const client = new ApolloClient({
-    cache: new InMemoryCache(),
+    cache,
     link: ApolloLink.from([authErrorLink, server]),
   });
   const router = await renderAfterJournal(
@@ -216,9 +227,33 @@ beforeEach(() => {
   session.updates = 0;
   vi.mocked(hardNavigate).mockClear();
   vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.success).mockClear();
 });
 
 describe("Ledger Settings edits on Back and reload", () => {
+  it.each([
+    ["Household books", "Household books "],
+    [" Household books ", "Household books"],
+    [null, "  "],
+  ])(
+    "treats surrounding whitespace as unchanged (%j to %j)",
+    async (saved, typed) => {
+      const user = userEvent.setup();
+      const { description } = await renderSettings(saved);
+      await user.clear(description);
+      await user.type(description, typed);
+
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      expect(reloadIsWarned()).toBe(false);
+      await user.click(screen.getByRole("link", { name: "Journal" }));
+      expect(
+        await screen.findByRole("heading", { name: "Journal" }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(session.updates).toBe(0);
+    },
+  );
+
   it("asks before Back or a reload throws away an unsaved description", async () => {
     const user = userEvent.setup();
     const { description } = await renderSettings();
@@ -248,12 +283,36 @@ describe("Ledger Settings edits on Back and reload", () => {
   it("leaves without asking once the description is saved", async () => {
     const user = userEvent.setup();
     const { description } = await renderSettings();
-    await user.type(description, " and receipts");
+    await user.type(description, " and receipts ");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     await waitFor(() => expect(reloadIsWarned()).toBe(false));
     expect(description).toHaveValue("Household books and receipts");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
+    pressBack();
+    expect(
+      await screen.findByRole("heading", { name: "Journal" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("uses the saved description even when the query snapshot still holds the old value", async () => {
+    const user = userEvent.setup();
+    const { description } = await renderSettings(
+      "Household books",
+      new InMemoryCache({ typePolicies: { Ledger: { keyFields: false } } }),
+    );
+    await user.type(description, " and receipts ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    expect(description).toHaveValue("Household books and receipts");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(ledgers.get("alice/books")?.description).toBe(
+      "Household books and receipts",
+    );
+    expect(reloadIsWarned()).toBe(false);
     pressBack();
     expect(
       await screen.findByRole("heading", { name: "Journal" }),
