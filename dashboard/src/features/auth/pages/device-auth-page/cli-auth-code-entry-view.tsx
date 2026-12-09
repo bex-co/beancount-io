@@ -26,6 +26,7 @@ interface CliAuthCodeEntryViewProps {
 /** A code we could have issued is eight characters; hyphen and case optional. */
 const USER_CODE_LENGTH = 8;
 const GROUP_LENGTH = 4;
+const USER_CODE_ERROR_ID = "cli-auth-user-code-error";
 
 /** A whole code inside pasted text, such as "Your code: cbtw-74v6". */
 const USER_CODE_IN_TEXT =
@@ -196,7 +197,7 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
   }, []);
 
   return (
-    <DeviceAuthCard formError={error}>
+    <DeviceAuthCard>
       {/* Not server-rendered today; the method keeps a native
           submission out of the URL if that ever changes. */}
       <form
@@ -236,8 +237,19 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
             autoCapitalize="characters"
             autoFocus
             spellCheck={false}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? USER_CODE_ERROR_ID : undefined}
             className="text-center text-lg tracking-[0.3em] font-mono uppercase"
           />
+          {error && (
+            <p
+              id={USER_CODE_ERROR_ID}
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )}
         </CardContent>
         <CardFooter>
           <Button type="submit" className="w-full">

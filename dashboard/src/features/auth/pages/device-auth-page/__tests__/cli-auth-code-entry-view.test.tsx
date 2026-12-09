@@ -80,17 +80,30 @@ describe("device authorization page outline (w5/1163)", () => {
 });
 
 describe("device authorization error states (w5/1232)", () => {
-  it("keeps one h1 and the field's focus after a too-short code", async () => {
+  it("associates a too-short code's message with the focused field", async () => {
     const user = userEvent.setup();
     render(<DeviceAuthPage />);
     const input = screen.getByRole("textbox", { name: "One-time code" });
 
     await user.type(input, "abc{Enter}");
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Enter the 8-character code shown in your terminal.",
-    );
+    const message = "Enter the 8-character code shown in your terminal.";
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", alert.id);
+    expect(input).toHaveAccessibleDescription(message);
+    expect(input.nextElementSibling).toBe(alert);
+    expect(
+      screen.getByRole("main").querySelector(".lucide-shield-alert"),
+    ).toBeNull();
     expectOneH1("Authorize a device");
+    expect(input).toHaveFocus();
+
+    await user.type(input, "d");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).not.toHaveAttribute("aria-describedby");
     expect(input).toHaveFocus();
   });
 
@@ -132,6 +145,9 @@ describe("device authorization error states (w5/1232)", () => {
     expectOneH1("Authorize a device");
     expect(document.activeElement).not.toBe(document.body);
     expect(alert).toHaveFocus();
+    expect(
+      screen.getByRole("main").querySelector(".lucide-shield-alert"),
+    ).not.toBeNull();
 
     await user.tab();
     expect(

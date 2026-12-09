@@ -12,24 +12,16 @@ interface DeviceAuthCardProps {
    * card titles itself and moves focus to the message.
    */
   error?: string;
-  /**
-   * A problem with what was typed into the form in `children`, which keeps its
-   * own title and the focus it has.
-   */
-  formError?: string;
   children?: ReactNode;
 }
 
 export function DeviceAuthCard({
   loading,
   error,
-  formError,
   children,
 }: DeviceAuthCardProps) {
   const { t } = useTranslations();
   const errorRef = useRef<HTMLDivElement>(null);
-  const message = error || formError;
-
   // The view that held focus is gone, so focus would otherwise fall to <body>.
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -52,7 +44,7 @@ export function DeviceAuthCard({
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
             </CardContent>
           )}
-          {message && (
+          {error && (
             <CardContent className="pt-8 pb-8 space-y-4">
               <div className="flex items-center justify-center">
                 <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center">
@@ -61,11 +53,11 @@ export function DeviceAuthCard({
               </div>
               <Alert
                 ref={errorRef}
-                tabIndex={error ? -1 : undefined}
+                tabIndex={-1}
                 variant="destructive"
                 className="outline-none"
               >
-                <AlertDescription>{message}</AlertDescription>
+                <AlertDescription>{error}</AlertDescription>
               </Alert>
             </CardContent>
           )}
