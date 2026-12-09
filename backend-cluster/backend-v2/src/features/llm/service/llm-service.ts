@@ -188,6 +188,21 @@ export class LLMService implements ILLMService {
     await assertAssistedQuota(this.aiCfoUsageService, userId);
   }
 
+  private async readUploadContentType(
+    s3ObjectKey: string,
+  ): Promise<string | undefined> {
+    const { contentType, contentLength } =
+      await this.assetStorage.getObjectMetadata(s3ObjectKey);
+    if (contentLength === 0) {
+      throw new BadUserInputError(
+        "objectKey names an empty file",
+        "objectKey",
+        "Choose a non-empty file and upload it again.",
+      );
+    }
+    return contentType;
+  }
+
   async parseFile(
     identity: Identity,
     s3ObjectKey: string,
@@ -212,8 +227,7 @@ export class LLMService implements ILLMService {
     this.assertLlmConfigured();
     await this.assertAssistedQuotaAvailable(userId, platform);
 
-    const stored = (await this.assetStorage.getObjectMetadata(s3ObjectKey))
-      .contentType;
+    const stored = await this.readUploadContentType(s3ObjectKey);
     const mediaType = statementMediaType(stored, s3ObjectKey, format);
 
     // Only formats the models read, refused before the download, the model
@@ -292,8 +306,7 @@ export class LLMService implements ILLMService {
     await this.assertAssistedQuotaAvailable(userId, platform);
 
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-    const stored = (await this.assetStorage.getObjectMetadata(s3ObjectKey))
-      .contentType;
+    const stored = await this.readUploadContentType(s3ObjectKey);
     const mediaType = uploadedMediaType(stored, s3ObjectKey);
 
     // Exactly the formats the models read. Any `image/*` used to pass, so an

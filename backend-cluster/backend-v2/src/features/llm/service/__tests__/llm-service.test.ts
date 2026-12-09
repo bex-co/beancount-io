@@ -217,6 +217,7 @@ describe("LLMService reads a signed type's format", () => {
   };
   const getObjectMetadata = jest.fn();
   const generateDownloadUrl = jest.fn();
+  const addTokenUsage = jest.fn();
 
   function makeService() {
     return new LLMService(
@@ -224,7 +225,7 @@ describe("LLMService reads a signed type's format", () => {
       { getObjectMetadata, generateDownloadUrl } as never,
       {
         check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage: jest.fn(),
+        addTokenUsage,
       } as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
@@ -235,6 +236,7 @@ describe("LLMService reads a signed type's format", () => {
 
   beforeEach(() => {
     jest.mocked(callLLM).mockReset();
+    addTokenUsage.mockClear();
     getObjectMetadata.mockReset();
     generateDownloadUrl.mockReset();
     generateDownloadUrl.mockResolvedValue({ downloadUrl, expiresIn: 600 });
@@ -265,17 +267,41 @@ describe("LLMService reads a signed type's format", () => {
   };
   const imagePart = { type: "image", image: downloadUrl };
 
+  it.each(["receipt", "statement"] as const)(
+    "refuses an empty %s before the download, model, or charge",
+    async (kind) => {
+      getObjectMetadata.mockResolvedValue({
+        contentType: "image/png",
+        contentLength: 0,
+      });
+      const service = makeService();
+      const parsing =
+        kind === "receipt"
+          ? service.parseReceipt(user, "tmp/usr_1/receipt.png", "alice/a")
+          : service.parseFile(user, "tmp/usr_1/statement.png", "png");
+
+      await expect(parsing).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        metadata: { field: "objectKey" },
+      });
+      expect(generateDownloadUrl).not.toHaveBeenCalled();
+      expect(callLLM).not.toHaveBeenCalled();
+      expect(addTokenUsage).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ["application/pdf", pdfPart],
     ['application/pdf; name="r.pdf"', pdfPart],
     ["Application/PDF", pdfPart],
+    ["image/png", imagePart],
     ["image/jpeg", imagePart],
     ["image/jpeg; charset=binary", imagePart],
     ["IMAGE/JPEG", imagePart],
   ])(
     "parseReceipt reads a receipt stored as %p",
     async (contentType, modelPart) => {
-      getObjectMetadata.mockResolvedValue({ contentType });
+      getObjectMetadata.mockResolvedValue({ contentType, contentLength: 1 });
       await expect(
         makeService().parseReceipt(user, "tmp/usr_1/receipt", "alice/a"),
       ).resolves.toMatchObject({ payee: receipt.payee, amount: -4.5 });

@@ -95,8 +95,9 @@ async function fixture(
   appId?: string,
   readMetadata: (
     key: string,
-  ) => Promise<{ contentType?: string }> = async () => ({
+  ) => ReturnType<AssetStorageService["getObjectMetadata"]> = async () => ({
     contentType: "application/pdf",
+    contentLength: 1,
   }),
 ) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
@@ -263,6 +264,44 @@ async function fixture(
     },
   };
 }
+
+it("refuses an empty receipt identically on every surface", async () => {
+  const f = await fixture(identity, undefined, async () => ({
+    contentType: "image/png",
+    contentLength: 0,
+  }));
+  const args = { ...input, s3ObjectKey: "tmp/usr_alice/receipt.png" };
+  try {
+    const r = await f.rest(args);
+    const g = await f.gql(args);
+    const m = await f.mcp(args);
+    const restBody = await r.json();
+    expect(r.status).toBe(400);
+    expect(restBody).toMatchObject({
+      error: {
+        code: "BAD_USER_INPUT",
+        message: expect.stringContaining("objectKey"),
+        metadata: { field: "objectKey" },
+      },
+    });
+    expect(g.errors).toHaveLength(1);
+    expect(formatError(g.errors![0].toJSON(), g.errors![0])).toMatchObject({
+      message: restBody.error.message,
+      extensions: { code: "BAD_USER_INPUT" },
+    });
+    expect(m.isError).toBe(true);
+    expect(m.structuredContent).toMatchObject({
+      error: { code: "BAD_USER_INPUT", message: restBody.error.message },
+    });
+    expect(f.metadata).toHaveBeenCalledTimes(3);
+    expect(f.download).not.toHaveBeenCalled();
+    expect(extractReceiptFromFile).not.toHaveBeenCalled();
+    expect(recommendAccounts).not.toHaveBeenCalled();
+    expect(f.charge).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
 
 it.each([
   identity,
