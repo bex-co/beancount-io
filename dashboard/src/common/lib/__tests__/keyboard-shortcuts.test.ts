@@ -1,7 +1,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isPlatformShortcut } from "../keyboard-shortcuts";
+import { matchesShortcutLetter } from "../keyboard/matches-shortcut-letter";
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("shortcut letters", () => {
+  it.each([
+    [{ key: "s", code: "KeyS" }, true],
+    [{ key: "S", code: "Semicolon" }, true],
+    [{ key: "ы", code: "KeyS" }, true],
+    [{ key: "س", code: "KeyS" }, true],
+    [{ key: "ы", code: "KeyB" }, false],
+    [{ key: "o", code: "KeyS" }, false],
+    [{ key: "é", code: "KeyS" }, false],
+    [{ key: ".", code: "KeyS" }, false],
+    [{ key: "Dead", code: "KeyS" }, false],
+    [{ key: "Unidentified", code: "KeyS" }, false],
+    [{ key: "ы", code: "KeyS", altKey: true }, false],
+    [{ key: "ы", code: "KeyS", isComposing: true }, false],
+    [{ key: "s", code: "KeyS", keyCode: 229 }, false],
+  ] satisfies [KeyboardEventInit, boolean][])(
+    "matches %j as the Save letter: %s",
+    (init, expected) => {
+      expect(
+        matchesShortcutLetter(new KeyboardEvent("keydown", init), "s"),
+      ).toBe(expected);
+    },
+  );
+});
 
 describe("platform shortcuts", () => {
   it.each([

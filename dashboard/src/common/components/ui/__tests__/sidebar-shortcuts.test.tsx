@@ -90,6 +90,23 @@ describe("sidebar shortcuts", () => {
     },
   );
 
+  it.each([
+    { platform: "Win32", modifier: { ctrlKey: true } },
+    { platform: "MacIntel", modifier: { metaKey: true } },
+  ])("toggles on Cyrillic KeyB on $platform", ({ platform, modifier }) => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    renderSidebar();
+    const search = screen.getByRole("textbox", { name: "Accounts search" });
+    const key = { key: "и", code: "KeyB", ...modifier };
+    search.focus();
+
+    expect(fireEvent.keyDown(search, key)).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent("collapsed");
+    expect(fireEvent.keyDown(search, key)).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent("expanded");
+    expect(search).toHaveFocus();
+  });
+
   it("still closes its own drawer from content inside it", async () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     renderSidebar(700);

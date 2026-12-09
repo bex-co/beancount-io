@@ -11,6 +11,7 @@ import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import type * as monaco from "monaco-editor";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isPlatformShortcut } from "@/common/lib/keyboard-shortcuts";
+import { matchesShortcutLetter } from "@/common/lib/keyboard/matches-shortcut-letter";
 import { EditorKeyboardHint } from "../../../shared/components/editor-keyboard-hint";
 import { useEditorKeyboardExit } from "../../../shared/hooks/use-editor-keyboard-exit";
 import { useFileEditorOptions } from "../../../shared/hooks/use-file-editor-options";
@@ -186,11 +187,7 @@ export const TextEditor = ({
 
       if (readOnly) return;
 
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        (e.key === "s" || e.key === "S") &&
-        onSave
-      ) {
+      if ((e.ctrlKey || e.metaKey) && matchesShortcutLetter(e, "s") && onSave) {
         e.preventDefault();
         e.stopPropagation();
         const currentContent = editorRef.current?.getValue();

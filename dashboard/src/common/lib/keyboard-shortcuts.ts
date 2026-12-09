@@ -1,3 +1,5 @@
+import { matchesShortcutLetter } from "./keyboard/matches-shortcut-letter";
+
 export function usesCommandKey(): boolean {
   return (
     typeof navigator !== "undefined" &&
@@ -5,11 +7,14 @@ export function usesCommandKey(): boolean {
   );
 }
 
-export function isPlatformShortcut(event: KeyboardEvent, key: string): boolean {
+export function isPlatformShortcut(
+  event: KeyboardEvent,
+  letter: string,
+): boolean {
   if (
     event.defaultPrevented ||
     event.altKey ||
-    event.key.toLowerCase() !== key
+    !matchesShortcutLetter(event, letter)
   ) {
     return false;
   }

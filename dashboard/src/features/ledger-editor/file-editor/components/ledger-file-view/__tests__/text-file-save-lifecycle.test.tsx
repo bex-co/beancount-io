@@ -201,6 +201,19 @@ describe("TextFileView edit focus", () => {
     },
   );
 
+  it("enters edit mode on Cyrillic KeyE and focuses the editor", async () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    setup(async () => {}, false);
+    const source = await screen.findByLabelText("file-source");
+    expect(source).toHaveAttribute("readonly");
+
+    expect(
+      fireEvent.keyDown(source, { key: "у", code: "KeyE", ctrlKey: true }),
+    ).toBe(false);
+    await waitFor(() => expect(source).not.toHaveAttribute("readonly"));
+    expect(source).toHaveFocus();
+  });
+
   it.each([
     {
       platform: "MacIntel",
@@ -318,6 +331,42 @@ describe("TextFileView save lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
   const saved = () =>
     screen.findByRole("button", { name: "ledgerEditor.saved" });
+
+  it.each([
+    ["US", "s", "KeyS"],
+    ["Russian", "ы", "KeyS"],
+    ["Persian", "س", "KeyS"],
+    ["Dvorak", "s", "Semicolon"],
+  ])(
+    "saves once and prevents the browser default on %s",
+    async (_layout, key, code) => {
+      const { onSave } = setup(async (content) => revision("s2", content));
+      const source = await screen.findByLabelText("file-source");
+      type("edited file\n");
+
+      expect(fireEvent.keyDown(source, { key, code, ctrlKey: true })).toBe(
+        false,
+      );
+      await saved();
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        "edited file\n",
+        expect.objectContaining({ sha: "s" }),
+      );
+    },
+  );
+
+  it("does not save on a different Latin letter or a composing key", async () => {
+    const { onSave } = setup(async (content) => revision("s2", content));
+    const source = await screen.findByLabelText("file-source");
+    type("edited file\n");
+
+    for (const init of [{ key: "o" }, { key: "ы", isComposing: true }]) {
+      expect(
+        fireEvent.keyDown(source, { code: "KeyS", ctrlKey: true, ...init }),
+      ).toBe(true);
+    }
+    expect(onSave).not.toHaveBeenCalled();
+  });
 
   it("locks the source while saving, then keeps it open and says it is saved", async () => {
     let finish!: () => void;
