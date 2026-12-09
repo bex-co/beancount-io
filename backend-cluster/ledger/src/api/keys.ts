@@ -2,7 +2,7 @@ import Router from "@koa/router";
 import type { PublicKey } from "@/features/gitea/client/gitea-api";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
-import { intQuery } from "./query-params";
+import { intPathParam, intQuery } from "./query-params";
 
 /** Python `KeyPublic` — required id/fingerprint/key/title/created_at. */
 interface KeyPublic {
@@ -62,7 +62,7 @@ export function setKeysHandler(router: Router): void {
   router.get("/keys/:key_id", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
     const res = await client.user.userCurrentGetKey(
-      parseInt(ctx.params.key_id, 10),
+      intPathParam(ctx.params.key_id, "key_id"),
     );
     ctx.body = successResponse(toKeyPublic(res.data as PublicKey));
   });
@@ -70,7 +70,9 @@ export function setKeysHandler(router: Router): void {
   // operationId: deletePublicKey — DELETE /keys/{key_id}
   router.delete("/keys/:key_id", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
-    await client.user.userCurrentDeleteKey(parseInt(ctx.params.key_id, 10));
+    await client.user.userCurrentDeleteKey(
+      intPathParam(ctx.params.key_id, "key_id"),
+    );
     ctx.body = successResponse(null);
   });
 }
