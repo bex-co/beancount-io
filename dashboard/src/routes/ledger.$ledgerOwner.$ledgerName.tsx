@@ -7,6 +7,7 @@ import {
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { LedgerLayout } from "@/common/components/ledger-layout";
 import { LedgerRouteError } from "@/common/components/ledger-layout/ledger-route-error";
+import NotFoundPage from "@/common/root-route/not-found-page";
 import { getSafeReturnPath } from "@/common/lib/auth/auth";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
 import { GetLedgerDocument } from "@/graphql/definitions";
@@ -44,6 +45,11 @@ function ledgerAccessCode(error: unknown): string | undefined {
 export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
   component: LedgerLayout,
   errorComponent: LedgerRouteError,
+  // Keep a missing ledger on this match through child route loads and
+  // hydration, which can clear the root's global not-found flag.
+  notFoundComponent: NotFoundPage,
+  head: ({ match }: { match: { status: string } }) =>
+    match.status === "error" ? { meta: [{ title: "Beancount.io" }] } : {},
   validateSearch: (search) => ledgerFilterSearchSchema.parse(search),
   search: {
     // Keep account/filter/time across same-ledger report navigation (Related

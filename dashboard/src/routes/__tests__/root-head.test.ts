@@ -32,16 +32,22 @@ async function rootTitles(
 }
 
 describe("root fallback title ownership", () => {
-  it("retains the brand for normal routes and the ledger loader error shell", async () => {
+  it("retains the brand for routes without their own title", async () => {
     expect(
       await rootTitles([{ routeId: "__root__", status: "success" }]),
     ).toEqual([{ title: "Beancount.io" }]);
-    expect(
-      await rootTitles([
-        { routeId: "/ledger/$ledgerOwner/$ledgerName", status: "error" },
-      ]),
-    ).toEqual([{ title: "Beancount.io" }]);
   });
+
+  it.each(["pending", "success", "error", "notFound"])(
+    "leaves the title to the ledger or its error boundary with a %s match",
+    async (status) => {
+      expect(
+        await rootTitles([
+          { routeId: "/ledger/$ledgerOwner/$ledgerName", status },
+        ]),
+      ).toEqual([]);
+    },
+  );
 
   it("leaves the single title to PageSEO on global 404 and root error pages", async () => {
     expect(

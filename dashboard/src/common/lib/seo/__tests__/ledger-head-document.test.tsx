@@ -1,4 +1,5 @@
-import { act } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import {
@@ -7,16 +8,18 @@ import {
   createRoute,
   createRouter,
   HeadContent,
-  notFound,
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
+import { hydrate } from "@tanstack/react-router/ssr/client";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import type { RouterContext } from "@/common/types/router-context";
 import NotFoundPage from "@/common/root-route/not-found-page";
 import { Route as RootRoute } from "@/routes/__root";
 import { Route as CatchAllRoute } from "@/routes/$";
+import { Route as LedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName";
+import { Route as QueryRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.query";
 import { Route as FilesTreeRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$";
 import { createLedgerHead } from "../ledger-head";
 
@@ -35,6 +38,10 @@ vi.mock("@/common/server-fn", () => ({
   }),
 }));
 vi.mock("@/i18n/detect-language", () => ({ detectLanguage: () => "en" }));
+vi.mock("@/common/components/ledger-layout", () => ({ LedgerLayout: Outlet }));
+vi.mock("@/features/bql/pages", () => ({
+  default: () => <main>Query fixture</main>,
+}));
 
 function testRouter(
   missingLedger = false,
@@ -44,6 +51,19 @@ function testRouter(
   const context: RouterContext = {
     localization: createLocalization(),
     client: {
+      query: async ({ variables }: { variables: { ledgerId: string } }) => {
+        if (missingLedger || variables.ledgerId.endsWith("/zz-missing-qa")) {
+          throw new CombinedGraphQLErrors({
+            errors: [
+              {
+                message: "Ledger not found",
+                extensions: { code: "NOT_FOUND" },
+              },
+            ],
+          });
+        }
+        return { data: { getLedger: { fullName: variables.ledgerId } } };
+      },
       readQuery: ({ variables }: { variables: { ledgerId: string } }) => ({
         getLedger: {
           name: variables.ledgerId.split("/")[1],
@@ -68,12 +88,9 @@ function testRouter(
     component: Outlet,
   });
   const ledger = createRoute({
+    ...LedgerRoute.options,
     getParentRoute: () => root,
     path: "/ledger/$ledgerOwner/$ledgerName",
-    component: Outlet,
-    loader: () => {
-      if (missingLedger) throw notFound();
-    },
   });
   const overview = createRoute({
     getParentRoute: () => ledger,
@@ -86,6 +103,11 @@ function testRouter(
     path: "holdings",
     head: (args) => createLedgerHead(args, "ledgerHoldings"),
     component: () => <main>Holdings</main>,
+  });
+  const query = createRoute({
+    ...QueryRoute.options,
+    getParentRoute: () => ledger,
+    path: "query",
   });
   const files = createRoute({
     getParentRoute: () => ledger,
@@ -102,7 +124,7 @@ function testRouter(
   });
   const router = createRouter({
     routeTree: root.addChildren([
-      ledger.addChildren([overview, holdings, files]),
+      ledger.addChildren([overview, holdings, files, query]),
       catchAll,
     ]),
     context,
@@ -136,6 +158,24 @@ function assertHead(
   for (const alternate of alternates) {
     expect(new URL(alternate.getAttribute("href")!).pathname).toBe(pathname);
   }
+}
+
+function assertNotFound(doc: Document, pathname: string) {
+  expect(
+    [...doc.querySelectorAll("title")].map((node) => node.textContent),
+  ).toEqual([`Page Not Found — ${pathname}`]);
+  expect(doc.querySelectorAll('meta[name="description"]')).toHaveLength(1);
+  expect(
+    [...doc.querySelectorAll('meta[name="robots"]')].map((node) =>
+      node.getAttribute("content"),
+    ),
+  ).toEqual(["noindex, follow"]);
+  expect(
+    doc.querySelectorAll('link[rel="canonical"], link[rel="alternate"]'),
+  ).toHaveLength(0);
+  expect(
+    [...doc.querySelectorAll("h1")].map((node) => node.textContent),
+  ).toEqual(["404"]);
 }
 
 describe("ledger document head ownership", () => {
@@ -227,29 +267,10 @@ describe("ledger document head ownership", () => {
   ] as const)(
     "keeps the exact 404 path in one title through SSR, hydration and navigation (%s, %s)",
     async (missingLedger, initialEntry) => {
-      const assertNotFound = (doc: Document, pathname: string) => {
-        expect(
-          [...doc.querySelectorAll("title")].map((node) => node.textContent),
-        ).toEqual([`Page Not Found — ${pathname}`]);
-        expect(doc.querySelectorAll('meta[name="description"]')).toHaveLength(
-          1,
-        );
-        expect(
-          [...doc.querySelectorAll('meta[name="robots"]')].map((node) =>
-            node.getAttribute("content"),
-          ),
-        ).toEqual(["noindex, follow"]);
-        expect(
-          doc.querySelectorAll('link[rel="canonical"], link[rel="alternate"]'),
-        ).toHaveLength(0);
-        expect(
-          [...doc.querySelectorAll("h1")].map((node) => node.textContent),
-        ).toEqual(["404"]);
-      };
       const pathname = initialEntry.split(/[?#]/, 1)[0];
       const server = testRouter(missingLedger, true, initialEntry);
       await server.load();
-      expect(server.state.matches[0].globalNotFound).toBe(true);
+      expect(server.state.statusCode).toBe(404);
       const html = renderToString(<RouterProvider router={server} />);
       const parsed = new DOMParser().parseFromString(html, "text/html");
       assertNotFound(parsed, pathname);
@@ -282,4 +303,91 @@ describe("ledger document head ownership", () => {
       }
     },
   );
+
+  it("keeps a missing ledger Overview at 404 after in-app navigation and route reload", async () => {
+    const router = testRouter();
+    await router.load();
+    const original = document.documentElement.innerHTML;
+    const originalLang = document.documentElement.lang;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      document.documentElement.innerHTML = new DOMParser().parseFromString(
+        renderToString(<RouterProvider router={router} />),
+        "text/html",
+      ).documentElement.innerHTML;
+      document.documentElement.lang = "en";
+      await act(async () => {
+        root = hydrateRoot(document, <RouterProvider router={router} />);
+      });
+      assertHead(document, "Stock & ETF Example");
+      await act(async () => {
+        await router.navigate({
+          to: "/ledger/$ledgerOwner/$ledgerName",
+          params: { ledgerOwner: "open_ledger", ledgerName: "zz-missing-qa" },
+        });
+        await router.load();
+      });
+      assertNotFound(document, "/ledger/open_ledger/zz-missing-qa");
+    } finally {
+      await act(async () => root?.unmount());
+      document.documentElement.innerHTML = original;
+      document.documentElement.lang = originalLang;
+    }
+  });
+
+  it("hydrates a direct request to Query under a missing ledger without replacing the 404", async () => {
+    const pathname = "/ledger/open_ledger/zz-missing-qa/query";
+    const entry = `${pathname}?query=SELECT+1`;
+    const server = testRouter(false, true, entry);
+    await server.load();
+    expect(server.state.statusCode).toBe(404);
+    const parsed = new DOMParser().parseFromString(
+      renderToString(<RouterProvider router={server} />),
+      "text/html",
+    );
+    assertNotFound(parsed, pathname);
+
+    const original = document.documentElement.innerHTML;
+    const originalLang = document.documentElement.lang;
+    const client = testRouter(false, false, entry);
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      document.documentElement.lang = "en";
+      document.documentElement.innerHTML = parsed.documentElement.innerHTML;
+      // Exercise the router's real hydration and its follow-up load for the
+      // client-only Query match, with the same fields as Start's bootstrap.
+      vi.stubGlobal("$_TSR", {
+        router: {
+          lastMatchId: server.state.matches.at(-1)?.id,
+          matches: server.state.matches.map((match) => ({
+            i: match.id,
+            s: match.status,
+            u: match.updatedAt,
+            e: match.error,
+            g: match.globalNotFound || undefined,
+            ssr: match.ssr,
+          })),
+        },
+      });
+      const load = vi.spyOn(client, "load");
+      await act(async () => {
+        await hydrate(client);
+        root = hydrateRoot(document, <RouterProvider router={client} />, {
+          onRecoverableError: recoverable,
+        });
+      });
+      await waitFor(() => expect(load).toHaveBeenCalled());
+      await act(async () => {
+        await load.mock.results[0]?.value;
+      });
+      assertNotFound(document, pathname);
+      expect(recoverable).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root?.unmount());
+      vi.unstubAllGlobals();
+      document.documentElement.innerHTML = original;
+      document.documentElement.lang = originalLang;
+    }
+  });
 });

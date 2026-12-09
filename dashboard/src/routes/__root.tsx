@@ -43,10 +43,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         name: "viewport",
         content: "width=device-width, initial-scale=1",
       },
-      // Root 404/error pages and consent steps supply their own title. The
-      // ledger loader error shell only supplies robots and keeps this fallback.
-      // `matches` is the load's original snapshot; `match` includes a loader's
-      // notFound result after it bubbles to the root boundary.
+      // Error pages, ledger routes and consent steps supply their own title.
+      // The original matches snapshot can predate a ledger's 404 boundary.
       ...(match.globalNotFound ||
       match.status === "notFound" ||
       match.status === "error" ||
@@ -54,9 +52,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         (item) =>
           item.globalNotFound ||
           item.status === "notFound" ||
+          item.status === "error" ||
           CONSENT_TITLE_ROUTES.has(item.routeId) ||
-          (item.status === "error" &&
-            item.routeId !== "/ledger/$ledgerOwner/$ledgerName"),
+          item.routeId === "/ledger/$ledgerOwner/$ledgerName",
       )
         ? []
         : [{ title: "Beancount.io" }]),
