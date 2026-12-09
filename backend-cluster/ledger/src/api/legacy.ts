@@ -2,6 +2,7 @@ import Router from "@koa/router";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
 import { boolQuery, intQuery, strQuery } from "./query-params";
+import { BadUserInputError } from "@/shared/errors";
 import { getCacheHelper } from "@/foundation/clients/build-cache";
 import {
   loadCachedFileMapForRepo,
@@ -12,11 +13,28 @@ import { buildEntryIdMap } from "@/foundation/rustledger/entry-hash";
 import type { EntrySourceLocation } from "@/foundation/rustledger";
 import { runLegacyJournal } from "@/features/ledger/service/ledger-legacy-journal";
 
-function floatQuery(value: string | string[] | undefined): number | undefined {
+/**
+ * A number query param (`amount_min`, `amount_max`), refused — never
+ * coerced — when it is not one. The OpenAPI contract types both as `number`
+ * and the retired Python service's FastAPI schema refused the rest with 422.
+ * `parseFloat` reads `10abc` as `10`, so the journal filtered at a bound the
+ * caller never asked for, while `abc` became `NaN` and the bound was silently
+ * dropped. Every value Python's `float()` accepts (signs, exponents,
+ * surrounding whitespace) still parses; an empty value counts as omitted.
+ */
+function floatQuery(
+  value: string | string[] | undefined,
+  name: string,
+): number | undefined {
   const first = strQuery(value);
   if (first === undefined) return undefined;
-  const parsed = parseFloat(first);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  const text = first.trim();
+  if (text === "") return undefined;
+  const parsed = Number(text);
+  if (Number.isNaN(parsed)) {
+    throw new BadUserInputError(`${name} must be a number`, name);
+  }
+  return parsed;
 }
 
 export function setLegacyHandler(router: Router): void {
@@ -55,8 +73,8 @@ export function setLegacyHandler(router: Router): void {
           before: strQuery(ctx.query.before),
           searchQuery: strQuery(ctx.query.search_query),
           accountFilter: strQuery(ctx.query.account_filter),
-          amountMin: floatQuery(ctx.query.amount_min),
-          amountMax: floatQuery(ctx.query.amount_max),
+          amountMin: floatQuery(ctx.query.amount_min, "amount_min"),
+          amountMax: floatQuery(ctx.query.amount_max, "amount_max"),
           entryTypes: entryTypes ? entryTypes.split(",") : undefined,
           sortBy: strQuery(ctx.query.sort_by) ?? "date",
           sortOrder: strQuery(ctx.query.sort_order) ?? "desc",
