@@ -9,7 +9,7 @@ const nlTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Visuele weergave van {ledgerName} activasamenstelling",
+    message: "Visuele weergave van de samenstelling van activa in {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,8 @@ const nlTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "Visuele weergave van {ledgerName} eigen vermogen samenstelling",
+    message:
+      "Visuele weergave van de samenstelling van eigen vermogen in {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +26,8 @@ const nlTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "Visuele weergave van {ledgerName} uitgavensamenstelling",
+    message:
+      "Visuele weergave van de samenstelling van uitgaven in {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +35,8 @@ const nlTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "Visuele weergave van {ledgerName} inkomstensamenstelling",
+    message:
+      "Visuele weergave van de samenstelling van inkomsten in {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +44,8 @@ const nlTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "Visuele weergave van {ledgerName} passivasamenstelling",
+    message:
+      "Visuele weergave van de samenstelling van passiva in {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

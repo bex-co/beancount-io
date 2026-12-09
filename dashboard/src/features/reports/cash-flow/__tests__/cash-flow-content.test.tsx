@@ -60,10 +60,7 @@ vi.mock("@/common/hooks/use-format-number", () => ({
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string, values?: { sectionName?: string }) =>
-      key === "page.reports.hierarchyListTitle"
-        ? `${values?.sectionName} List`
-        : key,
+    t: (key: string) => key,
     i18n: { language: "en", dir: () => "ltr" },
   }),
 }));
@@ -180,9 +177,9 @@ describe("CashFlowContent declared/inferred indicators", () => {
     renderContent();
 
     const headings = [
-      "page.cashFlow.operating List",
-      "page.cashFlow.investing List",
-      "page.cashFlow.financing List",
+      "page.reports.operatingListTitle",
+      "page.reports.investingListTitle",
+      "page.reports.financingListTitle",
       "page.cashFlow.netChangeInCash",
     ];
     expect(

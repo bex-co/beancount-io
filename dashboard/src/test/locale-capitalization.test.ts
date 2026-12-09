@@ -230,6 +230,52 @@ describe("each locale capitalizes the way its language does", () => {
   );
 });
 
+describe("report list and chart messages", () => {
+  const sections = ["assets", "liabilities", "equity", "income", "expenses"];
+  const activities = ["operating", "investing", "financing"];
+  const messages = [
+    ...[...sections, ...activities].flatMap((section) => [
+      `page.reports.${section}ListTitle`,
+      `page.reports.${section}ListDescription`,
+    ]),
+    ...sections.map(
+      (section) => `page.trialBalance.${section}HierarchyDescription`,
+    ),
+  ];
+
+  it("retires the templates that interpolated a capitalized section name", () => {
+    for (const key of [
+      "page.reports.hierarchyListTitle",
+      "page.reports.hierarchyListDescription",
+      "page.reports.hierarchyVisualizationDescription",
+    ]) {
+      expect(Object.keys(en)).not.toContain(key);
+    }
+  });
+
+  it.each(Object.entries(CHECKED))(
+    "%s writes complete report phrases with the language's capitalization",
+    (locale, { catalog }) => {
+      const dictionary: Readonly<Record<string, string>> = catalog;
+      for (const key of messages) {
+        const message = dictionary[key];
+        expect(message, key).toBeDefined();
+        expect(message, key).not.toContain("{sectionName}");
+        const capitals =
+          locale === "de"
+            ? capitalizedGermanNonNouns(message)
+            : segments(message).flatMap((run) =>
+                run
+                  .slice(1)
+                  .map(judgedWord)
+                  .filter((word) => word && /^\p{Lu}/u.test(word)),
+              );
+        expect(capitals, `${locale}/${key}: ${message}`).toEqual([]);
+      }
+    },
+  );
+});
+
 describe("englishTitleCase", () => {
   it.each([
     ["Optimiza Tu Flujo de Trabajo Contable", ["Flujo", "Trabajo", "Contable"]],

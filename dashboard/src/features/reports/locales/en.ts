@@ -18,19 +18,85 @@ const enReportsShared = {
     description:
       "Accessible label for the group of buttons that show or hide units in a chart",
   },
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName} List",
-    description: "Title for hierarchy list card with dynamic section name",
+  "page.reports.assetsListTitle": {
+    message: "Assets List",
+    description: "Title for the assets list",
   },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Visual representation of {ledgerName} {sectionName} composition",
-    description:
-      "Description for hierarchy visualization with dynamic section name",
-  },
-  "page.reports.hierarchyListDescription": {
+  "page.reports.assetsListDescription": {
     message:
-      "Detailed breakdown of {ledgerName} {sectionName} by account and commodity",
-    description: "Description for hierarchy list with dynamic section name",
+      "Detailed breakdown of assets in {ledgerName} by account and commodity",
+    description:
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Liabilities List",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message:
+      "Detailed breakdown of liabilities in {ledgerName} by account and commodity",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Equity List",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Detailed breakdown of equity in {ledgerName} by account and commodity",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Income List",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message:
+      "Detailed breakdown of income in {ledgerName} by account and commodity",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Expenses List",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message:
+      "Detailed breakdown of expenses in {ledgerName} by account and commodity",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Operating Activities List",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Detailed breakdown of operating activities in {ledgerName} by account and commodity",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Investing Activities List",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Detailed breakdown of investing activities in {ledgerName} by account and commodity",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Financing Activities List",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Detailed breakdown of financing activities in {ledgerName} by account and commodity",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Income vs Expenses",

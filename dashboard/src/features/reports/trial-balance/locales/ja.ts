@@ -9,7 +9,7 @@ const jaTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "{ledgerName}の資産構成の視覚的表示",
+    message: "{ledgerName}の資産の構成を図で表示します",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,7 @@ const jaTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "{ledgerName}の純資産構成の視覚的表示",
+    message: "{ledgerName}の純資産の構成を図で表示します",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +25,7 @@ const jaTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "{ledgerName}の費用構成の視覚的表示",
+    message: "{ledgerName}の費用の構成を図で表示します",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +33,7 @@ const jaTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "{ledgerName}の収入構成の視覚的表示",
+    message: "{ledgerName}の収入の構成を図で表示します",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +41,7 @@ const jaTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "{ledgerName}の負債構成の視覚的表示",
+    message: "{ledgerName}の負債の構成を図で表示します",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

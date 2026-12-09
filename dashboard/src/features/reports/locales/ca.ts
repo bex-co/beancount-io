@@ -7,20 +7,85 @@ import caOverview from "../overview/locales/ca";
 import caExport from "../export/locales/ca";
 
 const caReportsShared = {
-  "page.reports.hierarchyListDescription": {
-    message:
-      "Desglossament detallat de {ledgerName} {sectionName} per compte i matèria primera",
-    description: "Description for hierarchy list with dynamic section name",
+  "page.reports.assetsListTitle": {
+    message: "Llista d'actius",
+    description: "Title for the assets list",
   },
-  "page.reports.hierarchyListTitle": {
-    message: "Llista {sectionName}",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
+  "page.reports.assetsListDescription": {
     message:
-      "Representació visual de la composició de {ledgerName} {sectionName}",
+      "Desglossament detallat d'actius de {ledgerName} per compte i matèria primera",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Llista de passius",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message:
+      "Desglossament detallat de passius de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Llista dels fons propis",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Desglossament detallat dels fons propis de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Llista d'ingressos",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message:
+      "Desglossament detallat d'ingressos de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Llista de despeses",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message:
+      "Desglossament detallat de despeses de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Llista d'activitats operatives",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Desglossament detallat d'activitats operatives de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Llista d'activitats d'inversió",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Desglossament detallat d'activitats d'inversió de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Llista d'activitats de finançament",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Desglossament detallat d'activitats de finançament de {ledgerName} per compte i matèria primera",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Ingressos vs despeses",

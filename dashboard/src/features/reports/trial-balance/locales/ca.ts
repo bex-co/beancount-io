@@ -9,7 +9,7 @@ const caTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Representació visual de la composició de {ledgerName} actius",
+    message: "Representació visual de la composició d'actius de {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -18,7 +18,7 @@ const caTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.equityHierarchyDescription": {
     message:
-      "Representació visual de la composició del {ledgerName} patrimoni net",
+      "Representació visual de la composició dels fons propis de {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -27,7 +27,7 @@ const caTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.expensesHierarchyDescription": {
     message:
-      "Representació visual de la composició de les {ledgerName} despeses",
+      "Representació visual de la composició de despeses de {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -36,7 +36,7 @@ const caTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.incomeHierarchyDescription": {
     message:
-      "Representació visual de la composició dels {ledgerName} ingressos",
+      "Representació visual de la composició d'ingressos de {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -44,7 +44,7 @@ const caTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "Representació visual de la composició dels {ledgerName} passius",
+    message: "Representació visual de la composició de passius de {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

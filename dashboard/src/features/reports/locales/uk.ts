@@ -7,19 +7,85 @@ import ukOverview from "../overview/locales/uk";
 import ukExport from "../export/locales/uk";
 
 const ukReportsShared = {
-  "page.reports.hierarchyListDescription": {
+  "page.reports.assetsListTitle": {
+    message: "Список активів",
+    description: "Title for the assets list",
+  },
+  "page.reports.assetsListDescription": {
     message:
-      "Детальна розбивка {ledgerName} {sectionName} за рахунками та товарами",
-    description: "Description for hierarchy list with dynamic section name",
-  },
-  "page.reports.hierarchyListTitle": {
-    message: "Список {sectionName}",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Візуальне представлення складу {ledgerName} {sectionName}",
+      "Детальний розподіл активів у {ledgerName} за рахунками та товарами",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Список зобов’язань",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message:
+      "Детальний розподіл зобов’язань у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Список власного капіталу",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Детальний розподіл власного капіталу у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Список доходів",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message:
+      "Детальний розподіл доходів у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Список витрат",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message:
+      "Детальний розподіл витрат у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Список операційної діяльності",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Детальний розподіл операційної діяльності у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Список інвестиційної діяльності",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Детальний розподіл інвестиційної діяльності у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Список фінансової діяльності",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Детальний розподіл фінансової діяльності у {ledgerName} за рахунками та товарами",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Доходи проти витрат",

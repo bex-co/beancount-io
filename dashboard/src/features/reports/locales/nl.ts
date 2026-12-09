@@ -7,19 +7,85 @@ import nlOverview from "../overview/locales/nl";
 import nlExport from "../export/locales/nl";
 
 const nlReportsShared = {
-  "page.reports.hierarchyListDescription": {
+  "page.reports.assetsListTitle": {
+    message: "Lijst van activa",
+    description: "Title for the assets list",
+  },
+  "page.reports.assetsListDescription": {
     message:
-      "Gedetailleerde uitsplitsing van {ledgerName} {sectionName} per rekening en grondstof",
-    description: "Description for hierarchy list with dynamic section name",
-  },
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName}-lijst",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Visuele weergave van {ledgerName} {sectionName} samenstelling",
+      "Gedetailleerde uitsplitsing van activa in {ledgerName} per rekening en grondstof",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Lijst van passiva",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van passiva in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Lijst van eigen vermogen",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van eigen vermogen in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Lijst van inkomsten",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van inkomsten in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Lijst van uitgaven",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van uitgaven in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Lijst van operationele activiteiten",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van operationele activiteiten in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Lijst van investeringsactiviteiten",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van investeringsactiviteiten in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Lijst van financieringsactiviteiten",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Gedetailleerde uitsplitsing van financieringsactiviteiten in {ledgerName} per rekening en grondstof",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Inkomsten vs uitgaven",

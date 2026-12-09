@@ -854,20 +854,6 @@ const enCommon: Record<string, TranslationEntry> = {
       "Accessible name of the list of accounts under the account search field",
   },
   // Shared across report pages
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName} List",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Visual representation of {ledgerName} {sectionName} composition",
-    description:
-      "Description for hierarchy visualization with dynamic section name",
-  },
-  "page.reports.hierarchyListDescription": {
-    message:
-      "Detailed breakdown of {ledgerName} {sectionName} by account and commodity",
-    description: "Description for hierarchy list with dynamic section name",
-  },
   "common.error": {
     message: "Error",
     description: "Generic error label",

@@ -714,19 +714,6 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
   },
-  "page.reports.hierarchyListDescription": {
-    message: "{ledgerName}의 {sectionName} 계정 및 상품별 상세 분석",
-    description: "Description for hierarchy list with dynamic section name",
-  },
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName} 목록",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "{ledgerName}의 {sectionName} 구성의 시각적 표현",
-    description:
-      "Description for hierarchy visualization with dynamic section name",
-  },
   "common.income": {
     message: "수입",
     description: "Income category in accounting",

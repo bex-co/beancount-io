@@ -7,18 +7,77 @@ import zhOverview from "../overview/locales/zh";
 import zhExport from "../export/locales/zh";
 
 const zhReportsShared = {
-  "page.reports.hierarchyListDescription": {
-    message: "{ledgerName}{sectionName}的详细分解，按账户和商品列示",
-    description: "Description for hierarchy list with dynamic section name",
+  "page.reports.assetsListTitle": {
+    message: "资产列表",
+    description: "Title for the assets list",
   },
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName}列表",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "{ledgerName}{sectionName}组成的可视化表示",
+  "page.reports.assetsListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的资产明细",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "负债列表",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的负债明细",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "权益列表",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的权益明细",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "收入列表",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的收入明细",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "开支列表",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的开支明细",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "经营活动列表",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的经营活动明细",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "投资活动列表",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的投资活动明细",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "筹资活动列表",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message: "按账户和商品列出 {ledgerName} 的筹资活动明细",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "收入与支出",

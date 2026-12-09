@@ -9,7 +9,7 @@ const faTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "نمایش بصری از ترکیب دارایی‌های {ledgerName}",
+    message: "نمایش بصری ترکیب دارایی‌ها در {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,7 @@ const faTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "نمایش بصری از ترکیب حقوق صاحبان سهام {ledgerName}",
+    message: "نمایش بصری ترکیب حقوق صاحبان سهام در {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +25,7 @@ const faTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "نمایش بصری از ترکیب هزینه‌های {ledgerName}",
+    message: "نمایش بصری ترکیب هزینه‌ها در {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +33,7 @@ const faTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "نمایش بصری از ترکیب درآمد {ledgerName}",
+    message: "نمایش بصری ترکیب درآمد در {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +41,7 @@ const faTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "نمایش بصری از ترکیب بدهی‌های {ledgerName}",
+    message: "نمایش بصری ترکیب بدهی‌ها در {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

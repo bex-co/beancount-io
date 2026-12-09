@@ -9,7 +9,8 @@ const deTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Visuelle Darstellung {ledgerName} Vermögenszusammensetzung",
+    message:
+      "Visuelle Darstellung der Zusammensetzung des Vermögens in {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +18,8 @@ const deTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "Visuelle Darstellung {ledgerName} Eigenkapitalzusammensetzung",
+    message:
+      "Visuelle Darstellung der Zusammensetzung des Eigenkapitals in {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +27,8 @@ const deTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "Visuelle Darstellung {ledgerName} Aufwendungszusammensetzung",
+    message:
+      "Visuelle Darstellung der Zusammensetzung der Aufwendungen in {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +36,8 @@ const deTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "Visuelle Darstellung {ledgerName} Ertragszusammensetzung",
+    message:
+      "Visuelle Darstellung der Zusammensetzung der Erträge in {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -42,7 +46,7 @@ const deTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
     message:
-      "Visuelle Darstellung {ledgerName} Verbindlichkeitenzusammensetzung",
+      "Visuelle Darstellung der Zusammensetzung der Verbindlichkeiten in {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

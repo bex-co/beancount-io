@@ -9,7 +9,7 @@ const bgTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Визуално представяне на състава на {ledgerName} активи",
+    message: "Визуално представяне на състава на активите в {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,8 @@ const bgTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "Визуално представяне на състава на {ledgerName} собствен капитал",
+    message:
+      "Визуално представяне на състава на собствения капитал в {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +26,7 @@ const bgTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "Визуално представяне на състава на {ledgerName} разходи",
+    message: "Визуално представяне на състава на разходите в {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +34,7 @@ const bgTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "Визуално представяне на състава на {ledgerName} доходи",
+    message: "Визуално представяне на състава на доходите в {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +42,7 @@ const bgTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "Визуално представяне на състава на {ledgerName} пасиви",
+    message: "Визуално представяне на състава на пасивите в {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

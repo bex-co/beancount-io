@@ -7,19 +7,82 @@ import ruOverview from "../overview/locales/ru";
 import ruExport from "../export/locales/ru";
 
 const ruReportsShared = {
-  "page.reports.hierarchyListDescription": {
-    message:
-      "Подробная разбивка {ledgerName} {sectionName} по счетам и товарам",
-    description: "Description for hierarchy list with dynamic section name",
+  "page.reports.assetsListTitle": {
+    message: "Список активов",
+    description: "Title for the assets list",
   },
-  "page.reports.hierarchyListTitle": {
-    message: "Список {sectionName}",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Визуальное представление состава {ledgerName} {sectionName}",
+  "page.reports.assetsListDescription": {
+    message: "Подробная разбивка активов в {ledgerName} по счетам и товарам",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Список обязательств",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message:
+      "Подробная разбивка обязательств в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Список собственного капитала",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Подробная разбивка собственного капитала в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Список доходов",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message: "Подробная разбивка доходов в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Список расходов",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message: "Подробная разбивка расходов в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Список операционной деятельности",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Подробная разбивка операционной деятельности в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Список инвестиционной деятельности",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Подробная разбивка инвестиционной деятельности в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Список финансовой деятельности",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Подробная разбивка финансовой деятельности в {ledgerName} по счетам и товарам",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Доход vs Expenses",

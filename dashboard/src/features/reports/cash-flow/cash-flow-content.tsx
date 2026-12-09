@@ -49,6 +49,21 @@ import {
   type CashFlowStatement,
 } from "./lib/model";
 
+const activityListMessages = {
+  operating: {
+    title: "page.reports.operatingListTitle",
+    description: "page.reports.operatingListDescription",
+  },
+  investing: {
+    title: "page.reports.investingListTitle",
+    description: "page.reports.investingListDescription",
+  },
+  financing: {
+    title: "page.reports.financingListTitle",
+    description: "page.reports.financingListDescription",
+  },
+} as const;
+
 interface CashFlowContentProps {
   /**
    * The settled statement, or undefined while its read is pending, failed,
@@ -245,12 +260,9 @@ export function CashFlowContent({
     <HierarchyListCard
       data={forests[activity]}
       branchTable={activity}
-      title={t("page.reports.hierarchyListTitle", {
-        sectionName: activityTitles[activity],
-      })}
-      description={t("page.reports.hierarchyListDescription", {
+      title={t(activityListMessages[activity].title)}
+      description={t(activityListMessages[activity].description, {
         ledgerName: ledgerDisplayName,
-        sectionName: activityTitles[activity],
       })}
       primaryCurrency={primaryCurrency}
       conversion={conversion}

@@ -20,7 +20,7 @@ describe("useTranslations Integration (with real i18n)", () => {
 
       // Should replace {ledgerName} with the actual value
       expect(translation).toBe(
-        "Visual representation of My Test Ledger income composition",
+        "Visual representation of the composition of income in My Test Ledger",
       );
       expect(translation).not.toContain("{ledgerName}");
     });
@@ -36,7 +36,7 @@ describe("useTranslations Integration (with real i18n)", () => {
       );
 
       expect(translation).toBe(
-        "Visual representation of Finance 2024 assets composition",
+        "Visual representation of the composition of assets in Finance 2024",
       );
       expect(translation).not.toContain("{ledgerName}");
     });
@@ -44,19 +44,14 @@ describe("useTranslations Integration (with real i18n)", () => {
     it("should interpolate multiple parameters with {param} syntax", () => {
       const { result } = renderHook(() => useTranslations());
 
-      const translation = result.current.t(
-        "page.reports.hierarchyVisualizationDescription",
-        {
-          ledgerName: "Company Ledger",
-          sectionName: "Revenue",
-        },
-      );
+      const translation = result.current.t("journal.openEntryWithContext", {
+        entry: "Payroll",
+        position: 3,
+      });
 
-      expect(translation).toBe(
-        "Visual representation of Company Ledger Revenue composition",
-      );
-      expect(translation).not.toContain("{ledgerName}");
-      expect(translation).not.toContain("{sectionName}");
+      expect(translation).toBe("Open entry Payroll (row 3)");
+      expect(translation).not.toContain("{entry}");
+      expect(translation).not.toContain("{position}");
     });
 
     it("should handle translation without interpolation", () => {
@@ -91,7 +86,9 @@ describe("useTranslations Integration (with real i18n)", () => {
       );
 
       // Should replace with empty string
-      expect(translation).toBe("Visual representation of  income composition");
+      expect(translation).toBe(
+        "Visual representation of the composition of income in ",
+      );
       expect(translation).not.toContain("{ledgerName}");
     });
 
@@ -107,7 +104,7 @@ describe("useTranslations Integration (with real i18n)", () => {
 
       // Should convert number to string
       expect(translation).toBe(
-        "Visual representation of 12345 income composition",
+        "Visual representation of the composition of income in 12345",
       );
     });
 

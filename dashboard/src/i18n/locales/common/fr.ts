@@ -725,21 +725,6 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
   },
-  "page.reports.hierarchyListDescription": {
-    message:
-      "Répartition détaillée de {ledgerName} {sectionName} par compte et matière première",
-    description: "Description for hierarchy list with dynamic section name",
-  },
-  "page.reports.hierarchyListTitle": {
-    message: "Liste {sectionName}",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message:
-      "Représentation visuelle de la composition de {ledgerName} {sectionName}",
-    description:
-      "Description for hierarchy visualization with dynamic section name",
-  },
   "common.income": {
     message: "Revenus",
     description: "Income category in accounting",

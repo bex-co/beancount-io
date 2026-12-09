@@ -404,10 +404,9 @@ export function IncomeStatementContent({
                     data={hierarchies.income}
                     title={t("page.incomeStatement.incomeBreakdown")}
                     description={t(
-                      "page.reports.hierarchyVisualizationDescription",
+                      "page.trialBalance.incomeHierarchyDescription",
                       {
                         ledgerName: ledgerDisplayName,
-                        sectionName: t("common.income"),
                       },
                     )}
                     hierarchyTitle={t("common.income")}
@@ -420,10 +419,9 @@ export function IncomeStatementContent({
                     data={hierarchies.expenses}
                     title={t("page.incomeStatement.expensesBreakdown")}
                     description={t(
-                      "page.reports.hierarchyVisualizationDescription",
+                      "page.trialBalance.expensesHierarchyDescription",
                       {
                         ledgerName: ledgerDisplayName,
-                        sectionName: t("common.expenses"),
                       },
                     )}
                     hierarchyTitle={t("common.expenses")}
@@ -442,12 +440,9 @@ export function IncomeStatementContent({
             <HierarchyListCard
               data={hierarchies.income}
               branchTable="income"
-              title={t("page.reports.hierarchyListTitle", {
-                sectionName: t("common.income"),
-              })}
-              description={t("page.reports.hierarchyListDescription", {
+              title={t("page.reports.incomeListTitle")}
+              description={t("page.reports.incomeListDescription", {
                 ledgerName: ledgerDisplayName,
-                sectionName: t("common.income"),
               })}
               primaryCurrency={primaryCurrency}
               conversion={conversion}
@@ -459,12 +454,9 @@ export function IncomeStatementContent({
             <HierarchyListCard
               data={hierarchies.expenses}
               branchTable="expenses"
-              title={t("page.reports.hierarchyListTitle", {
-                sectionName: t("common.expenses"),
-              })}
-              description={t("page.reports.hierarchyListDescription", {
+              title={t("page.reports.expensesListTitle")}
+              description={t("page.reports.expensesListDescription", {
                 ledgerName: ledgerDisplayName,
-                sectionName: t("common.expenses"),
               })}
               primaryCurrency={primaryCurrency}
               conversion={conversion}

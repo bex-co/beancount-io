@@ -38,13 +38,12 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string, values?: { sectionName?: string; accounts?: string }) => {
+    t: (key: string, values?: { accounts?: string }) => {
       if (key === "common.netProfit") return "Net Profit";
       if (key === "common.income") return "Income";
       if (key === "common.expenses") return "Expenses";
-      if (key === "page.reports.hierarchyListTitle") {
-        return `${values?.sectionName} List`;
-      }
+      if (key === "page.reports.incomeListTitle") return "Income List";
+      if (key === "page.reports.expensesListTitle") return "Expenses List";
       if (key === "common.noDataFound") return "No data found.";
       if (values?.accounts) return `${key} ${values.accounts}`;
       return key;

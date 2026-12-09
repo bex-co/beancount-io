@@ -9,7 +9,7 @@ const koTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "{ledgerName} 자산 구성의 시각적 표현",
+    message: "{ledgerName}의 자산 구성을 시각적으로 보여 줍니다.",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,7 @@ const koTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "{ledgerName} 자본 구성의 시각적 표현",
+    message: "{ledgerName}의 자본 구성을 시각적으로 보여 줍니다.",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +25,7 @@ const koTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "{ledgerName} 지출 구성의 시각적 표현",
+    message: "{ledgerName}의 지출 구성을 시각적으로 보여 줍니다.",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +33,7 @@ const koTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "{ledgerName} 수입 구성의 시각적 표현",
+    message: "{ledgerName}의 수입 구성을 시각적으로 보여 줍니다.",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +41,7 @@ const koTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "{ledgerName} 부채 구성의 시각적 표현",
+    message: "{ledgerName}의 부채 구성을 시각적으로 보여 줍니다.",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

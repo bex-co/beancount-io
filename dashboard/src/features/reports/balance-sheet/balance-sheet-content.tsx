@@ -386,10 +386,9 @@ export function BalanceSheetContent({
                     data={hierarchies.assets}
                     title={t("page.balanceSheet.assetsBreakdown")}
                     description={t(
-                      "page.reports.hierarchyVisualizationDescription",
+                      "page.trialBalance.assetsHierarchyDescription",
                       {
                         ledgerName: ledgerDisplayName,
-                        sectionName: t("common.assets"),
                       },
                     )}
                     hierarchyTitle={t("common.assets")}
@@ -401,10 +400,9 @@ export function BalanceSheetContent({
                     data={hierarchies.liabilities}
                     title={t("page.balanceSheet.liabilitiesBreakdown")}
                     description={t(
-                      "page.reports.hierarchyVisualizationDescription",
+                      "page.trialBalance.liabilitiesHierarchyDescription",
                       {
                         ledgerName: ledgerDisplayName,
-                        sectionName: t("common.liabilities"),
                       },
                     )}
                     hierarchyTitle={t("common.liabilities")}
@@ -417,10 +415,9 @@ export function BalanceSheetContent({
                     data={hierarchies.equity}
                     title={t("page.balanceSheet.equityBreakdown")}
                     description={t(
-                      "page.reports.hierarchyVisualizationDescription",
+                      "page.trialBalance.equityHierarchyDescription",
                       {
                         ledgerName: ledgerDisplayName,
-                        sectionName: t("common.equity"),
                       },
                     )}
                     hierarchyTitle={t("common.equity")}
@@ -441,12 +438,9 @@ export function BalanceSheetContent({
           <HierarchyListCard
             data={hierarchies.assets}
             branchTable="assets"
-            title={t("page.reports.hierarchyListTitle", {
-              sectionName: t("common.assets"),
-            })}
-            description={t("page.reports.hierarchyListDescription", {
+            title={t("page.reports.assetsListTitle")}
+            description={t("page.reports.assetsListDescription", {
               ledgerName: ledgerDisplayName,
-              sectionName: t("common.assets"),
             })}
             primaryCurrency={primaryCurrency}
             conversion={conversion}
@@ -458,12 +452,9 @@ export function BalanceSheetContent({
             <HierarchyListCard
               data={hierarchies.liabilities}
               branchTable="liabilities"
-              title={t("page.reports.hierarchyListTitle", {
-                sectionName: t("common.liabilities"),
-              })}
-              description={t("page.reports.hierarchyListDescription", {
+              title={t("page.reports.liabilitiesListTitle")}
+              description={t("page.reports.liabilitiesListDescription", {
                 ledgerName: ledgerDisplayName,
-                sectionName: t("common.liabilities"),
               })}
               primaryCurrency={primaryCurrency}
               conversion={conversion}
@@ -473,12 +464,9 @@ export function BalanceSheetContent({
             <HierarchyListCard
               data={hierarchies.equity}
               branchTable="equity"
-              title={t("page.reports.hierarchyListTitle", {
-                sectionName: t("common.equity"),
-              })}
-              description={t("page.reports.hierarchyListDescription", {
+              title={t("page.reports.equityListTitle")}
+              description={t("page.reports.equityListDescription", {
                 ledgerName: ledgerDisplayName,
-                sectionName: t("common.equity"),
               })}
               primaryCurrency={primaryCurrency}
               conversion={conversion}

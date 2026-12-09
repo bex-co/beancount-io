@@ -701,19 +701,6 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Accessible name and tooltip of a #tag or ^link on a Journal row that adds it to the filter of the list it is in; {mark} is the tag or link, prefix included",
   },
-  "page.reports.hierarchyListDescription": {
-    message: "{ledgerName}{sectionName}的详细分解，按账户和商品列示",
-    description: "Description for hierarchy list with dynamic section name",
-  },
-  "page.reports.hierarchyListTitle": {
-    message: "{sectionName}列表",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "{ledgerName}{sectionName}组成的可视化表示",
-    description:
-      "Description for hierarchy visualization with dynamic section name",
-  },
   "common.income": {
     message: "收入",
     description: "Income category in accounting",

@@ -9,7 +9,7 @@ const zhTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "{ledgerName}资产构成的可视化表示",
+    message: "图示 {ledgerName} 的资产构成",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +17,7 @@ const zhTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "{ledgerName}权益构成的可视化表示",
+    message: "图示 {ledgerName} 的权益构成",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +25,7 @@ const zhTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "{ledgerName}支出构成的可视化表示",
+    message: "图示 {ledgerName} 的开支构成",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +33,7 @@ const zhTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "{ledgerName}收入构成的可视化表示",
+    message: "图示 {ledgerName} 的收入构成",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +41,7 @@ const zhTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "{ledgerName}负债构成的可视化表示",
+    message: "图示 {ledgerName} 的负债构成",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

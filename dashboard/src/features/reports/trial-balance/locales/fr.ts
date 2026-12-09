@@ -9,7 +9,8 @@ const frTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Représentation visuelle de la composition de {ledgerName} actifs",
+    message:
+      "Représentation visuelle de la composition des actifs de {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -18,7 +19,7 @@ const frTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.equityHierarchyDescription": {
     message:
-      "Représentation visuelle de la composition de {ledgerName} capitaux propres",
+      "Représentation visuelle de la composition des capitaux propres de {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -27,7 +28,7 @@ const frTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.expensesHierarchyDescription": {
     message:
-      "Représentation visuelle de la composition de {ledgerName} dépenses",
+      "Représentation visuelle de la composition des dépenses de {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -36,7 +37,7 @@ const frTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.incomeHierarchyDescription": {
     message:
-      "Représentation visuelle de la composition de {ledgerName} revenus",
+      "Représentation visuelle de la composition des revenus de {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -45,7 +46,7 @@ const frTrialBalance: Record<string, TranslationEntry> = {
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
     message:
-      "Représentation visuelle de la composition de {ledgerName} passifs",
+      "Représentation visuelle de la composition des passifs de {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {

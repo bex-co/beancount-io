@@ -22,7 +22,8 @@ const enTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Visual representation of {ledgerName} assets composition",
+    message:
+      "Visual representation of the composition of assets in {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -30,7 +31,8 @@ const enTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "Visual representation of {ledgerName} liabilities composition",
+    message:
+      "Visual representation of the composition of liabilities in {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -38,7 +40,8 @@ const enTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "Visual representation of {ledgerName} income composition",
+    message:
+      "Visual representation of the composition of income in {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -46,7 +49,8 @@ const enTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "Visual representation of {ledgerName} expenses composition",
+    message:
+      "Visual representation of the composition of expenses in {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -54,7 +58,8 @@ const enTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "Visual representation of {ledgerName} equity composition",
+    message:
+      "Visual representation of the composition of equity in {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.valuationAdjustment": {

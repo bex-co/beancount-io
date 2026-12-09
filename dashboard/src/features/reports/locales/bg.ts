@@ -7,19 +7,81 @@ import bgOverview from "../overview/locales/bg";
 import bgExport from "../export/locales/bg";
 
 const bgReportsShared = {
-  "page.reports.hierarchyListDescription": {
-    message:
-      "Подробна разбивка на {ledgerName} {sectionName} по сметка и стока",
-    description: "Description for hierarchy list with dynamic section name",
+  "page.reports.assetsListTitle": {
+    message: "Списък на активите",
+    description: "Title for the assets list",
   },
-  "page.reports.hierarchyListTitle": {
-    message: "Списък {sectionName}",
-    description: "Title for hierarchy list card with dynamic section name",
-  },
-  "page.reports.hierarchyVisualizationDescription": {
-    message: "Визуално представяне на състава на {ledgerName} {sectionName}",
+  "page.reports.assetsListDescription": {
+    message: "Подробна разбивка на активите в {ledgerName} по сметка и стока",
     description:
-      "Description for hierarchy visualization with dynamic section name",
+      "Description for the assets list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.liabilitiesListTitle": {
+    message: "Списък на пасивите",
+    description: "Title for the liabilities list",
+  },
+  "page.reports.liabilitiesListDescription": {
+    message: "Подробна разбивка на пасивите в {ledgerName} по сметка и стока",
+    description:
+      "Description for the liabilities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.equityListTitle": {
+    message: "Списък на собствения капитал",
+    description: "Title for the equity list",
+  },
+  "page.reports.equityListDescription": {
+    message:
+      "Подробна разбивка на собствения капитал в {ledgerName} по сметка и стока",
+    description:
+      "Description for the equity list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.incomeListTitle": {
+    message: "Списък на доходите",
+    description: "Title for the income list",
+  },
+  "page.reports.incomeListDescription": {
+    message: "Подробна разбивка на доходите в {ledgerName} по сметка и стока",
+    description:
+      "Description for the income list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.expensesListTitle": {
+    message: "Списък на разходите",
+    description: "Title for the expenses list",
+  },
+  "page.reports.expensesListDescription": {
+    message: "Подробна разбивка на разходите в {ledgerName} по сметка и стока",
+    description:
+      "Description for the expenses list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.operatingListTitle": {
+    message: "Списък на оперативната дейност",
+    description: "Title for the operating activities list",
+  },
+  "page.reports.operatingListDescription": {
+    message:
+      "Подробна разбивка на оперативната дейност в {ledgerName} по сметка и стока",
+    description:
+      "Description for the operating activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.investingListTitle": {
+    message: "Списък на инвестиционната дейност",
+    description: "Title for the investing activities list",
+  },
+  "page.reports.investingListDescription": {
+    message:
+      "Подробна разбивка на инвестиционната дейност в {ledgerName} по сметка и стока",
+    description:
+      "Description for the investing activities list. {ledgerName} is the ledger name.",
+  },
+  "page.reports.financingListTitle": {
+    message: "Списък на финансовата дейност",
+    description: "Title for the financing activities list",
+  },
+  "page.reports.financingListDescription": {
+    message:
+      "Подробна разбивка на финансовата дейност в {ledgerName} по сметка и стока",
+    description:
+      "Description for the financing activities list. {ledgerName} is the ledger name.",
   },
   "page.reports.incomeVsExpenses": {
     message: "Доходи срещу разходи",

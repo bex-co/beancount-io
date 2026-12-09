@@ -9,7 +9,8 @@ const skTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for assets hierarchy card",
   },
   "page.trialBalance.assetsHierarchyDescription": {
-    message: "Vizuálna reprezentácia zloženia {ledgerName} aktív",
+    message:
+      "Vizuálne znázornenie zloženia aktív v účtovnej knihe {ledgerName}",
     description: "Description for assets hierarchy visualization",
   },
   "page.trialBalance.equityHierarchy": {
@@ -17,7 +18,8 @@ const skTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for equity hierarchy card",
   },
   "page.trialBalance.equityHierarchyDescription": {
-    message: "Vizuálna reprezentácia zloženia {ledgerName} vlastného imania",
+    message:
+      "Vizuálne znázornenie zloženia vlastného imania v účtovnej knihe {ledgerName}",
     description: "Description for equity hierarchy visualization",
   },
   "page.trialBalance.expensesHierarchy": {
@@ -25,7 +27,8 @@ const skTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for expenses hierarchy card",
   },
   "page.trialBalance.expensesHierarchyDescription": {
-    message: "Vizuálna reprezentácia zloženia {ledgerName} výdavkov",
+    message:
+      "Vizuálne znázornenie zloženia výdavkov v účtovnej knihe {ledgerName}",
     description: "Description for expenses hierarchy visualization",
   },
   "page.trialBalance.incomeHierarchy": {
@@ -33,7 +36,8 @@ const skTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for income hierarchy card",
   },
   "page.trialBalance.incomeHierarchyDescription": {
-    message: "Vizuálna reprezentácia zloženia {ledgerName} príjmov",
+    message:
+      "Vizuálne znázornenie zloženia príjmov v účtovnej knihe {ledgerName}",
     description: "Description for income hierarchy visualization",
   },
   "page.trialBalance.liabilitiesHierarchy": {
@@ -41,7 +45,8 @@ const skTrialBalance: Record<string, TranslationEntry> = {
     description: "Title for liabilities hierarchy card",
   },
   "page.trialBalance.liabilitiesHierarchyDescription": {
-    message: "Vizuálna reprezentácia zloženia {ledgerName} záväzkov",
+    message:
+      "Vizuálne znázornenie zloženia pasív v účtovnej knihe {ledgerName}",
     description: "Description for liabilities hierarchy visualization",
   },
   "page.trialBalance.noData": {
