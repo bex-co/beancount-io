@@ -9,6 +9,7 @@ otherwise own their queries and render honest pending states:
 | --- | --- | --- |
 | `/ledger/$owner/$name` (layout) | `GetLedger` — its failure is the route error (not found, private) | `GetLedgerEntriesCountPerType` — `DirectiveUsageIndicator` (owner-only sidebar gauge) renders nothing until the real count exists, so there is never a false `0 / max` |
 | `/ledger/$owner/$name/` (overview) | `GetLedgerOverview` and `GetLedgerOverviewValuation` — both are primary; the page owns report failure states. Initial public SSR additionally settles `GetLedgerFile` within a 1,000 ms file-read deadline after access is resolved. | Private/client-navigation README, and `GetLedgerAccountMeta` (`useAccountMeta` → cash-flow Sankey, explicit pending state, heuristics only after a failure) |
+| `/ledger/$owner/$name/statistics` | `GetLedgerPostingsPerAccount`, `GetLedgerAccountLastEntries` and `GetLedgerEntriesCountPerType` under the shared filters — the three tables are the page, and two of them run one row per account, so no loading state can hold their height (a cold load shifted by CLS 0.22–0.35 before, w3-routine/694); each section owns its failure state | `GetLedgerAccounts` (sidebar; links Postings per Account rows once it lands) |
 
 In the browser the overview loader starts README and account metadata
 alongside the overview through `prefetchOptionalQuery`, so on client
