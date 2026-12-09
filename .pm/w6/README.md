@@ -488,7 +488,6 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 ## Inbox
 
-- [049](./blocked/049.md) — Show readable precision in BQL query results while keeping exports exact (A2; 45–60m) ← from w5/1483, user routed to w6 via /pmx. **Blocked:** the production dashboard deploy and fixture verification.
 
 - [048](blocked/048.md) — Original PR18050 now carries the genuine claimed-source badge; external commit4085ade and upstream check pass on Nov18, with `has-glama`. **blocked:** supported real source evaluation/feedback, worker browser-control recovery where needed, then maintainer merge. Login/claim and missing-badge gates are cleared; no repeat owner login action is pending.
 
