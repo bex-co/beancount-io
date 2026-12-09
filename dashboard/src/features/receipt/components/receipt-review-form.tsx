@@ -36,6 +36,7 @@ import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import {
   exceedsLedgerDigits,
   isPositiveDecimalNumber,
+  parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
 import { beancountString } from "@/common/lib/beancount/quoted-string";
 import { amountText } from "@/common/lib/beancount/typed-amount";
@@ -44,6 +45,7 @@ import type {
   ReviewFormData,
 } from "../hooks/use-receipt-workflow";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
 
 // Keep the receipt's `yyyy-MM-dd` date as that exact day, defaulting to today
 // when it's missing or invalid (e.g. the receipt had no printed date, so the
@@ -52,6 +54,17 @@ function toReviewDate(value: string | null): string {
   return (
     (value && parseStrictCalendarDate(value, ISO_PATTERN)) || todayIsoDate()
   );
+}
+
+function toReviewAmount(amount: number, currency: string): string {
+  const decimal = parseDecimalNumber(String(Math.abs(amount)));
+  if (decimal === null) return "";
+
+  const minorDigits = currencyMinorDigits(currency) ?? 0;
+  const [whole, fraction = ""] = decimal.split(".");
+  return fraction.length < minorDigits
+    ? `${whole}.${fraction.padEnd(minorDigits, "0")}`
+    : decimal;
 }
 
 interface ReceiptReviewFormProps {
@@ -126,7 +139,7 @@ export function ReceiptReviewForm({
       date: toReviewDate(parsed.date),
       payee: parsed.payee,
       description: parsed.description,
-      amount: Math.abs(parsed.amount).toFixed(2),
+      amount: toReviewAmount(parsed.amount, primaryCurrency),
       currency: primaryCurrency,
       expenseAccount: parsed.targetAccount ?? "",
       paymentAccount: parsed.sourceAccount ?? "",

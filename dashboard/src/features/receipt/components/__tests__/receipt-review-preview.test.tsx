@@ -27,7 +27,7 @@ vi.mock("@/common/components/ledger-comboboxes", () => ({
   ),
 }));
 
-function renderReview() {
+function renderReview(amount = -12.5, currency = "USD") {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const view = render(
     <ReceiptReviewForm
@@ -36,18 +36,18 @@ function renderReview() {
         date: "2026-08-01",
         payee: "Cafe",
         description: "Coffee",
-        amount: -12.5,
+        amount,
         sourceAccount: "Assets:Cash",
         targetAccount: "Expenses:Food",
       }}
-      primaryCurrency="USD"
+      primaryCurrency={currency}
       onSubmit={onSubmit}
       onReset={() => {}}
     />,
   );
-  const header = () =>
-    view.container.querySelector("pre")?.textContent?.split("\n")[0];
-  return { onSubmit, header };
+  const preview = () => view.container.querySelector("pre")?.textContent;
+  const header = () => preview()?.split("\n")[0];
+  return { onSubmit, header, preview };
 }
 
 /** The Preview writes the reader's text as valid Beancount strings (w4/981). */
@@ -90,6 +90,37 @@ describe("ReceiptReviewForm preview strings", () => {
 
 /** The amount field accepts the precision the review's schema does (w4/982). */
 describe("ReceiptReviewForm amount precision", () => {
+  it.each([
+    [12.345, "USD", "12.345"],
+    [12.345, "KWD", "12.345"],
+    [1500, "JPY", "1500"],
+    [42.5, "USD", "42.50"],
+    [1500, "USD", "1500.00"],
+    [0.00045, "BTC", "0.00045"],
+    [4.5e-7, "BTC", "0.00000045"],
+  ] as const)(
+    "prefills %s %s as %s in the amount, preview and submission",
+    async (parsedAmount, currency, expected) => {
+      const { onSubmit, preview } = renderReview(parsedAmount, currency);
+      expect(screen.getByRole("spinbutton", { name: "Amount" })).toHaveValue(
+        expected,
+      );
+      expect(preview()?.split("\n").slice(1)).toEqual([
+        `  Expenses:Food  ${expected} ${currency}`,
+        `  Assets:Cash  -${expected} ${currency}`,
+      ]);
+
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Record Transaction" }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+      expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+        amount: expected,
+        currency,
+      });
+    },
+  );
+
   it.each(["12.345", "0.00000001", "12.34", "12.50"])(
     "lets %s through native validation and records it exactly",
     async (amount) => {
