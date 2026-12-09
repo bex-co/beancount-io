@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerAccountJournalDocument,
   GetLedgerAccountReportDocument,
 } from "@/graphql/definitions";
@@ -69,6 +70,9 @@ vi.mock("@/common/components/responsive-tab-trigger-list", () => ({
 describe("AccountPage narrow report selectors", () => {
   beforeEach(() => {
     vi.mocked(useQuery).mockImplementation((document) => {
+      if (document === GetLedgerAccountDirectivesDocument) {
+        return { data: { getLedgerAccountDirectives: [] } } as never;
+      }
       if (document === GetLedgerAccountJournalDocument) {
         return {
           data: {

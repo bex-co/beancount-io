@@ -1,5 +1,6 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { AccountPath } from "@/common/components/account-name";
+import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import { RelatedLinks } from "@/common/components/related-links";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
@@ -17,6 +18,7 @@ import type { ConversionOption } from "@/common/types/chart";
 import { ConversionSelect } from "@/common/components/conversion-select";
 import { DollarSign, Activity } from "lucide-react";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerAccountReportDocument,
   GetLedgerAccountJournalDocument,
   type GetLedgerAccountJournalQuery,
@@ -458,6 +460,20 @@ export default function AccountPage() {
     from: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+  const {
+    data: directives,
+    loading: directivesLoading,
+    error: directivesError,
+  } = useQuery(GetLedgerAccountDirectivesDocument, {
+    variables: { ledgerId },
+    fetchPolicy: "cache-first",
+  });
+  const closedAt =
+    !directivesLoading && !directivesError
+      ? directives?.getLedgerAccountDirectives?.find(
+          (item) => item.account === accountName,
+        )?.closedAt
+      : undefined;
   const { searchParams, setSearchParams } = useLedgerSearchParams();
   const { time, account, filter } = searchParams;
   const hasLedgerFilters = Boolean(time || account || filter);
@@ -552,20 +568,26 @@ export default function AccountPage() {
   const settledReport = settled.pending ? undefined : settled.data;
   // A long segment can be only a few pixels wider than the phone's heading.
   // Tighter tracking keeps it together while retaining the heading's size.
-  const accountTitle = (
-    <AccountPath account={accountName} className="max-sm:tracking-tighter" />
+  const heading = (
+    <LedgerPageHeading
+      title={
+        <AccountPath
+          account={accountName}
+          className="max-sm:tracking-tighter"
+        />
+      }
+      status={closedAt ? <ClosedAccountMark closedAt={closedAt} /> : undefined}
+      description={t("common.pageDescription.account", {
+        ledgerName: ledgerDisplayName ?? ledgerName,
+      })}
+    />
   );
 
   if (reportRetry.failure) {
     // The account stays the page's name above the error (w5/1233).
     return (
       <LedgerPage className="space-y-5 sm:space-y-6">
-        <LedgerPageHeading
-          title={accountTitle}
-          description={t("common.pageDescription.account", {
-            ledgerName: ledgerDisplayName ?? ledgerName,
-          })}
-        />
+        {heading}
         <PageErrorState
           title={t("page.accountReport.title")}
           error={reportRetry.failure}
@@ -605,12 +627,7 @@ export default function AccountPage() {
   if (!accountReportData) {
     return (
       <LedgerPage className="space-y-5 sm:space-y-6">
-        <LedgerPageHeading
-          title={accountTitle}
-          description={t("common.pageDescription.account", {
-            ledgerName: ledgerDisplayName ?? ledgerName,
-          })}
-        />
+        {heading}
         <ReportEmptyState Icon={Activity} message={emptyReportMessage}>
           {clearLedgerFilters && (
             <Button
@@ -666,12 +683,7 @@ export default function AccountPage() {
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
-      <LedgerPageHeading
-        title={accountTitle}
-        description={t("common.pageDescription.account", {
-          ledgerName: ledgerDisplayName ?? ledgerName,
-        })}
-      />
+      {heading}
       {/* Chart Tabs with Improved Layout */}
       <PeriodDataDisclosures value={periodData}>
         <Tabs

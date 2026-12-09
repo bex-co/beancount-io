@@ -11,11 +11,10 @@ const { chartProps, reportState, filterProps, journalReads } = vi.hoisted(
   }),
 );
 
-// The page runs two reads. Only the report's state is under test; the journal
-// below owns its own, and must stay mounted while the chart is pending.
+// The journal owns its read and stays mounted while the chart is pending.
 vi.mock("@apollo/client/react", () => ({
   useQuery: (
-    document: { __reportQuery?: boolean },
+    document: { __reportQuery?: boolean; __directivesQuery?: boolean },
     options?: { variables?: { query?: Record<string, unknown> } },
   ) => {
     if (document?.__reportQuery) {
@@ -26,6 +25,9 @@ vi.mock("@apollo/client/react", () => ({
         error: undefined,
         ...reportState.current,
       };
+    }
+    if (document?.__directivesQuery) {
+      return { data: { getLedgerAccountDirectives: [] } };
     }
     journalReads.push(options?.variables?.query ?? {});
     return {
@@ -44,7 +46,11 @@ vi.mock("@apollo/client/react", () => ({
 
 vi.mock("@/graphql/definitions", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, GetLedgerAccountReportDocument: { __reportQuery: true } };
+  return {
+    ...actual,
+    GetLedgerAccountReportDocument: { __reportQuery: true },
+    GetLedgerAccountDirectivesDocument: { __directivesQuery: true },
+  };
 });
 
 vi.mock("@tanstack/react-router", () => ({

@@ -89,6 +89,11 @@ function setup() {
     link: new ApolloLink(
       (operation) =>
         new Observable((observer) => {
+          if (operation.operationName === "GetLedgerAccountDirectives") {
+            observer.next({ data: { getLedgerAccountDirectives: [] } });
+            observer.complete();
+            return;
+          }
           if (operation.operationName === "GetLedgerAccountJournal") {
             journalReads += 1;
             observer.next({

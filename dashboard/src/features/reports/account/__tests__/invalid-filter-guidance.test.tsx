@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useQuery } from "@apollo/client/react";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerAccountJournalDocument,
   GetLedgerAccountReportDocument,
 } from "@/graphql/definitions";
@@ -76,7 +77,10 @@ const badUserInput = new CombinedGraphQLErrors({
 
 function renderWithReportError(error: unknown) {
   vi.mocked(useQuery).mockImplementation((document) => {
-    if (document === GetLedgerAccountJournalDocument) {
+    if (
+      document === GetLedgerAccountDirectivesDocument ||
+      document === GetLedgerAccountJournalDocument
+    ) {
       return {
         data: undefined,
         previousData: undefined,

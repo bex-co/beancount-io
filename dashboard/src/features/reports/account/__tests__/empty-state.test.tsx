@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerAccountJournalDocument,
   GetLedgerAccountReportDocument,
 } from "@/graphql/definitions";
@@ -12,6 +13,20 @@ const filters = vi.hoisted(() => ({
   setSearchParams: vi.fn(),
 }));
 const accountName = "Liabilities:Current:SafeguardingCustomerCryptoLiabilities";
+const closedAccount = "Assets:OldCard";
+const openAccount = "Assets:Bank";
+const closedAt = "2025-04-01";
+const directives = [
+  { account: closedAccount, closedAt },
+  { account: openAccount, closedAt: null },
+];
+let routeAccount: string;
+let reportAvailable: boolean;
+let directivesResult: {
+  data?: { getLedgerAccountDirectives: typeof directives };
+  loading?: boolean;
+  error?: Error;
+};
 const search = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 let entries: Array<{ date: string; balance: Record<string, string> }>;
 
@@ -22,7 +37,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({
     ledgerOwner: "demo",
     ledgerName: "empty",
-    accountName,
+    accountName: routeAccount,
   }),
   useSearch: () => search.value,
   useNavigate: () => vi.fn(),
@@ -59,8 +74,14 @@ describe("AccountPage empty chart state", () => {
     filters.searchParams = { account: "", filter: "", time: "" };
     filters.setSearchParams.mockClear();
     search.value = {};
+    routeAccount = accountName;
+    reportAvailable = true;
+    directivesResult = { data: { getLedgerAccountDirectives: directives } };
     entries = [{ date: "2024-06-01", balance: { USD: "-2850" } }];
     vi.mocked(useQuery).mockImplementation((document) => {
+      if (document === GetLedgerAccountDirectivesDocument) {
+        return directivesResult as never;
+      }
       if (document === GetLedgerAccountJournalDocument) {
         return {
           data: {
@@ -83,18 +104,69 @@ describe("AccountPage empty chart state", () => {
 
       expect(document).toBe(GetLedgerAccountReportDocument);
       return {
-        data: {
-          getLedgerAccountReport: {
-            accountBalanceData: [{ date: "2026-07-31", balance: { USD: "0" } }],
-            intervalTotalsData: [],
-            linechartData: entries,
-          },
-        },
+        data: reportAvailable
+          ? {
+              getLedgerAccountReport: {
+                accountBalanceData: [
+                  { date: "2026-07-31", balance: { USD: "0" } },
+                ],
+                intervalTotalsData: [],
+                linechartData: entries,
+              },
+            }
+          : undefined,
         previousData: undefined,
         loading: false,
         error: undefined,
       } as never;
     });
+  });
+
+  it.each([true, false])(
+    "shows the exact close date beside the account heading when report data is present = %s",
+    (hasReport) => {
+      routeAccount = closedAccount;
+      reportAvailable = hasReport;
+      render(<AccountPage />);
+
+      const heading = screen.getByRole("heading", {
+        level: 1,
+        name: closedAccount,
+      });
+      const section = within(heading.parentElement!);
+      expect(section.getByText("Closed", { exact: true })).toBeVisible();
+      expect(section.getByText(closedAt)).toHaveAttribute("datetime", closedAt);
+    },
+  );
+
+  it.each([openAccount, "Assets"])("omits the mark for %s", (account) => {
+    routeAccount = account;
+    render(<AccountPage />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: account }),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Closed", { exact: true }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["pending", { loading: true }],
+    ["failed", { error: new Error("Network error") }],
+  ])("keeps the report usable while the directives read is %s", (_, result) => {
+    routeAccount = closedAccount;
+    directivesResult = result;
+    render(<AccountPage />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: closedAccount }),
+    ).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Account Balance" })).toBeVisible();
+    expect(screen.getByText("Account Journal")).toBeVisible();
+    expect(
+      screen.queryByText("Closed", { exact: true }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps interval controls and journal when chart aggregates are zero", () => {

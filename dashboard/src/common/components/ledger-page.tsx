@@ -39,6 +39,7 @@ export function LedgerPage({
  */
 export function LedgerPageHeading({
   title,
+  status,
   context,
   meta,
   description,
@@ -46,6 +47,8 @@ export function LedgerPageHeading({
   className,
 }: {
   title: ReactNode;
+  /** A status associated with the title, outside the heading's name. */
+  status?: ReactNode;
   /** The ledger's name, as the ledger gives it. */
   context?: string;
   /** What the page holds, once known; left out while it loads. */
@@ -55,6 +58,11 @@ export function LedgerPageHeading({
   actions?: ReactNode;
   className?: string;
 }) {
+  const heading = (
+    <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+      {title}
+    </h1>
+  );
   return (
     <div
       className={cn(
@@ -63,9 +71,14 @@ export function LedgerPageHeading({
       )}
     >
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-          {title}
-        </h1>
+        {status ? (
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            {heading}
+            {status}
+          </div>
+        ) : (
+          heading
+        )}
         {context ? (
           <p className="mt-0.5 truncate text-sm text-muted-foreground tabular-nums">
             <span dir="auto">{context}</span>

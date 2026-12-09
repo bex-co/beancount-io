@@ -31,7 +31,7 @@ import {
 } from "@/common/components/ui/table";
 import { Input } from "@/common/components/ui/input";
 import { Button } from "@/common/components/ui/button";
-import { Badge } from "@/common/components/ui/badge";
+import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -286,22 +286,6 @@ interface AccountRowProps {
   onClose: (account: AccountDirective, returnFocusTo: HTMLElement) => void;
 }
 
-/** Open is the norm and goes unsaid; a closed account says when it closed. */
-function ClosedMark({ closedAt }: { closedAt: string }) {
-  const { t } = useTranslations();
-  return (
-    <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-      <Badge
-        variant="outline"
-        className="border-border bg-muted/50 px-1.5 py-0 text-muted-foreground"
-      >
-        {t("page.accounts.closed")}
-      </Badge>
-      <span className="tabular-nums">{closedAt}</span>
-    </span>
-  );
-}
-
 function AccountActions({
   account,
   ledgerOwner,
@@ -468,7 +452,7 @@ export function AccountRow({
           )}
           {account.closedAt && (
             <div className="col-span-2">
-              <ClosedMark closedAt={account.closedAt} />
+              <ClosedAccountMark closedAt={account.closedAt} />
             </div>
           )}
         </div>
