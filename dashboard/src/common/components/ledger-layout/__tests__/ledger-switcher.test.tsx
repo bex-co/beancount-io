@@ -5,6 +5,7 @@ import {
   render as renderComponent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import {
   RouterContextProvider,
@@ -227,6 +228,68 @@ describe("LedgerSwitcher", () => {
     await waitFor(() => {
       expect(currentRows()).toEqual(["open_ledger/ledger-2 ledger-2"]);
     });
+  });
+
+  it("shows and announces each owner when a search finds same-named ledgers", async () => {
+    const owners = ["alice-synth", "zed-synth"];
+    const listLedgers = makeLedgers(2).map((ledger, index) => ({
+      ...ledger,
+      id: `${owners[index]}/household`,
+      fullName: `${owners[index]}/household`,
+      name: "household",
+      private: true,
+    }));
+    vi.mocked(apolloClient.useQuery).mockReturnValue({
+      data: { listLedgers },
+      loading: false,
+    } as ReturnType<typeof apolloClient.useQuery>);
+    const user = userEvent.setup();
+    const router = await render(
+      <SidebarProvider>
+        <LedgerSwitcher
+          currentLedgerId="open_ledger/ledger-1"
+          currentLedgerName="ledger-1"
+        />
+      </SidebarProvider>,
+    );
+    const trigger = screen.getByRole("combobox", {
+      name: "ledger-1 — switch ledger",
+    });
+    await user.click(trigger);
+    const picker = within(
+      screen.getByRole("dialog", { name: "Select a ledger" }),
+    );
+    const search = picker.getByRole("combobox");
+    for (const owner of owners) {
+      expect(
+        picker.getByRole("option", { name: `Go to ${owner}'s account` }),
+      ).toBeVisible();
+    }
+
+    await user.type(search, "house");
+    expect(picker.getAllByRole("option")).toHaveLength(2);
+    for (const owner of owners) {
+      const option = picker.getByRole("option", {
+        name: `household, ${owner}, Private`,
+      });
+      expect(within(option).getByText(owner)).toBeVisible();
+      expect(within(option).getByText(owner)).toHaveAttribute("dir", "auto");
+      expect(option).toHaveAttribute(
+        "href",
+        `/ledger/${owner}/household/journal`,
+      );
+    }
+
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/ledger/zed-synth/household/journal",
+      ),
+    );
+    await user.click(trigger);
+    expect(
+      screen.getByRole("option", { name: "Go to alice-synth's account" }),
+    ).toBeVisible();
   });
 
   it("closes the narrow sidebar drawer after selecting another ledger", async () => {

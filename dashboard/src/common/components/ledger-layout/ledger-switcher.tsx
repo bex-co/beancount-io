@@ -116,6 +116,7 @@ function LedgerAuthenticatedSwitcher({
   const location = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const switcherTriggerRef = React.useRef<HTMLButtonElement>(null);
   const skipCreateFocusRestoreRef = React.useRef(false);
@@ -246,7 +247,13 @@ function LedgerAuthenticatedSwitcher({
               </span>
             </Link>
           )}
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover
+            open={open}
+            onOpenChange={(nextOpen) => {
+              setIsSearching(false);
+              setOpen(nextOpen);
+            }}
+          >
             <PopoverTrigger asChild>
               <Button
                 ref={switcherTriggerRef}
@@ -276,6 +283,7 @@ function LedgerAuthenticatedSwitcher({
                 <CommandInput
                   ref={searchRef}
                   placeholder={t("page.dashboard.searchLedgers")}
+                  onValueChange={(value) => setIsSearching(value.length > 0)}
                 />
                 <CommandList
                   label={t("page.dashboard.ledgerList")}
@@ -340,6 +348,7 @@ function LedgerAuthenticatedSwitcher({
                         {/* Repository items under this owner - indented */}
                         {ownedLedgers.map((ledger) => {
                           const { repo } = parseLedgerFullName(ledger.fullName);
+                          const name = repo || ledger.name;
                           const { ledgerOwner, ledgerName } = decodeLedgerId(
                             ledger.id,
                           );
@@ -350,6 +359,19 @@ function LedgerAuthenticatedSwitcher({
                               key={ledger.id}
                               value={`${ledger.fullName} ${ledger.name}`}
                               className="pl-6"
+                              aria-label={
+                                isSearching
+                                  ? [
+                                      name,
+                                      owner,
+                                      t(
+                                        ledger.private
+                                          ? "page.dashboard.private"
+                                          : "page.dashboard.public",
+                                      ),
+                                    ].join(", ")
+                                  : undefined
+                              }
                               // cmdk uses aria-selected for the keyboard highlight.
                               aria-current={current ? "true" : undefined}
                             >
@@ -375,8 +397,21 @@ function LedgerAuthenticatedSwitcher({
                                     current ? "opacity-100" : "opacity-0",
                                   )}
                                 />
-                                <span dir="auto" className="text-sm truncate">
-                                  {repo || ledger.name}
+                                <span className="min-w-0 flex-1">
+                                  <span
+                                    dir="auto"
+                                    className="block w-fit max-w-full truncate"
+                                  >
+                                    {name}
+                                  </span>
+                                  {isSearching && (
+                                    <span
+                                      dir="auto"
+                                      className="block w-fit max-w-full truncate text-xs text-muted-foreground"
+                                    >
+                                      {owner}
+                                    </span>
+                                  )}
                                 </span>
                                 <LedgerVisibilityIcon
                                   isPrivate={ledger.private}
