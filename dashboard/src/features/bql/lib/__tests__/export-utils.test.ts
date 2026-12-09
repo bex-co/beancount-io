@@ -117,7 +117,7 @@ describe("export-utils", () => {
 
       const csv = tableToCSV(result);
 
-      expect(csv).toBe('total\n"100 USD\r\n50 EUR"');
+      expect(csv).toBe('total\n"50 EUR\r\n100 USD"');
     });
 
     it("should handle empty result", () => {

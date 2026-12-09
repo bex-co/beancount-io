@@ -207,8 +207,8 @@ describe("holdings amount reading direction", () => {
           .map((cell) => cell.textContent),
       ).toEqual([
         accountName,
-        "-13VACHR-0.0000000000000000000123456789ETH+4.0000ACME",
-        "-33.71USD100.25EUR",
+        "+4.0000ACME-0.0000000000000000000123456789ETH-13VACHR",
+        "100.25EUR-33.71USD",
         "9007199254740993.0000000001",
         "-0.004",
       ]);
@@ -222,7 +222,7 @@ describe("holdings amount reading direction", () => {
       // shared CSV writer neutralizes them against formula evaluation
       // (CWE-1236); signed plain numbers stay numeric cells.
       expect(downloadCSV).toHaveBeenCalledExactlyOnceWith(
-        '"account","units","market_value","price","quantity"\n"Assets:کارگزاری","\'-13 VACHR\r\n-0.0000000000000000000123456789 ETH\r\n+4.0000 ACME","\'-33.71 USD\r\n100.25 EUR","9007199254740993.0000000001","-0.004"',
+        '"account","units","market_value","price","quantity"\n"Assets:کارگزاری","\'+4.0000 ACME\r\n-0.0000000000000000000123456789 ETH\r\n-13 VACHR","100.25 EUR\r\n-33.71 USD","9007199254740993.0000000001","-0.004"',
         expect.stringMatching(/^holdings-export-\d{4}-\d{2}-\d{2}\.csv$/),
       );
       account.focus();

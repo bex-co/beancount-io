@@ -24,9 +24,9 @@ describe("inventory-cell", () => {
       expect(formatInventoryCellText({ USD: "-3623.17" })).toBe("-3623.17 USD");
     });
 
-    it("joins multi-currency maps with CRLF", () => {
+    it("joins currency-sorted amounts with CRLF", () => {
       expect(formatInventoryCellText({ USD: "100", EUR: "200" })).toBe(
-        "100 USD\r\n200 EUR",
+        "200 EUR\r\n100 USD",
       );
     });
 
@@ -56,11 +56,29 @@ describe("inventory-cell", () => {
   });
 
   describe("formatInventoryEntries / isInventoryLikeDtype", () => {
-    it("lists entries in object order", () => {
-      expect(formatInventoryEntries({ GLD: "2", ITOT: "18" })).toEqual([
-        { currency: "GLD", amount: "2" },
-        { currency: "ITOT", amount: "18" },
-      ]);
+    it.each([
+      { USD: "123.4500", VACHR: "-135", IRAUSD: "-18000" },
+      { IRAUSD: "-18000", USD: "123.4500", VACHR: "-135" },
+    ])(
+      "sorts the currency codes without changing the amounts in %j",
+      (value) => {
+        expect(formatInventoryEntries(value)).toEqual([
+          { currency: "IRAUSD", amount: "-18000" },
+          { currency: "USD", amount: "123.4500" },
+          { currency: "VACHR", amount: "-135" },
+        ]);
+      },
+    );
+
+    it("compares currency codes by their characters", () => {
+      expect(
+        formatInventoryEntries({
+          "QA-USD": "1",
+          "QA/USD": "2",
+          QAA: "3",
+          "QA.USD": "4",
+        }).map((entry) => entry.currency),
+      ).toEqual(["QA-USD", "QA.USD", "QA/USD", "QAA"]);
     });
 
     it("recognizes inventory-like dtypes only", () => {

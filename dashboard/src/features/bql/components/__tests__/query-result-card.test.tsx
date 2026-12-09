@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { QueryResultCard } from "../query-result-card";
 import type { QueryShellQuery } from "@/graphql/definitions";
+import { tableToCSV } from "../../lib/export-utils";
 
 // Mock child components
 vi.mock("../query-result-chart", () => ({
@@ -541,15 +542,28 @@ describe("QueryResultCard", () => {
     expect(screen.getAllByText("3490.52 USD")).toHaveLength(2);
   });
 
-  it("renders multi-currency inventory cells with every unit", () => {
+  it("uses the same currency order in every inventory row and its CSV", () => {
+    const table = {
+      __typename: "QueryResultTable",
+      t: "table",
+      types: [
+        { __typename: "QueryColumn", name: "y", dtype: "int" },
+        { __typename: "QueryColumn", name: "p", dtype: "Inventory" },
+      ],
+      rows: [
+        [2015, { USD: "-134381.10", VACHR: "-135", IRAUSD: "-18000" }],
+        [2016, { IRAUSD: "-18000", USD: "-129974.58", VACHR: "-130" }],
+        [2017, { IRAUSD: "-18500", USD: "-93588.90", VACHR: "-90" }],
+      ],
+    } satisfies NonNullable<
+      NonNullable<QueryShellQuery["queryShell"]>["table"]
+    >;
     const tableResult: QueryShellQuery["queryShell"] = {
+      __typename: "QueryResult",
       resultType: "table",
-      table: {
-        types: [{ name: "total", dtype: "Inventory" }],
-        rows: [[{ USD: "100.00", EUR: "50.00" }]],
-      },
+      table,
       text: null,
-    } as any;
+    };
 
     render(
       <QueryResultCard
@@ -559,8 +573,27 @@ describe("QueryResultCard", () => {
       />,
     );
 
-    expect(screen.getByText("100.00 USD")).toBeInTheDocument();
-    expect(screen.getByText("50.00 EUR")).toBeInTheDocument();
+    const amounts = [
+      ["-18000 IRAUSD", "-134381.10 USD", "-135 VACHR"],
+      ["-18000 IRAUSD", "-129974.58 USD", "-130 VACHR"],
+      ["-18500 IRAUSD", "-93588.90 USD", "-90 VACHR"],
+    ];
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(
+      rows.map((row) =>
+        [...within(row).getAllByRole("cell")[1].querySelectorAll("bdi")].map(
+          (amount) => amount.textContent,
+        ),
+      ),
+    ).toEqual(amounts);
+    expect(tableToCSV(table)).toBe(
+      [
+        "y,p",
+        ...amounts.map(
+          (row, index) => `${2015 + index},"'${row.join("\r\n")}"`,
+        ),
+      ].join("\n"),
+    );
   });
 
   it("keeps unrecognized object cells as JSON (not inventory-shaped Position)", () => {

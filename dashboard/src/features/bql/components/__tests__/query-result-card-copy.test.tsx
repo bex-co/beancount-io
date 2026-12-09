@@ -110,14 +110,14 @@ describe("copying Query results (w5/1444)", () => {
     expect(written.get("text/plain")!.split("\n")).toEqual([
       "account\ttotal\tn",
       "Income:US:ETrade:Dividends\t-479.46 USD\t8",
-      "Income:US:ETrade:GLD\t-1.00 USD, 2.00 EUR\t4",
+      "Income:US:ETrade:GLD\t2.00 EUR, -1.00 USD\t4",
       "Liabilities:AccountsPayable\t\t6",
       "Liabilities:US:Chase:Slate\t-2703.29 USD\t526",
     ]);
     expect(htmlRows(written.get("text/html")!)).toEqual([
       ["account", "total", "n"],
       ["Income:US:ETrade:Dividends", "-479.46 USD", "8"],
-      ["Income:US:ETrade:GLD", "-1.00 USD, 2.00 EUR", "4"],
+      ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
       ["Liabilities:AccountsPayable", "", "6"],
       ["Liabilities:US:Chase:Slate", "-2703.29 USD", "526"],
     ]);
@@ -132,10 +132,10 @@ describe("copying Query results (w5/1444)", () => {
 
     expect(prevented).toBe(true);
     expect(written.get("text/plain")).toBe(
-      "Income:US:ETrade:GLD\t-1.00 USD, 2.00 EUR\t4\nLiabilities:AccountsPayable\t\t6",
+      "Income:US:ETrade:GLD\t2.00 EUR, -1.00 USD\t4\nLiabilities:AccountsPayable\t\t6",
     );
     expect(htmlRows(written.get("text/html")!)).toEqual([
-      ["Income:US:ETrade:GLD", "-1.00 USD, 2.00 EUR", "4"],
+      ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
       ["Liabilities:AccountsPayable", "", "6"],
     ]);
   });

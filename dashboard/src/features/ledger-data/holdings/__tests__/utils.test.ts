@@ -279,13 +279,13 @@ describe("Holdings Utils", () => {
     it("neutralizes spreadsheet formulas like the shared CSV exporter (CWE-1236)", () => {
       const result = tableToCSV(
         ["account", "market_value", "quantity"],
-        [["Assets:Cash", { USD: "-33.71", EUR: "100.25" }, "-0.004"]],
+        [["Assets:Cash", { USD: "100.25", EUR: "-33.71" }, "-0.004"]],
       );
 
-      // "-33.71 USD" is not a plain number, so a spreadsheet would evaluate
+      // "-33.71 EUR" is not a plain number, so a spreadsheet would evaluate
       // the leading minus as a formula: it must be neutralized, exactly as
       // neutralizeSpreadsheetFormula does for every other CSV export.
-      expect(result).toContain("\"'-33.71 USD");
+      expect(result).toContain('"\'-33.71 EUR\r\n100.25 USD"');
       // A signed plain number stays a numeric cell, not a neutralized one.
       expect(result).toContain('"-0.004"');
       expect(result).not.toContain('"=HYPERLINK');

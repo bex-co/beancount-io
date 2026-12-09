@@ -45,12 +45,14 @@ export function formatDecimalCell(value: unknown): string {
   return String(value);
 }
 
-/** Ordered list of `<amount> <currency>` entries for React or plain text. */
+/** List of `<amount> <currency>` entries in currency-code order. */
 export function formatInventoryEntries(obj: object): InventoryAmountEntry[] {
-  return Object.entries(obj).map(([currency, value]) => ({
-    currency,
-    amount: formatDecimalCell(value),
-  }));
+  return Object.entries(obj)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([currency, value]) => ({
+      currency,
+      amount: formatDecimalCell(value),
+    }));
 }
 
 /**
