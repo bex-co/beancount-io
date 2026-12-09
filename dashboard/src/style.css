@@ -271,6 +271,12 @@
     @apply bg-background text-foreground;
   }
 
+  /* Keep Korean words together. The body's overflow fallback still wraps
+     a word wider than its line. */
+  :lang(ko) {
+    word-break: keep-all;
+  }
+
   /* Baseline keyboard-focus indicator, matching the marketing site: every
      focusable element gets a visible ring in the brand color. Components with
      their own focus-visible:ring-* styles override this; this only guarantees
