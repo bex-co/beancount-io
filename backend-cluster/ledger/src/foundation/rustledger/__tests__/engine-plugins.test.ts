@@ -89,6 +89,8 @@ import {
   parseLedgerFiles,
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
+import { filterUsesSourceLocations } from "@/foundation/rustledger/directive-filter";
+import * as sourceSlice from "@/foundation/rustledger/source-slice";
 
 const amortizeTxn: DirectiveJson = {
   type: "transaction",
@@ -191,6 +193,32 @@ beforeEach(() => {
 });
 
 describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
+  it("skips the source probe unless a filter looks up a source key", async () => {
+    parsedDirectives = [openCash];
+    const files = { "main.bean": "2017-01-01 open Assets:Cash" };
+    const probe = jest.spyOn(sourceSlice, "buildSourceDetailsProbe");
+    try {
+      for (const filter of [
+        "#trip",
+        'payee:"filename:payments"',
+        'narration:"lineno:10"',
+        "any(meta:filename)",
+        "lineno>5",
+      ]) {
+        await parseLedgerFiles(files, "main.bean", {
+          includeSourceDetails: filterUsesSourceLocations(filter),
+        });
+      }
+      expect(probe).not.toHaveBeenCalled();
+      await parseLedgerFiles(files, "main.bean", {
+        includeSourceDetails: filterUsesSourceLocations('-(any(lineno:"^7$"))'),
+      });
+      expect(probe).toHaveBeenCalledTimes(1);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("merges generated padding transactions into the parsed stream", async () => {
     parsedDirectives = [openCash, openEquity, padCash, balanceCash];
     rawPaddingTransactions = [paddingCash];

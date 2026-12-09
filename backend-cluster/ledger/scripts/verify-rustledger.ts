@@ -1046,6 +1046,63 @@ async function verifyPostingCostFilters(): Promise<void> {
   );
 }
 
+async function verifySourceLocationFilters(): Promise<void> {
+  const files = {
+    "main.bean": `plugin "fava.plugins.forecast"
+include "transactions/*.bean"
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Equity:Opening USD
+2026-01-02 pad Assets:Cash Equity:Opening
+2026-01-03 balance Assets:Cash 100 USD
+2026-01-04 * "Main"
+  Expenses:Food 1 USD
+  Assets:Cash
+`,
+    "transactions/forecast.bean": `2026-02-05 # "Projected rent [MONTHLY REPEAT 3 TIMES]"
+  Expenses:Food 20 USD
+  Assets:Cash -20 USD
+`,
+    "transactions/payments.bean": `; Imported payments
+
+2026-01-05 * "Payment"
+  Expenses:Food 10 USD
+    invoice: "one"
+  Assets:Cash
+`,
+  };
+  const journal = new LedgerJournalService(
+    fileMapRepoFactory(files) as never,
+    {} as never,
+  );
+  const count = async (filter: string) =>
+    (await journal.getJournal({
+      ledgerId: "synthetic/source-locations",
+      userId: undefined,
+      query: { filter, directiveTypes: [DirectiveType.Transaction] },
+    })).total;
+  for (const [filter, expected] of [
+    ['filename:"^transactions/payments\\.bean$"', 1],
+    ['lineno:"^3$"', 1],
+    ['all(filename:"^transactions/") any(lineno:"^4$" invoice:one)', 1],
+    ['any(lineno:"^6$" account:Cash)', 1],
+    ['any(lineno:"^3$")', 0],
+    ["filename:main", 1],
+    ["any(filename:main)", 1],
+    ["narration:Projected", 3],
+    ["filename:forecast", 0],
+    ["any(filename:forecast)", 0],
+    ['filename:"^/"', 0],
+    ["any(meta:filename)", 0],
+    ["lineno>5", 0],
+  ] as const) {
+    deepStrictEqual(await count(filter), expected, filter);
+  }
+  console.log(
+    "✓ Filename and line filters match written entries and postings through the worker, including glob includes",
+  );
+}
+
 /**
  * A filter pattern reads as Python's `re` reads it, as Fava compiles it
  * (w31-routine/278): through the journal read behind MCP, REST and GraphQL, on the
@@ -12801,6 +12858,7 @@ poptag #qa-pushed
   );
 
   await verifyPostingCostFilters();
+  await verifySourceLocationFilters();
   // w31-routine/278: a filter pattern reads as Python's re reads it.
   await verifyPythonFilterPatterns();
   // w31-routine/279: a filter and an account read ı and İ as i.

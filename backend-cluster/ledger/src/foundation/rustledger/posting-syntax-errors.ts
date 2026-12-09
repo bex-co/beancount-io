@@ -647,7 +647,7 @@ export const STOCK_ACCOUNT =
   String.raw`(?::(?:[A-Z0-9]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*)+`;
 
 /** A posting line: its indent, an optional flag, and the account (group 1). */
-const POSTING = new RegExp(
+export const POSTING_HEAD = new RegExp(
   String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(${STOCK_ACCOUNT})`,
   "u",
 );
@@ -687,7 +687,7 @@ interface ReadPosting {
  * as one: stock refuses it as a syntax error, and so does the engine.
  */
 function readPosting(line: string): ReadPosting | null {
-  const account = POSTING.exec(line);
+  const account = POSTING_HEAD.exec(line);
   if (account === null) return null;
   const tokens = tokenize(line.slice(account[0].length));
   if (tokens === null) return null;
@@ -1066,7 +1066,7 @@ const CURRENCY_TAIL = /^[-'._]*/u;
 export function postingCurrencyMinus(
   line: string,
 ): { column: number; written: string; expecting: string } | undefined {
-  const account = POSTING.exec(line);
+  const account = POSTING_HEAD.exec(line);
   if (account === null) return undefined;
   const offset = account[0].length;
   const text = line.slice(offset);
@@ -1247,7 +1247,7 @@ export function postingKeywordCurrency(line: string):
       expecting: string;
     }
   | undefined {
-  const account = POSTING.exec(line);
+  const account = POSTING_HEAD.exec(line);
   if (account === null) return undefined;
   const offset = account[0].length;
   const text = line.slice(offset);
@@ -1590,7 +1590,7 @@ function numberAfterNumber(
  * too, reported unlessEngineRefuses (`-3.00 #food`, `@ 1 ~`, w31-routine/297).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
-  const account = POSTING.exec(line);
+  const account = POSTING_HEAD.exec(line);
   if (account === null) return undefined;
   const offset = account[0].length;
   const text = line.slice(offset);

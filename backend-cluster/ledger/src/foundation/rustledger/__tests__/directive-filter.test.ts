@@ -1,10 +1,20 @@
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import {
+  filterDirectivesAsync,
   filterDirectives,
   parseDateRange,
   TimeFilterParseError,
   AdvancedFilterParseError,
 } from "../directive-filter";
+import {
+  inheritDirectiveSourceId,
+  markGeneratedDirective,
+  seedDirectiveSourceIds,
+} from "../plugins/provenance";
+import {
+  buildSourceDetailsProbe,
+  sourceDetailsFromProbe,
+} from "../source-slice";
 import directivesFixture from "./directive-filter.directives.json";
 import golden from "./directive-filter.golden.json";
 import favaDateGolden from "./fava-date-expressions.golden.json";
@@ -79,6 +89,132 @@ function directiveKey(directive: DirectiveJson): string {
 
 const keysOf = (directives: DirectiveJson[]): string[] =>
   directives.map(directiveKey);
+
+describe("source location filters", () => {
+  let directives: DirectiveJson[];
+
+  beforeAll(() => {
+    const files = {
+      "main.bean": [
+        'include "transactions/payments.bean"',
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        "2026-01-01 open Equity:Opening USD",
+        "2026-01-02 pad Assets:Cash Equity:Opening",
+        "2026-01-03 balance Assets:Cash 100 USD",
+        '2026-01-04 * "Main purchase"',
+        "  Expenses:Food 1 USD",
+        "  Assets:Cash",
+        '2026-01-04 document Assets:Cash "receipt.pdf"',
+      ].join("\n"),
+      "transactions/payments.bean": [
+        "; Imported payments",
+        "",
+        '2026-01-05 * "Included payment"',
+        "  Expenses:Food 10 USD",
+        '    invoice: "first"',
+        "  Assets:Cash",
+        "",
+        '2026-01-06 * "Written metadata"',
+        '  filename: "override"',
+        "  Expenses:Food 20 USD",
+        '    lineno: "written"',
+        "  Assets:Cash",
+      ].join("\n"),
+    };
+    const probe = buildSourceDetailsProbe(files, files, undefined, true);
+    const txn = (
+      date: string,
+      narration: string,
+      expenseMeta?: PostingJson["meta"],
+      meta?: DirectiveJson["meta"],
+    ): Extract<DirectiveJson, { type: "transaction" }> => ({
+      type: "transaction",
+      date,
+      narration,
+      flag: "*",
+      tags: [],
+      links: [],
+      postings: [
+        { account: "Expenses:Food", meta: expenseMeta },
+        { account: "Assets:Cash" },
+      ],
+      meta,
+    });
+    const main = txn("2026-01-04", "Main purchase");
+    const included = txn("2026-01-05", "Included payment", {
+      invoice: "first",
+    });
+    const written = txn(
+      "2026-01-06",
+      "Written metadata",
+      { lineno: "written" },
+      { filename: "override" },
+    );
+    const document: DirectiveJson = {
+      type: "document",
+      date: "2026-01-04",
+      account: "Assets:Cash",
+      path: "receipt.pdf",
+    };
+    const pad = { ...main, date: "2026-01-03", narration: "Synthetic pad" };
+    const booked = [
+      [main, "5", ["8", "9"]],
+      [document, "6", []],
+      [included, "7", ["4", "6"]],
+      [written, "8", ["10", "12"]],
+    ] as const;
+    const probed = booked.map(([entry, marker, lines]): DirectiveJson => ({
+      ...entry,
+      meta: { ...entry.meta, [probe.markerKey]: marker },
+      ...(entry.type === "transaction" && {
+        postings: entry.postings.map((posting, index) => ({
+          ...posting,
+          meta: { ...posting.meta, [probe.markerKey]: lines[index]! },
+        })),
+      }),
+    }));
+    // Supply the booked JSON the WASM probe returns. The live verifier
+    // exercises those annotations against the actual WASM parser.
+    const original = [main, document, included, written];
+    seedDirectiveSourceIds(original, sourceDetailsFromProbe(probed, probe));
+    inheritDirectiveSourceId(main, pad);
+    markGeneratedDirective(pad);
+    directives = [...original, pad];
+  });
+
+  it.each([
+    ['filename:"^transactions/payments\\.bean$"', ["Included payment"]],
+    ['lineno:"^3$"', ["Included payment"]],
+    ['lineno:"^7$"', ["Main purchase"]],
+    ["filename:main", ["Main purchase"]],
+    ["any(filename:main)", ["Main purchase"]],
+    [
+      'any(filename:"^transactions/")',
+      ["Included payment", "Written metadata"],
+    ],
+    ['any(lineno:"^4$" invoice:first)', ["Included payment"]],
+    ['any(lineno:"^6$" account:Cash)', ["Included payment"]],
+    ['any(lineno:"^4$") all(lineno:"^[46]$")', ["Included payment"]],
+    ['any(lineno:"^3$")', []],
+    ["filename:override", ["Written metadata"]],
+    ["any(lineno:written)", ["Written metadata"]],
+    ['any(lineno:"^10$")', []],
+    ["lineno>5", []],
+    ['filename:"^/"', []],
+    ["any(meta:filename)", []],
+    ["meta:filename", ["Written metadata"]],
+    ['filename:"receipt\\.pdf$"', [undefined]],
+  ])("matches %s in the filter worker", async (filter, expected) => {
+    const matches = await filterDirectivesAsync(directives, { filter });
+    expect(
+      matches.map((entry) =>
+        entry.type === "transaction" ? entry.narration : undefined,
+      ),
+    ).toEqual(expected);
+    matches.forEach((entry) => expect(directives.includes(entry)).toBe(true));
+  });
+});
 
 describe("posting cost comparisons", () => {
   function lot(

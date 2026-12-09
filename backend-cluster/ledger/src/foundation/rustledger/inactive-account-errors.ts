@@ -2,7 +2,6 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
   headerNarration,
   indexBlocks,
-  isTransactionBlock,
   transactionPostings,
 } from "./block-index";
 import { entryKey } from "./book-errors";
@@ -10,7 +9,11 @@ import { elided } from "./interpolation-rounding";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { postingDecimals } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
-import { includeTraversalOrder, type SourceBlock } from "./source-slice";
+import {
+  includeTraversalOrder,
+  isTransactionBlock,
+  type SourceBlock,
+} from "./source-slice";
 
 /**
  * The engine's words for a posting to an account that is not open on the

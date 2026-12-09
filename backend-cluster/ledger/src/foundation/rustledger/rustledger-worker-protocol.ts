@@ -1,6 +1,7 @@
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import type { LedgerSnapshot, ParseLedgerOptions } from "./engine";
 import type { FilterOptions } from "./directive-filter";
+import type { DirectiveSourceLocation } from "./plugins/provenance";
 import type { EntrySlice } from "./source-slice";
 
 export type RustledgerWorkerTask =
@@ -23,6 +24,7 @@ export type RustledgerWorkerTask =
       kind: "filter";
       directives: DirectiveJson[];
       options: FilterOptions;
+      sourceLocations?: Array<DirectiveSourceLocation | null>;
     }
   | {
       id: number;

@@ -1479,6 +1479,7 @@ async function parseLedgerFilesUncached(
       engineFiles,
       files,
       withDeclarationsAsRead,
+      options.includeSourceDetails === true,
     );
     // Booked as `raw` is, so an entry's ID hashes the lots it took, and put
     // in the stream's order, read from the lines of the files `raw` came

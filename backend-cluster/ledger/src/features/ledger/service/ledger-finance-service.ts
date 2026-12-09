@@ -16,6 +16,7 @@ import {
   collectLedgerCommodities,
   deriveReportAccounts,
   filterDirectivesAsync,
+  filterUsesSourceLocations,
   intervalTotals,
   ledgerFiscalYearEnd,
   parseDateRange,
@@ -368,7 +369,11 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     };
   }
 
-  private async loadSnapshot(ledgerId: string, userId: string | undefined) {
+  private async loadSnapshot(
+    ledgerId: string,
+    userId: string | undefined,
+    filter?: string,
+  ) {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const client = await this.giteaClientFactory.getPublicApiClient(
       ledgerId,
@@ -380,7 +385,10 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       ledgerOwner,
       ledgerName,
     );
-    const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
+    const snapshot = await parseLedgerFiles(files, entryPoint, {
+      repoPaths,
+      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
+    });
     // The WASM does not surface `name_*` / `account_current_*` overrides, so
     // recover the report root-account names (and the derived `time`-clamp
     // account names) from the raw source — honoring `option "name_assets"
@@ -455,7 +463,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       reportAccounts,
       fiscalYearEnd,
       unrealizedAccount,
-    } = await this.loadSnapshot(ledgerId, userId);
+    } = await this.loadSnapshot(ledgerId, userId, selectors.filter);
     const ledgerErrors = errors.some((error) => error.severity !== "warning");
     const { roots, clamp } = reportAccounts;
     const operatingCurrencies = options.operating_currencies ?? [];

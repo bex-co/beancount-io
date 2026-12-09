@@ -51,6 +51,7 @@ import {
   entryDocumentFiles,
   filesAsStockLexes,
   filterDirectivesAsync,
+  filterUsesSourceLocations,
   matchesJournalDisplayFilters,
   findEntrySliceAsync,
   findEntrySlicesAsync,
@@ -863,10 +864,17 @@ export class LedgerJournalService implements ILedgerJournalService {
     private readonly directiveLimit: DirectiveLimitOptions = {},
   ) {}
 
-  private async loadSnapshot(ledgerId: string, userId: string | undefined) {
+  private async loadSnapshot(
+    ledgerId: string,
+    userId: string | undefined,
+    filter?: string,
+  ) {
     const { files, entryPoint, repoPaths, managedPricePaths } =
       await this.loadFileMap(ledgerId, userId);
-    const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
+    const snapshot = await parseLedgerFiles(files, entryPoint, {
+      repoPaths,
+      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
+    });
     // The WASM does not surface `name_*` overrides; recover the real report root
     // names (and the derived clamp account names) from the raw entry-point source
     // so the account-journal `time` clamp and the plaintext export honor
@@ -1187,7 +1195,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       defaultLimit: 20,
       maxLimit: 1000,
     });
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, query?.filter);
 
     // Assign occurrence-disambiguated entry IDs over the FULL unfiltered stream
     // (the same stream `getContext`/`findEntrySlice` resolve against), so a
@@ -1373,7 +1381,7 @@ export class LedgerJournalService implements ILedgerJournalService {
   }): Promise<PlaintextJournalResult> {
     const { ledgerId, userId, query } = params;
     const { limit, offset } = journalPage(query, {});
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, query?.filter);
     const filtered = await this.clampForJournal(snapshot.directives, {
       account: query?.account || undefined,
       filter: query?.filter || undefined,
@@ -1467,7 +1475,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     const withChildren =
       query.with_children !== undefined ? query.with_children : true;
 
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, query.filter);
     // An explicit conversion is held to the statements' rule (w23-routine/156): a
     // typo, a case variant or a currency the ledger never names was ignored
     // and answered the units view as if it had been honoured (w1/204).
@@ -1531,11 +1539,13 @@ export class LedgerJournalService implements ILedgerJournalService {
       .filter((row) => matchesJournalDisplayFilters(row.entry, query));
     const total = items.length;
     return {
-      items: items.slice(pageOffset, pageOffset + (pageLimit ?? 20)).map((row) => ({
-        entry: row.entry as unknown as Record<string, unknown>,
-        change: row.change,
-        balance: row.balance,
-      })),
+      items: items
+        .slice(pageOffset, pageOffset + (pageLimit ?? 20))
+        .map((row) => ({
+          entry: row.entry as unknown as Record<string, unknown>,
+          change: row.change,
+          balance: row.balance,
+        })),
       total,
       account: query.account,
       with_children: withChildren,

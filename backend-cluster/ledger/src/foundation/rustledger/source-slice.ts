@@ -18,7 +18,7 @@ import {
 } from "./file-map-loader";
 import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
-import { stockTokenAt } from "./posting-syntax-errors";
+import { POSTING_HEAD, stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
 import {
   declarationOf,
@@ -296,6 +296,8 @@ export interface EntrySourceLocation {
 
 /** Source details recoverable from raw text but absent from DirectiveJson. */
 export interface EntrySourceDetails extends EntrySourceLocation {
+  /** Source lines in the order the engine booked the postings. */
+  postingLines?: Array<number | null>;
   /** A Document's or Note's tags, inline and pushed, when it has any. */
   syntaxTags?: string[];
   /** A Document's or Note's inline links, when present in source. */
@@ -341,6 +343,7 @@ export interface SourceDetailsProbe {
   files: FileMap;
   markerKey: string;
   detailsByMarker: Map<string, EntrySourceDetails>;
+  includePostingLines: boolean;
 }
 
 /** A candidate top-level block extracted from a file's text. */
@@ -649,6 +652,37 @@ function probeBlocks(text: string): SourceBlock[] {
   return [...blocks, ...indented].sort((a, b) => a.startLine - b.startLine);
 }
 
+/** A transaction's first line: a date, then a flag or `txn`. */
+const TRANSACTION = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
+  "u",
+);
+
+export const isTransactionBlock = (block: SourceBlock): boolean =>
+  TRANSACTION.test(block.text);
+
+/** Annotate postings after their last physical line, including multiline costs. */
+function markPostingLines(
+  block: SourceBlock,
+  markerKey: string,
+  markers: Map<number, string>,
+): void {
+  let insideString = false;
+  let posting: { line: number; indent: string } | undefined;
+  block.text.split("\n").forEach((text, offset) => {
+    const index = block.startLine + offset;
+    if (index <= block.headerEndLine) return;
+    if (!insideString && POSTING_HEAD.test(text)) {
+      posting = { line: index + 1, indent: /^[ \t]*/u.exec(text)![0] };
+    }
+    insideString = endsInsideString(text, insideString);
+    if (posting !== undefined && !insideString) {
+      markers.set(index, `${posting.indent}  ${markerKey}: ${posting.line}`);
+      posting = undefined;
+    }
+  });
+}
+
 /**
  * Add a unique metadata marker to every dated source block. Parsing this
  * annotated FileMap once lets the booked directives carry their source block
@@ -676,6 +710,7 @@ export function buildSourceDetailsProbe(
   parseFiles: FileMap,
   sourceFiles: FileMap = parseFiles,
   asRead: (source: string) => string = (source) => source,
+  includePostingLines = false,
 ): SourceDetailsProbe {
   let markerKey = "bcio_source_probe";
   const sources = Object.values(parseFiles);
@@ -711,7 +746,10 @@ export function buildSourceDetailsProbe(
       if (!block.isDated) continue;
       const marker = String(nextMarker);
       nextMarker += 1;
-      markerByLine.set(block.headerEndLine, marker);
+      markerByLine.set(block.headerEndLine, `  ${markerKey}: ${marker}`);
+      if (includePostingLines && isTransactionBlock(block)) {
+        markPostingLines(block, markerKey, markerByLine);
+      }
       const original = sourceBlocks.get(block.startLine) ?? block;
       detailsByMarker.set(marker, {
         filename: file,
@@ -726,13 +764,13 @@ export function buildSourceDetailsProbe(
       output.push(line);
       const marker = markerByLine.get(index);
       if (marker !== undefined) {
-        output.push(`  ${markerKey}: ${marker}`);
+        output.push(marker);
       }
     });
     annotated[file] = output.join("\n");
   });
 
-  return { files: annotated, markerKey, detailsByMarker };
+  return { files: annotated, markerKey, detailsByMarker, includePostingLines };
 }
 
 /** Whether an entry or one of its postings has a `document*` metadata key. */
@@ -769,7 +807,17 @@ export function sourceDetailsFromProbe(
     const entryId = entryIds.get(directive);
     const detail = probe.detailsByMarker.get(marker);
     if (entryId !== undefined && detail !== undefined) {
-      details.set(entryId, detail);
+      const postingLines =
+        probe.includePostingLines && directive.type === "transaction"
+          ? directive.postings.map((posting) => {
+              const line = posting.meta?.[probe.markerKey];
+              return typeof line === "string" ? Number(line) : null;
+            })
+          : undefined;
+      details.set(
+        entryId,
+        postingLines === undefined ? detail : { ...detail, postingLines },
+      );
     }
   }
   return details;

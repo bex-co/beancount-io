@@ -1,4 +1,4 @@
-import type { DirectiveJson } from "@rustledger/wasm";
+import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { buildEntryIdMap } from "../entry-hash";
 
 export interface DirectiveSourceLocation {
@@ -6,6 +6,8 @@ export interface DirectiveSourceLocation {
   filename: string;
   /** One-based line number of the directive's source block. */
   lineno: number;
+  /** Parallel to this transaction's postings, when source lines were requested. */
+  postingLines?: Array<number | null>;
 }
 
 /**
@@ -15,6 +17,27 @@ export interface DirectiveSourceLocation {
  */
 const sourceIds = new WeakMap<DirectiveJson, string>();
 const sourceLocations = new WeakMap<DirectiveJson, DirectiveSourceLocation>();
+// Booking can split or reorder postings. Keep a line on the posting object
+// itself so a change of order cannot assign its line to a different posting.
+const postingSourceLines = new WeakMap<PostingJson, number>();
+
+function setDirectiveSourceLocation(
+  directive: DirectiveJson,
+  location: DirectiveSourceLocation,
+): void {
+  sourceLocations.set(directive, location);
+  if (directive.type !== "transaction" || location.postingLines === undefined)
+    return;
+  const { postingLines } = location;
+  directive.postings.forEach((posting, index) => {
+    const line = postingLines[index];
+    if (line != null) postingSourceLines.set(posting, line);
+  });
+}
+
+export function getPostingSourceLine(posting: PostingJson): number | undefined {
+  return postingSourceLines.get(posting);
+}
 /**
  * Directives a plugin or the pad pass made from another one: a copy shares its
  * source's identity (so a click on it reaches the source's text), which is why
@@ -53,7 +76,7 @@ export function seedDirectiveSourceIds(
     if (id === undefined) return;
     sourceIds.set(directive, id);
     const location = locationsById?.get(id);
-    if (location !== undefined) sourceLocations.set(directive, location);
+    if (location !== undefined) setDirectiveSourceLocation(directive, location);
   });
 }
 
@@ -226,8 +249,21 @@ export function restoreDirectiveSourceIds(
 /** Serialize source locations, parallel to the input, across a worker clone. */
 export function captureDirectiveSourceLocations(
   directives: readonly DirectiveJson[],
+  excludeGenerated = false,
 ): Array<DirectiveSourceLocation | null> {
-  return directives.map((directive) => sourceLocations.get(directive) ?? null);
+  return directives.map((directive) => {
+    if (excludeGenerated && isGeneratedDirective(directive)) return null;
+    const source = sourceLocations.get(directive);
+    if (source === undefined) return null;
+    if (source.postingLines === undefined || directive.type !== "transaction")
+      return source;
+    return {
+      ...source,
+      postingLines: directive.postings.map(
+        (posting) => getPostingSourceLine(posting) ?? null,
+      ),
+    };
+  });
 }
 
 /** Restore source locations on the fresh directive objects from postMessage. */
@@ -238,6 +274,6 @@ export function restoreDirectiveSourceLocations(
   directives.forEach((directive, index) => {
     const location = captured[index];
     if (location !== undefined && location !== null)
-      sourceLocations.set(directive, location);
+      setDirectiveSourceLocation(directive, location);
   });
 }

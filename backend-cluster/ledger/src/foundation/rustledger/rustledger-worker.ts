@@ -6,6 +6,7 @@ import {
 } from "./engine";
 import { filterDirectives } from "./directive-filter";
 import { engineInstanceHealthy } from "./engine-health";
+import { restoreDirectiveSourceLocations } from "./plugins/provenance";
 import { findEntrySlicesWithFullLedger } from "./source-slice-resolver";
 import type {
   RustledgerWorkerResponse,
@@ -34,6 +35,9 @@ port.on("message", async (task: RustledgerWorkerTask) => {
         task.query,
       );
     } else if (task.kind === "filter") {
+      if (task.sourceLocations !== undefined) {
+        restoreDirectiveSourceLocations(task.directives, task.sourceLocations);
+      }
       // Return positions, not directives. postMessage structured-clones objects;
       // returning cloned directives would break identity-keyed entry IDs and
       // plugin provenance on the API thread.

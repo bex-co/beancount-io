@@ -23,6 +23,12 @@ import {
 import { directiveStringList } from "./source-slice";
 import { utcDate } from "./utc-date";
 import { bookedCostPerUnit } from "./lot-inventory";
+import {
+  captureDirectiveSourceLocations,
+  getDirectiveSourceLocation,
+  getPostingSourceLine,
+  isGeneratedDirective,
+} from "./plugins/provenance";
 
 /**
  * Fava `FavaLedger.get_filtered(account, filter, time)` reimplemented as a pure
@@ -155,6 +161,9 @@ export async function filterDirectivesAsync(
   const matchedIndices = await getRustledgerWorkerPool().filter(
     directives,
     opts,
+    filterUsesSourceLocations(opts.filter)
+      ? captureDirectiveSourceLocations(directives, true)
+      : undefined,
   );
   // Preserve the caller's original object identities. Entry IDs, plugin
   // provenance and source lookups use identity-keyed Maps/WeakMaps.
@@ -470,7 +479,7 @@ export class AdvancedFilterParseError extends Error {
  */
 type MatchTarget =
   | { kind: "directive"; directive: DirectiveJson }
-  | { kind: "posting"; posting: PostingJson };
+  | { kind: "posting"; directive: DirectiveJson; posting: PostingJson };
 
 type EntryPredicate = (target: MatchTarget) => boolean;
 
@@ -645,6 +654,7 @@ export const MAX_FILTER_DEPTH = 100;
  * a loop, so its length never deepens the stack.
  */
 class FilterParser {
+  public usesSourceLocations = false;
   private pos = 0;
   /** The `any(`/`all(` being parsed, while its posting test is read. */
   private quantifier: "any" | "all" | undefined;
@@ -832,6 +842,7 @@ class FilterParser {
         if (opToken.type === "EQ_OP") {
           this.throwForMistakableValue(token.value);
           const valueToken = this.expect("STRING");
+          this.usesSourceLocations ||= isSourceLocationKey(token.value);
           if (token.value === "tag") {
             return memberPredicate("tags", valueToken.value);
           }
@@ -899,6 +910,25 @@ class FilterParser {
           `quote the whole value when it starts with a digit, e.g. ${key}:"${value}"`,
       );
     }
+  }
+}
+
+function isSourceLocationKey(key: string): key is "filename" | "lineno" {
+  return key === "filename" || key === "lineno";
+}
+
+/** Request the full source index only for a parsed text lookup of either key. */
+export function filterUsesSourceLocations(value: string | undefined): boolean {
+  if (value === undefined || !/\b(?:filename|lineno)\b/u.test(value))
+    return false;
+  try {
+    const parser = new FilterParser(lex(value), value);
+    parser.parse();
+    return parser.usesSourceLocations;
+  } catch (error) {
+    // The evaluator reports the normal parse error in account/filter/time order.
+    if (error instanceof AdvancedFilterParseError) return false;
+    throw error;
   }
 }
 
@@ -1185,14 +1215,30 @@ function keyPredicate(
     if (meta && Object.prototype.hasOwnProperty.call(meta, key)) {
       return match(meta[key]);
     }
-    return false;
+    if (
+      compareAmount ||
+      !isSourceLocationKey(key) ||
+      isGeneratedDirective(target.directive)
+    ) {
+      return false;
+    }
+    const source = getDirectiveSourceLocation(target.directive);
+    if (source === undefined) return false;
+    const line =
+      target.kind === "posting"
+        ? getPostingSourceLine(target.posting)
+        : source.lineno;
+    // A source filename is relative to the ledger repository.
+    return (
+      line !== undefined && match(key === "filename" ? source.filename : line)
+    );
   };
   if (key !== "account") return direct;
   return (target): boolean => {
     if (direct(target)) return true;
     if (target.kind !== "directive") return false;
     return getPostings(target.directive).some((posting) =>
-      direct({ kind: "posting", posting }),
+      direct({ kind: "posting", directive: target.directive, posting }),
     );
   };
 }
@@ -1277,7 +1323,7 @@ function matchAllPostings(inner: EntryPredicate): EntryPredicate {
   return (target): boolean => {
     if (target.kind !== "directive") return inner(target);
     return getPostings(target.directive).every((posting) =>
-      inner({ kind: "posting", posting }),
+      inner({ kind: "posting", directive: target.directive, posting }),
     );
   };
 }
@@ -1287,7 +1333,7 @@ function matchAnyPostings(inner: EntryPredicate): EntryPredicate {
   return (target): boolean => {
     if (target.kind !== "directive") return inner(target);
     return getPostings(target.directive).some((posting) =>
-      inner({ kind: "posting", posting }),
+      inner({ kind: "posting", directive: target.directive, posting }),
     );
   };
 }

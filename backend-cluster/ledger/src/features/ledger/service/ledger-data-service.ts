@@ -40,6 +40,7 @@ import {
   entriesCountPerType,
   fetchProjectedIncludes,
   filterDirectivesAsync,
+  filterUsesSourceLocations,
   intervalTotals,
   isUnbookedDirective,
   linechartSeries,
@@ -240,6 +241,7 @@ export class LedgerDataService implements ILedgerDataService {
   private async loadSnapshot(
     ledgerId: string,
     userId: string | undefined,
+    filter?: string,
   ): Promise<
     LedgerSnapshot & {
       reportAccounts: ReportAccounts;
@@ -259,7 +261,10 @@ export class LedgerDataService implements ILedgerDataService {
         ledgerOwner,
         ledgerName,
       );
-    const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
+    const snapshot = await parseLedgerFiles(files, entryPoint, {
+      repoPaths,
+      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
+    });
     // The WASM does not surface `name_*` overrides; recover the real root names
     // so account-selection honors `option "name_assets" "Actif"` etc.
     const reportAccounts = deriveReportAccounts({
@@ -403,7 +408,7 @@ export class LedgerDataService implements ILedgerDataService {
     const { ledgerId, userId, account, filter, time } = params;
     // Pure listing of Event directives — filtering (incl. time-truncate) selects
     // real entries, so the engine matches fava for every filter.
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, filter);
     const filtered = await this.applyFilters(snapshot.directives, {
       account,
       filter,
@@ -417,7 +422,7 @@ export class LedgerDataService implements ILedgerDataService {
     params: BaseParams & FilterParams,
   ): Promise<DocumentPublic[]> {
     const { ledgerId, userId, account, filter, time } = params;
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, filter);
     const filtered = await this.applyFilters(snapshot.directives, {
       account,
       filter,
@@ -815,7 +820,7 @@ export class LedgerDataService implements ILedgerDataService {
       directives: fullDirectives,
       reportAccounts,
       fiscalYearEnd,
-    } = await this.loadSnapshot(ledgerId, userId);
+    } = await this.loadSnapshot(ledgerId, userId, filter);
     const attributes = collectAttributes(fullDirectives);
     const ledgerAccounts = collectLedgerAccounts(
       fullDirectives,
@@ -868,7 +873,7 @@ export class LedgerDataService implements ILedgerDataService {
     // replace the pre-period entries), so the clamp is required — this is not a
     // plain truncate. A sale that failed booking is still counted, as stock
     // keeps it; a transaction stock refuses before booking is not (w31-routine/312).
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, filter);
     const { directives } = await this.clampReportDirectives(
       snapshot.directives,
       {
@@ -899,7 +904,7 @@ export class LedgerDataService implements ILedgerDataService {
     // Same filtered/clamped report stream as getEntriesCountPerType. Account
     // filters select matching entries; accountEntryCounts then tallies every
     // posting on those entries (including counterpart accounts).
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+    const snapshot = await this.loadSnapshot(ledgerId, userId, filter);
     const { directives } = await this.clampReportDirectives(
       snapshot.directives,
       {
@@ -932,7 +937,7 @@ export class LedgerDataService implements ILedgerDataService {
       options,
       reportAccounts,
       fiscalYearEnd,
-    } = await this.loadSnapshot(ledgerId, userId);
+    } = await this.loadSnapshot(ledgerId, userId, filter);
     // Fava values against the FULL ledger's price map (see finance service).
     const priceMap = buildPriceMap(fullDirectives);
     const { directives, window } = await this.clampReportDirectives(
@@ -1015,7 +1020,7 @@ export class LedgerDataService implements ILedgerDataService {
       options,
       reportAccounts,
       fiscalYearEnd,
-    } = await this.loadSnapshot(ledgerId, userId);
+    } = await this.loadSnapshot(ledgerId, userId, filter);
     const priceMap = buildPriceMap(fullDirectives);
     const { directives, window } = await this.clampReportDirectives(
       fullDirectives,

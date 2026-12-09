@@ -14,6 +14,7 @@ import {
   HEALTH_FILES,
 } from "./engine-health";
 import type { FilterOptions } from "./directive-filter";
+import type { DirectiveSourceLocation } from "./plugins/provenance";
 import type { EntrySlice } from "./source-slice";
 import type {
   RustledgerWorkerResponse,
@@ -172,12 +173,14 @@ export class RustledgerWorkerPool {
   public filter(
     directives: DirectiveJson[],
     options: FilterOptions,
+    sourceLocations?: Array<DirectiveSourceLocation | null>,
   ): Promise<number[]> {
     return this.enqueue<number[]>({
       id: this.nextTaskId,
       kind: "filter",
       directives,
       options,
+      sourceLocations,
     });
   }
 

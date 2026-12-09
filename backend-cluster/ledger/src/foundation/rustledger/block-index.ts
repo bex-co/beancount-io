@@ -3,6 +3,7 @@ import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
   endsInsideString,
   includeTraversalOrder,
+  isTransactionBlock,
   splitIntoBlocks,
   type SourceBlock,
 } from "./source-slice";
@@ -37,15 +38,6 @@ export function indexBlocks(files: FileMap) {
 }
 
 export type BlockIndex = ReturnType<typeof indexBlocks>;
-
-/** A transaction's first line: a date, then a flag or `txn`. */
-const TRANSACTION = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
-  "u",
-);
-/** Whether `block` is a transaction: a date, then a flag or `txn`. */
-export const isTransactionBlock = (block: SourceBlock): boolean =>
-  TRANSACTION.test(block.text);
 
 /**
  * A body line that is no posting: metadata, a comment, tags or links. A `#`
