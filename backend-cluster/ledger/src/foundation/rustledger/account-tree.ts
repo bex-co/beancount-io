@@ -242,12 +242,14 @@ function addScaled(
   currency: string,
   value: BigNumber,
   scale: number,
-): void {
+): BigNumber {
   const sum = sums.get(currency);
+  const total = sum ? sum.value.plus(value) : value;
   sums.set(currency, {
-    value: sum ? sum.value.plus(value) : value,
+    value: total,
     scale: Math.max(sum?.scale ?? 0, scale),
   });
+  return total;
 }
 
 /** Stringify `sums` at their scales, dropping the currencies that net. */
@@ -374,10 +376,7 @@ export function accountOwnUnitBalances(
     const exponent = source.search(/[eE]/u);
     return (exponent === -1 ? source.length : exponent) - dot - 1;
   };
-  const sums = new Map<
-    string,
-    Map<string, { value: BigNumber; scale: number }>
-  >();
+  const sums = new Map<string, ScaledSums>();
   directives.forEach((directive) => {
     if (directive.type !== "transaction") return;
     directive.postings.forEach((posting) => {
@@ -387,21 +386,20 @@ export function accountOwnUnitBalances(
         acct = new Map();
         sums.set(posting.account, acct);
       }
-      const existing = acct.get(posting.units.currency);
-      const value = new Amount(posting.units.number);
-      acct.set(posting.units.currency, {
-        value: existing ? existing.value.plus(value) : value,
-        scale: Math.max(existing?.scale ?? 0, scaleOf(posting.units.number)),
-      });
+      const { currency, number } = posting.units;
+      const total = addScaled(
+        acct,
+        currency,
+        new Amount(number),
+        scaleOf(number),
+      );
+      // An emptied currency starts again at its next posting's scale.
+      if (total.isZero()) acct.delete(currency);
     });
   });
   const out = new Map<string, Record<string, string>>();
   sums.forEach((currencies, account) => {
-    const record: Record<string, string> = {};
-    currencies.forEach(({ value, scale }, currency) => {
-      if (!value.isZero()) record[currency] = value.toFixed(scale);
-    });
-    out.set(account, record);
+    out.set(account, nonZero(currencies));
   });
   return out;
 }

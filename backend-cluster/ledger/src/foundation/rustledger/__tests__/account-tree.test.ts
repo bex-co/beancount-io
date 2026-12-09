@@ -158,6 +158,27 @@ describe("accountOwnUnitBalances", () => {
     // No entry for the intermediate "Assets:Bank" (no direct postings).
     expect(balances.has("Assets:Bank")).toBe(false);
   });
+
+  it.each([
+    [
+      "starts at the refill's scale",
+      ["28.050", "-28.050", "21.75"],
+      { USD: "21.75" },
+    ],
+    ["leaves an emptied account in the result", ["28.050", "-28.050"], {}],
+    [
+      "keeps the wider scale before an exact zero",
+      ["1.5", "1.25"],
+      { USD: "2.75" },
+    ],
+    ["skips an opening zero amount", ["0.000", "21.75"], { USD: "21.75" }],
+  ])("%s", (_label, quantities, expected) => {
+    const account = "Assets:Qa:Scale";
+    const balances = accountOwnUnitBalances(
+      quantities.map((quantity) => txn([[account, quantity]])),
+    );
+    expect(balances.get(account)).toEqual(expected);
+  });
 });
 
 describe("accountLastEntryDates", () => {
