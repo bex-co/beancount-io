@@ -28,7 +28,7 @@ describe("getQueryErrorFeedback", () => {
       "decimalPrecision",
     ],
     [
-      "Integer integer arithmetic overflows the maximum 79228162514264337593543950335: this query engine would misreport it.",
+      "Invalid BQL query: Integer integer arithmetic 79228162514264337593543950335 + 1 overflows the maximum 79228162514264337593543950335: this query engine would misreport it or silently answer NULL. Reduce the magnitude or split the computation.",
       "integerOverflow",
     ],
     [

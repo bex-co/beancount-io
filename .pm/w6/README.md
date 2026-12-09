@@ -455,7 +455,7 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 ## Milestones
 
-- [ ] **m13** — [Help readers fix a refused BQL query](./blocked/m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6 — **blocked:** code on main; production verification waits on the ledger service and dashboard deploy.
+- [ ] **m13** — [Help readers fix a refused BQL query](./blocked/m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6 — **blocked:** 12 of 13 localized refusals and quote parity verified on December 9. Integer overflow waits for the dashboard follow-up deploy and verification.
 
 - [ ] **m12** — [Publish the hosted MCP connector on Muse and Gemini Apps](blocked/m12/README.md) (9 tasks; A3/A1/A2) ← explicit owner request2026-10-30. **Next:** independent t001 Muse intake and t003 Gemini Connected Console/domain/auth; actual accepted receipts, public availability and native accounting remain required. — **blocked:** Muse publisher authenticator; Google production publishing preview request accepted, awaiting selection; registered review/public/native and closing tasks defer.
 
