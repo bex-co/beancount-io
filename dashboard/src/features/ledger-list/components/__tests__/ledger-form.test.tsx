@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LedgerForm } from "../ledger-form";
-import { ledgerFormTranslations } from "../../ledger-form-translations";
+import { SUPPORTED_LANGUAGES } from "@/i18n/config";
+import type { TranslationEntry } from "@/i18n";
 import {
   LedgerTemplate,
   ListLedgersDocument,
@@ -13,6 +14,11 @@ import {
   createMockQueryResult,
   type GetCurrentUserQueryResult,
 } from "@/test/apollo-test-utils";
+
+const ledgerListLocales = import.meta.glob<Record<string, TranslationEntry>>(
+  "../../locales/*.ts",
+  { eager: true, import: "default" },
+);
 
 // Mock Apollo Client
 vi.mock("@apollo/client/react", () => ({
@@ -148,7 +154,9 @@ describe("LedgerForm", () => {
     // Starter copy may promise one.
     const examplePromise =
       /example|beispiel|ejemplo|exemple|exemplo|voorbeeld|vzorová|примерн|прикладна|サンプル|例|نمونه/i;
-    for (const languageMessages of Object.values(ledgerFormTranslations)) {
+    for (const language of SUPPORTED_LANGUAGES) {
+      const languageMessages =
+        ledgerListLocales[`../../locales/${language}.ts`];
       expect(
         languageMessages["page.dashboard.starterTemplateDescription"].message,
       ).not.toMatch(examplePromise);

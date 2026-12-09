@@ -1,8 +1,80 @@
 import type { TranslationEntry } from "@/i18n";
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 const koUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.ko,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "개인 액세스 토큰",
+    "userSettings.apiKeysDescription":
+      "Beancount.io API를 사용하는 스크립트와 연동을 위한 제한된 자격 증명을 만듭니다. 토큰을 HTTPS로 연결할 때 Git 비밀번호로 사용할 수 있습니다.",
+    "userSettings.apiKeyNew": "새 토큰",
+    "userSettings.apiKeysLoading": "개인 액세스 토큰 불러오는 중…",
+    "userSettings.apiKeysLoadFailed": "토큰을 불러오지 못했습니다",
+    "userSettings.apiKeysLoadFailedDescription":
+      "토큰을 불러오지 못했습니다. 다시 시도하세요.",
+    "userSettings.apiKeysRetry": "다시 시도",
+    "userSettings.apiKeysEmpty": "개인 액세스 토큰이 없습니다",
+    "userSettings.apiKeysEmptyDescription":
+      "스크립트나 연동에 API 접근이 필요할 때 토큰을 만드세요.",
+    "userSettings.createPersonalAccessToken": "개인 액세스 토큰 만들기",
+    "userSettings.createPersonalAccessTokenDescription":
+      "필요한 권한만 선택하세요. 이 토큰을 HTTPS로 연결할 때 Git 비밀번호로 사용할 수 있습니다.",
+    "userSettings.apiKeyCreateFailed": "토큰을 만들 수 없습니다",
+    "userSettings.apiKeyName": "토큰 이름",
+    "userSettings.apiKeyNamePlaceholder": "예: 월간 보고서 스크립트",
+    "userSettings.apiKeyNameDescription":
+      "토큰 사용 위치를 알아볼 수 있는 이름을 사용하세요.",
+    "userSettings.apiKeyScopes": "권한",
+    "userSettings.apiKeyScopesDescription":
+      "읽기 권한으로 시작하고 필요한 경우에만 추가 권한을 부여하세요.",
+    "userSettings.apiKeyReadScopeDescription":
+      "원장 데이터를 읽습니다. HTTPS로 Git 저장소를 복제하고 변경 사항을 가져올 수 있습니다.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "원장 데이터를 만들고 수정합니다. HTTPS로 Git 변경 사항을 푸시할 수 있습니다.",
+    "userSettings.apiKeyAdminScopeDescription": "원장 관리 작업을 수행합니다.",
+    "userSettings.apiKeyLedgerScope": "원장 제한(선택 사항)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "owner/ledger로 하나의 원장에 제한합니다.",
+    "userSettings.apiKeyExpiration": "만료일(선택 사항)",
+    "userSettings.apiKeyExpirationDescription":
+      "이 UTC 날짜가 끝날 때까지 유효합니다.",
+    "userSettings.apiKeyPaidFeature":
+      "개인 액세스 토큰을 만들려면 유료 플랜이 필요합니다.",
+    "userSettings.apiKeyCreating": "만드는 중…",
+    "userSettings.apiKeyCreate": "토큰 만들기",
+    "userSettings.apiKeyCreated": "토큰을 만들었습니다",
+    "userSettings.apiKeyCreatedDescription":
+      "개인 액세스 토큰을 사용할 수 있습니다.",
+    "userSettings.apiKeyCopyNow": "지금 토큰을 복사하세요",
+    "userSettings.apiKeySecretWarning":
+      "보안을 위해 Beancount.io에서 다시 표시하지 않습니다. 비밀 관리 도구에 저장하세요.",
+    "userSettings.personalAccessToken": "개인 액세스 토큰",
+    "userSettings.apiKeyDone": "완료",
+    "userSettings.apiKeyNameRequired": "토큰 이름을 입력하세요.",
+    "userSettings.apiKeyNameTooLong": "토큰 이름은 100자 이하여야 합니다.",
+    "userSettings.apiKeyScopeRequired": "권한을 하나 이상 선택하세요.",
+    "userSettings.apiKeyLedgerScopeInvalid": "owner/ledger 형식을 사용하세요.",
+    "userSettings.apiKeyExpirationFuture": "미래 날짜를 선택하세요.",
+    "userSettings.apiKeySecretMissing":
+      "서버가 새 토큰을 반환하지 않았습니다. 다시 시도하세요.",
+    "userSettings.apiKeyActive": "활성",
+    "userSettings.apiKeyExpired": "만료됨",
+    "userSettings.apiKeyRevoked": "취소됨",
+    "userSettings.apiKeyLedger": "원장",
+    "userSettings.apiKeyAllLedgers": "모든 원장",
+    "userSettings.apiKeyCreatedAt": "생성됨",
+    "userSettings.apiKeyLastUsed": "마지막 사용",
+    "userSettings.apiKeyExpiresAt": "만료",
+    "userSettings.apiKeyNoExpiration": "만료 없음",
+    "userSettings.apiKeyRevoke": "취소",
+    "userSettings.apiKeyRevokeNamed": "토큰 {name} 취소",
+    "userSettings.apiKeyRevokeNamedWithId": "토큰 {name} 취소 (식별자: {id})",
+    "userSettings.apiKeyRevokeTitle": "개인 액세스 토큰을 취소할까요?",
+    "userSettings.apiKeyRevokeDescription":
+      "‘{name}’을 즉시 취소할까요? 사용 중인 클라이언트의 접근이 차단됩니다.",
+    "userSettings.apiKeyRevoking": "취소 중…",
+    "userSettings.apiKeyRevokedSuccess": "개인 액세스 토큰을 취소했습니다",
+  }),
   "userSettings.accountDeleted": {
     message: "계정이 성공적으로 삭제되었습니다",
     description: "Success message when account is deleted",

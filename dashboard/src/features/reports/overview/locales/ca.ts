@@ -1,5 +1,5 @@
-import { dashboardOverviewTranslations } from "../dashboard-translations";
-import { emptyLedgerOverviewTranslations } from "../empty-ledger-translations";
+import { buildDashboardTranslations } from "../dashboard-translations";
+import { buildEmptyLedgerOverviewTranslations } from "../empty-ledger-translations";
 
 export interface TranslationEntry {
   message: string;
@@ -25,8 +25,92 @@ const caOverview: Record<string, TranslationEntry> = {
     message: "Mes",
     description: "Column header for the month in the Net Worth table view",
   },
-  ...dashboardOverviewTranslations.ca,
-  ...emptyLedgerOverviewTranslations.ca,
+  ...buildDashboardTranslations({
+    accountsDescriptionAt: "Saldos d'actiu i passiu a {date}",
+    accountsDescriptionPeriodEnd:
+      "Saldos d'actiu i passiu al final del període seleccionat",
+    viewPeriodBalanceSheet: "Obre el balanç d'aquest període",
+    allWidgetsHidden:
+      "Tots els mòduls del tauler estan ocults. Personalitzeu el tauler per restaurar-ne un.",
+    chartView: "Mostra el gràfic",
+    costBasis: "Cost d'adquisició {amount}",
+    customize: "Personalitza",
+    customizeDescription:
+      "Trieu quins mòduls es mostren i ordeneu-los per a aquest llibre.",
+    financialPosition: "Posició financera",
+    fromPreviousMonth: "respecte del mes anterior",
+    ledgerNotes: "Notes del llibre",
+    moneyIn: "Entrades",
+    moneyMovement: "Moviment de diners",
+    moneyOut: "Sortides",
+    moveDown: "Mou avall",
+    moveUp: "Mou amunt",
+    noMovement: "No hi ha moviment de diners en aquest període.",
+    nothingOwed: "Sense deutes",
+    moreAccounts_one: "{count} compte més",
+    moreAccounts_many: "{count} comptes més",
+    moreAccounts_other: "{count} comptes més",
+    noRecentActivity:
+      "Cap transacció recent coincideix amb els filtres actuals.",
+    recentActivity: "Activitat recent",
+    recentActivityError: "No s'han pogut carregar les transaccions recents.",
+    resetLayout: "Restableix la disposició",
+    showWidget: "Mostra el mòdul",
+    tableView: "Mostra la taula",
+    topSources: "Fonts principals",
+    topSpending: "Despeses principals",
+    unrealized: "Resultat no realitzat {amount}",
+    atCostCount_one: "{count} al cost (sense preu)",
+    atCostCount_many: "{count} al cost (sense preu)",
+    atCostCount_other: "{count} al cost (sense preu)",
+    holdingPrice: "Preu {date}",
+    livePrice: "Preu en directe",
+    noPrice: "Sense preu",
+    notInTotalCount_one: "{count} fora del total",
+    notInTotalCount_many: "{count} fora del total",
+    notInTotalCount_other: "{count} fora del total",
+    notInTotalTag: "Fora del total",
+    atCostTag: "A cost",
+    priceNotUpdated: "No actualitzat",
+    pricesNotUpdated_one: "{count} preu sense actualitzar des del {date}",
+    pricesNotUpdated_many: "{count} preus sense actualitzar des del {date}",
+    pricesNotUpdated_other: "{count} preus sense actualitzar des del {date}",
+    updatePrices: "Actualitza els preus",
+    valuationDetails: "Detalls de la valoració",
+    valuedAtMarket: "A valor de mercat",
+    viewAll: "Mostra-ho tot",
+    viewAllAccounts: "Mostra tots els comptes",
+    dataThrough: "fins al {date}",
+    shownMonth: "Mes mostrat",
+    lastEntry: "Últim assentament: {date} ({ago})",
+    readMore: "Llegiu-ne més",
+    monthsAverage_one: "Mes anterior",
+    monthsAverage_many: "Mitjana de {count} mesos",
+    monthsAverage_other: "Mitjana de {count} mesos",
+    aboveAverage: "{percent} per sobre",
+    belowAverage: "{percent} per sota",
+  }),
+  ...buildEmptyLedgerOverviewTranslations({
+    "page.overview.emptyLedgerTitle": "Configura el llibre major",
+    "page.overview.emptyLedgerDescription":
+      "Comenceu amb un compte i després afegiu el primer assentament.",
+    "page.overview.emptyLedgerReadOnlyTitle": "Llibre major buit",
+    "page.overview.emptyLedgerReadOnlyDescription":
+      "Aquest llibre major encara no té activitat. Podeu consultar els comptes, el diari o el fitxer font.",
+    "page.overview.emptyLedgerOpenAccountStep": "Obre un compte",
+    "page.overview.emptyLedgerOpenAccountDescription":
+      "Creeu el compte que fareu servir per a la primera transacció.",
+    "page.overview.emptyLedgerOpenAccountAction": "Obre un compte",
+    "page.overview.emptyLedgerAddEntryStep": "Afegeix el primer assentament",
+    "page.overview.emptyLedgerAddEntryDescription":
+      "Registreu una transacció al diari o editeu directament el fitxer Beancount.",
+    "page.overview.emptyLedgerAddEntryAction": "Afegeix el primer assentament",
+    "page.overview.emptyLedgerEditFileAction": "Edita el fitxer del llibre",
+    "page.overview.filteredEmptyTitle":
+      "Sense activitat amb els filtres actuals",
+    "page.overview.filteredEmptyDescription":
+      "Res no coincideix amb el temps, el compte o l'expressió seleccionats. Esborreu els filtres per veure la vista general completa.",
+  }),
   "page.overview.cashFlow": {
     message: "Flux de caixa",
     description: "Title for cash flow section",

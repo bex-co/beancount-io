@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,84 @@ export interface TranslationEntry {
 }
 
 const frUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.fr,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Jetons d’accès personnels",
+    "userSettings.apiKeysDescription":
+      "Créez des identifiants limités pour les scripts et intégrations utilisant l’API Beancount.io. Utilisez un jeton comme mot de passe Git via HTTPS.",
+    "userSettings.apiKeyNew": "Nouveau jeton",
+    "userSettings.apiKeysLoading": "Chargement des jetons…",
+    "userSettings.apiKeysLoadFailed": "Impossible de charger les jetons",
+    "userSettings.apiKeysLoadFailedDescription":
+      "Nous n’avons pas pu charger vos jetons. Réessayez.",
+    "userSettings.apiKeysRetry": "Réessayer",
+    "userSettings.apiKeysEmpty": "Aucun jeton d’accès personnel",
+    "userSettings.apiKeysEmptyDescription":
+      "Créez un jeton lorsqu’un script ou une intégration a besoin de l’API.",
+    "userSettings.createPersonalAccessToken":
+      "Créer un jeton d’accès personnel",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Choisissez uniquement l’accès nécessaire. Utilisez ce jeton comme mot de passe Git via HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Impossible de créer le jeton",
+    "userSettings.apiKeyName": "Nom du jeton",
+    "userSettings.apiKeyNamePlaceholder": "p. ex. Script de rapport mensuel",
+    "userSettings.apiKeyNameDescription":
+      "Utilisez un nom indiquant où ce jeton sera utilisé.",
+    "userSettings.apiKeyScopes": "Autorisations",
+    "userSettings.apiKeyScopesDescription":
+      "Commencez par la lecture et accordez davantage uniquement si nécessaire.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Lire les données du registre. Cloner et récupérer les modifications avec Git via HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Créer et modifier les données du registre. Envoyer les modifications avec Git via HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Effectuer des opérations administratives sur le registre.",
+    "userSettings.apiKeyLedgerScope": "Restriction au registre (facultatif)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Limitez ce jeton à un registre avec owner/ledger.",
+    "userSettings.apiKeyExpiration": "Date d’expiration (facultatif)",
+    "userSettings.apiKeyExpirationDescription":
+      "Le jeton reste valide jusqu’à la fin de cette date UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "La création de jetons d’accès personnel nécessite un forfait payant.",
+    "userSettings.apiKeyCreating": "Création…",
+    "userSettings.apiKeyCreate": "Créer le jeton",
+    "userSettings.apiKeyCreated": "Jeton créé",
+    "userSettings.apiKeyCreatedDescription":
+      "Votre jeton d’accès personnel est prêt.",
+    "userSettings.apiKeyCopyNow": "Copiez ce jeton maintenant",
+    "userSettings.apiKeySecretWarning":
+      "Pour votre sécurité, Beancount.io ne l’affichera plus. Enregistrez-le dans un gestionnaire de secrets.",
+    "userSettings.personalAccessToken": "Jeton d’accès personnel",
+    "userSettings.apiKeyDone": "Terminé",
+    "userSettings.apiKeyNameRequired": "Saisissez un nom de jeton.",
+    "userSettings.apiKeyNameTooLong":
+      "Le nom doit contenir au maximum 100 caractères.",
+    "userSettings.apiKeyScopeRequired":
+      "Sélectionnez au moins une autorisation.",
+    "userSettings.apiKeyLedgerScopeInvalid": "Utilisez le format owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Choisissez une date future.",
+    "userSettings.apiKeySecretMissing":
+      "Le serveur n’a pas renvoyé le jeton. Réessayez.",
+    "userSettings.apiKeyActive": "Actif",
+    "userSettings.apiKeyExpired": "Expiré",
+    "userSettings.apiKeyRevoked": "Révoqué",
+    "userSettings.apiKeyLedger": "Registre",
+    "userSettings.apiKeyAllLedgers": "Tous les registres",
+    "userSettings.apiKeyCreatedAt": "Créé",
+    "userSettings.apiKeyLastUsed": "Dernière utilisation",
+    "userSettings.apiKeyExpiresAt": "Expire",
+    "userSettings.apiKeyNoExpiration": "Sans expiration",
+    "userSettings.apiKeyRevoke": "Révoquer",
+    "userSettings.apiKeyRevokeNamed": "Révoquer le jeton {name}",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Révoquer le jeton {name} (ID : {id})",
+    "userSettings.apiKeyRevokeTitle": "Révoquer le jeton d’accès ?",
+    "userSettings.apiKeyRevokeDescription":
+      "Révoquer « {name} » immédiatement ? Les clients perdront l’accès.",
+    "userSettings.apiKeyRevoking": "Révocation…",
+    "userSettings.apiKeyRevokedSuccess": "Jeton d’accès personnel révoqué",
+  }),
   "userSettings.accountDeleted": {
     message: "Compte supprimé avec succès",
     description: "Success message when account is deleted",

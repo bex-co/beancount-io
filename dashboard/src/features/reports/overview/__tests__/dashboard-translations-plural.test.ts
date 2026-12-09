@@ -1,8 +1,17 @@
 import { createInstance } from "i18next";
 import { describe, expect, it } from "vitest";
+import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/i18n/config";
 import { findFlatPluralIssues } from "@/i18n/plural";
-import { extractMessages } from "@/i18n/utils";
-import { dashboardOverviewTranslations } from "../dashboard-translations";
+import { extractMessages, type TranslationEntry } from "@/i18n/utils";
+
+const overviewLocales = import.meta.glob<Record<string, TranslationEntry>>(
+  "../locales/*.ts",
+  { eager: true, import: "default" },
+);
+
+function messagesFor(language: SupportedLanguage) {
+  return extractMessages(overviewLocales[`../locales/${language}.ts`]);
+}
 
 async function translatorFor(language: "en" | "ru" | "zh") {
   const i18n = createInstance();
@@ -10,7 +19,7 @@ async function translatorFor(language: "en" | "ru" | "zh") {
     lng: language,
     resources: {
       [language]: {
-        translation: extractMessages(dashboardOverviewTranslations[language]),
+        translation: messagesFor(language),
       },
     },
     interpolation: { escapeValue: false, prefix: "{", suffix: "}" },
@@ -24,9 +33,8 @@ async function translatorFor(language: "en" | "ru" | "zh") {
 
 describe("overview count messages", () => {
   it("carry exactly the plural categories each language uses", () => {
-    const issues = Object.entries(dashboardOverviewTranslations).flatMap(
-      ([language, entries]) =>
-        findFlatPluralIssues(language, extractMessages(entries)),
+    const issues = SUPPORTED_LANGUAGES.flatMap((language) =>
+      findFlatPluralIssues(language, messagesFor(language)),
     );
     expect(issues).toEqual([]);
   });

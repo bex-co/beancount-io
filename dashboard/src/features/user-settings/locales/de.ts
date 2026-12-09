@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,87 @@ export interface TranslationEntry {
 }
 
 const deUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.de,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Persönliche Zugriffstoken",
+    "userSettings.apiKeysDescription":
+      "Erstellen Sie eingeschränkte Zugangsdaten für Skripte und Integrationen mit der Beancount.io-API. Verwenden Sie ein Token als Git-Passwort über HTTPS.",
+    "userSettings.apiKeyNew": "Neues Token",
+    "userSettings.apiKeysLoading": "Zugriffstoken werden geladen…",
+    "userSettings.apiKeysLoadFailed":
+      "Zugriffstoken konnten nicht geladen werden",
+    "userSettings.apiKeysLoadFailedDescription":
+      "Ihre Token konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "userSettings.apiKeysRetry": "Erneut versuchen",
+    "userSettings.apiKeysEmpty": "Keine persönlichen Zugriffstoken",
+    "userSettings.apiKeysEmptyDescription":
+      "Erstellen Sie ein Token, wenn ein Skript oder eine Integration API-Zugriff benötigt.",
+    "userSettings.createPersonalAccessToken":
+      "Persönliches Zugriffstoken erstellen",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Wählen Sie nur den nötigen Zugriff. Verwenden Sie dieses Token als Git-Passwort über HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Token konnte nicht erstellt werden",
+    "userSettings.apiKeyName": "Tokenname",
+    "userSettings.apiKeyNamePlaceholder": "z. B. Monatliches Berichtsskript",
+    "userSettings.apiKeyNameDescription":
+      "Wählen Sie einen Namen, der den Einsatzort des Tokens beschreibt.",
+    "userSettings.apiKeyScopes": "Berechtigungen",
+    "userSettings.apiKeyScopesDescription":
+      "Beginnen Sie mit Lesezugriff und gewähren Sie mehr nur bei Bedarf.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Hauptbuchdaten lesen. Mit Git über HTTPS klonen und Änderungen abrufen.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Hauptbuchdaten erstellen und ändern. Mit Git über HTTPS Änderungen übertragen.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Administrative Hauptbuchaktionen ausführen.",
+    "userSettings.apiKeyLedgerScope": "Hauptbuch-Beschränkung (optional)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Beschränken Sie das Token mit owner/ledger auf ein Hauptbuch.",
+    "userSettings.apiKeyExpiration": "Ablaufdatum (optional)",
+    "userSettings.apiKeyExpirationDescription":
+      "Das Token gilt bis zum Ende dieses UTC-Datums.",
+    "userSettings.apiKeyPaidFeature":
+      "Für die Erstellung persönlicher Zugriffstoken ist ein kostenpflichtiger Tarif erforderlich.",
+    "userSettings.apiKeyCreating": "Wird erstellt…",
+    "userSettings.apiKeyCreate": "Token erstellen",
+    "userSettings.apiKeyCreated": "Token erstellt",
+    "userSettings.apiKeyCreatedDescription":
+      "Ihr persönliches Zugriffstoken ist bereit.",
+    "userSettings.apiKeyCopyNow": "Token jetzt kopieren",
+    "userSettings.apiKeySecretWarning":
+      "Aus Sicherheitsgründen zeigt Beancount.io dieses Token nicht erneut. Speichern Sie es in einem Secret Manager.",
+    "userSettings.personalAccessToken": "Persönliches Zugriffstoken",
+    "userSettings.apiKeyDone": "Fertig",
+    "userSettings.apiKeyNameRequired": "Geben Sie einen Tokennamen ein.",
+    "userSettings.apiKeyNameTooLong":
+      "Tokennamen dürfen höchstens 100 Zeichen lang sein.",
+    "userSettings.apiKeyScopeRequired":
+      "Wählen Sie mindestens eine Berechtigung.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "Verwenden Sie das Format owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Wählen Sie ein zukünftiges Datum.",
+    "userSettings.apiKeySecretMissing":
+      "Der Server hat kein Token zurückgegeben. Versuchen Sie es erneut.",
+    "userSettings.apiKeyActive": "Aktiv",
+    "userSettings.apiKeyExpired": "Abgelaufen",
+    "userSettings.apiKeyRevoked": "Widerrufen",
+    "userSettings.apiKeyLedger": "Hauptbuch",
+    "userSettings.apiKeyAllLedgers": "Alle Hauptbücher",
+    "userSettings.apiKeyCreatedAt": "Erstellt",
+    "userSettings.apiKeyLastUsed": "Zuletzt verwendet",
+    "userSettings.apiKeyExpiresAt": "Läuft ab",
+    "userSettings.apiKeyNoExpiration": "Kein Ablaufdatum",
+    "userSettings.apiKeyRevoke": "Widerrufen",
+    "userSettings.apiKeyRevokeNamed": "Token {name} widerrufen",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Token {name} widerrufen (ID: {id})",
+    "userSettings.apiKeyRevokeTitle": "Zugriffstoken widerrufen?",
+    "userSettings.apiKeyRevokeDescription":
+      "„{name}“ sofort widerrufen? Verwendende Clients verlieren den Zugriff.",
+    "userSettings.apiKeyRevoking": "Wird widerrufen…",
+    "userSettings.apiKeyRevokedSuccess":
+      "Persönliches Zugriffstoken widerrufen",
+  }),
   "userSettings.accountDeleted": {
     message: "Konto erfolgreich gelöscht",
     description: "Success message when account is deleted",

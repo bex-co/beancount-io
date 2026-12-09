@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,84 @@ export interface TranslationEntry {
 }
 
 const nlUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.nl,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Persoonlijke toegangstokens",
+    "userSettings.apiKeysDescription":
+      "Maak beperkte referenties voor scripts en integraties die de Beancount.io-API gebruiken. Gebruik een token als Git-wachtwoord via HTTPS.",
+    "userSettings.apiKeyNew": "Nieuw token",
+    "userSettings.apiKeysLoading": "Toegangstokens laden…",
+    "userSettings.apiKeysLoadFailed":
+      "Toegangstokens konden niet worden geladen",
+    "userSettings.apiKeysLoadFailedDescription":
+      "We konden je tokens niet laden. Probeer het opnieuw.",
+    "userSettings.apiKeysRetry": "Opnieuw proberen",
+    "userSettings.apiKeysEmpty": "Geen persoonlijke toegangstokens",
+    "userSettings.apiKeysEmptyDescription":
+      "Maak een token als een script of integratie API-toegang nodig heeft.",
+    "userSettings.createPersonalAccessToken": "Persoonlijk toegangstoken maken",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Kies alleen de benodigde toegang. Gebruik dit token als Git-wachtwoord via HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Token kon niet worden gemaakt",
+    "userSettings.apiKeyName": "Tokennaam",
+    "userSettings.apiKeyNamePlaceholder": "bijv. Script voor maandrapportage",
+    "userSettings.apiKeyNameDescription":
+      "Gebruik een naam die aangeeft waar het token wordt gebruikt.",
+    "userSettings.apiKeyScopes": "Machtigingen",
+    "userSettings.apiKeyScopesDescription":
+      "Begin met leestoegang en geef alleen meer als dat nodig is.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Grootboekgegevens lezen. Klonen en wijzigingen ophalen met Git via HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Grootboekgegevens maken en bijwerken. Wijzigingen pushen met Git via HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Administratieve grootboekacties uitvoeren.",
+    "userSettings.apiKeyLedgerScope": "Grootboekbeperking (optioneel)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Beperk dit token met owner/ledger tot één grootboek.",
+    "userSettings.apiKeyExpiration": "Vervaldatum (optioneel)",
+    "userSettings.apiKeyExpirationDescription":
+      "Het token blijft geldig tot het einde van deze UTC-datum.",
+    "userSettings.apiKeyPaidFeature":
+      "Voor het maken van persoonlijke toegangstokens heb je een betaald abonnement nodig.",
+    "userSettings.apiKeyCreating": "Maken…",
+    "userSettings.apiKeyCreate": "Token maken",
+    "userSettings.apiKeyCreated": "Token gemaakt",
+    "userSettings.apiKeyCreatedDescription":
+      "Je persoonlijke toegangstoken is klaar.",
+    "userSettings.apiKeyCopyNow": "Kopieer dit token nu",
+    "userSettings.apiKeySecretWarning":
+      "Voor je veiligheid toont Beancount.io dit token niet opnieuw. Bewaar het in een geheimenbeheerder.",
+    "userSettings.personalAccessToken": "Persoonlijk toegangstoken",
+    "userSettings.apiKeyDone": "Klaar",
+    "userSettings.apiKeyNameRequired": "Voer een tokennaam in.",
+    "userSettings.apiKeyNameTooLong":
+      "Tokennamen mogen maximaal 100 tekens bevatten.",
+    "userSettings.apiKeyScopeRequired": "Selecteer ten minste één machtiging.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "Gebruik de indeling owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Kies een toekomstige datum.",
+    "userSettings.apiKeySecretMissing":
+      "De server heeft geen token teruggegeven. Probeer opnieuw.",
+    "userSettings.apiKeyActive": "Actief",
+    "userSettings.apiKeyExpired": "Verlopen",
+    "userSettings.apiKeyRevoked": "Ingetrokken",
+    "userSettings.apiKeyLedger": "Grootboek",
+    "userSettings.apiKeyAllLedgers": "Alle grootboeken",
+    "userSettings.apiKeyCreatedAt": "Gemaakt",
+    "userSettings.apiKeyLastUsed": "Laatst gebruikt",
+    "userSettings.apiKeyExpiresAt": "Verloopt",
+    "userSettings.apiKeyNoExpiration": "Geen vervaldatum",
+    "userSettings.apiKeyRevoke": "Intrekken",
+    "userSettings.apiKeyRevokeNamed": "Token {name} intrekken",
+    "userSettings.apiKeyRevokeNamedWithId": "Token {name} intrekken (ID: {id})",
+    "userSettings.apiKeyRevokeTitle": "Toegangstoken intrekken?",
+    "userSettings.apiKeyRevokeDescription":
+      "‘{name}’ direct intrekken? Clients die het gebruiken verliezen toegang.",
+    "userSettings.apiKeyRevoking": "Intrekken…",
+    "userSettings.apiKeyRevokedSuccess":
+      "Persoonlijk toegangstoken ingetrokken",
+  }),
   "userSettings.accountDeleted": {
     message: "Account succesvol verwijderd",
     description: "Success message when account is deleted",

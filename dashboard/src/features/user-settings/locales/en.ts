@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { englishApiKeyTranslations } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,7 @@ export interface TranslationEntry {
 }
 
 const enUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.en,
+  ...englishApiKeyTranslations,
   "userSettings.accountDeleted": {
     message: "Account deleted successfully",
     description: "Success message when account is deleted",

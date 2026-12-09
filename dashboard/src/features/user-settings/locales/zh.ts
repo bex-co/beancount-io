@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,73 @@ export interface TranslationEntry {
 }
 
 const zhUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.zh,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "个人访问令牌",
+    "userSettings.apiKeysDescription":
+      "为使用 Beancount.io API 的脚本和集成创建权限受限的凭证。也可以将令牌用作通过 HTTPS 连接时的 Git 密码。",
+    "userSettings.apiKeyNew": "新建令牌",
+    "userSettings.apiKeysLoading": "正在加载个人访问令牌…",
+    "userSettings.apiKeysLoadFailed": "无法加载个人访问令牌",
+    "userSettings.apiKeysLoadFailedDescription": "无法加载你的令牌，请重试。",
+    "userSettings.apiKeysRetry": "重试",
+    "userSettings.apiKeysEmpty": "暂无个人访问令牌",
+    "userSettings.apiKeysEmptyDescription":
+      "当脚本或集成需要访问 API 时创建令牌。",
+    "userSettings.createPersonalAccessToken": "创建个人访问令牌",
+    "userSettings.createPersonalAccessTokenDescription":
+      "仅选择所需权限。可以将此令牌用作通过 HTTPS 连接时的 Git 密码。",
+    "userSettings.apiKeyCreateFailed": "无法创建令牌",
+    "userSettings.apiKeyName": "令牌名称",
+    "userSettings.apiKeyNamePlaceholder": "例如：月度报告脚本",
+    "userSettings.apiKeyNameDescription": "使用能够说明令牌用途的名称。",
+    "userSettings.apiKeyScopes": "权限",
+    "userSettings.apiKeyScopesDescription":
+      "从读取权限开始，仅在需要时授予更多权限。",
+    "userSettings.apiKeyReadScopeDescription":
+      "读取账本数据。可以通过 HTTPS 使用 Git 克隆和拉取。",
+    "userSettings.apiKeyWriteScopeDescription":
+      "创建和更新账本数据。可以通过 HTTPS 使用 Git 推送。",
+    "userSettings.apiKeyAdminScopeDescription": "执行账本管理操作。",
+    "userSettings.apiKeyLedgerScope": "账本限制（可选）",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "使用 owner/ledger 将令牌限制到一个账本。",
+    "userSettings.apiKeyExpiration": "到期日期（可选）",
+    "userSettings.apiKeyExpirationDescription": "令牌有效至该 UTC 日期结束。",
+    "userSettings.apiKeyPaidFeature": "创建个人访问令牌需要付费方案。",
+    "userSettings.apiKeyCreating": "正在创建…",
+    "userSettings.apiKeyCreate": "创建令牌",
+    "userSettings.apiKeyCreated": "令牌已创建",
+    "userSettings.apiKeyCreatedDescription": "你的个人访问令牌已就绪。",
+    "userSettings.apiKeyCopyNow": "立即复制此令牌",
+    "userSettings.apiKeySecretWarning":
+      "为确保安全，Beancount.io 不会再次显示此令牌。请将其保存在密钥管理器中。",
+    "userSettings.personalAccessToken": "个人访问令牌",
+    "userSettings.apiKeyDone": "完成",
+    "userSettings.apiKeyNameRequired": "请输入令牌名称。",
+    "userSettings.apiKeyNameTooLong": "令牌名称不得超过 100 个字符。",
+    "userSettings.apiKeyScopeRequired": "请至少选择一项权限。",
+    "userSettings.apiKeyLedgerScopeInvalid": "请使用 owner/ledger 格式。",
+    "userSettings.apiKeyExpirationFuture": "请选择未来的日期。",
+    "userSettings.apiKeySecretMissing": "服务器未返回新令牌，请重试。",
+    "userSettings.apiKeyActive": "有效",
+    "userSettings.apiKeyExpired": "已过期",
+    "userSettings.apiKeyRevoked": "已撤销",
+    "userSettings.apiKeyLedger": "账本",
+    "userSettings.apiKeyAllLedgers": "所有账本",
+    "userSettings.apiKeyCreatedAt": "创建时间",
+    "userSettings.apiKeyLastUsed": "上次使用",
+    "userSettings.apiKeyExpiresAt": "到期时间",
+    "userSettings.apiKeyNoExpiration": "永不过期",
+    "userSettings.apiKeyRevoke": "撤销",
+    "userSettings.apiKeyRevokeNamed": "撤销令牌 {name}",
+    "userSettings.apiKeyRevokeNamedWithId": "撤销令牌 {name}（标识符：{id}）",
+    "userSettings.apiKeyRevokeTitle": "撤销个人访问令牌？",
+    "userSettings.apiKeyRevokeDescription":
+      "立即撤销“{name}”？使用它的客户端将失去访问权限。",
+    "userSettings.apiKeyRevoking": "正在撤销…",
+    "userSettings.apiKeyRevokedSuccess": "个人访问令牌已撤销",
+  }),
   "userSettings.accountDeleted": {
     message: "账户已成功删除",
     description: "Success message when account is deleted",

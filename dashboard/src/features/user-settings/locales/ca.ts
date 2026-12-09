@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,83 @@ export interface TranslationEntry {
 }
 
 const caUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.ca,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Tokens d'accés personal",
+    "userSettings.apiKeysDescription":
+      "Creeu credencials limitades per a scripts i integracions que utilitzen l'API de Beancount.io. Feu servir un token com a contrasenya de Git per HTTPS.",
+    "userSettings.apiKeyNew": "Token nou",
+    "userSettings.apiKeysLoading": "S'estan carregant els tokens…",
+    "userSettings.apiKeysLoadFailed": "No s'han pogut carregar els tokens",
+    "userSettings.apiKeysLoadFailedDescription":
+      "No hem pogut carregar els vostres tokens. Torneu-ho a provar.",
+    "userSettings.apiKeysRetry": "Torna-ho a provar",
+    "userSettings.apiKeysEmpty": "No hi ha tokens d'accés personal",
+    "userSettings.apiKeysEmptyDescription":
+      "Creeu un token quan un script o una integració necessiti accés a l'API.",
+    "userSettings.createPersonalAccessToken": "Crea un token d'accés personal",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Trieu només l'accés necessari. Feu servir aquest token com a contrasenya de Git per HTTPS.",
+    "userSettings.apiKeyCreateFailed": "No s'ha pogut crear el token",
+    "userSettings.apiKeyName": "Nom del token",
+    "userSettings.apiKeyNamePlaceholder": "p. ex. Script d'informes mensuals",
+    "userSettings.apiKeyNameDescription":
+      "Utilitzeu un nom que identifiqui on s'utilitzarà.",
+    "userSettings.apiKeyScopes": "Permisos",
+    "userSettings.apiKeyScopesDescription":
+      "Comenceu amb lectura i concediu més accés només quan calgui.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Llegeix les dades del llibre. Clona i descarrega canvis amb Git per HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Crea i actualitza les dades del llibre. Envia canvis amb Git per HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Executa operacions administratives del llibre.",
+    "userSettings.apiKeyLedgerScope": "Restricció de llibre (opcional)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Limiteu el token a un llibre amb owner/ledger.",
+    "userSettings.apiKeyExpiration": "Data de caducitat (opcional)",
+    "userSettings.apiKeyExpirationDescription":
+      "El token és vàlid fins al final d'aquesta data UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "Per crear tokens d'accés personal cal un pla de pagament.",
+    "userSettings.apiKeyCreating": "S'està creant…",
+    "userSettings.apiKeyCreate": "Crea el token",
+    "userSettings.apiKeyCreated": "Token creat",
+    "userSettings.apiKeyCreatedDescription":
+      "El vostre token d'accés personal està a punt.",
+    "userSettings.apiKeyCopyNow": "Copieu aquest token ara",
+    "userSettings.apiKeySecretWarning":
+      "Per seguretat, Beancount.io no el tornarà a mostrar. Deseu-lo en un gestor de secrets.",
+    "userSettings.personalAccessToken": "Token d'accés personal",
+    "userSettings.apiKeyDone": "Fet",
+    "userSettings.apiKeyNameRequired": "Introduïu un nom per al token.",
+    "userSettings.apiKeyNameTooLong":
+      "El nom ha de tenir 100 caràcters o menys.",
+    "userSettings.apiKeyScopeRequired": "Seleccioneu almenys un permís.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "Utilitzeu el format owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Trieu una data futura.",
+    "userSettings.apiKeySecretMissing":
+      "El servidor no ha retornat el token. Torneu-ho a provar.",
+    "userSettings.apiKeyActive": "Actiu",
+    "userSettings.apiKeyExpired": "Caducat",
+    "userSettings.apiKeyRevoked": "Revocat",
+    "userSettings.apiKeyLedger": "Llibre",
+    "userSettings.apiKeyAllLedgers": "Tots els llibres",
+    "userSettings.apiKeyCreatedAt": "Creat",
+    "userSettings.apiKeyLastUsed": "Darrer ús",
+    "userSettings.apiKeyExpiresAt": "Caduca",
+    "userSettings.apiKeyNoExpiration": "Sense caducitat",
+    "userSettings.apiKeyRevoke": "Revoca",
+    "userSettings.apiKeyRevokeNamed": "Revoca el testimoni {name}",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Revoca el testimoni {name} (ID: {id})",
+    "userSettings.apiKeyRevokeTitle": "Voleu revocar el token?",
+    "userSettings.apiKeyRevokeDescription":
+      "Voleu revocar «{name}» immediatament? Els clients perdran l'accés.",
+    "userSettings.apiKeyRevoking": "S'està revocant…",
+    "userSettings.apiKeyRevokedSuccess": "Token d'accés personal revocat",
+  }),
   "userSettings.accountDeleted": {
     message: "Compte eliminat correctament",
     description: "Success message when account is deleted",

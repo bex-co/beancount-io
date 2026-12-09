@@ -1,5 +1,5 @@
-import { dashboardOverviewTranslations } from "../dashboard-translations";
-import { emptyLedgerOverviewTranslations } from "../empty-ledger-translations";
+import { buildDashboardTranslations } from "../dashboard-translations";
+import { buildEmptyLedgerOverviewTranslations } from "../empty-ledger-translations";
 
 export interface TranslationEntry {
   message: string;
@@ -25,8 +25,92 @@ const esOverview: Record<string, TranslationEntry> = {
     message: "Mes",
     description: "Column header for the month in the Net Worth table view",
   },
-  ...dashboardOverviewTranslations.es,
-  ...emptyLedgerOverviewTranslations.es,
+  ...buildDashboardTranslations({
+    accountsDescriptionAt: "Saldos de activos y pasivos al {date}",
+    accountsDescriptionPeriodEnd:
+      "Saldos de activos y pasivos al final del periodo seleccionado",
+    viewPeriodBalanceSheet: "Abrir el balance de este periodo",
+    allWidgetsHidden:
+      "Todos los módulos del panel están ocultos. Personaliza el panel para restaurar uno.",
+    chartView: "Mostrar gráfico",
+    costBasis: "Base de costo {amount}",
+    customize: "Personalizar",
+    customizeDescription:
+      "Elige qué módulos aparecen y ordénalos para este libro.",
+    financialPosition: "Posición financiera",
+    fromPreviousMonth: "desde el mes anterior",
+    ledgerNotes: "Notas del libro",
+    moneyIn: "Entradas de dinero",
+    moneyMovement: "Movimiento de dinero",
+    moneyOut: "Salidas de dinero",
+    moveDown: "Mover abajo",
+    moveUp: "Mover arriba",
+    noMovement: "No hay movimiento de dinero en este período.",
+    nothingOwed: "Sin deudas",
+    moreAccounts_one: "{count} cuenta más",
+    moreAccounts_many: "{count} cuentas más",
+    moreAccounts_other: "{count} cuentas más",
+    noRecentActivity:
+      "Ninguna transacción reciente coincide con los filtros actuales.",
+    recentActivity: "Actividad reciente",
+    recentActivityError: "No se pudieron cargar las transacciones recientes.",
+    resetLayout: "Restablecer diseño",
+    showWidget: "Mostrar módulo",
+    tableView: "Mostrar tabla",
+    topSources: "Fuentes principales",
+    topSpending: "Mayores gastos",
+    unrealized: "No realizado {amount}",
+    atCostCount_one: "{count} al costo (sin precio)",
+    atCostCount_many: "{count} al costo (sin precio)",
+    atCostCount_other: "{count} al costo (sin precio)",
+    holdingPrice: "Precio {date}",
+    livePrice: "Precio en vivo",
+    noPrice: "Sin precio",
+    notInTotalCount_one: "{count} fuera del total",
+    notInTotalCount_many: "{count} fuera del total",
+    notInTotalCount_other: "{count} fuera del total",
+    notInTotalTag: "Fuera del total",
+    atCostTag: "Al costo",
+    priceNotUpdated: "Sin actualizar",
+    pricesNotUpdated_one: "{count} precio sin actualizar desde el {date}",
+    pricesNotUpdated_many: "{count} precios sin actualizar desde el {date}",
+    pricesNotUpdated_other: "{count} precios sin actualizar desde el {date}",
+    updatePrices: "Actualizar precios",
+    valuationDetails: "Detalles de la valoración",
+    valuedAtMarket: "A valor de mercado",
+    viewAll: "Ver todo",
+    viewAllAccounts: "Ver todas las cuentas",
+    dataThrough: "hasta el {date}",
+    shownMonth: "Mes mostrado",
+    lastEntry: "Último asiento: {date} ({ago})",
+    readMore: "Leer más",
+    monthsAverage_one: "Mes anterior",
+    monthsAverage_many: "Promedio de {count} meses",
+    monthsAverage_other: "Promedio de {count} meses",
+    aboveAverage: "{percent} por encima",
+    belowAverage: "{percent} por debajo",
+  }),
+  ...buildEmptyLedgerOverviewTranslations({
+    "page.overview.emptyLedgerTitle": "Configura tu libro mayor",
+    "page.overview.emptyLedgerDescription":
+      "Empieza con una cuenta y después añade tu primer asiento.",
+    "page.overview.emptyLedgerReadOnlyTitle": "Libro mayor vacío",
+    "page.overview.emptyLedgerReadOnlyDescription":
+      "Este libro mayor aún no tiene actividad. Puedes ver sus cuentas, diario o archivo fuente.",
+    "page.overview.emptyLedgerOpenAccountStep": "Abre una cuenta",
+    "page.overview.emptyLedgerOpenAccountDescription":
+      "Crea la cuenta que usarás para tu primera transacción.",
+    "page.overview.emptyLedgerOpenAccountAction": "Abrir una cuenta",
+    "page.overview.emptyLedgerAddEntryStep": "Añade tu primer asiento",
+    "page.overview.emptyLedgerAddEntryDescription":
+      "Registra una transacción en el diario o edita directamente el archivo Beancount.",
+    "page.overview.emptyLedgerAddEntryAction": "Añadir primer asiento",
+    "page.overview.emptyLedgerEditFileAction": "Editar archivo del libro",
+    "page.overview.filteredEmptyTitle":
+      "Sin actividad con los filtros actuales",
+    "page.overview.filteredEmptyDescription":
+      "Nada coincide con el tiempo, la cuenta o la expresión seleccionados. Borra los filtros para ver el resumen completo.",
+  }),
   "page.overview.cashFlow": {
     message: "Flujo de caja",
     description: "Title for cash flow section",

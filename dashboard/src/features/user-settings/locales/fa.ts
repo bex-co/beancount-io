@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,79 @@ export interface TranslationEntry {
 }
 
 const faUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.fa,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "توکن‌های دسترسی شخصی",
+    "userSettings.apiKeysDescription":
+      "برای اسکریپت‌ها و یکپارچه‌سازی‌های API در Beancount.io اعتبارنامه با دسترسی محدود بسازید. از توکن به‌عنوان گذرواژهٔ Git روی HTTPS استفاده کنید.",
+    "userSettings.apiKeyNew": "توکن جدید",
+    "userSettings.apiKeysLoading": "در حال بارگیری توکن‌ها…",
+    "userSettings.apiKeysLoadFailed": "بارگیری توکن‌ها ناموفق بود",
+    "userSettings.apiKeysLoadFailedDescription":
+      "توکن‌های شما بارگیری نشد. دوباره تلاش کنید.",
+    "userSettings.apiKeysRetry": "تلاش دوباره",
+    "userSettings.apiKeysEmpty": "توکن دسترسی شخصی ندارید",
+    "userSettings.apiKeysEmptyDescription":
+      "وقتی اسکریپت یا یکپارچه‌سازی به API نیاز دارد، توکن بسازید.",
+    "userSettings.createPersonalAccessToken": "ساخت توکن دسترسی شخصی",
+    "userSettings.createPersonalAccessTokenDescription":
+      "فقط دسترسی لازم را انتخاب کنید. از این توکن به‌عنوان گذرواژهٔ Git روی HTTPS استفاده کنید.",
+    "userSettings.apiKeyCreateFailed": "توکن ساخته نشد",
+    "userSettings.apiKeyName": "نام توکن",
+    "userSettings.apiKeyNamePlaceholder": "مثلاً اسکریپت گزارش ماهانه",
+    "userSettings.apiKeyNameDescription":
+      "نامی انتخاب کنید که محل استفاده توکن را مشخص کند.",
+    "userSettings.apiKeyScopes": "مجوزها",
+    "userSettings.apiKeyScopesDescription":
+      "با دسترسی خواندن شروع کنید و فقط در صورت نیاز دسترسی بیشتری بدهید.",
+    "userSettings.apiKeyReadScopeDescription":
+      "خواندن داده‌های دفتر. کلون کردن و دریافت تغییرات با Git روی HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "ایجاد و ویرایش داده‌های دفتر. ارسال تغییرات با Git روی HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription": "انجام عملیات مدیریتی دفتر.",
+    "userSettings.apiKeyLedgerScope": "محدودیت دفتر (اختیاری)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "توکن را با owner/ledger به یک دفتر محدود کنید.",
+    "userSettings.apiKeyExpiration": "تاریخ انقضا (اختیاری)",
+    "userSettings.apiKeyExpirationDescription":
+      "توکن تا پایان این تاریخ UTC معتبر است.",
+    "userSettings.apiKeyPaidFeature":
+      "ساخت توکن دسترسی شخصی به طرح پولی نیاز دارد.",
+    "userSettings.apiKeyCreating": "در حال ساخت…",
+    "userSettings.apiKeyCreate": "ساخت توکن",
+    "userSettings.apiKeyCreated": "توکن ساخته شد",
+    "userSettings.apiKeyCreatedDescription": "توکن دسترسی شخصی شما آماده است.",
+    "userSettings.apiKeyCopyNow": "اکنون توکن را کپی کنید",
+    "userSettings.apiKeySecretWarning":
+      "برای امنیت، Beancount.io این توکن را دوباره نمایش نمی‌دهد. آن را در مدیر اسرار ذخیره کنید.",
+    "userSettings.personalAccessToken": "توکن دسترسی شخصی",
+    "userSettings.apiKeyDone": "انجام شد",
+    "userSettings.apiKeyNameRequired": "نام توکن را وارد کنید.",
+    "userSettings.apiKeyNameTooLong": "نام توکن باید حداکثر ۱۰۰ نویسه باشد.",
+    "userSettings.apiKeyScopeRequired": "حداقل یک مجوز انتخاب کنید.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "از قالب owner/ledger استفاده کنید.",
+    "userSettings.apiKeyExpirationFuture": "یک تاریخ آینده انتخاب کنید.",
+    "userSettings.apiKeySecretMissing":
+      "سرور توکن جدید را برنگرداند. دوباره تلاش کنید.",
+    "userSettings.apiKeyActive": "فعال",
+    "userSettings.apiKeyExpired": "منقضی",
+    "userSettings.apiKeyRevoked": "لغوشده",
+    "userSettings.apiKeyLedger": "دفتر",
+    "userSettings.apiKeyAllLedgers": "همه دفترها",
+    "userSettings.apiKeyCreatedAt": "ساخته‌شده",
+    "userSettings.apiKeyLastUsed": "آخرین استفاده",
+    "userSettings.apiKeyExpiresAt": "انقضا",
+    "userSettings.apiKeyNoExpiration": "بدون انقضا",
+    "userSettings.apiKeyRevoke": "لغو",
+    "userSettings.apiKeyRevokeNamed": "لغو توکن {name}",
+    "userSettings.apiKeyRevokeNamedWithId": "لغو توکن {name} (شناسه: {id})",
+    "userSettings.apiKeyRevokeTitle": "توکن دسترسی لغو شود؟",
+    "userSettings.apiKeyRevokeDescription":
+      "«{name}» فوراً لغو شود؟ سرویس‌های استفاده‌کننده دسترسی را از دست می‌دهند.",
+    "userSettings.apiKeyRevoking": "در حال لغو…",
+    "userSettings.apiKeyRevokedSuccess": "توکن دسترسی شخصی لغو شد",
+  }),
   "userSettings.accountDeleted": {
     message: "حساب با موفقیت حذف شد",
     description: "Success message when account is deleted",

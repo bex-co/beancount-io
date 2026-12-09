@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,82 @@ export interface TranslationEntry {
 }
 
 const ruUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.ru,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Персональные токены доступа",
+    "userSettings.apiKeysDescription":
+      "Создавайте ограниченные учётные данные для скриптов и интеграций с API Beancount.io. Используйте токен как пароль Git при подключении по HTTPS.",
+    "userSettings.apiKeyNew": "Новый токен",
+    "userSettings.apiKeysLoading": "Загрузка токенов…",
+    "userSettings.apiKeysLoadFailed": "Не удалось загрузить токены",
+    "userSettings.apiKeysLoadFailedDescription":
+      "Не удалось загрузить ваши токены. Повторите попытку.",
+    "userSettings.apiKeysRetry": "Повторить",
+    "userSettings.apiKeysEmpty": "Нет персональных токенов",
+    "userSettings.apiKeysEmptyDescription":
+      "Создайте токен, когда скрипту или интеграции потребуется доступ к API.",
+    "userSettings.createPersonalAccessToken": "Создать персональный токен",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Выберите только необходимый доступ. Используйте этот токен как пароль Git при подключении по HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Не удалось создать токен",
+    "userSettings.apiKeyName": "Название токена",
+    "userSettings.apiKeyNamePlaceholder":
+      "например, Скрипт ежемесячных отчётов",
+    "userSettings.apiKeyNameDescription":
+      "Укажите название, по которому понятно место использования токена.",
+    "userSettings.apiKeyScopes": "Разрешения",
+    "userSettings.apiKeyScopesDescription":
+      "Начните с чтения и добавляйте доступ только при необходимости.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Чтение данных книги. Клонирование и получение изменений через Git по HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Создание и изменение данных книги. Отправка изменений через Git по HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Административные операции с книгой.",
+    "userSettings.apiKeyLedgerScope": "Ограничение книги (необязательно)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Ограничьте токен одной книгой в формате owner/ledger.",
+    "userSettings.apiKeyExpiration": "Дата истечения (необязательно)",
+    "userSettings.apiKeyExpirationDescription":
+      "Токен действует до конца этой даты по UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "Для создания персональных токенов доступа нужен платный тариф.",
+    "userSettings.apiKeyCreating": "Создание…",
+    "userSettings.apiKeyCreate": "Создать токен",
+    "userSettings.apiKeyCreated": "Токен создан",
+    "userSettings.apiKeyCreatedDescription": "Ваш персональный токен готов.",
+    "userSettings.apiKeyCopyNow": "Скопируйте токен сейчас",
+    "userSettings.apiKeySecretWarning":
+      "Для безопасности Beancount.io не покажет токен повторно. Сохраните его в менеджере секретов.",
+    "userSettings.personalAccessToken": "Персональный токен доступа",
+    "userSettings.apiKeyDone": "Готово",
+    "userSettings.apiKeyNameRequired": "Введите название токена.",
+    "userSettings.apiKeyNameTooLong":
+      "Название должно содержать не более 100 символов.",
+    "userSettings.apiKeyScopeRequired": "Выберите хотя бы одно разрешение.",
+    "userSettings.apiKeyLedgerScopeInvalid": "Используйте формат owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Выберите будущую дату.",
+    "userSettings.apiKeySecretMissing":
+      "Сервер не вернул новый токен. Повторите попытку.",
+    "userSettings.apiKeyActive": "Активен",
+    "userSettings.apiKeyExpired": "Истёк",
+    "userSettings.apiKeyRevoked": "Отозван",
+    "userSettings.apiKeyLedger": "Книга",
+    "userSettings.apiKeyAllLedgers": "Все книги",
+    "userSettings.apiKeyCreatedAt": "Создан",
+    "userSettings.apiKeyLastUsed": "Последнее использование",
+    "userSettings.apiKeyExpiresAt": "Истекает",
+    "userSettings.apiKeyNoExpiration": "Без срока",
+    "userSettings.apiKeyRevoke": "Отозвать",
+    "userSettings.apiKeyRevokeNamed": "Отозвать токен {name}",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Отозвать токен {name} (идентификатор: {id})",
+    "userSettings.apiKeyRevokeTitle": "Отозвать токен доступа?",
+    "userSettings.apiKeyRevokeDescription":
+      "Немедленно отозвать «{name}»? Использующие его клиенты потеряют доступ.",
+    "userSettings.apiKeyRevoking": "Отзыв…",
+    "userSettings.apiKeyRevokedSuccess": "Персональный токен отозван",
+  }),
   "userSettings.accountDeleted": {
     message: "Учётная запись успешно удалена",
     description: "Success message when account is deleted",

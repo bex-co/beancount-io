@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,82 @@ export interface TranslationEntry {
 }
 
 const ukUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.uk,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Персональні токени доступу",
+    "userSettings.apiKeysDescription":
+      "Створюйте обмежені облікові дані для скриптів та інтеграцій з API Beancount.io. Використовуйте токен як пароль Git для підключення через HTTPS.",
+    "userSettings.apiKeyNew": "Новий токен",
+    "userSettings.apiKeysLoading": "Завантаження токенів…",
+    "userSettings.apiKeysLoadFailed": "Не вдалося завантажити токени",
+    "userSettings.apiKeysLoadFailedDescription":
+      "Не вдалося завантажити ваші токени. Спробуйте ще раз.",
+    "userSettings.apiKeysRetry": "Спробувати ще раз",
+    "userSettings.apiKeysEmpty": "Немає персональних токенів",
+    "userSettings.apiKeysEmptyDescription":
+      "Створіть токен, коли скрипту чи інтеграції потрібен доступ до API.",
+    "userSettings.createPersonalAccessToken": "Створити персональний токен",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Виберіть лише потрібний доступ. Використовуйте цей токен як пароль Git для підключення через HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Не вдалося створити токен",
+    "userSettings.apiKeyName": "Назва токена",
+    "userSettings.apiKeyNamePlaceholder": "наприклад, Скрипт щомісячних звітів",
+    "userSettings.apiKeyNameDescription":
+      "Використайте назву, що вказує місце застосування токена.",
+    "userSettings.apiKeyScopes": "Дозволи",
+    "userSettings.apiKeyScopesDescription":
+      "Почніть із читання й надавайте більше доступу лише за потреби.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Читати дані книги. Клонувати й отримувати зміни за допомогою Git через HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Створювати й оновлювати дані книги. Надсилати зміни за допомогою Git через HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Виконувати адміністративні операції книги.",
+    "userSettings.apiKeyLedgerScope": "Обмеження книги (необов’язково)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Обмежте токен однією книгою у форматі owner/ledger.",
+    "userSettings.apiKeyExpiration": "Дата завершення (необов’язково)",
+    "userSettings.apiKeyExpirationDescription":
+      "Токен діє до кінця цієї дати UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "Щоб створити персональний токен доступу, потрібен платний план.",
+    "userSettings.apiKeyCreating": "Створення…",
+    "userSettings.apiKeyCreate": "Створити токен",
+    "userSettings.apiKeyCreated": "Токен створено",
+    "userSettings.apiKeyCreatedDescription": "Ваш персональний токен готовий.",
+    "userSettings.apiKeyCopyNow": "Скопіюйте токен зараз",
+    "userSettings.apiKeySecretWarning":
+      "З міркувань безпеки Beancount.io більше не покаже цей токен. Збережіть його в менеджері секретів.",
+    "userSettings.personalAccessToken": "Персональний токен доступу",
+    "userSettings.apiKeyDone": "Готово",
+    "userSettings.apiKeyNameRequired": "Введіть назву токена.",
+    "userSettings.apiKeyNameTooLong":
+      "Назва має містити не більше 100 символів.",
+    "userSettings.apiKeyScopeRequired": "Виберіть принаймні один дозвіл.",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "Використовуйте формат owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Виберіть майбутню дату.",
+    "userSettings.apiKeySecretMissing":
+      "Сервер не повернув новий токен. Спробуйте ще раз.",
+    "userSettings.apiKeyActive": "Активний",
+    "userSettings.apiKeyExpired": "Термін минув",
+    "userSettings.apiKeyRevoked": "Відкликаний",
+    "userSettings.apiKeyLedger": "Книга",
+    "userSettings.apiKeyAllLedgers": "Усі книги",
+    "userSettings.apiKeyCreatedAt": "Створено",
+    "userSettings.apiKeyLastUsed": "Останнє використання",
+    "userSettings.apiKeyExpiresAt": "Завершується",
+    "userSettings.apiKeyNoExpiration": "Без завершення",
+    "userSettings.apiKeyRevoke": "Відкликати",
+    "userSettings.apiKeyRevokeNamed": "Відкликати токен {name}",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Відкликати токен {name} (ідентифікатор: {id})",
+    "userSettings.apiKeyRevokeTitle": "Відкликати токен доступу?",
+    "userSettings.apiKeyRevokeDescription":
+      "Негайно відкликати «{name}»? Клієнти втратять доступ.",
+    "userSettings.apiKeyRevoking": "Відкликання…",
+    "userSettings.apiKeyRevokedSuccess": "Персональний токен відкликано",
+  }),
   "userSettings.accountDeleted": {
     message: "Обліковий запис успішно видалено",
     description: "Success message when account is deleted",

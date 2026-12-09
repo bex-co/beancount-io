@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { resolve } from "node:path";
+import ts from "typescript";
 
 // Inspect production assets, never source size or unstable hashed filenames.
 const root = resolve(process.argv[2] ?? ".output/public");
@@ -14,9 +15,10 @@ const config = await readFile(
 const languages = [
   ...config.split("as const")[0].matchAll(/"([a-z]{2})"/g),
 ].map((match) => match[1]);
-const localeKeys = languages
-  .filter((language) => language !== "en")
-  .map((language) => `src/i18n/locales/${language}.ts`);
+const nonEnglish = new Set(languages.filter((language) => language !== "en"));
+const localeKeys = [...nonEnglish].map(
+  (language) => `src/i18n/locales/${language}.ts`,
+);
 const failures = [];
 function closure(keys, seen = new Set()) {
   for (const key of keys) {
@@ -61,6 +63,74 @@ for (const key of Object.keys(manifest).filter(
 const initialFiles = [
   ...new Set([...initial].map((key) => manifest[key].file)),
 ];
+
+// Locale dictionaries can be inlined into the entry, with no manifest entry
+// of their own. The production source map identifies those modules.
+function hasCatalogStrings(object) {
+  return object.properties.some(
+    (entry) =>
+      ts.isPropertyAssignment(entry) &&
+      (ts.isStringLiteralLike(entry.initializer) ||
+        (ts.isObjectLiteralExpression(entry.initializer) &&
+          hasCatalogStrings(entry.initializer))),
+  );
+}
+
+function languagesInCatalogs(source, content) {
+  const tree = ts.createSourceFile(source, content, ts.ScriptTarget.Latest);
+  const combined = new Set();
+  function visit(node) {
+    if (ts.isObjectLiteralExpression(node)) {
+      const catalogs = node.properties.flatMap((property) => {
+        if (
+          !ts.isPropertyAssignment(property) ||
+          !(
+            ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)
+          ) ||
+          !nonEnglish.has(property.name.text) ||
+          !ts.isObjectLiteralExpression(property.initializer)
+        ) {
+          return [];
+        }
+        // Ignore mappings such as date locale configuration and language names.
+        return hasCatalogStrings(property.initializer)
+          ? [property.name.text]
+          : [];
+      });
+      if (new Set(catalogs).size > 1) {
+        catalogs.forEach((language) => combined.add(language));
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return [...combined].sort();
+}
+
+const inspectedSources = new Set();
+for (const file of initialFiles) {
+  const map = JSON.parse(await readFile(resolve(root, `${file}.map`), "utf8"));
+  for (const [index, mapped] of map.sources.entries()) {
+    const source = mapped.replace(/^(?:\.\.\/)+/u, "");
+    if (!source.startsWith("src/") || inspectedSources.has(source)) continue;
+    inspectedSources.add(source);
+    const locale =
+      /\/(?:locales|translations)\/(?:[^/]+\/)*([a-z]{2})\.tsx?$/u.exec(source);
+    if (locale && nonEnglish.has(locale[1])) {
+      failures.push(`${source} is included in initial asset ${file}`);
+    }
+    const content = map.sourcesContent?.[index];
+    if (content == null)
+      throw new Error(`Missing source map content for ${source}`);
+    const combined = languagesInCatalogs(source, content);
+    if (combined.length) {
+      failures.push(
+        `${source} ships translations for ${combined.join(", ")} in initial asset ${file}`,
+      );
+    }
+  }
+}
+
 let gzipBytes = 0;
 for (const file of initialFiles)
   gzipBytes += gzipSync(await readFile(resolve(root, file)), {

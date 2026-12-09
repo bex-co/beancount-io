@@ -1,8 +1,83 @@
 import type { TranslationEntry } from "@/i18n";
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 const jaUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.ja,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "個人アクセストークン",
+    "userSettings.apiKeysDescription":
+      "Beancount.io API を使うスクリプトや連携用に、権限を限定した認証情報を作成します。トークンは HTTPS 経由で Git を使う際のパスワードとしても利用できます。",
+    "userSettings.apiKeyNew": "新しいトークン",
+    "userSettings.apiKeysLoading": "個人アクセストークンを読み込み中…",
+    "userSettings.apiKeysLoadFailed": "トークンを読み込めませんでした",
+    "userSettings.apiKeysLoadFailedDescription":
+      "トークンを読み込めませんでした。もう一度お試しください。",
+    "userSettings.apiKeysRetry": "再試行",
+    "userSettings.apiKeysEmpty": "個人アクセストークンはありません",
+    "userSettings.apiKeysEmptyDescription":
+      "スクリプトや連携に API アクセスが必要な場合にトークンを作成します。",
+    "userSettings.createPersonalAccessToken": "個人アクセストークンを作成",
+    "userSettings.createPersonalAccessTokenDescription":
+      "必要な権限だけを選択してください。このトークンは HTTPS 経由で Git を使う際のパスワードとして利用できます。",
+    "userSettings.apiKeyCreateFailed": "トークンを作成できませんでした",
+    "userSettings.apiKeyName": "トークン名",
+    "userSettings.apiKeyNamePlaceholder": "例：月次レポートスクリプト",
+    "userSettings.apiKeyNameDescription":
+      "使用場所が分かる名前を付けてください。",
+    "userSettings.apiKeyScopes": "権限",
+    "userSettings.apiKeyScopesDescription":
+      "読み取り権限から始め、必要な場合だけ追加してください。",
+    "userSettings.apiKeyReadScopeDescription":
+      "台帳データを読み取ります。HTTPS 経由で Git のクローンとプルができます。",
+    "userSettings.apiKeyWriteScopeDescription":
+      "台帳データを作成・更新します。HTTPS 経由で Git にプッシュできます。",
+    "userSettings.apiKeyAdminScopeDescription": "台帳の管理操作を実行します。",
+    "userSettings.apiKeyLedgerScope": "台帳の制限（任意）",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "owner/ledger で 1 つの台帳に制限します。",
+    "userSettings.apiKeyExpiration": "有効期限（任意）",
+    "userSettings.apiKeyExpirationDescription":
+      "この UTC 日付の終了まで有効です。",
+    "userSettings.apiKeyPaidFeature":
+      "個人アクセストークンの作成には有料プランが必要です。",
+    "userSettings.apiKeyCreating": "作成中…",
+    "userSettings.apiKeyCreate": "トークンを作成",
+    "userSettings.apiKeyCreated": "トークンを作成しました",
+    "userSettings.apiKeyCreatedDescription":
+      "個人アクセストークンを利用できます。",
+    "userSettings.apiKeyCopyNow": "今すぐコピーしてください",
+    "userSettings.apiKeySecretWarning":
+      "安全のため、Beancount.io で再表示することはできません。シークレット管理ツールに保存してください。",
+    "userSettings.personalAccessToken": "個人アクセストークン",
+    "userSettings.apiKeyDone": "完了",
+    "userSettings.apiKeyNameRequired": "トークン名を入力してください。",
+    "userSettings.apiKeyNameTooLong":
+      "トークン名は 100 文字以内にしてください。",
+    "userSettings.apiKeyScopeRequired": "権限を 1 つ以上選択してください。",
+    "userSettings.apiKeyLedgerScopeInvalid":
+      "owner/ledger 形式を使用してください。",
+    "userSettings.apiKeyExpirationFuture": "未来の日付を選択してください。",
+    "userSettings.apiKeySecretMissing":
+      "サーバーから新しいトークンが返されませんでした。再試行してください。",
+    "userSettings.apiKeyActive": "有効",
+    "userSettings.apiKeyExpired": "期限切れ",
+    "userSettings.apiKeyRevoked": "取り消し済み",
+    "userSettings.apiKeyLedger": "台帳",
+    "userSettings.apiKeyAllLedgers": "すべての台帳",
+    "userSettings.apiKeyCreatedAt": "作成日",
+    "userSettings.apiKeyLastUsed": "最終使用",
+    "userSettings.apiKeyExpiresAt": "有効期限",
+    "userSettings.apiKeyNoExpiration": "期限なし",
+    "userSettings.apiKeyRevoke": "取り消す",
+    "userSettings.apiKeyRevokeNamed": "トークン「{name}」を取り消す",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "トークン「{name}」を取り消す（識別子: {id}）",
+    "userSettings.apiKeyRevokeTitle": "個人アクセストークンを取り消しますか？",
+    "userSettings.apiKeyRevokeDescription":
+      "「{name}」を直ちに取り消しますか？使用中のクライアントはアクセスできなくなります。",
+    "userSettings.apiKeyRevoking": "取り消し中…",
+    "userSettings.apiKeyRevokedSuccess": "個人アクセストークンを取り消しました",
+  }),
   "userSettings.accountDeleted": {
     message: "アカウントが正常に削除されました",
     description: "Success message when account is deleted",

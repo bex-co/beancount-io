@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,81 @@ export interface TranslationEntry {
 }
 
 const skUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.sk,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Osobné prístupové tokeny",
+    "userSettings.apiKeysDescription":
+      "Vytvorte obmedzené poverenia pre skripty a integrácie používajúce API Beancount.io. Token môžete použiť ako heslo pre Git pri pripojení cez HTTPS.",
+    "userSettings.apiKeyNew": "Nový token",
+    "userSettings.apiKeysLoading": "Načítavajú sa prístupové tokeny…",
+    "userSettings.apiKeysLoadFailed": "Tokeny sa nepodarilo načítať",
+    "userSettings.apiKeysLoadFailedDescription":
+      "Vaše tokeny sa nepodarilo načítať. Skúste to znova.",
+    "userSettings.apiKeysRetry": "Skúsiť znova",
+    "userSettings.apiKeysEmpty": "Žiadne osobné prístupové tokeny",
+    "userSettings.apiKeysEmptyDescription":
+      "Vytvorte token, keď skript alebo integrácia potrebuje prístup k API.",
+    "userSettings.createPersonalAccessToken":
+      "Vytvoriť osobný prístupový token",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Vyberte len potrebný prístup. Tento token použite ako heslo pre Git pri pripojení cez HTTPS.",
+    "userSettings.apiKeyCreateFailed": "Token sa nepodarilo vytvoriť",
+    "userSettings.apiKeyName": "Názov tokenu",
+    "userSettings.apiKeyNamePlaceholder": "napr. Skript mesačných výkazov",
+    "userSettings.apiKeyNameDescription":
+      "Použite názov, ktorý označuje miesto použitia tokenu.",
+    "userSettings.apiKeyScopes": "Oprávnenia",
+    "userSettings.apiKeyScopesDescription":
+      "Začnite čítaním a ďalší prístup udeľte iba podľa potreby.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Čítať údaje účtovnej knihy. Klonovať a sťahovať zmeny pomocou Gitu cez HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Vytvárať a upravovať údaje účtovnej knihy. Odosielať zmeny pomocou Gitu cez HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Vykonávať administratívne operácie knihy.",
+    "userSettings.apiKeyLedgerScope": "Obmedzenie knihy (voliteľné)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Obmedzte token na jednu knihu pomocou owner/ledger.",
+    "userSettings.apiKeyExpiration": "Dátum vypršania (voliteľné)",
+    "userSettings.apiKeyExpirationDescription":
+      "Token platí do konca tohto dátumu UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "Na vytvorenie osobného prístupového tokenu je potrebný platený program.",
+    "userSettings.apiKeyCreating": "Vytvára sa…",
+    "userSettings.apiKeyCreate": "Vytvoriť token",
+    "userSettings.apiKeyCreated": "Token vytvorený",
+    "userSettings.apiKeyCreatedDescription":
+      "Váš osobný prístupový token je pripravený.",
+    "userSettings.apiKeyCopyNow": "Skopírujte token teraz",
+    "userSettings.apiKeySecretWarning":
+      "Z bezpečnostných dôvodov ho Beancount.io už nezobrazí. Uložte ho v správcovi tajomstiev.",
+    "userSettings.personalAccessToken": "Osobný prístupový token",
+    "userSettings.apiKeyDone": "Hotovo",
+    "userSettings.apiKeyNameRequired": "Zadajte názov tokenu.",
+    "userSettings.apiKeyNameTooLong": "Názov môže mať najviac 100 znakov.",
+    "userSettings.apiKeyScopeRequired": "Vyberte aspoň jedno oprávnenie.",
+    "userSettings.apiKeyLedgerScopeInvalid": "Použite formát owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Vyberte budúci dátum.",
+    "userSettings.apiKeySecretMissing":
+      "Server nevrátil nový token. Skúste to znova.",
+    "userSettings.apiKeyActive": "Aktívny",
+    "userSettings.apiKeyExpired": "Vypršaný",
+    "userSettings.apiKeyRevoked": "Odvolaný",
+    "userSettings.apiKeyLedger": "Kniha",
+    "userSettings.apiKeyAllLedgers": "Všetky knihy",
+    "userSettings.apiKeyCreatedAt": "Vytvorený",
+    "userSettings.apiKeyLastUsed": "Naposledy použitý",
+    "userSettings.apiKeyExpiresAt": "Vyprší",
+    "userSettings.apiKeyNoExpiration": "Bez vypršania",
+    "userSettings.apiKeyRevoke": "Odvolať",
+    "userSettings.apiKeyRevokeNamed": "Odvolať token {name}",
+    "userSettings.apiKeyRevokeNamedWithId": "Odvolať token {name} (ID: {id})",
+    "userSettings.apiKeyRevokeTitle": "Odvolať prístupový token?",
+    "userSettings.apiKeyRevokeDescription":
+      "Odvolať „{name}“ okamžite? Klienti stratia prístup.",
+    "userSettings.apiKeyRevoking": "Odvoláva sa…",
+    "userSettings.apiKeyRevokedSuccess": "Osobný prístupový token odvolaný",
+  }),
   "userSettings.accountDeleted": {
     message: "Účet bol úspešne vymazaný",
     description: "Success message when account is deleted",

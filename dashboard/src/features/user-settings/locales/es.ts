@@ -1,4 +1,4 @@
-import { apiKeyTranslations } from "../pages/api-keys/translations";
+import { toApiKeyEntries } from "../pages/api-keys/translations";
 
 export interface TranslationEntry {
   message: string;
@@ -6,7 +6,83 @@ export interface TranslationEntry {
 }
 
 const esUserSettings: Record<string, TranslationEntry> = {
-  ...apiKeyTranslations.es,
+  ...toApiKeyEntries({
+    "userSettings.apiKeys": "Tokens de acceso personal",
+    "userSettings.apiKeysDescription":
+      "Crea credenciales limitadas para scripts e integraciones que usan la API de Beancount.io. Usa un token como contraseña de Git por HTTPS.",
+    "userSettings.apiKeyNew": "Nuevo token",
+    "userSettings.apiKeysLoading": "Cargando tokens de acceso…",
+    "userSettings.apiKeysLoadFailed": "No se pudieron cargar los tokens",
+    "userSettings.apiKeysLoadFailedDescription":
+      "No pudimos cargar tus tokens. Inténtalo de nuevo.",
+    "userSettings.apiKeysRetry": "Intentar de nuevo",
+    "userSettings.apiKeysEmpty": "No hay tokens de acceso personal",
+    "userSettings.apiKeysEmptyDescription":
+      "Crea un token cuando un script o integración necesite acceso a la API.",
+    "userSettings.createPersonalAccessToken": "Crear token de acceso personal",
+    "userSettings.createPersonalAccessTokenDescription":
+      "Elige solo el acceso necesario. Usa este token como contraseña de Git por HTTPS.",
+    "userSettings.apiKeyCreateFailed": "No se pudo crear el token",
+    "userSettings.apiKeyName": "Nombre del token",
+    "userSettings.apiKeyNamePlaceholder":
+      "p. ej., Script de informes mensuales",
+    "userSettings.apiKeyNameDescription":
+      "Usa un nombre que identifique dónde se utilizará.",
+    "userSettings.apiKeyScopes": "Permisos",
+    "userSettings.apiKeyScopesDescription":
+      "Empieza con lectura y concede más acceso solo cuando sea necesario.",
+    "userSettings.apiKeyReadScopeDescription":
+      "Leer datos del libro. Clonar y descargar cambios con Git por HTTPS.",
+    "userSettings.apiKeyWriteScopeDescription":
+      "Crear y actualizar datos del libro. Enviar cambios con Git por HTTPS.",
+    "userSettings.apiKeyAdminScopeDescription":
+      "Realizar operaciones administrativas del libro.",
+    "userSettings.apiKeyLedgerScope": "Restricción de libro (opcional)",
+    "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
+    "userSettings.apiKeyLedgerScopeDescription":
+      "Restringe el token a un libro con owner/ledger.",
+    "userSettings.apiKeyExpiration": "Fecha de vencimiento (opcional)",
+    "userSettings.apiKeyExpirationDescription":
+      "El token es válido hasta el final de esta fecha UTC.",
+    "userSettings.apiKeyPaidFeature":
+      "Para crear tokens de acceso personal necesitas un plan de pago.",
+    "userSettings.apiKeyCreating": "Creando…",
+    "userSettings.apiKeyCreate": "Crear token",
+    "userSettings.apiKeyCreated": "Token creado",
+    "userSettings.apiKeyCreatedDescription":
+      "Tu token de acceso personal está listo.",
+    "userSettings.apiKeyCopyNow": "Copia este token ahora",
+    "userSettings.apiKeySecretWarning":
+      "Por seguridad, Beancount.io no volverá a mostrarlo. Guárdalo en un gestor de secretos.",
+    "userSettings.personalAccessToken": "Token de acceso personal",
+    "userSettings.apiKeyDone": "Listo",
+    "userSettings.apiKeyNameRequired": "Introduce un nombre para el token.",
+    "userSettings.apiKeyNameTooLong":
+      "El nombre debe tener 100 caracteres o menos.",
+    "userSettings.apiKeyScopeRequired": "Selecciona al menos un permiso.",
+    "userSettings.apiKeyLedgerScopeInvalid": "Usa el formato owner/ledger.",
+    "userSettings.apiKeyExpirationFuture": "Elige una fecha futura.",
+    "userSettings.apiKeySecretMissing":
+      "El servidor no devolvió el token. Inténtalo de nuevo.",
+    "userSettings.apiKeyActive": "Activo",
+    "userSettings.apiKeyExpired": "Vencido",
+    "userSettings.apiKeyRevoked": "Revocado",
+    "userSettings.apiKeyLedger": "Libro",
+    "userSettings.apiKeyAllLedgers": "Todos los libros",
+    "userSettings.apiKeyCreatedAt": "Creado",
+    "userSettings.apiKeyLastUsed": "Último uso",
+    "userSettings.apiKeyExpiresAt": "Vence",
+    "userSettings.apiKeyNoExpiration": "Sin vencimiento",
+    "userSettings.apiKeyRevoke": "Revocar",
+    "userSettings.apiKeyRevokeNamed": "Revocar el token {name}",
+    "userSettings.apiKeyRevokeNamedWithId":
+      "Revocar el token {name} (ID: {id})",
+    "userSettings.apiKeyRevokeTitle": "¿Revocar el token de acceso?",
+    "userSettings.apiKeyRevokeDescription":
+      "¿Revocar «{name}» inmediatamente? Los clientes perderán el acceso.",
+    "userSettings.apiKeyRevoking": "Revocando…",
+    "userSettings.apiKeyRevokedSuccess": "Token de acceso personal revocado",
+  }),
   "userSettings.accountDeleted": {
     message: "Cuenta eliminada exitosamente",
     description: "Success message when account is deleted",
