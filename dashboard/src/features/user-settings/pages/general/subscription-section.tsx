@@ -69,6 +69,7 @@ import { track, type CancelReason } from "@/common/analytics";
 import type { PlanInterval } from "@/common/lib/subscription/plan-change";
 import { BillingSection } from "./subscription-billing-section";
 import { ResumeSubscriptionDialog } from "./subscription-dialogs";
+import { isPendingCancellation } from "./subscription-state";
 
 function SubscriptionSkeleton() {
   return (
@@ -228,7 +229,12 @@ export function SubscriptionSection({
   };
 
   const currentSubscription = hasActiveStripeSubscription
-    ? subscriptions?.[0]
+    ? (subscriptions?.find(
+        (subscription) =>
+          subscription.status === "active" ||
+          (subscription.status === "past_due" &&
+            subscription.nextPaymentAttempt),
+      ) ?? subscriptions?.[0])
     : undefined;
   const currentPrice = currentSubscription?.items[0]?.price;
   // What the renewal charges: a discount can make it less than the price's
@@ -256,6 +262,17 @@ export function SubscriptionSection({
   // Every immediate choice confirms in the sheet, which previews the charge.
   const handleChoose = (tierKey: SubscriptionTier, cycle: BillingCycle) =>
     setSheetTarget({ tier: tierKey, cycle, surface: "settings_billing" });
+
+  const handleCancelClick = (
+    subscription: NonNullable<typeof currentSubscription>,
+  ) => {
+    track("cancel_started", { from: currentPlanValue });
+    openCancelSheet({
+      id: subscription.id,
+      clientId: subscription.clientId,
+      endsAt: subscription.currentPeriodEnd,
+    });
+  };
 
   const isLoading =
     limitsLoading ||
@@ -310,6 +327,28 @@ export function SubscriptionSection({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  let freeDowngrade: { hint: string; onChoose?: () => void } | undefined;
+  if (currentSubscription && isPendingCancellation(currentSubscription)) {
+    freeDowngrade = {
+      hint: t("userSettings.scheduledEnds", {
+        plan: planLabel,
+        date: formatDate(
+          currentSubscription.cancelAt ?? currentSubscription.currentPeriodEnd,
+        ),
+      }),
+    };
+  } else if (
+    currentSubscription?.status === "active" &&
+    !currentSubscription.canceledAt
+  ) {
+    freeDowngrade = {
+      hint: t("userSettings.planChangeAtRenewal"),
+      onChoose: cancelLoading
+        ? undefined
+        : () => handleCancelClick(currentSubscription),
+    };
+  }
 
   const aiPercentage =
     aiCfoTokensMax > 0
@@ -466,6 +505,7 @@ export function SubscriptionSection({
                 t={t}
                 busy={checkoutLoading}
                 onChoose={handleChoose}
+                freeDowngrade={freeDowngrade}
               />
             )}
 
@@ -478,10 +518,7 @@ export function SubscriptionSection({
                   portalLoading={portalLoading}
                   cancelLoading={cancelLoading}
                   onManageBilling={handleManageBilling}
-                  onCancelClick={(target) => {
-                    track("cancel_started", { from: currentPlanValue });
-                    openCancelSheet(target);
-                  }}
+                  onCancelClick={handleCancelClick}
                 />
               </>
             )}

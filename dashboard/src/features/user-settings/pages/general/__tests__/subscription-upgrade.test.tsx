@@ -173,9 +173,13 @@ vi.mock("@/common/components/ui/dialog", () => ({
       {children}
     </div>
   ),
-  DialogContent: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="dialog-content">{children}</div>
-  ),
+  DialogContent: ({
+    children,
+    "data-testid": testId = "dialog-content",
+  }: {
+    children: React.ReactNode;
+    "data-testid"?: string;
+  }) => <div data-testid={testId}>{children}</div>,
   DialogDescription: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="dialog-description">{children}</div>
   ),
@@ -195,6 +199,12 @@ vi.mock("@/common/components/ui/separator", () => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, string>) => {
+      if (
+        key === "userSettings.scheduledEnds" ||
+        key === "userSettings.cancelSheetKeepUntil"
+      ) {
+        return `${key} ${params?.date}`;
+      }
       if (params) {
         let result = key;
         for (const [k, v] of Object.entries(params))
@@ -494,10 +504,9 @@ describe("Plan row", () => {
         name: "userSettings.switchToYearly",
       }),
     ).toBeEnabled();
-    // Free is a downgrade, which waits for the renewal date and is not live yet.
     expect(
       card("FREE").getByRole("button", { name: "userSettings.downgrade" }),
-    ).toBeDisabled();
+    ).toHaveAccessibleDescription("userSettings.planChangeAtRenewal");
 
     await user.click(
       screen.getByRole("button", { name: "userSettings.monthly" }),
@@ -509,6 +518,119 @@ describe("Plan row", () => {
       card("GROWTH").getByRole("button", { name: "aiAgent.upgradeCta" }),
     ).toBeEnabled();
   });
+
+  it("opens the cancel sheet from Free by keyboard without cancelling when the reader keeps their plan", async () => {
+    const user = userEvent.setup();
+    premiumSubscriber();
+    const data = structuredClone(mockActiveSubscriptionData);
+    data.subscriptionStatus.subscriptions[0].currentPeriodEnd =
+      "2027-01-17T12:00:00Z";
+    showSubscription(data);
+    render(<SubscriptionSection />);
+
+    const monthly = screen.getByRole("button", {
+      name: "userSettings.monthly",
+    });
+    monthly.focus();
+    await user.keyboard("{Enter}");
+    const downgrade = card("FREE").getByRole("button", {
+      name: "userSettings.downgrade",
+    });
+    expect(downgrade).toBeEnabled();
+    expect(downgrade).toHaveAccessibleDescription(
+      "userSettings.planChangeAtRenewal",
+    );
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "userSettings.yearly" }),
+    ).toHaveFocus();
+    await user.tab();
+    expect(downgrade).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    const sheet = within(screen.getByTestId("cancel-sheet"));
+    expect(sheet.getByText("userSettings.cancelSheetTitle")).toBeVisible();
+    expect(
+      sheet.getByText("userSettings.cancelSheetKeepUntil Jan 17, 2027"),
+    ).toBeVisible();
+    expect(
+      mockTrack.mock.calls.filter(([event]) => event === "cancel_started"),
+    ).toEqual([["cancel_started", { from: "premium_monthly" }]]);
+    expect(mockRunPreview).not.toHaveBeenCalled();
+
+    await user.click(
+      sheet.getByRole("button", { name: "userSettings.planChangeKeep" }),
+    );
+    expect(
+      screen.queryByText("userSettings.cancelSheetTitle"),
+    ).not.toBeInTheDocument();
+    expect(mockCancelSubscription).not.toHaveBeenCalled();
+  });
+
+  it("targets the paid subscription when the Billing list starts with a historical plan", async () => {
+    const user = userEvent.setup();
+    premiumSubscriber();
+    const data = structuredClone(mockActiveSubscriptionData);
+    const active = data.subscriptionStatus.subscriptions[0];
+    data.subscriptionStatus.subscriptions.unshift({
+      ...active,
+      id: "sub_history",
+      status: "canceled",
+      canceledAt: active.currentPeriodStart,
+    });
+    showSubscription(data);
+    mockCancelSubscription.mockResolvedValue({
+      data: { cancelSubscription: { success: true } },
+    });
+    render(<SubscriptionSection />);
+
+    await user.click(
+      card("FREE").getByRole("button", { name: "userSettings.downgrade" }),
+    );
+    expect(mockCancelSubscription).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByTestId("cancel-sheet")).getByRole("button", {
+        name: "userSettings.cancelSubscription",
+      }),
+    );
+    expect(mockCancelSubscription).toHaveBeenCalledExactlyOnceWith({
+      variables: {
+        subscriptionId: active.id,
+        clientId: active.clientId,
+        reason: null,
+      },
+    });
+  });
+
+  it.each([
+    { cancelAtPeriodEnd: true, cancelAt: null, date: "Feb 20, 2027" },
+    {
+      cancelAtPeriodEnd: false,
+      cancelAt: "2027-02-10T12:00:00Z",
+      date: "Feb 10, 2027",
+    },
+  ])(
+    "explains a pending Free downgrade on $date",
+    ({ cancelAtPeriodEnd, cancelAt, date }) => {
+      premiumSubscriber();
+      const data = structuredClone(mockActiveSubscriptionData);
+      Object.assign(data.subscriptionStatus.subscriptions[0], {
+        cancelAtPeriodEnd,
+        cancelAt,
+        currentPeriodEnd: "2027-02-20T12:00:00Z",
+      });
+      showSubscription(data);
+      render(<SubscriptionSection />);
+
+      const downgrade = card("FREE").getByRole("button", {
+        name: "userSettings.downgrade",
+      });
+      const hint = `userSettings.scheduledEnds ${date}`;
+      expect(downgrade).toBeDisabled();
+      expect(card("FREE").getByText(hint)).toBeVisible();
+      expect(downgrade).toHaveAccessibleDescription(hint);
+    },
+  );
 
   it("changes a subscriber's plan in place at the previewed proration time", async () => {
     const user = userEvent.setup();

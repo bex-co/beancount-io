@@ -2,11 +2,13 @@ import { Crown } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
 import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
-import type { CancelTarget } from "@/features/user-settings/hooks/use-subscription-cancel";
 import { tierInfoByKey } from "@/common/lib/subscription/tier-config";
 import { planForPrice } from "./stripe-config";
 import { isPendingCancellation } from "./subscription-state";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
+
+type BillingSubscription =
+  GetSubscriptionStatusQuery["subscriptionStatus"]["subscriptions"][number];
 
 /** Stripe's subscription statuses, as the billing badge names them. */
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -28,12 +30,12 @@ export function BillingSection({
   onManageBilling,
   onCancelClick,
 }: {
-  subscriptions: GetSubscriptionStatusQuery["subscriptionStatus"]["subscriptions"];
+  subscriptions: BillingSubscription[];
   t: (key: string) => string;
   portalLoading: boolean;
   cancelLoading: boolean;
   onManageBilling: (clientId: string) => void;
-  onCancelClick: (target: CancelTarget) => void;
+  onCancelClick: (subscription: BillingSubscription) => void;
 }) {
   const formatMoney = useMoneyFormat();
   const formatDate = useBillingDateFormat();
@@ -114,13 +116,7 @@ export function BillingSection({
                     variant="outline"
                     size="sm"
                     className="text-destructive hover:text-destructive"
-                    onClick={() =>
-                      onCancelClick({
-                        id: subscription.id,
-                        clientId: subscription.clientId,
-                        endsAt: subscription.currentPeriodEnd,
-                      })
-                    }
+                    onClick={() => onCancelClick(subscription)}
                     disabled={cancelLoading}
                   >
                     {t("userSettings.cancelSubscription")}

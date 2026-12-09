@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
@@ -84,6 +84,7 @@ export function PlanPicker({
   t,
   busy,
   onChoose,
+  freeDowngrade,
 }: {
   tier: UserTier;
   /** The current subscription's cycle, or null without a Stripe subscription. */
@@ -92,9 +93,11 @@ export function PlanPicker({
   t: Translate;
   busy: boolean;
   onChoose: (tier: SubscriptionTier, cycle: BillingCycle) => void;
+  freeDowngrade?: { hint: string; onChoose?: () => void };
 }) {
   // Yearly first: it is the cheaper way to hold any paid plan (PRFAQ005).
   const [cycle, setCycle] = useState<BillingCycle>(DEFAULT_BILLING_CYCLE);
+  const planHintId = useId();
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
 
@@ -150,7 +153,16 @@ export function PlanPicker({
             },
           );
           const isCurrent = choice === "CURRENT";
-          const actionable = !!card.key && !isCurrent && !busy;
+          const freeChoice =
+            card.userTier === "FREE" && !isCurrent ? freeDowngrade : undefined;
+          const actionable =
+            Boolean(card.key || freeChoice?.onChoose) && !isCurrent && !busy;
+          const hint =
+            freeChoice?.hint ??
+            (!isCurrent && card.key && !IMMEDIATE_CHOICES.has(choice)
+              ? t("userSettings.planChangeAtRenewal")
+              : undefined);
+          const hintId = hint ? `${planHintId}-${card.userTier}` : undefined;
           return (
             <div
               key={card.userTier}
@@ -211,16 +223,22 @@ export function PlanPicker({
                   className="w-full"
                   disabled={!actionable}
                   aria-disabled={!actionable}
+                  aria-describedby={hintId}
                   onClick={() => {
-                    if (actionable && card.key) onChoose(card.key, cycle);
+                    if (!actionable) return;
+                    if (card.key) onChoose(card.key, cycle);
+                    else freeChoice?.onChoose?.();
                   }}
                 >
                   {t(CHOICE_LABEL_KEYS[choice])}
                 </Button>
               )}
-              {!isCurrent && !IMMEDIATE_CHOICES.has(choice) && card.key && (
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  {t("userSettings.planChangeAtRenewal")}
+              {hint && (
+                <p
+                  id={hintId}
+                  className="mt-2 text-[11px] text-muted-foreground"
+                >
+                  {hint}
                 </p>
               )}
             </div>
