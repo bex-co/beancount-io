@@ -85,13 +85,15 @@ vi.mock("@monaco-editor/react", () => ({
   default: ({
     options,
     onMount,
+    wrapperProps,
   }: {
     options?: Record<string, unknown>;
     onMount?: (editor: unknown, monaco: unknown) => void;
+    wrapperProps?: React.ComponentPropsWithoutRef<"section">;
   }) => {
     seenOptions = options;
     onMount?.(current.editor, current.monaco);
-    return <div data-testid="editor" />;
+    return <section {...wrapperProps} data-testid="editor" />;
   },
 }));
 
@@ -107,6 +109,39 @@ async function renderReady(element: React.ReactElement) {
 beforeEach(() => {
   cleanup();
   seenOptions = undefined;
+});
+
+describe("source direction inside a Persian page", () => {
+  const source = (
+    <main dir="rtl" lang="fa">
+      <MonacoEditor
+        ariaLabel="Ledger source"
+        loading="Loading ledger source"
+        wrapperProps={{ id: "ledger-source", dir: "rtl" }}
+      />
+    </main>
+  );
+
+  it("sets the loading wrapper to left-to-right", () => {
+    current = fakeEditor("textarea", false);
+    render(source);
+
+    const wrapper = screen
+      .getByText("Loading ledger source")
+      .closest("section");
+    expect(wrapper).toHaveAttribute("id", "ledger-source");
+    expect(wrapper).toHaveAttribute("dir", "ltr");
+  });
+
+  it("sets the mounted editor to left-to-right within the RTL page", async () => {
+    current = fakeEditor("textarea", false);
+    await renderReady(source);
+
+    const wrapper = screen.getByTestId("editor");
+    expect(wrapper).toHaveAttribute("id", "ledger-source");
+    expect(wrapper).toHaveAttribute("dir", "ltr");
+    expect(wrapper.closest("main")).toHaveAttribute("dir", "rtl");
+  });
 });
 
 describe("read-only state on Monaco's input surface", () => {

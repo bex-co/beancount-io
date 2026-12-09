@@ -184,6 +184,8 @@ export const MonacoEditor = ({
   );
   const loading =
     props.loading === undefined ? t("common.loadingData") : props.loading;
+  // Monaco's scroll and hit testing measure from the left, including on RTL pages.
+  const wrapperProps = { ...props.wrapperProps, dir: "ltr" };
 
   const handleMount: OnMount = (editor, monaco) => {
     syncReadOnlyState(editor, monaco);
@@ -210,6 +212,7 @@ export const MonacoEditor = ({
       ) : ready ? (
         <Editor
           {...props}
+          wrapperProps={wrapperProps}
           loading={loading}
           options={editorOptions}
           onMount={handleMount}
@@ -223,7 +226,7 @@ export const MonacoEditor = ({
             width: props.width ?? "100%",
             height: props.height ?? "100%",
           }}
-          {...props.wrapperProps}
+          {...wrapperProps}
         >
           <div
             style={{
