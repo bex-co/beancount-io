@@ -54,6 +54,33 @@ const ptAccountReport: Record<string, TranslationEntry> = {
     message: "Não foram encontrados dados da conta para os filtros atuais.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Saldos e variações zerados",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Os lançamentos desta conta se compensam dentro dos períodos exibidos.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Escolha um intervalo menor para ver a movimentação.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Esta conta contém lançamentos com valor zero na conversão selecionada.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Experimente {conversion} no seletor de conversão.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Nenhum lançamento no diário",
     description: "Heading when no journal entries exist",

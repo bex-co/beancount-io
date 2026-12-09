@@ -53,6 +53,32 @@ const faAccountReport: Record<string, TranslationEntry> = {
     message: "با فیلترهای فعلی هیچ داده‌ای برای این حساب یافت نشد.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "مانده‌ها و تغییرات صفر",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "ثبت‌های این حساب در دوره‌های نمایش‌داده‌شده یکدیگر را خنثی می‌کنند.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "برای دیدن گردش حساب، بازهٔ کوتاه‌تری انتخاب کنید.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message: "این حساب ثبت‌هایی دارد که با تبدیل انتخاب‌شده ارزششان صفر است.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "در گزینه‌های تبدیل، «{conversion}» را انتخاب کنید.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "ثبت دفتر روزنامه‌ای وجود ندارد",
     description: "Heading when no journal entries exist",

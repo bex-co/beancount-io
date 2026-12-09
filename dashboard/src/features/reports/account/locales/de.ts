@@ -53,6 +53,33 @@ const deAccountReport: Record<string, TranslationEntry> = {
     message: "Für die aktuellen Filter wurden keine Kontodaten gefunden.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Salden und Veränderungen von null",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Die Buchungen dieses Kontos gleichen sich innerhalb der angezeigten Zeiträume aus.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Wählen Sie ein kürzeres Intervall, um den Verlauf zu sehen.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Die Buchungen dieses Kontos haben bei der gewählten Umrechnung den Wert null.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Wählen Sie im Umrechnungsmenü „{conversion}“.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Keine Journaleinträge",
     description: "Heading when no journal entries exist",

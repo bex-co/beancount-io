@@ -53,6 +53,31 @@ const koAccountReport: Record<string, TranslationEntry> = {
     message: "현재 필터와 일치하는 계정 데이터가 없습니다.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "잔액과 변동액이 0",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message: "표시된 기간마다 이 계정의 분개가 서로 상쇄됩니다.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "변동을 보려면 더 짧은 간격을 선택하세요.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message: "선택한 환산 방식에서는 이 계정의 분개 금액이 0으로 평가됩니다.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "환산 옵션에서 {conversion}을(를) 선택해 보세요.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "분개 항목 없음",
     description: "Heading when no journal entries exist",

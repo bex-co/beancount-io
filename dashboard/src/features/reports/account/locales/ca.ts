@@ -55,6 +55,33 @@ const caAccountReport: Record<string, TranslationEntry> = {
     message: "No s'han trobat dades del compte amb els filtres actuals.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Saldos i variacions a zero",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Els moviments d’aquest compte es compensen dins dels períodes mostrats.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Trieu un interval més curt per veure els moviments.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Aquest compte té moviments valorats a zero amb la conversió seleccionada.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Proveu {conversion} al selector de conversió.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Sense entrades de diari",
     description: "Heading when no journal entries exist",

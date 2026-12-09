@@ -5,6 +5,7 @@ type BalancePoint = {
 type AccountReportData = {
   accountBalanceData?: BalancePoint[] | null;
   intervalTotalsData?: BalancePoint[] | null;
+  linechartData?: BalancePoint[] | null;
 };
 
 function hasNonZeroBalance(point: BalancePoint): boolean {
@@ -14,18 +15,21 @@ function hasNonZeroBalance(point: BalancePoint): boolean {
   });
 }
 
-/**
- * Chart aggregates may be all zeros while the account still has journal
- * history (e.g. a repaid loan under yearly grouping). Use this only to decide
- * whether chart cards show a designed empty state — never to hide interval
- * controls or the independently loaded account journal.
- */
-export function isAccountReportEmpty(
+/** Classify zero aggregates using the report's entry-dated series. */
+export function getAccountChartState(
   report: AccountReportData | null | undefined,
-): boolean {
-  if (!report) return true;
+): "values" | "empty" | "within-period" | "zero-in-conversion" {
+  if (
+    report?.accountBalanceData?.some(hasNonZeroBalance) ||
+    report?.intervalTotalsData?.some(hasNonZeroBalance)
+  ) {
+    return "values";
+  }
 
-  return [report.accountBalanceData, report.intervalTotalsData].every(
-    (series) => !series?.some(hasNonZeroBalance),
-  );
+  const entries = report?.linechartData;
+  if (!entries?.length) return "empty";
+
+  return entries.some(hasNonZeroBalance)
+    ? "within-period"
+    : "zero-in-conversion";
 }

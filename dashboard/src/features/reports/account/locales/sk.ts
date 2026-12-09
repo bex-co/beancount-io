@@ -53,6 +53,33 @@ const skAccountReport: Record<string, TranslationEntry> = {
     message: "Aktuálnym filtrom nezodpovedajú žiadne údaje o účte.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Nulové zostatky a zmeny",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Zápisy na tomto účte sa v zobrazených obdobiach navzájom vyrovnávajú.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Ak chcete vidieť pohyby, vyberte kratší interval.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Tento účet má zápisy, ktoré majú pri zvolenom prepočte nulovú hodnotu.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "V nastavení prepočtu vyskúšajte možnosť {conversion}.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Žiadne záznamy v denníku",
     description: "Heading when no journal entries exist",

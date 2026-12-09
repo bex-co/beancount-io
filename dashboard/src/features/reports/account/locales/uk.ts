@@ -53,6 +53,33 @@ const ukAccountReport: Record<string, TranslationEntry> = {
     message: "За поточними фільтрами не знайдено даних про рахунок.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Нульові залишки та зміни",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Записи на цьому рахунку взаємно компенсуються в межах показаних періодів.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Виберіть коротший інтервал, щоб побачити рух коштів.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Цей рахунок має записи, вартість яких дорівнює нулю за вибраного перерахунку.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Спробуйте варіант «{conversion}» у налаштуванні перерахунку.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Немає записів журналу",
     description: "Heading when no journal entries exist",

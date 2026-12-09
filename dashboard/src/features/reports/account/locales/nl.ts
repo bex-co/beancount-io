@@ -53,6 +53,33 @@ const nlAccountReport: Record<string, TranslationEntry> = {
     message: "Geen rekeninggegevens gevonden voor de huidige filters.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Saldi en wijzigingen staan op nul",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "De boekingen van deze rekening vallen binnen de getoonde perioden tegen elkaar weg.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Kies een korter interval om de activiteit te zien.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Deze rekening heeft boekingen met een waarde van nul bij de gekozen omrekening.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Probeer {conversion} in het omrekenmenu.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Geen journaalposten",
     description: "Heading when no journal entries exist",

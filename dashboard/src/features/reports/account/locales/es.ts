@@ -55,6 +55,33 @@ const esAccountReport: Record<string, TranslationEntry> = {
     message: "No se encontraron datos de la cuenta con los filtros actuales.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Saldos y cambios en cero",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Los movimientos de esta cuenta se compensan dentro de los periodos mostrados.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "Elige un intervalo más corto para ver los movimientos.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "Esta cuenta tiene movimientos valorados en cero con la conversión elegida.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Prueba {conversion} en el selector de conversión.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Sin asientos del diario",
     description: "Heading when no journal entries exist",

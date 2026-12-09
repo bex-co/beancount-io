@@ -12,6 +12,8 @@ const filters = vi.hoisted(() => ({
   setSearchParams: vi.fn(),
 }));
 const accountName = "Liabilities:Current:SafeguardingCustomerCryptoLiabilities";
+const search = vi.hoisted(() => ({ value: {} as Record<string, string> }));
+let entries: Array<{ date: string; balance: Record<string, string> }>;
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 
@@ -22,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
     ledgerName: "empty",
     accountName,
   }),
-  useSearch: () => ({}),
+  useSearch: () => search.value,
   useNavigate: () => vi.fn(),
   useRouter: () => ({}),
   useBlocker: () => ({ status: "idle", reset: vi.fn(), proceed: vi.fn() }),
@@ -56,6 +58,8 @@ describe("AccountPage empty chart state", () => {
   beforeEach(() => {
     filters.searchParams = { account: "", filter: "", time: "" };
     filters.setSearchParams.mockClear();
+    search.value = {};
+    entries = [{ date: "2024-06-01", balance: { USD: "-2850" } }];
     vi.mocked(useQuery).mockImplementation((document) => {
       if (document === GetLedgerAccountJournalDocument) {
         return {
@@ -83,7 +87,7 @@ describe("AccountPage empty chart state", () => {
           getLedgerAccountReport: {
             accountBalanceData: [{ date: "2026-07-31", balance: { USD: "0" } }],
             intervalTotalsData: [],
-            linechartData: [{ date: "2024-06-01", balance: { USD: "-2850" } }],
+            linechartData: entries,
           },
         },
         previousData: undefined,
@@ -100,8 +104,10 @@ describe("AccountPage empty chart state", () => {
       screen.getByRole("heading", { level: 1, name: accountName, exact: true }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText("No account data found for this account.").length,
-    ).toBeGreaterThan(0);
+      screen.getByText(
+        "This account’s entries offset each other within the periods shown.",
+      ),
+    ).toBeVisible();
     expect(
       screen.getByRole("tab", { name: "Account Balance" }),
     ).toBeInTheDocument();
@@ -115,6 +121,64 @@ describe("AccountPage empty chart state", () => {
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
     expect(screen.queryByTestId("line-chart")).not.toBeInTheDocument();
     expect(screen.getByTestId("related-links")).toBeInTheDocument();
+  });
+
+  it.each(["accountBalance", "changesOverTime"])(
+    "explains movement that nets to zero on %s",
+    (view) => {
+      search.value = { view };
+      render(<AccountPage />);
+
+      expect(
+        screen.getByText("Choose a shorter interval to see the activity."),
+      ).toBeVisible();
+      expect(
+        screen.queryByText("No account data found for this account."),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "No Data Available" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the empty message when there are no entries in scope", () => {
+    entries = [];
+    render(<AccountPage />);
+    expect(
+      screen.getByText("No account data found for this account."),
+    ).toBeVisible();
+  });
+
+  it("leaves out the shorter-interval guidance in the daily view", () => {
+    search.value = { interval: "daily" };
+    render(<AccountPage />);
+    expect(
+      screen.getByText(
+        "This account’s entries offset each other within the periods shown.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Choose a shorter interval to see the activity."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("suggests a conversion when entry-dated values are already zero", () => {
+    entries = [{ date: "2026-09-03", balance: {} }];
+    render(<AccountPage />);
+    expect(
+      screen.getByText(
+        "This account has entries valued at zero in the selected conversion.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Try Units in the conversion control."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText("Choose a shorter interval to see the activity."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No account data found for this account."),
+    ).not.toBeInTheDocument();
   });
 
   it("offers a line break after each colon in the heading and journal description", () => {
@@ -144,6 +208,7 @@ describe("AccountPage empty chart state", () => {
   it.each(["time", "account", "filter"] as const)(
     "describes charts and journal scoped by %s and offers a way back",
     (field) => {
+      entries = [];
       filters.searchParams[field] = "some-filter";
       render(<AccountPage />);
 

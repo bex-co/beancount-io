@@ -1,28 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { isAccountReportEmpty } from "../account-report-empty";
+import { getAccountChartState } from "../account-report-empty";
 
-describe("isAccountReportEmpty", () => {
-  it("treats missing, empty, and zero-filled reports as empty", () => {
-    expect(isAccountReportEmpty(undefined)).toBe(true);
+describe("getAccountChartState", () => {
+  it("treats missing, empty, and zero-filled reports without entries as empty", () => {
+    expect(getAccountChartState(undefined)).toBe("empty");
     expect(
-      isAccountReportEmpty({
+      getAccountChartState({
         accountBalanceData: [],
         intervalTotalsData: [],
       }),
-    ).toBe(true);
+    ).toBe("empty");
     expect(
-      isAccountReportEmpty({
+      getAccountChartState({
         accountBalanceData: [{ balance: { USD: "0" } }],
         intervalTotalsData: [{ balance: {} }],
       }),
-    ).toBe(true);
+    ).toBe("empty");
   });
 
   it("detects non-zero account report data", () => {
     expect(
-      isAccountReportEmpty({
+      getAccountChartState({
         accountBalanceData: [{ balance: { USD: "125.50" } }],
       }),
-    ).toBe(false);
+    ).toBe("values");
   });
 });

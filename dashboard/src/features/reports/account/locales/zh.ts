@@ -53,6 +53,31 @@ const zhAccountReport: Record<string, TranslationEntry> = {
     message: "当前筛选条件下未找到此账户的数据。",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "余额和变动均为零",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message: "此账户的分录在各显示期间内相互抵消。",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "选择更短的间隔即可查看变动。",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message: "使用所选换算方式时，此账户的分录估值为零。",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "在换算选项中试试“{conversion}”。",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "无日记账条目",
     description: "Heading when no journal entries exist",

@@ -53,6 +53,34 @@ const ruAccountReport: Record<string, TranslationEntry> = {
     message: "По текущим фильтрам не найдено данных по счёту.",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "Нулевые остатки и изменения",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message:
+      "Проводки по этому счёту взаимно погашаются в пределах отображаемых периодов.",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message:
+      "Выберите более короткий интервал, чтобы увидеть движение по счёту.",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message:
+      "В этом счёте есть проводки с нулевой стоимостью при выбранном пересчёте.",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "Попробуйте вариант «{conversion}» в настройке пересчёта.",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "Нет записей журнала",
     description: "Heading when no journal entries exist",

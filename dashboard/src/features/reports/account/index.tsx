@@ -74,7 +74,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { getAccountJournalWithChildren } from "@/common/lib/fava-options";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 
-import { isAccountReportEmpty } from "./lib/account-report-empty";
+import { getAccountChartState } from "./lib/account-report-empty";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
@@ -627,9 +627,42 @@ export default function AccountPage() {
     );
   }
 
-  const chartsEmpty = settledReport
-    ? isAccountReportEmpty(settledReport)
-    : false;
+  const chartState = getAccountChartState(settledReport);
+  const withinPeriod = chartState === "within-period";
+  const zeroInConversion = chartState === "zero-in-conversion";
+  const emptyChartMessage = withinPeriod
+    ? t("page.accountReport.entriesOffsetWithinPeriod")
+    : zeroInConversion
+      ? t("page.accountReport.entriesValuedAtZero")
+      : emptyReportMessage;
+  const emptyChartHint = zeroInConversion
+    ? t("page.accountReport.tryConversion", {
+        conversion: t(
+          conversion === "units"
+            ? "component.conversionSelect.atMarketValue"
+            : "component.conversionSelect.units",
+        ),
+      })
+    : withinPeriod && timeInterval !== "daily"
+      ? t("page.accountReport.tryShorterInterval")
+      : undefined;
+  const emptyChart = chartState !== "values" && (
+    <ReportEmptyState
+      Icon={Activity}
+      title={
+        chartState === "empty"
+          ? undefined
+          : t("page.accountReport.zeroChartTitle")
+      }
+      message={emptyChartMessage}
+    >
+      {emptyChartHint && (
+        <p className="text-sm text-muted-foreground sm:text-base">
+          {emptyChartHint}
+        </p>
+      )}
+    </ReportEmptyState>
+  );
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
@@ -683,12 +716,8 @@ export default function AccountPage() {
               <CardContent>
                 {settled.pending || !settledReport ? (
                   <ReportLoadingIndicator />
-                ) : chartsEmpty ? (
-                  <ReportEmptyState
-                    Icon={Activity}
-                    title={t("component.emptyState.title")}
-                    message={emptyReportMessage}
-                  />
+                ) : emptyChart ? (
+                  emptyChart
                 ) : (
                   <>
                     <LineChart
@@ -725,12 +754,8 @@ export default function AccountPage() {
               <CardContent>
                 {settled.pending || !settledReport ? (
                   <ReportLoadingIndicator />
-                ) : chartsEmpty ? (
-                  <ReportEmptyState
-                    Icon={Activity}
-                    title={t("component.emptyState.title")}
-                    message={emptyReportMessage}
-                  />
+                ) : emptyChart ? (
+                  emptyChart
                 ) : (
                   <>
                     <DateBalanceChart

@@ -53,6 +53,31 @@ const jaAccountReport: Record<string, TranslationEntry> = {
     message: "現在の絞り込み条件に一致する口座データがありません。",
     description: "Empty account report when ledger filters are active",
   },
+  "page.accountReport.zeroChartTitle": {
+    message: "残高と増減がゼロ",
+    description:
+      "Heading when an account chart has entries and zero aggregate values",
+  },
+  "page.accountReport.entriesOffsetWithinPeriod": {
+    message: "表示期間ごとに、この勘定の取引が相殺されています。",
+    description:
+      "Account chart message when entries net to zero within each plotted period",
+  },
+  "page.accountReport.tryShorterInterval": {
+    message: "取引の動きを見るには、より短い間隔を選択してください。",
+    description:
+      "Account chart guidance for seeing activity within a plotted period",
+  },
+  "page.accountReport.entriesValuedAtZero": {
+    message: "選択した換算方法では、この勘定の取引の評価額はゼロです。",
+    description:
+      "Account chart message when every entry-dated value is zero in the selected conversion",
+  },
+  "page.accountReport.tryConversion": {
+    message: "換算の選択欄で「{conversion}」を試してください。",
+    description:
+      "Account chart guidance to try another valuation; {conversion} is the option label",
+  },
   "page.accountReport.noJournalEntries": {
     message: "仕訳エントリがありません",
     description: "Heading when no journal entries exist",
