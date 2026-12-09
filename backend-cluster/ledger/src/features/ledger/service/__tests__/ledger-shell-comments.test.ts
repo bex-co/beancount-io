@@ -19,8 +19,6 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   })),
 }));
 
-
-
 const SUCCESS: QueryResult = {
   columns: ["account"],
   rows: [["Assets:US:BofA"]],
@@ -30,10 +28,7 @@ const SUCCESS: QueryResult = {
 function makeService() {
   const giteaClientFactory = { getPublicApiClient: jest.fn(async () => ({})) };
   const cacheHelper = {} as never;
-  return new LedgerShellService(
-    giteaClientFactory as never,
-    cacheHelper,
-  ) as {
+  return new LedgerShellService(giteaClientFactory as never, cacheHelper) as {
     queryShell(p: {
       ledgerId: string;
       userId: undefined;
@@ -113,6 +108,54 @@ describe("LedgerShellService block-comment normalization", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it.each([
+    ['SELECT date, narration WHERE payee = "ACME', "0022", 37, false],
+    ["SELECT date, narration WHERE payee = 'ACME", "0027", 37, false],
+    ['SELECT "unclosed', "0022", 7, false],
+    ["SELECT date, narration WHERE payee = ‘Chichipotle’", "2018", 37, true],
+    ["SELECT date WHERE narration ~ “Lunch” LIMIT 1", "201C", 30, true],
+    ['SELECT "日本", \'unclosed', "0027", 17, false],
+  ])(
+    "reports the quote in %s before either shell mode runs",
+    async (query, code, byte, typographic) => {
+      const message = typographic
+        ? `BQL uses a typographic quote (U+${code}) at byte ${byte}. Use straight quotes.`
+        : `BQL string has no closing quote (U+${code}) at byte ${byte}.`;
+      const service = makeService();
+      const params = {
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      };
+
+      for (const method of ["queryShell", "queryShellText"] as const) {
+        const result = service[method](params);
+        await expect(result).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(result).rejects.toThrow(message);
+      }
+      expect(queryLedgerFilesResult).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    `SELECT 'Trader Joe’s "market"' LIMIT 1`,
+    `/* ' and “ are comment text */ SELECT account`,
+    `SELECT account; -- today's “query”`,
+    `SELECT 'backslash\\' LIMIT 1`,
+  ])(
+    "runs correctly quoted BQL and ignores comment punctuation in %s",
+    async (query) => {
+      await expect(
+        makeService().queryShell({
+          ledgerId: "open_ledger/example",
+          userId: undefined,
+          query,
+        }),
+      ).resolves.toBeDefined();
+      expect(queryLedgerFilesResult).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("maps unsupported integer query results to BadUserInputError in both shell modes", async () => {
     const integerLimitResult = {

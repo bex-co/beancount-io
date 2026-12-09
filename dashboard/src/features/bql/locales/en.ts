@@ -87,6 +87,74 @@ const enBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "The {column} column is unavailable. Use {replacement} for the posting's signed cost.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "Enter a valid date in YYYY-MM-DD format, such as {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "This decimal has too many significant digits. Use fewer digits or split the calculation.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "This calculation exceeds the numeric range. Use smaller numbers or split the calculation.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Use {replacement} with one argument.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Pass a currency defined in this ledger to {fn}, using its exact case.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "The number in {orderBy} must refer to a column in the {select} list.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Omit {from} to run the window function over postings. If you need a named table or subquery, remove the window function.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "Split the long expression. For a list of comparisons, use {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Use fewer consecutive unary operators.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "This query uses too many operators. Split it into smaller queries.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "This query exceeds the size limit. Split it into smaller queries.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message: "Add the closing {quote} for the quote at character {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Replace the curly quote {quote} at character {position} with a straight {apostrophe} or {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "The pattern after ~ isn't a valid regular expression. Check its brackets and escapes.",

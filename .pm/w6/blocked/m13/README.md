@@ -1,19 +1,19 @@
 # w6 · m13 — Help readers fix a refused BQL query
 
-**Worker:** worker1 **Goal:** A reader can fix a refused query from the error message and rerun it. **Status:** todo
+**Worker:** worker1 **Goal:** A reader can fix a refused query from the error message and rerun it. **Status:** blocked (t004 and t008 await production verification)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Explain the thirteen existing BQL refusals | 80m | — |
-| [t002](./t002.md) | Identify unclosed and typographic quotes in the ledger service | 50m | — |
-| [t003](./t003.md) | Localize quote errors with the correct character position | 30m | t002 |
-| [t004](./t004.md) | Verify refusal recovery after deployment | 20m | t001, t002, t003 |
-| [t005](./t005.md) | Adoption surface | 15m | t001, t002, t003 |
-| [t006](./t006.md) | Simplify | 15m | t005 |
-| [t007](./t007.md) | Test coverage | 30m | t005 |
-| [t008](./t008.md) | Closeout | 10m | t004, t007 |
+| [t001](./done/t001.md) | Explain the thirteen existing BQL refusals — **DONE** | 80m | — |
+| [t002](./done/t002.md) | Identify unclosed and typographic quotes in the ledger service — **DONE** | 50m | — |
+| [t003](./done/t003.md) | Localize quote errors with the correct character position — **DONE** | 30m | t002 |
+| [t004](./t004.md) | Verify refusal recovery after deployment — **blocked** | 20m | t001, t002, t003 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 15m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
+| [t008](./t008.md) | Closeout — **blocked** | 10m | t004, t007 |
 
 ## Definition of done
 
@@ -28,3 +28,10 @@
 - **Goal linkage:** A1 and A2. A person or agent learning BQL can edit the query after a refusal and get an answer.
 - **Expected outcome:** A reader can fix one of the recorded queries from the diagnostic and rerun it without checking another tool.
 - **Why now:** The existing Unicode position correction landed in `0b46485d5` under w5/1436 and awaits its own production check. Reuse that implementation for the remaining quote diagnostics. Adoption surface applies because query feedback changes for people and agents.
+
+
+## Blocked
+
+**Blocked 2026-12-08.** The code and regression coverage are in the commit carrying this milestone update. Production verification in t004 and the dependent closeout in t008 await deployment.
+
+**Unblock:** The production owner deploys the ledger service and dashboard from `main` including this commit. Then repeat the source cases in the hosted Query page in English and German and confirm that REST, GraphQL and MCP forward the quote diagnostic. Record t004's result and close t008.

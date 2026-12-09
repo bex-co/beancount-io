@@ -88,6 +88,77 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "Столбец {column} недоступен. Для получения себестоимости проводки с учётом знака используйте {replacement}.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "Введите допустимую дату в формате ГГГГ-ММ-ДД, например {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "У этого десятичного числа слишком много значащих цифр. Уменьшите их число или разделите вычисление.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Результат выходит за допустимый числовой диапазон. Возьмите меньшие числа или разделите вычисление.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Используйте {replacement} с одним аргументом.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Передайте в {fn} валюту, заданную в этой книге. Соблюдайте регистр букв.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "Число в {orderBy} должно указывать на столбец из списка {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Опустите {from}, чтобы применить оконную функцию к проводкам. Если нужна именованная таблица или подзапрос, уберите оконную функцию.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Разбейте длинное выражение на части. Для списка сравнений используйте {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Сократите число унарных операторов, стоящих подряд.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "В запросе слишком много операторов. Разбейте его на несколько небольших запросов.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Запрос превышает допустимый размер. Разбейте его на несколько небольших запросов.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Добавьте закрывающую кавычку {quote} для кавычки в позиции {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Замените типографскую кавычку {quote} в позиции {position} прямой кавычкой {apostrophe} или {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Шаблон после ~ не является допустимым регулярным выражением. Проверьте скобки и экранирование.",

@@ -89,6 +89,76 @@ const ptBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "A coluna {column} está indisponível. Use {replacement} para obter o custo com sinal do lançamento.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "Insira uma data válida no formato AAAA-MM-DD, como {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Esse decimal tem dígitos significativos demais. Use menos dígitos ou divida o cálculo.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "O cálculo excede o intervalo numérico. Use números menores ou divida o cálculo.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Use {replacement} com um único argumento.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Informe a {fn} uma moeda definida neste livro-razão. Respeite exatamente as maiúsculas e minúsculas.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "O número em {orderBy} deve apontar para uma coluna da lista de {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Omita {from} para aplicar a função de janela aos lançamentos. Se precisar de uma tabela com nome ou de uma subconsulta, remova a função de janela.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Divida a expressão longa. Para uma lista de comparações, use {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Use menos operadores unários consecutivos.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Esta consulta tem operadores demais. Divida-a em consultas menores.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Esta consulta excede o limite de tamanho. Divida-a em consultas menores.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Acrescente as aspas de fechamento {quote} para as aspas no caractere {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Substitua as aspas curvas {quote} no caractere {position} por aspas retas {apostrophe} ou {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "O padrão após ~ não é uma expressão regular válida. Verifique os colchetes e os escapes.",

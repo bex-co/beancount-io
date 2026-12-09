@@ -2,7 +2,7 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { render as renderComponent, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { createLocalization } from "@/i18n/init";
+import { createLocalization, type Localization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { QueryResultCard } from "../query-result-card";
 
@@ -16,10 +16,10 @@ vi.unmock("@/common/hooks/use-translations");
 vi.mock("../query-result-chart", () => ({ QueryResultChart: () => null }));
 vi.mock("../query-result-export", () => ({ QueryResultExport: () => null }));
 
-function render(element: ReactElement) {
+function render(element: ReactElement, localization: Localization) {
   return renderComponent(element, {
     wrapper: ({ children }) => (
-      <LocalizationProvider localization={createLocalization()}>
+      <LocalizationProvider localization={localization}>
         {children}
       </LocalizationProvider>
     ),
@@ -36,20 +36,50 @@ const refused = (message: string) =>
     ],
   });
 
-function renderCard(error: unknown) {
+function renderCard(
+  error: unknown,
+  query = "SELECT length(account, 2)",
+  localization = createLocalization(),
+) {
   render(
     <QueryResultCard
-      query="SELECT length(account, 2)"
+      query={query}
       result={null}
       error={error as Error}
       isInitiallyOpen
       onExecute={vi.fn()}
       onDelete={vi.fn()}
     />,
+    localization,
   );
 }
 
 describe("QueryResultCard engine diagnostics", () => {
+  it("renders the signed-cost replacement in the result card", () => {
+    renderCard(
+      refused("The `cost` column is not supported by this query engine."),
+      "SELECT cost",
+    );
+    expect(screen.getByText(/cost\(position\)/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+  });
+
+  it("shows the corrected quote and its position in German", async () => {
+    const localization = createLocalization();
+    await localization.changeLanguage("de");
+    renderCard(
+      refused(
+        "BQL uses a typographic quote (U+201C) at byte 7. Use straight quotes.",
+      ),
+      "SELECT “Lunch”",
+      localization,
+    );
+    expect(screen.getByText(/Position 8/)).toHaveTextContent("“");
+    expect(
+      screen.queryByRole("button", { name: "Erneut versuchen" }),
+    ).toBeNull();
+  });
+
   it.each([
     [
       'Bare column "position" is not grouped and not aggregated: this query engine would silently report each group\'s first-row value.',

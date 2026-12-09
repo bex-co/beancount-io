@@ -118,6 +118,17 @@ describe("running stored BQL", () => {
     expect(queryLedgerFilesResult).not.toHaveBeenCalled();
   });
 
+  it("reports quote offsets from the stored BQL rather than the run command", async () => {
+    parseLedgerFiles.mockResolvedValue({
+      directives: [stored("malformed", `SELECT "日本", 'unclosed`)],
+    });
+
+    await expect(run("run malformed")).rejects.toThrow(
+      "BQL string has no closing quote (U+0027) at byte 17.",
+    );
+    expect(queryLedgerFilesResult).not.toHaveBeenCalled();
+  });
+
   it("applies the complexity check to a stored query body", async () => {
     const expensive = `SELECT 1${" + 1".repeat(MAX_OPERATOR_CHAIN + 1)}`;
     parseLedgerFiles.mockResolvedValue({

@@ -1,3 +1,5 @@
+import { bqlQuoteAndCommentSpans } from "./bql-scan";
+
 /**
  * Neutralizes BQL block comments before the query reaches the engine.
  *
@@ -23,52 +25,12 @@ export function stripBqlBlockComments(query: string): string {
   // string length identical so engine error offsets stay aligned. Both halves
   // of a surrogate pair inside a comment are replaced together.
   const out = query.split("");
-  let i = 0;
-  let quote: string | undefined;
-
-  while (i < out.length) {
-    const ch = out[i];
-
-    if (quote !== undefined) {
-      // BQL has no escape sequences inside string literals — a backslash is an
-      // ordinary byte, including immediately before the closing quote — so the
-      // next matching quote character always ends the literal. Adjacent quotes
-      // ('' or "") therefore close one literal and open the next, which leaves
-      // the in/out-of-string parity correct either way it is read.
-      if (ch === quote) quote = undefined;
-      i += 1;
-      continue;
+  for (const { token, start, end } of bqlQuoteAndCommentSpans(query)) {
+    if (end === -1) return query;
+    if (token !== "/*") continue;
+    for (let i = start; i < end; i += 1) {
+      if (out[i] !== "\n") out[i] = " ";
     }
-
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "/" && out[i + 1] === "*") {
-      const end = findCommentEnd(out, i + 2);
-      // Unterminated comment: hand the original text to the engine so it keeps
-      // reporting a syntax error rather than silently running a truncated query.
-      if (end === -1) return query;
-      for (let j = i; j < end; j += 1) {
-        if (out[j] !== "\n") out[j] = " ";
-      }
-      i = end;
-      continue;
-    }
-
-    i += 1;
   }
-
-  // An unterminated string literal is likewise the engine's error to report.
-  return quote === undefined ? out.join("") : query;
-}
-
-/** Index just past the `*\/` that closes a comment opened before `from`. */
-function findCommentEnd(chars: string[], from: number): number {
-  for (let i = from; i < chars.length - 1; i += 1) {
-    if (chars[i] === "*" && chars[i + 1] === "/") return i + 2;
-  }
-  return -1;
+  return out.join("");
 }

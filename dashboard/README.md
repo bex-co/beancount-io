@@ -162,6 +162,14 @@ their noindex policy. Social previews use the owned 256×256 logo with a small
 summary card. Public URL discovery is covered by the backend's
 [sitemap contract](../backend-cluster/backend-v2/docs/sitemap.md).
 
+## BQL query feedback
+
+Open **Advanced → Query** in a ledger. Refused queries keep the submitted text
+and give a correction for recognized syntax, supported columns, and query
+limits. Quote errors point to the character to edit. Correct the text and run
+the query again from the editor. The [BQL cookbook](../docs/skills/bql-cookbook.md)
+has examples you can run on a sample ledger.
+
 ## Personal access tokens
 
 Signed-in paid-plan users can create scoped API credentials from **Settings →

@@ -89,6 +89,77 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "La columna {column} no està disponible. Feu servir {replacement} per obtenir el cost amb signe de l’apunt.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "Introduïu una data vàlida en format AAAA-MM-DD, com ara {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Aquest decimal té massa xifres significatives. Feu-ne servir menys o dividiu el càlcul.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Aquest càlcul supera l’interval numèric. Feu servir nombres més petits o dividiu el càlcul.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Feu servir {replacement} amb un sol argument.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Indiqueu a {fn} una moneda definida en aquest llibre i respecteu exactament les majúscules i minúscules.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "El nombre a {orderBy} ha de fer referència a una columna de la llista de {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Ometeu {from} perquè la funció de finestra s’apliqui als apunts. Si necessiteu una taula amb nom o una subconsulta, suprimiu la funció de finestra.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Dividiu l’expressió llarga. Per a una llista de comparacions, feu servir {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Feu servir menys operadors unaris consecutius.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Aquesta consulta conté massa operadors. Dividiu-la en consultes més petites.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Aquesta consulta supera el límit de mida. Dividiu-la en consultes més petites.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Afegiu la cometa de tancament {quote} que correspon a la del caràcter {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Substituïu la cometa tipogràfica {quote} del caràcter {position} per una cometa recta {apostrophe} o {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "El patró després de ~ no és una expressió regular vàlida. Comproveu-ne els claudàtors i les seqüències d’escapament.",

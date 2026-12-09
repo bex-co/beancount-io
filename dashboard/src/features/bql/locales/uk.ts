@@ -88,6 +88,73 @@ const ukBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "Стовпець {column} недоступний. Щоб отримати собівартість проведення зі знаком, використовуйте {replacement}.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "Введіть дійсну дату у форматі РРРР-ММ-ДД, наприклад {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Це десяткове число має забагато значущих цифр. Використайте менше цифр або розділіть обчислення.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Результат виходить за межі числового діапазону. Використайте менші числа або розділіть обчислення.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Використайте {replacement} з одним аргументом.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Передайте у {fn} валюту, визначену в цій книзі. Точно відтворіть регістр літер.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message: "Число в {orderBy} має вказувати на стовпець зі списку {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Пропустіть {from}, щоб застосувати віконну функцію до проведень. Якщо потрібна іменована таблиця або підзапит, вилучіть віконну функцію.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "Розділіть довгий вираз. Для списку порівнянь використайте {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Зменште кількість унарних операторів, що стоять поспіль.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message: "У запиті забагато операторів. Розділіть його на менші запити.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Розмір запиту перевищує обмеження. Розділіть його на менші запити.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Додайте закривальні лапки {quote} для лапок у позиції {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Замініть типографські лапки {quote} у позиції {position} на прямі лапки {apostrophe} або {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Шаблон після ~ не є допустимим регулярним виразом. Перевірте дужки й екранування.",

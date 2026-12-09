@@ -89,6 +89,77 @@ const frBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "La colonne {column} est indisponible. Utilisez {replacement} pour obtenir le coût signé de la ligne d’écriture.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "Saisissez une date valide au format AAAA-MM-JJ, par exemple {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Ce nombre décimal comporte trop de chiffres significatifs. Utilisez-en moins ou fractionnez le calcul.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Le résultat dépasse la plage numérique. Utilisez des valeurs plus petites ou fractionnez le calcul.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Utilisez {replacement} avec un seul argument.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Indiquez à {fn} une devise définie dans ce grand livre en respectant exactement les majuscules et minuscules.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "Le nombre dans {orderBy} doit désigner une colonne de la liste {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Omettez {from} pour exécuter la fonction de fenêtrage sur les lignes d’écriture. Si vous avez besoin d’une table nommée ou d’une sous-requête, retirez cette fonction.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Fractionnez cette expression trop longue. Pour une liste de comparaisons, utilisez {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Utilisez moins d’opérateurs unaires consécutifs.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Cette requête contient trop d’opérateurs. Fractionnez-la en requêtes plus petites.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Cette requête dépasse la taille maximale. Fractionnez-la en requêtes plus petites.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Ajoutez le guillemet fermant {quote} qui correspond à celui au caractère {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Remplacez le guillemet typographique {quote} au caractère {position} par un guillemet droit {apostrophe} ou {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Le motif après ~ n’est pas une expression régulière valide. Vérifiez ses crochets et ses échappements.",

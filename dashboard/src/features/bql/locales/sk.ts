@@ -88,6 +88,73 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "Stĺpec {column} nie je dostupný. Na získanie nákladov položky so znamienkom použite {replacement}.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "Zadajte platný dátum vo formáte RRRR-MM-DD, napríklad {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Toto desatinné číslo má príliš veľa platných číslic. Použite menej číslic alebo rozdeľte výpočet.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Výpočet prekračuje číselný rozsah. Použite menšie čísla alebo rozdeľte výpočet.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Použite {replacement} s jedným argumentom.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Funkcii {fn} zadajte menu definovanú v tejto účtovnej knihe. Dodržte presnú veľkosť písmen.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message: "Číslo v {orderBy} musí odkazovať na stĺpec v zozname {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Vynechajte {from}, aby sa oknová funkcia použila na účtovné položky. Ak potrebujete pomenovanú tabuľku alebo poddotaz, odstráňte oknovú funkciu.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "Rozdeľte dlhý výraz. Pri zozname porovnaní použite {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Použite menej po sebe idúcich unárnych operátorov.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Dotaz obsahuje príliš veľa operátorov. Rozdeľte ho na menšie dotazy.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message: "Dotaz prekračuje povolenú veľkosť. Rozdeľte ho na menšie dotazy.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Pridajte zatváraciu úvodzovku {quote}, ktorá patrí k úvodzovke na pozícii {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Typografickú úvodzovku {quote} na pozícii {position} nahraďte rovnou úvodzovkou {apostrophe} alebo {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Vzor za ~ nie je platný regulárny výraz. Skontrolujte zátvorky a únikové znaky.",

@@ -16,6 +16,87 @@ const UNKNOWN_COLUMN_MESSAGE =
 describe("getQueryErrorFeedback", () => {
   it.each([
     [
+      "The `cost` column is not supported by this query engine: use cost(position).",
+      "costColumn",
+    ],
+    [
+      "invalid date literal 2016-02-30: day is out of range for month.",
+      "dateLiteral",
+    ],
+    [
+      "Decimal literal 1.000000000000000000000000000001 is past this query engine's decimal precision: it would silently round.",
+      "decimalPrecision",
+    ],
+    [
+      "Integer integer arithmetic overflows the maximum 79228162514264337593543950335: this query engine would misreport it.",
+      "integerOverflow",
+    ],
+    [
+      "joinstr takes one argument on this query engine, but 2 were given.",
+      "joinstrArity",
+    ],
+    [
+      'value() target "XYZ" is not a currency in this ledger (GLD, IRAUSD): no conversion applies.',
+      "valueTarget",
+    ],
+    [
+      "Query execution error: evaluation error: ORDER BY position 5 is out of range (1..=1)",
+      "orderByOrdinal",
+    ],
+    [
+      "Query execution error: evaluation error: Window functions not supported in subquery expressions",
+      "windowFunction",
+    ],
+    ["Query execution error: column '日付' not found", "unknownColumn"],
+    [
+      "Query refused: an expression chains 599 operators, over the limit of 500.",
+      "operatorChain",
+    ],
+    [
+      "Query refused: an expression applies 600 consecutive unary operators, over the limit of 500.",
+      "unaryChain",
+    ],
+    [
+      "Query refused: the query uses 2399 operators, over the limit of 2000.",
+      "operatorTotal",
+    ],
+    ["BQL query is 270040 bytes, over the limit of 262144.", "queryBytes"],
+  ])("explains the refusal %s", (message, key) => {
+    expect(
+      getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")).key,
+    ).toBe(`bql.errors.${key}`);
+  });
+
+  it("names the quote that did not close, counting Unicode characters", () => {
+    const error = graphQLError(
+      "Invalid BQL query: BQL string has no closing quote (U+0027) at byte 17.",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, "SELECT '日本', 'open")).toEqual({
+      key: "bql.errors.unclosedQuote",
+      params: { quote: "'", position: "14" },
+    });
+    expect(getQueryErrorFeedback(error, "SELECT date").key).not.toBe(
+      "bql.errors.unclosedQuote",
+    );
+    expect(getQueryErrorFeedback(error, 'RUN "saved"').key).toBe(
+      "bql.errors.storedQuerySyntax",
+    );
+  });
+
+  it("offers straight replacements for the typographic opening quote", () => {
+    const error = graphQLError(
+      "BQL uses a typographic quote (U+201C) at byte 7. Use straight quotes.",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, "SELECT “Lunch”")).toEqual({
+      key: "bql.errors.typographicQuote",
+      params: { quote: "“", position: "8", apostrophe: "'", doubleQuote: '"' },
+    });
+  });
+
+  it.each([
+    [
       "Query 'cash today' not found.",
       { key: "bql.errors.storedQueryNotFound", params: { name: "cash today" } },
     ],

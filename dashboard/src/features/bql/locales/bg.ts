@@ -89,6 +89,75 @@ const bgBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "Колоната {column} не е налична. Използвайте {replacement}, за да получите себестойността на осчетоводяването със знак.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "Въведете валидна дата във формат ГГГГ-ММ-ДД, например {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Десетичното число има твърде много значещи цифри. Използвайте по-малко цифри или разделете изчислението.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Резултатът е извън числовия диапазон. Използвайте по-малки числа или разделете изчислението.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Използвайте {replacement} с един аргумент.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Подайте на {fn} валута, определена в тази счетоводна книга. Спазете точно главните и малките букви.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "Числото в {orderBy} трябва да сочи към колона от списъка на {select}.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Пропуснете {from}, за да приложите прозоречната функция върху осчетоводяванията. Ако ви трябва именувана таблица или подзаявка, премахнете прозоречната функция.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "Разделете дългия израз. За списък от сравнения използвайте {in}.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Използвайте по-малко последователни унарни оператори.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Заявката съдържа твърде много оператори. Разделете я на по-малки заявки.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Заявката надхвърля ограничението за размер. Разделете я на по-малки заявки.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Добавете затварящия знак {quote} за кавичката на позиция {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Заменете типографската кавичка {quote} на позиция {position} с права {apostrophe} или {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Шаблонът след ~ не е валиден регулярен израз. Проверете скобите и екраниранията.",

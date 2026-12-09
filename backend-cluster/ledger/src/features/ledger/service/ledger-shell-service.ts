@@ -23,6 +23,7 @@ import {
   queryResultToText,
 } from "./ledger-shell-mappers";
 import { bqlComplexityRefusal } from "./bql-complexity";
+import { bqlQuoteRefusal } from "./bql-quote-refusal";
 import { readStoredQueryCommand, resolveStoredQuery } from "./stored-query";
 import { stripBqlBlockComments } from "./bql-comments";
 import { withMetaAsWritten } from "./bql-meta-order";
@@ -191,7 +192,7 @@ export class LedgerShellService implements ILedgerShellService {
     const command = readStoredQueryCommand(query);
     // Direct BQL is checked before fetching a FileMap. A named query needs the
     // authorized snapshot first so we can check its stored BQL before execution.
-    if (!command) assertBqlComplexity(query);
+    if (!command) assertBqlReady(query);
     const { files, entryPoint, repoPaths } = await this.loadLedger(
       ledgerId,
       userId,
@@ -201,7 +202,7 @@ export class LedgerShellService implements ILedgerShellService {
       (parsed ??= parseLedgerFiles(files, entryPoint, { repoPaths }));
     if (command) {
       query = resolveStoredQuery(command.name, (await snapshot()).directives);
-      assertBqlComplexity(query);
+      assertBqlReady(query);
     }
     const folded = foldBqlWhitespace(query);
     // Plan on the normalized text, not the folded one: the comment, alias-
@@ -274,8 +275,8 @@ export class LedgerShellService implements ILedgerShellService {
   }
 }
 
-function assertBqlComplexity(query: string): void {
-  const refusal = bqlComplexityRefusal(query);
+function assertBqlReady(query: string): void {
+  const refusal = bqlQuoteRefusal(query) ?? bqlComplexityRefusal(query);
   if (refusal !== undefined) throw new BadUserInputError(refusal, "query");
 }
 

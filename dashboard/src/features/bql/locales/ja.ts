@@ -84,6 +84,75 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "{column} 列は使えません。転記の符号付き原価には {replacement} を使ってください。",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "{example} のように、YYYY-MM-DD 形式で有効な日付を入力してください。",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "小数の有効桁数が多すぎます。桁数を減らすか、計算を分割してください。",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "計算結果が数値の範囲を超えています。より小さい数を使うか、計算を分割してください。",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "引数を一つだけ取る {replacement} を使ってください。",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "{fn} には、この帳簿で定義された通貨を、大文字と小文字を区別して指定してください。",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "{orderBy} の番号は、{select} リストの列に対応している必要があります。",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "転記にウィンドウ関数を適用するには {from} を省略してください。名前付きテーブルやサブクエリを使う場合はウィンドウ関数を削除してください。",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "長い式を分割してください。比較条件が複数ある場合は {in} を使ってください。",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "連続する単項演算子を減らしてください。",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message: "演算子が多すぎます。クエリを分割してください。",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message: "クエリの長さが上限を超えています。クエリを分割してください。",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "{position} 文字目の引用符に対応する閉じ引用符 {quote} を追加してください。",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "{position} 文字目の曲がった引用符 {quote} を、まっすぐな {apostrophe} または {doubleQuote} に置き換えてください。",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "~ の後のパターンは有効な正規表現ではありません。括弧とエスケープを確認してください。",

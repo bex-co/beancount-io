@@ -73,6 +73,11 @@ values each day (2,000 days still take 0.58 s). Fava has no such limit.
 
 ## BQL column types
 
+BQL refusals for an unclosed string or a typographic quote identify its Unicode
+code point and zero-based UTF-8 byte offset. The service uses straight quotes
+as string delimiters and accepts typographic punctuation inside them. REST,
+GraphQL, and MCP receive the service's diagnostic.
+
 BQL query tables include column names and `dtype` labels. The pinned
 `@rustledger/wasm` 0.24.0 result does not expose an expression schema, so the
 ledger service infers these labels from non-null returned cells and canonical

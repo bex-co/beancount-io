@@ -16,7 +16,7 @@ export interface QueryErrorFeedback {
  * reach the page through the interpolated value.
  */
 const UNKNOWN_COLUMN_PATTERN =
-  /\bcolumn '([A-Za-z_][A-Za-z0-9_.]{0,63})' not found\b/;
+  /\bcolumn '([\p{L}_][\p{L}\p{M}\p{N}_.]{0,63})' not found\b/u;
 
 const STORED_QUERY_NOT_FOUND = /^Query '([\s\S]*)' not found\.$/;
 const STORED_QUERY_NAMES_PREFIX = "run needs a stored query name: ";
@@ -57,6 +57,11 @@ const SYNTAX_ERROR_PATTERN = new RegExp(
 const FOUND_TOKEN_PATTERN = new RegExp(
   String.raw`\bsyntax error at position (\d{1,6}): found '${TOKEN}' expected\b`,
 );
+
+const BQL_QUOTE_PATTERN =
+  /\bBQL (string has no closing quote|uses a typographic quote) \(U\+(0022|0027|00AB|00BB|201[89ACDE])\) at byte (\d{1,6})\./;
+
+const RUN_COMMAND_PATTERN = /^\s*\.?run\s/i;
 
 /**
  * The engine's refusal of a column that is neither grouped nor aggregated:
@@ -197,6 +202,60 @@ const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
     /\bQuery refused: it does [\d,]{1,16} units of work on each row\b/,
     { key: "bql.errors.rowWork", params: { in: "IN (…)" } },
   ],
+  [
+    /\bThe `cost` column is not supported by this query engine\b/,
+    {
+      key: "bql.errors.costColumn",
+      params: { column: "cost", replacement: "cost(position)" },
+    },
+  ],
+  [
+    /\binvalid date literal \d{4}-\d{2}-\d{2}:/,
+    { key: "bql.errors.dateLiteral", params: { example: "2016-02-29" } },
+  ],
+  [
+    /\bDecimal literal [\d.]+ is past this query engine's decimal precision:/,
+    { key: "bql.errors.decimalPrecision" },
+  ],
+  [
+    /\bInteger (?:integer arithmetic overflows|(?:integer|decimal) literal [\d.]+ exceeds) the maximum \d+:/,
+    { key: "bql.errors.integerOverflow" },
+  ],
+  [
+    /\bjoinstr takes one argument on this query engine\b/,
+    { key: "bql.errors.joinstrArity", params: { replacement: "joinstr(set)" } },
+  ],
+  [
+    /\bvalue\(\) target "[^"\n]+" is not a currency in this ledger\b/,
+    { key: "bql.errors.valueTarget", params: { fn: "value()" } },
+  ],
+  [
+    /\bORDER BY position \d+ is out of range\b/,
+    {
+      key: "bql.errors.orderByOrdinal",
+      params: { orderBy: "ORDER BY", select: "SELECT" },
+    },
+  ],
+  [
+    /\bWindow functions not supported in subquery expressions\b|\bWindow functions cannot evaluate over [^\n]+(?:omit|omitting) FROM\b/,
+    { key: "bql.errors.windowFunction", params: { from: "FROM" } },
+  ],
+  [
+    /\bQuery refused: an expression chains \d+ operators, over the limit\b/,
+    { key: "bql.errors.operatorChain", params: { in: "IN (…)" } },
+  ],
+  [
+    /\bQuery refused: an expression applies \d+ consecutive unary operators\b/,
+    { key: "bql.errors.unaryChain" },
+  ],
+  [
+    /\bQuery refused: the query uses \d+ operators, over the limit\b/,
+    { key: "bql.errors.operatorTotal" },
+  ],
+  [
+    /\bBQL query is \d+ bytes, over the limit of \d+\b/,
+    { key: "bql.errors.queryBytes" },
+  ],
 ];
 
 const utf8 = new TextEncoder();
@@ -264,6 +323,30 @@ export function getQueryErrorFeedback(
       const storedQueryError = STORED_QUERY_ERRORS.get(gqlError.message);
       if (storedQueryError) return { key: storedQueryError };
 
+      const quoteError = BQL_QUOTE_PATTERN.exec(gqlError.message);
+      if (quoteError && query !== undefined) {
+        if (RUN_COMMAND_PATTERN.test(query)) {
+          return { key: "bql.errors.storedQuerySyntax" };
+        }
+        const [, reason, hex, bytes] = quoteError;
+        const quote = String.fromCodePoint(Number.parseInt(hex, 16));
+        const position = characterAtByteOffset(
+          query,
+          Number(bytes),
+          quote,
+          false,
+        );
+        if (position !== null) {
+          const params = { quote, position: String(position) };
+          return reason === "string has no closing quote"
+            ? { key: "bql.errors.unclosedQuote", params }
+            : {
+                key: "bql.errors.typographicQuote",
+                params: { ...params, apostrophe: "'", doubleQuote: '"' },
+              };
+        }
+      }
+
       const match = UNKNOWN_COLUMN_PATTERN.exec(gqlError.message);
       if (match) {
         return {
@@ -274,7 +357,7 @@ export function getQueryErrorFeedback(
       const unexpected = SYNTAX_ERROR_PATTERN.exec(gqlError.message);
       const syntax = unexpected ?? FOUND_TOKEN_PATTERN.exec(gqlError.message);
       if (syntax && query !== undefined) {
-        if (/^\s*\.?run\s/i.test(query)) {
+        if (RUN_COMMAND_PATTERN.test(query)) {
           // The engine offset points into the stored BQL, outside the editor.
           return { key: "bql.errors.storedQuerySyntax" };
         }

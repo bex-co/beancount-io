@@ -89,6 +89,77 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "De kolom {column} is niet beschikbaar. Gebruik {replacement} voor de kosten van de boekingsregel met het juiste teken.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "Voer een geldige datum in als JJJJ-MM-DD, bijvoorbeeld {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Dit getal heeft te veel significante cijfers. Gebruik minder cijfers of splits de berekening op.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Deze berekening valt buiten het getalbereik. Gebruik kleinere getallen of splits de berekening op.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Gebruik {replacement} met één argument.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Geef {fn} een valuta die in dit grootboek is gedefinieerd. Neem hoofdletters en kleine letters exact over.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "Het getal in {orderBy} moet verwijzen naar een kolom in de {select}-lijst.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Laat {from} weg om de vensterfunctie toe te passen op boekingsregels. Heb je een tabel met naam of een subquery nodig, verwijder dan de vensterfunctie.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Splits de lange expressie op. Gebruik {in} voor een lijst met vergelijkingen.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Gebruik minder opeenvolgende unaire operatoren.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Deze query bevat te veel operatoren. Splits de query op in kleinere query’s.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Deze query is langer dan toegestaan. Splits de query op in kleinere query’s.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Voeg het sluitende teken {quote} toe voor het aanhalingsteken op positie {position}.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Vervang het gekrulde aanhalingsteken {quote} op positie {position} door een rechte {apostrophe} of {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Het patroon na ~ is geen geldige reguliere expressie. Controleer de haakjes en escapes.",

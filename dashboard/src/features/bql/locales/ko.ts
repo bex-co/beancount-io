@@ -83,6 +83,71 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "{column} 열은 사용할 수 없습니다. 전기 항목의 부호 있는 원가를 보려면 {replacement}를 사용하세요.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "{example}처럼 YYYY-MM-DD 형식으로 유효한 날짜를 입력하세요.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "소수의 유효 자릿수가 너무 많습니다. 자릿수를 줄이거나 계산을 나누세요.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "계산 결과가 숫자 범위를 벗어났습니다. 더 작은 수를 사용하거나 계산을 나누세요.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "인수 하나를 받는 {replacement}를 사용하세요.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "{fn}에는 이 원장에 정의된 통화를 대소문자까지 일치시켜 지정하세요.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message: "{orderBy}의 숫자는 {select} 목록에 있는 열을 가리켜야 합니다.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "전기 항목에 윈도 함수를 적용하려면 {from}을 생략하세요. 이름이 지정된 테이블이나 하위 쿼리가 필요하면 윈도 함수를 제거하세요.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "긴 식을 나누세요. 여러 비교 조건에는 {in}을 사용하세요.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "연속된 단항 연산자의 수를 줄이세요.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message: "이 쿼리에 연산자가 너무 많습니다. 더 짧은 쿼리로 나누세요.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message: "이 쿼리가 길이 제한을 초과합니다. 더 짧은 쿼리로 나누세요.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message: "{position}번째 문자의 따옴표를 닫는 {quote}를 추가하세요.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "{position}번째 문자의 굽은 따옴표 {quote}를 곧은 따옴표 {apostrophe} 또는 {doubleQuote}로 바꾸세요.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "~ 뒤의 패턴은 올바른 정규식이 아닙니다. 괄호와 이스케이프를 확인하세요.",

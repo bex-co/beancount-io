@@ -88,6 +88,76 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "ستون {column} در دسترس نیست. برای هزینهٔ علامت‌دار ثبت از {replacement} استفاده کنید.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "تاریخ معتبری با قالب YYYY-MM-DD وارد کنید، برای نمونه {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "این عدد اعشاری رقم‌های معنادار زیادی دارد. رقم‌ها را کمتر کنید یا محاسبه را به چند بخش تقسیم کنید.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "نتیجهٔ محاسبه از محدودهٔ عددی خارج است. اعداد کوچک‌تری به کار ببرید یا محاسبه را تقسیم کنید.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "از {replacement} با یک آرگومان استفاده کنید.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "برای {fn} ارزی را وارد کنید که در این دفتر تعریف شده باشد. بزرگی و کوچکی حروف باید دقیقاً یکسان باشد.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "عدد در {orderBy} باید به یکی از ستون‌های فهرست {select} اشاره کند.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "برای اجرای تابع پنجره‌ای روی ثبت‌ها، {from} را حذف کنید. اگر به جدولی نام‌دار یا زیرپرس‌وجو نیاز دارید، تابع پنجره‌ای را حذف کنید.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "عبارت طولانی را تقسیم کنید. برای فهرستی از مقایسه‌ها از {in} استفاده کنید.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "تعداد عملگرهای یکانی پشت سر هم را کمتر کنید.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "عملگرهای این پرس‌وجو بیش از حد مجازند. آن را به چند پرس‌وجوی کوچک‌تر تقسیم کنید.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "این پرس‌وجو از حداکثر طول مجاز بیشتر است. آن را به چند پرس‌وجوی کوچک‌تر تقسیم کنید.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "برای علامت نقل‌قول در نویسهٔ {position}، علامت پایانی {quote} را اضافه کنید.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "علامت نقل‌قول خمیدهٔ {quote} در نویسهٔ {position} را با علامت راست {apostrophe} یا {doubleQuote} جایگزین کنید.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "الگوی پس از ~ یک عبارت باقاعده معتبر نیست. کروشه‌ها و نویسه‌های گریز آن را بررسی کنید.",

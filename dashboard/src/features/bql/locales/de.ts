@@ -90,6 +90,77 @@ const deBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "Die Spalte {column} ist nicht verfügbar. Verwenden Sie {replacement} für die Kosten des Buchungspostens mit Vorzeichen.",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message:
+      "Geben Sie ein gültiges Datum im Format JJJJ-MM-TT ein, zum Beispiel {example}.",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message:
+      "Diese Dezimalzahl hat zu viele signifikante Stellen. Verwenden Sie weniger Stellen oder teilen Sie die Berechnung auf.",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message:
+      "Diese Berechnung überschreitet den Zahlenbereich. Verwenden Sie kleinere Zahlen oder teilen Sie die Berechnung auf.",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "Verwenden Sie {replacement} mit einem Argument.",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message:
+      "Geben Sie für {fn} eine im Journal definierte Währung an. Achten Sie auf die genaue Groß- und Kleinschreibung.",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message:
+      "Die Zahl in {orderBy} muss auf eine Spalte in der {select}-Liste verweisen.",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "Lassen Sie {from} weg, um die Fensterfunktion auf Buchungsposten anzuwenden. Wenn Sie eine benannte Tabelle oder Unterabfrage benötigen, entfernen Sie die Fensterfunktion.",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message:
+      "Teilen Sie den langen Ausdruck auf. Verwenden Sie {in} für eine Liste von Vergleichen.",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "Verwenden Sie weniger aufeinanderfolgende unäre Operatoren.",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message:
+      "Diese Abfrage verwendet zu viele Operatoren. Teilen Sie sie in kleinere Abfragen auf.",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message:
+      "Diese Abfrage überschreitet das Größenlimit. Teilen Sie sie in kleinere Abfragen auf.",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message:
+      "Fügen Sie das schließende Zeichen {quote} für das Anführungszeichen an Position {position} hinzu.",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "Ersetzen Sie das typografische Anführungszeichen {quote} an Position {position} durch ein gerades {apostrophe} oder {doubleQuote}.",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message:
       "Das Muster nach ~ ist kein gültiger regulärer Ausdruck. Prüfen Sie Klammern und Escape-Zeichen.",

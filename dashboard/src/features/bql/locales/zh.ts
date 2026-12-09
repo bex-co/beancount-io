@@ -83,6 +83,68 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error for a BQL parse failure; {token} is the unexpected token and {position} its 1-based character position in the query",
   },
+  "bql.errors.costColumn": {
+    message:
+      "不能使用 {column} 列。请用 {replacement} 获取分录中带正负号的成本。",
+    description:
+      "{column} is a BQL column and {replacement} is its supported replacement",
+  },
+  "bql.errors.dateLiteral": {
+    message: "请输入有效的日期，格式为 YYYY-MM-DD，例如 {example}。",
+    description: "{example} is a valid ISO date literal",
+  },
+  "bql.errors.decimalPrecision": {
+    message: "这个小数的有效数字过多。请减少有效数字或拆分计算。",
+    description: "A decimal literal exceeds the engine's precision",
+  },
+  "bql.errors.integerOverflow": {
+    message: "计算结果超出数值范围。请改用较小的数值或拆分计算。",
+    description: "An integer calculation exceeds the engine's numeric range",
+  },
+  "bql.errors.joinstrArity": {
+    message: "请使用只有一个参数的 {replacement}。",
+    description: "{replacement} is the supported BQL call to join a set",
+  },
+  "bql.errors.valueTarget": {
+    message: "请向 {fn} 传入此账本中定义的币种，并确保大小写完全一致。",
+    description: "{fn} is the BQL currency conversion function",
+  },
+  "bql.errors.orderByOrdinal": {
+    message: "{orderBy} 中的数字必须对应 {select} 列表中的一列。",
+    description: "{orderBy} and {select} are BQL keywords",
+  },
+  "bql.errors.windowFunction": {
+    message:
+      "请省略 {from}，让窗口函数直接处理分录。如果你需要指定表名或使用子查询，请移除窗口函数。",
+    description: "{from} is the BQL keyword introducing the source rows",
+  },
+  "bql.errors.operatorChain": {
+    message: "请拆分这个长表达式。对于一组比较条件，请使用 {in}。",
+    description: "{in} shows BQL syntax for matching a list",
+  },
+  "bql.errors.unaryChain": {
+    message: "请减少连续使用的一元运算符。",
+    description: "An expression contains too many consecutive unary operators",
+  },
+  "bql.errors.operatorTotal": {
+    message: "此查询的运算符过多。请拆分为多个较短的查询。",
+    description: "A query exceeds the total operator limit",
+  },
+  "bql.errors.queryBytes": {
+    message: "此查询超出长度限制。请拆分为多个较短的查询。",
+    description: "A query exceeds the allowed text size",
+  },
+  "bql.errors.unclosedQuote": {
+    message: "请为第 {position} 个字符处的引号补上闭合引号 {quote}。",
+    description:
+      "{quote} is the missing closing delimiter and {position} is the position of the opening delimiter",
+  },
+  "bql.errors.typographicQuote": {
+    message:
+      "请把第 {position} 个字符处的弯引号 {quote} 改为直引号 {apostrophe} 或 {doubleQuote}。",
+    description:
+      "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
   "bql.errors.invalidRegex": {
     message: "~ 后面的模式不是有效的正则表达式。请检查括号和转义符。",
     description:
