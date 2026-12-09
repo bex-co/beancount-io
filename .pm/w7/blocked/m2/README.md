@@ -1,12 +1,12 @@
 # w7 · m2 — Store products, notifications, and release-gate decisions are in place
 
-**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** in progress (t002, t004 done; t003 blocked)
+**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001, t002, t004 done)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | Record the release-gate decisions in ADR 001 | 30m | — |
+| t001 | Record the release-gate decisions in ADR 001 — **DONE** | 30m | — |
 | t002 | App Store Connect: subscription group and six products — **DONE** | 1h | — |
 | t003 | Play Console: three subscriptions with monthly and yearly base plans | 1h | — |
 | t004 | Stripe: the restricted Customer Portal configuration — **DONE** | 30m | — |
@@ -17,7 +17,7 @@
 
 ## Blocked
 
-**Partly unblocked 2026-11-02** — the owner decided every remaining release gate through `/unblock w7`, so t001 is `todo`: move each answer below from ADR 001's Open Questions into the decision it changes. t005 to t008 still depend on the Play Console setup in t003.
+**Blocked 2026-12-09** — t001 recorded the owner's release decisions in ADR 001. The Play Console setup in t003 still needs an Android internal test build with billing permission. t005 to t008 depend on that setup.
 
 **t001's decisions, confirmed by the owner:**
 
@@ -28,7 +28,7 @@
 - *2026-11-02, retention.* Notification payloads, with personal data removed, and billing-event records are kept 90 days, matching the audit-event retention (`audit-retention-job.ts`). The normalized store rows are kept, and the stores hold the full history. m5/t005 builds the pruning.
 - *2026-11-02, support.* The owner answers store-billing support at support@beancount.io within two business days.
 - *2026-11-02, US web-purchase link.* Not in v1, on any storefront (D14); the owner reassesses it in March 2027.
-- *2026-11-08, Organization yearly and refunds.* Apple's default ceiling of $1,000 is below the Web's $4,799.88, so the owner chose to request Apple's higher price points rather than leave the plan out of the app (D1). Apple grants them only to apps that offer refund requests in the app. So the iOS plan sheet also offers StoreKit's refund request sheet (D14, w7/m8/t003). Apple decides each refund either way. Tracked in [008](../blocked/008.md).
+- *2026-11-08, Organization yearly and refunds.* Apple's default ceiling of $1,000 is below the Web's $4,799.88, so the owner chose to request Apple's higher price points rather than leave the plan out of the app (D1). Apple grants them only to apps that offer refund requests in the app. So the iOS plan sheet also offers StoreKit's refund request sheet (D14, w7/m8/t003). Apple decides each refund either way. Tracked in [008](../008.md).
 
 **App Store Connect setup completed 2026-12-09:**
 
@@ -46,7 +46,7 @@
     - `APP_STORE_ISSUER_ID`: the issuer shown on the In-App Purchase keys page.
 
   **Release follow-ups:**
-  - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../blocked/008.md).
+  - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../008.md).
   - Review screenshots wait on the purchase sheet (m8).
 
 **Still blocked:**
@@ -65,7 +65,7 @@
 
   **Still open:**
   - **No subscription can be created yet.** Play Console offers "Upload a new APK" instead, because no uploaded build declares the billing permission. m8/t001's `expo-iap` adds it, so a build from m8/t001 must reach the internal testing track first. The three subscriptions, both base plans each, and the 30-day grace period follow, and so does m8/t001's product fetch.
-  - Play's price ceiling must be checked when the subscriptions are created. Its default is lower than Apple's, and a raised ceiling must be requested in the Play Console (see [008](../blocked/008.md)).
+  - Play's price ceiling must be checked when the subscriptions are created. Its default is lower than Apple's, and a raised ceiling must be requested in the Play Console (see [008](../008.md)).
   - The owner added the payout bank account on 2026-11-08. It awaits Google's verification by test deposit, which the owner confirms on the payments profile page.
 
   **Unblock:** upload a build with billing permission to Play's internal testing track. The owner can then create the three subscriptions, their base plans, and the 30-day grace period.
@@ -83,7 +83,7 @@ History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers Rollout step 2 and the Open Questions and Release Gates section.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers Rollout step 2 and the Open Questions and Release Gates section.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** sandbox purchases become possible, so m3 and m4 can record real fixtures and m9 can run end to end.
 - **Why now:** console setup, banking, and the owner's decisions take calendar time outside the repository, so they start alongside m1 rather than after it.

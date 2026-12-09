@@ -60,10 +60,10 @@ A subscriber has one Beancount plan whichever of Stripe, the App Store, or Googl
 | Organization monthly | Organization monthly Price ID | `io.beancount.organization.monthly` | `organization` / `monthly`           |
 | Organization yearly  | Organization yearly Price ID  | `io.beancount.organization.yearly`  | `organization` / `yearly`            |
 
-- **Prices.** App prices match the Web. Each US price is the store price point nearest the Web price, the stores' commission is absorbed, and other storefronts follow the stores' own conversion.
+- **Prices.** Each US price uses the store price point nearest the Web USD price. Beancount absorbs the stores' commission, and other storefronts follow each store's currency conversion and equalized prices.
+- **Organization yearly on iOS.** The Account Holder will request Apple's higher price points to match the Web plan. Submit the request after the app supports refund requests and subscription management, and the backend handles refund and cancellation notifications. Track approval and pricing in [w7/008](../../.pm/w7/blocked/008.md).
 - **Configuration.** The mapping from a store product to tier and cycle is version-controlled backend configuration, next to the Stripe `SUBSCRIPTION_CONFIG`. Store credentials stay in environment secrets.
 - **Enterprise** is not sold in the apps (3.1.3(c)). Free needs no product.
-- **Prices.** Each store charges its own price points. At launch the US price point is the one nearest the Web USD price, and other storefronts use the store's equalized prices. A different store price is a pricing decision outside this ADR.
 - **No offers at launch.** There are no trials or introductory offers, matching PRFAQ005's scope.
 - **Displayed prices.** The app shows the price and terms the store returns; it never hard-codes a Stripe amount.
 
@@ -74,7 +74,7 @@ The mobile plan exemptions end in the same app release that ships purchase. A pl
 - Ledger creation, entry writes, and assisted AI requests apply the owner's plan limits on every client. `requestPlatform` no longer affects plan limits.
 - Nothing already stored is locked, per PRFAQ005's rules. Existing ledgers keep working above the ledger limit, and entries can always be edited and deleted. Only creating a ledger, adding entries past 1,000 on Free, and AI requests past the month's allowance are refused.
 - Each refusal in the app that a purchase would lift opens the plan sheet (D14) instead of a dead-end error. A collaborator stopped by the ledger owner's limit is told that only the owner can raise it.
-- Free mobile users above a Free limit lose the waiver. Release notes and the plan sheet say so.
+- Free mobile users above a Free limit lose the waiver when the release ships. The release notes and the plan sheet announce the change.
 
 ### D3. Architecture: Stripe stays as it is; the stores become two more sources of the plan
 
@@ -134,7 +134,7 @@ Both values are stored rather than derived, because notifications arrive carryin
 - A store row grants its tier when `status` is `ACTIVE` or `GRACE`, `now < access_ends_at`, the account owns the row, and no later row replaced it.
 - `PENDING`, `ON_HOLD`, `EXPIRED`, `REVOKED`, and `UNKNOWN` grant nothing. `UNKNOWN` also covers an unmapped product, which fails closed and raises an alert.
 
-**`store_billing_events`:** idempotent notification inbox, unique on (`provider`, `environment`, `external_event_id`). It records received and processed times, attempt count, and redacted last error. A raw payload is retained only for replay, with personal data removed, for the retention period set in the release gates.
+**`store_billing_events`:** idempotent notification inbox, unique on (`provider`, `environment`, `external_event_id`). It records received and processed times, attempt count, and redacted last error. Billing event records and replay payloads with personal data removed are kept for 90 days, matching audit event retention. Normalized subscription rows are retained, and the stores hold the full purchase history.
 
 ### D5. Effective tier and the billing source
 
@@ -161,15 +161,15 @@ PRFAQ005's rule is that gains apply immediately and losses apply at the end of t
   5. Premium yearly
   6. Premium monthly
 
-  Apple applies a move up the order immediately and refunds the unused part of the old plan prorated. It applies a move down at the next renewal. This reproduces PRFAQ005, including monthly to yearly as a gain. This behavior must be confirmed in the App Store sandbox before launch.
+  Apple applies a move up the order immediately and refunds the unused part of the old plan prorated. It applies a move down at the next renewal. This reproduces PRFAQ005, including monthly to yearly as a gain. This behavior must be confirmed in the App Store sandbox before launch. The billing grace period is 28 days for all renewals in sandbox and production.
 
 - **Google Play.** Each tier is one subscription with `monthly` and `yearly` base plans. The app changes plans through Play Billing replacement, passing the current purchase token:
   - gains apply immediately: `charge-prorated-price` when the billing period stays the same, otherwise `with-time-proration`;
   - losses use `deferred`.
 
-  The backend follows `linkedPurchaseToken` and marks the replaced row with `replaced_by_id`.
+  The backend follows `linkedPurchaseToken` and marks the replaced row with `replaced_by_id`. Each base plan has a 30-day grace period.
 
-- **Stripe.** Unchanged (PRFAQ005).
+- **Stripe.** Plan changes continue to follow PRFAQ005. Stripe Smart Retries allows up to four attempts within one month for failed renewal payments. Paid limits follow Stripe's scheduled retries as described in PRFAQ005.
 - **Across sources.** There is no proration. To switch, the user turns off renewal at the current source, which lifts the one-renewing-source guard, then buys at the new one. During the overlap, the higher tier applies. D15 sets when the new source starts charging.
 
 ### D7. Purchase and lifecycle flows
@@ -214,7 +214,7 @@ A sandbox row and a production row never satisfy each other's uniqueness or clai
 
 - **Restore** re-sends the store's current entitlements (`Transaction.currentEntitlements` on iOS, `getAvailablePurchases` on Android) through `confirmStorePurchase`. The backend verifies each one; nothing is granted locally.
 - **Unclaimed purchases.** A purchase that arrives without a Beancount token is stored with `user_id` null. Examples are a purchase made before sign-in on that device, or a notification for a token the backend has not seen. The first signed-in account that presents it claims it.
-- **No silent transfers.** A purchase already owned by another account is never transferred silently. The app explains the conflict and offers support. Transfer rules for deleted and merged accounts are a release gate.
+- **Ownership stays with the account.** Restore and support cannot transfer a purchase from another Beancount account. The app explains the conflict and offers support. Deletion releases the claim under D10, and the next account that presents the purchase can claim it. Beancount has no account merge flow.
 - **Disabled at launch.** Family Sharing, App Store offer codes, and promoted in-app purchases are off. Each needs a claim path before it is enabled. Google Play's subscription pause is off too; a paused subscription that appears anyway maps to `ON_HOLD`.
 - **Another account's purchase.** When Restore finds a purchase owned by another Beancount account, the app names that account by its masked email and offers support.
 
@@ -222,7 +222,8 @@ A sandbox row and a production row never satisfy each other's uniqueness or clai
 
 - **Stripe:** unchanged; subscriptions are cancelled.
 - **Google Play:** renewal is cancelled through the Play Developer API before the account is deleted.
-- **App Store:** the developer cannot cancel an Apple subscription. Before deletion is confirmed, the app and the dashboard say that the App Store subscription keeps billing until it is cancelled in the Apple account, and the app offers StoreKit's manage-subscriptions sheet. Deletion then proceeds, and the store rows lose their `user_id` while they are retained for audit.
+- **App Store:** the developer cannot cancel an Apple subscription. Before deletion is confirmed, the app and the dashboard say that the App Store subscription keeps billing until it is cancelled in the Apple account, and the app offers StoreKit's manage-subscriptions sheet. Deletion then proceeds.
+- **Claims after deletion:** retained store rows for the deleted account lose their `user_id` and can be claimed under D9.
 
 ### D11. Refunds and revocations
 
@@ -260,7 +261,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 3. **Each surface sells only through its own channel.** The Web sells through Stripe, iOS through the App Store, and Android through Google Play. No surface sells while another source is set to renew (D5).
 4. **No purchase offer that would not lift the limit.** Collaborators at a ledger owner's limit and Enterprise accounts never see one.
 5. **No dead ends.** Every refusal says what still works, when an allowance resets, and where to act.
-6. **Store rules bind the apps, not the Web.** In v1 the apps never link to Web purchase or encourage it, on any storefront.
+6. **Web purchase links.** In v1 the apps never link to Web purchase or encourage it on any storefront. The owner will reassess the US storefront in March 2027.
 
 **What each billing source can do on each surface**
 
@@ -273,6 +274,8 @@ What a subscriber sees depends on three things: which source bills them (none, S
 | Enterprise     | Read-only, with "Contact us"                                                                                                                                        | Read-only                                                                                                          | Read-only                                                                                                 |
 
 **The plan card.** Settings in each app and the Billing tab on the Web show the same card, read from `subscriptionStatus` (D13): the plan and cycle; "Renews on…", "Ends on…", or "Changes to Premium on…"; and the billing source.
+
+**App Store refund requests.** On iOS, an App Store subscriber can request a refund from the plan sheet through StoreKit's refund request sheet. Apple decides the outcome. D11 governs access after a verified refund.
 
 **Limit refusals**
 
@@ -354,6 +357,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 - Metrics cover notification lag, verification and acknowledgement failures, unknown products, reconciliation mismatches, duplicate billing, and sandbox versus production counts.
 - Product metrics are counted on the server and in the store consoles, because the app has no analytics: confirmed purchases by surface, provider, and plan; duplicate billing and switch overlaps, with a target of no duplicates; refunds by source; and support tickets about where a plan is managed.
 - Support tooling can show a user's sources and normalized rows and can trigger reconciliation. It cannot grant a store plan.
+- The owner responds to store billing requests sent to `support@beancount.io` within two business days.
 
 ## Testing Strategy
 
@@ -409,14 +413,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 
 ## Open Questions and Release Gates
 
-Each item needs an owner before implementation starts. No production release happens until the ownership, duplicate-billing, refund and revocation, sandbox, and reconciliation paths pass end-to-end tests.
-
-- Whether any user who relied on the mobile waivers is grandfathered. Recommended: announce the change in the release notes and give those accounts 30 days, keyed on the account rather than the header.
-- Purchase-transfer rules between accounts, and handling for merged and deleted accounts.
-- Grace-period length in each store.
-- Retention period for notification payloads and billing audit data.
-- Support ownership and response targets for store billing.
-- Whether to link to Web purchase on the US storefront, as a separate decision. v1 shows no link on any storefront (D14).
+The owner confirmed the release decisions in [w7/m2](../../.pm/w7/blocked/m2/README.md). Production release requires end-to-end tests for ownership, duplicate billing, refunds and revocations, sandbox purchases, and reconciliation. Organization yearly on the App Store also requires the higher price approval described in D1.
 
 ## References
 

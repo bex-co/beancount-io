@@ -5,7 +5,7 @@
 ## Milestones
 
 - [x] **m1** — [Plan limits resolve from Stripe and store subscriptions alike](./done/m1/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
-- [ ] **m2** — [Store products, notifications, and release-gate decisions are in place](./m2/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **t003 blocked:** Play subscriptions need an internal-track build with billing permission
+- [ ] **m2** — [Store products, notifications, and release-gate decisions are in place](./blocked/m2/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** Play subscriptions need an internal-track build with billing permission
 - [ ] **m3** — [App Store purchases verify and stay current on the backend](./m3/README.md) (7 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m4** — [Google Play purchases verify, acknowledge, and stay current on the backend](./blocked/m4/README.md) (6 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3/t002 and m2/t003
 - [ ] **m5** — [Store subscriptions reconcile on a schedule and support can see them](./blocked/m5/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3 and m4

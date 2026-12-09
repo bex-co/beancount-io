@@ -16,7 +16,7 @@
 
 ## Unblocked
 
-**Unblocked 2026-12-09** — [w7/m2/t002](../m2/done/t002.md) is complete. The App Store products are in place, and the owner confirmed the credential variables are present and non-empty in the production backend container. Start t002 with a priced sandbox product. Organization yearly pricing is tracked in [w7/008](../blocked/008.md).
+**Unblocked 2026-12-09** — [w7/m2/t002](../blocked/m2/done/t002.md) is complete. The App Store products are in place, and the owner confirmed the credential variables are present and non-empty in the production backend container. Start t002 with a priced sandbox product. Organization yearly pricing is tracked in [w7/008](../blocked/008.md).
 
 History: blocked 2026-11-01 while t002 waited for the App Store sandbox products. The owner approved Apple's App Store Server Library (`@apple/app-store-server-library`) that day, and t001 shipped in `9bbc79a1b`.
 
