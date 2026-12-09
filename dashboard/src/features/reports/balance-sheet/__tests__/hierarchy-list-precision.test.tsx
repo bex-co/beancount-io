@@ -112,6 +112,47 @@ describe("HierarchyList quantity precision", () => {
     expect(amounts("Liabilities:Loan:ETH")).toEqual(["-", "4.00995 ETH"]);
   });
 
+  it("keeps recorded trailing zeros in primary and other columns", () => {
+    render(
+      <HierarchyList
+        primaryCurrency="MUSD"
+        data={[
+          node("Assets:ShortTermInvestments", {
+            MUSD: "48.740",
+            IRAUSD: "15600.00",
+          }),
+          node("Equity:Current", { MUSD: "-326.580" }, true),
+        ]}
+      />,
+    );
+    expect(amounts("Assets:ShortTermInvestments")).toEqual([
+      "48.740",
+      "15,600.00 IRAUSD",
+    ]);
+    expect(amounts("Equity:Current")).toEqual(["326.580", "-"]);
+  });
+
+  it.each([
+    ["USD", ["-", "3.02233333 BTC"], ["-", "-2.52166667 BTC"]],
+    ["BTC", ["3.02233333", "-"], ["-2.52166667", "-"]],
+  ] as const)(
+    "bounds converted BTC in a statement with primary currency %s",
+    (primaryCurrency, assets, equity) => {
+      render(
+        <HierarchyList
+          primaryCurrency={primaryCurrency}
+          conversion="BTC"
+          data={[
+            node("Assets", { BTC: "3.022333333333333333333333333" }),
+            node("Equity", { BTC: "-2.521666666666666666666666667" }),
+          ]}
+        />,
+      );
+      expect(amounts("Assets")).toEqual(assets);
+      expect(amounts("Equity")).toEqual(equity);
+    },
+  );
+
   it("prints the exact digits of amounts beyond double precision", () => {
     ledger.renderCommas = true;
     render(

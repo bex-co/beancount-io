@@ -17,14 +17,27 @@ export function useFormatNumber(): (
   value: number | string,
   currency?: string,
   fractionDigits?: number,
+  minimumFractionDigits?: number,
 ) => string {
   const { ledgerData } = useLedger();
   const { i18n } = useTranslations();
   const renderCommas = ledgerData.options.renderCommas ?? true;
   const language = i18n.language;
   return useCallback(
-    (value: number | string, currency?: string, fractionDigits?: number) =>
-      formatNumber(value, renderCommas, language, currency, fractionDigits),
+    (
+      value: number | string,
+      currency?: string,
+      fractionDigits?: number,
+      minimumFractionDigits?: number,
+    ) =>
+      formatNumber(
+        value,
+        renderCommas,
+        language,
+        currency,
+        fractionDigits,
+        minimumFractionDigits,
+      ),
     [renderCommas, language],
   );
 }

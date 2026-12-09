@@ -95,21 +95,31 @@ describe("formatNumber with source fraction digits (w4/m45)", () => {
     );
   });
 
-  it("never drops below the cash fallback's own digits", () => {
-    // Fewer source digits than the fallback shows change nothing, in either
-    // render_commas mode, so every existing caller formats as before.
-    for (const value of [0.16, 68033, 1.2345, 22.580645, -0.5]) {
-      for (const digits of [0, 1, 2]) {
-        expect(formatNumber(value, true, "en", "BTC", digits)).toBe(
-          formatNumber(value, true, "en", "BTC"),
-        );
-        expect(formatNumber(value, false, "en", "BTC", digits)).toBe(
-          formatNumber(value, false, "en", "BTC"),
-        );
-      }
-    }
+  it("keeps the fallback rounding when it allows more digits than the minimum", () => {
+    expect(formatNumber(1.2345, true, "en", "BTC", 2)).toBe("1.235");
+    expect(formatNumber(1.2345, false, "en", "BTC", 1)).toBe("1.23");
     expect(formatNumber(1.2345, true, "en", "BTC")).toBe("1.235");
     expect(formatNumber(1.2345, false, "en", "BTC")).toBe("1.23");
+  });
+
+  it.each([
+    ["48.740", "MUSD", 3, "48.740", "48.740", "48,740"],
+    ["15600.00", "IRAUSD", 2, "15,600.00", "15600.00", "15.600,00"],
+    [394.75, "RGAGX", 3, "394.750", "394.750", "394,750"],
+    ["0.12567890", "BTC", 8, "0.12567890", "0.12567890", "0,12567890"],
+    ["-326.580", "MUSD", 3, "-326.580", "-326.580", "-326,580"],
+  ] as const)(
+    "keeps the source digits of %s %s with or without grouping",
+    (value, unit, digits, grouped, ungrouped, german) => {
+      expect(formatNumber(value, true, "en", unit, digits)).toBe(grouped);
+      expect(formatNumber(value, false, "de", unit, digits)).toBe(ungrouped);
+      expect(formatNumber(value, true, "de", unit, digits)).toBe(german);
+    },
+  );
+
+  it("keeps recorded whole commodities unpadded", () => {
+    expect(formatNumber("25", true, "en", "VACHR")).toBe("25");
+    expect(formatNumber("25", false, "de", "VACHR")).toBe("25");
   });
 
   it("leaves an ISO currency at its minor units", () => {

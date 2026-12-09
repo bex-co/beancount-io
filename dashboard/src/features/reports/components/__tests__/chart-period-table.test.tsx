@@ -52,6 +52,33 @@ function rows() {
 
 describe("ChartPeriodTable", () => {
   it.each([
+    ["BTC", "3.02233333 BTC"],
+    ["units", "3.022333333333333333333333333 BTC"],
+    ["at_cost", "3.022333333333333333333333333 BTC"],
+  ] as const)(
+    "formats %s period data at the report's precision",
+    (conversion, expected) => {
+      render(
+        <>
+          <h2 id="card-title">Net Worth</h2>
+          <PeriodDataDisclosures
+            value={{ conversion, isOpen: () => false, setOpen: vi.fn() }}
+          >
+            <ChartPeriodTable
+              data={[{ date: "2026-02-28" }]}
+              series={[
+                { unit: "BTC", values: ["3.022333333333333333333333333"] },
+              ]}
+              labelledBy="card-title"
+            />
+          </PeriodDataDisclosures>
+        </>,
+      );
+      expect(rows().map((row) => row.at(-1))).toEqual([expected]);
+    },
+  );
+
+  it.each([
     ["at_cost", "45,639.49 USD"],
     ["units", "45,639.49403 USD"],
   ] as const)(

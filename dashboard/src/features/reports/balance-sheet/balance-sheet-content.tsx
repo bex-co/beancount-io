@@ -447,6 +447,7 @@ export function BalanceSheetContent({
               sectionName: t("common.assets"),
             })}
             primaryCurrency={primaryCurrency}
+            conversion={conversion}
             collapsePatterns={collapsePatterns}
           />
 
@@ -463,6 +464,7 @@ export function BalanceSheetContent({
                 sectionName: t("common.liabilities"),
               })}
               primaryCurrency={primaryCurrency}
+              conversion={conversion}
               inverted={invertIncomeLiabilitiesEquity}
               collapsePatterns={collapsePatterns}
             />
@@ -477,6 +479,7 @@ export function BalanceSheetContent({
                 sectionName: t("common.equity"),
               })}
               primaryCurrency={primaryCurrency}
+              conversion={conversion}
               inverted={invertIncomeLiabilitiesEquity}
               collapsePatterns={collapsePatterns}
             />

@@ -221,7 +221,9 @@ export function useBudgetSnapshot({
   );
 
   const showNumber = useCallback(
-    (value: string) => formatNum(value, displayCurrency, quantityDigits),
+    // The group's precision limits rounding across all rows. It isn't the
+    // recorded scale of each target, actual, or variance.
+    (value: string) => formatNum(value, displayCurrency, quantityDigits, 0),
     [formatNum, displayCurrency, quantityDigits],
   );
   const showAmount = useCallback(

@@ -107,11 +107,13 @@ export function StatementAmounts({
   amounts,
   primaryCurrency,
   locale,
+  conversion,
   className,
 }: {
   amounts: Record<string, string>;
   primaryCurrency: string;
   locale: string;
+  conversion?: ConversionOption;
   className?: string;
 }) {
   const currencies = sortUsdFirst(Object.keys(amounts), primaryCurrency);
@@ -119,7 +121,12 @@ export function StatementAmounts({
     <div className={cn("text-right tabular-nums whitespace-nowrap", className)}>
       {currencies.map((currency) => (
         <div key={currency}>
-          {formatStatementAmount(amounts[currency], locale, currency)}{" "}
+          {formatStatementAmount(
+            amounts[currency],
+            locale,
+            currency,
+            conversion,
+          )}{" "}
           {currency}
         </div>
       ))}
@@ -246,6 +253,7 @@ export function CashFlowContent({
         sectionName: activityTitles[activity],
       })}
       primaryCurrency={primaryCurrency}
+      conversion={conversion}
       collapsePatterns={collapsePatterns}
       summaryRows={[
         {
@@ -419,6 +427,7 @@ export function CashFlowContent({
                       })
                 }
                 primaryCurrency={primaryCurrency}
+                conversion={conversion}
                 collapsePatterns={collapsePatterns}
                 // Account rows show closing balances, so their total (period end)
                 // comes first; then period start and the net change they explain.
@@ -454,6 +463,7 @@ export function CashFlowContent({
           <CashAccountStatusPanel
             rows={cashAccountRows}
             primaryCurrency={primaryCurrency}
+            conversion={conversion}
             showClosed={showClosed}
             onShowClosedChange={setShowClosedOverride}
           />

@@ -8,6 +8,7 @@ import {
   sumBalanceRecords,
 } from "@/features/reports/export/model";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
+import { boundConvertedCommodityAmount } from "../../lib/display-amount";
 
 function rootBalance(node: HierarchyListNode): Record<string, unknown> {
   return (node.balanceChildren ?? node.balance ?? {}) as Record<
@@ -42,12 +43,17 @@ export function computeTrialBalanceReconciliation(
 
 function printedBalance(
   balance: Record<string, unknown>,
+  conversion: string | undefined,
 ): Record<string, string> {
   return Object.fromEntries(
     Object.entries(balance)
       .filter(([, value]) => value != null && value !== "")
       .map(([currency, value]) => {
-        const amount = String(value);
+        const amount = boundConvertedCommodityAmount(
+          String(value),
+          currency,
+          conversion,
+        );
         // Use the hierarchy's precision with ungrouped ASCII digits for sums.
         return [
           currency,
@@ -68,14 +74,15 @@ export function computeTrialBalanceDisplayLines(
   roots: HierarchyListNode[],
   valuation: Record<string, string> | null,
   rounding: Record<string, string> | null,
+  conversion?: string,
 ): { valuation: Record<string, string>; rounding: Record<string, string> } {
   // The server withholds the lines for units, incomplete conversion or ledger errors.
   if (valuation === null) return { valuation: {}, rounding: rounding ?? {} };
 
-  const shownValuation = printedBalance(valuation);
-  const shownRounding = printedBalance(rounding ?? {});
+  const shownValuation = printedBalance(valuation, conversion);
+  const shownRounding = printedBalance(rounding ?? {}, conversion);
   const rootTotals = sumBalanceRecords(
-    roots.map((root) => printedBalance(rootBalance(root))),
+    roots.map((root) => printedBalance(rootBalance(root), conversion)),
   );
   const totalsWithRounding = sumBalanceRecords([rootTotals, shownRounding]);
   const difference = computeTrialBalanceReconciliation(

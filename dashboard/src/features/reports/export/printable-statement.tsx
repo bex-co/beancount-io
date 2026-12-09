@@ -24,6 +24,7 @@ import {
   type BalanceSheetSummaryKey,
   type CashFlowSummaryKey,
   type ProfitAndLossSummaryKey,
+  type StatementPresentationAmount,
 } from "./presentation";
 
 function rowAmounts(row: StatementRow) {
@@ -42,6 +43,13 @@ export function PrintableStatement({
   }).format(new Date(document.context.generatedAt));
   const formatDate = (value: string) =>
     formatStatementDate(value, i18n.language);
+  const formatAmount = (amount: StatementPresentationAmount) =>
+    formatStatementAmount(
+      amount.displayAmount,
+      i18n.language,
+      amount.unit,
+      document.context.conversion,
+    );
   const { reportingPeriod } = document.context;
   const periodSummary = (() => {
     if (document.kind === "balance_sheet") {
@@ -270,11 +278,7 @@ export function PrintableStatement({
                         </th>
                         <td>{amount.unit}</td>
                         <td className="statement-print-amount">
-                          {formatStatementAmount(
-                            amount.displayAmount,
-                            i18n.language,
-                            amount.unit,
-                          )}
+                          {formatAmount(amount)}
                         </td>
                       </tr>
                     )),
@@ -315,13 +319,7 @@ export function PrintableStatement({
                             </th>
                             <td>{amount?.unit ?? "—"}</td>
                             <td className="statement-print-amount">
-                              {amount
-                                ? formatStatementAmount(
-                                    amount.displayAmount,
-                                    i18n.language,
-                                    amount.unit,
-                                  )
-                                : "—"}
+                              {amount ? formatAmount(amount) : "—"}
                             </td>
                           </tr>
                         )),
@@ -357,13 +355,7 @@ export function PrintableStatement({
                           <th scope="row">{cashFlowSummaryLabel(item.key)}</th>
                           <td>{amount?.unit ?? "—"}</td>
                           <td className="statement-print-amount">
-                            {amount
-                              ? formatStatementAmount(
-                                  amount.displayAmount,
-                                  i18n.language,
-                                  amount.unit,
-                                )
-                              : "—"}
+                            {amount ? formatAmount(amount) : "—"}
                           </td>
                         </tr>
                       ),
@@ -405,13 +397,7 @@ export function PrintableStatement({
                             </th>
                             <td>{amount?.unit ?? "—"}</td>
                             <td className="statement-print-amount">
-                              {amount
-                                ? formatStatementAmount(
-                                    amount.displayAmount,
-                                    i18n.language,
-                                    amount.unit,
-                                  )
-                                : "—"}
+                              {amount ? formatAmount(amount) : "—"}
                             </td>
                           </tr>
                         )),
@@ -448,11 +434,7 @@ export function PrintableStatement({
                         </th>
                         <td>{amount.unit}</td>
                         <td className="statement-print-amount">
-                          {formatStatementAmount(
-                            amount.displayAmount,
-                            i18n.language,
-                            amount.unit,
-                          )}
+                          {formatAmount(amount)}
                         </td>
                       </tr>
                     )),
@@ -493,13 +475,7 @@ export function PrintableStatement({
                             </th>
                             <td>{amount?.unit ?? "—"}</td>
                             <td className="statement-print-amount">
-                              {amount
-                                ? formatStatementAmount(
-                                    amount.displayAmount,
-                                    i18n.language,
-                                    amount.unit,
-                                  )
-                                : "—"}
+                              {amount ? formatAmount(amount) : "—"}
                             </td>
                           </tr>
                         )),

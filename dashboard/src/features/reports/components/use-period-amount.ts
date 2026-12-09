@@ -2,6 +2,7 @@ import { useCallback, useContext } from "react";
 import { roundDecimalToScale } from "@/common/lib/format/format-derived-decimal";
 import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { PeriodDataDisclosureContext } from "./period-data-disclosures";
+import { boundConvertedCommodityAmount } from "../lib/display-amount";
 
 /** Apply the report's Period data display precision to a source quantity. */
 export function usePeriodAmount() {
@@ -12,9 +13,11 @@ export function usePeriodAmount() {
         conversion && conversion !== "units"
           ? currencyMinorDigits(unit)
           : undefined;
-      return digits === undefined
-        ? value
-        : roundDecimalToScale(String(value), digits);
+      if (digits !== undefined)
+        return roundDecimalToScale(String(value), digits);
+      return conversion === unit
+        ? boundConvertedCommodityAmount(String(value), unit, conversion)
+        : value;
     },
     [conversion],
   );

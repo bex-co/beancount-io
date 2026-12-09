@@ -2,14 +2,18 @@ import {
   currencyMinorDigits,
   formatNumber,
 } from "@/common/lib/format/format-number";
+import { boundConvertedCommodityAmount } from "../lib/display-amount";
 
-/** Write ISO currencies at minor-unit precision and retain commodity digits. */
+/** Write ISO minor units and bound the calculated amounts of a named conversion. */
 export function formatStatementAmount(
   value: string,
   locale: string,
   unit?: string,
+  conversion?: string,
 ): string {
-  const decimal = value.trim();
+  const decimal = (
+    unit ? boundConvertedCommodityAmount(value, unit, conversion) : value
+  ).trim();
   const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(decimal);
   if (!match) return decimal;
 

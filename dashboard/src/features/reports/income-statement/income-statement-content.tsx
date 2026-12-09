@@ -446,6 +446,7 @@ export function IncomeStatementContent({
                 sectionName: t("common.income"),
               })}
               primaryCurrency={primaryCurrency}
+              conversion={conversion}
               inverted={invertIncomeLiabilitiesEquity}
               collapsePatterns={collapsePatterns}
             />
@@ -462,6 +463,7 @@ export function IncomeStatementContent({
                 sectionName: t("common.expenses"),
               })}
               primaryCurrency={primaryCurrency}
+              conversion={conversion}
               collapsePatterns={collapsePatterns}
             />
           }
@@ -472,6 +474,7 @@ export function IncomeStatementContent({
                 title={t("common.netProfit")}
                 description={t("page.incomeStatement.totalNetProfitOverPeriod")}
                 primaryCurrency={primaryCurrency}
+                conversion={conversion}
                 inverted={invertIncomeLiabilitiesEquity}
                 collapsePatterns={collapsePatterns}
                 summaryRows={netProfitSummaryRows}

@@ -12,8 +12,10 @@
  *                      hydrates "80 149,807", which React resolves by throwing
  *                      away and regenerating the server-rendered report tree.
  * @param fractionDigits - Digits a non-ISO commodity's source decimal carried
- *                      (`fractionDigitsOf`); they only extend the fallback's
- *                      three grouped / two ungrouped digits (w4/m45).
+ *                      (`fractionDigitsOf`); they set the minimum and can
+ *                      extend the fallback's three grouped / two ungrouped digits.
+ * @param minimumFractionDigits - Override the minimum when the requested
+ *                      digits are a rounding limit for a calculated value.
  * @returns Formatted number string
  */
 export const formatNumber = (
@@ -22,6 +24,7 @@ export const formatNumber = (
   locale: string,
   currency?: string,
   fractionDigits = 0,
+  minimumFractionDigits = fractionDigits,
 ): string => {
   // An ISO 4217 currency is written at its minor-unit precision in both
   // render_commas modes — `4,559.80` and `109,529.34 USD`, never `4,559.8` or
@@ -41,6 +44,7 @@ export const formatNumber = (
     Math.max(fractionDigits, renderCommas ? 3 : 2),
     renderCommas,
     locale,
+    minimumFractionDigits,
   );
 };
 
@@ -221,40 +225,36 @@ export const formatSourceDecimal = (
  *
  * The digit budget comes from the source decimal, so nothing is invented and
  * nothing is dropped: 4.00995 ETH never reads as 4.01 beside a journal showing
- * the full quantity. Grouping, locale separators and the no-trailing-zeros
- * shape follow `formatNumber`, which delegates its non-ISO commodities here.
+ * the full quantity. A minimum keeps recorded trailing zeros.
  */
 export const formatQuantity = (
   value: number | string,
   fractionDigits: number,
   renderCommas: boolean,
   locale: string,
+  minimumFractionDigits = 0,
 ): string => {
   // A double holds about 17 significant digits, so more places would print
   // binary noise; a decimal string is exact to its last place, which a tiny
   // quantity (0.000…001, 24 places) needs to stay nonzero (w4/1001).
   const limit = typeof value === "string" ? MAX_STRING_FRACTION_DIGITS : 20;
   const digits = Math.min(Math.max(Math.trunc(fractionDigits) || 0, 0), limit);
-  if (typeof value === "string") {
+  const minimum = Math.trunc(minimumFractionDigits) || 0;
+  // A double cannot preserve source precision beyond its formatter's limit.
+  const floor = minimum > limit ? 0 : Math.max(0, Math.min(minimum, digits));
+  if (typeof value === "string" || renderCommas || floor > 0) {
     try {
-      // Ungrouped output uses "." with no grouping, as String/toFixed below
-      // do; either way it rounds the decimal, not a double.
-      return renderCommas
-        ? numberFormat(locale, { maximumFractionDigits: digits }).format(value)
-        : numberFormat("en", {
-            maximumFractionDigits: digits,
-            useGrouping: false,
-          }).format(value);
-    } catch {
+      return numberFormat(renderCommas ? locale : "en", {
+        minimumFractionDigits: floor,
+        maximumFractionDigits: digits,
+        useGrouping: renderCommas ? undefined : false,
+      }).format(value);
+    } catch (error) {
       // An engine before ECMA-402 2023 refuses more than 20 places; the
       // decimal itself is still the exact quantity.
-      return value;
+      if (typeof value === "string") return value;
+      throw error;
     }
-  }
-  if (renderCommas) {
-    return numberFormat(locale, { maximumFractionDigits: digits }).format(
-      value,
-    );
   }
   if (Number.isInteger(value)) {
     return String(value);

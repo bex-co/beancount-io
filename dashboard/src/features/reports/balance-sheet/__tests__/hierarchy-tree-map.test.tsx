@@ -316,7 +316,7 @@ describe("HierarchyTreeMap", () => {
       );
       expect(tooltips(drawn)).toEqual([
         "0.00412345 BTC (3.2%) Assets:WalletA",
-        "0.1256789 BTC (96.8%) Assets:WalletB",
+        "0.12567890 BTC (96.8%) Assets:WalletB",
       ]);
     });
 

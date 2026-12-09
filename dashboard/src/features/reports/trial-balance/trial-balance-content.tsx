@@ -170,6 +170,7 @@ export function TrialBalanceContent({
       hierarchyData,
       line(trialBalanceData.valuationAdjustment),
       line(trialBalanceData.roundingResidual),
+      conversion,
     );
     const lines = [
       {
@@ -401,6 +402,7 @@ export function TrialBalanceContent({
             data={hierarchyData}
             branchTable="balances"
             primaryCurrency={primaryCurrency}
+            conversion={conversion}
             collapsePatterns={collapsePatterns}
             summaryRows={trialBalanceSummaryRows}
             ariaLabelledBy="trial-balance-hierarchy-heading"

@@ -388,6 +388,37 @@ describe("statement Markdown row set", () => {
 });
 
 describe("statement Markdown", () => {
+  it("bounds named BTC conversions in summaries and details without rounding the CSV", () => {
+    const assets = "3.022333333333333333333333333";
+    const equity = "2.521666666666666666666666667";
+    const document = balanceSheetFixture({
+      assets,
+      liabilities: "0.500666666666666666666666666",
+      equity,
+    });
+    document.context.conversion = "BTC";
+    for (const section of document.sections) {
+      for (const row of section.rows) {
+        for (const amount of row.amounts) amount.unit = "BTC";
+      }
+    }
+    const markdown = statementToMarkdown(document, { locale: "en-US", t });
+    expect(markdown).toContain(
+      "| **Total Assets** | **BTC** | **3.02233333** |",
+    );
+    expect(markdown).toContain(
+      "| **Total Equity** | **BTC** | **2.52166667** |",
+    );
+    expect(markdown).not.toContain(assets);
+    expect(statementToCSV(document)).toContain(assets);
+    expect(formatMarkdownAmount("4.00995", "en-US", "BTC", "units")).toBe(
+      "4.00995",
+    );
+    expect(
+      formatMarkdownAmount("-0.000000000124567891", "en-US", "BTC", "BTC"),
+    ).toBe("(0.0000000001246)");
+  });
+
   it("keeps a zero revenue line in a single-unit expense-only statement", () => {
     const document = fixture();
     for (const section of document.sections) {

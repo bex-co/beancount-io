@@ -13,6 +13,7 @@ import { AccountPath } from "@/common/components/account-name";
 import { DocLink } from "@/common/components/doc-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { docsUrl } from "@/common/lib/docs-url";
+import type { ConversionOption } from "@/common/types/chart";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { StatementAmounts } from "./cash-flow-content";
 import {
@@ -24,6 +25,7 @@ interface CashAccountStatusPanelProps {
   /** Joined CCE rows — exactly the accounts the statement counted as cash. */
   rows: CashAccountStatusRow[];
   primaryCurrency: string;
+  conversion?: ConversionOption;
   /**
    * Whether closed, zero-balance accounts show. The page owns it (fava
    * showClosedAccounts until toggled), so the Net change card follows it.
@@ -43,6 +45,7 @@ interface CashAccountStatusPanelProps {
 export function CashAccountStatusPanel({
   rows,
   primaryCurrency,
+  conversion,
   showClosed,
   onShowClosedChange,
 }: CashAccountStatusPanelProps) {
@@ -124,6 +127,7 @@ export function CashAccountStatusPanel({
                     amounts={row.balance as Record<string, string>}
                     primaryCurrency={primaryCurrency}
                     locale={i18n.language}
+                    conversion={conversion}
                     className="justify-self-end"
                   />
                 ) : (

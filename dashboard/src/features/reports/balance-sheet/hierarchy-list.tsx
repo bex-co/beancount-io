@@ -13,10 +13,12 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useAccountReportEligibility } from "@/common/hooks/use-account-report-eligibility";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import type { ConversionOption } from "@/common/types/chart";
 import { cn } from "@/common/lib/utils/utils";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 import { invertDecimal } from "@/features/reports/export/model";
+import { boundConvertedCommodityAmount } from "../lib/display-amount";
 import {
   StatementBranchContext,
   type BranchChoices,
@@ -28,10 +30,13 @@ import type {
 
 export type { HierarchyListNode, HierarchySummaryRow };
 
+type FormatAmount = (value: string, unit: string, inverted?: boolean) => string;
+
 interface HierarchyListProps {
   data: HierarchyListNode[];
   className?: string;
   primaryCurrency?: string;
+  conversion?: ConversionOption;
   collapsePatterns?: string[];
   branchTable?: string;
   summaryRows?: HierarchySummaryRow[];
@@ -56,6 +61,7 @@ interface TreeNodeProps {
   onToggle: (nodePath: string) => void;
   hasReport: (account: string) => boolean;
   primaryCurrency?: string;
+  formatAmount: FormatAmount;
 }
 
 /** Empty forest for callers without hierarchy data. */
@@ -121,22 +127,18 @@ function PrimaryCurrencyColumn({
   balanceData,
   primaryCurrency,
   inverted,
+  formatAmount,
 }: {
   balanceData: Record<string, unknown>;
   primaryCurrency: string;
   inverted?: boolean;
+  formatAmount: FormatAmount;
 }) {
-  const formatNum = useFormatNumber();
   const raw = balanceData[primaryCurrency];
   if (isZeroAmount(raw)) return <Dash />;
-  const value = String(raw);
   return (
     <span className="text-sm font-mono tabular-nums whitespace-nowrap [overflow-wrap:normal]">
-      {formatNum(
-        inverted ? invertDecimal(value) : value,
-        primaryCurrency,
-        fractionDigitsOf(value),
-      )}
+      {formatAmount(String(raw), primaryCurrency, inverted)}
     </span>
   );
 }
@@ -146,16 +148,17 @@ function OtherBalancesCell({
   primaryCurrency = "USD",
   inverted,
   label,
+  formatAmount,
 }: {
   balanceData: Record<string, unknown>;
   primaryCurrency?: string;
   inverted?: boolean;
   /** The account or summary row this cell belongs to, for the control's name. */
   label?: string;
+  formatAmount: FormatAmount;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { t } = useTranslations();
-  const formatNum = useFormatNumber();
   // Server-rendered, but it reveals amounts from client state: a click before
   // hydration attaches onClick is lost, so it waits until it can respond.
   const hydrated = useHydrated();
@@ -176,7 +179,6 @@ function OtherBalancesCell({
         .map(([commodity, value]) => ({
           commodity,
           value: String(value),
-          digits: fractionDigitsOf(String(value)),
         })),
     [balanceData, currencyUpper, currencyLower],
   );
@@ -201,16 +203,12 @@ function OtherBalancesCell({
   // its own, so the amounts keep their 20px lines and 4px gaps.
   return (
     <td className={cn(CELL_PAD, "w-px text-end [line-height:0]")}>
-      {shown.map(({ commodity, value, digits }, index) => (
+      {shown.map(({ commodity, value }, index) => (
         <Fragment key={commodity}>
           {index > 0 && " "}
           <span className="inline-block w-full align-top text-sm whitespace-nowrap [overflow-wrap:normal] not-last:mb-1">
             <span className="text-muted-foreground font-mono tabular-nums">
-              {formatNum(
-                inverted ? invertDecimal(value) : value,
-                commodity,
-                digits,
-              )}
+              {formatAmount(value, commodity, inverted)}
             </span>{" "}
             <span className="text-muted-foreground">{commodity}</span>
           </span>
@@ -249,11 +247,13 @@ function AmountCells({
   primaryCurrency = "USD",
   inverted,
   label,
+  formatAmount,
 }: {
   balanceData: Record<string, unknown>;
   primaryCurrency?: string;
   inverted?: boolean;
   label?: string;
+  formatAmount: FormatAmount;
 }): ReactNode {
   return (
     <>
@@ -262,6 +262,7 @@ function AmountCells({
           balanceData={balanceData}
           primaryCurrency={primaryCurrency}
           inverted={inverted}
+          formatAmount={formatAmount}
         />
       </td>
       <OtherBalancesCell
@@ -269,6 +270,7 @@ function AmountCells({
         balanceData={balanceData}
         primaryCurrency={primaryCurrency}
         inverted={inverted}
+        formatAmount={formatAmount}
       />
     </>
   );
@@ -286,6 +288,7 @@ function TreeNode({
   onToggle,
   hasReport,
   primaryCurrency = "USD",
+  formatAmount,
 }: TreeNodeProps) {
   const hasChildren = node.children && node.children.length > 0;
   const isExpanded = isAccountExpanded(node.account);
@@ -396,6 +399,7 @@ function TreeNode({
           primaryCurrency={primaryCurrency}
           inverted={node.inverted}
           label={node.account}
+          formatAmount={formatAmount}
         />
       </tr>
 
@@ -413,6 +417,7 @@ function TreeNode({
               onToggle={onToggle}
               hasReport={hasReport}
               primaryCurrency={primaryCurrency}
+              formatAmount={formatAmount}
             />
           ))
         : null}
@@ -427,9 +432,11 @@ function TreeNode({
 function SummaryRow({
   row,
   primaryCurrency = "USD",
+  formatAmount,
 }: {
   row: HierarchySummaryRow;
   primaryCurrency?: string;
+  formatAmount: FormatAmount;
 }) {
   return (
     <tr className={cn(ROW_CLASS, row.bold && "font-semibold bg-muted/20")}>
@@ -452,6 +459,7 @@ function SummaryRow({
         primaryCurrency={primaryCurrency}
         inverted={row.inverted}
         label={row.label}
+        formatAmount={formatAmount}
       />
     </tr>
   );
@@ -465,6 +473,7 @@ export function HierarchyList({
   data: dataProp,
   className,
   primaryCurrency = "USD",
+  conversion,
   collapsePatterns = [],
   branchTable,
   summaryRows = [],
@@ -473,11 +482,20 @@ export function HierarchyList({
   withinNamedSection = false,
 }: HierarchyListProps) {
   const { t } = useTranslations();
+  const formatNum = useFormatNumber();
   const { ledgerOwner, ledgerName } = useLedger();
   const hasReport = useAccountReportEligibility(
     createLedgerId(ledgerOwner, ledgerName),
   );
   const data = dataProp ?? NO_NODES;
+  const formatAmount: FormatAmount = (value, unit, inverted) => {
+    const amount = boundConvertedCommodityAmount(
+      inverted ? invertDecimal(value) : value,
+      unit,
+      conversion,
+    );
+    return formatNum(amount, unit, fractionDigitsOf(amount));
+  };
 
   const statementBranches = useContext(StatementBranchContext);
   const [localChoices, setLocalChoices] = useState<BranchChoices>({});
@@ -606,6 +624,7 @@ export function HierarchyList({
                   onToggle={handleToggle}
                   hasReport={hasReport}
                   primaryCurrency={primaryCurrency}
+                  formatAmount={formatAmount}
                 />
               ))}
 
@@ -614,6 +633,7 @@ export function HierarchyList({
                   key={index}
                   row={row}
                   primaryCurrency={primaryCurrency}
+                  formatAmount={formatAmount}
                 />
               ))}
             </tbody>

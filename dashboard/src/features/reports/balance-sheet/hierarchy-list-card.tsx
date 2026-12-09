@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import { List } from "lucide-react";
 import { HierarchyList } from "@/features/reports/balance-sheet/hierarchy-list";
+import type { ConversionOption } from "@/common/types/chart";
 import type {
   HierarchyListNode,
   HierarchySummaryRow,
@@ -16,6 +17,7 @@ interface HierarchyListCardProps {
   /** Additional CSS classes for the card content */
   className?: string;
   primaryCurrency?: string;
+  conversion?: ConversionOption;
   /** Sign-invert every row (tree and summary) — credit-side statements */
   inverted?: boolean;
   collapsePatterns?: string[];
@@ -36,6 +38,7 @@ export function HierarchyListCard({
   description,
   className,
   primaryCurrency = "USD",
+  conversion,
   inverted,
   collapsePatterns,
   branchTable,
@@ -70,6 +73,7 @@ export function HierarchyListCard({
         <HierarchyList
           data={nodes}
           primaryCurrency={primaryCurrency}
+          conversion={conversion}
           collapsePatterns={collapsePatterns}
           branchTable={branchTable}
           summaryRows={rows}
