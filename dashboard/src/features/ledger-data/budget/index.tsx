@@ -280,36 +280,35 @@ export default function LedgerBudgetPage() {
         | undefined
     )?.[0]?.date ?? null;
   const quietDay = budgetSummaryDay(today, dataThrough);
-  // A span the quiet day falls outside of is read for today, as a live
-  // ledger is, so no period in it counts as still running. One that begins
-  // after the entries end (any span on a ledger that stopped before it)
-  // holds no period with data, and the note says why it is empty. One that
-  // ended before the quiet day (Last year on a ledger that stopped this
-  // year) is whole, and no note names a day outside it (w5/1234).
+  // Read the span as of today when its range excludes the last full month.
+  // The note distinguishes entries in the first partial month from entries
+  // that ended before the span began.
   const spanStart = timeFilter?.slice(0, 10);
   const spanEnd = timeFilter?.slice(-10);
-  const spanAfterEntries = spanStart !== undefined && quietDay < spanStart;
+  const spanAfterQuietDay = spanStart !== undefined && quietDay < spanStart;
   const spanBeforeQuietDay = spanEnd !== undefined && quietDay > spanEnd;
-  const asOf = spanAfterEntries || spanBeforeQuietDay ? today : quietDay;
+  const asOf = spanAfterQuietDay || spanBeforeQuietDay ? today : quietDay;
   // What the chosen span means in dates, said beside the control: the very
   // range the cards ask for.
   const spanDates = timeFilter?.replace(" - ", " – ");
   // A date in running text never breaks at its hyphens ("2025-" / "09-30").
   const wholeDate = (day: string) => day.replace(/-/g, "-\u2060");
-  const summaryNote = [
-    dataThrough && spanAfterEntries
-      ? t("page.budget.budgetEntriesEndBeforeSpan", {
-          date: wholeDate(dataThrough),
-        })
-      : dataThrough && asOf !== today
-        ? t("page.budget.budgetEntriesEnd", {
-            date: wholeDate(dataThrough),
-            day: wholeDate(asOf),
-          })
-        : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  let summaryNote: string | undefined;
+  if (dataThrough) {
+    if (spanAfterQuietDay) {
+      summaryNote = t(
+        dataThrough < spanStart
+          ? "page.budget.budgetEntriesEndBeforeSpan"
+          : "page.budget.budgetEntriesEndInFirstMonth",
+        { date: wholeDate(dataThrough) },
+      );
+    } else if (asOf !== today) {
+      summaryNote = t("page.budget.budgetEntriesEnd", {
+        date: wholeDate(dataThrough),
+        day: wholeDate(asOf),
+      });
+    }
+  }
   // The accounts the ledger opens and their closes: a budget counts only
   // through the close of its account and every account under it, as in
   // `bea report budget` (w1/470). The summary waits for them, so no target
@@ -592,7 +591,7 @@ export default function LedgerBudgetPage() {
                   ready={asOfReady}
                   anchorOf={anchorOf}
                   id="budget-summary"
-                  note={summaryNote || undefined}
+                  note={summaryNote}
                   onOrder={setCardOrder}
                   ledgerId={ledgerId}
                   conversion={conversion}

@@ -299,6 +299,12 @@ const koBudget: Record<string, TranslationEntry> = {
     description:
       "Under the Budget summary's caption when the chosen time span starts after the ledger's last entry {date}",
   },
+  "page.budget.budgetEntriesEndInFirstMonth": {
+    message:
+      "기록이 {date}에 끝납니다. 이 기간에는 아직 한 달 전체를 아우르는 기록이 없습니다.",
+    description:
+      "Under the Budget summary when {date} is inside the selected time span, but the ledger ends before it covers a complete month of the span",
+  },
   "page.budget.budgetInProgress": {
     message: "진행 중",
     description:

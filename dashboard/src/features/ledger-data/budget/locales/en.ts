@@ -305,6 +305,12 @@ const enBudget: Record<string, TranslationEntry> = {
     description:
       "Under the Budget summary's caption when the chosen time span starts after the ledger's last entry {date}",
   },
+  "page.budget.budgetEntriesEndInFirstMonth": {
+    message:
+      "Entries end on {date}. No full month in this time span has entries yet.",
+    description:
+      "Under the Budget summary when {date} is inside the selected time span, but the ledger ends before it covers a complete month of the span",
+  },
   "page.budget.budgetInProgress": {
     message: "In progress",
     description:

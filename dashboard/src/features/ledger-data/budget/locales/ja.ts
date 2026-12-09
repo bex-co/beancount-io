@@ -298,6 +298,12 @@ const jaBudget: Record<string, TranslationEntry> = {
     description:
       "Under the Budget summary's caption when the chosen time span starts after the ledger's last entry {date}",
   },
+  "page.budget.budgetEntriesEndInFirstMonth": {
+    message:
+      "記録は{date}で終わっています。この期間には、ひと月全体をカバーする記録がまだありません。",
+    description:
+      "Under the Budget summary when {date} is inside the selected time span, but the ledger ends before it covers a complete month of the span",
+  },
   "page.budget.budgetInProgress": {
     message: "進行中",
     description:

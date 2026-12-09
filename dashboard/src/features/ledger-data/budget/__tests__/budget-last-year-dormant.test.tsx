@@ -269,3 +269,28 @@ describe("Budget's Last year on a ledger that stopped (w5/1234)", () => {
     }
   });
 });
+
+describe("Budget's first partial month on a ledger that stopped (w5/1509)", () => {
+  it.each([
+    ["This year", "2026-01-15", "November 2026"],
+    ["This year", "2026-01-01", "November 2026"],
+    ["Last 12 months", "2025-11-28", "November 2026"],
+    ["Last year", "2025-01-15", "December 2025"],
+  ])(
+    "describes %s when entries end on %s",
+    async (span, dataThrough, period) => {
+      ledger = {
+        dataThrough,
+        budget: monthly("Expenses:Food:Groceries", "2024-01-01", "300"),
+      };
+      await mountPage();
+      const { note, row, card } = await summaryAfterChoosing(span);
+
+      expect(note).toBe(
+        `Entries end on ${dataThrough}. No full month in this time span has entries yet.`,
+      );
+      expect(row).toContain(period);
+      expect(card).toContain(period);
+    },
+  );
+});

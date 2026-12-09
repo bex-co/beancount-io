@@ -305,6 +305,12 @@ const faBudget: Record<string, TranslationEntry> = {
     description:
       "Under the Budget summary's caption when the chosen time span starts after the ledger's last entry {date}",
   },
+  "page.budget.budgetEntriesEndInFirstMonth": {
+    message:
+      "ثبت‌ها در {date} تمام می‌شوند. هنوز هیچ ماه کاملی از این بازهٔ زمانی را پوشش نمی‌دهند.",
+    description:
+      "Under the Budget summary when {date} is inside the selected time span, but the ledger ends before it covers a complete month of the span",
+  },
   "page.budget.budgetInProgress": {
     message: "در جریان",
     description:

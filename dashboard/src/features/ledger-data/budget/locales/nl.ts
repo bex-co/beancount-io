@@ -306,6 +306,12 @@ const nlBudget: Record<string, TranslationEntry> = {
     description:
       "Under the Budget summary's caption when the chosen time span starts after the ledger's last entry {date}",
   },
+  "page.budget.budgetEntriesEndInFirstMonth": {
+    message:
+      "De boekingen eindigen op {date}. Ze bestrijken nog geen volledige maand in deze periode.",
+    description:
+      "Under the Budget summary when {date} is inside the selected time span, but the ledger ends before it covers a complete month of the span",
+  },
   "page.budget.budgetInProgress": {
     message: "Loopt",
     description:
