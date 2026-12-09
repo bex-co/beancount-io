@@ -1,4 +1,4 @@
-import { useMemo, useState, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useMutation } from "@apollo/client/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Check, Copy, KeyRound, Loader2 } from "lucide-react";
@@ -33,10 +33,15 @@ import {
 } from "@/common/components/ui/form";
 import { Input } from "@/common/components/ui/input";
 import { Label } from "@/common/components/ui/label";
+import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  getErrorMessageKey,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { ApiKeysDocument, CreateApiKeyDocument } from "@/graphql/definitions";
+import { ApiKeyUpgradeLink } from "./api-key-upgrade-link";
 import {
   API_KEY_SCOPES,
   type ApiKeyScope,
@@ -93,11 +98,7 @@ function ApiKeyScopesField({
     : formDescriptionId;
 
   return (
-    <fieldset
-      className="space-y-3"
-      aria-invalid={error ? true : undefined}
-      aria-describedby={describedBy}
-    >
+    <fieldset className="space-y-3" aria-describedby={describedBy}>
       <legend className="text-sm font-medium">
         {t("userSettings.apiKeyScopes")}
       </legend>
@@ -141,10 +142,14 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const [open, setOpen] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
   const [plaintext, setPlaintext] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [createApiKey, { loading, reset }] = useMutation(CreateApiKeyDocument, {
+  const [createError, setCreateError] = useState<{
+    message: string;
+    premiumRequired: boolean;
+  } | null>(null);
+  const [createApiKey, { reset }] = useMutation(CreateApiKeyDocument, {
     fetchPolicy: "no-cache",
   });
 
@@ -187,7 +192,7 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
     form.reset(defaultValues);
     setPlaintext(null);
     setCopied(false);
-    setErrorMessage(null);
+    setCreateError(null);
     reset();
   };
 
@@ -209,7 +214,6 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
 
   const handleCreate = async (data: ApiKeyFormData) => {
     try {
-      setErrorMessage(null);
       const result = await createApiKey({
         variables: {
           input: {
@@ -224,10 +228,25 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
       const secret = result.data?.createApiKey.plaintext;
       if (!secret) throw new Error(t("userSettings.apiKeySecretMissing"));
       setPlaintext(secret);
+      return true;
     } catch (error) {
-      setErrorMessage(formatError(error));
+      setCreateError({
+        message: formatError(error),
+        premiumRequired:
+          getErrorMessageKey(error) === "common.errors.premiumRequired",
+      });
+      return false;
     }
   };
+  const { submit, pending } = usePendingSubmit(
+    form,
+    handleCreate,
+    undefined,
+    () => setCreateError(null),
+  );
+  useEffect(() => {
+    if (createError && !pending) createButton.current?.focus();
+  }, [createError, pending]);
 
   const handleCopy = async () => {
     if (!plaintext) return;
@@ -248,7 +267,7 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
       }
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-xl" busy={loading}>
+      <DialogContent className="sm:max-w-xl" busy={pending}>
         {plaintext ? (
           <>
             <DialogHeader>
@@ -297,10 +316,7 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
           </>
         ) : (
           <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit(handleCreate)}
-              className="space-y-5"
-            >
+            <form onSubmit={submit} className="space-y-5">
               <DialogHeader>
                 <DialogTitle>
                   {t("userSettings.createPersonalAccessToken")}
@@ -310,15 +326,18 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
                 </DialogDescription>
               </DialogHeader>
 
-              {errorMessage ? (
+              {createError && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
                   <AlertTitle>
                     {t("userSettings.apiKeyCreateFailed")}
                   </AlertTitle>
-                  <AlertDescription>{errorMessage}</AlertDescription>
+                  <AlertDescription>
+                    <p>{createError.message}</p>
+                    {createError.premiumRequired && <ApiKeyUpgradeLink />}
+                  </AlertDescription>
                 </Alert>
-              ) : null}
+              )}
 
               <FormField
                 control={form.control}
@@ -332,6 +351,7 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
                         maxLength={100}
                         autoFocus
                         {...field}
+                        readOnly={pending}
                       />
                     </FormControl>
                     <FormDescription>
@@ -342,85 +362,87 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="scopes"
-                render={({ field }) => (
-                  <FormItem>
-                    <ApiKeyScopesField
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      name={field.name}
-                      ref={field.ref}
-                    />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="ledgerScope"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("userSettings.apiKeyLedgerScope")}</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder={t(
-                          "userSettings.apiKeyLedgerScopePlaceholder",
-                        )}
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        {...field}
+              <fieldset disabled={pending} className="min-w-0 space-y-5">
+                <FormField
+                  control={form.control}
+                  name="scopes"
+                  render={({ field }) => (
+                    <FormItem>
+                      <ApiKeyScopesField
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        name={field.name}
+                        ref={field.ref}
                       />
-                    </FormControl>
-                    <FormDescription>
-                      {t("userSettings.apiKeyLedgerScopeDescription")}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                    </FormItem>
+                  )}
+                />
 
-              <FormField
-                control={form.control}
-                name="expiresOn"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("userSettings.apiKeyExpiration")}</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="date"
-                        min={new Date().toISOString().slice(0, 10)}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      {t("userSettings.apiKeyExpirationDescription")}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                <FormField
+                  control={form.control}
+                  name="ledgerScope"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {t("userSettings.apiKeyLedgerScope")}
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={t(
+                            "userSettings.apiKeyLedgerScopePlaceholder",
+                          )}
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        {t("userSettings.apiKeyLedgerScopeDescription")}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-              <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-                {t("userSettings.apiKeyPaidFeature")}
-              </p>
+                <FormField
+                  control={form.control}
+                  name="expiresOn"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {t("userSettings.apiKeyExpiration")}
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        {t("userSettings.apiKeyExpirationDescription")}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </fieldset>
 
               <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => requestLeave(dismiss)}
-                  disabled={loading}
+                  disabled={pending}
                 >
                   {t("common.cancel")}
                 </Button>
-                <Button type="submit" disabled={loading}>
-                  {loading ? (
+                <Button ref={createButton} type="submit" disabled={pending}>
+                  {pending ? (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   ) : null}
-                  {loading
+                  {pending
                     ? t("userSettings.apiKeyCreating")
                     : t("userSettings.apiKeyCreate")}
                 </Button>

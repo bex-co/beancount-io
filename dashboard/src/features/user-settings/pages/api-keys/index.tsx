@@ -12,13 +12,18 @@ import { PageSEO } from "@/common/components/seo/page-seo";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
-import { ApiKeysDocument } from "@/graphql/definitions";
+import { ApiKeysDocument, GetCurrentUserDocument } from "@/graphql/definitions";
 import { ApiKeyCard } from "./api-key-card";
 import { ApiKeyCreateDialog } from "./api-key-create-dialog";
+import { ApiKeyUpgradeLink } from "./api-key-upgrade-link";
 
 export default function ApiKeysSettingsPage() {
   const { t } = useTranslations();
   const newButton = useRef<HTMLButtonElement>(null);
+  // The root route loads the profile. Observe it here for plan changes.
+  const { data: profile } = useQuery(GetCurrentUserDocument, {
+    fetchPolicy: "cache-only",
+  });
   const { data, previousData, loading, error, refetch } = useQuery(
     ApiKeysDocument,
     { fetchPolicy: "cache-and-network", ssr: false },
@@ -54,6 +59,16 @@ export default function ApiKeysSettingsPage() {
             </Button>
           </ApiKeyCreateDialog>
         </div>
+
+        {profile?.userProfile?.tier === "FREE" && (
+          <Alert role="note">
+            <KeyRound aria-hidden="true" />
+            <AlertDescription>
+              <p>{t("userSettings.apiKeyPaidFeature")}</p>
+              <ApiKeyUpgradeLink />
+            </AlertDescription>
+          </Alert>
+        )}
 
         {failure && (
           <Alert variant="destructive">

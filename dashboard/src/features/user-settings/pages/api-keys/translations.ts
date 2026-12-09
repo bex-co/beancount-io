@@ -15,7 +15,7 @@ const enMessages = {
     "Create a token when a script or integration needs API access.",
   "userSettings.createPersonalAccessToken": "Create personal access token",
   "userSettings.createPersonalAccessTokenDescription":
-    "Choose only the access this token needs. Token creation requires a paid plan. Use this token as your Git password over HTTPS.",
+    "Choose only the access this token needs. Use this token as your Git password over HTTPS.",
   "userSettings.apiKeyCreateFailed": "Could not create token",
   "userSettings.apiKeyName": "Token name",
   "userSettings.apiKeyNamePlaceholder": "e.g. Monthly reporting script",
@@ -38,7 +38,7 @@ const enMessages = {
   "userSettings.apiKeyExpirationDescription":
     "The token remains valid until the end of this UTC date.",
   "userSettings.apiKeyPaidFeature":
-    "Personal access tokens are available on paid plans. If your plan is not eligible, creation will not proceed.",
+    "Creating personal access tokens requires a paid plan.",
   "userSettings.apiKeyCreating": "Creating…",
   "userSettings.apiKeyCreate": "Create token",
   "userSettings.apiKeyCreated": "Token created",
@@ -97,7 +97,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Създайте токен, когато скрипт или интеграция се нуждае от API достъп.",
     "userSettings.createPersonalAccessToken": "Създаване на личен токен",
     "userSettings.createPersonalAccessTokenDescription":
-      "Изберете само необходимия достъп. Създаването изисква платен план. Използвайте този токен като парола за Git през HTTPS.",
+      "Изберете само необходимия достъп. Използвайте този токен като парола за Git през HTTPS.",
     "userSettings.apiKeyCreateFailed": "Токенът не може да се създаде",
     "userSettings.apiKeyName": "Име на токена",
     "userSettings.apiKeyNamePlaceholder": "напр. Скрипт за месечни отчети",
@@ -120,7 +120,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Токенът е валиден до края на тази UTC дата.",
     "userSettings.apiKeyPaidFeature":
-      "Личните токени са налични в платените планове. При неподходящ план създаването няма да продължи.",
+      "За създаване на лични токени е необходим платен план.",
     "userSettings.apiKeyCreating": "Създаване…",
     "userSettings.apiKeyCreate": "Създай токен",
     "userSettings.apiKeyCreated": "Токенът е създаден",
@@ -171,7 +171,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Creeu un token quan un script o una integració necessiti accés a l'API.",
     "userSettings.createPersonalAccessToken": "Crea un token d'accés personal",
     "userSettings.createPersonalAccessTokenDescription":
-      "Trieu només l'accés necessari. Cal un pla de pagament. Feu servir aquest token com a contrasenya de Git per HTTPS.",
+      "Trieu només l'accés necessari. Feu servir aquest token com a contrasenya de Git per HTTPS.",
     "userSettings.apiKeyCreateFailed": "No s'ha pogut crear el token",
     "userSettings.apiKeyName": "Nom del token",
     "userSettings.apiKeyNamePlaceholder": "p. ex. Script d'informes mensuals",
@@ -194,7 +194,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "El token és vàlid fins al final d'aquesta data UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Els tokens personals estan disponibles als plans de pagament. Si el pla no és apte, no es crearan.",
+      "Per crear tokens d'accés personal cal un pla de pagament.",
     "userSettings.apiKeyCreating": "S'està creant…",
     "userSettings.apiKeyCreate": "Crea el token",
     "userSettings.apiKeyCreated": "Token creat",
@@ -250,7 +250,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.createPersonalAccessToken":
       "Persönliches Zugriffstoken erstellen",
     "userSettings.createPersonalAccessTokenDescription":
-      "Wählen Sie nur den nötigen Zugriff. Die Erstellung erfordert einen kostenpflichtigen Plan. Verwenden Sie dieses Token als Git-Passwort über HTTPS.",
+      "Wählen Sie nur den nötigen Zugriff. Verwenden Sie dieses Token als Git-Passwort über HTTPS.",
     "userSettings.apiKeyCreateFailed": "Token konnte nicht erstellt werden",
     "userSettings.apiKeyName": "Tokenname",
     "userSettings.apiKeyNamePlaceholder": "z. B. Monatliches Berichtsskript",
@@ -273,7 +273,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Das Token gilt bis zum Ende dieses UTC-Datums.",
     "userSettings.apiKeyPaidFeature":
-      "Persönliche Zugriffstoken sind in kostenpflichtigen Plänen verfügbar. Bei einem ungeeigneten Plan wird keines erstellt.",
+      "Für die Erstellung persönlicher Zugriffstoken ist ein kostenpflichtiger Tarif erforderlich.",
     "userSettings.apiKeyCreating": "Wird erstellt…",
     "userSettings.apiKeyCreate": "Token erstellen",
     "userSettings.apiKeyCreated": "Token erstellt",
@@ -329,7 +329,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Crea un token cuando un script o integración necesite acceso a la API.",
     "userSettings.createPersonalAccessToken": "Crear token de acceso personal",
     "userSettings.createPersonalAccessTokenDescription":
-      "Elige solo el acceso necesario. Se requiere un plan de pago. Usa este token como contraseña de Git por HTTPS.",
+      "Elige solo el acceso necesario. Usa este token como contraseña de Git por HTTPS.",
     "userSettings.apiKeyCreateFailed": "No se pudo crear el token",
     "userSettings.apiKeyName": "Nombre del token",
     "userSettings.apiKeyNamePlaceholder":
@@ -353,7 +353,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "El token es válido hasta el final de esta fecha UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Los tokens personales están disponibles en planes de pago. Si tu plan no cumple los requisitos, no se crearán.",
+      "Para crear tokens de acceso personal necesitas un plan de pago.",
     "userSettings.apiKeyCreating": "Creando…",
     "userSettings.apiKeyCreate": "Crear token",
     "userSettings.apiKeyCreated": "Token creado",
@@ -407,7 +407,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.createPersonalAccessToken":
       "Créer un jeton d’accès personnel",
     "userSettings.createPersonalAccessTokenDescription":
-      "Choisissez uniquement l’accès nécessaire. Un forfait payant est requis. Utilisez ce jeton comme mot de passe Git via HTTPS.",
+      "Choisissez uniquement l’accès nécessaire. Utilisez ce jeton comme mot de passe Git via HTTPS.",
     "userSettings.apiKeyCreateFailed": "Impossible de créer le jeton",
     "userSettings.apiKeyName": "Nom du jeton",
     "userSettings.apiKeyNamePlaceholder": "p. ex. Script de rapport mensuel",
@@ -430,7 +430,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Le jeton reste valide jusqu’à la fin de cette date UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Les jetons personnels sont disponibles avec les forfaits payants. Si votre forfait n’est pas admissible, la création échouera.",
+      "La création de jetons d’accès personnel nécessite un forfait payant.",
     "userSettings.apiKeyCreating": "Création…",
     "userSettings.apiKeyCreate": "Créer le jeton",
     "userSettings.apiKeyCreated": "Jeton créé",
@@ -484,7 +484,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "وقتی اسکریپت یا یکپارچه‌سازی به API نیاز دارد، توکن بسازید.",
     "userSettings.createPersonalAccessToken": "ساخت توکن دسترسی شخصی",
     "userSettings.createPersonalAccessTokenDescription":
-      "فقط دسترسی لازم را انتخاب کنید. ساخت توکن به طرح پولی نیاز دارد. از این توکن به‌عنوان گذرواژهٔ Git روی HTTPS استفاده کنید.",
+      "فقط دسترسی لازم را انتخاب کنید. از این توکن به‌عنوان گذرواژهٔ Git روی HTTPS استفاده کنید.",
     "userSettings.apiKeyCreateFailed": "توکن ساخته نشد",
     "userSettings.apiKeyName": "نام توکن",
     "userSettings.apiKeyNamePlaceholder": "مثلاً اسکریپت گزارش ماهانه",
@@ -506,7 +506,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "توکن تا پایان این تاریخ UTC معتبر است.",
     "userSettings.apiKeyPaidFeature":
-      "توکن‌های شخصی در طرح‌های پولی ارائه می‌شوند. اگر طرح شما واجد شرایط نباشد، توکن ساخته نمی‌شود.",
+      "ساخت توکن دسترسی شخصی به طرح پولی نیاز دارد.",
     "userSettings.apiKeyCreating": "در حال ساخت…",
     "userSettings.apiKeyCreate": "ساخت توکن",
     "userSettings.apiKeyCreated": "توکن ساخته شد",
@@ -557,7 +557,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "スクリプトや連携に API アクセスが必要な場合にトークンを作成します。",
     "userSettings.createPersonalAccessToken": "個人アクセストークンを作成",
     "userSettings.createPersonalAccessTokenDescription":
-      "必要な権限だけを選択してください。作成には有料プランが必要です。このトークンは HTTPS 経由で Git を使う際のパスワードとして利用できます。",
+      "必要な権限だけを選択してください。このトークンは HTTPS 経由で Git を使う際のパスワードとして利用できます。",
     "userSettings.apiKeyCreateFailed": "トークンを作成できませんでした",
     "userSettings.apiKeyName": "トークン名",
     "userSettings.apiKeyNamePlaceholder": "例：月次レポートスクリプト",
@@ -579,7 +579,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "この UTC 日付の終了まで有効です。",
     "userSettings.apiKeyPaidFeature":
-      "個人アクセストークンは有料プランで利用できます。対象外のプランでは作成されません。",
+      "個人アクセストークンの作成には有料プランが必要です。",
     "userSettings.apiKeyCreating": "作成中…",
     "userSettings.apiKeyCreate": "トークンを作成",
     "userSettings.apiKeyCreated": "トークンを作成しました",
@@ -633,7 +633,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "스크립트나 연동에 API 접근이 필요할 때 토큰을 만드세요.",
     "userSettings.createPersonalAccessToken": "개인 액세스 토큰 만들기",
     "userSettings.createPersonalAccessTokenDescription":
-      "필요한 권한만 선택하세요. 유료 플랜이 필요합니다. 이 토큰을 HTTPS로 연결할 때 Git 비밀번호로 사용할 수 있습니다.",
+      "필요한 권한만 선택하세요. 이 토큰을 HTTPS로 연결할 때 Git 비밀번호로 사용할 수 있습니다.",
     "userSettings.apiKeyCreateFailed": "토큰을 만들 수 없습니다",
     "userSettings.apiKeyName": "토큰 이름",
     "userSettings.apiKeyNamePlaceholder": "예: 월간 보고서 스크립트",
@@ -655,7 +655,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "이 UTC 날짜가 끝날 때까지 유효합니다.",
     "userSettings.apiKeyPaidFeature":
-      "개인 액세스 토큰은 유료 플랜에서 사용할 수 있습니다. 대상 플랜이 아니면 생성되지 않습니다.",
+      "개인 액세스 토큰을 만들려면 유료 플랜이 필요합니다.",
     "userSettings.apiKeyCreating": "만드는 중…",
     "userSettings.apiKeyCreate": "토큰 만들기",
     "userSettings.apiKeyCreated": "토큰을 만들었습니다",
@@ -707,7 +707,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Maak een token als een script of integratie API-toegang nodig heeft.",
     "userSettings.createPersonalAccessToken": "Persoonlijk toegangstoken maken",
     "userSettings.createPersonalAccessTokenDescription":
-      "Kies alleen de benodigde toegang. Een betaald abonnement is vereist. Gebruik dit token als Git-wachtwoord via HTTPS.",
+      "Kies alleen de benodigde toegang. Gebruik dit token als Git-wachtwoord via HTTPS.",
     "userSettings.apiKeyCreateFailed": "Token kon niet worden gemaakt",
     "userSettings.apiKeyName": "Tokennaam",
     "userSettings.apiKeyNamePlaceholder": "bijv. Script voor maandrapportage",
@@ -730,7 +730,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Het token blijft geldig tot het einde van deze UTC-datum.",
     "userSettings.apiKeyPaidFeature":
-      "Persoonlijke toegangstokens zijn beschikbaar bij betaalde abonnementen. Bij een niet-geschikt abonnement wordt er geen gemaakt.",
+      "Voor het maken van persoonlijke toegangstokens heb je een betaald abonnement nodig.",
     "userSettings.apiKeyCreating": "Maken…",
     "userSettings.apiKeyCreate": "Token maken",
     "userSettings.apiKeyCreated": "Token gemaakt",
@@ -784,7 +784,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Crie um token quando um script ou integração precisar acessar a API.",
     "userSettings.createPersonalAccessToken": "Criar token de acesso pessoal",
     "userSettings.createPersonalAccessTokenDescription":
-      "Escolha somente o acesso necessário. É preciso ter um plano pago. Use este token como senha do Git via HTTPS.",
+      "Escolha somente o acesso necessário. Use este token como senha do Git via HTTPS.",
     "userSettings.apiKeyCreateFailed": "Não foi possível criar o token",
     "userSettings.apiKeyName": "Nome do token",
     "userSettings.apiKeyNamePlaceholder": "ex.: Script de relatório mensal",
@@ -807,7 +807,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "O token é válido até o fim desta data UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Tokens pessoais estão disponíveis em planos pagos. Se o plano não for elegível, o token não será criado.",
+      "Para criar tokens de acesso pessoal, é preciso ter um plano pago.",
     "userSettings.apiKeyCreating": "Criando…",
     "userSettings.apiKeyCreate": "Criar token",
     "userSettings.apiKeyCreated": "Token criado",
@@ -859,7 +859,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Создайте токен, когда скрипту или интеграции потребуется доступ к API.",
     "userSettings.createPersonalAccessToken": "Создать персональный токен",
     "userSettings.createPersonalAccessTokenDescription":
-      "Выберите только необходимый доступ. Требуется платный тариф. Используйте этот токен как пароль Git при подключении по HTTPS.",
+      "Выберите только необходимый доступ. Используйте этот токен как пароль Git при подключении по HTTPS.",
     "userSettings.apiKeyCreateFailed": "Не удалось создать токен",
     "userSettings.apiKeyName": "Название токена",
     "userSettings.apiKeyNamePlaceholder":
@@ -883,7 +883,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Токен действует до конца этой даты по UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Персональные токены доступны на платных тарифах. Если тариф не подходит, токен не будет создан.",
+      "Для создания персональных токенов доступа нужен платный тариф.",
     "userSettings.apiKeyCreating": "Создание…",
     "userSettings.apiKeyCreate": "Создать токен",
     "userSettings.apiKeyCreated": "Токен создан",
@@ -936,7 +936,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.createPersonalAccessToken":
       "Vytvoriť osobný prístupový token",
     "userSettings.createPersonalAccessTokenDescription":
-      "Vyberte len potrebný prístup. Vyžaduje sa platený program. Tento token použite ako heslo pre Git pri pripojení cez HTTPS.",
+      "Vyberte len potrebný prístup. Tento token použite ako heslo pre Git pri pripojení cez HTTPS.",
     "userSettings.apiKeyCreateFailed": "Token sa nepodarilo vytvoriť",
     "userSettings.apiKeyName": "Názov tokenu",
     "userSettings.apiKeyNamePlaceholder": "napr. Skript mesačných výkazov",
@@ -959,7 +959,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Token platí do konca tohto dátumu UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Osobné tokeny sú dostupné v platených programoch. Pri nevhodnom programe sa token nevytvorí.",
+      "Na vytvorenie osobného prístupového tokenu je potrebný platený program.",
     "userSettings.apiKeyCreating": "Vytvára sa…",
     "userSettings.apiKeyCreate": "Vytvoriť token",
     "userSettings.apiKeyCreated": "Token vytvorený",
@@ -1010,7 +1010,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "Створіть токен, коли скрипту чи інтеграції потрібен доступ до API.",
     "userSettings.createPersonalAccessToken": "Створити персональний токен",
     "userSettings.createPersonalAccessTokenDescription":
-      "Виберіть лише потрібний доступ. Потрібен платний план. Використовуйте цей токен як пароль Git для підключення через HTTPS.",
+      "Виберіть лише потрібний доступ. Використовуйте цей токен як пароль Git для підключення через HTTPS.",
     "userSettings.apiKeyCreateFailed": "Не вдалося створити токен",
     "userSettings.apiKeyName": "Назва токена",
     "userSettings.apiKeyNamePlaceholder": "наприклад, Скрипт щомісячних звітів",
@@ -1033,7 +1033,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
     "userSettings.apiKeyExpirationDescription":
       "Токен діє до кінця цієї дати UTC.",
     "userSettings.apiKeyPaidFeature":
-      "Персональні токени доступні в платних планах. Якщо план не підходить, токен не буде створено.",
+      "Щоб створити персональний токен доступу, потрібен платний план.",
     "userSettings.apiKeyCreating": "Створення…",
     "userSettings.apiKeyCreate": "Створити токен",
     "userSettings.apiKeyCreated": "Токен створено",
@@ -1085,7 +1085,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "当脚本或集成需要访问 API 时创建令牌。",
     "userSettings.createPersonalAccessToken": "创建个人访问令牌",
     "userSettings.createPersonalAccessTokenDescription":
-      "仅选择所需权限。创建令牌需要付费方案。可以将此令牌用作通过 HTTPS 连接时的 Git 密码。",
+      "仅选择所需权限。可以将此令牌用作通过 HTTPS 连接时的 Git 密码。",
     "userSettings.apiKeyCreateFailed": "无法创建令牌",
     "userSettings.apiKeyName": "令牌名称",
     "userSettings.apiKeyNamePlaceholder": "例如：月度报告脚本",
@@ -1104,8 +1104,7 @@ const translations: Record<SupportedLanguage, ApiKeyMessages> = {
       "使用 owner/ledger 将令牌限制到一个账本。",
     "userSettings.apiKeyExpiration": "到期日期（可选）",
     "userSettings.apiKeyExpirationDescription": "令牌有效至该 UTC 日期结束。",
-    "userSettings.apiKeyPaidFeature":
-      "个人访问令牌仅适用于付费方案。如果当前方案不符合条件，将无法创建。",
+    "userSettings.apiKeyPaidFeature": "创建个人访问令牌需要付费方案。",
     "userSettings.apiKeyCreating": "正在创建…",
     "userSettings.apiKeyCreate": "创建令牌",
     "userSettings.apiKeyCreated": "令牌已创建",

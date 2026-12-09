@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GetCurrentUserDocument } from "@/graphql/definitions";
 import type { ApiKeyListItem } from "../api-key-utils";
 import ApiKeysSettingsPage from "../index";
 
 const mockRefetch = vi.fn(async () => undefined);
+let tier: string | undefined;
+let hydrated = true;
 let queryResult: {
   data?: { apiKeys: ApiKeyListItem[] };
   loading: boolean;
@@ -12,12 +15,24 @@ let queryResult: {
 };
 
 vi.mock("@apollo/client/react", () => ({
-  useQuery: () => queryResult,
+  useQuery: (document: unknown) =>
+    document === GetCurrentUserDocument
+      ? { data: tier ? { userProfile: { tier } } : undefined }
+      : queryResult,
   useMutation: () => [vi.fn(), { loading: false, reset: vi.fn() }],
 }));
 
+vi.mock("@tanstack/react-router", async () => {
+  const { routerMock } = await import("@/test/mocks/router");
+  return { ...routerMock, useHydrated: () => hydrated };
+});
+
 vi.mock("@/common/components/seo/page-seo", () => ({
   PageSEO: () => null,
+}));
+
+vi.mock("@/common/hooks/use-hides-billing", () => ({
+  useHidesBilling: () => false,
 }));
 
 vi.mock("sonner", () => ({
@@ -40,8 +55,51 @@ const baseKey: ApiKeyListItem = {
 describe("ApiKeysSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tier = undefined;
+    hydrated = true;
     queryResult = { loading: false, refetch: mockRefetch };
   });
+
+  it("tells a Free reader how to enable token creation before opening the form", () => {
+    tier = "FREE";
+    render(<ApiKeysSettingsPage />);
+
+    expect(
+      screen.getByText("Creating personal access tokens requires a paid plan."),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Upgrade to unlock" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(
+        /^\/settings\/billing\?.*from=personal_access_tokens/,
+      ),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the plan requirement while the browser checks the app session", () => {
+    tier = "FREE";
+    hydrated = false;
+    render(<ApiKeysSettingsPage />);
+    expect(
+      screen.getByText("Creating personal access tokens requires a paid plan."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Upgrade to unlock" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["GROWTH", undefined])(
+    "leaves the upgrade prompt out for tier %s",
+    (profileTier) => {
+      tier = profileTier;
+      render(<ApiKeysSettingsPage />);
+      expect(
+        screen.queryByRole("link", { name: "Upgrade to unlock" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("renders the initial loading state", () => {
     queryResult = { loading: true, refetch: mockRefetch };

@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,17 +8,28 @@ import { ApiKeyCreateDialog } from "../api-key-create-dialog";
 const mockCreate = vi.fn();
 const mockReset = vi.fn();
 const mockWriteText = vi.fn();
-let mockLoading = false;
+let hidesBilling = false;
 
 vi.mock("@apollo/client/react", () => ({
   useMutation: (document: unknown, options: unknown) => {
     expect(document).toBe(CreateApiKeyDocument);
     expect(options).toEqual({ fetchPolicy: "no-cache" });
-    return [mockCreate, { loading: mockLoading, reset: mockReset }];
+    return [mockCreate, { loading: false, reset: mockReset }];
   },
+  useQuery: () => ({ data: undefined }),
 }));
 
-vi.mock("@/common/lib/errors/error-message", () => ({
+vi.mock("@tanstack/react-router", async () => {
+  const { routerMock } = await import("@/test/mocks/router");
+  return routerMock;
+});
+vi.mock("@/common/hooks/use-hides-billing", () => ({
+  useHidesBilling: () => hidesBilling,
+}));
+vi.mock("@/common/lib/errors/error-message", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/common/lib/errors/error-message")
+  >()),
   useErrorMessage: () => (error: unknown) =>
     error instanceof Error ? error.message : "Unknown error",
 }));
@@ -29,7 +41,7 @@ vi.mock("sonner", () => ({
 describe("ApiKeyCreateDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockLoading = false;
+    hidesBilling = false;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: mockWriteText },
@@ -124,7 +136,79 @@ describe("ApiKeyCreateDialog", () => {
 
     expect(await screen.findByText("Paid plan required")).toBeInTheDocument();
     expect(screen.queryByText("Copy this token now")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
+
+  it.each(["button", "name"])(
+    "focuses Create token after a refusal from the %s",
+    async (origin) => {
+      let rejectCreation: (error: Error) => void = () => {};
+      mockCreate.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          rejectCreation = reject;
+        }),
+      );
+      const user = userEvent.setup();
+      render(
+        <ApiKeyCreateDialog>
+          <button>New token</button>
+        </ApiKeyCreateDialog>,
+      );
+      await user.click(screen.getByRole("button", { name: "New token" }));
+      const name = screen.getByLabelText("Token name");
+      await user.type(name, "Import job");
+      const submit = screen.getByRole("button", { name: "Create token" });
+      if (origin === "button") submit.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
+      if (origin === "button") screen.getByRole("dialog").focus();
+      else expect(name).toHaveFocus();
+
+      rejectCreation(new Error("Try later"));
+      expect(await screen.findByText("Try later")).toBeVisible();
+      expect(submit).toHaveFocus();
+    },
+  );
+
+  it.each([false, true])(
+    "shows the paid-plan refusal with Billing hidden set to %s",
+    async (isAppSession) => {
+      hidesBilling = isAppSession;
+      mockCreate.mockRejectedValueOnce(
+        new CombinedGraphQLErrors({
+          errors: [
+            {
+              message: "Minting API keys is a paid feature.",
+              extensions: { code: "PREMIUM_REQUIRED", feature: "API keys" },
+            },
+          ],
+        }),
+      );
+      render(
+        <ApiKeyCreateDialog>
+          <button>New token</button>
+        </ApiKeyCreateDialog>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "New token" }));
+      fireEvent.change(screen.getByLabelText("Token name"), {
+        target: { value: "CI" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+
+      expect(
+        await screen.findByText("Minting API keys is a paid feature."),
+      ).toBeVisible();
+      const link = screen.queryByRole("link", { name: "Upgrade to unlock" });
+      if (isAppSession) expect(link).not.toBeInTheDocument();
+      else
+        expect(link).toHaveAttribute(
+          "href",
+          expect.stringMatching(
+            /^\/settings\/billing\?.*from=personal_access_tokens/,
+          ),
+        );
+    },
+  );
 
   it("submits selected scopes and an optional UTC expiry", async () => {
     render(
@@ -209,19 +293,47 @@ describe("ApiKeyCreateDialog", () => {
     );
   });
 
-  it("cannot be dismissed with Escape while creation is in flight", () => {
-    mockLoading = true;
+  it("locks the draft and keeps it available for retry after a refusal", async () => {
+    let rejectCreation: (error: Error) => void = () => {};
+    mockCreate.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectCreation = reject;
+      }),
+    );
+    const user = userEvent.setup();
     render(
       <ApiKeyCreateDialog>
         <button>New token</button>
       </ApiKeyCreateDialog>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+    await user.click(screen.getByRole("button", { name: "New token" }));
+    const name = screen.getByLabelText("Token name");
+    await user.type(name, "Import job");
+    const submit = screen.getByRole("button", { name: "Create token" });
+    submit.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
     const dialog = screen.getByRole("dialog");
-    fireEvent.keyDown(dialog, { key: "Escape" });
-
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(name).toHaveAttribute("readonly");
+    for (const checkbox of screen.getAllByRole("checkbox")) {
+      expect(checkbox).toBeDisabled();
+    }
+    expect(
+      screen.getByLabelText("Ledger restriction (optional)"),
+    ).toBeDisabled();
+    expect(screen.getByLabelText("Expiration date (optional)")).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+
+    rejectCreation(new Error("Try later"));
+    expect(await screen.findByText("Try later")).toBeVisible();
+    expect(submit).toHaveFocus();
+    expect(name).toHaveValue("Import job");
+    expect(name).not.toHaveAttribute("readonly");
+    expect(
+      screen.getByRole("checkbox", { name: "ledger.write" }),
+    ).toBeEnabled();
   });
 
   /**
