@@ -23,7 +23,13 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
  * The journal opens this dialog from a route link (or from the sidebar and
  * Overview), so there is no Radix trigger to restore focus to (w0/008).
  */
-function Harness({ withReturnTarget }: { withReturnTarget: boolean }) {
+function Harness({
+  withReturnTarget,
+  activeTab = "transaction",
+}: {
+  withReturnTarget: boolean;
+  activeTab?: "transaction" | "balance";
+}) {
   const linkRef = useRef<HTMLAnchorElement | null>(null);
   const [open, setOpen] = useState(true);
   return (
@@ -35,13 +41,29 @@ function Harness({ withReturnTarget }: { withReturnTarget: boolean }) {
         open={open}
         onOpenChange={setOpen}
         ledgerId="owner/ledger"
-        activeTab="transaction"
+        activeTab={activeTab}
         onActiveTabChange={() => {}}
         returnFocusRef={withReturnTarget ? linkRef : undefined}
       />
     </>
   );
 }
+
+describe("NewDirectiveDialog focus scrolling", () => {
+  it.each([
+    ["transaction", "Transaction"],
+    ["balance", "Balance"],
+  ] as const)(
+    "keeps %s fields above the phone submit bar",
+    (activeTab, name) => {
+      render(<Harness withReturnTarget activeTab={activeTab} />);
+
+      expect(screen.getByRole("tabpanel", { name })).toHaveClass(
+        "max-sm:scroll-pb-20",
+      );
+    },
+  );
+});
 
 describe("NewDirectiveDialog focus return", () => {
   it("returns focus to the New Entry link after Escape", async () => {

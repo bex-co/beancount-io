@@ -264,7 +264,7 @@ export function NewDirectiveDialog({
             value="transaction"
             forceMount
             hidden={activeTab !== "transaction"}
-            className="flex-1 overflow-y-auto min-h-0"
+            className="flex-1 overflow-y-auto min-h-0 max-sm:scroll-pb-20"
           >
             <TransactionForm
               ledgerId={ledgerId}
@@ -278,7 +278,7 @@ export function NewDirectiveDialog({
             value="balance"
             forceMount
             hidden={activeTab !== "balance"}
-            className="flex-1 overflow-y-auto min-h-0"
+            className="flex-1 overflow-y-auto min-h-0 max-sm:scroll-pb-20"
           >
             <BalanceForm
               ledgerId={ledgerId}
