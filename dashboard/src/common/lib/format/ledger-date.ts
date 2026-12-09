@@ -10,10 +10,10 @@
  * the locale's own calendar.
  */
 export function ledgerDateFormat(
-  language: string,
+  locales: Intl.LocalesArgument,
   options: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(language, { ...options, calendar: "gregory" });
+  return new Intl.DateTimeFormat(locales, { ...options, calendar: "gregory" });
 }
 
 /**
@@ -25,12 +25,10 @@ export function ledgerDateFormat(
  */
 export function formatLedgerDate(
   date: string,
-  language: string,
+  locales: Intl.LocalesArgument,
   options: Intl.DateTimeFormatOptions,
 ): string | null {
   const day = new Date(`${date}T00:00:00.000Z`);
   if (Number.isNaN(day.getTime())) return null;
-  return ledgerDateFormat(language, { ...options, timeZone: "UTC" }).format(
-    day,
-  );
+  return ledgerDateFormat(locales, { ...options, timeZone: "UTC" }).format(day);
 }

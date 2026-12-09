@@ -21,6 +21,7 @@ import {
   sumDecimalFractions,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
 import type {
   BudgetEntry,
   BudgetGroup,
@@ -490,7 +491,7 @@ export function budgetPeriodName(
       // in year 50 named "March 1950" (w4/283, w4/1032).
       const first = new Date(0);
       first.setUTCFullYear(year, month - 1, 1);
-      return new Intl.DateTimeFormat(language, {
+      return ledgerDateFormat(language, {
         month: "long",
         year: "numeric",
         timeZone: "UTC",

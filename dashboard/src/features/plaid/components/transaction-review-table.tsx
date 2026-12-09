@@ -63,6 +63,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
+import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
 import { Amount } from "@/common/components/amount";
 import { BulkTargetPopover } from "./bulk-target-popover";
 import { readBankWriteRefusal } from "../utils/bank-write-refusal";
@@ -397,13 +398,18 @@ export function TransactionReviewTable({
     }`;
 
   // Booking keeps the UTC calendar day, so read it back in UTC.
-  const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString(i18n.language, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    });
+  const transactionDateFormat = ledgerDateFormat(i18n.language, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return Number.isNaN(date.getTime())
+      ? date.toString()
+      : transactionDateFormat.format(date);
+  };
 
   /** Which bank each account belongs to, so rows can be matched on item id
    * rather than on the institution name they happen to carry. */

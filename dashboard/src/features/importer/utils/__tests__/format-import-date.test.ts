@@ -27,7 +27,18 @@ describe("formatImportDateForDisplay", () => {
 
   it("respects the requested locale order", () => {
     process.env.TZ = "UTC";
-    expect(formatImportDateForDisplay("2024-06-15", "de-DE")).toBe("15.6.2024");
+    expect(formatImportDateForDisplay("2024-06-15", ["de-DE", "en-US"])).toBe(
+      "15.6.2024",
+    );
+  });
+
+  it.each([
+    ["fa", "۲۰۲۶/۸/۲۸"],
+    ["en", "8/28/2026"],
+    ["de", "28.8.2026"],
+    ["zh", "2026/8/28"],
+  ])("shows the Gregorian import date in %s", (language, date) => {
+    expect(formatImportDateForDisplay("2026-08-28", language)).toBe(date);
   });
 
   it("returns unparseable input verbatim instead of 'Invalid Date'", () => {

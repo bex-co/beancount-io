@@ -150,16 +150,20 @@ describe("TransactionReviewTable amounts and dates (w3-routine/559)", () => {
     expect(amount).toHaveAttribute("dir", "ltr");
   });
 
-  it("formats the booked calendar day in the interface language", async () => {
-    await useTranslations().i18n.changeLanguage("de");
-    render(<TransactionReviewTable ledgerId="owner/ledger" />);
+  it.each([
+    ["fa", "۱۵ ژانویه ۲۰۲۶"],
+    ["en", "Jan 15, 2026"],
+    ["de", "15. Jan. 2026"],
+    ["zh", "2026年1月15日"],
+  ])(
+    "shows the booked UTC Gregorian date in %s",
+    async (language, expected) => {
+      await useTranslations().i18n.changeLanguage(language);
+      render(<TransactionReviewTable ledgerId="owner/ledger" />);
 
-    const expected = new Date("2026-01-15T00:00:00.000Z").toLocaleDateString(
-      "de",
-      { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" },
-    );
-    expect(expected).toContain("15");
-    expect(within(rowOf("Euro Cafe")).getByText(expected)).toBeInTheDocument();
-    expect(screen.queryByText("Jan 15, 2026")).not.toBeInTheDocument();
-  });
+      expect(
+        within(rowOf("Euro Cafe")).getByRole("cell", { name: expected }),
+      ).toBeInTheDocument();
+    },
+  );
 });
