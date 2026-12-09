@@ -46,12 +46,12 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AIリクエスト残数が少なくなっています",
+    message: "AIトークンの残りが少なくなっています",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "今月{used}/{max}リクエストを使用しました。さらに使用するにはアップグレードしてください。",
+      "今月は{max}トークンのうち{used}トークンを使用しました。さらに使うにはプランをアップグレードしてください。",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

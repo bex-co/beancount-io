@@ -49,12 +49,12 @@ const deAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "KI-Anfragen werden knapp",
+    message: "KI-Tokens werden knapp",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Sie haben {used} von {max} Anfragen diesen Monat verwendet. Upgraden Sie für mehr.",
+      "Sie haben diesen Monat {used} von {max} Tokens verbraucht. Wechseln Sie für mehr Tokens in einen höheren Tarif.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {
@@ -78,7 +78,7 @@ const deAiAgent: Record<string, TranslationEntry> = {
     description: "Per month pricing suffix",
   },
   "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / Monat",
+    message: "{count} Tokens / Monat",
     description: "Number of AI tokens included in a tier",
   },
   "aiAgent.popular": {

@@ -49,12 +49,12 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "Запросы к ИИ заканчиваются",
+    message: "Токенов ИИ осталось мало",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Вы использовали {used} из {max} запросов в этом месяце. Обновите план для большего.",
+      "В этом месяце вы использовали {used} из {max} токенов. Перейдите на более высокий тариф, чтобы получить больше.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

@@ -49,12 +49,12 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "Solicitações de IA estão acabando",
+    message: "Os tokens de IA estão acabando",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Você usou {used} de {max} solicitações este mês. Atualize para mais.",
+      "Você usou {used} de {max} tokens este mês. Mude para um plano superior para ter mais tokens.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

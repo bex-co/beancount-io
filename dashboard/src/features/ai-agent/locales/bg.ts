@@ -50,12 +50,12 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AI заявките свършват",
+    message: "Остават малко токени за AI",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Използвали сте {used} от {max} заявки този месец. Надградете за повече.",
+      "Използвали сте {used} от {max} токена този месец. Преминете към по-висок план за повече токени.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {
@@ -79,7 +79,7 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     description: "Per month pricing suffix",
   },
   "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / месец",
+    message: "{count} токена / месец",
     description: "Number of AI tokens included in a tier",
   },
   "aiAgent.popular": {

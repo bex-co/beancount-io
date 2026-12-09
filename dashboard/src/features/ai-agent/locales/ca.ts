@@ -50,12 +50,12 @@ const caAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "Les sol·licituds d'IA s'estan esgotant",
+    message: "Queden pocs tokens d'IA",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Heu utilitzat {used} de {max} sol·licituds aquest mes. Actualitzeu per obtenir-ne més.",
+      "Heu utilitzat {used} de {max} tokens aquest mes. Canvieu a un pla superior per obtenir-ne més.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

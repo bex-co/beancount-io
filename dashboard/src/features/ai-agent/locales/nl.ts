@@ -49,12 +49,12 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AI-verzoeken raken op",
+    message: "AI-tokens raken op",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Je hebt {used} van {max} verzoeken deze maand gebruikt. Upgrade voor meer.",
+      "Je hebt deze maand {used} van de {max} tokens gebruikt. Stap over op een hoger abonnement voor meer tokens.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

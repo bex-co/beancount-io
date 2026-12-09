@@ -49,11 +49,11 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AI 请求即将用完",
+    message: "AI 词元即将用完",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
-    message: "本月已使用 {used}/{max} 次请求。升级以获取更多。",
+    message: "你本月已使用 {used} / {max} 词元。升级套餐可获得更多词元。",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

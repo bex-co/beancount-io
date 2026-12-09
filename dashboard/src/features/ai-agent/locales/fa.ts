@@ -49,12 +49,12 @@ const faAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "درخواست‌های هوش مصنوعی رو به اتمام است",
+    message: "توکن‌های هوش مصنوعی رو به اتمام‌اند",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "شما {used} از {max} درخواست را در این ماه استفاده کرده‌اید. برای بیشتر ارتقا دهید.",
+      "این ماه {used} توکن از سهمیهٔ {max} توکنی خود مصرف کرده‌اید. برای دریافت توکن بیشتر، طرح خود را ارتقا دهید.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {
@@ -78,7 +78,7 @@ const faAiAgent: Record<string, TranslationEntry> = {
     description: "Per month pricing suffix",
   },
   "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / ماه",
+    message: "{count} توکن / ماه",
     description: "Number of AI tokens included in a tier",
   },
   "aiAgent.popular": {

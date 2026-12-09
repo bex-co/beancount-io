@@ -50,12 +50,12 @@ const skAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AI požiadavky sa míňajú",
+    message: "Zostáva vám málo tokenov AI",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Tento mesiac ste použili {used} z {max} požiadaviek. Inovujte pre viac.",
+      "Tento mesiac ste využili {used} z {max} tokenov. Ak potrebujete viac, prejdite na vyšší plán.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

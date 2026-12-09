@@ -46,12 +46,12 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "AI 요청이 얼마 남지 않았습니다",
+    message: "AI 토큰이 얼마 남지 않았습니다",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "이번 달 {used}/{max}건을 사용했습니다. 더 사용하려면 업그레이드하세요.",
+      "이번 달 토큰 {max}개 중 {used}개를 사용했습니다. 더 사용하려면 요금제를 업그레이드하세요.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

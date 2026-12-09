@@ -49,12 +49,12 @@ const frAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "Les requêtes IA s'épuisent",
+    message: "Il reste peu de jetons d’IA",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Vous avez utilisé {used} sur {max} requêtes ce mois-ci. Passez à un plan supérieur pour en obtenir plus.",
+      "Vous avez utilisé {used} jetons sur {max} ce mois-ci. Passez à un plan supérieur pour en obtenir plus.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {
@@ -78,7 +78,7 @@ const frAiAgent: Record<string, TranslationEntry> = {
     description: "Per month pricing suffix",
   },
   "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / mois",
+    message: "{count} jetons / mois",
     description: "Number of AI tokens included in a tier",
   },
   "aiAgent.popular": {
