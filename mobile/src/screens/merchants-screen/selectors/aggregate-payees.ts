@@ -245,6 +245,17 @@ export function filterMerchants(
 }
 
 /**
+ * Code-point order on UTF-16 code units (`<`/`>`, never `localeCompare`), so
+ * sorting stays deterministic across device locales and free of Intl — the
+ * same comparison `Array.prototype.sort` uses by default.
+ */
+function compareCodePoint(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
  * - `count`: transaction count descending, alphabetical ascending on ties.
  * - `alphabetical`: payee name ascending (locale-independent code-point order
  *   so the pure selector stays free of Intl; the screen can re-sort with a
@@ -257,7 +268,7 @@ export function sortMerchants(
   const copy = [...merchants];
   if (sort === "alphabetical") {
     copy.sort((a, b) => {
-      const byName = a.payee.localeCompare(b.payee);
+      const byName = compareCodePoint(a.payee, b.payee);
       if (byName !== 0) {
         return byName;
       }
@@ -270,7 +281,7 @@ export function sortMerchants(
     if (byCount !== 0) {
       return byCount;
     }
-    return a.payee.localeCompare(b.payee);
+    return compareCodePoint(a.payee, b.payee);
   });
   return copy;
 }
