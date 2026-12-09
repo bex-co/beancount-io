@@ -110,7 +110,7 @@
 
 - ~~**1415**~~ — New Entry → Balance refuses a statement's closing balance under the statement's own date and never says why — dropped 2026-12-08: promoted to [w0/m12](../w0/done/m12/README.md) (t001), with the full report kept as [source-w5-1415.md](../w0/done/m12/source-w5-1415.md); user routed it to w0 via `/pmx`.
 
-- ~~**1475**~~ — New Entry keeps the ledger's currency on a posting whose account the ledger opened for one other currency — dropped 2026-12-08: promoted to [w0/m13](../w0/blocked/m13/README.md) (t002), with the full report kept as [source-w5-1475.md](../w0/blocked/m13/source-w5-1475.md); user routed it to w0 via `/pmx`.
+- ~~**1475**~~ — New Entry keeps the ledger's currency on a posting whose account the ledger opened for one other currency — dropped 2026-12-08: promoted to [w0/m13](../w0/done/m13/README.md) (t002), with the full report kept as [source-w5-1475.md](../w0/done/m13/source-w5-1475.md); user routed it to w0 via `/pmx`.
 
 ## Inbox
 

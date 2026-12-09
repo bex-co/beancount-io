@@ -1,6 +1,6 @@
 # w0 · m13 — A posting on a one-currency account takes that account's currency
 
-**Worker:** worker1 **Goal:** in the dashboard's New Entry, a posting on an account the ledger opened for one currency (a EUR card, a fund, vacation hours) takes that currency. A currency the account refuses is flagged before Create, so a foreign-currency entry saves on the first try. The account read that makes this possible carries each account's `open` currencies on GraphQL, REST and MCP alike. **Status:** blocked (t001, t002, t004–t006 done; t003 and t007 wait on the production deploys)
+**Worker:** worker1 **Goal:** in the dashboard's New Entry, a posting on an account the ledger opened for one currency (a EUR card, a fund, vacation hours) takes that currency. A currency the account refuses is flagged before Create, so a foreign-currency entry saves on the first try. The account read that makes this possible carries each account's `open` currencies on GraphQL, REST and MCP alike. **Status:** done
 
 ## Tasks (in order)
 
@@ -8,13 +8,17 @@
 | --- | --- | --- | --- |
 | [t001](./done/t001.md) | The account read returns each account's `open` currencies on GraphQL, REST and MCP — **DONE** | 50m | — |
 | [t002](./done/t002.md) | New Entry gives a posting its account's currency and flags a currency the account refuses (w5/1475) — **DONE** | 45m | t001 |
-| [t003](./t003.md) | Production check after the backend-v2 and dashboard deploys — **blocked** | 20m | t002 |
+| [t003](./done/t003.md) | Production check after the backend-v2 and dashboard deploys — **DONE** | 20m | t002 |
 | [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t001, t002 |
 | [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
 | [t006](./done/t006.md) | Test coverage — **DONE** | 30m | t004 |
-| [t007](./t007.md) | Closeout — **blocked** | 15m | t003, t006 |
+| [t007](./done/t007.md) | Closeout — **DONE** | 15m | t003, t006 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the production deploy of 2026-12-09 cleared it. `https://beancount.io/api-gateway/schema.graphql` lists `currencies: [String!]!` on `LedgerAccountItem`, and the dashboard serves the entry chunk `main-DsQ1_c9E.js`, built at `f29e9e737`, which contains `536d156c9` (this milestone's backend-v2 and dashboard commit). That chunk carries "so the ledger will refuse". t003's production check then held at both widths, recorded in [t003](./done/t003.md), and t007 closed the milestone.
+
+History of the block:
 
 **Blocked 2026-12-08.** Every implementation and closing task that can run here is done. What is left is the production check, t003, and the Closeout, t007, which depends on it.
 
