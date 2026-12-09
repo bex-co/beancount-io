@@ -1,3 +1,5 @@
+import type { SupportedLanguage } from "@/i18n/config";
+
 /**
  * OpenGraph locale mapping for SEO meta tags
  *
@@ -5,7 +7,7 @@
  * Used for og:locale meta tag to help social media platforms display
  * content in the correct language/region context.
  */
-export const OG_LOCALE_MAP: Record<string, string> = {
+export const OG_LOCALE_MAP: Record<SupportedLanguage, string> = {
   en: "en_US",
   zh: "zh_CN",
   es: "es_ES",
@@ -19,6 +21,8 @@ export const OG_LOCALE_MAP: Record<string, string> = {
   fa: "fa_IR",
   sk: "sk_SK",
   uk: "uk_UA",
+  ja: "ja_JP",
+  ko: "ko_KR",
 };
 
 /**
@@ -27,5 +31,7 @@ export const OG_LOCALE_MAP: Record<string, string> = {
  * @returns The OpenGraph locale (e.g., "en_US", "zh_CN", "fr_FR")
  */
 export function getOgLocale(langCode: string): string {
-  return OG_LOCALE_MAP[langCode] || "en_US";
+  return Object.hasOwn(OG_LOCALE_MAP, langCode)
+    ? OG_LOCALE_MAP[langCode as SupportedLanguage]
+    : OG_LOCALE_MAP.en;
 }

@@ -1,36 +1,17 @@
 import { describe, it, expect } from "vitest";
+import { SUPPORTED_LANGUAGES } from "@/i18n/config";
 import { OG_LOCALE_MAP, getOgLocale } from "../locale-map";
 
 describe("OG_LOCALE_MAP", () => {
-  it("should have all 13 supported languages", () => {
-    const expectedLanguages = [
-      "en",
-      "zh",
-      "es",
-      "fr",
-      "de",
-      "pt",
-      "ru",
-      "nl",
-      "bg",
-      "ca",
-      "fa",
-      "sk",
-      "uk",
-    ];
-
-    expectedLanguages.forEach((lang) => {
-      expect(OG_LOCALE_MAP).toHaveProperty(lang);
-    });
-
-    expect(Object.keys(OG_LOCALE_MAP)).toHaveLength(13);
-  });
-
-  it("should have valid OpenGraph locale format (language_REGION)", () => {
-    Object.values(OG_LOCALE_MAP).forEach((locale) => {
-      // OpenGraph locale format: 2 lowercase letters, underscore, 2 uppercase letters
-      expect(locale).toMatch(/^[a-z]{2}_[A-Z]{2}$/);
-    });
+  it("maps every supported language to its own Open Graph locale", () => {
+    expect(Object.keys(OG_LOCALE_MAP).sort()).toEqual(
+      [...SUPPORTED_LANGUAGES].sort(),
+    );
+    for (const language of SUPPORTED_LANGUAGES) {
+      expect(getOgLocale(language)).toMatch(
+        new RegExp(`^${language}_[A-Z]{2}$`),
+      );
+    }
   });
 
   it("should map common languages correctly", () => {
@@ -59,12 +40,16 @@ describe("getOgLocale", () => {
     expect(getOgLocale("fa")).toBe("fa_IR");
     expect(getOgLocale("sk")).toBe("sk_SK");
     expect(getOgLocale("uk")).toBe("uk_UA");
+    expect(getOgLocale("ja")).toBe("ja_JP");
+    expect(getOgLocale("ko")).toBe("ko_KR");
   });
 
   it("should return en_US as default for unknown languages", () => {
     expect(getOgLocale("unknown")).toBe("en_US");
     expect(getOgLocale("")).toBe("en_US");
     expect(getOgLocale("xyz")).toBe("en_US");
+    expect(getOgLocale("constructor")).toBe("en_US");
+    expect(getOgLocale("__proto__")).toBe("en_US");
   });
 
   it("should handle language codes case-sensitively", () => {
