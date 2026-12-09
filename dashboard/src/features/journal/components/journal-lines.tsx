@@ -160,6 +160,10 @@ function LineRows({
     transaction?.payee?.trim() && transaction.narration?.trim()
       ? transaction.narration.trim()
       : "";
+  // Where the narration shares the line, shorten it before the payee.
+  // The cap still leaves room for the narration beside a long payee.
+  const payeeWidth =
+    narration && "@4xl/journal:max-w-[min(50%,20rem)] @4xl/journal:shrink-0";
   const marks = transaction
     ? [
         ...(transaction.tags ?? []).map((tag) => `#${tag}`),
@@ -260,8 +264,10 @@ function LineRows({
                 // Payees are the ledger's own words: in a right-to-left
                 // interface an English one still loses its end.
                 dir="auto"
+                title={narration ? title : undefined}
                 className={cn(
                   OPENER,
+                  payeeWidth,
                   // Alone on its line where the accounts drop beneath it:
                   // whole, never cut to a stub that three rows share.
                   "@max-4xl/journal:whitespace-normal @max-4xl/journal:[overflow-wrap:anywhere]",
@@ -281,6 +287,7 @@ function LineRows({
                 title={title}
                 className={cn(
                   "min-w-0 truncate font-medium",
+                  payeeWidth,
                   !transaction &&
                     "max-w-full shrink-0 whitespace-normal [overflow-wrap:anywhere]",
                 )}

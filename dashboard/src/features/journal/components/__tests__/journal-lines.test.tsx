@@ -90,6 +90,7 @@ async function renderLines(
   entries: JournalDirectiveType[],
   accountFilter = "",
   language = "en",
+  clickable = true,
 ) {
   const localization = createLocalization();
   await localization.changeLanguage(language);
@@ -108,7 +109,7 @@ async function renderLines(
           openedAccounts={new Map([["Assets:US:BofA:Checking", "2025-01-01"]])}
           showMetadata={false}
           showPostings={false}
-          onEntryClick={vi.fn()}
+          onEntryClick={clickable ? vi.fn() : undefined}
           ledgerOwner="owner"
           ledgerName="book"
         />
@@ -118,6 +119,40 @@ async function renderLines(
 }
 
 describe("the Journal's compact lines", () => {
+  it.each([true, false])(
+    "gives the payee room before truncating the narration (clickable: %s)",
+    async (clickable) => {
+      const narration = "A long description of the brokerage transaction";
+      await renderLines(
+        [
+          { ...dinner, payee: "Broker", narration },
+          { ...payroll, payee: null, narration: "Narration without a payee" },
+        ],
+        "",
+        "en",
+        clickable,
+      );
+
+      // jsdom does not lay out the row. The cap and shrink order only apply
+      // when the narration is inline, so a long payee cannot crowd it out.
+      const payee = screen.getByText("Broker", { exact: true });
+      expect(payee).toHaveClass(
+        "@4xl/journal:shrink-0",
+        "@4xl/journal:max-w-[min(50%,20rem)]",
+        "truncate",
+      );
+      expect(payee).toHaveAttribute("title", "Broker");
+      expect(payee).toHaveAttribute("dir", "auto");
+      expect(within(payee.parentElement!).getByTitle(narration)).toHaveClass(
+        "min-w-0",
+        "truncate",
+      );
+      expect(screen.getByText("Narration without a payee")).not.toHaveClass(
+        "@4xl/journal:shrink-0",
+      );
+    },
+  );
+
   it("preserves a space for copying before the unit hidden on a phone", async () => {
     await renderLines([dinner]);
 
