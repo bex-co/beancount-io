@@ -22,12 +22,15 @@ async function measure(table) {
   return table.evaluate((element) => {
     function lineCount(node) {
       const range = document.createRange();
-      range.selectNodeContents(node);
-      return new Set(
-        Array.from(range.getClientRects())
-          .filter((rect) => rect.width > 0)
-          .map((rect) => Math.round(rect.top)),
-      ).size;
+      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const tops = new Set();
+      while (text.nextNode()) {
+        range.selectNodeContents(text.currentNode);
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0) tops.add(Math.round(rect.top));
+        }
+      }
+      return tops.size;
     }
 
     const frame = element.parentElement;
@@ -38,14 +41,21 @@ async function measure(table) {
       rows: Array.from(element.tBodies[0].rows, (row) => {
         const [message, filename, line] = row.cells;
         const file = filename.querySelector("a, button");
+        const filePath = file.querySelector("span") ?? file;
+        const inlineLine = file.querySelector(".whitespace-nowrap");
+        const stacked = Boolean(inlineLine?.getClientRects().length);
+        const lineLabel = stacked ? inlineLine : line.querySelector("span");
         return {
+          stacked,
           height: row.getBoundingClientRect().height,
           messageWidth: message.getBoundingClientRect().width,
           messageLines: lineCount(message.querySelector("p, span") ?? message),
-          filename: file.textContent,
-          fileLines: lineCount(file),
-          lineLines: lineCount(line.querySelector("span")),
-          lineIcon: line.querySelector("svg").getBoundingClientRect().width,
+          filename: filePath.textContent,
+          fileLines: lineCount(filePath),
+          lineLines: lineCount(lineLabel),
+          locationIcon: (stacked ? filename : line)
+            .querySelector("svg")
+            .getBoundingClientRect().width,
         };
       }),
     };
@@ -94,14 +104,14 @@ export default async function errorsTableLayout(page, { url }) {
         for (const row of layout.rows) {
           assert.ok(row.messageWidth >= 160, detail);
           assert.equal(row.lineLines, 1, detail);
-          assert.equal(row.lineIcon, 16, detail);
+          assert.equal(row.locationIcon, 16, detail);
         }
         const nested = layout.rows[1];
         assert.equal(nested.filename, nestedPath, detail);
-        assert.ok(nested.fileLines > 1, detail);
+        assert.ok(nested.fileLines >= (nested.stacked ? 1 : 2), detail);
         assert.ok(nested.messageLines >= 2 && nested.messageLines <= 6, detail);
         assert.ok(nested.height <= (width === 320 ? 200 : 160), detail);
-        const link = table.getByRole("link", { name: nestedPath, exact: true });
+        const link = table.getByRole("link", { name: nestedPath });
         assert.equal(
           new URL(await link.getAttribute("href"), url).searchParams.get(
             "lineNumber",

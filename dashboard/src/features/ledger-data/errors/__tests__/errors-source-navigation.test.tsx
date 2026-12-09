@@ -35,7 +35,7 @@ function renderErrors() {
 
 function sourceLink() {
   return within(screen.getByRole("table")).getByRole("link", {
-    name: errorRow.filename,
+    name: `${errorRow.filename}, Line 10`,
   });
 }
 
@@ -87,16 +87,31 @@ describe("LedgerErrorsPage source navigation", () => {
 
     const row = sourceLink().closest("tr");
 
-    expect(row).not.toHaveAttribute("role");
+    expect(row).toBe(screen.getAllByRole("row")[1]);
     expect(row).not.toHaveAttribute("tabindex");
     expect(row?.className).not.toMatch(/cursor-pointer/);
+  });
+
+  it("includes the line in the single source link on narrow screens", async () => {
+    await renderErrors();
+
+    const table = screen.getByRole("table", { name: "Errors" });
+    const row = within(table).getAllByRole("row")[1];
+    const links = within(row).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(`${errorRow.filename}, Line 10`);
+    expect(within(links[0]).getByText("Line 10")).toHaveClass(
+      "whitespace-nowrap",
+      "sm:hidden",
+    );
+    expect(row).toHaveClass("max-sm:grid");
   });
 
   it("keeps line labels together and lets source paths wrap", async () => {
     await renderErrors();
 
     const row = within(sourceLink().closest("tr")!);
-    const line = row.getByText("Line 10", { exact: true });
+    const line = row.getAllByText("Line 10", { exact: true })[1];
     expect(line).toHaveClass("whitespace-nowrap");
     expect(line.closest("td")?.querySelector("svg")).toHaveClass("shrink-0");
     expect(sourceLink().closest("td")?.querySelector("svg")).toHaveClass(

@@ -2,7 +2,7 @@ import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RelatedLinks } from "@/common/components/related-links";
 import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useQuery } from "@apollo/client/react";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { GetLedgerErrorsDocument } from "@/graphql/definitions";
 import { Link, useParams } from "@tanstack/react-router";
 import {
@@ -23,6 +23,7 @@ import { QueryView } from "@/common/components/query-view";
 
 export default function LedgerErrorsPage() {
   const { t, i18n } = useTranslations();
+  const titleId = useId();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/errors",
   });
@@ -39,7 +40,7 @@ export default function LedgerErrorsPage() {
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
       <LedgerPageHeading
-        title={t("page.errors.errors")}
+        title={<span id={titleId}>{t("page.errors.errors")}</span>}
         description={t("common.pageDescription.errors", {
           ledgerName: ledgerDisplayName ?? ledgerName,
         })}
@@ -53,24 +54,28 @@ export default function LedgerErrorsPage() {
         loadingSlot={
           <div className="space-y-4">
             <div className="rounded-md border">
-              <Table aria-label={t("page.errors.errors")}>
-                <TableHeader>
+              <Table
+                role="table"
+                aria-labelledby={titleId}
+                className="max-sm:block"
+              >
+                <TableHeader className="hidden sm:table-header-group">
                   <TableRow>
                     <TableHead>{t("page.errors.errorMessage")}</TableHead>
                     <TableHead>{t("page.documents.filename")}</TableHead>
                     <TableHead>{t("page.errors.line")}</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody role="rowgroup" className="max-sm:block">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell>
+                    <TableRow key={i} role="row" className="max-sm:grid">
+                      <TableCell role="cell">
                         <Skeleton className="h-4 w-full" />
                       </TableCell>
-                      <TableCell>
+                      <TableCell role="cell" className="max-sm:pt-0">
                         <Skeleton className="h-4 w-32" />
                       </TableCell>
-                      <TableCell>
+                      <TableCell role="cell" className="hidden sm:table-cell">
                         <Skeleton className="h-4 w-16" />
                       </TableCell>
                     </TableRow>
@@ -100,95 +105,138 @@ export default function LedgerErrorsPage() {
       >
         {(r) => (
           <div className="rounded-md border">
-            <Table aria-label={t("page.errors.errors")}>
-              <TableHeader>
+            {/* Keep table semantics when its rows stack on a narrow screen. */}
+            <Table
+              role="table"
+              aria-labelledby={titleId}
+              className="max-sm:block"
+            >
+              <TableHeader className="hidden sm:table-header-group">
                 <TableRow>
-                  {/* A long path can otherwise take almost all of a narrow
-                      table, leaving room for one letter of the message. */}
-                  <TableHead className="w-[48%] min-w-40 px-2 py-1.5 sm:w-[60%] sm:px-3 sm:py-2">
+                  <TableHead className="w-[60%] min-w-40 px-3 py-2">
                     {t("page.errors.errorMessage")}
                   </TableHead>
-                  <TableHead className="px-1 py-1.5 max-[360px]:px-0.5 sm:w-[25%] sm:px-3 sm:py-2">
+                  <TableHead className="w-[25%] px-3 py-2">
                     {t("page.documents.filename")}
                   </TableHead>
-                  <TableHead className="w-px whitespace-nowrap px-1 py-1.5 max-[360px]:px-0.5 sm:w-[15%] sm:px-3 sm:py-2">
+                  <TableHead className="w-[15%] whitespace-nowrap px-3 py-2">
                     {t("page.errors.line")}
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {r.map((err, index) => (
-                  <TableRow
-                    key={`${err.filename ?? ""}-${String(err.lineno ?? 0)}-${index}`}
-                    className="hover:bg-muted/50"
-                  >
-                    <TableCell className="px-2 py-1.5 align-top font-medium sm:px-3 sm:py-2 sm:align-middle">
-                      <div className="flex items-start gap-2">
-                        <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
-                        {/* The ledger's fix comes with its error, as REST,
+              <TableBody role="rowgroup" className="max-sm:block">
+                {r.map((err, index) => {
+                  const lineLabel = err.lineno
+                    ? `${t("page.errors.line")} ${formatUngrouped(err.lineno, i18n.language)}`
+                    : null;
+                  const inlineLine = lineLabel && (
+                    <>
+                      {" "}
+                      <span className="ms-1 inline-block whitespace-nowrap sm:hidden">
+                        {lineLabel}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <TableRow
+                      key={`${err.filename ?? ""}-${String(err.lineno ?? 0)}-${index}`}
+                      role="row"
+                      className="max-sm:grid"
+                    >
+                      <TableCell
+                        role="cell"
+                        className="min-w-0 px-2 py-1 font-medium sm:px-3 sm:py-2"
+                      >
+                        <div className="flex items-start gap-2">
+                          <AlertCircle
+                            aria-hidden="true"
+                            className="h-4 w-4 text-destructive mt-0.5 shrink-0"
+                          />
+                          {/* The ledger's fix comes with its error, as REST,
                             MCP and mobile show it (w5/1380). */}
-                        <div className="space-y-1 text-sm">
-                          <p>{err.message}</p>
-                          {err.hint && (
-                            <p className="font-normal text-muted-foreground">
-                              {err.hint}
-                            </p>
+                          <div className="min-w-0 space-y-1 wrap-anywhere text-sm">
+                            <p>{err.message}</p>
+                            {err.hint && (
+                              <p className="font-normal text-muted-foreground">
+                                {err.hint}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell
+                        role="cell"
+                        className="min-w-0 px-2 pb-1 pt-0 sm:px-3 sm:py-2"
+                      >
+                        <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <FileText
+                            aria-hidden="true"
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                          />
+                          {err.filename ? (
+                            // The source location is the row's only action, so it
+                            // is a real link: keyboard users reach it, and
+                            // ⌘/Ctrl-click opens it in a new tab (w5/1238).
+                            <Link
+                              to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
+                              params={{
+                                ledgerOwner,
+                                ledgerName,
+                                branch: "main",
+                                _splat: err.filename,
+                              }}
+                              search={{
+                                editMode: true,
+                                lineNumber: err.lineno || undefined,
+                              }}
+                              dir="auto"
+                              aria-label={
+                                lineLabel
+                                  ? `${err.filename}, ${lineLabel}`
+                                  : undefined
+                              }
+                              className="min-w-0 rounded wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span>
+                                {err.filename
+                                  .split("/")
+                                  .map((segment, index, segments) => (
+                                    <Fragment key={index}>
+                                      <span className="max-sm:inline-block max-sm:max-w-full max-sm:align-top">
+                                        {segment}
+                                        {index < segments.length - 1 && "/"}
+                                      </span>
+                                      {index < segments.length - 1 && <wbr />}
+                                    </Fragment>
+                                  ))}
+                              </span>
+                              {inlineLine}
+                            </Link>
+                          ) : (
+                            <span className="min-w-0 wrap-anywhere">
+                              {t("page.errors.unknownFile")}
+                              {inlineLine}
+                            </span>
                           )}
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-1 py-1.5 align-top max-[360px]:px-0.5 sm:px-3 sm:py-2 sm:align-middle">
-                      <div className="flex items-start gap-1 text-sm text-muted-foreground max-[360px]:flex-col sm:gap-2">
-                        <FileText className="mt-0.5 h-4 w-4 shrink-0" />
-                        {err.filename ? (
-                          // The source location is the row's only action, so it
-                          // is a real link: keyboard users reach it, and
-                          // ⌘/Ctrl-click opens it in a new tab (w5/1238).
-                          <Link
-                            to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
-                            params={{
-                              ledgerOwner,
-                              ledgerName,
-                              branch: "main",
-                              _splat: err.filename,
-                            }}
-                            search={{
-                              editMode: true,
-                              lineNumber: err.lineno || undefined,
-                            }}
-                            dir="auto"
-                            className="min-w-0 rounded wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {err.filename.split("/").map((segment, index) => (
-                              <Fragment key={index}>
-                                {index > 0 && (
-                                  <>
-                                    /<wbr />
-                                  </>
-                                )}
-                                {segment}
-                              </Fragment>
-                            ))}
-                          </Link>
-                        ) : (
-                          <span className="min-w-0 wrap-anywhere">
-                            {t("page.errors.unknownFile")}
+                      </TableCell>
+                      <TableCell
+                        role="cell"
+                        className="hidden px-3 py-2 sm:table-cell"
+                      >
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Hash
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0"
+                          />
+                          <span className="whitespace-nowrap">
+                            {lineLabel ?? t("common.unknown")}
                           </span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-1 py-1.5 align-top max-[360px]:px-0.5 sm:px-3 sm:py-2 sm:align-middle">
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground sm:gap-2">
-                        <Hash className="h-4 w-4 shrink-0" />
-                        <span className="whitespace-nowrap">
-                          {err.lineno
-                            ? `${t("page.errors.line")} ${formatUngrouped(err.lineno, i18n.language)}`
-                            : t("common.unknown")}
-                        </span>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
