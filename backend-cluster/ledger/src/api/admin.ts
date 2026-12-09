@@ -2,6 +2,7 @@ import Router from "@koa/router";
 import type { User } from "@/features/gitea/client/gitea-api";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
+import { intPathParam } from "./query-params";
 import { toLedgerPublic } from "./ledgers";
 import { EMPTY_USER_PUBLIC, type UserPublic } from "./serializers";
 
@@ -92,7 +93,7 @@ export function setAdminHandler(router: Router): void {
   router.get("/admin/ledgers/:id", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
     const res = await client.repositories.repoGetById(
-      parseInt(ctx.params.id, 10),
+      intPathParam(ctx.params.id, "id"),
     );
     ctx.body = successResponse(
       toLedgerPublic(res.data as Parameters<typeof toLedgerPublic>[0]),
