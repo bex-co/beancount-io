@@ -99,6 +99,38 @@ it("reports the clone URL copy failure when clipboard writes are denied", async 
   expect(toast.error).toHaveBeenCalledWith("Failed to copy");
 });
 
+it.each(["SSH", "HTTP"])(
+  "confirms a successful %s copy without renaming the button",
+  async (protocol) => {
+    const user = userEvent.setup();
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined);
+    vi.mocked(toast.success).mockClear();
+    render(
+      <MockedProvider>
+        <LedgerCloneUrlMenu ledgerId={LEDGER_ID} />
+      </MockedProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: /git clone/i }));
+    if (protocol === "HTTP") {
+      await user.click(screen.getByRole("tab", { name: "HTTP" }));
+    }
+    const name = `Copy ${protocol} clone URL`;
+    const button = screen.getByRole("button", { name });
+    await user.click(button);
+
+    expect(writeText).toHaveBeenCalledWith(
+      protocol === "SSH" ? ledgerUrls.sshUrl : ledgerUrls.httpUrl,
+    );
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "Copied to clipboard",
+    );
+    expect(button).toHaveAccessibleName(name);
+    expect(button.querySelector(".lucide-check")).toBeInTheDocument();
+  },
+);
+
 describe("LedgerCloneUrlMenu download ZIP failures", () => {
   let openSpy: ReturnType<typeof vi.spyOn>;
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;

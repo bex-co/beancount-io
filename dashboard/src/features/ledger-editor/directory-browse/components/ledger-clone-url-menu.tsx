@@ -74,6 +74,7 @@ export function CloneUrlInput({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      toast.success(t("common.copiedToClipboard"));
       // Clear any existing timer
       if (timerRef.current) {
         clearTimeout(timerRef.current);
