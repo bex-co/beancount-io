@@ -4,6 +4,17 @@ import { useFileEditorOptions } from "../use-file-editor-options";
 
 const { matchMedia } = window;
 
+function postingModel(lines: string[]) {
+  return {
+    getModel: () => ({
+      getLanguageId: () => "beancount",
+      getLinesContent: () => lines,
+      getOptions: () => ({ tabSize: 2 }),
+    }),
+    getVisibleColumnFromPosition: ({ column }: { column: number }) => column,
+  };
+}
+
 /** The options on a device: its width, and whether it has a mouse. */
 function optionsOn(width: number, mouse: boolean, language = "beancount") {
   window.matchMedia = ((query: string) => ({
@@ -50,6 +61,7 @@ describe("useFileEditorOptions", () => {
     let columns = 80;
     let relayout = () => {};
     const editor = {
+      ...postingModel(["  Assets:Cash".padEnd(49) + "-183649.42 USD"]),
       getLayoutInfo: () => ({ viewportColumn: columns }),
       onDidLayoutChange: (listener: () => void) => {
         relayout = listener;
@@ -68,6 +80,45 @@ describe("useFileEditorOptions", () => {
     for (const width of [62, 61, 60, 59]) expect(wrapAt(width)).toBe(48);
     expect(wrapAt(58)).toBe(58);
     expect(wrapAt(35)).toBe(35);
+  });
+
+  it.each([
+    [36, "  Assets:Cash              -60.00 USD", "bounded"],
+    [38, "  Assets:Cash                -60.00 USD", "bounded"],
+    [40, "  Assets:Cash                  -60.00 USD", "bounded"],
+    [33, "  Assets:US:BofA:Checking".padEnd(50) + "-3490.52 VACHR", "on"],
+  ] as const)("protects the posting at %s columns", (columns, line, wrap) => {
+    const { result } = renderHook(() => useFileEditorOptions("beancount"));
+    const editor = {
+      ...postingModel([line]),
+      getLayoutInfo: () => ({ viewportColumn: columns }),
+    };
+    act(() => result.current.watchWidth(editor as never));
+    expect(result.current.options.wordWrap).toBe(wrap);
+    if (wrap === "on") {
+      expect(result.current.options.wrappingIndent).toBe("same");
+    }
+  });
+
+  it("rechecks the posting when the model content changes", async () => {
+    const { result } = renderHook(() => useFileEditorOptions("beancount"));
+    const lines = ["  Assets:Cash -60.00 USD"];
+    let changed = () => {};
+    const editor = {
+      ...postingModel(lines),
+      getLayoutInfo: () => ({ viewportColumn: 38 }),
+      onDidChangeModelContent: (listener: () => void) => {
+        changed = listener;
+      },
+    };
+    act(() => result.current.watchWidth(editor as never));
+    expect(result.current.options.wordWrap).toBe("on");
+    lines[0] = "  Assets:Cash                -60.00 USD";
+    await act(async () => {
+      changed();
+      await new Promise(requestAnimationFrame);
+    });
+    expect(result.current.options.wordWrap).toBe("bounded");
   });
 
   it("wraps only at spaces, so never inside an amount", () => {

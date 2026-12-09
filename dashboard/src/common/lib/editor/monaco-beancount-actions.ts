@@ -113,7 +113,7 @@ export function alignAmounts(
  * Inside a string `\` escapes the next character and `"` closes it; outside,
  * `"` opens one and `;` starts a comment that runs to the end of the line.
  */
-function endsInsideString(line: string, inside: boolean): boolean {
+export function endsInsideString(line: string, inside: boolean): boolean {
   for (let i = 0; i < line.length; i += 1) {
     const char = line[i];
     if (inside) {
