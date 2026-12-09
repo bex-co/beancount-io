@@ -105,6 +105,10 @@ import type { DirectiveLimitOptions } from "@/core/directive-limit";
 import { entryCommitMessage } from "@/features/ledger/utils/commit-message";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
 import {
+  plaintextJournalRoots,
+  rootOptionLines,
+} from "./plaintext-journal-roots";
+import {
   atLinesBeforeEdits,
   projectNewLedgerErrors,
   refuseProjectedErrors,
@@ -865,15 +869,20 @@ export class LedgerJournalService implements ILedgerJournalService {
   ) {}
 
   private async loadSnapshot(
-    ledgerId: string,
-    userId: string | undefined,
+    {
+      files,
+      entryPoint,
+      repoPaths,
+      managedPricePaths,
+    }: LoadedLedgerWithManagedPrices,
     filter?: string,
+    includeSourceDetails = false,
   ) {
-    const { files, entryPoint, repoPaths, managedPricePaths } =
-      await this.loadFileMap(ledgerId, userId);
     const snapshot = await parseLedgerFiles(files, entryPoint, {
       repoPaths,
-      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
+      ...((includeSourceDetails || filterUsesSourceLocations(filter)) && {
+        includeSourceDetails: true,
+      }),
     });
     // The WASM does not surface `name_*` overrides; recover the real report root
     // names (and the derived clamp account names) from the raw entry-point source
@@ -1195,7 +1204,10 @@ export class LedgerJournalService implements ILedgerJournalService {
       defaultLimit: 20,
       maxLimit: 1000,
     });
-    const snapshot = await this.loadSnapshot(ledgerId, userId, query?.filter);
+    const snapshot = await this.loadSnapshot(
+      await this.loadFileMap(ledgerId, userId),
+      query?.filter,
+    );
 
     // Assign occurrence-disambiguated entry IDs over the FULL unfiltered stream
     // (the same stream `getContext`/`findEntrySlice` resolve against), so a
@@ -1381,7 +1393,16 @@ export class LedgerJournalService implements ILedgerJournalService {
   }): Promise<PlaintextJournalResult> {
     const { ledgerId, userId, query } = params;
     const { limit, offset } = journalPage(query, {});
-    const snapshot = await this.loadSnapshot(ledgerId, userId, query?.filter);
+    const ledger = await this.loadFileMap(ledgerId, userId);
+    const rootPlan = plaintextJournalRoots(
+      filesAsStockLexes(ledger.files),
+      ledger.entryPoint,
+    );
+    const snapshot = await this.loadSnapshot(
+      ledger,
+      query?.filter,
+      rootPlan.needsSource,
+    );
     const filtered = await this.clampForJournal(snapshot.directives, {
       account: query?.account || undefined,
       filter: query?.filter || undefined,
@@ -1397,6 +1418,14 @@ export class LedgerJournalService implements ILedgerJournalService {
       .replace(/\\/g, "\\\\")
       .replace(/"/g, '\\"');
     const roots = snapshot.reportAccounts.roots;
+    const originalRoots = {
+      name_assets: roots.assets,
+      name_liabilities: roots.liabilities,
+      name_equity: roots.equity,
+      name_income: roots.income,
+      name_expenses: roots.expenses,
+    };
+    const originalRootLines = rootOptionLines(originalRoots);
     let content = ";; -*- mode: org; mode: beancount; -*-\n\n";
     content += `option "title" "${title} - Journal Export"\n\n`;
     for (const currency of snapshot.options.operating_currencies) {
@@ -1407,11 +1436,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     // beancount defaults would make a ledger that renames a root — e.g.
     // `option "name_assets" "Actif"` — export an INVALID file where every
     // `Actif:*` posting fails validation (E1005) on re-parse.
-    content += `\noption "name_assets" "${roots.assets}"\n`;
-    content += `option "name_liabilities" "${roots.liabilities}"\n`;
-    content += `option "name_equity" "${roots.equity}"\n`;
-    content += `option "name_income" "${roots.income}"\n`;
-    content += `option "name_expenses" "${roots.expenses}"\n`;
+    content += `\n${originalRootLines}`;
     // The tolerance and booking options too, and the `open` of each account
     // that names its own booking method, since `auto_accounts` opens the rest
     // with the default: without them a ledger that checks clean exported text
@@ -1433,10 +1458,22 @@ export class LedgerJournalService implements ILedgerJournalService {
           quotedMeta &&
           ((key, value) => quotedMeta(directive.date, key, value)),
       });
+    let activeRoots = originalRoots;
+    let switchedRoots = false;
+    const append = (directive: DirectiveJson) => {
+      const needed = rootPlan.forDirective(directive, originalRoots);
+      const switches = rootOptionLines(needed, activeRoots);
+      if (switches) {
+        content += `${switches}\n`;
+        activeRoots = needed;
+        switchedRoots = true;
+      }
+      content += textOf(directive);
+    };
     const bookingOpens = snapshot.directives.filter(
       (directive) => directive.type === "open" && directive.booking,
     );
-    for (const open of bookingOpens) content += textOf(open);
+    for (const open of bookingOpens) append(open);
     if (bookingOpens.length > 0) content += "\n";
 
     const exported = plaintextExportDirectives(filtered, {
@@ -1452,7 +1489,13 @@ export class LedgerJournalService implements ILedgerJournalService {
       limit === undefined
         ? exported.slice(offset)
         : exported.slice(offset, offset + limit);
-    for (const directive of page) content += `${textOf(directive)}\n`;
+    for (const directive of page) {
+      append(directive);
+      content += "\n";
+    }
+    // The parser uses the roots in force at each entry, while booking and
+    // reports use the entry file's final options after the whole file is read.
+    if (switchedRoots) content += originalRootLines;
 
     return {
       content,
@@ -1475,7 +1518,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     const withChildren =
       query.with_children !== undefined ? query.with_children : true;
 
-    const snapshot = await this.loadSnapshot(ledgerId, userId, query.filter);
+    const snapshot = await this.loadSnapshot(
+      await this.loadFileMap(ledgerId, userId),
+      query.filter,
+    );
     // An explicit conversion is held to the statements' rule (w23-routine/156): a
     // typo, a case variant or a currency the ledger never names was ignored
     // and answered the units view as if it had been honoured (w1/204).

@@ -27,6 +27,7 @@ import {
   countLedgerDirectives,
   countLedgerDirectivesInProcess,
   createBookedBlockParser,
+  deriveReportAccounts,
   entriesCountPerType,
   findEntrySlice,
   findEntrySliceWithFullLedger,
@@ -3041,6 +3042,75 @@ async function verifyPlaintextExportValidityOptions(): Promise<void> {
   );
 }
 
+/** Each include's parser roots apply until its next option change (w5/1496). */
+async function verifyPlaintextExportRoots(): Promise<void> {
+  const files = {
+    "main.bean": `option "operating_currency" "USD"
+include "bank.bean"
+include "salary.bean"
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Income:Salary USD
+2026-02-01 * "Main file"
+  Assets:Cash  100.00 USD
+  Income:Salary
+2026-11-01 * "Main again"
+  Assets:Cash  120.00 USD
+  Income:Salary
+`,
+    "bank.bean": `option "name_assets" "Vermögen"
+2026-01-01 open Vermögen:Bank USD "NONE"
+2026-06-01 * "Renamed bank"
+  Vermögen:Bank  3000.00 USD
+  Income:Salary
+`,
+    "salary.bean": `option "name_income" "Vermögen"
+2026-01-01 open Vermögen:Salary USD "NONE"
+2026-10-01 * "Renamed salary"
+  Assets:Cash  50.00 USD
+  Vermögen:Salary
+`,
+  };
+  const source = await parseLedgerFiles(files, "main.bean");
+  deepStrictEqual(source.errors, []);
+  const journal = new LedgerJournalService(
+    fileMapRepoFactory(files) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/export-roots", userId: undefined };
+  const transactions = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((entry) =>
+      entry.type === "transaction"
+        ? [[entry.date, entry.narration, entry.postings]]
+        : [],
+    );
+  const rootsOf = (text: string) =>
+    deriveReportAccounts({ source: text, operatingCurrencies: ["USD"] }).roots;
+  for (const query of [undefined, { filter: "Renamed" }]) {
+    const { content, total } = await journal.plaintextJournal({
+      ...params,
+      query,
+    });
+    const reloaded = await parseLedgerFiles(
+      { "export.bean": content },
+      "export.bean",
+    );
+    const originalTransactions = transactions(
+      filterDirectives(source.directives, { filter: query?.filter }),
+    );
+    // The WASM warns on repeated options. Stock applies them in order.
+    deepStrictEqual(
+      reloaded.errors.filter((error) => error.severity === "error"),
+      [],
+    );
+    deepStrictEqual(total, originalTransactions.length);
+    deepStrictEqual(transactions(reloaded.directives), originalTransactions);
+    deepStrictEqual(rootsOf(content), rootsOf(files["main.bean"]));
+  }
+  console.log(
+    "✓ the plaintext export reloads with each file's roots and restores the entry file's options (w5/1496)",
+  );
+}
+
 /**
  * w31-routine/257: the engine's parse turns a number or a date in metadata into
  * text, and the export wrote every number- or date-shaped value bare. A
@@ -6012,6 +6082,7 @@ async function main(): Promise<void> {
   await verifyTrialBalanceRounding();
   await verifyWindowedPlaintextExport();
   await verifyPlaintextExportValidityOptions();
+  await verifyPlaintextExportRoots();
   await verifyPlaintextExportMetadataQuoting();
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();

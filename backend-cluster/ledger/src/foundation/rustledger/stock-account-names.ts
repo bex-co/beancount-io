@@ -47,13 +47,18 @@ import { withStockLines } from "./stock-lines";
  */
 
 /** Beancount's root names, by the option that renames each. */
-const DEFAULT_ROOTS: Readonly<Record<string, string>> = {
+export const DEFAULT_ROOTS = {
   name_assets: "Assets",
   name_liabilities: "Liabilities",
   name_equity: "Equity",
   name_income: "Income",
   name_expenses: "Expenses",
-};
+} as const;
+
+export type RootAccountOption = keyof typeof DEFAULT_ROOTS;
+
+const isRootAccountOption = (name: string): name is RootAccountOption =>
+  Object.hasOwn(DEFAULT_ROOTS, name);
 
 /** The options Beancount checks with `is_valid_leaf`. */
 const LEAF_OPTIONS: ReadonlySet<string> = new Set([
@@ -153,7 +158,7 @@ function accountOptions(source: string): AccountOption[] {
   for (const match of source.matchAll(OPTION_OR_TOKEN_RE)) {
     if (match[1] === undefined) continue;
     const name = decodeStringLiteral(match[1]);
-    const root = Object.hasOwn(DEFAULT_ROOTS, name);
+    const root = isRootAccountOption(name);
     if (!root && !LEAF_OPTIONS.has(name)) continue;
     for (; scanned < match.index; scanned += 1) {
       if (source.charCodeAt(scanned) === 10) line += 1;
@@ -171,6 +176,13 @@ function accountOptions(source: string): AccountOption[] {
   return found;
 }
 
+/** Valid parser root changes in one file, in one-based source line order. */
+export function accountRootChanges(source: string) {
+  return accountOptions(source).flatMap(({ line, name, value, valid }) =>
+    valid && isRootAccountOption(name) ? [{ line: line + 1, name, value }] : [],
+  );
+}
+
 /**
  * `source` with each `name_*` option whose value stock refuses blanked, its
  * line break kept, so the engine keeps the root stock keeps: the one an
@@ -184,7 +196,7 @@ export function withStockRootOptions(source: string): string {
   let rewritten: string | undefined;
   let end = 0;
   for (const option of accountOptions(source)) {
-    if (option.valid || !Object.hasOwn(DEFAULT_ROOTS, option.name)) continue;
+    if (option.valid || !isRootAccountOption(option.name)) continue;
     rewritten = `${rewritten ?? ""}${source.slice(end, option.at)}`;
     end = option.at + option.length;
   }
@@ -216,26 +228,26 @@ function stockFindings(source: string): Finding[] {
     return [];
   }
   const findings: Finding[] = [];
-  const roots = { ...DEFAULT_ROOTS };
+  const roots: Record<RootAccountOption, string> = { ...DEFAULT_ROOTS };
   let names = new Set(Object.values(roots));
   let next = 0;
   /** Apply, and report, the options above `line`. */
   const applyOptionsBefore = (line: number) => {
     for (; next < options.length && options[next]!.line < line; next += 1) {
-      const option = options[next]!;
-      const root = Object.hasOwn(DEFAULT_ROOTS, option.name);
-      if (option.valid) {
+      const { name, value, valid, line: optionLine } = options[next]!;
+      const root = isRootAccountOption(name);
+      if (valid) {
         if (root) {
-          roots[option.name] = option.value;
+          roots[name] = value;
           names = new Set(Object.values(roots));
         }
         continue;
       }
       findings.push({
-        line: option.line,
+        line: optionLine,
         column: 0,
-        message: `Error for option '${option.name}': Invalid ${root ? "root" : "leaf"} account name: ${pythonStringRepr(option.value)}`,
-        leaf: root ? undefined : option.value,
+        message: `Error for option '${name}': Invalid ${root ? "root" : "leaf"} account name: ${pythonStringRepr(value)}`,
+        leaf: root ? undefined : value,
       });
     }
   };
@@ -287,10 +299,10 @@ function stockTakesAccountAt(
   if (colon < 0 || !FIRST_PART_START_RE.test(account.slice(colon + 1))) {
     return false;
   }
-  const roots = { ...DEFAULT_ROOTS };
+  const roots: Record<RootAccountOption, string> = { ...DEFAULT_ROOTS };
   for (const option of options) {
     if (option.line >= line) break;
-    if (option.valid && Object.hasOwn(roots, option.name)) {
+    if (option.valid && isRootAccountOption(option.name)) {
       roots[option.name] = option.value;
     }
   }

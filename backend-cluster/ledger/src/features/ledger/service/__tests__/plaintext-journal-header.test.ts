@@ -1,6 +1,6 @@
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
-import type { DirectiveJson } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 
 // The WASM engine cannot boot under jest: the parse is scripted, and what is
 // under test is the header the export writes from the entry file's options
@@ -35,17 +35,18 @@ const sale = {
     { account: "Assets:Broker", units: { number: "-1", currency: "QAFX" } },
     { account: "Assets:Cash" },
   ],
-} as unknown as DirectiveJson;
+} as unknown as Extract<DirectiveJson, { type: "transaction" }>;
 
 const exportOf = async (
-  source: string,
+  source: string | FileMap,
   directives: DirectiveJson[],
   query?: { limit?: number; offset?: number },
 ) => {
+  const files = typeof source === "string" ? { "main.bean": source } : source;
   (loadCachedFileMapForRepo as jest.Mock).mockResolvedValue({
-    files: { "main.bean": source },
+    files,
     entryPoint: "main.bean",
-    repoPaths: ["main.bean"],
+    repoPaths: Object.keys(files),
     managedPrices: [],
     managedPricePaths: [],
   });
@@ -61,18 +62,20 @@ const exportOf = async (
   return content;
 };
 
+const DEFAULT_ROOT_OPTIONS = `option "name_assets" "Assets"
+option "name_liabilities" "Liabilities"
+option "name_equity" "Equity"
+option "name_income" "Income"
+option "name_expenses" "Expenses"
+`;
+
 const DEFAULT_HEADER = `;; -*- mode: org; mode: beancount; -*-
 
 option "title" "Books - Journal Export"
 
 option "operating_currency" "USD"
 
-option "name_assets" "Assets"
-option "name_liabilities" "Liabilities"
-option "name_equity" "Equity"
-option "name_income" "Income"
-option "name_expenses" "Expenses"
-plugin "beancount.plugins.auto_accounts"
+${DEFAULT_ROOT_OPTIONS}plugin "beancount.plugins.auto_accounts"
 
 `;
 
@@ -86,9 +89,54 @@ describe("plaintextJournal header", () => {
       open("Assets:Cash"),
       sale,
     ]);
-    expect(content.startsWith(`${DEFAULT_HEADER}2026-11-04 * "sell"`)).toBe(
-      true,
+    expect(content).toBe(`${DEFAULT_HEADER}2026-11-04 * "sell"
+  Assets:Broker                                          -1 QAFX
+  Assets:Cash
+
+`);
+  });
+
+  const splitFiles = {
+    "main.bean": 'include "renamed.bean"\n',
+    "renamed.bean": 'option "name_assets" "Vermögen"\n',
+  };
+  const incomeAndSavings = {
+    ...sale,
+    narration: "salary",
+    postings: [
+      { account: "Vermögen:Bank", units: { number: "100", currency: "USD" } },
+      { account: "Income:Salary", units: { number: "-100", currency: "USD" } },
+    ],
+  };
+
+  it("assigns roots for booking opens and switches between pages independently", async () => {
+    const directives = [open("Vermögen:Bank", "NONE"), incomeAndSavings, sale];
+    const first = await exportOf(splitFiles, directives, { limit: 1 });
+    expect(first).toContain(
+      'option "name_assets" "Vermögen"\n\n2026-11-01 open Vermögen:Bank',
     );
+    expect(first).toMatch(/"NONE"\n\n2026-11-04 \* "salary"/);
+    expect(first.endsWith(DEFAULT_ROOT_OPTIONS)).toBe(true);
+    const second = await exportOf(splitFiles, directives, {
+      limit: 1,
+      offset: 1,
+    });
+    expect(second).toMatch(
+      /"NONE"\n\noption "name_assets" "Assets"\n\n2026-11-04 \* "sell"/,
+    );
+  });
+
+  it("refuses incompatible roots in a selected entry and names its accounts", async () => {
+    const incompatible = {
+      ...incomeAndSavings,
+      postings: [incomeAndSavings.postings[0]!, sale.postings[0]!],
+    };
+    await expect(exportOf(splitFiles, [incompatible])).rejects.toThrow(
+      /Assets:Broker, Vermögen:Bank/,
+    );
+    await expect(
+      exportOf(splitFiles, [sale, incompatible], { limit: 1 }),
+    ).resolves.toContain('2026-11-04 * "sell"');
   });
 
   it("writes the tolerance and booking options the entry file sets", async () => {
