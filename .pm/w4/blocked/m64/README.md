@@ -47,4 +47,4 @@
 
 ## Scope and dedupe
 
-[w5/1421](../../../w5/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../../w5/1240.md) (duplicate landmarks) and [w5/1317](../../../w5/1317.md) (collapsed branches reopening) stay in w5.
+[w5/1421](../../../w5/blocked/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../../w5/1240.md) (duplicate landmarks) and [w5/1317](../../../w5/1317.md) (collapsed branches reopening) stay in w5.
