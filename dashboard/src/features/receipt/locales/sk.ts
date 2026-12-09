@@ -50,6 +50,10 @@ const skReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Tento súbor je prázdny",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "Súbor je príliš veľký. Maximálna veľkosť je 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

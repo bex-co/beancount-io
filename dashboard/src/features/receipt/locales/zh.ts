@@ -48,6 +48,10 @@ const zhReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "此文件为空",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "文件过大，最大支持 5MB。",
     description: "Validation error when uploaded file exceeds 5MB size limit",

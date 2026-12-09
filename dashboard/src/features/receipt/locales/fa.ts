@@ -49,6 +49,10 @@ const faReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "این فایل خالی است",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "فایل بیش از حد بزرگ است. حداکثر اندازه 5MB است.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

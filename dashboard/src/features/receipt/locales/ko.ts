@@ -43,6 +43,10 @@ const koReceipt: Record<string, TranslationEntry> = {
     message: "다시 시도",
     description: "Button text to retry after an error",
   },
+  "receipt.upload.emptyFile": {
+    message: "빈 파일입니다",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "파일이 너무 큽니다. 최대 크기는 5MB입니다.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

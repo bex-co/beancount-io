@@ -50,6 +50,10 @@ const bgReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Файлът е празен",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "Файлът е твърде голям. Максималният размер е 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

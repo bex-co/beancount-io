@@ -50,6 +50,10 @@ const nlReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Dit bestand is leeg",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "Het bestand is te groot. De maximale grootte is 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

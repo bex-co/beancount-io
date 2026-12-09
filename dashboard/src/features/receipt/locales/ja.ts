@@ -43,6 +43,10 @@ const jaReceipt: Record<string, TranslationEntry> = {
     message: "再試行",
     description: "Button text to retry after an error",
   },
+  "receipt.upload.emptyFile": {
+    message: "このファイルは空です",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "ファイルが大きすぎます。最大サイズは5MBです。",
     description: "Validation error when uploaded file exceeds 5MB size limit",

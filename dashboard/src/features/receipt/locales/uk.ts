@@ -50,6 +50,10 @@ const ukReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Файл порожній",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "Файл завеликий. Максимальний розмір — 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

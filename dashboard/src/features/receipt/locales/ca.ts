@@ -50,6 +50,10 @@ const caReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Aquest fitxer és buit",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "El fitxer és massa gran. La mida màxima és de 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

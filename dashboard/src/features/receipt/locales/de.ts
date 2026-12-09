@@ -50,6 +50,10 @@ const deReceipt: Record<string, TranslationEntry> = {
   },
 
   // Upload Zone
+  "receipt.upload.emptyFile": {
+    message: "Diese Datei ist leer",
+    description: "Message when an uploaded receipt has no bytes",
+  },
   "receipt.upload.fileTooLarge": {
     message: "Die Datei ist zu groß. Die maximale Größe beträgt 5MB.",
     description: "Validation error when uploaded file exceeds 5MB size limit",

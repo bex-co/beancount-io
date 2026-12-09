@@ -41,6 +41,11 @@ export function ReceiptUploadZone({
         return;
       }
 
+      if (file.size === 0) {
+        setValidationError(t("receipt.upload.emptyFile"));
+        return;
+      }
+
       setSelectedFile(file);
       onFileAccepted(file);
     },

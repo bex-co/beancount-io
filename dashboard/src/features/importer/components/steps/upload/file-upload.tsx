@@ -8,6 +8,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useCSVParser } from "../../../hooks/use-csv-parser";
 import type { CSVParseResult } from "../../../types";
 import {
+  detectFileFormat,
   imageFile,
   READABLE_IMAGE_EXTENSIONS,
   READABLE_IMAGE_TYPES,
@@ -79,6 +80,12 @@ export function FileUpload({ onParsed, onFileSelected }: FileUploadProps) {
               })
             : t("importer.upload.unsupportedFormatError"),
         );
+        return;
+      }
+
+      // CSV already refuses empty files locally with guidance for bank exports.
+      if (file.size === 0 && detectFileFormat(file) !== "csv") {
+        setRejection(t("importer.error.emptyFile"));
         return;
       }
 

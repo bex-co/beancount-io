@@ -44,6 +44,24 @@ function choose(container: HTMLElement, file: File) {
 const bytes = (megabytes: number) => new Uint8Array(megabytes * 1024 * 1024);
 
 describe("choosing a refused file again on Upload Receipt (w5/1313)", () => {
+  it("refuses an empty receipt before handing it to upload", () => {
+    const onFileAccepted = vi.fn();
+    const { container } = render(
+      <ReceiptUploadZone onFileAccepted={onFileAccepted} isUploading={false} />,
+    );
+
+    const empty = choose(
+      container,
+      new File([], "qa-receipt.png", { type: "image/png" }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "receipt.upload.emptyFile",
+    );
+    expect(onFileAccepted).not.toHaveBeenCalled();
+    expect(empty()).toBe("");
+  });
+
   it("checks the file as it is now, at the same path", () => {
     const onFileAccepted = vi.fn();
     const { container } = render(

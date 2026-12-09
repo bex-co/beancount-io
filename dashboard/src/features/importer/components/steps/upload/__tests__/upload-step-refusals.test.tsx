@@ -97,6 +97,26 @@ describe("UploadStep refusals", () => {
     expect(screen.queryByText("importer.error.emptyFile")).toBeNull();
   });
 
+  it.each([
+    ["statement.ofx", "application/x-ofx"],
+    ["statement.qfx", "application/x-ofx"],
+    ["statement.pdf", "application/pdf"],
+    ["statement.png", "image/png"],
+  ])("refuses an empty %s on the upload step", async (name, type) => {
+    const onParseComplete = vi.fn();
+    const { container } = render(
+      <UploadStep onParseComplete={onParseComplete} />,
+    );
+
+    upload(container, new File([], name, { type }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "importer.error.emptyFile",
+    );
+    expect(parseLLMFile).not.toHaveBeenCalled();
+    expect(onParseComplete).not.toHaveBeenCalled();
+  });
+
   it.each(["statement.xlsx", "statement.xls", "budget.numbers"])(
     "refuses %s in the page, naming how to save it as CSV",
     async (name) => {
