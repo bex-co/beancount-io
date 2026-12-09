@@ -205,7 +205,9 @@ describe("a fiscal period under an unreadable option (w31-routine/326)", () => {
       begin: "2025-01-01",
       end: "2026-01-01",
     });
-    expect(parseDateRange("FY2026 garbage", unreadable, TODAY)).toBeUndefined();
+    expect(() => parseDateRange("FY2026 garbage", unreadable, TODAY)).toThrow(
+      /^Failed to parse date: FY2026 garbage — time takes a year/,
+    );
   });
 
   it("answers FY2026 by the year end once it reads", () => {

@@ -294,18 +294,14 @@ export class LedgerDataService implements ILedgerDataService {
     fiscalYearEnd?: FiscalYearEndOption,
   ): IntervalWindow | undefined {
     if (!time) return undefined;
-    let range: IntervalWindow | undefined;
     try {
-      range = parseDateRange(time, fiscalYearEnd);
+      return parseDateRange(time, fiscalYearEnd);
     } catch (error) {
       if (error instanceof TimeFilterParseError) {
         throw new BadUserInputError(error.message);
       }
       throw error;
     }
-    if (!range)
-      throw new BadUserInputError(new TimeFilterParseError(time).message);
-    return range;
   }
 
   /** Apply Fava `get_filtered`, mapping a bad `time` string to a 400. */

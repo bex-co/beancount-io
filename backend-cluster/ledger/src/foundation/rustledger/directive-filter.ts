@@ -1352,8 +1352,7 @@ export function isIsoDate(date: string): boolean {
  * A date expression that names no range: bad syntax, a day or week that does
  * not exist, a date outside 0001-9999, or a range that ends before it begins.
  * Fava raises `ParseError`/`InvalidDateRangeError`; {@link parseDateRange}
- * returns `undefined`, which every caller turns into a
- * {@link TimeFilterParseError}.
+ * turns it into a {@link TimeFilterParseError} with the cause when known.
  */
 class DateExpressionError extends Error {}
 
@@ -1369,7 +1368,14 @@ const DATE_MAX: CalendarDay = { year: 9999, month: 12, day: 31 };
 
 /** `datetime.date(year, month, day)`, which refuses a day that does not exist. */
 function calendarDay(year: number, month: number, day: number): CalendarDay {
-  if (!isCalendarDate(year, month, day)) throw new DateExpressionError();
+  if (month < 1 || month > 12) {
+    throw new DateExpressionError("month must be in 1..12");
+  }
+  if (!isCalendarDate(year, month, day)) {
+    throw new DateExpressionError(
+      year >= 1 && year <= 9999 ? "day is out of range for month" : undefined,
+    );
+  }
   return { year, month, day };
 }
 
@@ -1417,7 +1423,9 @@ function isoWeekMonday(year: number, week: number): CalendarDay {
   // in a leap year.
   const weeks =
     january1 === 3 || (january1 === 2 && isLeapYear(year)) ? 53 : 52;
-  if (week < 1 || week > weeks) throw new DateExpressionError();
+  if (week < 1 || week > weeks) {
+    throw new DateExpressionError(`Invalid week: ${week}`);
+  }
   return shiftDays(january4, (week - 1) * 7 - weekday(january4));
 }
 
@@ -1720,10 +1728,14 @@ class DateExpressionParser {
     if (this.atSeparator()) {
       this.advance();
       const [, end] = periodRange(this.period());
-      if (compareDays(range[0], end) >= 0) throw new DateExpressionError();
       range = [range[0], end];
     }
     if (this.pos < this.tokens.length) throw new DateExpressionError();
+    if (compareDays(range[0], range[1]) >= 0) {
+      throw new DateExpressionError(
+        "the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12",
+      );
+    }
     return range;
   }
 
@@ -1802,8 +1814,8 @@ class DateExpressionParser {
 
 /**
  * Port of Fava 1.31's `parse_date` (`fava/util/date_parser.py`). Returns
- * `[begin, end)` as `YYYY-MM-DD` strings, or `undefined` where Fava raises:
- * an empty or unparseable expression, a period that does not exist, or a
+ * `[begin, end)` as `YYYY-MM-DD` strings. Throws `TimeFilterParseError` for an
+ * empty or unparseable expression, a period that does not exist, or a
  * reversed range. It answers two expressions Fava refuses, both of which the
  * older grammar read and `bea` still reads: `to` as a range separator
  * (`2016 to 2017`), and a quarter of a fiscal year that starts in year 0
@@ -1818,7 +1830,7 @@ export function parseDateRange(
   input: string,
   fiscalYearEnd?: FiscalYearEndOption,
   today?: string,
-): DateRange | undefined {
+): DateRange {
   const [year, month, day] = (today ?? localTodayStr())
     .split("-")
     .map((part) => Number.parseInt(part, 10));
@@ -1832,7 +1844,14 @@ export function parseDateRange(
       calendarDay(year, month, day),
     ).parse();
   } catch (error) {
-    if (error instanceof DateExpressionError) return undefined;
+    if (error instanceof DateExpressionError) {
+      throw new TimeFilterParseError(
+        input,
+        error.message
+          ? `Failed to parse date: ${input} — ${error.message}`
+          : undefined,
+      );
+    }
     throw error;
   }
   // Fava reads a fiscal period under the calendar year when the option does
@@ -1872,9 +1891,6 @@ function applyTimeFilter(
   today?: string,
 ): DirectiveJson[] {
   const range = parseDateRange(time, fiscalYearEnd, today);
-  if (!range) {
-    throw new TimeFilterParseError(time);
-  }
   // Keep entries in [begin, end). Dates are ISO `YYYY-MM-DD`, so lexicographic
   // string comparison equals chronological comparison.
   return directives.filter(

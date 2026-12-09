@@ -1142,7 +1142,6 @@ export class LedgerJournalService implements ILedgerJournalService {
       });
       if (!opts.time) return filtered;
       const range = parseDateRange(opts.time, opts.fiscalYearEnd);
-      if (!range) throw new TimeFilterParseError(opts.time);
       return clampListingUnbooked(filtered, range.begin, range.end, opts.clamp);
     } catch (error) {
       if (

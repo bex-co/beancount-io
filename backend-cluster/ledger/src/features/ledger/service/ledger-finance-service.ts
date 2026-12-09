@@ -497,7 +497,6 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         };
       }
       const range = parseDateRange(selectors.time, fiscalYearEnd);
-      if (!range) throw new TimeFilterParseError(selectors.time);
       // Thread the derived clamp account names so the synthesized opening/
       // retained-earnings/conversion entries land under the ledger's actual
       // equity root and the income-statement predicate uses the real

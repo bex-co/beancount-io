@@ -1429,17 +1429,38 @@ describe("filterDirectives — TimeFilter (date-range) parity", () => {
       /^Failed to parse date: last year — time takes .* 2016-Q1, 2016-01 .* 2016-01 - 2016-03$/,
     );
   });
+
+  it.each(["2016-12 - 2016-01", "2017 - 2016", "2016-01-31 - 2016-01-01"])(
+    "explains why the Time range %s is refused",
+    (time) => {
+      expect(() => filterDirectives(DIRECTIVES, { time })).toThrow(
+        `Failed to parse date: ${time} — the range ends before it begins. Put the earlier period first`,
+      );
+    },
+  );
+
+  it.each([
+    ["2016-02-30", "day is out of range for month"],
+    ["2016-13", "month must be in 1..12"],
+    ["2016-W53", "Invalid week: 53"],
+    ["2016-Q5", "time takes a year"],
+    ["(", "time takes a year"],
+    ["2017 - 2016 - 2015", "time takes a year"],
+  ])("explains an invalid Time expression %s", (time, explanation) => {
+    expect(() => filterDirectives(DIRECTIVES, { time })).toThrow(
+      `Failed to parse date: ${time} — ${explanation}`,
+    );
+  });
 });
 
 describe("parseDateRange — util/date.parse_date parity", () => {
   for (const value of Object.keys(GOLDEN.parse_date)) {
     const [begin, end] = GOLDEN.parse_date[value];
     it(`parse_date(${JSON.stringify(value)})`, () => {
-      const range = parseDateRange(value);
       if (begin === null || end === null) {
-        expect(range).toBeUndefined();
+        expect(() => parseDateRange(value)).toThrow(TimeFilterParseError);
       } else {
-        expect(range).toEqual({ begin, end });
+        expect(parseDateRange(value)).toEqual({ begin, end });
       }
     });
   }
@@ -1457,10 +1478,7 @@ describe("parseDateRange — util/date.parse_date parity", () => {
     "2024-W99",
     "2024 to 2023",
   ])("rejects impossible or reversed date range %s", (value) => {
-    expect(parseDateRange(value)).toBeUndefined();
-    expect(() => filterDirectives(DIRECTIVES, { time: value })).toThrow(
-      TimeFilterParseError,
-    );
+    expect(() => parseDateRange(value)).toThrow(TimeFilterParseError);
   });
 
   it("accepts leap days and the 53rd ISO week only when they exist", () => {
@@ -1706,16 +1724,12 @@ describe("parseDateRange — fiscal_quarter substitution (util/date parity)", ()
   it("refuses when the fiscal year end does not fall on a month boundary", () => {
     // Fava raises FyeHasNoQuartersError for e.g. FYE 02-15; we surface it as a
     // TimeFilterParseError.
-    expect(
-      parseDateRange("fiscal_quarter", "02-15", "2024-06-15"),
-    ).toBeUndefined();
-    expect(parseDateRange("FY2024-Q1", "02-15")).toBeUndefined();
     expect(() =>
-      filterDirectives(DIRECTIVES, {
-        time: "fiscal_quarter",
-        fiscalYearEnd: "02-15",
-      }),
+      parseDateRange("fiscal_quarter", "02-15", "2024-06-15"),
     ).toThrow(TimeFilterParseError);
+    expect(() => parseDateRange("FY2024-Q1", "02-15")).toThrow(
+      TimeFilterParseError,
+    );
   });
 });
 
@@ -1739,8 +1753,12 @@ describe("parseDateRange — early years (w5/936)", () => {
   });
 
   it("refuses year zero", () => {
-    expect(parseDateRange("0000", undefined, "2026-06-15")).toBeUndefined();
-    expect(parseDateRange("FY0000", undefined, "2026-06-15")).toBeUndefined();
+    expect(() => parseDateRange("0000", undefined, "2026-06-15")).toThrow(
+      TimeFilterParseError,
+    );
+    expect(() => parseDateRange("FY0000", undefined, "2026-06-15")).toThrow(
+      TimeFilterParseError,
+    );
   });
 });
 
@@ -1862,10 +1880,9 @@ describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () =
     "2026 - 2027 - 2028",
     "monthly",
   ])("refuses '%s' as Fava does", (value) => {
-    expect(parseDateRange(value, "12-31", TODAY)).toBeUndefined();
-    expect(() =>
-      filterDirectives(DIRECTIVES, { time: value, today: TODAY }),
-    ).toThrow(TimeFilterParseError);
+    expect(() => parseDateRange(value, "12-31", TODAY)).toThrow(
+      TimeFilterParseError,
+    );
   });
 
   it("keeps `to` as a range separator, which Fava 1.31 dropped", () => {
@@ -1877,7 +1894,9 @@ describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () =
       begin: "2026-12-01",
       end: "2027-04-01",
     });
-    expect(parseDateRange("2026 to 3", "12-31", TODAY)).toBeUndefined();
+    expect(() => parseDateRange("2026 to 3", "12-31", TODAY)).toThrow(
+      TimeFilterParseError,
+    );
   });
 
   it("names the relative forms in its refusal", () => {
@@ -1896,8 +1915,14 @@ describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () =
     expect(corpus.cases.length).toBeGreaterThanOrEqual(2000);
     const differences = corpus.cases.filter(
       ([value, fye, today, begin, end]) => {
-        const range = parseDateRange(value, fye, today);
-        if (begin === null && range && /fy0001\s*-\s*q/i.test(value)) {
+        let range;
+        try {
+          range = parseDateRange(value, fye, today);
+        } catch (error) {
+          if (!(error instanceof TimeFilterParseError)) throw error;
+          return begin !== null;
+        }
+        if (begin === null && /fy0001\s*-\s*q/i.test(value)) {
           // The quarter of a fiscal year that starts in year 0 (w5/932).
           return !range.begin.startsWith("0001-");
         }
@@ -1913,8 +1938,12 @@ describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () =
       begin: "0001-01-01",
       end: "0001-04-01",
     });
-    expect(parseDateRange("FY0001-Q1", "06-30", TODAY)).toBeUndefined();
-    expect(parseDateRange("FY0001", "06-30", TODAY)).toBeUndefined();
+    expect(() => parseDateRange("FY0001-Q1", "06-30", TODAY)).toThrow(
+      TimeFilterParseError,
+    );
+    expect(() => parseDateRange("FY0001", "06-30", TODAY)).toThrow(
+      TimeFilterParseError,
+    );
     expect(parseDateRange("FY0001", "12-31", TODAY)).toEqual({
       begin: "0001-01-01",
       end: "0002-01-01",
