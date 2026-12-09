@@ -48,6 +48,15 @@ const faBql: Record<string, TranslationEntry> = {
     message: "ردیف‌ها: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "پرسمان یک نتیجهٔ متنی برگرداند.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "پرسمان نتیجه‌ای برنگرداند.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "پرسمان ذخیره‌شده «{name}» پیدا نشد.",
     description: "The stored query requested by its {name} does not exist",

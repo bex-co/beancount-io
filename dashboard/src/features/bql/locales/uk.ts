@@ -47,6 +47,15 @@ const ukBql: Record<string, TranslationEntry> = {
     message: "Рядків: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "Запит повернув текст.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "Запит не повернув результатів.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "Збережений запит «{name}» не знайдено.",
     description: "The stored query requested by its {name} does not exist",

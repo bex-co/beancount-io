@@ -47,6 +47,15 @@ const ruBql: Record<string, TranslationEntry> = {
     message: "Строк: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "Запрос вернул текст.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "Запрос не вернул результатов.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "Сохранённый запрос «{name}» не найден.",
     description: "The stored query requested by its {name} does not exist",

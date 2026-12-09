@@ -47,6 +47,15 @@ const enBql: Record<string, TranslationEntry> = {
     message: "Rows: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "Query returned text.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "Query returned no result.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "Stored query “{name}” was not found.",
     description: "The stored query requested by its {name} does not exist",

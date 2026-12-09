@@ -48,6 +48,15 @@ const deBql: Record<string, TranslationEntry> = {
     message: "Zeilen: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "Die Abfrage hat Text zurückgegeben.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "Die Abfrage hat kein Ergebnis geliefert.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "Die gespeicherte Abfrage „{name}“ wurde nicht gefunden.",
     description: "The stored query requested by its {name} does not exist",

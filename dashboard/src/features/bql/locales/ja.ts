@@ -44,6 +44,15 @@ const jaBql: Record<string, TranslationEntry> = {
     message: "行数: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "クエリはテキストを返しました。",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "クエリは結果を返しませんでした。",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "保存済みクエリ「{name}」が見つかりませんでした。",
     description: "The stored query requested by its {name} does not exist",

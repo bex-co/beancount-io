@@ -48,6 +48,15 @@ const frBql: Record<string, TranslationEntry> = {
     message: "Lignes : {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "La requête a renvoyé du texte.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "La requête n’a renvoyé aucun résultat.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "La requête enregistrée « {name} » est introuvable.",
     description: "The stored query requested by its {name} does not exist",

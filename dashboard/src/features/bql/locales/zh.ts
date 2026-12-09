@@ -46,6 +46,15 @@ const zhBql: Record<string, TranslationEntry> = {
     message: "行数：{count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "查询返回了文本。",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "查询未返回结果。",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "找不到已保存的查询“{name}”。",
     description: "The stored query requested by its {name} does not exist",

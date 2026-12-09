@@ -48,6 +48,15 @@ const skBql: Record<string, TranslationEntry> = {
     message: "Riadky: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "Dotaz vrátil text.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "Dotaz nevrátil žiadny výsledok.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "Uložený dopyt „{name}“ sa nenašiel.",
     description: "The stored query requested by its {name} does not exist",

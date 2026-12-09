@@ -43,6 +43,15 @@ const koBql: Record<string, TranslationEntry> = {
     message: "행: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "쿼리가 텍스트를 반환했습니다.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "쿼리가 결과를 반환하지 않았습니다.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "저장된 쿼리 ‘{name}’을(를) 찾을 수 없습니다.",
     description: "The stored query requested by its {name} does not exist",

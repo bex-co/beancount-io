@@ -48,6 +48,15 @@ const nlBql: Record<string, TranslationEntry> = {
     message: "Rijen: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "De query heeft tekst opgeleverd.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "De query heeft geen resultaat opgeleverd.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "De opgeslagen query ‘{name}’ is niet gevonden.",
     description: "The stored query requested by its {name} does not exist",

@@ -48,6 +48,15 @@ const ptBql: Record<string, TranslationEntry> = {
     message: "Linhas: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "A consulta retornou texto.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "A consulta não retornou resultados.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "A consulta salva “{name}” não foi encontrada.",
     description: "The stored query requested by its {name} does not exist",

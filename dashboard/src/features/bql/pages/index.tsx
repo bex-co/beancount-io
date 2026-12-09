@@ -23,6 +23,7 @@ import type * as monacoType from "monaco-editor";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useQueryHistory } from "../hooks/use-query-history";
 import { QueryResultCard } from "../components/query-result-card";
 import { BQL_LANGUAGE_ID, registerBqlLanguage } from "../lib/bql-language";
@@ -115,6 +116,11 @@ export default function LedgerQueryPage() {
   const [executingQueries, setExecutingQueries] = useState<Set<string>>(
     new Set(),
   );
+  const { run: runExecute, pending: submitting } = usePendingAction();
+  const [resultStatus, setResultStatus] = useState<
+    { run: number; message: string }[]
+  >([]);
+  const nextRun = useRef(0);
 
   const ledgerIdRef = useRef(ledgerId);
   ledgerIdRef.current = ledgerId;
@@ -161,13 +167,6 @@ export default function LedgerQueryPage() {
           return;
         }
 
-        if (result.data?.queryShell) {
-          setResultsCache((prev) => ({
-            ...prev,
-            [query]: { data: result.data!.queryShell },
-          }));
-        }
-
         if (result.error) {
           setResultsCache((prev) => ({
             ...prev,
@@ -176,7 +175,12 @@ export default function LedgerQueryPage() {
               error: result.error as Error,
             },
           }));
+          return;
         }
+
+        const data = result.data?.queryShell ?? null;
+        if (data) setResultsCache((prev) => ({ ...prev, [query]: { data } }));
+        return data;
       } catch (err) {
         if (ledgerIdRef.current !== requestLedgerId) {
           return;
@@ -210,14 +214,16 @@ export default function LedgerQueryPage() {
   useEffect(() => {
     setResultsCache({});
     setExecutingQueries(new Set());
+    setResultStatus([]);
     executedQueriesRef.current = new Set();
   }, [ledgerId]);
 
   const submitQuery = useCallback(
-    (rawQuery: string) => {
-      if (!rawQuery.trim()) return;
-
+    async (rawQuery: string) => {
       const q = rawQuery.trim();
+      if (!q) return;
+      const run = ++nextRun.current;
+      setResultStatus([]);
       // Too long a query leaves the address bare rather than unloadable: it
       // still runs and heads the history, which a reload opens instead. The
       // previous query stays out too, or a reload would run what was not
@@ -237,10 +243,21 @@ export default function LedgerQueryPage() {
         ignoreBlocker: true,
       });
 
-      // Execute query
-      void executeQueryAndCache(q);
+      const result = await executeQueryAndCache(q);
+      // Errors already have an alert in their result card. A successful
+      // empty response is null, so it still gets a status message.
+      if (result === undefined || ledgerIdRef.current !== ledgerId) return;
+      const message =
+        result?.resultType === "table" && result.table
+          ? t("bql.rowCount", { count: result.table.rows.length })
+          : result?.resultType === "text" && result.text?.contents
+            ? t("bql.textResultStatus")
+            : t("bql.emptyResultStatus");
+      // A new child announces even when a repeat has the same row count.
+      // If pending requests settle together, both results get a child.
+      setResultStatus((previous) => [...previous, { run, message }]);
     },
-    [navigate, executeQueryAndCache],
+    [navigate, executeQueryAndCache, ledgerId, t],
   );
 
   // Keep the latest submitter for Monaco's one-shot onMount command registration
@@ -276,7 +293,7 @@ export default function LedgerQueryPage() {
   const handleSubmit = () => {
     const text = editorRef.current?.getValue() ?? queryText;
     setQueryText(text);
-    submitQuery(text);
+    void runExecute(() => submitQuery(text));
   };
 
   // Tab leaves the editor (tabFocusMode), but with the suggestion list open
@@ -334,6 +351,11 @@ export default function LedgerQueryPage() {
           ledgerName: ledgerDisplayName ?? ledgerName,
         })}
       />
+      <div role="status" aria-atomic="false" className="sr-only">
+        {resultStatus.map(({ run, message }) => (
+          <p key={run}>{message}</p>
+        ))}
+      </div>
       <div className="overflow-clip rounded-xl border bg-card shadow-sm">
         <div
           className="overflow-hidden"
@@ -353,7 +375,7 @@ export default function LedgerQueryPage() {
                 () => {
                   const text = editor.getValue();
                   setQueryText(text);
-                  submitQueryRef.current(text);
+                  void submitQueryRef.current(text);
                 },
               );
 
@@ -468,13 +490,16 @@ export default function LedgerQueryPage() {
             {t("bql.queryTooLongForAddress")}
           </p>
         )}
-        <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          tabIndex={-1}
+          className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+        >
           <p className="hidden text-xs text-muted-foreground pointer-fine:block">
             {t("bql.queryShortcutHint")}
           </p>
           <Button
             onClick={handleSubmit}
-            loading={executingQueries.size > 0}
+            loading={submitting || executingQueries.size > 0}
             disabled={!queryText.trim()}
             className="w-full sm:ms-auto sm:w-auto sm:min-w-36 pointer-coarse:min-h-11"
           >

@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as apolloClient from "@apollo/client/react";
 import {
@@ -83,7 +84,8 @@ vi.mock("@apollo/client/react", () => ({
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
-    t: (key: string) => key,
+    t: (key: string, params?: { count?: number }) =>
+      key === "bql.rowCount" ? `Rows: ${params?.count}` : key,
   }),
 }));
 
@@ -337,6 +339,120 @@ describe("LedgerQueryPage", () => {
       monacoHarness.KeyModCtrlCmd | monacoHarness.KeyCodeEnter,
     );
     expect(screen.getByText("bql.queryShortcutHint")).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      name: "success",
+      response: { data: { queryShell: tableResult([["Assets:Cash"]]) } },
+    },
+    { name: "error", response: { error: new Error("Query was refused") } },
+  ])(
+    "hands focus back to Execute Query after $name",
+    async ({ name, response }) => {
+      const pending = Promise.withResolvers<typeof response>();
+      mockExecuteQuery.mockReturnValue(pending.promise);
+      renderPage();
+      const user = userEvent.setup();
+      const execute = screen.getByRole("button", { name: "bql.executeQuery" });
+      execute.focus();
+      await user.keyboard("{Enter}");
+      expect(execute).toBeDisabled();
+      // A browser blurs a button that becomes disabled. JSDOM keeps its focus.
+      if (document.activeElement === execute) execute.blur();
+
+      await act(async () => pending.resolve(response));
+
+      expect(execute).toHaveFocus();
+      const status = screen.getByRole("status");
+      if (name === "error") {
+        expect(status).toBeEmptyDOMElement();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Query was refused",
+        );
+      } else {
+        expect(status).toHaveTextContent(/^Rows: 1$/);
+      }
+    },
+  );
+
+  it("announces the same shortcut result again while keeping focus in the editor", async () => {
+    mockSuccessfulQuery("select narration limit 3", [
+      ["One"],
+      ["Two"],
+      ["Three"],
+    ]);
+    renderPage();
+    const editor = screen.getByTestId("bql-editor");
+    fireEvent.change(editor, { target: { value: "select narration limit 3" } });
+    editor.focus();
+
+    await act(async () => monacoHarness.commandHandler?.());
+    const region = screen.getByRole("status");
+    expect(region).toHaveTextContent(/^Rows: 3$/);
+    expect(editor).toHaveFocus();
+    const first = region.firstElementChild;
+    expect(first).not.toBeNull();
+
+    await act(async () => monacoHarness.commandHandler?.());
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent(/^Rows: 3$/);
+    expect(region.firstElementChild).not.toBe(first);
+    expect(editor).toHaveFocus();
+  });
+
+  it("leaves the status empty after a bookmarked query runs on load", async () => {
+    searchQuery = "select account limit 1";
+    mockSuccessfulQuery(searchQuery, [["Assets:Cash"]]);
+    renderPage();
+    await screen.findByText("Assets:Cash");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("announces both explicit query results when the shortcut runs overlap", async () => {
+    const first = Promise.withResolvers<{ data: QueryShellQuery }>();
+    const second = Promise.withResolvers<{ data: QueryShellQuery }>();
+    mockExecuteQuery
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    renderPage();
+    const editor = screen.getByTestId("bql-editor");
+    await act(async () => monacoHarness.commandHandler?.());
+    fireEvent.change(editor, { target: { value: "select account limit 2" } });
+    await act(async () => monacoHarness.commandHandler?.());
+
+    await act(async () => {
+      first.resolve({ data: { queryShell: tableResult([["Assets:Cash"]]) } });
+      second.resolve({
+        data: { queryShell: tableResult([["Assets:Cash"], ["Assets:Bank"]]) },
+      });
+    });
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-atomic", "false");
+    expect(
+      Array.from(status.children, (message) => message.textContent),
+    ).toEqual(["Rows: 1", "Rows: 2"]);
+  });
+
+  it.each([
+    { data: { queryShell: tableResult([]) }, message: "Rows: 0" },
+    {
+      data: {
+        queryShell: {
+          resultType: "text",
+          text: { contents: "Stored queries" },
+        },
+      },
+      message: "bql.textResultStatus",
+    },
+    { data: { queryShell: null }, message: "bql.emptyResultStatus" },
+  ])("announces $message for an explicit run", async ({ data, message }) => {
+    mockExecuteQuery.mockResolvedValue({ data });
+    renderPage();
+    const execute = screen.getByRole("button", { name: "bql.executeQuery" });
+    await act(async () => fireEvent.click(execute));
+    expect(screen.getByRole("status")).toHaveTextContent(message);
   });
 
   it("executes the current editor text from the keyboard shortcut after edits", async () => {

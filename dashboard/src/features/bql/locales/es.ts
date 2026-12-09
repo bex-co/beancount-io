@@ -48,6 +48,15 @@ const esBql: Record<string, TranslationEntry> = {
     message: "Filas: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "La consulta devolvió texto.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "La consulta no devolvió resultados.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "No se encontró la consulta guardada «{name}».",
     description: "The stored query requested by its {name} does not exist",

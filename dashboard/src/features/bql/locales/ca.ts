@@ -48,6 +48,15 @@ const caBql: Record<string, TranslationEntry> = {
     message: "Files: {count}",
     description: "Row count for large query results",
   },
+  "bql.textResultStatus": {
+    message: "La consulta ha retornat text.",
+    description: "Screen reader announcement when a BQL query returns text",
+  },
+  "bql.emptyResultStatus": {
+    message: "La consulta no ha retornat cap resultat.",
+    description:
+      "Screen reader announcement when a BQL query returns no result",
+  },
   "bql.errors.storedQueryNotFound": {
     message: "No s’ha trobat la consulta desada «{name}».",
     description: "The stored query requested by its {name} does not exist",
