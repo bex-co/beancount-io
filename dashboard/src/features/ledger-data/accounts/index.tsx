@@ -75,6 +75,10 @@ import { filterChip } from "@/common/components/filter-chip";
 import { RelatedLinks } from "@/common/components/related-links";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { sumDecimalNumbers } from "@/common/lib/beancount/decimal-number";
+import {
+  accountRootOrder,
+  compareAccountPaths,
+} from "@/common/lib/utils/account-utils";
 
 function getAccountType(account: string, accountTypes: string[]): string {
   return (
@@ -98,17 +102,6 @@ function isBalanceEmpty(balance?: Record<string, unknown> | null): boolean {
 interface AccountGroup {
   type: string;
   accounts: AccountDirective[];
-}
-
-function compareAccountPaths(left: string, right: string): number {
-  const leftParts = left.split(":");
-  const rightParts = right.split(":");
-  for (const [index, part] of leftParts.entries()) {
-    const other = rightParts[index];
-    if (other === undefined) return 1;
-    if (part !== other) return part < other ? -1 : 1;
-  }
-  return leftParts.length - rightParts.length;
 }
 
 /**
@@ -607,14 +600,7 @@ export default function LedgerAccountsPage() {
   const { ledgerData } = useLedger();
   const { canWrite } = useLedgerPermission();
   const accountTypes = useMemo(
-    () =>
-      [
-        ledgerData.options.nameAssets,
-        ledgerData.options.nameLiabilities,
-        ledgerData.options.nameEquity,
-        ledgerData.options.nameIncome,
-        ledgerData.options.nameExpenses,
-      ].filter((accountType): accountType is string => Boolean(accountType)),
+    () => accountRootOrder(ledgerData.options),
     [ledgerData.options],
   );
 

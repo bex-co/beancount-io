@@ -1,8 +1,91 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { SearchControlCombobox } from "../index";
+import { MockedProvider } from "@apollo/client/testing/react";
+import { LedgerSearchControls, SearchControlCombobox } from "../index";
 import { getIndentLevel } from "../utils";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { LedgerProvider } from "@/common/providers/ledger-provider";
+import {
+  GetLedgerAttributesDocument,
+  type GetLedgerQuery,
+} from "@/graphql/definitions";
+
+it("keeps the ledger's tree order and indentation when filtering account suggestions", async () => {
+  const ledgerId = "fixture/book";
+  const ledger = {
+    fullName: ledgerId,
+    name: "Book",
+    favaOptions: { conversionCurrencies: [] },
+    options: {
+      operatingCurrency: ["USD"],
+      nameAssets: "Resources",
+      nameLiabilities: "Debts",
+      nameEquity: "Capital",
+      nameIncome: "Earnings",
+      nameExpenses: "Spending",
+    },
+  } as GetLedgerQuery["getLedger"];
+  const accounts = [
+    "Debts:Cafe",
+    "Resources:Café:Bank-Reserve",
+    "Resources:Café:Bank:Checking",
+  ];
+  render(
+    <MockedProvider
+      mocks={[
+        {
+          request: {
+            query: GetLedgerAttributesDocument,
+            variables: { ledgerId },
+          },
+          result: {
+            data: {
+              getLedgerAttributes: {
+                __typename: "LedgerAttributes",
+                accounts,
+                tags: [],
+                years: [],
+                links: [],
+                payees: [],
+                currencies: ["USD"],
+              },
+            },
+          },
+        },
+      ]}
+    >
+      <LedgerProvider
+        ledgerData={ledger}
+        ledgerOwner="fixture"
+        ledgerName="book"
+      >
+        <LedgerSearchControls ledgerId={ledgerId} fields={["account"]} />
+      </LedgerProvider>
+    </MockedProvider>,
+  );
+
+  const field = await screen.findByPlaceholderText("Account");
+  fireEvent.focus(field);
+  const suggestions = async () =>
+    (await screen.findAllByRole("option")).map((option) => [
+      option.textContent,
+      option.style.paddingInlineStart,
+    ]);
+  const expected = [
+    ["Resources", ""],
+    ["Resources:Café", "16px"],
+    ["Resources:Café:Bank", "24px"],
+    ["Resources:Café:Bank:Checking", "32px"],
+    ["Resources:Café:Bank-Reserve", "24px"],
+    ["Debts", ""],
+    ["Debts:Cafe", "16px"],
+  ];
+  expect.soft(await suggestions()).toEqual(expected);
+  fireEvent.change(field, { target: { value: "cafe" } });
+  expect(await suggestions()).toEqual(
+    expected.filter(([name]) => name.includes(":")),
+  );
+});
 
 describe("SearchControlCombobox", () => {
   const mockOnChange = vi.fn();

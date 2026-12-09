@@ -59,6 +59,37 @@ describe("AccountCombobox", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("shows each account subtree together when the sidebar search is empty", async () => {
+    mockUseQuery.mockReturnValue({
+      data: {
+        getLedgerAccounts: [
+          "Debts:Card",
+          "Assets:Bank-Reserve",
+          "Assets:Bank:Checking",
+        ],
+      },
+      loading: false,
+    });
+    await render(
+      <SidebarProvider>
+        <AccountCombobox>
+          <button>Go to Account</button>
+        </AccountCombobox>
+      </SidebarProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Go to Account" }));
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      "Assets",
+      "Assets:Bank",
+      "Assets:Bank:Checking",
+      "Assets:Bank-Reserve",
+      "Debts",
+      "Debts:Card",
+    ]);
+  });
+
   it("opens account search on the first activation after hydration", async () => {
     const router = await accountSearchRouter();
     const ui = (

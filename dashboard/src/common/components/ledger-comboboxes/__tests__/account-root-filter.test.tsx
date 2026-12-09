@@ -81,6 +81,26 @@ const vanguard = "Assets:US:Vanguard:VBMPX";
 const example = [checking, bofa, groupLife, groceries, vanguard];
 
 describe("AccountCombobox filterRoots", () => {
+  it("lists full paths in tree order with no artificial parent indentation", async () => {
+    const names = [
+      "Assets:Bank-Reserve",
+      "Assets:Bank:Checking",
+      "Assets:Bank",
+      "Assets:Bank:Savings",
+    ];
+    await openOptions(["Assets"], names, "Assets:Bank");
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((option) => [option.textContent, option.style.paddingInlineStart]),
+    ).toEqual([
+      ["Assets:Bank", ""],
+      ["Assets:Bank:Checking", ""],
+      ["Assets:Bank:Savings", ""],
+      ["Assets:Bank-Reserve", ""],
+    ]);
+  });
+
   it.each([
     ["ex:fo:gr", [groceries]],
     ["exp:food:groc", [groceries]],

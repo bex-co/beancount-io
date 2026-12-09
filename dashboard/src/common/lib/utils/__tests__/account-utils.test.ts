@@ -27,9 +27,9 @@ describe("Account Utils", () => {
         "Assets",
         "Assets:US",
         "Assets:US:BofA",
-        "Assets:US:Chase",
         "Assets:US:BofA:Checking",
         "Assets:US:BofA:Savings",
+        "Assets:US:Chase",
         "Assets:US:Chase:Checking",
       ]);
     });
@@ -52,7 +52,7 @@ describe("Account Utils", () => {
       expect(assetsUSCount).toBe(1);
     });
 
-    it("should sort paths hierarchically (depth first, then alphabetically)", () => {
+    it("lists each subtree together in alphabetical root order when ledger options are unavailable", () => {
       const accounts = [
         "Liabilities:CreditCard",
         "Assets:US:BofA:Checking",
@@ -61,17 +61,44 @@ describe("Account Utils", () => {
       ];
       const result = generateAllAccountPaths(accounts);
 
-      // All depth-1 paths should come first, sorted alphabetically
-      expect(result[0]).toBe("Assets");
-      expect(result[1]).toBe("Expenses");
-      expect(result[2]).toBe("Income");
-      expect(result[3]).toBe("Liabilities");
+      expect(result).toEqual([
+        "Assets",
+        "Assets:US",
+        "Assets:US:BofA",
+        "Assets:US:BofA:Checking",
+        "Expenses",
+        "Expenses:Food",
+        "Expenses:Food:Restaurants",
+        "Income",
+        "Income:Salary",
+        "Liabilities",
+        "Liabilities:CreditCard",
+      ]);
+    });
 
-      // Then depth-2 paths
-      expect(result[4]).toBe("Assets:US");
-      expect(result[5]).toBe("Expenses:Food");
-      expect(result[6]).toBe("Income:Salary");
-      expect(result[7]).toBe("Liabilities:CreditCard");
+    it("uses renamed ledger roots and keeps Bank-Reserve after the whole Bank subtree", () => {
+      const accounts = [
+        "Capital:Opening",
+        "Resources:Bank-Reserve",
+        "Debts:Card",
+        "Transfers:Pending",
+        "Resources:Bank:Checking",
+        "Resources:Bank",
+      ];
+      expect(
+        generateAllAccountPaths(accounts, ["Resources", "Debts", "Capital"]),
+      ).toEqual([
+        "Resources",
+        "Resources:Bank",
+        "Resources:Bank:Checking",
+        "Resources:Bank-Reserve",
+        "Debts",
+        "Debts:Card",
+        "Capital",
+        "Capital:Opening",
+        "Transfers",
+        "Transfers:Pending",
+      ]);
     });
 
     it("should handle accounts with different depths", () => {

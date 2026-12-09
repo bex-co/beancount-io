@@ -15,6 +15,8 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { scoreAccountCompletion } from "@/common/lib/beancount/account-search";
 import { accountAvailabilityOnDate } from "@/common/lib/beancount/account-availability";
+import { sortAccountPaths } from "@/common/lib/utils/account-utils";
+import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
 
 function filterAccountOptions(options: ComboboxOption[], search: string) {
@@ -58,6 +60,7 @@ export function AccountCombobox({
 }: AccountComboboxProps) {
   const { t } = useTranslations();
   const defaultPlaceholder = placeholder || t("journal.selectAccount");
+  const rootOrder = useLedgerAccountRootOrder(ledgerId);
 
   const openAccounts = useQuery<
     GetLedgerAccountsQuery,
@@ -93,12 +96,11 @@ export function AccountCombobox({
         )
       : names;
 
-    return accounts.map((account) => ({
+    return sortAccountPaths(accounts, rootOrder).map((account) => ({
       value: account,
       label: account,
-      indent: account.split(":").length - 1, // Calculate indent based on colon separators
     }));
-  }, [date, directory, openNames, filterRoots]);
+  }, [date, directory, openNames, filterRoots, rootOrder]);
 
   const fallback = useSuggestionsFallback(
     date ? datedAccounts : openAccounts,

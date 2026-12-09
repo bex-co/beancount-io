@@ -28,6 +28,7 @@ import { createLedgerId } from "@/common/lib/utils/encode.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useSidebar } from "@/common/components/ui/sidebar.tsx";
 import { AccountPath } from "@/common/components/account-name";
+import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
 
 type AccountComboboxProps = {
   children: React.ReactNode;
@@ -42,6 +43,7 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
     from: "/ledger/$ledgerOwner/$ledgerName",
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+  const rootOrder = useLedgerAccountRootOrder(ledgerId);
   const { setOpenMobile, isMobile } = useSidebar();
   const { data, loading, error, refetch } = useQuery(
     GetLedgerAccountsDocument,
@@ -59,8 +61,8 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
   const fullAccounts = data?.getLedgerAccounts;
   const accountsLoaded = fullAccounts !== undefined;
   const accounts = React.useMemo(
-    () => generateAllAccountPaths(fullAccounts ?? []),
-    [fullAccounts],
+    () => generateAllAccountPaths(fullAccounts ?? [], rootOrder),
+    [fullAccounts, rootOrder],
   );
   // Render newly visible options in rank order when the search changes.
   const matchingAccounts = React.useMemo(() => {

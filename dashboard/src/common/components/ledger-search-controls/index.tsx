@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useContext,
@@ -41,6 +42,18 @@ import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { AccountPath } from "@/common/components/account-name";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useSuggestionsRetryFocus } from "@/common/components/ledger-comboboxes/use-suggestions-fallback";
+import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
+
+/** Keep each account beside its subtree even when matches use different spellings. */
+function filterAccountSuggestions(options: ComboboxOption[], search: string) {
+  const literal = search.normalize("NFC");
+  const folded = foldAccountSearch(search);
+  return options.filter(
+    ({ value }) =>
+      value.toLowerCase().normalize("NFC").includes(literal) ||
+      (folded !== "" && foldAccountSearch(value).includes(folded)),
+  );
+}
 
 /**
  * A suggestion is either the literal text it offers, or a value plus the text
@@ -51,6 +64,7 @@ export type SearchControlItem = string | { value: string; searchText: string };
 interface SearchControlComboboxProps {
   items: SearchControlItem[];
   foldSearch?: (text: string) => string;
+  filterOptions?: ComponentProps<typeof Combobox>["filterOptions"];
   renderLabel?: (label: string) => ReactNode;
   selected: string;
   onChange: (value: string) => void;
@@ -76,6 +90,7 @@ interface SearchControlComboboxProps {
 export const SearchControlCombobox = ({
   items,
   foldSearch,
+  filterOptions,
   renderLabel,
   selected,
   onChange,
@@ -114,6 +129,7 @@ export const SearchControlCombobox = ({
       <Combobox
         options={options}
         foldSearch={foldSearch}
+        filterOptions={filterOptions}
         renderLabel={renderLabel}
         value={selected}
         onValueChange={onChange}
@@ -149,6 +165,7 @@ export const LedgerSearchControls = ({
   fields?: readonly LedgerFilterField[];
 }) => {
   const { t } = useTranslations();
+  const rootOrder = useLedgerAccountRootOrder(ledgerId);
   const { searchParams, setSearchParams } = useContext(
     LedgerSearchParamsContext,
   );
@@ -231,6 +248,13 @@ export const LedgerSearchControls = ({
   }
   const shownData =
     data ?? (retained?.ledgerId === ledgerId ? retained.data : undefined);
+  // Suggestions are optional; a failed read cannot expose retained or partial suggestions.
+  const attributes = failed ? undefined : shownData?.getLedgerAttributes;
+  const accounts = attributes?.accounts;
+  const sortedAccounts = useMemo(
+    () => generateAllAccountPaths(accounts ?? [], rootOrder),
+    [accounts, rootOrder],
+  );
 
   const handleFilterChange = (
     filterType: keyof LedgerSearchParams,
@@ -273,18 +297,7 @@ export const LedgerSearchControls = ({
     return null;
   }
 
-  // Suggestions are optional; applied values and manual edits belong to the
-  // provider. A failed read must not expose retained or partial suggestions.
-  const {
-    accounts = [],
-    tags = [],
-    years = [],
-    links = [],
-    payees = [],
-  } = (failed ? undefined : shownData?.getLedgerAttributes) ?? {};
-
-  // Generate all partial account paths and sort hierarchically
-  const sortedAccounts = generateAllAccountPaths(accounts);
+  const { tags = [], years = [], links = [], payees = [] } = attributes ?? {};
 
   const fql_filter_suggestions: SearchControlItem[] = [
     ...tags.map((tag) => `#${tag}`),
@@ -343,7 +356,7 @@ export const LedgerSearchControls = ({
         {fields.includes("account") && (
           <SearchControlCombobox
             items={sortedAccounts}
-            foldSearch={foldAccountSearch}
+            filterOptions={filterAccountSuggestions}
             renderLabel={(account) => <AccountPath account={account} />}
             selected={searchParams.account}
             onChange={(value) => handleFilterChange("account", value)}
