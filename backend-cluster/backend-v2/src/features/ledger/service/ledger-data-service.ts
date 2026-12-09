@@ -181,7 +181,11 @@ export class LedgerDataService
       identity,
     );
     return unwrapFavaResponse(
-      favaApiClient.reports.getLedgerEvents(ledgerOwner, ledgerName, rest),
+      favaApiClient.reports.getLedgerEvents(
+        ledgerOwner,
+        ledgerName,
+        filterNullish(rest),
+      ),
       "get ledger events",
     );
   }
@@ -195,7 +199,11 @@ export class LedgerDataService
       identity,
     );
     return unwrapFavaResponse(
-      favaApiClient.reports.getLedgerDocuments(ledgerOwner, ledgerName, rest),
+      favaApiClient.reports.getLedgerDocuments(
+        ledgerOwner,
+        ledgerName,
+        filterNullish(rest),
+      ),
       "get ledger documents",
     );
   }

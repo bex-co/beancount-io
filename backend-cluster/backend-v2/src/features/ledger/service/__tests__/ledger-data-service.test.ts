@@ -148,6 +148,29 @@ describe("LedgerDataService", () => {
     );
   });
 
+  it.each([
+    ["getEvents", "getLedgerEvents"],
+    ["getDocuments", "getLedgerDocuments"],
+  ] as const)("%s — omits null GraphQL filters", async (method, report) => {
+    mockReports[report].mockResolvedValue(ok([]));
+
+    // GraphQL passes null at runtime for a nullable argument explicitly set to null.
+    const params = {
+      ledgerId: LEDGER_ID,
+      identity: IDENTITY,
+      account: null,
+      filter: null,
+      time: null,
+    } as unknown as Parameters<LedgerDataService[typeof method]>[0];
+    await service[method](params);
+
+    expect(mockReports[report]).toHaveBeenCalledWith(
+      "testowner",
+      "testledger",
+      {},
+    );
+  });
+
   it("getPayeeTransactions — passes payee param", async () => {
     mockReports.getLedgerPayeeTransactions.mockResolvedValue(ok(null));
 
