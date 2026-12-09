@@ -132,6 +132,7 @@ export function BudgetHistoryTable({
                       size="icon-sm"
                       // Always in view: touch has no hover to reveal it.
                       className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive pointer-coarse:size-11"
+                      data-budget-delete={entry.entry_hash}
                       onClick={(event) =>
                         onDelete(
                           {

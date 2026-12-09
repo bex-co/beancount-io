@@ -28,7 +28,7 @@ interface DeleteBudgetDialogProps {
   target: BudgetGroup | null;
   ledgerId: string;
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (deleted: BudgetGroup) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
@@ -89,9 +89,9 @@ export function DeleteBudgetDialog({
           input: { entryHash: target.entry_hash, sha256sum },
         },
       });
+      onSuccess(target);
       onOpenChange(false);
       clearCache();
-      onSuccess();
       return true;
     } catch (err) {
       // The dialog stays open on its target, with Cancel and Delete to retry.

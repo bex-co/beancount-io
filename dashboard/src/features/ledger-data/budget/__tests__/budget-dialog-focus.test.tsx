@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LedgerProvider } from "@/common/providers/ledger-provider";
 import type {
   BulkEntriesMutationVariables,
+  DeleteLedgerEntrySourceSliceMutationVariables,
   GetLedgerQuery,
 } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
@@ -65,19 +66,24 @@ const ledgerData = {
   favaOptions: { conversionCurrencies: [] },
 } as GetLedgerQuery["getLedger"];
 
-function entry(date: string, number: string): BudgetEntry {
+function entry(date: string, number: string, account = ACCOUNT): BudgetEntry {
   return {
     date,
     entry_hash: `budget-${date}-${number}`,
     directive_type: "custom",
     type: "budget",
-    values: [ACCOUNT, "monthly", { number, currency: "USD" }],
+    values: [account, "monthly", { number, currency: "USD" }],
   };
 }
 
-function setup({ refreshFails = false, hasBudget = true } = {}) {
+function setup({
+  refreshFails = false,
+  hasBudget = true,
+  initialEntries = hasBudget ? [entry("2026-10-01", "100")] : [],
+} = {}) {
   const writes: BulkEntriesMutationVariables[] = [];
-  let entries = hasBudget ? [entry("2026-10-01", "100")] : [];
+  const deletes: DeleteLedgerEntrySourceSliceMutationVariables[] = [];
+  let entries = initialEntries;
   let reads = 0;
   let releaseRefresh: (() => void) | null = null;
   let holdRefresh = false;
@@ -104,6 +110,37 @@ function setup({ refreshFails = false, hasBudget = true } = {}) {
                   __typename: "AddLedgerEntryResponse",
                   success: true,
                   message: "Added 1 entry successfully",
+                },
+              });
+              return;
+            }
+            case "GetLedgerEntryContext":
+              respond({
+                getLedgerEntryContext: {
+                  __typename: "LedgerEntryContext",
+                  slice: "",
+                  sha256sum: "fixture-checksum",
+                  entry: {},
+                  balances_before: null,
+                  balances_after: null,
+                  managed_source: null,
+                  generated_from: null,
+                  document_file: null,
+                },
+              });
+              return;
+            case "DeleteLedgerEntrySourceSlice": {
+              const variables =
+                operation.variables as DeleteLedgerEntrySourceSliceMutationVariables;
+              deletes.push(variables);
+              const { entryHash } = variables.input;
+              entries = entries.filter((item) => item.entry_hash !== entryHash);
+              holdRefresh = true;
+              respond({
+                deleteLedgerEntrySourceSlice: {
+                  __typename: "DeleteSourceSliceResponse",
+                  message: "Deleted",
+                  entryHash,
                 },
               });
               return;
@@ -166,11 +203,16 @@ function setup({ refreshFails = false, hasBudget = true } = {}) {
   return {
     client,
     writes,
+    deletes,
+    isRefreshPending: () => releaseRefresh !== null,
     releaseRefresh: () => releaseRefresh?.(),
   };
 }
 
-async function mountPage(client: ApolloClient, openerName = UPDATE_NAME) {
+async function mountPage(
+  client: ApolloClient,
+  openerName: string | RegExp = UPDATE_NAME,
+) {
   const localization = createLocalization();
   await localization.changeLanguage("en");
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -396,5 +438,104 @@ describe("Budget Update focus across the list refresh (w4/1110)", () => {
       screen.getByRole("button", { name: /try again/i }),
     ).toBeInTheDocument();
     expect(writes).toHaveLength(1);
+  });
+});
+
+describe("Budget Delete focus across the list refresh", () => {
+  const oldest = entry("2026-10-01", "100");
+  const middle = entry("2026-10-02", "200");
+  const newest = entry("2026-10-03", "300");
+  const other = entry("2026-10-01", "50", "Expenses:Utilities");
+  const deleteButtonName = (target: BudgetEntry) =>
+    new RegExp(`^Delete budget: ${ACCOUNT}, ${target.date},`);
+
+  async function confirmDelete(
+    user: ReturnType<typeof userEvent.setup>,
+    opener: HTMLElement,
+  ) {
+    opener.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Budget",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Cancel" }),
+      ).toHaveFocus(),
+    );
+    await user.tab();
+    expect(
+      within(dialog).getByRole("button", { name: "Delete" }),
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  }
+
+  it.each([
+    { target: middle, neighbour: oldest },
+    { target: oldest, neighbour: middle },
+  ])(
+    "hands focus from $target.date to the surviving neighbour",
+    async ({ target, neighbour }) => {
+      const fixture = setup({ initialEntries: [oldest, middle, newest] });
+      const user = userEvent.setup();
+      const opener = await mountPage(fixture.client, deleteButtonName(target));
+
+      await confirmDelete(user, opener);
+      expect(fixture.deletes).toEqual([
+        {
+          ledgerId: "alice/books",
+          input: {
+            entryHash: target.entry_hash,
+            sha256sum: "fixture-checksum",
+          },
+        },
+      ]);
+      await waitFor(() => expect(fixture.isRefreshPending()).toBe(true));
+      fixture.releaseRefresh();
+
+      await waitFor(() => expect(opener).not.toBeInTheDocument());
+      const next = await screen.findByRole("button", {
+        name: deleteButtonName(neighbour),
+      });
+      await waitFor(() => expect(next).toHaveFocus());
+    },
+  );
+
+  it.each([
+    { initialEntries: [oldest], name: "Add Your First Budget" },
+    { initialEntries: [oldest, other], name: "Add Budget" },
+  ])(
+    "focuses $name when the card is removed",
+    async ({ initialEntries, name }) => {
+      const fixture = setup({ initialEntries });
+      const user = userEvent.setup();
+      const opener = await mountPage(fixture.client, deleteButtonName(oldest));
+
+      await confirmDelete(user, opener);
+      await waitFor(() => expect(fixture.isRefreshPending()).toBe(true));
+      fixture.releaseRefresh();
+
+      await waitFor(() => expect(opener).not.toBeInTheDocument());
+      const action = await screen.findByRole("button", { name, exact: true });
+      await waitFor(() => expect(action).toHaveFocus());
+    },
+  );
+
+  it("keeps focus the reader moved while a deletion refreshed", async () => {
+    const fixture = setup({ initialEntries: [oldest, middle] });
+    const user = userEvent.setup();
+    const opener = await mountPage(fixture.client, deleteButtonName(middle));
+
+    await confirmDelete(user, opener);
+    await waitFor(() => expect(fixture.isRefreshPending()).toBe(true));
+    const search = screen.getByRole("textbox", {
+      name: "Search budgets by account...",
+    });
+    search.focus();
+    fixture.releaseRefresh();
+
+    await waitFor(() => expect(opener).not.toBeInTheDocument());
+    await waitFor(() => expect(search).toHaveFocus());
   });
 });

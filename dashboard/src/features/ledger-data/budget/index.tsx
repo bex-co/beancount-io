@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHydrated, useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { format, subYears } from "date-fns";
@@ -84,7 +84,13 @@ function BudgetLoadingSkeleton() {
   );
 }
 
-function BudgetEmptyState({ onAdd }: { onAdd: (opener: HTMLElement) => void }) {
+function BudgetEmptyState({
+  onAdd,
+  addRef,
+}: {
+  onAdd: (opener: HTMLElement) => void;
+  addRef: RefObject<HTMLButtonElement | null>;
+}) {
   const { t } = useTranslations();
   return (
     <Card>
@@ -100,6 +106,7 @@ function BudgetEmptyState({ onAdd }: { onAdd: (opener: HTMLElement) => void }) {
         </p>
         <LedgerWritePermission>
           <Button
+            ref={addRef}
             onClick={(event) => onAdd(event.currentTarget)}
             className="pointer-coarse:min-h-11 pointer-coarse:px-5"
           >
@@ -140,6 +147,7 @@ export default function LedgerBudgetPage() {
   const incomeRoot = ledgerData.options.nameIncome;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const headerAddRef = useRef<HTMLButtonElement | null>(null);
+  const emptyAddRef = useRef<HTMLButtonElement | null>(null);
   const addReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const openAddBudget = (opener: HTMLElement | null) => {
@@ -224,12 +232,26 @@ export default function LedgerBudgetPage() {
   const pendingBudgetFocusRef = useRef<{
     ledgerId: string;
     update?: { account: string; currency: string };
+    deleted?: { target: BudgetGroup; neighbourHash?: string };
   } | null>(null);
   const rememberUpdateFocus = (submitted: {
     account: string;
     currency: string;
   }) => {
     pendingBudgetFocusRef.current = { ledgerId, update: submitted };
+  };
+  const rememberDeleteFocus = (target: BudgetGroup) => {
+    const history = target.budgetHistory;
+    const index = history.findIndex(
+      (entry) => entry.entry_hash === target.entry_hash,
+    );
+    // Targets are shown newest first. Prefer the row below the removed one.
+    const neighbour =
+      index < 0 ? undefined : (history[index - 1] ?? history[index + 1]);
+    pendingBudgetFocusRef.current = {
+      ledgerId,
+      deleted: { target, neighbourHash: neighbour?.entry_hash },
+    };
   };
 
   const { entries, loading, error, retry } = useBudgetEntries(ledgerId);
@@ -313,35 +335,6 @@ export default function LedgerBudgetPage() {
     (option) => option.value === "ALL" || usedIntervals.has(option.value),
   );
 
-  useEffect(() => {
-    const pending = pendingBudgetFocusRef.current;
-    if (!pending || pending.ledgerId !== ledgerId || loading) return;
-    if (!pending.update && !headerAddRef.current && !error) return;
-    const frame = requestAnimationFrame(() => {
-      pendingBudgetFocusRef.current = null;
-      // Focus the user deliberately moved (a later opening, a new target)
-      // is theirs; only a position lost to the replacement is restored. A
-      // failed refresh takes the list away, so focus still in it moves too.
-      const active = document.activeElement;
-      const inList = Boolean(active?.closest("[data-budget-list]"));
-      if (
-        active &&
-        active !== document.body &&
-        active.isConnected &&
-        !(error && inList)
-      )
-        return;
-      const replacement =
-        pending.update && !error
-          ? document.querySelector<HTMLElement>(
-              `[data-budget-update="${CSS.escape(`${pending.update.account}::${pending.update.currency}`)}"]`,
-            )
-          : null;
-      (replacement ?? headerAddRef.current ?? searchInputRef.current)?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [loading, error, budgetGroups, ledgerId]);
-
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
     return (budgetGroups ?? []).filter((g) => {
@@ -359,7 +352,7 @@ export default function LedgerBudgetPage() {
   // until then one placeholder holds their place, so nothing reorders on
   // screen.
   const [cardOrder, setCardOrder] = useState<string[] | null>(null);
-  const orderedCards = (() => {
+  const orderedCards = useMemo(() => {
     if (!cardOrder) return null;
     const rank = new Map(cardOrder.map((key, index) => [key, index]));
     if (!filteredGroups.every((group) => rank.has(budgetKey(group))))
@@ -367,7 +360,69 @@ export default function LedgerBudgetPage() {
     return [...filteredGroups].sort(
       (a, b) => rank.get(budgetKey(a))! - rank.get(budgetKey(b))!,
     );
-  })();
+  }, [cardOrder, filteredGroups]);
+
+  useEffect(() => {
+    const pending = pendingBudgetFocusRef.current;
+    if (!pending || pending.ledgerId !== ledgerId || loading) return;
+    if (!pending.update && !pending.deleted && !headerAddRef.current && !error)
+      return;
+    if (pending.deleted && !error) {
+      const { target } = pending.deleted;
+      const group = budgetGroups?.find(
+        (item) => budgetKey(item) === budgetKey(target),
+      );
+      const sameEntry = (entry: { entry_hash: string }) =>
+        entry.entry_hash === target.entry_hash;
+      const before = target.budgetHistory.filter(sameEntry).length;
+      const after = group?.budgetHistory.filter(sameEntry).length ?? 0;
+      // The refresh must remove a copy and mount any surviving card first.
+      if (
+        !budgetGroups ||
+        after >= before ||
+        (group && filteredGroups.includes(group) && !orderedCards)
+      ) {
+        return;
+      }
+    }
+    const frame = requestAnimationFrame(() => {
+      if (pendingBudgetFocusRef.current !== pending) return;
+      pendingBudgetFocusRef.current = null;
+      // Focus the user deliberately moved (a later opening, a new target)
+      // is theirs; only a position lost to the replacement is restored. A
+      // failed refresh takes the list away, so focus still in it moves too.
+      const active = document.activeElement;
+      const inList = Boolean(active?.closest("[data-budget-list]"));
+      if (
+        active &&
+        active !== document.body &&
+        active.isConnected &&
+        !(error && inList)
+      )
+        return;
+      const neighbour =
+        !error && pending.deleted?.neighbourHash
+          ? document.querySelector<HTMLElement>(
+              `[data-budget-delete="${CSS.escape(pending.deleted.neighbourHash)}"]`,
+            )
+          : null;
+      const update = pending.update ?? pending.deleted?.target;
+      const replacement =
+        !error && update
+          ? document.querySelector<HTMLElement>(
+              `[data-budget-update="${CSS.escape(`${update.account}::${update.currency}`)}"]`,
+            )
+          : null;
+      (
+        neighbour ??
+        replacement ??
+        headerAddRef.current ??
+        emptyAddRef.current ??
+        searchInputRef.current
+      )?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, error, budgetGroups, ledgerId, filteredGroups, orderedCards]);
 
   // The no-results Clear leaves with its results; hand focus to the search,
   // as the field's own clear icon does, for the next query (w4/340).
@@ -423,7 +478,9 @@ export default function LedgerBudgetPage() {
         data={budgetGroups}
         loadingSlot={<BudgetLoadingSkeleton />}
         isEmpty={(groups) => groups.length === 0}
-        emptySlot={<BudgetEmptyState onAdd={openAddBudget} />}
+        emptySlot={
+          <BudgetEmptyState onAdd={openAddBudget} addRef={emptyAddRef} />
+        }
       >
         {(groups) => (
           <div data-budget-list className="space-y-4 sm:space-y-5">
@@ -592,7 +649,7 @@ export default function LedgerBudgetPage() {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-        onSuccess={() => setDeleteTarget(null)}
+        onSuccess={rememberDeleteFocus}
         returnFocusRef={deleteReturnFocusRef}
         fallbackFocusRef={headerAddRef}
       />
