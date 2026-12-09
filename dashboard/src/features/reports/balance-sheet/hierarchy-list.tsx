@@ -323,6 +323,7 @@ function TreeNode({
             width (w5/1405); a marker that no longer fits wraps under it. */}
         <th
           scope="row"
+          aria-label={node.account}
           className={cn(
             CELL_PAD,
             ACCOUNT_CELL,
@@ -366,6 +367,7 @@ function TreeNode({
                   ledgerName,
                   accountName: node.account,
                 }}
+                aria-label={node.account}
                 title={node.account}
                 dir="auto"
                 className={cn(

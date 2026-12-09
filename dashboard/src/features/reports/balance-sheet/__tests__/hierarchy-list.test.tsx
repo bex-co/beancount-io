@@ -11,6 +11,7 @@ import { compileAppCss, edgeFadeSides, parseRules } from "@/test/tailwind";
 const accountNames = [
   "Assets:US:Checking",
   "Assets:Bank:Checking",
+  "Assets:ایران:پس‌انداز",
   "Equity:Opening-Balances",
   "Expenses:Rent",
 ];
@@ -124,6 +125,85 @@ describe("HierarchyList", () => {
       "href",
       "/ledger/alice/book/account/Assets:Bank",
     );
+  });
+
+  it("distinguishes repeated account labels in row headers and links", () => {
+    const parents = ["Assets:US", "Assets:Bank"];
+    render(
+      <HierarchyList
+        data={[
+          createNode({
+            account: "Assets",
+            children: parents.map((account) =>
+              toChild(
+                createNode({
+                  account,
+                  children: [
+                    toChild(
+                      createNode({
+                        account: `${account}:Checking`,
+                        balanceChildren: { USD: 50 },
+                      }),
+                    ),
+                  ],
+                }),
+              ),
+            ),
+          }),
+        ]}
+      />,
+    );
+
+    for (const account of parents) {
+      const parent = screen.getByRole("rowheader", { name: account });
+      expect(within(parent).getByRole("link", { name: account })).toBeVisible();
+      expect(within(parent).getByRole("button")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      const fullName = `${account}:Checking`;
+      const header = screen.getByRole("rowheader", { name: fullName });
+      const link = within(header).getByRole("link", { name: fullName });
+      expect(link).toHaveTextContent(/^Checking$/);
+      expect(copiedPlainText(header.closest("tr")!)).toBe("Checking\t50\t-");
+    }
+  });
+
+  it("names linked and plain-text rows by their complete paths in RTL", () => {
+    const parent = "Assets:ایران";
+    const linked = `${parent}:پس‌انداز`;
+    const plain = `${parent}:دریافتنی`;
+    render(
+      <div dir="rtl" lang="fa">
+        <HierarchyList
+          data={[
+            createNode({
+              account: parent,
+              children: [
+                toChild(
+                  createNode({ account: linked, balanceChildren: { USD: 10 } }),
+                ),
+                toChild(
+                  createNode({ account: plain, balanceChildren: { USD: 20 } }),
+                ),
+              ],
+            }),
+          ]}
+        />
+      </div>,
+    );
+
+    const linkedHeader = screen.getByRole("rowheader", { name: linked });
+    expect(
+      within(linkedHeader).getByRole("link", { name: linked }),
+    ).toHaveTextContent(/^پس‌انداز$/);
+    expect(copiedPlainText(linkedHeader.closest("tr")!)).toBe(
+      "پس‌انداز\t10\t-",
+    );
+    const plainHeader = screen.getByRole("rowheader", { name: plain });
+    expect(within(plainHeader).queryByRole("link")).toBeNull();
+    expect(plainHeader).toHaveTextContent(/^دریافتنی$/);
+    expect(copiedPlainText(plainHeader.closest("tr")!)).toBe("دریافتنی\t20\t-");
   });
 
   describe("Depth indentation", () => {
@@ -760,7 +840,7 @@ describe("HierarchyList", () => {
     }
 
     function parentControls() {
-      const account = screen.getByRole("link", { name: "US", exact: true });
+      const account = screen.getByRole("link", { name: "Assets:US" });
       const row = account.closest("tr")!;
       const expander = within(row).getByRole("button", {
         name: "common.toggleAccountChildren",
@@ -774,8 +854,12 @@ describe("HierarchyList", () => {
 
     function expectBranchVisible(expander: HTMLElement, rowCount = 4) {
       expect(expander).toHaveAttribute("aria-expanded", "true");
-      expect(screen.getByRole("link", { name: "Checking" })).toBeVisible();
-      expect(screen.getByRole("rowheader", { name: "Checking" })).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "Assets:US:Checking" }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("rowheader", { name: "Assets:US:Checking" }),
+      ).toBeVisible();
       expect(screen.getAllByRole("row")).toHaveLength(rowCount);
     }
 
@@ -793,7 +877,9 @@ describe("HierarchyList", () => {
         const user = userEvent.setup();
         const { row, expander, disclosure, primaryCell, otherCell } =
           parentControls();
-        const child = screen.getByRole("rowheader", { name: "Checking" });
+        const child = screen.getByRole("rowheader", {
+          name: "Assets:US:Checking",
+        });
         const activate = async () => {
           if (activation === "pointer") await user.click(disclosure);
           else {
@@ -812,7 +898,9 @@ describe("HierarchyList", () => {
         // The real parent row has its own click handler. A leaf or standalone
         // amount cell would pass even when this button collapsed the branch.
         expectBranchVisible(expander);
-        expect(screen.getByRole("rowheader", { name: "Checking" })).toBe(child);
+        expect(
+          screen.getByRole("rowheader", { name: "Assets:US:Checking" }),
+        ).toBe(child);
         expect(disclosure).toHaveAttribute("aria-expanded", "true");
         expect(disclosure).toHaveTextContent("Show less");
         expect(disclosure).toHaveFocus();
@@ -823,7 +911,9 @@ describe("HierarchyList", () => {
         await activate();
 
         expectBranchVisible(expander);
-        expect(screen.getByRole("rowheader", { name: "Checking" })).toBe(child);
+        expect(
+          screen.getByRole("rowheader", { name: "Assets:US:Checking" }),
+        ).toBe(child);
         expect(disclosure).toHaveAttribute("aria-expanded", "false");
         expect(disclosure).toHaveTextContent("+4 more");
         expect(disclosure).toHaveFocus();
@@ -846,7 +936,7 @@ describe("HierarchyList", () => {
       await user.click(primaryCell);
       expect(expander).toHaveAttribute("aria-expanded", "false");
       expect(
-        screen.queryByRole("link", { name: "Checking" }),
+        screen.queryByRole("link", { name: "Assets:US:Checking" }),
       ).not.toBeInTheDocument();
       expect(disclosure).toHaveAttribute("aria-expanded", "true");
       expectAllAmounts(otherCell);
@@ -869,7 +959,7 @@ describe("HierarchyList", () => {
       await user.click(expander);
       expect(expander).toHaveAttribute("aria-expanded", "false");
       expect(
-        screen.queryByRole("rowheader", { name: "Checking" }),
+        screen.queryByRole("rowheader", { name: "Assets:US:Checking" }),
       ).not.toBeInTheDocument();
       expander.focus();
       await user.keyboard("{Enter}");
@@ -1314,10 +1404,10 @@ describe("HierarchyList", () => {
       // header + Assets + Bank + Total
       expect(rows).toHaveLength(4);
       expect(
-        screen.getByRole("rowheader", { name: /Assets/ }),
+        screen.getByRole("rowheader", { name: "Assets" }),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("rowheader", { name: /Bank/ }),
+        screen.getByRole("rowheader", { name: "Assets:Bank" }),
       ).toBeInTheDocument();
       expect(
         screen.getByRole("rowheader", { name: "Total" }),
@@ -1348,7 +1438,7 @@ describe("HierarchyList", () => {
       );
       expect(screen.getAllByRole("row")).toHaveLength(2);
       expect(
-        screen.queryByRole("rowheader", { name: /Bank/ }),
+        screen.queryByRole("rowheader", { name: "Assets:Bank" }),
       ).not.toBeInTheDocument();
 
       fireEvent.click(
@@ -1356,7 +1446,7 @@ describe("HierarchyList", () => {
       );
       expect(screen.getAllByRole("row")).toHaveLength(3);
       expect(
-        screen.getByRole("rowheader", { name: /Bank/ }),
+        screen.getByRole("rowheader", { name: "Assets:Bank" }),
       ).toBeInTheDocument();
     });
 
