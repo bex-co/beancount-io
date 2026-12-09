@@ -3078,7 +3078,7 @@ async function verifyUnavailableUnrealizedPlugin(): Promise<void> {
       error.line === 1 &&
       error.message.includes('Unavailable plugin "beancount.plugins.unrealized"') &&
       hint.includes("At Market Value") &&
-      hint.includes("Equity:Unrealized"),
+      hint.includes("Equity:Earnings:Unrealized"),
     "the plugin error points to its declaration and explains the Balance Sheet view",
   );
   deepStrictEqual(declared.directives, baseline.directives);

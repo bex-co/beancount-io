@@ -116,7 +116,7 @@ export function formatFiscalYearEnd(fye: {
 }
 
 /** Fresh copy of Fava's default `FavaOptions`, projected onto `FavaOptionsPublic`. */
-function defaultFavaOptions(): FavaOptionsPublic {
+function defaultFavaOptions(unrealized: string): FavaOptionsPublic {
   return {
     account_journal_include_children: true,
     auto_reload: false,
@@ -133,7 +133,7 @@ function defaultFavaOptions(): FavaOptionsPublic {
     show_accounts_with_zero_transactions: true,
     show_closed_accounts: false,
     sidebar_show_queries: 5,
-    unrealized: "Unrealized",
+    unrealized,
     upcoming_events: 7,
     uptodate_indicator_grey_lookback_days: 60,
     use_external_editor: false,
@@ -164,6 +164,8 @@ function parsePythonInt(value: string): number | null {
  * @param directives - The full directive list from a rustledger parse
  *   (`getDirectives()` / `parseLedgerFiles(...).directives`). Non-custom and
  *   non-fava directives are ignored.
+ * @param defaultUnrealized - The fallback when no legacy `unrealized` option is
+ *   present. Reports use Beancount's default. The options endpoint uses Fava's.
  *
  * Residual behavior vs. Python: `parse_options` collects `OptionError`s (unknown
  * key, non-string value, bad int, bad regex, bad FYE) that the
@@ -175,8 +177,9 @@ function parsePythonInt(value: string): number | null {
  */
 export function parseFavaOptions(
   directives: DirectiveJson[],
+  defaultUnrealized = "Unrealized",
 ): FavaOptionsPublic {
-  const options = defaultFavaOptions();
+  const options = defaultFavaOptions(defaultUnrealized);
 
   directives.forEach((directive) => {
     if (directive.type !== "custom") return;

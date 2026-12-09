@@ -394,7 +394,6 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     // fiscal-quarter `time` parsing; thread it as `MM-DD` so a custom fiscal year
     // maps to the right accounting period instead of the calendar year, or the
     // declaration a fiscal period is refused for (w31-routine/326).
-    const favaOptions = parseFavaOptions(snapshot.directives);
     const fiscalYearEnd = ledgerFiscalYearEnd(
       snapshot.directives,
       files,
@@ -404,8 +403,11 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       ...snapshot,
       reportAccounts,
       fiscalYearEnd,
-      // Fava's `unrealized` option: the Equity child unrealized gains go to.
-      unrealizedAccount: favaOptions.unrealized,
+      // Fava 1.31 uses Beancount's gains account. Keep explicitly configured
+      // legacy Fava accounts when the ledger leaves the Beancount option unset.
+      unrealizedAccount:
+        reportAccounts.unrealizedAccount ??
+        parseFavaOptions(snapshot.directives, "Earnings:Unrealized").unrealized,
     };
   }
 
@@ -436,7 +438,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     allCommodities: Set<string>;
     roots: ReportAccounts["roots"];
     clamp: ReportAccounts["clamp"];
-    /** Fava's `unrealized` option: the Equity child unrealized gains go to. */
+    /** The equity account leaf for unrealized gains. */
     unrealizedAccount: string;
     /** The `fiscal-year-end` option as `MM-DD`, for the fiscal intervals. */
     fiscalYearEnd: FiscalYearEndOption;

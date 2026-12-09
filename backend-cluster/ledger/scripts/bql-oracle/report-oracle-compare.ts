@@ -25,6 +25,7 @@ const SYNTHETIC_EQUITY = new Set([
   "Equity:Earnings:Current",
   "Equity:Earnings:Previous",
   "Equity:Conversions:Current",
+  "Equity:Earnings:Unrealized",
   "Equity:Unrealized",
 ]);
 

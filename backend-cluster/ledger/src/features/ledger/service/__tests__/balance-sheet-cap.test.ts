@@ -44,9 +44,9 @@ const units = (account: string, number: string, currency: string): Posting => ({
   units: { number, currency },
 });
 
-function configure(directives: DirectiveJson[]) {
+function configure(directives: DirectiveJson[], source = "") {
   jest.mocked(loadCachedFileMapForRepo).mockResolvedValue({
-    files: { "main.bean": 'option "operating_currency" "USD"\n' },
+    files: { "main.bean": `option "operating_currency" "USD"\n${source}` },
     entryPoint: "main.bean",
     repoPaths: ["main.bean"],
     sourceFiles: ["main.bean"],
@@ -133,32 +133,31 @@ describe("the balance sheet of a ledger that exchanged currencies", () => {
 });
 
 describe("the balance sheet of a lot worth more than it cost", () => {
-  beforeEach(() =>
-    configure([
-      ...["Assets:Cash", "Assets:Broker", "Equity:Open"].map(open),
-      txn("2024-01-02", [
-        units("Assets:Cash", "1500", "USD"),
-        units("Equity:Open", "-1500", "USD"),
-      ]),
-      txn("2024-01-03", [
-        {
-          ...units("Assets:Broker", "10", "VTI"),
-          cost: { number: { kind: "per_unit", value: "150" }, currency: "USD" },
-        },
-        units("Assets:Cash", "-1500", "USD"),
-      ]),
-      {
-        type: "price",
-        date: "2024-02-01",
-        currency: "VTI",
-        amount: { number: "300", currency: "USD" },
-      },
+  const lot = (equity = "Equity"): DirectiveJson[] => [
+    ...["Assets:Cash", "Assets:Broker", `${equity}:Open`].map(open),
+    txn("2024-01-02", [
+      units("Assets:Cash", "1500", "USD"),
+      units(`${equity}:Open`, "-1500", "USD"),
     ]),
-  );
+    txn("2024-01-03", [
+      {
+        ...units("Assets:Broker", "10", "VTI"),
+        cost: { number: { kind: "per_unit", value: "150" }, currency: "USD" },
+      },
+      units("Assets:Cash", "-1500", "USD"),
+    ]),
+    {
+      type: "price",
+      date: "2024-02-01",
+      currency: "VTI",
+      amount: { number: "300", currency: "USD" },
+    },
+  ];
 
   it.each([undefined, "2024"])(
-    "shows the gain as Unrealized at value (time %s)",
+    "includes unrealized gains in the Earnings subtotal at value (time %s)",
     async (time) => {
+      configure(lot());
       const report = await finance().getBalanceSheet({
         ...params,
         time,
@@ -168,16 +167,75 @@ describe("the balance sheet of a lot worth more than it cost", () => {
         USD: "3000",
       });
       expect(
-        Number(
-          find(report.equity_hierarchy_data, "Equity:Unrealized")
-            ?.balance_children.USD,
-        ),
-      ).toBe(-1500);
+        find(report.equity_hierarchy_data, "Equity:Earnings:Unrealized")
+          ?.balance_children,
+      ).toEqual({ USD: "-1500" });
+      expect(
+        find(report.equity_hierarchy_data, "Equity:Earnings")?.balance_children,
+      ).toEqual({ USD: "-1500" });
+      expect(
+        find(report.equity_hierarchy_data, "Equity:Unrealized"),
+      ).toBeUndefined();
       expect(net(report)).toEqual({});
     },
   );
 
+  it("uses the Beancount gains account under the configured equity root", async () => {
+    configure(
+      lot("Capital"),
+      'option "name_equity" "Capital"\noption "account_unrealized_gains" "Gains:Unrealized"\n',
+    );
+    const report = await finance().getBalanceSheet({
+      ...params,
+      conversion: "at_value",
+    });
+    expect(
+      find(report.equity_hierarchy_data, "Capital:Gains:Unrealized")
+        ?.balance_children,
+    ).toEqual({ USD: "-1500" });
+    expect(net(report)).toEqual({});
+  });
+
+  it.each([
+    ["", "Equity:Unrealized", "preserves the explicit legacy Fava account"],
+    [
+      'option "account_unrealized_gains" "lowercase"\n',
+      "Equity:Unrealized",
+      "ignores an invalid Beancount account",
+    ],
+    [
+      'option "account_unrealized_gains" "Earnings:Unrealized"\n',
+      "Equity:Earnings:Unrealized",
+      "prefers the explicit Beancount account over the legacy Fava account",
+    ],
+  ])("with Beancount source %j uses %s and %s", async (source, expected) => {
+    configure(
+      [
+        ...lot(),
+        {
+          type: "custom",
+          date: "2024-03-01",
+          custom_type: "fava-option",
+          values: [
+            { type: "string", value: "unrealized" },
+            { type: "string", value: "Unrealized" },
+          ],
+        },
+      ],
+      source,
+    );
+    const report = await finance().getBalanceSheet({
+      ...params,
+      conversion: "at_value",
+    });
+    expect(
+      find(report.equity_hierarchy_data, expected)?.balance_children,
+    ).toEqual({ USD: "-1500" });
+    expect(net(report)).toEqual({});
+  });
+
   it("shows no gain at cost", async () => {
+    configure(lot());
     const report = await finance().getBalanceSheet({
       ...params,
       conversion: "at_cost",
@@ -185,7 +243,7 @@ describe("the balance sheet of a lot worth more than it cost", () => {
     expect(net(report)).toEqual({});
     expect(
       Number(
-        find(report.equity_hierarchy_data, "Equity:Unrealized")
+        find(report.equity_hierarchy_data, "Equity:Earnings:Unrealized")
           ?.balance_children.USD ?? 0,
       ),
     ).toBe(0);

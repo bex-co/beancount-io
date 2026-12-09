@@ -176,8 +176,9 @@ export interface DeriveBeancountOptionsInput {
   /**
    * Raw ledger source text. When provided it is scanned for `option` directives
    * to recover overrides the WASM does not surface (`name_*`,
-   * `account_current_*`, `account_previous_*`, `conversion_currency`,
-   * `render_commas`). When omitted, platform defaults are used for those fields.
+   * `account_current_*`, `account_previous_*`, `account_unrealized_gains`,
+   * `conversion_currency`, `render_commas`). When omitted, platform defaults
+   * are used for those fields.
    */
   source?: string;
 }
@@ -196,11 +197,12 @@ interface ClampOnlyOptions {
 
 /**
  * The ledger's options as Beancount resolves them from its `option` lines:
- * the public DTO, and the ones only the period clamp reads.
+ * the public DTO and private options for the period clamp and balance sheet.
  */
 function resolveOptions(input: DeriveBeancountOptionsInput): {
   options: BeancountOptionsPublic;
   clamp: ClampOnlyOptions;
+  unrealizedAccount?: string;
 } {
   const result: BeancountOptionsPublic = {
     title: input.title ?? DEFAULTS.title,
@@ -219,6 +221,7 @@ function resolveOptions(input: DeriveBeancountOptionsInput): {
     account_previous_balances: DEFAULTS.account_previous_balances,
     conversion_currency: DEFAULTS.conversion_currency,
   };
+  let unrealizedAccount: string | undefined;
 
   if (input.source === undefined) return { options: result, clamp };
 
@@ -259,6 +262,9 @@ function resolveOptions(input: DeriveBeancountOptionsInput): {
     account_current_earnings: setLeaf("account_current_earnings"),
     account_previous_earnings: setPreviousLeaf("account_previous_earnings"),
     account_previous_balances: setPreviousLeaf("account_previous_balances"),
+    account_unrealized_gains: (value: string): void => {
+      if (isValidLeafAccount(value)) unrealizedAccount = value;
+    },
     render_commas: (value: string): void => {
       result.render_commas = parseBoolean(value);
     },
@@ -275,7 +281,7 @@ function resolveOptions(input: DeriveBeancountOptionsInput): {
     if (Object.hasOwn(setters, name)) setters[name](value);
   });
 
-  return { options: result, clamp };
+  return { options: result, clamp, unrealizedAccount };
 }
 
 /**
@@ -313,6 +319,8 @@ export interface ReportAccounts {
    * equity targets, each `<name_equity>:<leaf>`.
    */
   clamp: ClampAccountOptions;
+  /** Explicit Beancount `account_unrealized_gains` leaf, if valid. */
+  unrealizedAccount?: string;
 }
 
 /**
@@ -334,7 +342,11 @@ export function deriveReportAccounts(input: {
   operatingCurrencies: string[];
   title?: string | null;
 }): ReportAccounts {
-  const { options: opts, clamp } = resolveOptions({
+  const {
+    options: opts,
+    clamp,
+    unrealizedAccount,
+  } = resolveOptions({
     source: input.source,
     operatingCurrencies: input.operatingCurrencies,
     title: input.title ?? null,
@@ -357,6 +369,7 @@ export function deriveReportAccounts(input: {
       accountCurrentConversions: `${equity}:${opts.account_current_conversions}`,
       conversionCurrency: clamp.conversion_currency,
     },
+    unrealizedAccount,
   };
 }
 

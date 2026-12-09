@@ -71,7 +71,7 @@ export function refusedPlugin(
   if (qualified === `${BUILTIN_PREFIX}unrealized`) {
     return {
       message: `Unavailable plugin "${name}" in Beancount 3`,
-      hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Unrealized by default.",
+      hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Earnings:Unrealized by default.",
     };
   }
   const nearest = KNOWN_PLUGINS.map(
