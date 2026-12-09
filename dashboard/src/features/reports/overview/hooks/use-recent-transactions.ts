@@ -14,10 +14,9 @@ export type RecentTransactionsScope = {
 
 /**
  * The newest transactions through `today`. The route loader already read them
- * through the day it ran on, `loadedToday`: on a server render, the server's
- * day, which can be a day apart from the reader's. While the read for another
- * day is in flight, the loader's answer stands in, so the page keeps what it
- * showed instead of treating the ledger as having no entries (w5/1217).
+ * through the day it ran on, `loadedToday`, which can differ from the
+ * browser's day. The loader's answer stands in while the read for the
+ * browser's day is in flight, so the page keeps what it showed (w5/1217).
  */
 export function useRecentTransactions({
   today,

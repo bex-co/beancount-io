@@ -2,6 +2,10 @@ import type { RouteLoader } from "@/common/types/route-loader";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
 import { prefetchOptionalQuery } from "@/common/apollo/prefetch";
 import {
+  isoDateInTimeZone,
+  readReaderTimeZone,
+} from "@/common/lib/reader-time-zone";
+import {
   GetLedgerAccountMetaDocument,
   GetLedgerDocument,
   GetLedgerFileDocument,
@@ -32,10 +36,15 @@ export const overviewLoader: RouteLoader<
   const { signal } = abortController;
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
   const { account, filter, time, month: requestedMonth } = deps;
-  // The day this load reads through: the server's on a server render. The
+  // The day this load reads through. On the server, use the saved reader's
+  // timezone when available and fall back to the server's day. The
   // page hydrates with this same day, so it draws what the server drew
   // (w5/1217).
-  const today = toLocalISODate(new Date());
+  const now = new Date();
+  const timeZone = import.meta.env.SSR ? readReaderTimeZone() : undefined;
+  const today =
+    (timeZone ? isoDateInTimeZone(now, timeZone) : undefined) ??
+    toLocalISODate(now);
   // A reader who has already left gets no read at all, and once they leave
   // no further read starts (w3-routine/680).
   assertStillOnPage(signal);

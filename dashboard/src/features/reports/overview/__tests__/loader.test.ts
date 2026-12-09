@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getCookie } from "@/common/hooks/use-cookie-storage-state/cookie";
 import type { RouterContext } from "@/common/types/router-context";
 import {
   GetLedgerAccountMetaDocument,
@@ -10,7 +11,12 @@ import {
 } from "@/graphql/definitions";
 import { overviewLoader } from "../loader";
 import { recentTransactionsVariables } from "../lib/recent-transactions";
+import { toLocalISODate } from "../lib/overview-utils";
 import { flush, outcomeNow } from "@/test/loader-outcome";
+
+vi.mock("@/common/hooks/use-cookie-storage-state/cookie", () => ({
+  getCookie: vi.fn(),
+}));
 
 const today = "2026-11-18";
 
@@ -50,9 +56,58 @@ const PRIMARY = [
 
 describe("overviewLoader", () => {
   afterEach(() => {
+    vi.mocked(getCookie).mockReset();
     vi.unstubAllEnvs();
     vi.useRealTimers();
   });
+
+  it.each([
+    ["2017-09-01T03:00:00Z", "America/Los_Angeles", "2017-08-31"],
+    ["2017-08-31T20:00:00Z", "Asia/Tokyo", "2017-09-01"],
+  ])(
+    "loads the stored reader's day at %s in %s",
+    async (instant, zone, day) => {
+      vi.stubEnv("SSR", true);
+      vi.useFakeTimers({ now: new Date(instant), toFake: ["Date"] });
+      vi.mocked(getCookie).mockReturnValue(zone);
+      const query = vi.fn((_options: QueryOptions) =>
+        Promise.resolve({ data: {} }),
+      );
+      const input = loaderInput(query);
+      input.deps.account = "";
+      input.deps.time = "";
+
+      await expect(overviewLoader(input)).resolves.toMatchObject({
+        today: day,
+      });
+      expect(getCookie).toHaveBeenCalledWith("tz");
+      expect(query).toHaveBeenCalledWith({
+        query: GetLedgerJournalDocument,
+        variables: recentTransactionsVariables({
+          ledgerId: "open_ledger/example",
+          account: "",
+          time: "",
+          filter: "",
+          today: day,
+        }),
+      });
+    },
+  );
+
+  it.each([undefined, "Invalid/Time_Zone"])(
+    "uses the server's own day when the stored timezone is %s",
+    async (zone) => {
+      vi.stubEnv("SSR", true);
+      vi.mocked(getCookie).mockReturnValue(zone);
+      const now = new Date("2017-09-01T03:00:00Z");
+      vi.useFakeTimers({ now, toFake: ["Date"] });
+      const query = vi.fn(() => Promise.resolve({ data: {} }));
+
+      await expect(overviewLoader(loaderInput(query))).resolves.toMatchObject({
+        today: toLocalISODate(now),
+      });
+    },
+  );
 
   it("resolves once the primary reads are cached even while README and metadata are still loading", async () => {
     vi.stubEnv("SSR", false);

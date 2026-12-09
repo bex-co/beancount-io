@@ -228,10 +228,9 @@ export default function LedgerOverviewPage() {
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
 
-  // A server render answers for the server's day, which can be a day apart
-  // from the reader's. The hydration render must draw the same page, so it
-  // uses the loader's day too; the reader's day follows once hydrated, and
-  // the loader's reads stand in until that day's arrive (w5/1217).
+  // Hydrate with the day the loader used, then read the browser's current
+  // day. If the server had no saved timezone, its reads stand in until the
+  // browser-day reads arrive (w5/1217).
   const hydrated = useHydrated();
   const loadedToday = loaderData?.today;
   const today =

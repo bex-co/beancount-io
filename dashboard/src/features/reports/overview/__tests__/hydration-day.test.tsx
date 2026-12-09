@@ -2,6 +2,7 @@ import { act } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RouterContext } from "@/common/types/router-context";
 import {
   GetLedgerJournalDocument,
   GetLedgerOverviewDocument,
@@ -9,6 +10,7 @@ import {
 } from "@/graphql/definitions";
 import { recentTransactionsVariables } from "../lib/recent-transactions";
 import LedgerOverviewPage from "../index";
+import { overviewLoader } from "../loader";
 
 /*
  * w5/1217: the server renders with its own day and the browser hydrates with
@@ -19,7 +21,16 @@ import LedgerOverviewPage from "../index";
  * away (#418) and the month flipped and flipped back.
  */
 
-const route = vi.hoisted(() => ({ loaderToday: "" }));
+const route = vi.hoisted(() => ({
+  loaderToday: "",
+  timeZone: undefined as string | undefined,
+}));
+vi.mock("@/common/hooks/use-cookie-storage-state/cookie", async (original) => ({
+  ...(await original<
+    typeof import("@/common/hooks/use-cookie-storage-state/cookie")
+  >()),
+  getCookie: (name: string) => (name === "tz" ? route.timeZone : undefined),
+}));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
@@ -202,16 +213,19 @@ const shownMonth = (container: HTMLElement) =>
   container.querySelector('[role="group"][aria-label="Month shown"]')
     ?.textContent;
 
-async function serveThenHydrate(serverDay: string, browserDay: string) {
+async function serveThenHydrate(
+  serverDay: string,
+  browserDay: string,
+  loadToday: () => string | Promise<string> = () => serverDay,
+) {
   apollo.journal.clear();
   apollo.inFlight.clear();
   apollo.times.clear();
   apollo.listeners.clear();
-  // The route loader ran on the server, on the server's day, and its read is
-  // in the dehydrated cache.
+  // The route loader ran on the server and its read is in the dehydrated cache.
   vi.useFakeTimers({ now: atNoon(serverDay), toFake: ["Date"] });
-  route.loaderToday = serverDay;
-  answer(serverDay);
+  route.loaderToday = await loadToday();
+  answer(route.loaderToday);
   const container = document.createElement("div");
   document.body.appendChild(container);
   container.innerHTML = renderToString(<LedgerOverviewPage />);
@@ -228,11 +242,46 @@ async function serveThenHydrate(serverDay: string, browserDay: string) {
 }
 
 afterEach(() => {
+  route.timeZone = undefined;
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
 
 describe("Overview hydrated on another day than the server's", () => {
+  it("renders and hydrates the saved reader's month at a month boundary", async () => {
+    route.timeZone = "America/Los_Angeles";
+    vi.stubEnv("SSR", true);
+    const { container, served, dateline, onRecoverableError, root } =
+      await serveThenHydrate("2026-10-01", "2026-09-30", async () => {
+        vi.setSystemTime(new Date("2026-10-01T03:00:00Z"));
+        const { today } = await overviewLoader({
+          params: { ledgerOwner: "alice", ledgerName: "books" },
+          context: {
+            client: { query: async () => ({ data: {} }) },
+          } as unknown as RouterContext,
+          deps: { account: "", time: "", filter: "" },
+          abortController: new AbortController(),
+          preload: false,
+          cause: "enter",
+          location: {} as never,
+        });
+        return today;
+      });
+    try {
+      expect(served).toContain("September 2026");
+      expect(shownMonth(container)).toContain("September 2026");
+      expect(container.querySelector('[role="group"]')).toBe(dateline);
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect([...apollo.inFlight]).toEqual([]);
+      expect([...apollo.times].some((time) => time.includes("2026-10"))).toBe(
+        false,
+      );
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   it.each([
     ["behind", "2026-11-27", "2026-11-26", "8 weeks ago", "7 weeks ago"],
     ["ahead of", "2026-11-26", "2026-11-27", "7 weeks ago", "8 weeks ago"],
