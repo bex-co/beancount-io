@@ -665,7 +665,7 @@ export function JournalLines({
           <tr className="border-b border-border/60">
             <th
               scope="col"
-              className="py-2 ps-3 text-start font-medium sm:ps-5"
+              className="py-2 ps-3 text-start font-medium whitespace-nowrap sm:ps-5"
             >
               {t("journal.date")}
             </th>

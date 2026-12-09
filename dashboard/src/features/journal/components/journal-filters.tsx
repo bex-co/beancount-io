@@ -449,9 +449,9 @@ export function JournalFilters({
           size="sm"
           className="h-9 max-w-full min-w-0 shrink gap-2 pointer-coarse:h-11"
         >
-          {/* Below 390px the choice speaks for itself beside View; the
-              name stays for assistive technology and in the panel. */}
-          <span className="shrink-0 text-muted-foreground max-[389px]:sr-only">
+          {/* Give the selection room beside View in a narrow toolbar.
+              The label stays available to assistive technology. */}
+          <span className="sr-only shrink-0 text-muted-foreground @lg/journal-filters:not-sr-only">
             {t("journal.entryTypes")}
           </span>
           <span className="sr-only">: </span>
@@ -478,7 +478,7 @@ export function JournalFilters({
     // Narrower than `xl`, what each row shows and the layout fold into a
     // View panel of their own; the filters stay out on the bar.
     return (
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="@container/journal-filters flex min-w-0 flex-wrap items-center gap-2">
         {/* On a phone, Entry types gives up width to View, so the two share
             one line, the status beneath; wider, all three share the row in
             the order Tab visits them. */}
@@ -520,7 +520,7 @@ export function JournalFilters({
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="@container/journal-filters flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       {entryTypes}
       {transactionFlags}
       <div className="ml-auto flex shrink-0 items-center gap-1">

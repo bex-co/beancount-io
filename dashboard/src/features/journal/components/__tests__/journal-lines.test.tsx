@@ -245,6 +245,17 @@ describe("the Journal's compact lines", () => {
     expect(line).toHaveTextContent("-45.19 USD");
   });
 
+  it.each([
+    ["de", "Datum"],
+    ["nl", "Datum"],
+    ["sk", "Dátum"],
+  ])("keeps the %s Date heading on one line", async (language, heading) => {
+    await renderLines([dinner], "", language);
+    expect(screen.getByRole("columnheader", { name: heading })).toHaveClass(
+      "whitespace-nowrap",
+    );
+  });
+
   it("marks a balance assertion that matches, and one that is off by how much", async () => {
     await renderLines([
       balance("ok", null),

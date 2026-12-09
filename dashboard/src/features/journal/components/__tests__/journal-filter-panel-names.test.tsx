@@ -26,13 +26,16 @@ function setNarrow(narrow: boolean) {
   }));
 }
 
-async function renderFilters(language: "en" | "de") {
+async function renderFilters(
+  language: "en" | "de" | "pt",
+  selectedDirectiveTypes = [DirectiveType.TRANSACTION],
+) {
   const localization = createLocalization();
   await localization.changeLanguage(language);
   render(
     <LocalizationProvider localization={localization}>
       <JournalFilters
-        selectedDirectiveTypes={[DirectiveType.TRANSACTION]}
+        selectedDirectiveTypes={selectedDirectiveTypes}
         onDirectiveTypesChange={vi.fn()}
         selectedTransactionSubtypes={[]}
         onTransactionSubtypesChange={vi.fn()}
@@ -53,6 +56,25 @@ async function renderFilters(language: "en" | "de") {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("prioritizes the Portuguese types summary when the toolbar is narrow", async () => {
+  setNarrow(true);
+  await renderFilters("pt", [DirectiveType.TRANSACTION, DirectiveType.BALANCE]);
+
+  const trigger = screen.getByRole("button", {
+    name: /Tipos de lançamento.*Transação, Saldo/,
+  });
+  expect(within(trigger).getByText("Tipos de lançamento")).toHaveClass(
+    "sr-only",
+    "@lg/journal-filters:not-sr-only",
+  );
+  expect(within(trigger).getByText("Transação, Saldo")).not.toHaveClass(
+    "sr-only",
+  );
+  expect(
+    trigger.closest('[class~="@container/journal-filters"]'),
+  ).not.toBeNull();
 });
 
 describe.each([
