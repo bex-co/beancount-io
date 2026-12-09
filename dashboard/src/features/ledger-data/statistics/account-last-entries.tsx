@@ -31,6 +31,10 @@ import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 
+// On phones the dates set the column width, and the translated header wraps.
+const DATE_HEADER_CLASS =
+  "whitespace-normal sm:whitespace-nowrap max-sm:w-px px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm";
+
 /**
  * A balance map as the reader sees it.
  *
@@ -71,7 +75,7 @@ function AccountLastEntriesLoadingState() {
           <TableHead className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
             {t("component.searchControls.account")}
           </TableHead>
-          <TableHead className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
+          <TableHead className={DATE_HEADER_CLASS}>
             {t("page.statistics.lastEntryDate")}
           </TableHead>
           <TableHead className="text-end whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
@@ -151,10 +155,7 @@ function AccountLastEntriesTable({
           >
             {t("component.searchControls.account")}
           </TableHead>
-          <TableHead
-            aria-sort={dateOrder}
-            className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm"
-          >
+          <TableHead aria-sort={dateOrder} className={DATE_HEADER_CLASS}>
             <button
               type="button"
               disabled={!hydrated}
@@ -163,7 +164,7 @@ function AccountLastEntriesTable({
                   order === "ascending" ? "descending" : "ascending",
                 )
               }
-              className="inline-flex min-h-6 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="inline-flex min-h-6 items-center gap-1 rounded-sm text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               {t("page.statistics.lastEntryDate")}
               <DateSortIcon aria-hidden="true" className="size-3 shrink-0" />

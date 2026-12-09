@@ -152,11 +152,21 @@ describe("AccountLastEntries", () => {
     );
     expect(overflowContainer).toBeInTheDocument();
 
-    // Verify table headers have whitespace-nowrap
-    const headers = screen.getAllByRole("columnheader");
-    headers.forEach((header) => {
-      expect(header.className).toContain("whitespace-nowrap");
+    const dateHeader = screen.getByRole("columnheader", {
+      name: "Last Entry Date",
     });
+    expect(dateHeader).toHaveClass("whitespace-normal", "sm:whitespace-nowrap");
+    expect(dateHeader).not.toHaveClass("whitespace-nowrap");
+    for (const name of ["Account", "Balance"]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveClass(
+        "whitespace-nowrap",
+      );
+    }
+    for (const name of ["2025-10-18", "2025-10-17"]) {
+      expect(screen.getByRole("cell", { name })).toHaveClass(
+        "whitespace-nowrap",
+      );
+    }
 
     // Verify data is rendered
     expect(screen.getByText("Assets:Bank:Checking")).toBeInTheDocument();
@@ -271,6 +281,9 @@ describe("AccountLastEntries", () => {
 
     // Verify loading state is rendered
     expect(screen.getByText("Loading data...")).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Last Entry Date" }),
+    ).toHaveClass("whitespace-normal", "sm:whitespace-nowrap");
   });
 
   it("should render error state when query fails", () => {
