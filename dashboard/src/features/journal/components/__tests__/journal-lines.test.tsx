@@ -301,16 +301,16 @@ describe("the Journal's compact lines", () => {
     expect(button.closest("tr")).not.toHaveTextContent("[object Object]");
   });
 
-  // w5/1248: a note's account appeared nowhere on its line, though the
-  // balance beneath it named its own.
-  it("names a note's account in the Account column, and under the note where that column is gone", async () => {
+  it("gives a long note the empty columns and shows its account underneath", async () => {
+    const comment =
+      "Called the bank about the duplicate charge; refund expected in 5 days";
     await renderLines([
       {
         entry_hash: "note",
         directive_type: DirectiveType.NOTE,
         date: "2026-11-27",
         account: "Assets:Cash",
-        comment: "Called the bank about the duplicate charge",
+        comment,
       },
       balance("ok", null),
     ]);
@@ -318,22 +318,16 @@ describe("the Journal's compact lines", () => {
     const line = screen
       .getByRole("button", { name: /^Open entry .* Note / })
       .closest("tr")!;
-    const [, , entry, account, ...rest] = within(line).getAllByRole("cell");
-    expect(entry).toHaveTextContent(
-      "NoteCalled the bank about the duplicate charge",
-    );
-    // The Account column, as a balance has it; a note has no amount, so its
-    // account takes that column too.
-    expect(rest).toEqual([]);
-    expect(account).toHaveAttribute("colspan", "2");
-    expect(within(account).getByTitle("Assets:Cash")).toHaveClass(
-      "hidden",
-      "@4xl/journal:block",
-    );
-    // Narrower, where the Account column is gone, a second line names it.
+    const cells = within(line).getAllByRole("cell");
+    expect(cells).toHaveLength(3);
+    const entry = cells[2];
+    expect(entry).toHaveAttribute("colspan", "3");
+    expect(
+      within(entry).getByText(comment).closest(".whitespace-pre-wrap"),
+    ).toBeInTheDocument();
     const secondLine = entry.querySelector("p")!;
     expect(secondLine).toHaveTextContent(/^Assets:Cash$/);
-    expect(secondLine.parentElement).toHaveClass("@4xl/journal:hidden");
+    expect(secondLine.parentElement).not.toHaveClass("@4xl/journal:hidden");
   });
 
   it("localizes the balance label and the cleared transaction tooltip in Persian", async () => {

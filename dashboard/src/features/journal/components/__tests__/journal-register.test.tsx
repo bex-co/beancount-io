@@ -654,7 +654,8 @@ describe("an account's compact lines", () => {
     ]);
   });
 
-  it("puts a note's account in the Account column and leaves its amount empty (w5/1248)", async () => {
+  it("gives a note the Account column's width and names its account underneath", async () => {
+    const comment = "Called the bank about the duplicate charge";
     await renderRegister("lines", [
       {
         directive: {
@@ -662,7 +663,7 @@ describe("an account's compact lines", () => {
           entry_hash: "synthetic-note",
           date: "2026-11-04",
           account,
-          comment: "Called the bank about the duplicate charge",
+          comment,
         },
         change: {},
         balance: { USD: "2754.06" },
@@ -673,10 +674,11 @@ describe("an account's compact lines", () => {
       .getByRole("button", { name: /^Open entry 2026-11-04 Note/ })
       .closest("tr")!;
     const cells = within(row).getAllByRole("cell");
-    // Every column its own cell, as a transaction's line has them.
-    expect(cells).toHaveLength(5);
-    expect(within(cells[3]).getByTitle(account)).toBeInTheDocument();
-    expect(cells[4].textContent).toBe("");
+    expect(cells).toHaveLength(4);
+    expect(cells[2]).toHaveAttribute("colspan", "2");
+    expect(within(cells[2]).getByText(comment)).toBeInTheDocument();
+    expect(cells[2].querySelector("p")).toHaveTextContent(account);
+    expect(cells[3].textContent).toBe("");
   });
 
   it("leaves the heading's currency off each figure on a phone, still read out", async () => {

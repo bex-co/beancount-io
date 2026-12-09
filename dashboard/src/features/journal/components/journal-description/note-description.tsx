@@ -38,9 +38,7 @@ export function NoteDescription({ directive, compact }: NoteDescriptionProps) {
       compact={compact}
       primary={
         <span className="text-sm break-words">
-          {/* The account the note is for, as every other account entry
-              names its account. A compact line gives it the Account
-              column instead (w5/1248). */}
+          {/* The compact row shows the account under the comment. */}
           {!compact && (
             <>
               <AccountPath account={directive.account} className="font-mono" />
