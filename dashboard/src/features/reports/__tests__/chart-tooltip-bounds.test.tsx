@@ -40,6 +40,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useHydrated: () => true,
   useParams: () => ({
     ledgerOwner: "open_ledger",
     ledgerName: "crypto-example",

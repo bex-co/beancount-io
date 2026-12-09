@@ -46,42 +46,42 @@ export interface LegendSelectionProps {
 }
 
 /**
- * `chartOption` with the reader's legend choice over `units`, and the handler
- * that records a new one. The choice survives a regrouped period or other data
- * update; ECharts would otherwise take the new option's defaults. A click is
- * already on screen, so it is stored without a new option: only new data (a
- * new `chartOption`), or a remount, folds the choice in (w4/m51).
- *
- * `chartOption` must be memoized on the chart's inputs: one rebuilt on every
- * render (from an unstable `t`, say) refolds the choice forever (w4/1024).
+ * The controls and ECharts read the same selection. The hidden ECharts legend
+ * still filters the plotted series while the reader changes units in the DOM.
  */
 export function useLegendSelection(
   chartOption: EChartsOption,
   units: string[],
   primary: string,
   { legendSelection, onLegendSelectionChange }: LegendSelectionProps,
-): {
-  chartOption: EChartsOption;
-  onLegendSelectChanged: (selected: LegendSelection) => void;
-} {
+) {
   const [ownSelection, setOwnSelection] = useState<LegendSelection>();
   const chosen = onLegendSelectionChange ? legendSelection : ownSelection;
-  const [applied, setApplied] = useState({ chartOption, units, chosen });
-  if (applied.chartOption !== chartOption) {
-    setApplied({ chartOption, units, chosen });
-  }
+  const selected = useMemo(
+    () => legendSelectionFor(units, primary, chosen),
+    [units, primary, chosen],
+  );
   const selectedOption = useMemo((): EChartsOption => {
-    if (applied.units.length === 0) return applied.chartOption;
+    if (units.length === 0) return chartOption;
     return {
-      ...applied.chartOption,
+      ...chartOption,
       legend: {
-        ...(applied.chartOption.legend as LegendComponentOption),
-        selected: legendSelectionFor(applied.units, primary, applied.chosen),
+        ...(chartOption.legend as LegendComponentOption),
+        show: false,
+        selectedMode: false,
+        selected,
       },
     };
-  }, [applied, primary]);
+  }, [chartOption, selected, units.length]);
+
+  const toggleUnit = (unit: string) => {
+    const changeSelection = onLegendSelectionChange ?? setOwnSelection;
+    changeSelection({ ...selected, [unit]: !selected[unit] });
+  };
+
   return {
     chartOption: selectedOption,
-    onLegendSelectChanged: onLegendSelectionChange ?? setOwnSelection,
+    selected,
+    toggleUnit,
   };
 }

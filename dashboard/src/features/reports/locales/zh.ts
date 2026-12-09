@@ -27,6 +27,11 @@ const zhReportsShared = {
 };
 
 const zhReports = {
+  "page.reports.chartUnits": {
+    message: "图表中显示的单位",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...zhReportsShared,
   ...zhAccount,
   ...zhBalanceSheet,

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EChartsOption } from "echarts";
 import { CHART_PALETTE } from "@/common/lib/chart/color";
@@ -44,12 +44,7 @@ describe("createStatementChartOption", () => {
     });
 
     expect(option.tooltip).toEqual({ trigger: "axis" });
-    expect(option.legend).toMatchObject({
-      data: ["USD", "EUR"],
-      bottom: 0,
-      type: "scroll",
-      pageButtonItemGap: 5,
-    });
+    expect(option.legend).toEqual({ data: ["USD", "EUR"] });
     expect(option.grid).toMatchObject({ right: "24px" });
     expect(
       (option.xAxis as { axisLabel?: { hideOverlap?: boolean } }).axisLabel,
@@ -118,7 +113,25 @@ describe("ReportChartFrame", () => {
     const legend = captureOption.mock.calls.at(-1)![0].legend as {
       selected: Record<string, boolean>;
     };
-    expect(legend.selected).toEqual({ USD: true, EUR: false });
+    expect(legend).toMatchObject({
+      show: false,
+      selectedMode: false,
+      selected: { USD: true, EUR: false },
+    });
+    const controls = screen.getByRole("group", {
+      name: "page.reports.chartUnits",
+    });
+    expect(
+      within(controls)
+        .getAllByRole("button")
+        .map((button) => [
+          button.textContent,
+          button.getAttribute("aria-pressed"),
+        ]),
+    ).toEqual([
+      ["USD", "true"],
+      ["EUR", "false"],
+    ]);
   });
 
   it("honors the owner's legend choice", () => {
@@ -134,6 +147,13 @@ describe("ReportChartFrame", () => {
       selected: Record<string, boolean>;
     };
     expect(legend.selected).toEqual({ USD: false, EUR: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: "USD", pressed: false }),
+    );
+    expect(onLegendSelectionChange).toHaveBeenCalledWith({
+      USD: true,
+      EUR: true,
+    });
   });
 
   it("reads the period data under the chart's heading, and hides it without one", () => {

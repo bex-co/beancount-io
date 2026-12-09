@@ -28,6 +28,11 @@ const bgReportsShared = {
 };
 
 const bgReports = {
+  "page.reports.chartUnits": {
+    message: "Единици, показани в диаграмата",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...bgReportsShared,
   ...bgAccount,
   ...bgBalanceSheet,

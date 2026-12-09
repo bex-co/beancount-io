@@ -28,6 +28,11 @@ const ruReportsShared = {
 };
 
 const ruReports = {
+  "page.reports.chartUnits": {
+    message: "Единицы на графике",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...ruReportsShared,
   ...ruAccount,
   ...ruBalanceSheet,

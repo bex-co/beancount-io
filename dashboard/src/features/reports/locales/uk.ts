@@ -28,6 +28,11 @@ const ukReportsShared = {
 };
 
 const ukReports = {
+  "page.reports.chartUnits": {
+    message: "Одиниці, показані на графіку",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...ukReportsShared,
   ...ukAccount,
   ...ukBalanceSheet,

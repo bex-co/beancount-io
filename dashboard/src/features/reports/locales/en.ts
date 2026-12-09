@@ -7,6 +7,11 @@ import enOverview from "../overview/locales/en";
 import enExport from "../export/locales/en";
 
 const enReportsShared = {
+  "page.reports.chartUnits": {
+    message: "Units shown in chart",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   "page.reports.hierarchyListTitle": {
     message: "{sectionName} List",
     description: "Title for hierarchy list card with dynamic section name",

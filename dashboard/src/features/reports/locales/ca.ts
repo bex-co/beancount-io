@@ -29,6 +29,11 @@ const caReportsShared = {
 };
 
 const caReports = {
+  "page.reports.chartUnits": {
+    message: "Unitats que es mostren al gràfic",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...caReportsShared,
   ...caAccount,
   ...caBalanceSheet,

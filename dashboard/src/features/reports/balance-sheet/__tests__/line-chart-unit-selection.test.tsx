@@ -1,4 +1,11 @@
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ECharts } from "echarts/core";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,11 +80,8 @@ function shown(chart: ECharts): LegendSelection {
   return option.legend[0].selected;
 }
 
-/** The reader clicks a legend item, as the canvas does. */
-function toggle(chart: ECharts, unit: string) {
-  act(() => {
-    chart.dispatchAction({ type: "legendToggleSelect", name: unit });
-  });
+function toggle(unit: string) {
+  fireEvent.click(screen.getByRole("button", { name: unit, exact: true }));
 }
 
 beforeEach(() => {
@@ -95,6 +99,48 @@ afterEach(() => {
 });
 
 describe("LineChart unit selection across period changes (w4/m51)", () => {
+  it("draws a unit chosen by keyboard and keeps it after changing interval", async () => {
+    const user = userEvent.setup();
+    const dataWithVacation = (data: DateAndBalance[]) =>
+      data.map((point) => ({
+        ...point,
+        balance: { USD: point.balance.USD, VACHR: "-10" },
+      }));
+    const view = (
+      interval: "monthly" | "quarterly",
+      data: DateAndBalance[],
+    ) => (
+      <ThemeProvider defaultTheme="light">
+        <LineChart
+          data={dataWithVacation(data)}
+          interval={interval}
+          primarySeries="USD"
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(view("monthly", monthly));
+    const usd = screen.getByRole("button", { name: "USD", pressed: true });
+    const vacation = screen.getByRole("button", {
+      name: "VACHR",
+      pressed: false,
+    });
+    await user.tab();
+    expect(usd).toHaveFocus();
+    await user.tab();
+    expect(vacation).toHaveFocus();
+    await user.keyboard(" ");
+
+    expect(vacation).toHaveAttribute("aria-pressed", "true");
+    expect(shown(chartOf())).toEqual({ USD: true, VACHR: true });
+    rerender(view("quarterly", quarterly));
+    expect(vacation).toHaveFocus();
+    expect(vacation).toHaveAttribute("aria-pressed", "true");
+    expect(shown(chartOf())).toEqual({ USD: true, VACHR: true });
+    await user.keyboard("{Enter}");
+    expect(vacation).toHaveAttribute("aria-pressed", "false");
+    expect(shown(chartOf())).toEqual({ USD: true, VACHR: false });
+  });
+
   it("keeps the reader's units when the same chart regroups its period", () => {
     const view = (data: DateAndBalance[]) => (
       <ThemeProvider defaultTheme="light">
@@ -105,14 +151,43 @@ describe("LineChart unit selection across period changes (w4/m51)", () => {
     const chart = chartOf();
     expect(shown(chart)).toEqual({ USD: true, BTC: false });
 
-    toggle(chart, "BTC");
-    toggle(chart, "USD");
+    toggle("BTC");
+    toggle("USD");
     expect(shown(chart)).toEqual({ USD: false, BTC: true });
 
     // A cached regrouping: same chart instance, new option.
     rerender(view(quarterly));
     expect(chartOf()).toBe(chart);
     expect(shown(chart)).toEqual({ USD: false, BTC: true });
+  });
+
+  it("removes a currency's series when its unit is unavailable and restores the reader's choice when it returns", () => {
+    const view = (data: DateAndBalance[]) => (
+      <ThemeProvider defaultTheme="light">
+        <LineChart data={data} primarySeries="USD" />
+      </ThemeProvider>
+    );
+    const { rerender } = render(view(monthly));
+    toggle("BTC");
+    expect(shown(chartOf())).toEqual({ USD: true, BTC: true });
+
+    rerender(
+      view(
+        monthly.map(({ date, balance }) => ({
+          date,
+          balance: { USD: balance.USD },
+        })),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "BTC" })).toBeNull();
+    const option = chartOf().getOption() as { series: Array<{ name: string }> };
+    expect(option.series.map(({ name }) => name)).toEqual(["USD"]);
+
+    rerender(view(monthly));
+    expect(shown(chartOf())).toEqual({ USD: true, BTC: true });
+    expect(
+      screen.getByRole("button", { name: "BTC", pressed: true }),
+    ).toBeVisible();
   });
 
   it("restores the owner's units after a pending read remounts the chart", () => {
@@ -142,8 +217,8 @@ describe("LineChart unit selection across period changes (w4/m51)", () => {
     }
     render(<Report />);
     const first = chartOf();
-    toggle(first, "BTC");
-    toggle(first, "USD");
+    toggle("BTC");
+    toggle("USD");
 
     act(() => setLoading(true));
     act(() => {

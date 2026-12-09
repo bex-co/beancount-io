@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { ReactECharts } from "@/common/components/react-echarts";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
@@ -25,14 +24,9 @@ import {
   yAxisTickFormatter,
 } from "@/common/lib/chart/chart";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
-import {
-  ChartPeriodTable,
-  type ChartPeriodSeries,
-} from "../components/chart-period-table";
-import {
-  useLegendSelection,
-  type LegendSelectionProps,
-} from "../lib/legend-selection";
+import type { ChartPeriodSeries } from "../components/chart-period-table";
+import { ReportChartFrame } from "../components/report-chart-frame";
+import type { LegendSelectionProps } from "../lib/legend-selection";
 
 interface LineChartProps extends LegendSelectionProps {
   data: DateAndBalance[];
@@ -43,7 +37,6 @@ interface LineChartProps extends LegendSelectionProps {
   labelledBy?: string;
 }
 
-const styles = { height: "250px", width: "100%" };
 const AXIS_GAP = 0.1;
 
 /**
@@ -188,12 +181,7 @@ export function LineChart({
             return "";
           }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
         },
-        legend: {
-          data: commodities,
-          bottom: 0,
-          type: "scroll",
-          pageButtonItemGap: 5,
-        },
+        legend: { data: commodities },
         grid: {
           left: "0%",
           right: "24px",
@@ -266,27 +254,17 @@ export function LineChart({
     isDark,
   ]);
 
-  const { chartOption, onLegendSelectChanged } = useLegendSelection(
-    built.chartOption,
-    built.commodities,
-    primarySeries,
-    { legendSelection, onLegendSelectionChange },
-  );
-
   return (
-    <div className={className}>
-      <ReactECharts
-        option={chartOption}
-        style={styles}
-        onLegendSelectChanged={onLegendSelectChanged}
-      />
-      {labelledBy && (
-        <ChartPeriodTable
-          data={data}
-          series={built.periodSeries}
-          labelledBy={labelledBy}
-        />
-      )}
-    </div>
+    <ReportChartFrame
+      data={data}
+      chartOption={built.chartOption}
+      units={built.commodities}
+      primarySeries={primarySeries}
+      periodSeries={built.periodSeries}
+      className={className}
+      labelledBy={labelledBy}
+      legendSelection={legendSelection}
+      onLegendSelectionChange={onLegendSelectionChange}
+    />
   );
 }

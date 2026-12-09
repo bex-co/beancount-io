@@ -27,6 +27,11 @@ const jaReportsShared = {
 };
 
 const jaReports = {
+  "page.reports.chartUnits": {
+    message: "グラフに表示する単位",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...jaReportsShared,
   ...jaAccount,
   ...jaBalanceSheet,

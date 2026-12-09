@@ -27,6 +27,11 @@ const faReportsShared = {
 };
 
 const faReports = {
+  "page.reports.chartUnits": {
+    message: "واحدهای نمایش‌داده‌شده در نمودار",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...faReportsShared,
   ...faAccount,
   ...faBalanceSheet,

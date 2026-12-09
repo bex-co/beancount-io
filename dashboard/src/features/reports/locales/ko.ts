@@ -27,6 +27,11 @@ const koReportsShared = {
 };
 
 const koReports = {
+  "page.reports.chartUnits": {
+    message: "차트에 표시할 단위",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...koReportsShared,
   ...koAccount,
   ...koBalanceSheet,

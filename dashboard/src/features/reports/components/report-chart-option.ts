@@ -33,10 +33,8 @@ export function createEmptyStatementChart(): BuiltStatementChart {
 }
 
 /**
- * Assemble the frame every statement chart shares around its own tooltip and
- * series: scrollable currency legend, common grid, date axis with overlap
- * hiding, and the standard bar animation. The series and tooltip stay with
- * each chart — only this shell must change in one place.
+ * Assemble the option every statement chart shares around its own tooltip
+ * and series: common grid, date axis with overlap hiding, and bar animation.
  */
 export function createStatementChartOption({
   dates,
@@ -68,12 +66,7 @@ export function createStatementChartOption({
 
   return {
     tooltip,
-    legend: {
-      data: legendData,
-      bottom: 0,
-      type: "scroll",
-      pageButtonItemGap: 5,
-    },
+    legend: { data: legendData },
     grid: { ...createCommonGridConfig(), right: "24px" },
     xAxis: {
       ...(xAxis as object),

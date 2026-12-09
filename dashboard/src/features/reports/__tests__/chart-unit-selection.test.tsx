@@ -1,4 +1,10 @@
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import type { ECharts } from "echarts/core";
 import { useState, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,7 +123,7 @@ const CHARTS: ChartCase[] = [
     (period, owner) => (
       <NetCashFlowChart
         data={cashFlow[period]}
-        interval="monthly"
+        interval={period}
         primarySeries="USD"
         {...owner}
       />
@@ -128,7 +134,7 @@ const CHARTS: ChartCase[] = [
     (period, owner) => (
       <ActivityBreakdownChart
         data={cashFlow[period]}
-        interval="monthly"
+        interval={period}
         primarySeries="USD"
         {...owner}
       />
@@ -139,7 +145,7 @@ const CHARTS: ChartCase[] = [
     (period, owner) => (
       <SingleDateBalanceChart
         data={income[period]}
-        interval="monthly"
+        interval={period}
         primarySeries="USD"
         inverted
         {...owner}
@@ -151,7 +157,7 @@ const CHARTS: ChartCase[] = [
     (period, owner) => (
       <StackDateBalanceChart
         data={income[period]}
-        interval="monthly"
+        interval={period}
         primarySeries="USD"
         inverted
         {...owner}
@@ -174,11 +180,8 @@ function shown(chart: ECharts): LegendSelection {
   return option.legend[0].selected;
 }
 
-/** The reader clicks a legend item, as the canvas does. */
-function toggle(chart: ECharts, unit: string) {
-  act(() => {
-    chart.dispatchAction({ type: "legendToggleSelect", name: unit });
-  });
+function toggle(unit: string) {
+  fireEvent.click(screen.getByRole("button", { name: unit, exact: true }));
 }
 
 beforeEach(() => {
@@ -211,8 +214,8 @@ describe.each(CHARTS)(
       const shownChart = chartOf();
       expect(shown(shownChart)).toEqual({ USD: true, VACHR: false });
 
-      toggle(shownChart, "VACHR");
-      toggle(shownChart, "USD");
+      toggle("VACHR");
+      toggle("USD");
       expect(shown(shownChart)).toEqual({ USD: false, VACHR: true });
 
       // A cached regrouping: same chart instance, new option.
@@ -245,8 +248,8 @@ describe.each(CHARTS)(
       }
       render(<Report />);
       const first = chartOf();
-      toggle(first, "VACHR");
-      toggle(first, "USD");
+      toggle("VACHR");
+      toggle("USD");
 
       act(() => setLoading(true));
       act(() => {

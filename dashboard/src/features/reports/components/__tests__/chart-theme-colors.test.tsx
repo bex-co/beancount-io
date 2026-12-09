@@ -1,4 +1,10 @@
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import type { ECharts } from "echarts/core";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -223,11 +229,8 @@ describe("Report chart colors after a theme change (w5/1299)", () => {
   );
 });
 
-/** The reader clicks a legend item, as the canvas does. */
 function toggle(unit: string) {
-  act(() => {
-    chartOf().dispatchAction({ type: "legendToggleSelect", name: unit });
-  });
+  fireEvent.click(screen.getByRole("button", { name: unit, exact: true }));
 }
 const shown = () => applied().legend[0].selected;
 

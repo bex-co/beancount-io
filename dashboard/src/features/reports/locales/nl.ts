@@ -28,6 +28,11 @@ const nlReportsShared = {
 };
 
 const nlReports = {
+  "page.reports.chartUnits": {
+    message: "Eenheden in de grafiek",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...nlReportsShared,
   ...nlAccount,
   ...nlBalanceSheet,

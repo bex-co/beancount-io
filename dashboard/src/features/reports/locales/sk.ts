@@ -27,6 +27,11 @@ const skReportsShared = {
 };
 
 const skReports = {
+  "page.reports.chartUnits": {
+    message: "Jednotky zobrazené v grafe",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...skReportsShared,
   ...skAccount,
   ...skBalanceSheet,

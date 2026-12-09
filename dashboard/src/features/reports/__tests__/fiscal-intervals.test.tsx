@@ -38,6 +38,7 @@ const routerSearch = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useHydrated: () => true,
   useParams: () => ({ ledgerOwner: "demo", ledgerName: "books" }),
   useSearch: () => routerSearch.current,
   useNavigate: () => (options: { search?: (previous: object) => object }) => {

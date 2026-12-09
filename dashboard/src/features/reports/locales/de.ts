@@ -28,6 +28,11 @@ const deReportsShared = {
 };
 
 const deReports = {
+  "page.reports.chartUnits": {
+    message: "Im Diagramm angezeigte Einheiten",
+    description:
+      "Accessible label for the group of buttons that show or hide units in a chart",
+  },
   ...deReportsShared,
   ...deAccount,
   ...deBalanceSheet,

@@ -303,7 +303,7 @@ describe("DateBalanceChart", () => {
       expect(option.tooltip.trigger).toBe("axis");
     });
 
-    it("should configure scrollable legend", () => {
+    it("keeps the canvas legend hidden while it filters the series", () => {
       render(<DateBalanceChart data={mockData} />);
 
       const chartElement = screen.getByTestId("react-echarts");
@@ -311,8 +311,8 @@ describe("DateBalanceChart", () => {
         chartElement.getAttribute("data-option") || "{}",
       );
 
-      expect(option.legend.type).toBe("scroll");
-      expect(option.legend.bottom).toBe(0);
+      expect(option.legend.show).toBe(false);
+      expect(option.legend.selectedMode).toBe(false);
     });
 
     it("should set series emphasis to focus", () => {
