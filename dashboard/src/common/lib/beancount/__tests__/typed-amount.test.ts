@@ -28,6 +28,14 @@ describe("parseTypedAmount", () => {
     ["۴٫۵۰", false, "4.50"],
     ["−5", false, "-5"],
     ["1e3", false, "1000"],
+    // Full-width keyboard spelling uses the same rules as ASCII.
+    ["１２．５０", false, "12.50"],
+    ["－１２．５０", false, "-12.50"],
+    ["１２，５０", true, "12.50"],
+    ["１，２３４．５６", false, "1234.56"],
+    ["１．２３４，５６", true, "1234.56"],
+    ["１２e－２", false, "0.12"],
+    ["９００７１９９２５４７４０９９３．０１", false, "9007199254740993.01"],
     // Controls: the ledger's own spelling is kept digit for digit.
     ["-12.50", true, "-12.50"],
     ["9007199254740993.01", false, "9007199254740993.01"],
@@ -50,6 +58,17 @@ describe("parseTypedAmount", () => {
       decimal: "4.500",
     });
   });
+
+  it.each(["－１．２３４", "－１，２３４"])(
+    "preserves both possible readings of %j",
+    (text) => {
+      expect(parseTypedAmount(text, true)).toEqual({
+        kind: "ambiguous",
+        grouped: "-1234",
+        decimal: "-1.234",
+      });
+    },
+  );
 
   it.each(["abc", "12,34,567", "1.2.3,4,5", "--5", "4,5,6.7"])(
     "refuses %j",

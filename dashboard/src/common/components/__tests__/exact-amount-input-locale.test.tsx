@@ -43,6 +43,28 @@ async function field(language: string) {
 }
 
 describe("ExactAmountInput reads typed separators", () => {
+  it("keeps full-width text visible and announces the exact booked amount", async () => {
+    const { input, sent, type } = await field("ja");
+    type("１２．５０");
+    expect(sent.at(-1)).toBe("12.50");
+    expect(input).toHaveValue("１２．５０");
+    expect(input).toHaveAccessibleDescription("12.50 として記録されます");
+  });
+
+  it("asks before booking an ambiguous full-width amount", async () => {
+    const { input, sent, type } = await field("de");
+    type("－１．２３４");
+    expect(sent.at(-1)).toBe("-1,234");
+    expect(input).toHaveValue("－１．２３４");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(
+      "Welchen Betrag meinen Sie mit „－１．２３４“?",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "-1,234" }));
+    expect(sent.at(-1)).toBe("-1.234");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
   it("records 4,50 as 4.50 in German and says so", async () => {
     const { input, sent, type } = await field("de");
     type("4,50");
