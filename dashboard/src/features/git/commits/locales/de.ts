@@ -49,6 +49,11 @@ const deCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Kein Zeilenumbruch am Dateiende",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message:
       "Die Differenz konnte nicht gelesen werden. Sie ist möglicherweise fehlerhaft.",

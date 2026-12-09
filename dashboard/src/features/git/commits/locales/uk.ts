@@ -49,6 +49,11 @@ const ukCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Немає символу нового рядка в кінці файлу",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "Не вдалося прочитати різницю. Можливо, її формат пошкоджено.",
     description: "Error shown when commit diff content cannot be parsed",

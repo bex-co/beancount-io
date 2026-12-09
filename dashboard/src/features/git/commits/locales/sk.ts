@@ -49,6 +49,11 @@ const skCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Na konci súboru chýba znak nového riadka",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "Rozdiel sa nepodarilo prečítať. Môže mať nesprávny formát.",
     description: "Error shown when commit diff content cannot be parsed",

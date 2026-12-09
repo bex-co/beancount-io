@@ -49,6 +49,11 @@ const koCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "파일 끝에 줄바꿈이 없습니다",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "차이를 읽을 수 없습니다. 형식이 잘못되었을 수 있습니다.",
     description: "Error shown when commit diff content cannot be parsed",

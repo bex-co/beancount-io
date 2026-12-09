@@ -232,6 +232,130 @@ const renameWithReplacement = `${renameDiff
     "b.bean",
   )}\n${createLargeDiff(1).replaceAll("large.bean", "a.bean")}`;
 
+// Patches from git diff on a text file with three lines.
+const finalNewlineCases = [
+  {
+    name: "a final newline was added",
+    previous: ["Removed line"],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+index c292faa..3e86112 100644
+--- a/imports/Café “ü” 日本.txt\t
++++ b/imports/Café “ü” 日本.txt\t
+@@ -1,3 +1,3 @@
+ línea 1 — ü
+ 日本語の行
+-last line
+\\ No newline at end of file
++last line
+`,
+  },
+  {
+    name: "a final newline was removed",
+    previous: ["Added line"],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+index 3e86112..c292faa 100644
+--- a/imports/Café “ü” 日本.txt\t
++++ b/imports/Café “ü” 日本.txt\t
+@@ -1,3 +1,3 @@
+ línea 1 — ü
+ 日本語の行
+-last line
++last line
+\\ No newline at end of file
+`,
+  },
+  {
+    name: "the unchanged last line lacks a newline on both sides",
+    previous: ["last line"],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+index c292faa..7b979a9 100644
+--- a/imports/Café “ü” 日本.txt\t
++++ b/imports/Café “ü” 日本.txt\t
+@@ -1,3 +1,3 @@
+-línea 1 — ü
++modified line 1 — ü
+ 日本語の行
+ last line
+\\ No newline at end of file
+`,
+  },
+  {
+    name: "a new file lacks a final newline",
+    previous: ["Added line"],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+new file mode 100644
+index 0000000..c292faa
+--- /dev/null
++++ b/imports/Café “ü” 日本.txt\t
+@@ -0,0 +1,3 @@
++línea 1 — ü
++日本語の行
++last line
+\\ No newline at end of file
+`,
+  },
+  {
+    name: "both versions of a replaced last line lack a newline",
+    previous: ["Removed line", "Added line"],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+index 7b979a9..d0fea84 100644
+--- a/imports/Café “ü” 日本.txt\t
++++ b/imports/Café “ü” 日本.txt\t
+@@ -1,3 +1,3 @@
+-modified line 1 — ü
++línea 1 — ü
+ 日本語の行
+-last line
+\\ No newline at end of file
++rewritten final line
+\\ No newline at end of file
+`,
+  },
+  {
+    name: "all source lines have newlines",
+    previous: [],
+    diff: `diff --git a/imports/Café “ü” 日本.txt b/imports/Café “ü” 日本.txt
+index 3e86112..ff191fa 100644
+--- a/imports/Café “ü” 日本.txt\t
++++ b/imports/Café “ü” 日本.txt\t
+@@ -1,3 +1,3 @@
+-línea 1 — ü
++updated line 1 — ü
+ 日本語の行
+ last line
+`,
+  },
+];
+
+describe.each([
+  { layout: "full table", virtual: false },
+  { layout: "virtual list", virtual: true },
+])("DiffViewer final newline in the $layout", ({ virtual }) => {
+  it.each(finalNewlineCases)(
+    "shows the marker where $name",
+    ({ diff, previous }) => {
+      const patch = virtual ? diff + createLargeDiff(501) : diff;
+      render(<DiffViewer diff={patch} />);
+      const notes = screen.queryAllByText("No newline at end of file", {
+        exact: true,
+      });
+      expect(notes).toHaveLength(previous.length);
+
+      notes.forEach((note, index) => {
+        expect(note).toBeVisible();
+        expect(note.closest('[aria-hidden="true"]')).toBeNull();
+        const noteRow = virtual ? note.parentElement : note.closest("tr");
+        const sourceRow = noteRow?.previousElementSibling;
+        expect(sourceRow).toHaveTextContent(previous[index]);
+        expect(sourceRow).toHaveTextContent(/last line|rewritten final line/);
+        if (previous[index] === "last line") {
+          expect(sourceRow).not.toHaveTextContent(/Added line|Removed line/);
+        }
+      });
+    },
+  );
+});
+
 describe("DiffViewer", () => {
   beforeEach(() => {
     scrollToRow.mockReset();

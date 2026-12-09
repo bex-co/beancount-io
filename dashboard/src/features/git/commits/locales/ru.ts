@@ -49,6 +49,11 @@ const ruCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Нет перевода строки в конце файла",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "Не удалось прочитать разницу. Возможно, её формат повреждён.",
     description: "Error shown when commit diff content cannot be parsed",

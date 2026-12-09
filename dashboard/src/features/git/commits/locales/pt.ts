@@ -49,6 +49,11 @@ const ptCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Sem quebra de linha no fim do arquivo",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "Não foi possível ler a diferença. Ela pode estar malformada.",
     description: "Error shown when commit diff content cannot be parsed",

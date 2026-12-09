@@ -49,6 +49,11 @@ const frCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Aucun saut de ligne en fin de fichier",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message:
       "La différence n'a pas pu être lue. Elle est peut-être mal formée.",

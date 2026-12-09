@@ -49,6 +49,11 @@ const faCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "در پایان فایل نویسهٔ خط جدید وجود ندارد",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "تفاوت قابل پردازش نیست. ممکن است ناقص باشد.",
     description: "Error shown when commit diff content cannot be parsed",

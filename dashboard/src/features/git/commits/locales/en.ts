@@ -48,6 +48,11 @@ const enCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "No newline at end of file",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "The diff could not be read. It may be malformed.",
     description: "Error shown when commit diff content cannot be parsed",

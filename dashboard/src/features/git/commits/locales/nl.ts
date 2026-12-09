@@ -49,6 +49,11 @@ const nlCommits: Record<string, TranslationEntry> = {
     description:
       "Body of a diff file section with no text changes, such as a file-mode or binary change",
   },
+  "commits.noNewlineAtEnd": {
+    message: "Geen nieuwe regel aan het einde van het bestand",
+    description:
+      "Diff note after a file's last line when that version lacks a final line break",
+  },
   "commits.diffParseError": {
     message: "Het verschil kon niet worden gelezen. Het is mogelijk ongeldig.",
     description: "Error shown when commit diff content cannot be parsed",

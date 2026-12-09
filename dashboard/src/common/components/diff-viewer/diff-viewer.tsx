@@ -13,6 +13,7 @@ import {
   computeOldLineNumber,
   Decoration,
   Diff,
+  getChangeKey,
   Hunk,
   parseDiff,
   tokenize,
@@ -63,6 +64,7 @@ type ChangeType = HunkData["changes"][number];
 type FlattenedRow =
   | { type: "file-header"; data: FileData }
   | { type: "file-note"; data: FileData }
+  | { type: "missing-newline" }
   | { type: "hunk-header"; data: HunkData }
   | { type: "hunk-line"; data: ChangeType };
 
@@ -154,6 +156,26 @@ function hunksHaveRtlLetters(hunks: HunkData[]): boolean {
   );
 }
 
+/** The parser keeps Git's newline markers as flags for each side of the file. */
+function missingNewlineChanges(file: FileData): ReadonlySet<ChangeType> {
+  const marked = new Set<ChangeType>();
+  if (file.oldEndingNewLine !== false && file.newEndingNewLine !== false) {
+    return marked;
+  }
+
+  let lastOldLine: ChangeType | undefined;
+  let lastNewLine: ChangeType | undefined;
+  for (const hunk of file.hunks) {
+    for (const change of hunk.changes) {
+      if (change.type !== "insert") lastOldLine = change;
+      if (change.type !== "delete") lastNewLine = change;
+    }
+  }
+  if (file.oldEndingNewLine === false && lastOldLine) marked.add(lastOldLine);
+  if (file.newEndingNewLine === false && lastNewLine) marked.add(lastNewLine);
+  return marked;
+}
+
 /**
  * react-diff-view's own token rendering, with each text run's RTL words in
  * their own isolate: a Persian account segment otherwise drew the amount
@@ -201,6 +223,14 @@ export function DiffViewer({
   );
   const addedLine = t("commits.addedLine");
   const removedLine = t("commits.removedLine");
+  const missingNewlineLabel = (
+    <span
+      dir="auto"
+      className="block px-3 text-xs leading-[22px] text-muted-foreground"
+    >
+      {t("commits.noNewlineAtEnd")}
+    </span>
+  );
   const renderLineMarker = (type: ChangeType["type"]) => {
     if (type === "normal") return null;
     const added = type === "insert";
@@ -322,11 +352,14 @@ export function DiffViewer({
     files.forEach((file) => {
       rows.push({ type: "file-header", data: file });
       if (file.hunks.length === 0) rows.push({ type: "file-note", data: file });
+      const missingNewlines = missingNewlineChanges(file);
 
       file.hunks.forEach((hunk) => {
         rows.push({ type: "hunk-header", data: hunk });
         hunk.changes.forEach((change) => {
           rows.push({ type: "hunk-line", data: change });
+          if (missingNewlines.has(change))
+            rows.push({ type: "missing-newline" });
         });
       });
     });
@@ -528,6 +561,14 @@ export function DiffViewer({
                 );
               }
 
+              if (row.type === "missing-newline") {
+                return (
+                  <div {...ariaAttributes} style={style}>
+                    {missingNewlineLabel}
+                  </div>
+                );
+              }
+
               if (row.type === "hunk-header") {
                 return (
                   <div
@@ -611,6 +652,12 @@ export function DiffViewer({
                     hunks={file.hunks}
                     tokens={tokens}
                     renderToken={renderToken}
+                    widgets={Object.fromEntries(
+                      Array.from(missingNewlineChanges(file), (change) => [
+                        getChangeKey(change),
+                        missingNewlineLabel,
+                      ]),
+                    )}
                     renderGutter={({ change, side, renderDefault }) => {
                       const lineNumber = renderDefault();
                       if (side === "old") return lineNumber;
