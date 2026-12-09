@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   act,
@@ -24,7 +24,12 @@ type SearchLedgersQueryTuple = MockLazyQueryTuple<SearchLedgersQuery>;
 
 // Mock dependencies
 const mockNavigate = vi
-  .fn<(options: { to?: string }) => Promise<void>>()
+  .fn<
+    (options: {
+      to?: string;
+      params?: { ledgerOwner: string; ledgerName: string };
+    }) => Promise<void>
+  >()
   .mockResolvedValue(undefined);
 const mockLocation = {
   href: "/ledger-gallery",
@@ -45,6 +50,21 @@ vi.mock("@tanstack/react-router", async () => {
     typeof import("@tanstack/react-router")
   >("@tanstack/react-router");
   return {
+    Link: ({
+      to: _to,
+      params,
+      preload: _preload,
+      ...props
+    }: ComponentProps<"a"> & {
+      to: string;
+      params: { ledgerOwner: string; ledgerName: string };
+      preload: false;
+    }) => (
+      <a
+        href={`/ledger/${params.ledgerOwner}/${params.ledgerName}`}
+        {...props}
+      />
+    ),
     useHydrated,
     useNavigate: () => mockNavigate,
     useLocation: () => mockLocation,
@@ -233,7 +253,8 @@ describe("GalleryPage", () => {
 
     // Should navigate to overview page
     expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/ledger/un_test/test-ledger",
+      to: "/ledger/$ledgerOwner/$ledgerName",
+      params: { ledgerOwner: "un_test", ledgerName: "test-ledger" },
     });
   });
 
@@ -442,7 +463,10 @@ describe("GalleryPage", () => {
 
     await user.keyboard("{Enter}");
     expect(ledgerNavigations()).toEqual([
-      { to: "/ledger/synthetic/gallery-8" },
+      {
+        to: "/ledger/$ledgerOwner/$ledgerName",
+        params: { ledgerOwner: "synthetic", ledgerName: "gallery-8" },
+      },
     ]);
     expect(searchInput).toHaveValue("in");
     expect(searchInput).toHaveAttribute("aria-expanded", "true");
@@ -784,7 +808,9 @@ describe("GalleryPage", () => {
     );
     fireEvent.keyDown(searchInput, { key: "Enter", keyCode: 13 });
     expect(ledgerNavigations()).toEqual([
-      expect.objectContaining({ to: expect.stringContaining("stock-example") }),
+      expect.objectContaining({
+        params: { ledgerOwner: "open_ledger", ledgerName: "stock-example" },
+      }),
     ]);
   });
 });

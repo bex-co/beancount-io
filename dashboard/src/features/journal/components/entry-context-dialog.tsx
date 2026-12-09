@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react";
+import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
   Dialog,
@@ -266,9 +266,11 @@ export function EntryContextDialog({
   const skipFocusRestoreRef = useRef(false);
   const entryLabel = describeEntry(entry);
   // Unsaved source edits, and the exit waiting on "Discard" while they exist.
-  // The panel remounts per entry and reports its own state, so only an open
-  // dialog's report counts.
-  const [dirty, setDirty] = useState(false);
+  // Clear the draft flag before an approved exit reaches the history guard.
+  const dirtyRef = useRef(false);
+  const setDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value;
+  }, []);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
   // A save or delete in flight holds the dialog: its completion closes the
   // draft it was sent from, never one opened after it (w4/m49).
@@ -276,7 +278,7 @@ export function EntryContextDialog({
 
   const requestLeave = (leave: () => void) => {
     if (writing) return;
-    if (open && dirty) setPendingLeave(() => leave);
+    if (open && dirtyRef.current) setPendingLeave(() => leave);
     else leave();
   };
 
@@ -420,7 +422,7 @@ export function EntryContextDialog({
         {router ? (
           <EntryHistoryGuard
             open={open}
-            dirty={dirty}
+            dirtyRef={dirtyRef}
             writing={writing}
             onDiscard={() => setDirty(false)}
           />
@@ -438,12 +440,12 @@ export function EntryContextDialog({
  */
 function EntryHistoryGuard({
   open,
-  dirty,
+  dirtyRef,
   writing,
   onDiscard,
 }: {
   open: boolean;
-  dirty: boolean;
+  dirtyRef: RefObject<boolean>;
   writing: boolean;
   onDiscard: () => void;
 }) {
@@ -453,8 +455,8 @@ function EntryHistoryGuard({
     enableBeforeUnload: () => open && writing,
   });
   const blocker = useBlocker({
-    shouldBlockFn: () => open && dirty && !writing,
-    enableBeforeUnload: () => open && dirty && !writing,
+    shouldBlockFn: () => open && dirtyRef.current && !writing,
+    enableBeforeUnload: () => open && dirtyRef.current && !writing,
     withResolver: true,
   });
   if (blocker.status !== "blocked") return null;

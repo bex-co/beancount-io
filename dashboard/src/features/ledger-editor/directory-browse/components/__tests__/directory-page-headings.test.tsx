@@ -412,7 +412,10 @@ describe("directory page heading and real embedded README", () => {
       expect(
         within(pane)
           .getAllByRole("link")
-          .map((link) => link.textContent?.trim()),
+          .map(
+            (link) =>
+              link.textContent?.trim() || link.getAttribute("aria-label"),
+          ),
       ).toEqual([
         t("ledgerEditor.files"),
         t("ledgerEditor.createFile"),
@@ -421,6 +424,7 @@ describe("directory page heading and real embedded README", () => {
         "FY2024",
         "main.bean, 42 B",
         "README.md, 42 B",
+        t("common.edit"),
       ]);
       expect(folder()).toHaveAttribute(
         "href",
@@ -447,7 +451,12 @@ describe("directory page heading and real embedded README", () => {
       await screen.findByRole("link", { name: /^FY2024\.bean/ });
       await user.click(screen.getByRole("link", { name: "books" }));
       await screen.findByRole("heading", { name: "Synthetic ledger" });
-      await user.click(screen.getByRole("button", { name: t("common.edit") }));
+      const edit = screen.getByRole("link", { name: t("common.edit") });
+      expect(edit).toHaveAttribute(
+        "href",
+        "/ledger/alice/books/files/blob/main/README.md?editMode=true",
+      );
+      await user.click(edit);
       await screen.findByRole("heading", { name: "File destination" });
       expect(router.state.matches.at(-1)?.params).toMatchObject({
         ledgerOwner: "alice",

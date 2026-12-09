@@ -54,6 +54,7 @@ import {
 } from "@/common/lib/errors/error-message";
 import { useIsMobile } from "@/common/hooks/use-mobile";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -359,6 +360,7 @@ function EntryContextMain({
   canWrite: boolean;
 }) {
   const { t } = useTranslations();
+  const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
   const balancesRegionId = useId();
   const balancesBeforeTitleId = useId();
   const balancesAfterTitleId = useId();
@@ -498,16 +500,28 @@ function EntryContextMain({
         {managedSource ? (
           <code className="font-mono text-sm">{locationLabel}</code>
         ) : location && locationLabel ? (
-          <button
-            type="button"
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
+            params={{
+              ledgerOwner,
+              ledgerName,
+              branch: "main",
+              _splat: location.filename,
+            }}
+            search={{ editMode: canWrite, lineNumber: location.lineno }}
+            preload={false}
             className="font-mono text-sm rounded underline cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
             aria-label={t("journal.openEntrySource", {
               location: locationLabel,
             })}
-            onClick={() => onGoToFile?.(location.filename, location.lineno)}
+            onClick={(event) => {
+              if (!onGoToFile || !isPlainClick(event)) return;
+              event.preventDefault();
+              onGoToFile(location.filename, location.lineno);
+            }}
           >
             <code className="pointer-events-none">{locationLabel}</code>
-          </button>
+          </Link>
         ) : (
           <span className="text-sm text-muted-foreground">
             {t("journal.entryLocationUnavailable")}

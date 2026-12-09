@@ -53,17 +53,24 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({
     children,
     params,
+    "aria-label": ariaLabel,
   }: {
     children: React.ReactNode;
-    params: { ledgerOwner: string; ledgerName: string; entryHash: string };
-  }) => (
-    <a
-      data-testid="source-entry-link"
-      href={`/ledger/${params.ledgerOwner}/${params.ledgerName}/entry/${params.entryHash}`}
-    >
-      {children}
-    </a>
-  ),
+    params: { ledgerOwner: string; ledgerName: string; entryHash?: string };
+    "aria-label"?: string;
+  }) =>
+    params.entryHash ? (
+      <a
+        data-testid="source-entry-link"
+        href={`/ledger/${params.ledgerOwner}/${params.ledgerName}/entry/${params.entryHash}`}
+      >
+        {children}
+      </a>
+    ) : (
+      <a href="#source" aria-label={ariaLabel}>
+        {children}
+      </a>
+    ),
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
@@ -586,7 +593,7 @@ describe("EntryContextPanel", () => {
         screen.getByText("https:/beancount.io/prices/BTC-USD:7"),
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "journal.openEntrySource" }),
+        screen.queryByRole("link", { name: "journal.openEntrySource" }),
       ).not.toBeInTheDocument();
       expect(mocks.fileNavigate).not.toHaveBeenCalled();
     });

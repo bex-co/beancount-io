@@ -7,14 +7,14 @@ import {
   createRouter,
   Outlet,
   retainSearchParams,
+  RouterContextProvider,
   RouterProvider,
 } from "@tanstack/react-router";
 
-/** Renders a navigation control inside a ledger with the real shared search middleware. */
-export async function renderLedgerNavigation(
+function createLedgerNavigationRouter(
   content: ReactNode,
-  source = "accounts",
-  search = "",
+  source: string,
+  search: string,
 ) {
   const root = createRootRoute({ component: Outlet });
   const ledger = createRoute({
@@ -40,7 +40,7 @@ export async function renderLedgerNavigation(
   ]
     .filter((path) => path !== source)
     .map((path) => createRoute({ getParentRoute: () => ledger, path }));
-  const router = createRouter({
+  return createRouter({
     routeTree: root.addChildren([
       ledger.addChildren([sourceRoute, ...destinations]),
     ]),
@@ -49,6 +49,25 @@ export async function renderLedgerNavigation(
     }),
     isServer: false,
   });
+}
+
+/** Renders a navigation control inside a ledger with the real shared search middleware. */
+export async function renderLedgerNavigation(
+  content: ReactNode,
+  source = "accounts",
+  search = "",
+) {
+  const router = createLedgerNavigationRouter(content, source, search);
   await router.load();
   return { ...render(<RouterProvider router={router} />), router };
+}
+
+/** Supplies route context to component tests that exercise their own rerenders. */
+export function renderWithLedgerNavigation(content: ReactNode) {
+  const router = createLedgerNavigationRouter(null, "journal", "");
+  return render(content, {
+    wrapper: ({ children }) => (
+      <RouterContextProvider router={router}>{children}</RouterContextProvider>
+    ),
+  });
 }

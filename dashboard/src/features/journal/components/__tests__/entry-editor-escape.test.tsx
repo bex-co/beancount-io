@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithLedgerNavigation as render } from "@/test/render-ledger-navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hasActiveMonacoWidget } from "../entry-editor-escape";
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { useHydrated } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
 import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
 import { MarkdownRenderer } from "@/common/components/markdown-renderer";
@@ -8,9 +8,9 @@ import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
-import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { BookOpen, ChevronDown, ChevronUp, Pencil } from "lucide-react";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 
 interface ReadmeCardProps {
@@ -33,10 +33,6 @@ export function ReadmeCard({
   headingOffset = 0,
   collapse,
 }: ReadmeCardProps) {
-  const fileNavigate = useFileNavigate();
-  // Edit navigates from a click handler, which a click before hydration
-  // never reaches: it stays unavailable until then (w3-routine/674).
-  const hydrated = useHydrated();
   const { t } = useTranslations();
   const { content, loading } = useLedgerReadme(ledgerId, initialReadme, path);
   const [expanded, setExpanded] = useState(false);
@@ -59,6 +55,37 @@ export function ReadmeCard({
   }, [collapsible, content, expanded]);
 
   const displayName = path.split("/").pop() ?? path;
+  const editLabel = t("common.edit");
+  const header = (
+    <div className="flex items-center justify-between px-4 py-2 border-b text-sm font-medium text-muted-foreground">
+      <div className="flex items-center gap-2">
+        <BookOpen className="h-4 w-4" />
+        {displayName}
+      </div>
+      <LedgerWritePermission>
+        <Button
+          asChild
+          variant="ghost"
+          size="icon-sm"
+          className="pointer-coarse:size-11"
+        >
+          <Link
+            to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
+            params={{
+              ...decodeLedgerId(ledgerId),
+              branch: "main",
+              _splat: path,
+            }}
+            search={{ editMode: true }}
+            title={editLabel}
+            aria-label={editLabel}
+          >
+            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+          </Link>
+        </Button>
+      </LedgerWritePermission>
+    </div>
+  );
 
   const expandForFragment = (event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -91,27 +118,7 @@ export function ReadmeCard({
   if (loading) {
     return (
       <Card className="gap-0 py-0">
-        <div className="flex items-center justify-between px-4 py-2 border-b text-sm font-medium text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4" />
-            {displayName}
-          </div>
-          <LedgerWritePermission>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={!hydrated}
-              className="pointer-coarse:size-11"
-              onClick={() =>
-                fileNavigate(ledgerId, "file", path, { editMode: true })
-              }
-              title={t("common.edit")}
-              aria-label={t("common.edit")}
-            >
-              <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-            </Button>
-          </LedgerWritePermission>
-        </div>
+        {header}
         <CardContent className="px-4 py-4">
           <div className="space-y-3">
             <Skeleton className="h-6 w-3/4" />
@@ -128,28 +135,7 @@ export function ReadmeCard({
 
   return (
     <Card className="gap-0 py-0">
-      <div className="flex items-center justify-between px-4 py-2 border-b text-sm font-medium text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4" />
-          {displayName}
-        </div>
-        <LedgerWritePermission>
-          {/* Like the loading card's button: a size a finger can hit. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={!hydrated}
-            className="pointer-coarse:size-11"
-            onClick={() =>
-              fileNavigate(ledgerId, "file", path, { editMode: true })
-            }
-            title={t("common.edit")}
-            aria-label={t("common.edit")}
-          >
-            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-          </Button>
-        </LedgerWritePermission>
-      </div>
+      {header}
       <CardContent className="px-4 py-4">
         <div
           ref={body}

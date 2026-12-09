@@ -5,13 +5,8 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithLedgerNavigation as render } from "@/test/render-ledger-navigation";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -213,7 +208,7 @@ describe("Entry Context pending save", () => {
     [
       "the source link",
       (user: ReturnType<typeof userEvent.setup>) =>
-        user.click(screen.getByRole("button", { name: /main\.bean:3/ })),
+        user.click(screen.getByRole("link", { name: /main\.bean:3/ })),
     ],
   ])(
     "holds the dialog against %s while the save is pending",

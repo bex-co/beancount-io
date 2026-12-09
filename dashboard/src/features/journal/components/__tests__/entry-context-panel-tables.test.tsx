@@ -1,4 +1,5 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
+import { renderWithLedgerNavigation as render } from "@/test/render-ledger-navigation";
 import userEvent from "@testing-library/user-event";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
@@ -264,7 +265,7 @@ describe("source-backed Entry Context balance tables", () => {
         }),
       ).not.toBeInTheDocument();
       await user.tab({ shift: true });
-      const source = screen.getByRole("button", {
+      const source = screen.getByRole("link", {
         name: i18n.t("journal.openEntrySource", {
           location: "FY2025/FY2025.bean:107",
         }),

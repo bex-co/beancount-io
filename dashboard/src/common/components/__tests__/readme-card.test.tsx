@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { base64Encode } from "@/common/lib/utils/encode";
+import {
+  renderLedgerNavigation,
+  renderWithLedgerNavigation as render,
+} from "@/test/render-ledger-navigation";
 
 const mockUseQuery = vi.fn();
-const mockFileNavigate = vi.fn();
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: (...args: unknown[]) => mockUseQuery(...args),
@@ -28,16 +31,6 @@ vi.mock("@/common/components/ui/card", () => ({
   }) => <div data-testid="card-content">{children}</div>,
 }));
 
-vi.mock("@/common/components/ui/button", () => ({
-  Button: ({
-    children,
-    ...props
-  }: {
-    children: React.ReactNode;
-    [key: string]: unknown;
-  }) => <button {...props}>{children}</button>,
-}));
-
 vi.mock("@/common/components/ui/skeleton", () => ({
   Skeleton: ({ className }: { className?: string }) => (
     <div data-testid="skeleton" className={className} />
@@ -53,10 +46,6 @@ vi.mock("@/common/components/ledger-permission/write", () => ({
   LedgerWritePermission: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="write-permission">{children}</div>
   ),
-}));
-
-vi.mock("@/common/hooks/use-file-navigate", () => ({
-  useFileNavigate: () => mockFileNavigate,
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
@@ -219,17 +208,41 @@ describe("ReadmeCard", () => {
       error: undefined,
     });
 
-    render(<ReadmeCard ledgerId="test-ledger" path="docs/README.md" />);
+    const { router } = await renderLedgerNavigation(
+      <ReadmeCard ledgerId="alice/books" path="docs/README.md" />,
+      "overview",
+    );
 
-    await user.click(screen.getByTitle("common.edit"));
+    await user.click(screen.getByRole("link", { name: "common.edit" }));
 
-    expect(mockFileNavigate).toHaveBeenCalledWith(
-      "test-ledger",
-      "file",
-      "docs/README.md",
-      { editMode: true },
+    expect(router.state.location.href).toBe(
+      "/ledger/alice/books/files/blob/main/docs/README.md?editMode=true",
     );
   });
+
+  it.each([true, false])(
+    "links directly to the README editor while loading or displaying the file (loading: %s)",
+    async (loading) => {
+      mockUseQuery.mockReturnValue({
+        data: loading
+          ? undefined
+          : { getLedgerFile: { content: base64Encode("# Notes") } },
+        loading,
+        error: undefined,
+      });
+      const { router } = await renderLedgerNavigation(
+        <ReadmeCard ledgerId="alice/books" path="July #1/README.md" />,
+        "overview",
+      );
+      const edit = screen.getByRole("link", { name: "common.edit" });
+      const href =
+        "/ledger/alice/books/files/blob/main/July%20%231/README.md?editMode=true";
+      expect(edit).toHaveAttribute("href", href);
+      edit.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(router.state.location.href).toBe(href);
+    },
+  );
 
   it("uses default path README.md in useQuery variables", () => {
     mockUseQuery.mockReturnValue({

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import {
+  Link,
   useHydrated,
   useLocation,
   useNavigate,
@@ -20,6 +21,7 @@ import {
 } from "@/graphql/definitions";
 import { useDebounce } from "@/common/hooks/use-debounce";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -278,15 +280,14 @@ export default function GalleryPage() {
   // Handle ledger selection - navigate to ledger overview
   const handleLedgerSelect = (ledgerId: string) => {
     if (!ledgerId || openingLedger) return;
-    const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
     const opening = { id: ledgerId };
     setOpeningLedger(opening);
     const settle = () =>
       setOpeningLedger((current) => (current === opening ? null : current));
-    void navigate({ to: `/ledger/${ledgerOwner}/${ledgerName}` }).then(
-      settle,
-      settle,
-    );
+    void navigate({
+      to: "/ledger/$ledgerOwner/$ledgerName",
+      params: decodeLedgerId(ledgerId),
+    }).then(settle, settle);
   };
 
   const clearSearch = () => {
@@ -574,8 +575,12 @@ export default function GalleryPage() {
                           {searchResults.length > 0 && (
                             <div className="p-1">
                               {searchResults.map((ledger, index) => (
-                                <div
+                                <Link
                                   key={ledger.id}
+                                  to="/ledger/$ledgerOwner/$ledgerName"
+                                  params={decodeLedgerId(ledger.id)}
+                                  preload={false}
+                                  tabIndex={-1}
                                   id={`ledger-search-option-${index}`}
                                   data-index={index}
                                   className={cn(
@@ -584,7 +589,11 @@ export default function GalleryPage() {
                                       ? "bg-accent text-accent-foreground"
                                       : "hover:bg-accent/50",
                                   )}
-                                  onClick={() => handleLedgerSelect(ledger.id)}
+                                  onClick={(event) => {
+                                    if (!isPlainClick(event)) return;
+                                    event.preventDefault();
+                                    handleLedgerSelect(ledger.id);
+                                  }}
                                   onMouseMove={() => {
                                     if (!openingLedger)
                                       setHighlightedIndex(index);
@@ -628,7 +637,7 @@ export default function GalleryPage() {
                                   ) : (
                                     <Search className="h-4 w-4 text-muted-foreground ml-2 shrink-0" />
                                   )}
-                                </div>
+                                </Link>
                               ))}
                             </div>
                           )}

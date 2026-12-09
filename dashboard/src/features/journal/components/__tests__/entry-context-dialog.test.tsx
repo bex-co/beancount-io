@@ -1,23 +1,21 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useRef, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en";
 import de from "@/i18n/locales/de";
-import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
+import {
+  renderLedgerNavigation,
+  renderWithLedgerNavigation as render,
+} from "@/test/render-ledger-navigation";
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
   isMobile: false,
   language: null as "en" | "de" | null,
   fileNavigate: vi.fn(),
+  navigateThroughRouter: false,
   queryOptions: [] as Array<{ skip?: boolean }>,
   contextData: {
     entry: { meta: { filename: "main.bean", lineno: 42 } },
@@ -82,9 +80,16 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: mocks.canWrite }),
 }));
 
-vi.mock("@/common/hooks/use-file-navigate", () => ({
-  useFileNavigate: () => mocks.fileNavigate,
-}));
+vi.mock("@/common/hooks/use-file-navigate", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/common/hooks/use-file-navigate")>();
+  return {
+    useFileNavigate: () => {
+      const navigate = actual.useFileNavigate();
+      return mocks.navigateThroughRouter ? navigate : mocks.fileNavigate;
+    },
+  };
+});
 
 vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useApolloCacheClear: () => vi.fn(),
@@ -148,6 +153,7 @@ describe("EntryContextDialog", () => {
     mocks.error = undefined;
     mocks.queryOptions.length = 0;
     mocks.fileNavigate.mockReset();
+    mocks.navigateThroughRouter = false;
     mocks.mutationCallCount = 0;
     mocks.deleteMutation.mockReset().mockResolvedValue({ data: {} });
     mocks.updateMutation.mockReset().mockResolvedValue({ data: {} });
@@ -185,6 +191,81 @@ describe("EntryContextDialog", () => {
         "/ledger/alice/books/entry/hash-1",
       ),
     );
+  });
+
+  it.each([true, false])(
+    "links to the encoded file and line without closing the dialog on modified clicks (writer: %s)",
+    async (canWrite) => {
+      mocks.canWrite = canWrite;
+      mocks.contextData = {
+        ...mocks.contextData,
+        entry: { meta: { filename: "records/July #1.bean", lineno: 42 } },
+      };
+      const onOpenChange = vi.fn();
+      const { router } = await renderLedgerNavigation(
+        <EntryContextDialog
+          open
+          onOpenChange={onOpenChange}
+          entry={entry}
+          ledgerId="alice/books"
+        />,
+        "journal",
+      );
+      const link = screen.getByRole("link", {
+        name: "journal.openEntrySource",
+      });
+      const editor = screen.getByLabelText("entry-source");
+      if (canWrite) {
+        fireEvent.change(editor, { target: { value: "Unsaved source" } });
+      }
+      expect(link).toHaveAttribute(
+        "href",
+        `/ledger/alice/books/files/blob/main/records/July%20%231.bean?editMode=${canWrite}&lineNumber=42`,
+      );
+
+      for (const init of [
+        { metaKey: true },
+        { ctrlKey: true },
+        { button: 1 },
+      ]) {
+        expect(fireEvent.click(link, init)).toBe(true);
+        expect(router.state.location.pathname).toBe(
+          "/ledger/alice/books/journal",
+        );
+        expect(screen.getByRole("dialog")).toBeVisible();
+        expect(
+          screen.queryByRole("button", { name: "journal.keepEditing" }),
+        ).toBeNull();
+      }
+      if (canWrite) expect(editor).toHaveValue("Unsaved source");
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(mocks.fileNavigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens the source after one confirmation to discard a draft", async () => {
+    mocks.navigateThroughRouter = true;
+    const { router } = await renderEntryDialog();
+    const user = userEvent.setup();
+    fireEvent.change(screen.getByLabelText("entry-source"), {
+      target: { value: "Unsaved source" },
+    });
+    await user.click(
+      screen.getByRole("link", { name: "journal.openEntrySource" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "journal.discardEntryEdit" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        "/ledger/alice/books/files/blob/main/main.bean",
+      );
+    });
+    expect(router.state.location.search).toMatchObject({
+      editMode: true,
+      lineNumber: 42,
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps the source link for a plugin copy alongside its own entry page", async () => {
@@ -302,10 +383,11 @@ describe("EntryContextDialog", () => {
       />,
     );
 
-    const source = screen.getByRole("button", {
+    const source = screen.getByRole("link", {
       name: "journal.openEntrySource",
     });
-    await user.click(source);
+    source.focus();
+    await user.keyboard("{Enter}");
     expect(mocks.fileNavigate).toHaveBeenCalledWith(
       "open_ledger/example",
       "file",
@@ -413,7 +495,7 @@ describe("EntryContextDialog", () => {
     expect(screen.queryByText("common.save")).not.toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "journal.openEntrySource" }),
+      screen.getByRole("link", { name: "journal.openEntrySource" }),
     );
     expect(mocks.fileNavigate).toHaveBeenCalledWith(
       "open_ledger/example",
@@ -532,7 +614,7 @@ describe("EntryContextDialog", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: "journal.openEntrySource" }),
+      screen.getByRole("link", { name: "journal.openEntrySource" }),
     );
     expect(mocks.fileNavigate).toHaveBeenCalled();
 
@@ -1383,7 +1465,7 @@ describe("EntryContextDialog unsaved edits (w3-routine/565)", () => {
     },
     "Open source": () =>
       userEvent.click(
-        screen.getByRole("button", { name: "journal.openEntrySource" }),
+        screen.getByRole("link", { name: "journal.openEntrySource" }),
       ),
   };
 

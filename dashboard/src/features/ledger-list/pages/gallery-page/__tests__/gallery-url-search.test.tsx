@@ -5,7 +5,14 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   Outlet,
@@ -167,6 +174,27 @@ const messages = {
 };
 
 describe("Gallery URL search and announcements", () => {
+  it("gives each result a ledger URL without opening it in the current tab on a modified click", async () => {
+    const { input, requests, router } = await setup("/ledger-gallery?q=stock");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await act(async () =>
+      requests[0].resolve(results("stock-example", "stock-other")),
+    );
+    await userEvent.click(input);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.getAttribute("href"))).toEqual([
+      "/ledger/synthetic/stock-example",
+      "/ledger/synthetic/stock-other",
+    ]);
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
+      expect(fireEvent.click(options[0], init)).toBe(true);
+      expect(router.state.location.href).toBe("/ledger-gallery?q=stock");
+      expect(input).toHaveValue("stock");
+      expect(screen.getAllByRole("option")).toEqual(options);
+      expect(options[0]).not.toHaveAttribute("aria-busy");
+    }
+  });
+
   it.each([
     { previous: null, heading: "Dashboard", path: "/ledger" },
     {
