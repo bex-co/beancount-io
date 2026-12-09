@@ -1,5 +1,10 @@
 import React, { useState } from "react";
-import { useNavigate, useLocation, Link } from "@tanstack/react-router";
+import {
+  useHydrated,
+  useNavigate,
+  useLocation,
+  Link,
+} from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { ChevronsUpDown, Check, Plus, LayoutGrid, User } from "lucide-react";
@@ -111,6 +116,7 @@ function LedgerAuthenticatedSwitcher({
   currentLedgerFullName,
 }: LedgerSwitcherProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const formatError = useErrorMessage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -259,6 +265,7 @@ function LedgerAuthenticatedSwitcher({
                 ref={switcherTriggerRef}
                 variant="ghost"
                 role="combobox"
+                disabled={!hydrated}
                 aria-expanded={open}
                 aria-label={t("page.dashboard.switchLedgerFrom", {
                   ledger: repo || fullName,

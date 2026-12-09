@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import {
   SidebarMenuAction,
@@ -80,6 +80,7 @@ export function LedgerSidebarGroup({
   destructiveBadge,
   children,
 }: LedgerSidebarGroupProps) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const submenuId = useId();
@@ -257,6 +258,7 @@ export function LedgerSidebarGroup({
             <SidebarMenuButton
               ref={setOpener}
               isActive={isActive}
+              disabled={!hydrated}
               aria-label={inRail ? label : undefined}
               className={inRail && destructiveBadge ? "relative" : undefined}
               onClick={(event) => {
@@ -304,6 +306,7 @@ export function LedgerSidebarGroup({
       {!inRail && landingPath && (
         <SidebarMenuAction
           onClick={onInlineToggle}
+          disabled={!hydrated}
           aria-label={label}
           aria-expanded={inlineOpen}
           aria-controls={submenuId}

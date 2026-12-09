@@ -1,5 +1,5 @@
 import { type RefObject, useId, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import {
   AlertCircle,
@@ -109,6 +109,7 @@ function SidebarCollapseToggle({
 }) {
   const { isTablet, state, toggleSidebar } = useSidebar();
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const expanded = state === "expanded";
   const label = expanded
     ? t("common.collapseSidebar")
@@ -121,6 +122,7 @@ function SidebarCollapseToggle({
         ref={toggleRef}
         aria-expanded={expanded}
         aria-controls={navigationId}
+        disabled={!hydrated}
         onClick={() => {
           toggleSidebar();
           if (isTablet) {

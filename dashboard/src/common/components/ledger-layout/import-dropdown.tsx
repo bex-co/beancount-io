@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useHydrated, useParams } from "@tanstack/react-router";
 import {
   FileUp,
   FileEdit,
@@ -23,6 +23,7 @@ import { useNewEntrySearch } from "./use-new-entry-search";
  */
 export function ImportDropdown() {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const { canWrite } = useLedgerPermission();
 
   // Get ledger params from URL
@@ -39,6 +40,7 @@ export function ImportDropdown() {
           size="icon"
           className="hidden md:inline-flex h-8 w-8 pointer-coarse:size-11 rounded-full hover:bg-accent data-[state=open]:bg-accent"
           aria-label={t("common.import")}
+          disabled={!hydrated}
         >
           <FileUp className="h-4 w-4" />
         </Button>

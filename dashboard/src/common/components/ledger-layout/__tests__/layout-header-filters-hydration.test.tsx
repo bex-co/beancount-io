@@ -1,5 +1,5 @@
-import { act, waitFor } from "@testing-library/react";
-import { hydrateRoot } from "react-dom/client";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LayoutHeader } from "../layout-header";
@@ -116,7 +116,6 @@ vi.mock("../../ledger-permission/write.tsx", () => ({
 describe("Filters trigger before and after hydration", () => {
   it("is unavailable in server markup and opens the sheet once hydrated", async () => {
     const container = document.createElement("div");
-    document.body.appendChild(container);
     const header = <LayoutHeader ledgerId="alice/book" />;
     container.innerHTML = renderToString(header);
     const filters = container.querySelector<HTMLButtonElement>(
@@ -127,8 +126,11 @@ describe("Filters trigger before and after hydration", () => {
     expect(filters).toHaveAttribute("aria-expanded", "false");
 
     const recoverable = vi.fn();
-    await act(async () => {
-      hydrateRoot(container, header, { onRecoverableError: recoverable });
+    document.body.appendChild(container);
+    render(header, {
+      container,
+      hydrate: true,
+      onRecoverableError: recoverable,
     });
     await waitFor(() => expect(filters).toBeEnabled());
 
@@ -136,6 +138,25 @@ describe("Filters trigger before and after hydration", () => {
     expect(filters).toHaveAttribute("aria-expanded", "true");
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(recoverable).not.toHaveBeenCalled();
-    container.remove();
   });
+});
+
+it("opens Help on the first activation after hydration", async () => {
+  const user = userEvent.setup();
+  const header = <LayoutHeader ledgerId="alice/book" />;
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(header);
+  const help = within(container).getByRole("button", {
+    name: "Help and support",
+  });
+  expect(help).toBeDisabled();
+  expect(help).toHaveAttribute("aria-expanded", "false");
+
+  const onRecoverableError = vi.fn();
+  document.body.appendChild(container);
+  render(header, { container, hydrate: true, onRecoverableError });
+  expect(help).toBeEnabled();
+  await user.click(help);
+  expect(screen.getByRole("menuitem", { name: /Help Center/ })).toBeVisible();
+  expect(onRecoverableError).not.toHaveBeenCalled();
 });

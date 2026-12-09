@@ -4,7 +4,9 @@ import {
   render as renderComponent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import {
   RouterContextProvider,
   createMemoryHistory,
@@ -56,6 +58,34 @@ describe("AccountCombobox", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("opens account search on the first activation after hydration", async () => {
+    const router = await accountSearchRouter();
+    const ui = (
+      <RouterContextProvider router={router}>
+        <SidebarProvider>
+          <AccountCombobox>
+            <button>Go to Account</button>
+          </AccountCombobox>
+        </SidebarProvider>
+      </RouterContextProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const trigger = within(container).getByRole("button", {
+      name: "Go to Account",
+    });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    renderComponent(ui, { container, hydrate: true, onRecoverableError });
+    expect(trigger).toBeEnabled();
+    await user.click(trigger);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+    expect(onRecoverableError).not.toHaveBeenCalled();
+  });
 
   it("offers a break after each colon without changing the sidebar option's name", async () => {
     await render(
@@ -481,7 +511,7 @@ function DrawerProbe() {
   );
 }
 
-async function render(ui: ReactNode) {
+async function accountSearchRouter() {
   const root = createRootRoute();
   const ledger = createRoute({
     getParentRoute: () => root,
@@ -496,6 +526,11 @@ async function render(ui: ReactNode) {
     isServer: false,
   });
   await router.load();
+  return router;
+}
+
+async function render(ui: ReactNode) {
+  const router = await accountSearchRouter();
   return {
     router,
     ...renderComponent(ui, {

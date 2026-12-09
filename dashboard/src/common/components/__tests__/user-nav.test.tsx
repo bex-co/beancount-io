@@ -17,8 +17,10 @@ import {
   render as renderComponent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { UserAvatarButton, UserNav } from "../user-nav";
 import * as apolloClient from "@apollo/client/react";
 import {
@@ -116,6 +118,33 @@ describe("UserNav", () => {
     const loadingElement = document.querySelector(".animate-pulse");
     expect(loadingElement).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("opens the user menu on the first activation after hydration", async () => {
+    const user = userEvent.setup();
+    const { router, localization } = await userNavContext();
+    const ui = (
+      <RouterContextProvider router={router}>
+        <LocalizationProvider localization={localization}>
+          <UserNav />
+        </LocalizationProvider>
+      </RouterContextProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const trigger = within(container).getByRole("button", {
+      name: "User menu",
+    });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    renderComponent(ui, { container, hydrate: true, onRecoverableError });
+    expect(trigger).toBeEnabled();
+    await user.click(trigger);
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("should render dropdown menu with all items", async () => {
@@ -419,7 +448,7 @@ describe("UserNav", () => {
 
 const source = "/journal?time=2024";
 
-async function render(ui: React.ReactNode) {
+async function userNavContext() {
   const localization = createLocalization();
   const root = createRootRoute();
   const routes = [
@@ -434,6 +463,11 @@ async function render(ui: React.ReactNode) {
     isServer: false,
   });
   await router.load();
+  return { router, localization };
+}
+
+async function render(ui: React.ReactNode) {
+  const { router, localization } = await userNavContext();
   return {
     localization,
     router,

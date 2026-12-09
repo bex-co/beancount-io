@@ -15,6 +15,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as apolloClient from "@apollo/client/react";
 import type { ListLedgersQuery } from "@/graphql/definitions";
@@ -112,6 +113,38 @@ describe("LedgerSwitcher", () => {
       vi.fn(),
       { loading: false },
     ] as unknown as ReturnType<typeof apolloClient.useMutation>);
+  });
+
+  it("opens the switcher on the first activation after hydration", async () => {
+    const user = userEvent.setup();
+    const router = await switcherRouter();
+    const ui = (
+      <RouterContextProvider router={router}>
+        <SidebarProvider>
+          <LedgerSwitcher
+            currentLedgerId="open_ledger/ledger-1"
+            currentLedgerName="ledger-1"
+          />
+        </SidebarProvider>
+      </RouterContextProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const trigger = within(container).getByRole("combobox", {
+      name: "ledger-1 — switch ledger",
+    });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    renderComponent(ui, { container, hydrate: true, onRecoverableError });
+    expect(trigger).toBeEnabled();
+    await user.click(trigger);
+    expect(
+      screen.getByRole("dialog", { name: "Select a ledger" }),
+    ).toBeVisible();
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("finds and opens a ledger from the second catalog page", async () => {
@@ -560,8 +593,7 @@ describe("LedgerSwitcher", () => {
   });
 });
 
-async function render(
-  ui: ReactNode,
+async function switcherRouter(
   initialEntry = "/ledger/open_ledger/ledger-1/journal",
 ) {
   const root = createRootRoute();
@@ -578,6 +610,11 @@ async function render(
     isServer: false,
   });
   await router.load();
+  return router;
+}
+
+async function render(ui: ReactNode, initialEntry?: string) {
+  const router = await switcherRouter(initialEntry);
   renderComponent(
     <RouterContextProvider router={router}>{ui}</RouterContextProvider>,
   );

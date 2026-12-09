@@ -74,26 +74,6 @@ const STILL_OPEN: {
   control: string | RegExp;
   item: string;
 }[] = [
-  // Ledger header and sidebar.
-  {
-    page: "shell",
-    control: 'combobox "books — switch ledger"',
-    item: "w5/1438",
-  },
-  { page: "shell", control: 'button "Search accounts..."', item: "w5/1438" },
-  { page: "shell", control: 'button "Reports"', item: "w5/1438" },
-  // Both the sidebar's Import group and the header's Import menu.
-  { page: "shell", control: 'button "Import"', item: "w5/1438" },
-  { page: "shell", control: 'button "Advanced"', item: "w5/1438" },
-  // One toggle: the Files pages rest the sidebar as its rail, so there it
-  // reads Expand.
-  {
-    page: "shell",
-    control: /^button "(Collapse|Expand) sidebar"$/,
-    item: "w5/1438",
-  },
-  { page: "shell", control: 'button "Help and support"', item: "w5/1438" },
-  { page: "shell", control: 'button "User menu"', item: "w5/1438" },
   // Files toolbar.
   { page: "files", control: 'button "Create File"', item: "w5/1439" },
   { page: "files", control: 'button "Upload Files"', item: "w5/1439" },

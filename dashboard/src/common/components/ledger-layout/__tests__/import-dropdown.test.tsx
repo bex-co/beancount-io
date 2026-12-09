@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import {
   Outlet,
   RouterProvider,
@@ -21,7 +22,7 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
 const prefix = "/ledger/alice/my-ledger";
 const source = `${prefix}/journal?time=2024&offset=60`;
 
-async function setup() {
+async function createImportRouter() {
   const root = createRootRoute();
   const ledger = createRoute({
     getParentRoute: () => root,
@@ -52,6 +53,11 @@ async function setup() {
     isServer: false,
   });
   await router.load();
+  return router;
+}
+
+async function setup() {
+  const router = await createImportRouter();
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -59,6 +65,27 @@ async function setup() {
 describe("ImportDropdown", () => {
   beforeEach(() => {
     canWrite = true;
+  });
+
+  it("opens the Import menu on the first activation after hydration", async () => {
+    const user = userEvent.setup();
+    const router = await createImportRouter();
+    const ui = <RouterProvider router={router} />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const trigger = within(container).getByRole("button", { name: "Import" });
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    render(ui, { container, hydrate: true, onRecoverableError });
+    expect(trigger).toBeEnabled();
+    await user.click(trigger);
+    expect(
+      screen.getByRole("menuitem", { name: /^Smart Import/ }),
+    ).toBeVisible();
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it.each([

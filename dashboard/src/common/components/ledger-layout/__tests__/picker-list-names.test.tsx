@@ -16,7 +16,8 @@ import { LedgerSwitcher } from "../ledger-switcher";
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
   useLocation: () => ({ pathname: "/ledger/open_ledger/example/journal" }),
   useNavigate: () => vi.fn(),

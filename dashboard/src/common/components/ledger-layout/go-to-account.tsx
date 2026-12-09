@@ -20,7 +20,7 @@ import { defaultFilter } from "cmdk";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions.ts";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useHydrated, useParams } from "@tanstack/react-router";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useCallback } from "react";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
@@ -35,6 +35,7 @@ type AccountComboboxProps = {
 
 export function AccountCombobox({ children }: AccountComboboxProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const { ledgerOwner, ledgerName } = useParams({
@@ -87,7 +88,9 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
   return (
     <div className="flex items-center space-x-4">
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
+        <PopoverTrigger asChild disabled={!hydrated}>
+          {children}
+        </PopoverTrigger>
         <PopoverContent
           // Names the role="dialog" popup itself, not just the input inside it.
           aria-label={t("component.accountCombobox.placeholder")}

@@ -4,8 +4,10 @@ import {
   fireEvent,
   render as renderComponent,
   screen,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { format } from "date-fns";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
 import { LedgerSidebar } from "../ledger-sidebar";
@@ -18,7 +20,8 @@ const mocks = vi.hoisted(() => ({
   upcomingEventsDays: 7,
 }));
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({
     to,
     children,
@@ -108,6 +111,45 @@ describe("LedgerSidebar", () => {
     mocks.errors = [];
     mocks.events = [];
     mocks.upcomingEventsDays = 7;
+  });
+
+  it("takes the first group and sidebar toggle actions after hydration", async () => {
+    const user = userEvent.setup();
+    window.innerWidth = 1440;
+    const ui = (
+      <SidebarProvider>
+        <LedgerSidebar ledgerId="alice/book" currentPath="/ledger/alice/book" />
+      </SidebarProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const view = within(container);
+    const reports = view.getByRole("button", { name: "Reports", exact: true });
+    const imports = view.getByRole("button", { name: "Import", exact: true });
+    const advanced = view.getByRole("button", {
+      name: "Advanced",
+      exact: true,
+    });
+    const collapse = view.getByRole("button", { name: "Collapse sidebar" });
+    const controls = [reports, imports, advanced, collapse];
+    for (const control of controls) expect.soft(control).toBeDisabled();
+    expect(reports).toHaveAttribute("aria-expanded", "false");
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    expect(
+      view.getByRole("link", { name: "Reports", exact: true }),
+    ).toHaveAttribute("href", "/ledger/alice/book/income-statement");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    renderComponent(ui, { container, hydrate: true, onRecoverableError });
+    for (const control of controls) expect(control).toBeEnabled();
+    for (const group of [reports, imports, advanced]) {
+      await user.click(group);
+      expect(group).toHaveAttribute("aria-expanded", "true");
+    }
+    await user.click(collapse);
+    expect(collapse).toHaveAttribute("aria-expanded", "false");
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("shows core workflows and keeps specialist destinations collapsed", async () => {

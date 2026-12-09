@@ -14,7 +14,8 @@ import { matchesViewport } from "@/test/viewport-media";
 
 // Stub the router Link as a plain anchor so the flyout can render without a
 // RouterProvider; we only care about the flyout's open/select behavior here.
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({
     to,
     children,

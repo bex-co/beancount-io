@@ -1,6 +1,6 @@
 import { useChangeLanguage } from "@/common/hooks/use-change-language";
 import type { ComponentProps } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import {
   LogOut,
   Settings,
@@ -85,6 +85,7 @@ export function UserAvatarButton({
  * Shows user avatar and provides access to settings and logout
  */
 export function UserNav() {
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { t, i18n } = useTranslations();
@@ -152,6 +153,7 @@ export function UserNav() {
         <UserAvatarButton
           userInitial={userInitial}
           aria-label={t("common.userMenu")}
+          disabled={!hydrated}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56" align="end" forceMount>

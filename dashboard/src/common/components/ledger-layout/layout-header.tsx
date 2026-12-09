@@ -205,6 +205,7 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
                       size="icon"
                       className="h-8 w-8 rounded-full hover:bg-accent data-[state=open]:bg-accent pointer-coarse:size-11"
                       aria-label={t("common.helpAndSupport")}
+                      disabled={!hydrated}
                     >
                       <CircleHelp className="h-4 w-4" />
                     </Button>
