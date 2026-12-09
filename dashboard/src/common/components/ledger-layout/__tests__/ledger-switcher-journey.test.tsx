@@ -9,6 +9,7 @@ import { ApolloProvider } from "@apollo/client/react";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -38,6 +39,7 @@ import {
 import { incomeStatementSearchSchema } from "@/features/reports/income-statement/search";
 import { overviewSearchSchema } from "@/features/reports/overview/search";
 import { LedgerSwitcher } from "../ledger-switcher";
+import { AccountCombobox } from "../go-to-account";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -106,6 +108,10 @@ async function setup(
           });
           if (operation.operationName === "ListLedgers") {
             observer.next({ data: ledgers });
+          } else if (operation.operationName === "GetLedgerAccounts") {
+            observer.next({
+              data: { getLedgerAccounts: ["Assets:Bank:Checking"] },
+            });
           } else {
             expect(operation.operationName).toBe("GetCurrentUser");
             observer.next({ data: { userProfile: null } });
@@ -148,6 +154,9 @@ async function setup(
             currentLedgerName={ledgerName}
             currentLedgerFullName={fullName ?? `${ledgerOwner}/${ledgerName}`}
           />
+          <AccountCombobox>
+            <button>Search accounts</button>
+          </AccountCombobox>
           <Outlet />
         </>
       );
@@ -223,6 +232,55 @@ async function setup(
 }
 
 describe("ledger switcher names and real navigation", () => {
+  it("links a searched account and leaves the Journal on modified clicks", async () => {
+    const source = "/ledger/alice/books/journal?time=2026-10";
+    const href =
+      "/ledger/alice/books/account/Assets%3ABank%3AChecking?time=2026-10";
+    const { router } = await setup("en", undefined, source);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Search accounts" }));
+    const picker = within(await screen.findByRole("dialog"));
+    const search = picker.getByRole("combobox");
+    await user.type(search, "Checking");
+    const link = await picker.findByRole("option", {
+      name: "Assets:Bank:Checking",
+    });
+    expect(link).toHaveAttribute("href", href);
+    for (const modifiers of [{ metaKey: true }, { ctrlKey: true }]) {
+      fireEvent.click(link, modifiers);
+      expect(router.state.location.href).toBe(source);
+      expect(link).toBeVisible();
+    }
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.href).toBe(href);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ["option", messages.en.owner, "/ledger/alice"],
+    ["option", /^books/, "/ledger/alice/books/journal?time=2026-10#entries"],
+    ["option", /^business/, "/ledger/alice/business/journal"],
+    ["link", "Manage your Beancount ledgers", "/ledger"],
+  ] as const)(
+    "exposes the destination for %s %s without switching on modified clicks",
+    async (role, name, href) => {
+      const source = "/ledger/alice/books/journal?time=2026-10#entries";
+      const { router } = await setup("en", undefined, source);
+      await userEvent
+        .setup()
+        .click(screen.getByRole("combobox", { name: "books — switch ledger" }));
+      const picker = within(await screen.findByRole("dialog"));
+      const link = await picker.findByRole(role, { name });
+      expect(link).toHaveAttribute("href", href);
+      for (const modifiers of [{ metaKey: true }, { ctrlKey: true }]) {
+        fireEvent.click(link, modifiers);
+        expect(router.state.location.href).toBe(source);
+      }
+    },
+  );
+
   it.each([
     ["/account/Assets:Bank:Checking", "/accounts"],
     ["/entry/entry-hash", "/journal"],
@@ -331,7 +389,7 @@ describe("ledger switcher names and real navigation", () => {
       const current = await within(dialog).findByRole("option", {
         name: /^books/,
       });
-      expect(current).toHaveAttribute("aria-current", "true");
+      expect(current).toHaveAttribute("aria-current", "page");
       expect(
         within(dialog)
           .getAllByRole("option")
@@ -381,7 +439,7 @@ describe("ledger switcher names and real navigation", () => {
       dialog = await screen.findByRole("dialog", { name: copy.dialog });
       expect(
         within(dialog).getByRole("option", { name: /^business/ }),
-      ).toHaveAttribute("aria-current", "true");
+      ).toHaveAttribute("aria-current", "page");
       const owner = within(dialog).getByRole("option", { name: copy.owner });
       await waitFor(() =>
         expect(owner).toHaveAttribute("aria-selected", "true"),
@@ -436,7 +494,9 @@ describe("ledger switcher names and real navigation", () => {
       }
 
       for (let tab = 0; tab < tabs; tab++) await user.tab();
-      expect(picker.getByRole("button", { name: action })).toHaveFocus();
+      expect(
+        picker.getByRole(selectedLedger ? "link" : "button", { name: action }),
+      ).toHaveFocus();
       await user.keyboard("{Enter}");
 
       expect(

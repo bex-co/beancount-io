@@ -1,95 +1,119 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
+import { Route as LedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName";
 import { ImportDropdown } from "../import-dropdown";
 
-const mockNavigate = vi.fn();
 let canWrite = true;
-
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mockNavigate,
-  useMatch: () => undefined,
-  useParams: () => ({
-    ledgerOwner: "alice",
-    ledgerName: "my-ledger",
-  }),
-}));
-
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite }),
 }));
 
+const prefix = "/ledger/alice/my-ledger";
+const source = `${prefix}/journal?time=2024&offset=60`;
+
+async function setup() {
+  const root = createRootRoute();
+  const ledger = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName",
+    validateSearch: LedgerRoute.options.validateSearch,
+    search: LedgerRoute.options.search,
+    component: () => (
+      <>
+        <ImportDropdown />
+        <Outlet />
+      </>
+    ),
+  });
+  const pages = ["/journal", "/import", "/receipt", "/link"].map((path) =>
+    createRoute({
+      getParentRoute: () => ledger,
+      path,
+      validateSearch:
+        path === "/journal"
+          ? (search: Record<string, unknown>) =>
+              journalActionSearchSchema.parse(search)
+          : undefined,
+    }),
+  );
+  const router = createRouter({
+    routeTree: root.addChildren([ledger.addChildren(pages)]),
+    history: createMemoryHistory({ initialEntries: [source] }),
+    isServer: false,
+  });
+  await router.load();
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
 describe("ImportDropdown", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     canWrite = true;
   });
 
-  it("renders the import trigger button", () => {
-    render(<ImportDropdown />);
+  it.each([
+    [
+      "Add an entry",
+      "/journal",
+      { time: 2024, offset: 60, action: "new-entry", directive: "transaction" },
+    ],
+    ["Smart Import", "/import", { time: 2024 }],
+    ["Upload Receipt", "/receipt", { time: 2024 }],
+    ["Connect Bank", "/link", { time: 2024 }],
+  ])(
+    "links %s without taking the current tab on a modified click",
+    async (label, path, search) => {
+      const router = await setup();
+      const user = userEvent.setup();
+      const trigger = screen.getByRole("button", { name: "Import" });
+      const name = new RegExp(`^${label}`);
+      for (const modifier of ["Meta", "Control"] as const) {
+        await user.click(trigger);
+        const link = await screen.findByRole("menuitem", { name });
+        const href = link.getAttribute("href");
+        expect(href).not.toBeNull();
+        const url = new URL(href!, "https://example.invalid");
+        expect(url.pathname).toBe(prefix + path);
+        expect(Object.fromEntries(url.searchParams)).toEqual(
+          Object.fromEntries(
+            Object.entries(search).map(([key, value]) => [key, String(value)]),
+          ),
+        );
+        await user.keyboard(`{${modifier}>}`);
+        await user.click(link);
+        await user.keyboard(`{/${modifier}}`);
+        expect(router.state.location.href).toBe(source);
+        if (screen.queryByRole("menu")) await user.keyboard("{Escape}");
+      }
 
-    const button = screen.getByRole("button", { name: /^Import$/i });
-    expect(button).toBeInTheDocument();
-  });
-
-  it("navigates to the canonical journal action when Add an entry is clicked", async () => {
-    const user = userEvent.setup();
-    render(<ImportDropdown />);
-
-    // Open dropdown
-    await user.click(screen.getByRole("button", { name: /^Import$/i }));
-
-    // Click Manual Import item
-    const manualItem = await screen.findByText("Add an entry");
-    await user.click(manualItem);
-
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/ledger/$ledgerOwner/$ledgerName/journal",
-      params: { ledgerOwner: "alice", ledgerName: "my-ledger" },
-      search: { action: "new-entry", directive: "transaction" },
-    });
-  });
-
-  it("navigates to smart import page when Smart Import is clicked", async () => {
-    const user = userEvent.setup();
-    render(<ImportDropdown />);
-
-    await user.click(screen.getByRole("button", { name: /^Import$/i }));
-
-    const smartItem = await screen.findByText("Smart Import");
-    await user.click(smartItem);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/$ledgerOwner/$ledgerName/import",
-        params: { ledgerOwner: "alice", ledgerName: "my-ledger" },
+      trigger.focus();
+      await user.keyboard("{ArrowDown}");
+      const item = await screen.findByRole("menuitem", { name });
+      item.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(prefix + path);
+        expect(router.state.location.search).toEqual(search);
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
       });
-    });
-  });
-
-  it("navigates to link import page when Connect Bank is clicked", async () => {
-    const user = userEvent.setup();
-    render(<ImportDropdown />);
-
-    await user.click(screen.getByRole("button", { name: /^Import$/i }));
-
-    const linkItem = await screen.findByText("Connect Bank");
-    await user.click(linkItem);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/$ledgerOwner/$ledgerName/link",
-        params: { ledgerOwner: "alice", ledgerName: "my-ledger" },
-      });
-    });
-  });
+    },
+  );
 
   it("does not offer a mutation action to read-only users", async () => {
     canWrite = false;
+    await setup();
     const user = userEvent.setup();
-    render(<ImportDropdown />);
-
-    await user.click(screen.getByRole("button", { name: /^Import$/i }));
+    await user.click(screen.getByRole("button", { name: "Import" }));
     expect(screen.queryByText("Add an entry")).not.toBeInTheDocument();
     expect(screen.getByText("Smart Import")).toBeInTheDocument();
   });

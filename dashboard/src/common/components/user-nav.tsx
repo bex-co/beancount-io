@@ -1,6 +1,6 @@
 import { useChangeLanguage } from "@/common/hooks/use-change-language";
 import type { ComponentProps } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   LogOut,
   Settings,
@@ -45,6 +45,18 @@ interface UserAvatarButtonProps extends ComponentProps<typeof Button> {
   "aria-label": string;
 }
 
+// A finger's width on touch; the avatar inside keeps its size.
+const avatarControlClass =
+  "relative rounded-full hover:bg-accent p-0 pointer-coarse:size-11";
+
+function UserAvatar({ initial }: { initial: string }) {
+  return (
+    <Avatar className="h-8 w-8">
+      <AvatarFallback>{initial}</AvatarFallback>
+    </Avatar>
+  );
+}
+
 /**
  * Reusable user avatar button component
  * Displays a circular avatar button with user initial
@@ -61,15 +73,9 @@ export function UserAvatarButton({
       size="icon-sm"
       onClick={onClick}
       {...props}
-      // A finger's width on touch; the avatar inside keeps its size.
-      className={cn(
-        "relative rounded-full hover:bg-accent p-0 pointer-coarse:size-11",
-        className,
-      )}
+      className={cn(avatarControlClass, className)}
     >
-      <Avatar className="h-8 w-8">
-        <AvatarFallback>{userInitial}</AvatarFallback>
-      </Avatar>
+      <UserAvatar initial={userInitial} />
     </Button>
   );
 }
@@ -91,20 +97,6 @@ export function UserNav() {
 
   const handleLogout = async () => {
     void navigate({ to: "/auth/logout" });
-  };
-
-  const handleSettings = () => {
-    void navigate({ to: "/settings" });
-  };
-
-  const handleStars = () => {
-    if (user?.username) {
-      void navigate({
-        to: "/ledger/$username",
-        params: { username: user.username },
-        search: { tab: "starred" },
-      });
-    }
   };
 
   const getThemeLabel = () => {
@@ -131,16 +123,27 @@ export function UserNav() {
 
   const userInitial = user?.username?.[0]?.toUpperCase() || "U";
 
-  // On mobile, show a simple button that navigates to settings
   if (isMobile) {
     return (
-      <UserAvatarButton
-        userInitial={userInitial}
-        aria-label={t("common.settings")}
-        onClick={handleSettings}
-      />
+      <Button
+        asChild
+        variant="ghost"
+        size="icon-sm"
+        className={avatarControlClass}
+      >
+        <Link to="/settings" aria-label={t("common.settings")}>
+          <UserAvatar initial={userInitial} />
+        </Link>
+      </Button>
     );
   }
+
+  const starsLabel = (
+    <>
+      <Star className="mr-2 h-4 w-4" />
+      <span>{t("common.stars")}</span>
+    </>
+  );
 
   // On desktop, show the full dropdown menu
   return (
@@ -163,14 +166,25 @@ export function UserNav() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleSettings}>
-          <Settings className="mr-2 h-4 w-4" />
-          <span>{t("common.settings")}</span>
+        <DropdownMenuItem asChild>
+          <Link to="/settings">
+            <Settings className="mr-2 h-4 w-4" />
+            <span>{t("common.settings")}</span>
+          </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleStars}>
-          <Star className="mr-2 h-4 w-4" />
-          <span>{t("common.stars")}</span>
-        </DropdownMenuItem>
+        {user?.username ? (
+          <DropdownMenuItem asChild>
+            <Link
+              to="/ledger/$username"
+              params={{ username: user.username }}
+              search={{ tab: "starred" }}
+            >
+              {starsLabel}
+            </Link>
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem disabled>{starsLabel}</DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

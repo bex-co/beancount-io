@@ -3,6 +3,13 @@ import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createRef } from "react";
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import { en, de } from "@/i18n/locales";
 import {
   act,
@@ -20,12 +27,7 @@ import {
 } from "@/test/apollo-test-utils";
 
 // Mock dependencies
-const mockNavigate = vi.fn();
 const mockSetTheme = vi.fn();
-
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mockNavigate,
-}));
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
@@ -100,7 +102,7 @@ describe("UserNav", () => {
     );
   });
 
-  it("should show loading state when data is loading", () => {
+  it("should show loading state when data is loading", async () => {
     const mockQueryResult: GetCurrentUserQueryResult = createMockQueryResult({
       data: undefined,
       loading: true,
@@ -108,7 +110,7 @@ describe("UserNav", () => {
     });
     vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
 
-    render(<UserNav />);
+    await render(<UserNav />);
 
     // Should show loading skeleton instead of dropdown
     const loadingElement = document.querySelector(".animate-pulse");
@@ -127,7 +129,7 @@ describe("UserNav", () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
 
     const user = userEvent.setup();
-    render(<UserNav />);
+    await render(<UserNav />);
 
     const trigger = screen.getByRole("button", {
       name: "User menu",
@@ -143,65 +145,36 @@ describe("UserNav", () => {
     });
   });
 
-  it("should navigate to settings when clicking Settings", async () => {
-    const mockQueryResult: GetCurrentUserQueryResult = createMockQueryResult({
-      data: {
-        userProfile: mockUser,
-      },
-      loading: false,
-      error: undefined,
-    });
-    vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
-
-    const user = userEvent.setup();
-    render(<UserNav />);
-
-    const trigger = screen.getByRole("button", {
-      name: "User menu",
-      expanded: false,
-    });
-    await user.click(trigger);
-
-    const settingsLink = await screen.findByText("Settings");
-    await user.click(settingsLink);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/settings",
+  it.each([
+    ["Settings", "/settings"],
+    ["Stars", "/ledger/testuser?tab=starred"],
+  ])(
+    "links %s without taking the current tab on a modified click",
+    async (name, href) => {
+      const user = userEvent.setup();
+      const { router } = await render(<UserNav />);
+      const trigger = screen.getByRole("button", { name: "User menu" });
+      for (const modifier of ["Meta", "Control"] as const) {
+        await user.click(trigger);
+        const link = await screen.findByRole("menuitem", { name });
+        expect(link).toHaveAttribute("href", href);
+        await user.keyboard(`{${modifier}>}`);
+        await user.click(link);
+        await user.keyboard(`{/${modifier}}`);
+        expect(router.state.location.href).toBe(source);
+        if (screen.queryByRole("menu")) await user.keyboard("{Escape}");
+      }
+      trigger.focus();
+      await user.keyboard("{ArrowDown}");
+      const item = await screen.findByRole("menuitem", { name });
+      item.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => {
+        expect(router.state.location.href).toBe(href);
+        expect(trigger).toHaveAttribute("aria-expanded", "false");
       });
-    });
-  });
-
-  it("should navigate to user profile with starred tab when clicking Stars", async () => {
-    const mockQueryResult: GetCurrentUserQueryResult = createMockQueryResult({
-      data: {
-        userProfile: mockUser,
-      },
-      loading: false,
-      error: undefined,
-    });
-    vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
-
-    const user = userEvent.setup();
-    render(<UserNav />);
-
-    const trigger = screen.getByRole("button", {
-      name: "User menu",
-      expanded: false,
-    });
-    await user.click(trigger);
-
-    const starsLink = await screen.findByText("Stars");
-    await user.click(starsLink);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/$username",
-        params: { username: "testuser" },
-        search: { tab: "starred" },
-      });
-    });
-  });
+    },
+  );
 
   it("should not navigate to stars if username is missing", async () => {
     const userWithoutUsername = {
@@ -219,7 +192,7 @@ describe("UserNav", () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
 
     const user = userEvent.setup();
-    render(<UserNav />);
+    const { router } = await render(<UserNav />);
 
     const trigger = screen.getByRole("button", {
       name: "User menu",
@@ -231,18 +204,18 @@ describe("UserNav", () => {
     await user.click(starsLink);
 
     await waitFor(() => {
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(router.state.location.href).toBe(source);
     });
   });
 
   it.each([1440, 390])(
     "keeps the action name independent of profile resolution and username changes at %ipx",
-    (width) => {
+    async (width) => {
       setViewport(width);
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createMockQueryResult({ loading: true }),
       );
-      const { rerender } = render(<UserNav />);
+      const { rerender } = await render(<UserNav />);
       expect(screen.queryByRole("button")).not.toBeInTheDocument();
       expect(document.querySelector(".animate-pulse")).toBeInTheDocument();
 
@@ -254,9 +227,9 @@ describe("UserNav", () => {
       );
       rerender(<UserNav />);
       const label = width < 768 ? en["common.settings"] : en["common.userMenu"];
-      expect(screen.getByRole("button", { name: label })).toHaveTextContent(
-        "Z",
-      );
+      expect(
+        screen.getByRole(width < 768 ? "link" : "button", { name: label }),
+      ).toHaveTextContent("Z");
 
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createMockQueryResult({
@@ -265,9 +238,9 @@ describe("UserNav", () => {
         }),
       );
       rerender(<UserNav />);
-      expect(screen.getByRole("button", { name: label })).toHaveTextContent(
-        "B",
-      );
+      expect(
+        screen.getByRole(width < 768 ? "link" : "button", { name: label }),
+      ).toHaveTextContent("B");
       expect(
         screen.queryByRole("button", { name: "B" }),
       ).not.toBeInTheDocument();
@@ -276,15 +249,15 @@ describe("UserNav", () => {
 
   it.each([1440, 390])(
     "names the fallback avatar action without a resolved profile at %ipx",
-    (width) => {
+    async (width) => {
       setViewport(width);
       vi.mocked(apolloClient.useQuery).mockReturnValue(
         createMockQueryResult({ loading: false }),
       );
-      render(<UserNav />);
+      await render(<UserNav />);
 
       expect(
-        screen.getByRole("button", {
+        screen.getByRole(width < 768 ? "link" : "button", {
           name: width < 768 ? en["common.settings"] : en["common.userMenu"],
         }),
       ).toHaveTextContent("U");
@@ -293,7 +266,7 @@ describe("UserNav", () => {
 
   it("opens the named desktop Radix menu with Enter and restores trigger focus after Escape", async () => {
     const user = userEvent.setup();
-    render(<UserNav />);
+    await render(<UserNav />);
     const trigger = screen.getByRole("button", { name: "User menu" });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -317,26 +290,26 @@ describe("UserNav", () => {
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       expect(trigger).toHaveFocus();
     });
-    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it("navigates directly to settings from the named narrow action using Enter", async () => {
     setViewport(390);
     const user = userEvent.setup();
-    render(<UserNav />);
-    const trigger = screen.getByRole("button", { name: "Settings" });
+    const { router } = await render(<UserNav />);
+    const trigger = screen.getByRole("link", { name: "Settings" });
+    expect(trigger).toHaveAttribute("href", "/settings");
     expect(trigger).not.toHaveAttribute("aria-haspopup");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     trigger.focus();
 
     await user.keyboard("{Enter}");
 
-    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith({ to: "/settings" });
+    await waitFor(() => expect(router.state.location.href).toBe("/settings"));
   });
 
   it("marks the preferred theme independently of keyboard focus", async () => {
     const user = userEvent.setup();
-    render(<UserNav />);
+    await render(<UserNav />);
     screen.getByRole("button", { name: "User menu" }).focus();
     await user.keyboard("{Enter}");
     screen.getByRole("menuitem", { name: /^Theme/ }).focus();
@@ -356,7 +329,7 @@ describe("UserNav", () => {
 
   it("marks the current language and gives each language name its own pronunciation", async () => {
     const user = userEvent.setup();
-    render(<UserNav />);
+    await render(<UserNav />);
     screen.getByRole("button", { name: "User menu" }).focus();
     await user.keyboard("{Enter}");
     screen.getByRole("menuitem", { name: /^Language/ }).focus();
@@ -375,7 +348,7 @@ describe("UserNav", () => {
   });
 
   it("updates the localized action during live viewport and language changes", async () => {
-    const { localization } = render(<UserNav />);
+    const { localization } = await render(<UserNav />);
     expect(
       screen.getByRole("button", { name: en["common.userMenu"] }),
     ).toHaveTextContent("T");
@@ -389,7 +362,7 @@ describe("UserNav", () => {
     ).not.toBeInTheDocument();
 
     act(() => setViewport(390));
-    const settings = screen.getByRole("button", {
+    const settings = screen.getByRole("link", {
       name: de["common.settings"],
     });
     expect(settings).toHaveTextContent("T");
@@ -397,7 +370,7 @@ describe("UserNav", () => {
 
     await act(() => localization.changeLanguage("en"));
     expect(
-      screen.getByRole("button", { name: en["common.settings"] }),
+      screen.getByRole("link", { name: en["common.settings"] }),
     ).toHaveTextContent("T");
 
     act(() => setViewport(1440));
@@ -411,7 +384,7 @@ describe("UserNav", () => {
     const onClick = vi.fn();
     const onKeyDown = vi.fn();
     const user = userEvent.setup();
-    render(
+    await render(
       <UserAvatarButton
         ref={ref}
         userInitial="Q"
@@ -444,15 +417,33 @@ describe("UserNav", () => {
   });
 });
 
-function render(ui: React.ReactNode) {
+const source = "/journal?time=2024";
+
+async function render(ui: React.ReactNode) {
   const localization = createLocalization();
+  const root = createRootRoute();
+  const routes = [
+    "/journal",
+    "/settings",
+    "/ledger/$username",
+    "/auth/logout",
+  ].map((path) => createRoute({ getParentRoute: () => root, path }));
+  const router = createRouter({
+    routeTree: root.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: [source] }),
+    isServer: false,
+  });
+  await router.load();
   return {
     localization,
+    router,
     ...renderComponent(ui, {
       wrapper: ({ children }) => (
-        <LocalizationProvider localization={localization}>
-          {children}
-        </LocalizationProvider>
+        <RouterContextProvider router={router}>
+          <LocalizationProvider localization={localization}>
+            {children}
+          </LocalizationProvider>
+        </RouterContextProvider>
       ),
     }),
   };

@@ -42,6 +42,7 @@ function useActiveDescendantSync(root: React.RefObject<HTMLDivElement | null>) {
 
 function Command({
   className,
+  onKeyDown,
   ...props
 }: React.ComponentPropsWithoutRef<typeof CommandPrimitive>) {
   const root = React.useRef<HTMLDivElement | null>(null);
@@ -53,6 +54,30 @@ function Command({
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
         className,
       )}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (
+          event.key !== "Enter" ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229 ||
+          !(event.target instanceof HTMLElement)
+        )
+          return;
+
+        // cmdk dispatches a select event on Enter. For an option rendered as
+        // a link, activate the anchor so pointer and keyboard share its href.
+        const option = 'a[href][cmdk-item]:not([aria-disabled="true"])';
+        const link = event.target.matches("[cmdk-input]")
+          ? event.currentTarget.querySelector<HTMLAnchorElement>(
+              `${option}[aria-selected="true"]`,
+            )
+          : event.target.closest<HTMLAnchorElement>(option);
+        if (link) {
+          event.preventDefault();
+          link.click();
+        }
+      }}
       {...props}
     />
   );

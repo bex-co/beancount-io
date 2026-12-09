@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation, Link } from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { ChevronsUpDown, Check, Plus, LayoutGrid, User } from "lucide-react";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import {
@@ -151,68 +152,40 @@ function LedgerAuthenticatedSwitcher({
     a[0].localeCompare(b[0]),
   );
 
-  const handleSelectLedger = (ledgerId: string) => {
-    if (ledgerId !== currentLedgerId) {
-      // Extract the current page path after /ledger/owner/name/
-      const currentPath = location.pathname;
-      const pathMatch = currentPath.match(/^\/ledger\/[^/]+\/[^/]+(.*)$/);
-      const pagePath = pathMatch?.[1] || "";
-      const fileSelection =
-        /^\/files\/(?:blob|tree|new|upload|content|create)(?:\/|$)/.test(
-          pagePath,
-        );
+  const pagePath =
+    location.pathname.match(/^\/ledger\/[^/]+\/[^/]+(.*)$/)?.[1] ?? "";
+  const fileSelection =
+    /^\/files\/(?:blob|tree|new|upload|content|create)(?:\/|$)/.test(pagePath);
 
-      // Detail references belong to the current ledger. Open the destination's
-      // list or Files root in their place.
-      let destination = pagePath;
-      if (fileSelection) destination = "/files/tree/main";
-      else if (pagePath.startsWith("/account/")) destination = "/accounts";
-      else if (pagePath.startsWith("/entry/")) destination = "/journal";
-      else if (/^\/(?:commit|pull)\//.test(pagePath)) destination = "/commits";
+  // Detail references belong to the current ledger. Open the destination's
+  // list or Files root in their place.
+  let destination = pagePath;
+  if (fileSelection) destination = "/files/tree/main";
+  else if (pagePath.startsWith("/account/")) destination = "/accounts";
+  else if (pagePath.startsWith("/entry/")) destination = "/journal";
+  else if (/^\/(?:commit|pull)\//.test(pagePath)) destination = "/commits";
 
-      const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
-      const newPath = `/ledger/${ledgerOwner}/${ledgerName}${destination}`;
+  // Clear filters and positions scoped to the current ledger, and keep
+  // display preferences and the reader's BQL query.
+  const searchForOtherLedger = (prev: Record<string, unknown>) => ({
+    ...prev,
+    account: undefined,
+    filter: undefined,
+    time: undefined,
+    offset: undefined,
+    search: undefined,
+    month: undefined,
+    ...(fileSelection && {
+      path: undefined,
+      type: undefined,
+      editMode: undefined,
+      lineNumber: undefined,
+      dirPath: undefined,
+    }),
+  });
 
-      // Clear what points into the current ledger's data: its filters, its
-      // Journal page (`offset`), its Accounts search text (`search`), its
-      // Overview month (`month`) and any file selection. The other ledger then
-      // opens on its own first page, full chart of accounts and latest month.
-      // Display choices that read the same on any ledger (`view`, `interval`,
-      // `mode`, `movement`, Accounts `type`) and the reader's own BQL `query`
-      // stay.
-      void navigate({
-        to: newPath,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        search: (prev: any) => ({
-          ...prev,
-          account: undefined,
-          filter: undefined,
-          time: undefined,
-          offset: undefined,
-          search: undefined,
-          month: undefined,
-          ...(fileSelection && {
-            path: undefined,
-            type: undefined,
-            editMode: undefined,
-            lineNumber: undefined,
-            dirPath: undefined,
-          }),
-        }),
-      });
-    }
-    setOpen(false);
-    closeMobileDrawer();
-  };
-
-  const handleSelectOwner = (owner: string) => {
-    void navigate({ to: `/ledger/${owner}` });
-    setOpen(false);
-    closeMobileDrawer();
-  };
-
-  const handleManageLedgers = () => {
-    void navigate({ to: "/ledger" });
+  const closeAfterLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainClick(event)) return;
     setOpen(false);
     closeMobileDrawer();
   };
@@ -345,49 +318,71 @@ function LedgerAuthenticatedSwitcher({
                       <CommandGroup>
                         {/* Owner-level item - clickable, navigates to account page */}
                         <CommandItem
+                          asChild
                           value={owner}
-                          onSelect={() => handleSelectOwner(owner)}
                           className="font-semibold"
                           aria-label={t("page.dashboard.goToAccount", {
                             owner,
                           })}
                         >
-                          <User className="mr-2 h-4 w-4" />
-                          <span>{owner}</span>
+                          <Link
+                            to="/ledger/$username"
+                            params={{ username: owner }}
+                            tabIndex={-1}
+                            onClick={closeAfterLink}
+                            {...EXACT_PAGE_LINK}
+                          >
+                            <User className="mr-2 h-4 w-4" />
+                            <span>{owner}</span>
+                          </Link>
                         </CommandItem>
 
                         {/* Repository items under this owner - indented */}
                         {ownedLedgers.map((ledger) => {
                           const { repo } = parseLedgerFullName(ledger.fullName);
+                          const { ledgerOwner, ledgerName } = decodeLedgerId(
+                            ledger.id,
+                          );
+                          const current = currentLedgerId === ledger.id;
                           return (
                             <CommandItem
+                              asChild
                               key={ledger.id}
                               value={`${ledger.fullName} ${ledger.name}`}
-                              onSelect={() => handleSelectLedger(ledger.id)}
                               className="pl-6"
-                              // `aria-selected` is cmdk's keyboard highlight;
-                              // the ledger in use is marked separately.
-                              aria-current={
-                                currentLedgerId === ledger.id
-                                  ? "true"
-                                  : undefined
-                              }
+                              // cmdk uses aria-selected for the keyboard highlight.
+                              aria-current={current ? "true" : undefined}
                             >
-                              <Check
-                                className={cn(
-                                  "mr-2 h-4 w-4",
-                                  currentLedgerId === ledger.id
-                                    ? "opacity-100"
-                                    : "opacity-0",
-                                )}
-                              />
-                              <span dir="auto" className="text-sm truncate">
-                                {repo || ledger.name}
-                              </span>
-                              <LedgerVisibilityIcon
-                                isPrivate={ledger.private}
-                                className="ml-auto"
-                              />
+                              <Link
+                                to={
+                                  current
+                                    ? location.pathname
+                                    : `/ledger/${encodeURIComponent(ledgerOwner)}/${encodeURIComponent(ledgerName)}${destination}`
+                                }
+                                search={current || searchForOtherLedger}
+                                hash={current ? true : undefined}
+                                tabIndex={-1}
+                                onClick={(event) => {
+                                  closeAfterLink(event);
+                                  if (current && isPlainClick(event))
+                                    event.preventDefault();
+                                }}
+                                {...EXACT_PAGE_LINK}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    current ? "opacity-100" : "opacity-0",
+                                  )}
+                                />
+                                <span dir="auto" className="text-sm truncate">
+                                  {repo || ledger.name}
+                                </span>
+                                <LedgerVisibilityIcon
+                                  isPrivate={ledger.private}
+                                  className="ml-auto"
+                                />
+                              </Link>
                             </CommandItem>
                           );
                         })}
@@ -405,7 +400,7 @@ function LedgerAuthenticatedSwitcher({
                 <div
                   className="shrink-0 border-t bg-popover p-1"
                   onKeyDown={(event) => {
-                    // Let the focused button activate before cmdk handles Enter.
+                    // Let the focused control activate before cmdk handles Enter.
                     if (event.key === "Enter") event.stopPropagation();
                   }}
                 >
@@ -422,13 +417,18 @@ function LedgerAuthenticatedSwitcher({
                     {t("page.dashboard.createLedger")}
                   </Button>
                   <Button
-                    type="button"
+                    asChild
                     variant="ghost"
                     className="h-auto w-full justify-start rounded-sm px-2 py-1.5 text-sm font-normal"
-                    onClick={handleManageLedgers}
                   >
-                    <LayoutGrid className="mr-2 h-4 w-4" />
-                    {t("page.dashboard.manageLedgers")}
+                    <Link
+                      to="/ledger"
+                      onClick={closeAfterLink}
+                      {...EXACT_PAGE_LINK}
+                    >
+                      <LayoutGrid className="mr-2 h-4 w-4" />
+                      {t("page.dashboard.manageLedgers")}
+                    </Link>
                   </Button>
                 </div>
               </Command>

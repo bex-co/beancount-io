@@ -20,7 +20,8 @@ import { defaultFilter } from "cmdk";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions.ts";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useCallback } from "react";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { createLedgerId } from "@/common/lib/utils/encode.ts";
@@ -40,7 +41,6 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
     from: "/ledger/$ledgerOwner/$ledgerName",
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
-  const navigate = useNavigate();
   const { setOpenMobile, isMobile } = useSidebar();
   const { data, loading, error, refetch } = useQuery(
     GetLedgerAccountsDocument,
@@ -153,26 +153,23 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                   <CommandGroup>
                     {matchingAccounts.map((acc) => (
                       <CommandItem
+                        asChild
                         key={acc}
                         value={acc}
                         aria-label={acc}
-                        onSelect={(value) => {
-                          void navigate({
-                            to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
-                            params: {
-                              ledgerOwner: ledgerOwner,
-                              ledgerName: ledgerName,
-                              accountName: value,
-                            },
-                          });
-                          onOpenChange(false);
-                          // Close mobile sidebar after navigation
-                          if (isMobile) {
-                            setOpenMobile(false);
-                          }
-                        }}
                       >
-                        <AccountPath account={acc} />
+                        <Link
+                          to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+                          params={{ ledgerOwner, ledgerName, accountName: acc }}
+                          tabIndex={-1}
+                          onClick={(event) => {
+                            if (!isPlainClick(event)) return;
+                            onOpenChange(false);
+                            if (isMobile) setOpenMobile(false);
+                          }}
+                        >
+                          <AccountPath account={acc} />
+                        </Link>
                       </CommandItem>
                     ))}
                   </CommandGroup>

@@ -6,6 +6,7 @@ import { Combobox } from "../combobox";
 import { AccountCombobox } from "@/common/components/ledger-layout/go-to-account";
 import { Button } from "@/common/components/ui/button";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
+import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 
 /**
  * Radix renders these popups with role="dialog". A dialog needs its own
@@ -14,11 +15,6 @@ import { SidebarProvider } from "@/common/components/ui/sidebar";
  * input's placeholder would pass either way, so every case queries by role
  * *and* name.
  */
-
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
-  useParams: () => ({ ledgerOwner: "testowner", ledgerName: "testledger" }),
-}));
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 
@@ -53,7 +49,7 @@ beforeEach(() => {
 describe("account navigation popup", () => {
   it("names the popup itself, not only the search input", async () => {
     const user = userEvent.setup();
-    render(
+    await renderLedgerNavigation(
       <SidebarProvider>
         <AccountCombobox>
           <Button aria-label="Search accounts...">open</Button>
@@ -72,7 +68,7 @@ describe("account navigation popup", () => {
 
   it("keeps the search input separately labelled inside the named popup", async () => {
     const user = userEvent.setup();
-    render(
+    await renderLedgerNavigation(
       <SidebarProvider>
         <AccountCombobox>
           <Button aria-label="Search accounts...">open</Button>

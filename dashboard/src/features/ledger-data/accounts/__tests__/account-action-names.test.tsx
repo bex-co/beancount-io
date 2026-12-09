@@ -151,7 +151,14 @@ async function setup(language: "en" | "de" = "en", referenceCount = 0) {
     component: LedgerAccountsPage,
   });
   const router = createRouter({
-    routeTree: root.addChildren([route]),
+    routeTree: root.addChildren([
+      route,
+      createRoute({
+        getParentRoute: () => root,
+        path: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
+        component: () => <h1>Register destination</h1>,
+      }),
+    ]),
     history: createMemoryHistory({
       initialEntries: ["/ledger/alice/books/accounts"],
     }),
@@ -174,6 +181,31 @@ async function setup(language: "en" | "de" = "en", referenceCount = 0) {
 }
 
 describe("account row action names", () => {
+  it("makes Open register a link and keeps the Accounts page on modified clicks", async () => {
+    const { router } = await setup();
+    const user = userEvent.setup();
+    const trigger = screen.getByRole("button", {
+      name: "Actions for Assets:Checking",
+    });
+    const href = "/ledger/alice/books/account/Assets%3AChecking";
+    for (const modifier of ["Meta", "Control"] as const) {
+      await user.click(trigger);
+      const link = screen.getByRole("menuitem", { name: "Open register" });
+      expect(link).toHaveAttribute("href", href);
+      await user.keyboard(`{${modifier}>}`);
+      await user.click(link);
+      await user.keyboard(`{/${modifier}}`);
+      expect(router.state.location.href).toBe("/ledger/alice/books/accounts");
+      if (screen.queryByRole("menu")) await user.keyboard("{Escape}");
+    }
+    trigger.focus();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "Register destination" }),
+    ).toBeVisible();
+    expect(router.state.location.href).toBe(href);
+  });
+
   it("keeps Delete disabled when another directive refers to an account with no postings", async () => {
     const { operations, mutations } = await setup("en", 1);
     const user = userEvent.setup();

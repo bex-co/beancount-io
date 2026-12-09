@@ -1,20 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderComponent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { userEvent } from "@testing-library/user-event";
 import { AccountCombobox } from "../go-to-account";
-import { SidebarProvider } from "@/common/components/ui/sidebar";
+import { SidebarProvider, useSidebar } from "@/common/components/ui/sidebar";
 import { matchesViewport } from "@/test/viewport-media";
-
-// Mock dependencies
-const mockNavigate = vi.fn();
-
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mockNavigate,
-  useParams: () => ({
-    ledgerOwner: "testowner",
-    ledgerName: "testledger",
-  }),
-}));
 
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
@@ -56,7 +58,7 @@ describe("AccountCombobox", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("offers a break after each colon without changing the sidebar option's name", async () => {
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -84,7 +86,7 @@ describe("AccountCombobox", () => {
       loading: false,
       refetch: vi.fn(),
     });
-    render(
+    const { router } = await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -101,10 +103,10 @@ describe("AccountCombobox", () => {
       screen.getAllByRole("option").map((option) => option.textContent),
     ).toEqual([accented, plain]);
     await user.keyboard("{Enter}");
-    expect(mockNavigate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({ accountName: accented }),
-      }),
+    await waitFor(() =>
+      expect(decodeURIComponent(router.state.location.pathname)).toBe(
+        `${prefix}/account/${accented}`,
+      ),
     );
   });
 
@@ -116,7 +118,7 @@ describe("AccountCombobox", () => {
       refetch: vi.fn(),
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -145,7 +147,7 @@ describe("AccountCombobox", () => {
       refetch,
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -186,7 +188,7 @@ describe("AccountCombobox", () => {
       refetch,
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -214,7 +216,7 @@ describe("AccountCombobox", () => {
       refetch,
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -240,7 +242,7 @@ describe("AccountCombobox", () => {
       refetch,
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -267,7 +269,7 @@ describe("AccountCombobox", () => {
       refetch: vi.fn(),
     });
 
-    render(
+    await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -288,13 +290,19 @@ describe("AccountCombobox", () => {
 
   it("should close mobile sidebar when account is selected on mobile", async () => {
     vi.stubGlobal("innerWidth", 390);
-    render(
+    const { router } = await render(
       <SidebarProvider>
+        <DrawerProbe />
         <AccountCombobox>
           <button>Go to Account</button>
         </AccountCombobox>
       </SidebarProvider>,
     );
+
+    await user.click(screen.getByRole("button", { name: "Open drawer" }));
+    expect(
+      screen.getByRole("status", { name: "Drawer state" }),
+    ).toHaveTextContent("open");
 
     // Click the trigger button to open the popover
     const triggerButton = screen.getByRole("button", {
@@ -327,26 +335,20 @@ describe("AccountCombobox", () => {
     });
     await user.click(accountOption);
 
-    // Verify navigation was called
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
-        params: {
-          ledgerOwner: "testowner",
-          ledgerName: "testledger",
-          accountName: "Assets:Bank:Checking",
-        },
-      });
-    });
-
-    // Note: We can't directly verify setOpenMobile was called because it's internal to SidebarProvider
-    // The behavior is tested through integration - the sidebar should close on mobile when an account is selected
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `${prefix}/account/Assets%3ABank%3AChecking`,
+      ),
+    );
+    expect(
+      screen.getByRole("status", { name: "Drawer state" }),
+    ).toHaveTextContent("closed");
   });
 
   it("should handle account selection on desktop", async () => {
     vi.stubGlobal("innerWidth", 1440);
 
-    render(
+    const { router } = await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -382,23 +384,17 @@ describe("AccountCombobox", () => {
     });
     await user.click(accountOption);
 
-    // Verify navigation was called
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
-        params: {
-          ledgerOwner: "testowner",
-          ledgerName: "testledger",
-          accountName: "Income:Salary",
-        },
-      });
-    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `${prefix}/account/Income%3ASalary`,
+      ),
+    );
   });
 
   // A name pasted from a statement or spreadsheet often carries a space at
   // either end; it offered no account (w2/108).
   it("finds an account through spaces around the search", async () => {
-    render(
+    const { router } = await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -415,12 +411,10 @@ describe("AccountCombobox", () => {
     );
     expect(screen.queryByText(/no accounts found/i)).not.toBeInTheDocument();
     await user.keyboard("{Enter}");
-    expect(mockNavigate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          accountName: "Assets:Bank:Checking",
-        }),
-      }),
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `${prefix}/account/Assets%3ABank%3AChecking`,
+      ),
     );
   });
 
@@ -432,7 +426,7 @@ describe("AccountCombobox", () => {
       error: new Error("network"),
       refetch,
     });
-    const { rerender } = render(
+    const { rerender } = await render(
       <SidebarProvider>
         <AccountCombobox>
           <button>Go to Account</button>
@@ -472,3 +466,44 @@ describe("AccountCombobox", () => {
     expect(search).toHaveFocus();
   });
 });
+
+const prefix = "/ledger/testowner/testledger";
+
+function DrawerProbe() {
+  const { openMobile, setOpenMobile } = useSidebar();
+  return (
+    <>
+      <output aria-label="Drawer state">
+        {openMobile ? "open" : "closed"}
+      </output>
+      <button onClick={() => setOpenMobile(true)}>Open drawer</button>
+    </>
+  );
+}
+
+async function render(ui: ReactNode) {
+  const root = createRootRoute();
+  const ledger = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName",
+  });
+  const children = ["/journal", "/account/$accountName"].map((path) =>
+    createRoute({ getParentRoute: () => ledger, path }),
+  );
+  const router = createRouter({
+    routeTree: root.addChildren([ledger.addChildren(children)]),
+    history: createMemoryHistory({ initialEntries: [`${prefix}/journal`] }),
+    isServer: false,
+  });
+  await router.load();
+  return {
+    router,
+    ...renderComponent(ui, {
+      wrapper: ({ children }) => (
+        <RouterContextProvider router={router}>
+          {children}
+        </RouterContextProvider>
+      ),
+    }),
+  };
+}

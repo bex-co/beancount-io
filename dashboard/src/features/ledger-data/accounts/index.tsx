@@ -304,12 +304,13 @@ function ClosedMark({ closedAt }: { closedAt: string }) {
 
 function AccountActions({
   account,
-  onAccountClick,
+  ledgerOwner,
+  ledgerName,
   onDelete,
   onClose,
 }: Pick<
   AccountRowProps,
-  "account" | "onAccountClick" | "onDelete" | "onClose"
+  "account" | "ledgerOwner" | "ledgerName" | "onDelete" | "onClose"
 >) {
   const { t } = useTranslations();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -344,9 +345,14 @@ function AccountActions({
           align="end"
           className="w-64 [&_[role=menuitem]]:pointer-coarse:min-h-11"
         >
-          <DropdownMenuItem onSelect={() => onAccountClick(account.account)}>
-            <BookOpen className="h-4 w-4" />
-            {t("page.accounts.openRegister")}
+          <DropdownMenuItem asChild>
+            <Link
+              to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+              params={{ ledgerOwner, ledgerName, accountName: account.account }}
+            >
+              <BookOpen className="h-4 w-4" />
+              {t("page.accounts.openRegister")}
+            </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {!isClosed && (
@@ -488,7 +494,8 @@ export function AccountRow({
       >
         <AccountActions
           account={account}
-          onAccountClick={onAccountClick}
+          ledgerOwner={ledgerOwner}
+          ledgerName={ledgerName}
           onDelete={onDelete}
           onClose={onClose}
         />

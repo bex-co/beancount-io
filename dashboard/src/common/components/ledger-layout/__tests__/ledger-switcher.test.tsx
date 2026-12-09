@@ -1,6 +1,18 @@
 import { matchesViewport } from "@/test/viewport-media";
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderComponent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as apolloClient from "@apollo/client/react";
@@ -12,21 +24,8 @@ const { mockNavigate } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({
-    children,
-    className,
-    "aria-label": ariaLabel,
-  }: {
-    children: ReactNode;
-    className?: string;
-    "aria-label"?: string;
-  }) => (
-    <a href="#" className={className} aria-label={ariaLabel}>
-      {children}
-    </a>
-  ),
-  useLocation: () => ({ pathname: "/ledger/open_ledger/ledger-1/journal" }),
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => mockNavigate,
 }));
 
@@ -125,7 +124,7 @@ describe("LedgerSwitcher", () => {
       loading: false,
     } as unknown as ReturnType<typeof apolloClient.useQuery>);
     const user = userEvent.setup();
-    render(
+    const router = await render(
       <SidebarProvider>
         <LedgerSwitcher
           currentLedgerId="open_ledger/ledger-1"
@@ -146,16 +145,16 @@ describe("LedgerSwitcher", () => {
         variables: { page: 2, limit: 30 },
       }),
     );
-    expect(mockNavigate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "/ledger/open_ledger/ledger-31/journal",
-      }),
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/ledger/open_ledger/ledger-31/journal",
+      ),
     );
   });
 
   it("scrolls ledger results while keeping global actions outside the list", async () => {
     const user = userEvent.setup();
-    render(
+    await render(
       <SidebarProvider>
         <LedgerSwitcher
           currentLedgerId="open_ledger/ledger-1"
@@ -175,7 +174,7 @@ describe("LedgerSwitcher", () => {
 
     const ledgerList = await screen.findByRole("listbox");
     const createButton = screen.getByRole("button", { name: "Create Ledger" });
-    const manageButton = screen.getByRole("button", {
+    const manageLink = screen.getByRole("link", {
       name: "Manage your Beancount ledgers",
     });
 
@@ -186,7 +185,7 @@ describe("LedgerSwitcher", () => {
       "overflow-y-auto",
     );
     expect(ledgerList).not.toContainElement(createButton);
-    expect(ledgerList).not.toContainElement(manageButton);
+    expect(ledgerList).not.toContainElement(manageLink);
     expect(createButton.parentElement).toHaveClass(
       "shrink-0",
       "border-t",
@@ -196,7 +195,7 @@ describe("LedgerSwitcher", () => {
 
   it("marks only the ledger in use as current, including after filtering", async () => {
     const user = userEvent.setup();
-    render(
+    await render(
       <SidebarProvider>
         <LedgerSwitcher
           currentLedgerId="open_ledger/ledger-2"
@@ -204,6 +203,7 @@ describe("LedgerSwitcher", () => {
           currentLedgerFullName="open_ledger/ledger-2"
         />
       </SidebarProvider>,
+      "/ledger/open_ledger/ledger-2/journal",
     );
 
     await user.click(
@@ -213,7 +213,7 @@ describe("LedgerSwitcher", () => {
     const currentRows = () =>
       screen
         .getAllByRole("option")
-        .filter((option) => option.getAttribute("aria-current") === "true")
+        .filter((option) => option.hasAttribute("aria-current"))
         .map((option) => option.getAttribute("data-value"));
 
     // cmdk highlights the first row (the owner) with aria-selected; that is
@@ -250,7 +250,7 @@ describe("LedgerSwitcher", () => {
       loading: false,
     } as ReturnType<typeof apolloClient.useQuery>);
 
-    render(
+    const router = await render(
       <SidebarProvider>
         <MobileDrawerProbe />
         <LedgerSwitcher
@@ -278,7 +278,9 @@ describe("LedgerSwitcher", () => {
     await user.click(destination);
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe(
+        "/ledger/open_ledger/minimax/journal",
+      );
       expect(screen.getByTestId("open-mobile")).toHaveTextContent("closed");
     });
   });
@@ -293,7 +295,7 @@ describe("LedgerSwitcher", () => {
     "keeps the search open for a composing Escape (%o), then closes on an ordinary one",
     async (composing) => {
       const user = userEvent.setup();
-      render(
+      await render(
         <SidebarProvider>
           <LedgerSwitcher
             currentLedgerId="open_ledger/ledger-1"
@@ -328,7 +330,7 @@ describe("LedgerSwitcher", () => {
   // (w2/134); the switcher's copy asks as the /ledger sidebar's does.
   it("asks before Create Ledger discards what was typed", async () => {
     const user = userEvent.setup();
-    render(
+    await render(
       <SidebarProvider>
         <LedgerSwitcher
           currentLedgerId="open_ledger/ledger-1"
@@ -391,7 +393,7 @@ describe("LedgerSwitcher", () => {
       create,
       { loading: false },
     ] as unknown as ReturnType<typeof apolloClient.useMutation>);
-    render(
+    await render(
       <SidebarProvider>
         <LedgerSwitcher
           currentLedgerId="open_ledger/ledger-1"
@@ -444,7 +446,7 @@ describe("LedgerSwitcher", () => {
         refetch,
       } as unknown as ReturnType<typeof apolloClient.useQuery>);
       const user = userEvent.setup();
-      render(view());
+      await render(view());
       await user.click(
         screen.getByRole("combobox", { name: "ledger-1 — switch ledger" }),
       );
@@ -469,7 +471,7 @@ describe("LedgerSwitcher", () => {
         refetch: vi.fn(),
       } as unknown as ReturnType<typeof apolloClient.useQuery>);
       const user = userEvent.setup();
-      render(view());
+      await render(view());
       await user.click(
         screen.getByRole("combobox", { name: "ledger-1 — switch ledger" }),
       );
@@ -485,7 +487,7 @@ describe("LedgerSwitcher", () => {
         refetch: vi.fn(),
       } as unknown as ReturnType<typeof apolloClient.useQuery>);
       const user = userEvent.setup();
-      render(view());
+      await render(view());
       await user.click(
         screen.getByRole("combobox", { name: "ledger-1 — switch ledger" }),
       );
@@ -494,3 +496,27 @@ describe("LedgerSwitcher", () => {
     });
   });
 });
+
+async function render(
+  ui: ReactNode,
+  initialEntry = "/ledger/open_ledger/ledger-1/journal",
+) {
+  const root = createRootRoute();
+  const routes = [
+    "/ledger",
+    "/ledger/$username",
+    "/ledger/$ledgerOwner/$ledgerName/journal",
+  ].map((path) => createRoute({ getParentRoute: () => root, path }));
+  const router = createRouter({
+    routeTree: root.addChildren(routes),
+    history: createMemoryHistory({
+      initialEntries: [initialEntry],
+    }),
+    isServer: false,
+  });
+  await router.load();
+  renderComponent(
+    <RouterContextProvider router={router}>{ui}</RouterContextProvider>,
+  );
+  return router;
+}
