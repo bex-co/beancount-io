@@ -216,14 +216,13 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: 4,
       paddingVertical: 1,
       borderRadius: 4,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.black40,
+      borderWidth: 1,
+      borderColor: theme.controlBorder,
     },
     postingAutoTagActive: {
       color: theme.black,
       fontWeight: fontWeights.medium,
       backgroundColor: theme.controlSelected,
-      borderColor: theme.black60,
     },
     deleteAction: {
       backgroundColor: theme.error,

@@ -85,8 +85,8 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.primary,
     },
     card: {
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.black20,
+      borderWidth: 1,
+      borderColor: theme.controlBorder,
       borderRadius: 12,
       backgroundColor: theme.white,
       minHeight: 64,

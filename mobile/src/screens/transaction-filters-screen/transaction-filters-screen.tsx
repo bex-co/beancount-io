@@ -87,7 +87,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: 6,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: theme.black20,
+      borderColor: theme.controlBorder,
       backgroundColor: theme.white,
     },
     chipActive: {

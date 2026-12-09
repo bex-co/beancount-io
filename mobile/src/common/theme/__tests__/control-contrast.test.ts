@@ -13,6 +13,7 @@
  */
 import fs from "fs";
 import path from "path";
+import vm from "vm";
 import { contrastRatio, relativeLuminance } from "../color-utils";
 import { themes, type ThemeName } from "../palette";
 import { switchTrackProps } from "../switch-colors";
@@ -48,6 +49,13 @@ describe("control token contrast", () => {
     it(`gives the control boundary 3:1 against an inset band in ${name}`, () => {
       expect(
         contrastRatio(theme.controlBorder, theme.black10) >= NON_TEXT_BAR,
+      ).toBeTruthy();
+    });
+
+    it(`gives the control boundary 3:1 against a selected tint in ${name}`, () => {
+      expect(
+        contrastRatio(theme.controlBorder, theme.controlSelected) >=
+          NON_TEXT_BAR,
       ).toBeTruthy();
     });
 
@@ -272,4 +280,125 @@ describe("the Switch's off track", () => {
     expect(seen >= 3).toBe(true);
     expect(unset).toEqual([]);
   });
+});
+
+// w23-routine/311: five interactive controls drew their sole boundary with
+// hairline ramp tokens (`black20`/`black40`/`black60`, 1.18–1.78:1 in light,
+// and `black20` at 2.50:1 in dark) instead of `controlBorder`.
+type BorderCase = {
+  name: string;
+  file: string;
+  /** Style keys merged in render order; the final borderColor must be `controlBorder`. */
+  styles: string[];
+  surface: keyof (typeof themes)["light"]["colorTheme"];
+};
+
+const CONTROL_BORDER_CASES: BorderCase[] = [
+  {
+    name: "TransactionFiltersScreen filter chip",
+    file: "screens/transaction-filters-screen/transaction-filters-screen.tsx",
+    styles: ["chip"],
+    surface: "white",
+  },
+  {
+    name: "ProfileScreen editable input card",
+    file: "screens/profile/profile-screen.tsx",
+    styles: ["card"],
+    surface: "white",
+  },
+  {
+    name: "ProfileScreen read-only email card",
+    file: "screens/profile/profile-screen.tsx",
+    styles: ["card", "readOnlyCard"],
+    surface: "controlFill",
+  },
+  {
+    name: "TextInputModal input",
+    file: "components/text-input-modal/index.tsx",
+    styles: ["input"],
+    surface: "white",
+  },
+  {
+    name: "ReferralScreen share-link container",
+    file: "screens/referral-screen/referral-screen.tsx",
+    styles: ["shareLinkContainer"],
+    surface: "white",
+  },
+  {
+    name: "MultiPostingsTransactionScreen inactive auto tag",
+    file: "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    styles: ["postingAutoTag"],
+    surface: "white",
+  },
+  {
+    name: "MultiPostingsTransactionScreen active auto tag",
+    file: "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    styles: ["postingAutoTag", "postingAutoTagActive"],
+    surface: "controlSelected",
+  },
+];
+
+const stub: unknown = new Proxy(function () {}, {
+  get: (_target, key) => {
+    if (key === "__esModule") return true;
+    if (key === Symbol.toPrimitive) return () => 0;
+    return stub;
+  },
+  apply: () => stub,
+});
+
+function loadGetStyles(
+  relativeFile: string,
+): (theme: unknown) => Record<string, Record<string, string>> {
+  const exports: Record<string, unknown> = {};
+  const source = ts.transpileModule(
+    fs.readFileSync(
+      path.join(__dirname, "..", "..", "..", relativeFile),
+      "utf8",
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.React,
+      },
+    },
+  ).outputText;
+  vm.runInNewContext(`${source}\nexports.__getStyles = getStyles;`, {
+    exports,
+    require: (id: string) =>
+      id === "react-native"
+        ? {
+            StyleSheet: {
+              create: (styles: unknown) => styles,
+              hairlineWidth: 0.5,
+            },
+          }
+        : id === "@/common/theme/spacing"
+          ? { iconActionSize: 44 }
+          : stub,
+  });
+  return exports.__getStyles as (
+    theme: unknown,
+  ) => Record<string, Record<string, string>>;
+}
+
+describe("interactive control borders", () => {
+  for (const testCase of CONTROL_BORDER_CASES) {
+    const getStyles = loadGetStyles(testCase.file);
+    for (const name of THEME_NAMES) {
+      it(`uses controlBorder (>= 3:1) for ${testCase.name} in ${name}`, () => {
+        const theme = themes[name].colorTheme;
+        const allStyles = getStyles(theme);
+        const merged = Object.assign(
+          {},
+          ...testCase.styles.map((key) => allStyles[key]),
+        ) as Record<string, string>;
+        const surface = theme[testCase.surface] as string;
+        expect(merged.borderColor).toBe(theme.controlBorder);
+        expect(contrastRatio(merged.borderColor, surface) >= NON_TEXT_BAR).toBe(
+          true,
+        );
+      });
+    }
+  }
 });

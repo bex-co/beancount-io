@@ -79,7 +79,7 @@ const getStyles = (theme: ColorTheme) =>
     },
     input: {
       borderWidth: 1,
-      borderColor: theme.black40,
+      borderColor: theme.controlBorder,
       borderRadius: 8,
       paddingHorizontal: 12,
       paddingVertical: 10,

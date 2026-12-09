@@ -54,7 +54,7 @@ const getStyles = (theme: ColorTheme) =>
       // already insets by `contentPadding`, and a fixed width froze through
       // iPad rotations (w21/1004).
       alignSelf: "stretch",
-      borderColor: theme.black40,
+      borderColor: theme.controlBorder,
       borderRadius: 8,
       borderWidth: 1,
       flexDirection: "row",
