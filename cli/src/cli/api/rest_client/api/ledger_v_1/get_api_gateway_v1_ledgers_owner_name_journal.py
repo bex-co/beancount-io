@@ -166,18 +166,18 @@ def sync_detailed(
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset):
-        filter_ (str | Unset): Fava advanced-filter expression. `#tag` and `^link` match exactly;
-            bare or "quoted" words match narration/payee (transactions) or comment (notes);
-            `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`,
-            `narration`, `date`, or entry metadata. Words and values are case-insensitive regular
-            expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
-            literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
-            amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
-            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
-            parentheses group. Quote a value that starts with a digit or holds anything but letters,
-            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
-            quotes work too; a quoted value cannot contain its own quote mark.
+        filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
+            narration/payee or note comments. `field:value` searches `account` (including postings),
+            `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
+            Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and
+            values are case-insensitive regular expressions that match a substring, and a backslash
+            makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`). Use `^…$` to match
+            the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0`
+            matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags,
+            links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are
+            AND, parentheses group. Quote values starting with a digit or containing anything beyond
+            letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a
+            quote mark the value does not contain.
         time (str | Unset): Fava time expression: a day (2026-09-05), month (2026-09), year, or
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
@@ -266,18 +266,18 @@ def sync(
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset):
-        filter_ (str | Unset): Fava advanced-filter expression. `#tag` and `^link` match exactly;
-            bare or "quoted" words match narration/payee (transactions) or comment (notes);
-            `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`,
-            `narration`, `date`, or entry metadata. Words and values are case-insensitive regular
-            expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
-            literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
-            amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
-            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
-            parentheses group. Quote a value that starts with a digit or holds anything but letters,
-            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
-            quotes work too; a quoted value cannot contain its own quote mark.
+        filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
+            narration/payee or note comments. `field:value` searches `account` (including postings),
+            `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
+            Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and
+            values are case-insensitive regular expressions that match a substring, and a backslash
+            makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`). Use `^…$` to match
+            the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0`
+            matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags,
+            links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are
+            AND, parentheses group. Quote values starting with a digit or containing anything beyond
+            letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a
+            quote mark the value does not contain.
         time (str | Unset): Fava time expression: a day (2026-09-05), month (2026-09), year, or
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
@@ -361,18 +361,18 @@ async def asyncio_detailed(
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset):
-        filter_ (str | Unset): Fava advanced-filter expression. `#tag` and `^link` match exactly;
-            bare or "quoted" words match narration/payee (transactions) or comment (notes);
-            `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`,
-            `narration`, `date`, or entry metadata. Words and values are case-insensitive regular
-            expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
-            literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
-            amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
-            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
-            parentheses group. Quote a value that starts with a digit or holds anything but letters,
-            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
-            quotes work too; a quoted value cannot contain its own quote mark.
+        filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
+            narration/payee or note comments. `field:value` searches `account` (including postings),
+            `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
+            Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and
+            values are case-insensitive regular expressions that match a substring, and a backslash
+            makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`). Use `^…$` to match
+            the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0`
+            matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags,
+            links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are
+            AND, parentheses group. Quote values starting with a digit or containing anything beyond
+            letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a
+            quote mark the value does not contain.
         time (str | Unset): Fava time expression: a day (2026-09-05), month (2026-09), year, or
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
@@ -459,18 +459,18 @@ async def asyncio(
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset):
-        filter_ (str | Unset): Fava advanced-filter expression. `#tag` and `^link` match exactly;
-            bare or "quoted" words match narration/payee (transactions) or comment (notes);
-            `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`,
-            `narration`, `date`, or entry metadata. Words and values are case-insensitive regular
-            expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
-            literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
-            amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
-            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
-            parentheses group. Quote a value that starts with a digit or holds anything but letters,
-            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
-            quotes work too; a quoted value cannot contain its own quote mark.
+        filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
+            narration/payee or note comments. `field:value` searches `account` (including postings),
+            `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
+            Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and
+            values are case-insensitive regular expressions that match a substring, and a backslash
+            makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`). Use `^…$` to match
+            the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0`
+            matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags,
+            links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are
+            AND, parentheses group. Quote values starting with a digit or containing anything beyond
+            letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a
+            quote mark the value does not contain.
         time (str | Unset): Fava time expression: a day (2026-09-05), month (2026-09), year, or
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts

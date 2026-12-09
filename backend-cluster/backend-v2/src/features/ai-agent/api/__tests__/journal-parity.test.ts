@@ -921,7 +921,7 @@ describe("the published filter description", () => {
   const ESCAPE =
     'a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`)';
 
-  it("says values are regular expressions and shows the escape, on every surface", async () => {
+  it("publishes regex and source location rules on every surface", async () => {
     const f = await fixture();
     try {
       const described: Record<string, unknown> = {};
@@ -971,6 +971,16 @@ describe("the published filter description", () => {
         expect([surface, description]).toEqual([
           surface,
           expect.stringContaining(ESCAPE),
+        ]);
+        expect([surface, description]).toEqual([
+          surface,
+          expect.stringContaining(
+            "Source filenames are ledger-relative. Line numbers start at 1 and match as text.",
+          ),
+        ]);
+        expect([surface, description]).toEqual([
+          surface,
+          expect.stringContaining('`any(lineno:"^12")`'),
         ]);
         expect([surface, description]).toEqual([
           surface,
