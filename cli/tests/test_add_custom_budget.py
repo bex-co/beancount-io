@@ -306,6 +306,13 @@ def test_the_hint_writes_the_ledger_the_report_read(tmp_path: Path, cwd: str, na
         # Discovery stops at main.bean, even when it is another ledger.
         ("main.beancount", ["main.bean", "main.beancount"], None, "bea --file main.beancount"),
         ("my books/main.bean", ["main.bean", "my books/main.bean"], None, "bea --file 'my books/main.bean'"),
+        # A control byte in the path is rebuilt by `printf` from its octal escape on both sides (w5/887).
+        (
+            "my\x01books/main.bean",
+            ["main.bean", "my\x01books/main.bean"],
+            None,
+            "bea --file \"$(printf 'my\\001books/main.bean')\"",
+        ),
         ("../elsewhere/main.bean", [], None, "bea --file {root}/elsewhere/main.bean"),
     ],
 )
