@@ -123,6 +123,7 @@ export function PlanChangeSheet({
   quotaByUserTier,
   t,
   onClose,
+  onCloseAutoFocus,
   onCheckout,
   onManageBilling,
   onChanged,
@@ -140,6 +141,7 @@ export function PlanChangeSheet({
   quotaByUserTier: Record<string, TierQuota>;
   t: Translate;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onCheckout: (target: PlanChangeTarget) => void;
   onManageBilling: () => void;
   /** Refetch the plan: the Refresh button after a bank approval elsewhere. */
@@ -377,7 +379,10 @@ export function PlanChangeSheet({
       open={outcome?.type !== "approving"}
       onOpenChange={(open) => !open && onClose()}
     >
-      <DialogContent data-testid="plan-change-sheet">
+      <DialogContent
+        data-testid="plan-change-sheet"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {t("userSettings.planChangeTitle", { plan: targetLabel })}

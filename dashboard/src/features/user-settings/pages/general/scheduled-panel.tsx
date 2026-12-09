@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type Ref } from "react";
 import { CalendarClock } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
@@ -21,6 +21,7 @@ export function ScheduledPanel({
   currentName,
   busy,
   t,
+  actionRef,
   onKeepCurrent,
   onResume,
 }: {
@@ -29,9 +30,10 @@ export function ScheduledPanel({
   currentName: string;
   busy: boolean;
   t: Translate;
+  actionRef?: Ref<HTMLButtonElement>;
   /** Gets the plan the undone change would have moved to, when known. */
   onKeepCurrent: (target: ReturnType<typeof planForPrice>) => void;
-  onResume: () => void;
+  onResume: (opener: HTMLButtonElement) => void;
 }) {
   const formatDate = useBillingDateFormat();
   const headingId = useId();
@@ -39,7 +41,7 @@ export function ScheduledPanel({
   const target = scheduled ? planForPrice(scheduled.priceId) : null;
 
   let message: string;
-  let action: { label: string; onClick: () => void };
+  let action: { label: string; onClick: (opener: HTMLButtonElement) => void };
   if (isPendingCancellation(subscription)) {
     message = t("userSettings.scheduledEnds", {
       plan: currentName,
@@ -80,7 +82,8 @@ export function ScheduledPanel({
           size="sm"
           variant="outline"
           disabled={busy}
-          onClick={action.onClick}
+          ref={actionRef}
+          onClick={(event) => action.onClick(event.currentTarget)}
         >
           {action.label}
         </Button>

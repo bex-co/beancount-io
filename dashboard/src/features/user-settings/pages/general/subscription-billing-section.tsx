@@ -35,7 +35,10 @@ export function BillingSection({
   portalLoading: boolean;
   cancelLoading: boolean;
   onManageBilling: (clientId: string) => void;
-  onCancelClick: (subscription: BillingSubscription) => void;
+  onCancelClick: (
+    subscription: BillingSubscription,
+    opener: HTMLButtonElement,
+  ) => void;
 }) {
   const formatMoney = useMoneyFormat();
   const formatDate = useBillingDateFormat();
@@ -116,7 +119,9 @@ export function BillingSection({
                     variant="outline"
                     size="sm"
                     className="text-destructive hover:text-destructive"
-                    onClick={() => onCancelClick(subscription)}
+                    onClick={(event) =>
+                      onCancelClick(subscription, event.currentTarget)
+                    }
                     disabled={cancelLoading}
                   >
                     {t("userSettings.cancelSubscription")}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { CreditCard, Loader2, AlertCircle } from "lucide-react";
 import {
   Card,
@@ -11,6 +11,7 @@ import { Separator } from "@/common/components/ui/separator";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAiCfoUsage } from "@/common/hooks/use-ai-cfo-usage";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -28,7 +29,6 @@ import {
   LEGACY_PRICE_IDS,
   stripePlanConfig,
   type BillingCycle,
-  type SubscriptionTier,
 } from "./stripe-config";
 import {
   getTierInfo,
@@ -90,13 +90,21 @@ function SubscriptionError({ message }: { message: string }) {
   );
 }
 
-function SubscriptionHeader({ t }: { t: (key: string) => string }) {
+function SubscriptionHeader({
+  t,
+  titleRef,
+}: {
+  t: (key: string) => string;
+  titleRef: Ref<HTMLHeadingElement>;
+}) {
   return (
     <CardHeader>
       <div className="flex items-center gap-2">
         <CreditCard className="h-5 w-5" />
         <CardTitle>
-          <h2>{t("userSettings.subscription")}</h2>
+          <h2 ref={titleRef} tabIndex={-1}>
+            {t("userSettings.subscription")}
+          </h2>
         </CardTitle>
       </div>
       <CardDescription>{t("userSettings.manageSubscription")}</CardDescription>
@@ -190,6 +198,11 @@ export function SubscriptionSection({
   const [sheetTarget, setSheetTarget] = useState<PlanChangeTarget | null>(
     initialTarget,
   );
+  const planOpener = useRef<HTMLButtonElement | null>(null);
+  const cancelOpener = useRef<HTMLButtonElement | null>(null);
+  const resumeOpener = useRef<HTMLButtonElement | null>(null);
+  const scheduledAction = useRef<HTMLButtonElement | null>(null);
+  const subscriptionTitle = useRef<HTMLHeadingElement | null>(null);
 
   const upgradeTiers = useMemo(() => getUpgradeTiers(tier), [tier]);
 
@@ -259,19 +272,42 @@ export function SubscriptionSection({
   const { keepCurrent, loading: keepingCurrent } = useKeepCurrentPlan();
   const formatDate = useBillingDateFormat();
 
-  // Every immediate choice confirms in the sheet, which previews the charge.
-  const handleChoose = (tierKey: SubscriptionTier, cycle: BillingCycle) =>
-    setSheetTarget({ tier: tierKey, cycle, surface: "settings_billing" });
+  const openPlanSheet = (
+    target: PlanChangeTarget,
+    opener: HTMLButtonElement | null,
+  ) => {
+    planOpener.current = opener;
+    setSheetTarget(target);
+  };
 
   const handleCancelClick = (
     subscription: NonNullable<typeof currentSubscription>,
+    opener: HTMLButtonElement,
   ) => {
+    cancelOpener.current = opener;
     track("cancel_started", { from: currentPlanValue });
     openCancelSheet({
       id: subscription.id,
       clientId: subscription.clientId,
       endsAt: subscription.currentPeriodEnd,
     });
+  };
+
+  const restoreDialogFocus = (
+    event: Event,
+    opener: HTMLButtonElement | null,
+  ) => {
+    // The alternative sheet or a bank approval prompt may already have focus.
+    if (document.activeElement !== document.body) {
+      event.preventDefault();
+      return;
+    }
+    const action = scheduledAction.current;
+    restoreFocusOnDialogClose(
+      event,
+      opener?.disabled ? null : opener,
+      action && !action.disabled ? action : subscriptionTitle.current,
+    );
   };
 
   const isLoading =
@@ -328,7 +364,9 @@ export function SubscriptionSection({
     .filter(Boolean)
     .join(" · ");
 
-  let freeDowngrade: { hint: string; onChoose?: () => void } | undefined;
+  let freeDowngrade:
+    | { hint: string; onChoose?: (opener: HTMLButtonElement) => void }
+    | undefined;
   if (currentSubscription && isPendingCancellation(currentSubscription)) {
     freeDowngrade = {
       hint: t("userSettings.scheduledEnds", {
@@ -346,7 +384,7 @@ export function SubscriptionSection({
       hint: t("userSettings.planChangeAtRenewal"),
       onChoose: cancelLoading
         ? undefined
-        : () => handleCancelClick(currentSubscription),
+        : (opener) => handleCancelClick(currentSubscription, opener),
     };
   }
 
@@ -363,7 +401,7 @@ export function SubscriptionSection({
 
   return (
     <Card>
-      <SubscriptionHeader t={t} />
+      <SubscriptionHeader t={t} titleRef={subscriptionTitle} />
       <CardContent className="space-y-6">
         {checkoutReturned && (
           <CheckoutConfirmation
@@ -427,13 +465,15 @@ export function SubscriptionSection({
                 currentName={planLabel}
                 busy={resumeLoading || keepingCurrent}
                 t={t}
-                onResume={() =>
+                actionRef={scheduledAction}
+                onResume={(opener) => {
+                  resumeOpener.current = opener;
                   handleResumeClick(
                     currentSubscription.id,
                     currentSubscription.clientId,
                     formatDate(currentSubscription.currentPeriodEnd),
-                  )
-                }
+                  );
+                }}
                 onKeepCurrent={(scheduledPlan) =>
                   void keepCurrent().then((kept) => {
                     if (kept && scheduledPlan) {
@@ -459,12 +499,15 @@ export function SubscriptionSection({
                   monthlyAmount={currentPrice.amount}
                   t={t}
                   busy={checkoutLoading}
-                  onSwitch={() =>
-                    setSheetTarget({
-                      tier: currentTierKey,
-                      cycle: "yearly",
-                      surface: "pay_yearly_offer",
-                    })
+                  onSwitch={(opener) =>
+                    openPlanSheet(
+                      {
+                        tier: currentTierKey,
+                        cycle: "yearly",
+                        surface: "pay_yearly_offer",
+                      },
+                      opener,
+                    )
                   }
                 />
               )}
@@ -504,7 +547,12 @@ export function SubscriptionSection({
                 quotaByUserTier={quotaByUserTier}
                 t={t}
                 busy={checkoutLoading}
-                onChoose={handleChoose}
+                onChoose={(tier, cycle, opener) =>
+                  openPlanSheet(
+                    { tier, cycle, surface: "settings_billing" },
+                    opener,
+                  )
+                }
                 freeDowngrade={freeDowngrade}
               />
             )}
@@ -541,6 +589,9 @@ export function SubscriptionSection({
           setSheetTarget(null);
           onSheetClose?.();
         }}
+        onCloseAutoFocus={(event) =>
+          restoreDialogFocus(event, planOpener.current)
+        }
         onCheckout={(target) => void startCheckout(target)}
         onManageBilling={() =>
           void handleManageBilling(stripePlanConfig.clientId)
@@ -573,9 +624,15 @@ export function SubscriptionSection({
             })
           }
           onKeep={closeCancelSheet}
+          onCloseAutoFocus={(event) =>
+            restoreDialogFocus(event, cancelOpener.current)
+          }
           onAlternative={(target) => {
             closeCancelSheet();
-            setSheetTarget({ ...target, surface: "cancel_sheet" });
+            openPlanSheet(
+              { ...target, surface: "cancel_sheet" },
+              cancelOpener.current,
+            );
           }}
         />
       )}
@@ -583,6 +640,9 @@ export function SubscriptionSection({
       <ResumeSubscriptionDialog
         open={showResumeDialog}
         onOpenChange={setShowResumeDialog}
+        onCloseAutoFocus={(event) =>
+          restoreDialogFocus(event, resumeOpener.current)
+        }
         selectedSubscription={selectedResumeSubscription}
         resumeLoading={resumeLoading}
         t={t}

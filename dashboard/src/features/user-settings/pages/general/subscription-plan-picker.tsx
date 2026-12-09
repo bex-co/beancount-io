@@ -92,8 +92,15 @@ export function PlanPicker({
   quotaByUserTier: Record<string, TierQuota>;
   t: Translate;
   busy: boolean;
-  onChoose: (tier: SubscriptionTier, cycle: BillingCycle) => void;
-  freeDowngrade?: { hint: string; onChoose?: () => void };
+  onChoose: (
+    tier: SubscriptionTier,
+    cycle: BillingCycle,
+    opener: HTMLButtonElement,
+  ) => void;
+  freeDowngrade?: {
+    hint: string;
+    onChoose?: (opener: HTMLButtonElement) => void;
+  };
 }) {
   // Yearly first: it is the cheaper way to hold any paid plan (PRFAQ005).
   const [cycle, setCycle] = useState<BillingCycle>(DEFAULT_BILLING_CYCLE);
@@ -224,10 +231,11 @@ export function PlanPicker({
                   disabled={!actionable}
                   aria-disabled={!actionable}
                   aria-describedby={hintId}
-                  onClick={() => {
+                  onClick={(event) => {
                     if (!actionable) return;
-                    if (card.key) onChoose(card.key, cycle);
-                    else freeChoice?.onChoose?.();
+                    if (card.key)
+                      onChoose(card.key, cycle, event.currentTarget);
+                    else freeChoice?.onChoose?.(event.currentTarget);
                   }}
                 >
                   {t(CHOICE_LABEL_KEYS[choice])}

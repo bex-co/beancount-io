@@ -62,6 +62,7 @@ export function CancelSheet({
   onConfirm,
   onKeep,
   onAlternative,
+  onCloseAutoFocus,
 }: {
   /** The current plan's name, e.g. "Growth". */
   planName: string;
@@ -74,6 +75,7 @@ export function CancelSheet({
   t: Translate;
   onConfirm: (reason: CancellationReason | null) => void;
   onKeep: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onAlternative: (target: {
     tier: SubscriptionTier;
     cycle: BillingCycle;
@@ -112,7 +114,10 @@ export function CancelSheet({
   return (
     // While the request runs, leaving would not stop the cancellation.
     <Dialog open onOpenChange={(next) => !next && !busy && onKeep()}>
-      <DialogContent data-testid="cancel-sheet">
+      <DialogContent
+        data-testid="cancel-sheet"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {t("userSettings.cancelSheetTitle", { plan: planName })}

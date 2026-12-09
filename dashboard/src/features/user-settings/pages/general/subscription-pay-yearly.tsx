@@ -20,7 +20,7 @@ export function PayYearlyOffer({
   monthlyAmount: number;
   t: (key: string, params?: Record<string, string | number>) => string;
   busy: boolean;
-  onSwitch: () => void;
+  onSwitch: (opener: HTMLButtonElement) => void;
 }) {
   const formatMoney = useMoneyFormat();
   const yearly = cyclePrice(tier, "yearly").amount;
@@ -39,7 +39,11 @@ export function PayYearlyOffer({
           saving: formatMoney(saving),
         })}
       </p>
-      <Button size="sm" disabled={busy} onClick={onSwitch}>
+      <Button
+        size="sm"
+        disabled={busy}
+        onClick={(event) => onSwitch(event.currentTarget)}
+      >
         {t("userSettings.switchToYearly")}
       </Button>
     </div>
