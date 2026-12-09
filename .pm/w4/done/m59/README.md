@@ -1,6 +1,6 @@
 # w4 · m59 — Holdings loads and values every ledger by its own prices
 
-**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production deploy)
+**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** done
 
 **Severity:** major (two production regressions from the 2026-12-05 deploy, plus one dashboard-only valuation gap). **Estimate:** ~2¾h of implementation and verification, ~1½h of closing tasks. Packages: `backend-cluster/ledger` (t001, t002) and `dashboard` (t003). No API shape change; REST, GraphQL and MCP share the one holdings read, so they stay in parity.
 
@@ -11,11 +11,11 @@
 | [t001](./done/t001.md) | The inventory-cost guard answers an empty probe cell instead of throwing (w5/1450) — **DONE** | 30m | — |
 | [t002](./done/t002.md) | Managed feed prices survive same-day lots, pads or balances in two files (w5/1477) — **DONE** | 45m | — |
 | [t003](./done/t003.md) | Dashboard Holdings prices from `price` directives only, as the holdings read does (w5/1231) — **DONE** | 60m | — |
-| [t004](./t004.md) | Production check after deploy: holdings match `bea` on every surface — **blocked** | 30m | t001, t002, t003 |
+| [t004](./done/t004.md) | Production check after deploy: holdings match `bea` on every surface — **DONE** | 30m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
-| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
+| [t008](./done/t008.md) | Closeout — **DONE** | 15m | t004, t007 |
 
 ## Definition of done
 
@@ -25,7 +25,11 @@
 - The controls `open_ledger/example`, `stock-example` and `real-estate-example` match `bea` exactly, as before.
 - Ledger and dashboard gates pass, and each behaviour has a test that fails on the pre-fix code.
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the production deploy of 2026-12-09 shipped the ledger service at `45929846c` and the dashboard `main-DsQ1_c9E.js`, built at `f29e9e737`. Both contain every commit listed below. t004's production check then held at both widths on every surface, recorded in [t004](./done/t004.md), and t008 closed the milestone.
+
+History of the block:
 
 **Blocked 2026-12-06.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
 
