@@ -275,6 +275,10 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "発見されたドキュメント",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "リンクをコピー",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "ドキュメント",
     description: "Document entry type filter",
@@ -283,6 +287,10 @@ const jaJournal: Record<string, TranslationEntry> = {
     message:
       "選択した日付・口座・検索式で絞り込んだ元の取引と残高アサーションをダウンロードします。エントリ種別と取引ステータスのフィルタは適用されません。",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "仕訳ページを開く",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "エントリコンテキスト",

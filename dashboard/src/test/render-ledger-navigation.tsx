@@ -34,6 +34,7 @@ export async function renderLedgerNavigation(
     "journal",
     "errors",
     "account/$accountName",
+    "entry/$entryHash",
     "files/tree/$branch/$",
     "files/blob/$branch/$",
   ]

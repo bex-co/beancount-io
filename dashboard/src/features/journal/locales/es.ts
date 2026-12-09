@@ -318,6 +318,10 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "Documentos descubiertos",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Copiar enlace",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Documento",
     description: "Document entry type filter",
@@ -326,6 +330,10 @@ const esJournal: Record<string, TranslationEntry> = {
     message:
       "Descarga transacciones de origen y asientos de saldo acotados por la fecha, la cuenta y la expresión de búsqueda seleccionadas. Los filtros de tipo de asiento y estado de transacción no se aplican.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Abrir la página del asiento",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Contexto de entrada",

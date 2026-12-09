@@ -299,6 +299,10 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Gefundene Dokumente",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Link kopieren",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Dokument",
     description: "Document entry type filter",
@@ -307,6 +311,10 @@ const deJournal: Record<string, TranslationEntry> = {
     message:
       "Lädt Quelltransaktionen und Kontostandsprüfungen herunter, eingeschränkt durch Datum, Konto und Suchausdruck. Eintragsart- und Transaktionsstatusfilter gelten nicht.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Buchungsseite öffnen",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Eintragskontext",

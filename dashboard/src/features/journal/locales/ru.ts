@@ -338,6 +338,10 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Обнаруженные документы",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Копировать ссылку",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Документ",
     description: "Document entry type filter",
@@ -346,6 +350,10 @@ const ruJournal: Record<string, TranslationEntry> = {
     message:
       "Скачивает исходные транзакции и проверки баланса, ограниченные выбранной датой, счётом и поисковым выражением. Фильтры типа записи и статуса транзакции не применяются.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Открыть страницу записи",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Контекст записи",

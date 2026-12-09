@@ -301,6 +301,10 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "اسناد کشف شده",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "کپی پیوند",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "سند",
     description: "Document entry type filter",
@@ -309,6 +313,10 @@ const faJournal: Record<string, TranslationEntry> = {
     message:
       "تراکنش\u200cهای منبع و اظهارات مانده را محدود به تاریخ، حساب و عبارت جستجوی انتخاب\u200cشده دانلود می\u200cکند. فیلترهای نوع سند و وضعیت تراکنش اعمال نمی\u200cشوند.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "باز کردن صفحهٔ ثبت",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "متن ثبت",

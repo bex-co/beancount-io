@@ -25,7 +25,7 @@ import type {
 } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
-import { useBlocker, useRouter } from "@tanstack/react-router";
+import { Link, useBlocker, useRouter } from "@tanstack/react-router";
 import { EntryContextPanel } from "@/features/journal/components/entry-context-panel";
 import { hasActiveMonacoWidget } from "@/features/journal/components/entry-editor-escape";
 import { LedgerAmount } from "@/common/components/ledger-amount";
@@ -33,6 +33,7 @@ import { useIsMobile } from "@/common/hooks/use-mobile";
 import { JournalPostings } from "./journal-postings";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
 
 interface EntryContextDialogProps {
   open: boolean;
@@ -177,6 +178,73 @@ function describeEntry(entry: JournalDirectiveType | null): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+function EntryPageActions({
+  ledgerId,
+  entryHash,
+}: {
+  ledgerId: string;
+  entryHash: string;
+}) {
+  const { t } = useTranslations();
+  const link = useRef<HTMLAnchorElement>(null);
+  const [status, setStatus] = useState<{
+    copied: boolean;
+    count: number;
+  }>();
+  const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+
+  const copyLink = async () => {
+    const url = link.current?.href;
+    if (!url) return;
+    let copied: boolean;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+    setStatus((previous) => ({ copied, count: (previous?.count ?? 0) + 1 }));
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        asChild
+        variant="outline"
+        size="sm"
+        className="pointer-coarse:min-h-11"
+      >
+        <Link
+          ref={link}
+          to="/ledger/$ledgerOwner/$ledgerName/entry/$entryHash"
+          params={{ ledgerOwner, ledgerName, entryHash }}
+          search={{ account: undefined, filter: undefined, time: undefined }}
+        >
+          {t("journal.openEntryPage")}
+        </Link>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="pointer-coarse:min-h-11"
+        onClick={() => void copyLink()}
+      >
+        {t("journal.copyLink")}
+      </Button>
+      <div role="status" className="text-sm text-muted-foreground">
+        {status && (
+          <span key={status.count}>
+            {t(
+              status.copied ? "common.copiedToClipboard" : "common.copyFailed",
+            )}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Dialog component for viewing and editing entry context
  * Shows location, content, and allows editing of entry source
@@ -251,68 +319,75 @@ export function EntryContextDialog({
         // rather than leave Radix pointing at a missing description.
         {...(entryLabel ? {} : { "aria-describedby": undefined })}
       >
-        {/* The entry by name, as a reader would recognise it, and its day;
-            the dialog opened on a file location with no heading at all. */}
-        <DialogHeader className="pr-8 text-left">
-          <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
-            {entryHeadline(entry, t) || t("journal.entryContext")}
-          </DialogTitle>
-          {entry?.date && (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {formatLedgerDate(entry.date, i18n.language, {
-                dateStyle: "full",
-              }) ?? entry.date}
-            </p>
-          )}
-          {entryLabel && (
-            <VisuallyHidden>
-              <DialogDescription>
-                {t("journal.entryContextDescription", { entry: entryLabel })}
-              </DialogDescription>
-            </VisuallyHidden>
-          )}
-        </DialogHeader>
-        <div className="flex-1 overflow-y-auto">
-          {phonePreview && entry && isJournalTransaction(entry) && (
-            // What the entry did, readable at a phone's width; its source
-            // stays one tap away.
-            <div className="mb-4 overflow-hidden rounded-lg border">
-              <JournalPostings
-                directive={entry}
-                showPostings
-                showMetadata
-                compact
-                card
+        <EntryContextPanel
+          key={`${ledgerId}:${entryHash}`}
+          entryHash={entryHash}
+          ledgerId={ledgerId}
+          entry={entry}
+          collapseSource={phonePreview}
+          skip={!open || !entryHash}
+          notFound={
+            generatedEntry && (
+              <GeneratedEntryPanel
+                entry={generatedEntry}
+                postings={!phonePreview}
               />
-            </div>
+            )
+          }
+          onSourceNavigate={() => {
+            skipFocusRestoreRef.current = true;
+          }}
+          onDirtyChange={setDirty}
+          onPendingChange={setWriting}
+          confirmLeave={requestLeave}
+          onSuccess={() => {
+            onOpenChange(false);
+            onSuccess?.();
+          }}
+          renderLayout={(panel, hasEntryPage) => (
+            <>
+              <DialogHeader className="text-start">
+                <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
+                  {entryHeadline(entry, t) || t("journal.entryContext")}
+                </DialogTitle>
+                {entry?.date && (
+                  <p className="text-sm text-muted-foreground tabular-nums">
+                    {formatLedgerDate(entry.date, i18n.language, {
+                      dateStyle: "full",
+                    }) ?? entry.date}
+                  </p>
+                )}
+                {entryLabel && (
+                  <VisuallyHidden>
+                    <DialogDescription>
+                      {t("journal.entryContextDescription", {
+                        entry: entryLabel,
+                      })}
+                    </DialogDescription>
+                  </VisuallyHidden>
+                )}
+                {router && hasEntryPage && (
+                  <EntryPageActions ledgerId={ledgerId} entryHash={entryHash} />
+                )}
+              </DialogHeader>
+              <div className="flex-1 overflow-y-auto">
+                {phonePreview && entry && isJournalTransaction(entry) && (
+                  // The phone preview shows the postings before the source.
+                  <div className="mb-4 overflow-hidden rounded-lg border">
+                    <JournalPostings
+                      directive={entry}
+                      showPostings
+                      showMetadata
+                      compact
+                      card
+                    />
+                  </div>
+                )}
+                {panel}
+              </div>
+            </>
           )}
-          <EntryContextPanel
-            key={`${ledgerId}:${entryHash}`}
-            entryHash={entryHash}
-            ledgerId={ledgerId}
-            entry={entry}
-            collapseSource={phonePreview}
-            skip={!open || !entryHash}
-            notFound={
-              generatedEntry && (
-                <GeneratedEntryPanel
-                  entry={generatedEntry}
-                  postings={!phonePreview}
-                />
-              )
-            }
-            onSourceNavigate={() => {
-              skipFocusRestoreRef.current = true;
-            }}
-            onDirtyChange={setDirty}
-            onPendingChange={setWriting}
-            confirmLeave={requestLeave}
-            onSuccess={() => {
-              onOpenChange(false);
-              onSuccess?.();
-            }}
-          />
-        </div>
+        />
         <Dialog
           open={pendingLeave !== null}
           onOpenChange={(next) => !next && setPendingLeave(null)}

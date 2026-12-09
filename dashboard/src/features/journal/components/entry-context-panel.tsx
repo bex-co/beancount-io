@@ -113,6 +113,8 @@ export interface EntryContextPanelProps {
    * conversion) has none, so no Try Again would find it (w5/1254).
    */
   notFound?: ReactNode;
+  /** Lets the dialog place its header and preview around the panel's read. */
+  renderLayout?: (panel: ReactNode, hasEntryPage: boolean) => ReactNode;
 }
 
 function hasErrorCode(error: unknown, codes: readonly string[]): boolean {
@@ -731,6 +733,7 @@ export function EntryContextPanel({
   onSaved,
   collapseSource,
   notFound,
+  renderLayout,
 }: EntryContextPanelProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -858,22 +861,23 @@ export function EntryContextPanel({
 
   // A refresh keeps the shown entry, and any draft in it, mounted; only a
   // first read swaps in the error or loading view (dashboard AGENTS.md).
-  if (firstRead.failure && !data) {
-    if (notFound && foundNoSource(firstRead.failure)) return notFound;
-    return (
-      <EntryContextError
-        error={firstRead.failure}
-        onRetry={firstRead.retry}
-        retrying={firstRead.retrying}
-      />
-    );
-  }
-  if (loading && !data) {
-    return <EntryContextLoading />;
-  }
   const context = data?.getLedgerEntryContext;
-  if (context?.document_file) {
-    return (
+  let panel: ReactNode;
+  if (firstRead.failure && !data) {
+    panel =
+      notFound && foundNoSource(firstRead.failure) ? (
+        notFound
+      ) : (
+        <EntryContextError
+          error={firstRead.failure}
+          onRetry={firstRead.retry}
+          retrying={firstRead.retrying}
+        />
+      );
+  } else if (loading && !data) {
+    panel = <EntryContextLoading />;
+  } else if (context?.document_file) {
+    panel = (
       <DiscoveredDocument
         entry={context.entry}
         file={context.document_file}
@@ -881,9 +885,8 @@ export function EntryContextPanel({
         onNavigate={onSourceNavigate}
       />
     );
-  }
-  if (data?.getLedgerEntryContext) {
-    return (
+  } else if (context) {
+    panel = (
       <>
         {(staleDraft !== null || staleDelete) && (
           <Alert variant="destructive" className="mb-4">
@@ -927,7 +930,7 @@ export function EntryContextPanel({
           </Alert>
         )}
         <EntryContextMain
-          data={data.getLedgerEntryContext}
+          data={context}
           onSave={handleSave}
           onDelete={handleDelete}
           entryHash={entryHash}
@@ -941,10 +944,17 @@ export function EntryContextPanel({
         />
       </>
     );
+  } else {
+    panel = (
+      <div className="text-center py-8 text-muted-foreground">
+        {t("journal.noEntryContext")}
+      </div>
+    );
   }
-  return (
-    <div className="text-center py-8 text-muted-foreground">
-      {t("journal.noEntryContext")}
-    </div>
-  );
+  return renderLayout
+    ? renderLayout(
+        panel,
+        Boolean(entryHash && context?.entry && !context.document_file),
+      )
+    : panel;
 }

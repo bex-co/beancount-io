@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 
 const blockerState = vi.hoisted(() => ({
   status: "idle" as "idle" | "blocked",
@@ -10,6 +11,7 @@ const blockerState = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
   useRouter: () => ({}),
   useBlocker: (opts: { shouldBlockFn: () => boolean }) => {
     blockerState.opts.push(opts);

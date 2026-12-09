@@ -318,6 +318,10 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "Documents descoberts",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Copia l’enllaç",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Document",
     description: "Document entry type filter",
@@ -326,6 +330,10 @@ const caJournal: Record<string, TranslationEntry> = {
     message:
       "Descarrega transaccions d'origen i assercions de saldo acotades per la data, el compte i l'expressió de cerca seleccionades. Els filtres de tipus d'assentament i estat de transacció no s'apliquen.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Obre la pàgina de l’assentament",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Context de l'entrada",

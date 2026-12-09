@@ -298,6 +298,10 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Открити документи",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Копиране на връзката",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Документ",
     description: "Document entry type filter",
@@ -306,6 +310,10 @@ const bgJournal: Record<string, TranslationEntry> = {
     message:
       "Изтегля изходни транзакции и балансови проверки, ограничени по избраната дата, сметка и израз за търсене. Филтрите за тип запис и статус на транзакция не важат.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Отваряне на страницата на записа",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Контекст на запис",

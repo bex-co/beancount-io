@@ -275,6 +275,10 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "발견된 문서",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "링크 복사",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "문서",
     description: "Document entry type filter",
@@ -283,6 +287,10 @@ const koJournal: Record<string, TranslationEntry> = {
     message:
       "선택한 날짜, 계정, 검색식으로 좁힌 원본 거래와 잔액 단언을 다운로드합니다. 항목 유형 및 거래 상태 필터는 적용되지 않습니다.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "분개 페이지 열기",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "항목 컨텍스트",

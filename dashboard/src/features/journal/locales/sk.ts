@@ -338,6 +338,10 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Objavené dokumenty",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Kopírovať odkaz",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Dokument",
     description: "Document entry type filter",
@@ -346,6 +350,10 @@ const skJournal: Record<string, TranslationEntry> = {
     message:
       "Stiahne zdrojové transakcie a kontrolné zostatky obmedzené vybraným dátumom, účtom a vyhľadávacím výrazom. Filtre typu záznamu a stavu transakcie sa neuplatňujú.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Otvoriť stránku účtovného zápisu",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Kontext záznamu",

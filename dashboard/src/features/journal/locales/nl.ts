@@ -299,6 +299,10 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Ontdekte documenten",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Link kopiëren",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Document",
     description: "Document entry type filter",
@@ -307,6 +311,10 @@ const nlJournal: Record<string, TranslationEntry> = {
     message:
       "Downloadt brontransacties en saldoassertions beperkt door de geselecteerde datum, rekening en zoekexpressie. Filters voor boekingstype en transactiestatus gelden niet.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Boekingspagina openen",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Context van boeking",

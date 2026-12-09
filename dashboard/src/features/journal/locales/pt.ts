@@ -318,6 +318,10 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Documentos descobertos",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Copiar link",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Documento",
     description: "Document entry type filter",
@@ -326,6 +330,10 @@ const ptJournal: Record<string, TranslationEntry> = {
     message:
       "Baixa transações de origem e asserções de saldo limitadas pela data, conta e expressão de busca selecionadas. Filtros de tipo de lançamento e status de transação não se aplicam.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Abrir a página do lançamento",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Contexto do lançamento",

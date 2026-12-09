@@ -318,6 +318,10 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Documents découverts",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Copier le lien",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Document",
     description: "Document entry type filter",
@@ -326,6 +330,10 @@ const frJournal: Record<string, TranslationEntry> = {
     message:
       "Télécharge les transactions sources et les assertions de solde restreintes par la date, le compte et l'expression de recherche sélectionnés. Les filtres de type d'écriture et de statut de transaction ne s'appliquent pas.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Ouvrir la page de l’écriture",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Contexte de l'écriture",

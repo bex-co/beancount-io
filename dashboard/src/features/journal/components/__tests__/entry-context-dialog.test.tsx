@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/locales/en";
 import de from "@/i18n/locales/de";
+import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 
 const mocks = vi.hoisted(() => ({
   canWrite: true,
@@ -160,6 +161,102 @@ describe("EntryContextDialog", () => {
       balances_after: null,
     };
   });
+
+  function renderEntryDialog(row = entry) {
+    return renderLedgerNavigation(
+      <EntryContextDialog
+        open
+        onOpenChange={vi.fn()}
+        entry={row}
+        ledgerId="alice/books"
+      />,
+      "journal",
+      "?time=2015-11-18&account=Assets",
+    );
+  }
+
+  it("links to the entry page without the journal filters", async () => {
+    const { router } = await renderEntryDialog();
+    const link = screen.getByRole("link", { name: "journal.openEntryPage" });
+    expect(link).toHaveAttribute("href", "/ledger/alice/books/entry/hash-1");
+    await userEvent.click(link);
+    await waitFor(() =>
+      expect(router.state.location.href).toBe(
+        "/ledger/alice/books/entry/hash-1",
+      ),
+    );
+  });
+
+  it("keeps the source link for a plugin copy alongside its own entry page", async () => {
+    mocks.contextData = { ...mocks.contextData, generated_from: "source-hash" };
+    await renderEntryDialog();
+    expect(
+      screen.getByRole("link", { name: "journal.openSourceEntry" }),
+    ).toHaveAttribute("href", expect.stringContaining("/entry/source-hash"));
+    expect(
+      screen.getByRole("link", { name: "journal.openEntryPage" }),
+    ).toHaveAttribute("href", "/ledger/alice/books/entry/hash-1");
+  });
+
+  it("copies the absolute entry URL and announces it inside the dialog", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    try {
+      await renderEntryDialog();
+      const dialog = within(screen.getByRole("dialog"));
+      await user.click(
+        dialog.getByRole("button", { name: "journal.copyLink" }),
+      );
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/ledger/alice/books/entry/hash-1`,
+      );
+      expect(dialog.getByRole("status")).toHaveTextContent(
+        "common.copiedToClipboard",
+      );
+
+      writeText.mockRejectedValueOnce(new Error("Permission denied"));
+      await user.click(
+        dialog.getByRole("button", { name: "journal.copyLink" }),
+      );
+      await waitFor(() =>
+        expect(dialog.getByRole("status")).toHaveTextContent(
+          "common.copyFailed",
+        ),
+      );
+    } finally {
+      writeText.mockRestore();
+    }
+  });
+
+  it.each(["generated row", "discovered document", "failed context read"])(
+    "does not offer an entry link for a %s",
+    async (kind) => {
+      if (kind === "discovered document") {
+        mocks.contextData = {
+          ...mocks.contextData,
+          document_file: "receipt.txt",
+        };
+      } else if (kind === "failed context read") {
+        mocks.contextData = null;
+        mocks.error = new Error("Read failed");
+      }
+      await renderEntryDialog(
+        kind === "generated row"
+          ? ({
+              entry_hash: "",
+              flag: "S",
+              directive_type: "Transaction",
+            } as never)
+          : entry,
+      );
+      expect(
+        screen.queryByRole("link", { name: "journal.openEntryPage" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "journal.copyLink" }),
+      ).toBeNull();
+    },
+  );
 
   it("describes the dialog by the entry it shows, without a Radix warning", () => {
     const consoleError = vi

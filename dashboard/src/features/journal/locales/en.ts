@@ -298,6 +298,10 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Discovered documents",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Copy link",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Document",
     description: "Document entry type filter",
@@ -306,6 +310,10 @@ const enJournal: Record<string, TranslationEntry> = {
     message:
       "Downloads source transactions and balance assertions narrowed by the selected date, account, and search expression. Entry type and transaction status filters do not apply.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Open entry page",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Entry Context",

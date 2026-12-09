@@ -338,6 +338,10 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Виявлені документи",
     description: "Filter tooltip for discovered documents",
   },
+  "journal.copyLink": {
+    message: "Копіювати посилання",
+    description: "Button that copies the URL of this ledger entry's page",
+  },
   "journal.document": {
     message: "Документ",
     description: "Document entry type filter",
@@ -346,6 +350,10 @@ const ukJournal: Record<string, TranslationEntry> = {
     message:
       "Завантажує вихідні транзакції та перевірки балансу, обмежені вибраною датою, рахунком і пошуковим виразом. Фільтри типу запису та статусу транзакції не застосовуються.",
     description: "Honest scope for the plaintext journal export dialog",
+  },
+  "journal.openEntryPage": {
+    message: "Відкрити сторінку запису",
+    description: "Link to the standalone page for this ledger entry",
   },
   "journal.entryContext": {
     message: "Контекст запису",
