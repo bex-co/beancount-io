@@ -64,6 +64,42 @@ describe("CommitListItem", () => {
     expect(link).toHaveFocus();
   });
 
+  it("compiles separate forced-colors selection and keyboard focus marks", async () => {
+    render(
+      <>
+        <CommitListItem commit={commit} ledgerId="alice/books" isSelected />
+        <CommitListItem
+          commit={{ ...commit, sha: "fedcba9876543210" }}
+          ledgerId="alice/books"
+        />
+      </>,
+    );
+    const [selected, other] = screen.getAllByRole("link");
+    expect(selected).toHaveAttribute("aria-current", "page");
+    expect(other).not.toHaveAttribute("aria-current");
+    const rules = parseRules(
+      await compileAppCss([...selected.classList, ...other.classList]),
+    );
+    for (const [link, color] of [
+      [selected, "Highlight"],
+      [other, "Canvas"],
+    ] as const) {
+      const forced = [...link.classList]
+        .map((className) => rules.get(className) ?? "")
+        .filter((rule) => rule.includes("forced-colors: active"));
+      expect(
+        forced
+          .map((rule) => /border-left-color:\s*(\w+);/u.exec(rule)?.[1])
+          .filter(Boolean),
+      ).toEqual([color]);
+      const focus = forced
+        .filter((rule) => rule.includes(":focus-visible"))
+        .join("\n");
+      expect(focus).toMatch(/outline-style:\s*solid;/u);
+      expect(focus).toMatch(/outline-color:\s*CanvasText;/u);
+    }
+  });
+
   it("truncates an English message and author at their end in a right-to-left page", async () => {
     // In Persian an English message took the page's direction, so its
     // ellipsis landed at the left and cut "Add 2026-10-30 custom budget …"

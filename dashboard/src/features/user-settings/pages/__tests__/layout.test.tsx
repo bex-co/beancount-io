@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   Outlet,
@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import { compileAppCss } from "@/test/tailwind";
 import { SettingsLayout } from "../layout";
 
 const mockReactNative = vi.hoisted(() => ({ isReactNative: false }));
@@ -120,6 +121,29 @@ describe("SettingsLayout", () => {
     expect(screen.getByRole("link", { name: "SSH Keys" })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  it("compiles a forced-colors underline for the current settings link", async () => {
+    const { user } = await setup("/settings/billing");
+    const nav = within(screen.getByRole("navigation"));
+    const billing = nav.getByRole("link", { name: "Billing", current: "page" });
+    const underline = billing.querySelector("span");
+    expect(underline).toBeInTheDocument();
+    const css = await compileAppCss([...underline!.classList]);
+    expect(css).toMatch(
+      /@media\s*\(forced-colors:\s*active\)\s*\{[^}]*background-color:\s*Highlight;/u,
+    );
+    expect(
+      nav.getByRole("link", { name: "General" }).querySelector("span"),
+    ).toBeNull();
+
+    await user.click(nav.getByRole("link", { name: "SSH Keys" }));
+    const keys = await nav.findByRole("link", {
+      name: "SSH Keys",
+      current: "page",
+    });
+    expect(keys.querySelector("span")?.className).toBe(underline!.className);
+    expect(billing.querySelector("span")).toBeNull();
   });
 
   // At 320-390px the labels used to break mid-word ("Gen / eral") and SSH

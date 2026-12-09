@@ -52,9 +52,10 @@ export function CommitListItem({
       className={cn(
         "group flex h-[60px] min-w-0 items-center gap-2.5 border-l-2 px-3 py-2 transition-colors",
         "focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "forced-colors:transition-none forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]",
         isSelected
-          ? "border-l-primary bg-accent/80 hover:bg-accent"
-          : "border-l-transparent hover:bg-muted/60",
+          ? "border-l-primary bg-accent/80 hover:bg-accent forced-colors:border-l-[Highlight]"
+          : "border-l-transparent hover:bg-muted/60 forced-colors:border-l-[Canvas]",
       )}
       data-testid="commit-list-item"
     >
