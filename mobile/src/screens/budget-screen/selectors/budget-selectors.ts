@@ -927,9 +927,25 @@ export function selectHistoryRows(
 /**
  * The date of the entry in effect, which an Update cannot be dated before
  * (w21/623). A later entry already written down (next year's budget) is not
- * the floor: it would leave today's budget uncorrectable (w21/661).
+ * the floor: it would leave today's budget uncorrectable (w21/661). Identical
+ * entries share a hash and only the newest is in effect (w21/910), so the
+ * floor is the newest entry carrying the hash that is already in force — the
+ * same one `selectHistoryRows` marks — not the oldest sharing it, before
+ * which an Update would save and change nothing. With every matching entry
+ * still in the future, that is the earliest, which previews the budget but is
+ * not yet in effect.
  */
-export function budgetInEffectDate(group: BudgetGroup): string | undefined {
-  return group.budgetHistory.find((h) => h.entry_hash === group.entry_hash)
-    ?.date;
+export function budgetInEffectDate(
+  group: BudgetGroup,
+  today: string = getFormatDate(new Date()),
+): string | undefined {
+  const history = group.budgetHistory;
+  const current = [...history]
+    .reverse()
+    .find(
+      (entry) => entry.entry_hash === group.entry_hash && entry.date <= today,
+    );
+  return (
+    current ?? history.find((entry) => entry.entry_hash === group.entry_hash)
+  )?.date;
 }

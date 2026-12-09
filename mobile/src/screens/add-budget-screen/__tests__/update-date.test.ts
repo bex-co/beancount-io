@@ -57,6 +57,42 @@ describe("budgetInEffectDate", () => {
       "2027-01-01",
     );
   });
+
+  // Identical entries share a hash and only the newest is in effect (w21/910),
+  // so the Update floor is the newest identical entry's day: floored on the
+  // oldest, an Update dated between them would save and change nothing (w21/623).
+  it("is the newest identical entry, not the oldest sharing its hash", () => {
+    const twins = {
+      entry_hash: "h",
+      budgetHistory: [
+        { date: "2026-10-01", entry_hash: "h" },
+        { date: "2026-10-20", entry_hash: "h" },
+      ],
+    } as unknown as BudgetGroup;
+    expect(budgetInEffectDate(twins, "2026-10-25")).toBe("2026-10-20");
+  });
+
+  it("stays on the entry in force when a twin is already written down", () => {
+    const twins = {
+      entry_hash: "h",
+      budgetHistory: [
+        { date: "2026-10-01", entry_hash: "h" },
+        { date: "2026-11-15", entry_hash: "h" },
+      ],
+    } as unknown as BudgetGroup;
+    expect(budgetInEffectDate(twins, "2026-10-25")).toBe("2026-10-01");
+  });
+
+  it("is the earliest twin when none is in force yet", () => {
+    const twins = {
+      entry_hash: "h",
+      budgetHistory: [
+        { date: "2026-11-01", entry_hash: "h" },
+        { date: "2026-12-01", entry_hash: "h" },
+      ],
+    } as unknown as BudgetGroup;
+    expect(budgetInEffectDate(twins, "2026-10-25")).toBe("2026-11-01");
+  });
 });
 
 describe("the Update flow's wiring", () => {
