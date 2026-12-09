@@ -64,7 +64,7 @@ export function AccountName({
       className={cn("block min-w-0 text-start text-sm", className)}
     >
       {/* Read as one name: the split is only typographic. */}
-      <span className="sr-only">{account}</span>
+      <span className="sr-only select-none">{account}</span>
       {/* An inline box stays at the surrounding cell's reading edge. */}
       <span
         aria-hidden="true"

@@ -9,11 +9,11 @@ describe("AccountName", () => {
     );
 
     // Assistive technology hears one name, not a title and its path.
-    expect(
-      screen.getByText("Expenses:Taxes:Y2017:US:Federal"),
-    ).toBeInTheDocument();
+    const accessibleName = screen.getByText("Expenses:Taxes:Y2017:US:Federal");
+    expect(accessibleName).toHaveClass("sr-only", "select-none");
     const shown = container.querySelector("[aria-hidden='true']");
     expect(shown?.textContent).toBe("Expenses:Taxes:Y2017:US:Federal");
+    expect(shown).not.toHaveClass("select-none");
     // The last segment stands out and never shrinks; the path gives way.
     expect(screen.getByText("Federal")).toHaveClass("font-medium");
     expect(screen.getByText("Expenses:Taxes:Y2017:US")).toHaveClass(
