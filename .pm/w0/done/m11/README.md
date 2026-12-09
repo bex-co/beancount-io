@@ -1,6 +1,6 @@
 # w0 · m11 — Smart Import and `bea import` read a Chase-style bank export as downloaded
 
-**Worker:** worker1 **Goal:** a bank export whose columns are named the bank's way, with no Payee column and a date called `Posting Date` or `Transaction Date`, imports on Smart Import's free CSV path as downloaded, and `bea import --csv auto` reads it or suggests the right columns. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production deploy)
+**Worker:** worker1 **Goal:** a bank export whose columns are named the bank's way, with no Payee column and a date called `Posting Date` or `Transaction Date`, imports on Smart Import's free CSV path as downloaded, and `bea import --csv auto` reads it or suggests the right columns. **Status:** done
 
 ## Tasks (in order)
 
@@ -9,13 +9,17 @@
 | [t001](./done/t001.md) | Smart Import reads the bank's own column names and needs no Payee column — **DONE** | 60m | — |
 | [t002](./done/t002.md) | `bea import --csv auto` never takes a DEBIT/CREDIT column for the narration, and its example names the columns a bank means — **DONE** | 45m | — |
 | [t003](./done/t003.md) | Chase-layout fixtures shared by dashboard and CLI tests; the upload hint names what is read — **DONE** | 30m | t001, t002 |
-| [t004](./t004.md) | Production check after the dashboard deploy — **blocked** | 20m | t003 |
+| [t004](./done/t004.md) | Production check after the dashboard deploy — **DONE** | 20m | t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
-| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
+| [t008](./done/t008.md) | Closeout — **DONE** | 15m | t004, t007 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the production deploy of 2026-12-09 serves the dashboard entry chunk `main-DsQ1_c9E.js`, built at `f29e9e737`, which contains `410f20d74` (this milestone) and `d5d8e7811` (w4/m65). The served bundle carries "The date column can also be headed". t004's production check then held at both widths, recorded in [t004](./done/t004.md), and t008 closed the milestone.
+
+History of the block:
 
 **Blocked 2026-12-08.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
 
