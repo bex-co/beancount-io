@@ -60,6 +60,7 @@ import {
   isEligiblePosting,
   postingCurrency,
   type MissingAmount,
+  type TransactionPostingDraft,
 } from "./transaction-auto-balance";
 import {
   exceedsLedgerDigits,
@@ -102,11 +103,7 @@ type TransactionFormData = {
   flag: "*" | "!";
   payee?: string;
   narration?: string;
-  postings: {
-    account: string;
-    amount: string;
-    currency: string;
-  }[];
+  postings: TransactionPostingDraft[];
 };
 
 /**
@@ -131,6 +128,7 @@ export function TransactionForm({
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);
   const postingRowsRef = useRef<HTMLDivElement>(null);
+  const currencyBeforeAuto = useRef(new Map<string, string>());
   const filledNarration = useRef<ReturnType<
     typeof narrationFromTemplate
   > | null>(null);
@@ -166,6 +164,7 @@ export function TransactionForm({
               (val) => val === "" || isCurrencyToken(val),
               t("common.currencyFormat"),
             ),
+          currencyChosen: z.boolean().optional(),
         })
         // A row without an account is not sent, so an amount on it would be
         // dropped from an entry that still balances (w5/1300).
@@ -339,6 +338,7 @@ export function TransactionForm({
       filledNarration.current = narration;
     }
     const date = form.getValues("date");
+    currencyBeforeAuto.current.clear();
     replace(
       postingsFromTemplate(template.postings, primaryCurrency, (account) => {
         const { kind } = accounts.availability(account, date);
@@ -348,12 +348,10 @@ export function TransactionForm({
   };
 
   // Calculate auto-balance amount among postings that will be written
-  const autoBalanceInfo = useMemo(() => {
-    if (!watchedPostings) {
-      return { balances: new Map(), missing: [] };
-    }
-    return computeAutoBalance(watchedPostings, primaryCurrency);
-  }, [watchedPostings, primaryCurrency]);
+  const autoBalanceInfo = useMemo(
+    () => computeAutoBalance(watchedPostings ?? [], primaryCurrency),
+    [watchedPostings, primaryCurrency],
+  );
 
   // The field check revisits only the field typed in, so a blank amount
   // Create refused stayed flagged once another posting made it inferable.
@@ -373,9 +371,13 @@ export function TransactionForm({
       if (accounts.blocks(named, data.date)) return;
 
       // The field check has refused any blank amount that cannot be inferred.
+      const { balances, elided } = computeAutoBalance(
+        data.postings,
+        primaryCurrency,
+      );
       const balancedPostings = applyAutoBalanceToPostings(
         data.postings,
-        computeAutoBalance(data.postings, primaryCurrency).balances,
+        balances,
       );
 
       // Whether postings balance is the ledger's to decide: its tolerance can
@@ -384,15 +386,21 @@ export function TransactionForm({
       // the write below, naming its residual, with the draft kept (w4/1026).
 
       // Create postings array - skip empty accounts
-      const ledgerPostings: LedgerPostingInput[] = balancedPostings
-        .filter((posting) => isEligiblePosting(posting))
-        .map((posting) => ({
-          account: posting.account,
-          units: {
-            number: parseDecimalNumber(posting.amount) ?? posting.amount,
-            currency: postingCurrency(posting, primaryCurrency),
-          },
-        }));
+      const ledgerPostings = balancedPostings.flatMap<LedgerPostingInput>(
+        (posting, index) => {
+          if (!isEligiblePosting(posting)) return [];
+          if (elided?.index === index) return [{ account: posting.account }];
+          return [
+            {
+              account: posting.account,
+              units: {
+                number: parseDecimalNumber(posting.amount) ?? posting.amount,
+                currency: postingCurrency(posting, primaryCurrency),
+              },
+            },
+          ];
+        },
+      );
 
       // Validate we have at least 2 filled postings
       if (ledgerPostings.length < 2) {
@@ -428,6 +436,7 @@ export function TransactionForm({
       if (result.data?.bulkEntries.success) {
         // Reset form
         filledNarration.current = null;
+        currencyBeforeAuto.current.clear();
         checkBlanks.current = false;
         form.reset({
           date: todayIsoDate(),
@@ -512,6 +521,7 @@ export function TransactionForm({
   // the removed row's place, or the one before it when the last row went.
   const removePosting = (index: number) => {
     if (fields.length <= 1) return;
+    currencyBeforeAuto.current.delete(fields[index].id);
     remove(index);
     const target = Math.min(index, fields.length - 2);
     requestAnimationFrame(() => {
@@ -692,6 +702,10 @@ export function TransactionForm({
               <div ref={postingRowsRef} className="space-y-2 p-1">
                 {fields.map((row, index) => {
                   const autoBalance = autoBalanceInfo.balances.get(index);
+                  const residuals =
+                    autoBalanceInfo.elided?.index === index
+                      ? autoBalanceInfo.elided.residuals
+                      : undefined;
                   const posting = watchedPostings?.[index];
                   const ownCurrency = posting
                     ? postingCurrency(posting, primaryCurrency)
@@ -705,11 +719,15 @@ export function TransactionForm({
                   const account = posting?.account ?? "";
                   const allowed = accounts.currencies(account);
                   const shownCurrency = autoCurrency ?? ownCurrency;
-                  const currencyRefused = refusesCurrency(
-                    allowed,
-                    shownCurrency,
-                  );
+                  const refusedCurrency = (
+                    residuals?.map(({ currency }) => currency) ?? [
+                      shownCurrency,
+                    ]
+                  ).find((currency) => refusesCurrency(allowed, currency));
                   const noticeId = `${currencyNoticeId}-${row.id}`;
+                  const autoDescriptionId = residuals
+                    ? `${noticeId}-auto`
+                    : undefined;
 
                   return (
                     <div
@@ -759,6 +777,7 @@ export function TransactionForm({
                                       value,
                                     );
                                     if (currency !== null) {
+                                      currencyBeforeAuto.current.delete(row.id);
                                       form.setValue(
                                         `postings.${index}.currency`,
                                         currency,
@@ -791,7 +810,7 @@ export function TransactionForm({
                                   number: index + 1,
                                 })}
                               </FormLabel>
-                              <FormControl>
+                              <FormControl aria-describedby={autoDescriptionId}>
                                 <ExactAmountInput
                                   placeholder={
                                     autoBalance
@@ -813,9 +832,26 @@ export function TransactionForm({
                                   }
                                   {...field}
                                   onChange={(event) => {
-                                    // An amount typed over it keeps the
-                                    // currency the row showed.
-                                    if (autoCurrency) {
+                                    const previousCurrency =
+                                      currencyBeforeAuto.current.get(row.id);
+                                    const cleared =
+                                      event.target.value.trim() === "";
+                                    if (
+                                      cleared &&
+                                      previousCurrency !== undefined
+                                    ) {
+                                      currencyBeforeAuto.current.delete(row.id);
+                                      form.setValue(
+                                        `postings.${index}.currency`,
+                                        previousCurrency,
+                                      );
+                                    } else if (!cleared && autoCurrency) {
+                                      // Typing over a suggestion keeps its
+                                      // currency until the amount is cleared.
+                                      currencyBeforeAuto.current.set(
+                                        row.id,
+                                        posting?.currency ?? primaryCurrency,
+                                      );
                                       form.setValue(
                                         `postings.${index}.currency`,
                                         autoCurrency,
@@ -849,14 +885,19 @@ export function TransactionForm({
                               </FormLabel>
                               <FormControl
                                 aria-describedby={
-                                  currencyRefused ? noticeId : undefined
+                                  refusedCurrency ? noticeId : undefined
                                 }
                               >
                                 <CurrencyCombobox
                                   ledgerId={ledgerId}
                                   value={autoCurrency ?? field.value}
                                   onValueChange={(value) => {
+                                    currencyBeforeAuto.current.delete(row.id);
                                     accountCurrency.chosen(row.id, value);
+                                    form.setValue(
+                                      `postings.${index}.currencyChosen`,
+                                      Boolean(value.trim()),
+                                    );
                                     field.onChange(value);
                                   }}
                                   preferred={allowed}
@@ -888,18 +929,34 @@ export function TransactionForm({
                           </Button>
                         ) : null}
                       </div>
+                      {residuals && (
+                        <div
+                          id={autoDescriptionId}
+                          className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-2 text-xs text-muted-foreground lg:pl-8"
+                        >
+                          <div>{t("journal.autoAmount")}</div>
+                          {residuals.map(({ amount, currency }) => (
+                            <div key={currency} className="min-w-0">
+                              <bdi dir="ltr" className="break-all tabular-nums">
+                                {readableAmount(amount, commaDecimal)}{" "}
+                                {currency}
+                              </bdi>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <AccountAvailabilityNotice
                         check={accounts}
                         account={account}
                         day={day}
                         className="lg:pl-8"
                       />
-                      {currencyRefused && (
+                      {refusedCurrency && (
                         <AccountCurrencyNotice
                           id={noticeId}
                           account={account}
                           allowed={allowed}
-                          currency={shownCurrency}
+                          currency={refusedCurrency}
                           className="lg:pl-8"
                         />
                       )}

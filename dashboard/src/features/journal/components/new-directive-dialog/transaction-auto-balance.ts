@@ -8,6 +8,7 @@ export type TransactionPostingDraft = {
   account: string;
   amount: string;
   currency: string;
+  currencyChosen?: boolean;
 };
 
 /** An inferred balancing amount, as the plain decimal that is submitted. */
@@ -27,6 +28,8 @@ export type AutoBalanceResult = {
   balances: Map<number, AutoBalanceEntry>;
   /** Blank eligible postings left without an amount, in posting order. */
   missing: MissingAmount[];
+  /** A lone blank whose multiple residuals will be booked by the ledger. */
+  elided?: { index: number; residuals: AutoBalanceEntry[] };
 };
 
 export function isEligiblePosting(posting: TransactionPostingDraft): boolean {
@@ -72,9 +75,9 @@ export const isZeroDecimal = (value: string) => /^-?[0.]*$/.test(value);
  * A blank posting in the ledger's currency, the one every row starts in, with
  * no amount of its own currency to balance takes what is left over in another
  * one, as Beancount interpolates an amount-less posting: `10 EUR` and a blank
- * row on a USD ledger infer `-10 EUR` (w5/1221). It must be the only such
- * posting, and exactly one currency must be left over. A currency the reader
- * picked for a blank row stands, so it asks for an amount instead.
+ * row on a USD ledger infer `-10 EUR` (w5/1221). When several currencies
+ * have a residual, only one eligible posting can be elided, and it must
+ * still be in the ledger's currency with no currency chosen by the reader.
  */
 export function computeAutoBalance(
   postings: TransactionPostingDraft[],
@@ -143,6 +146,31 @@ export function computeAutoBalance(
       })),
     );
   });
+
+  const blankIndexes = [...currencyGroups.values()].flatMap(
+    ({ emptyIndexes }) => emptyIndexes,
+  );
+  if (!unread && blankIndexes.length === 1) {
+    const [index] = blankIndexes;
+    const blank = postings[index];
+    if (
+      !blank.currencyChosen &&
+      postingCurrency(blank, primaryCurrency) === primaryCurrency
+    ) {
+      const residuals = leftOver.map(({ amount, currency }) => ({
+        amount: negateDecimalNumber(amount),
+        currency,
+      }));
+      const ownBalance = balances.get(index);
+      if (ownBalance && !isZeroDecimal(ownBalance.amount)) {
+        residuals.push(ownBalance);
+      }
+      if (residuals.length > 1) {
+        balances.delete(index);
+        return { balances, missing, elided: { index, residuals } };
+      }
+    }
+  }
 
   // What is left over is not known while an amount is unread; that amount's
   // own refusal comes first.

@@ -342,6 +342,75 @@ describe("New Entry with a blank posting beside another currency", () => {
     ]);
   });
 
+  it.each([
+    ["100", "50", "GBP"],
+    ["10", "2", "USD"],
+  ])(
+    "shows both residuals and omits units for a blank next to %s EUR and %s %s",
+    async (euros, other, currency) => {
+      render(<TransactionForm ledgerId="owner/ledger" />);
+      fillPostings([
+        ["Expenses:Food:Groceries", euros, "EUR"],
+        ["Expenses:Food:Alcohol", other, currency],
+        ["Equity:Opening-Balances", "", "USD"],
+      ]);
+      fireEvent.change(currencies()[1]!, { target: { value: currency } });
+
+      expect(screen.getByText(`-${euros} EUR`)).toBeInTheDocument();
+      expect(screen.getByText(`-${other} ${currency}`)).toBeInTheDocument();
+      expect(amounts()[2]).toHaveAccessibleDescription(
+        new RegExp(`auto -${euros} EUR.*-${other} ${currency}`),
+      );
+      await submit();
+
+      await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+      expect(sentPostings(addTransaction)).toEqual([
+        {
+          account: "Expenses:Food:Groceries",
+          units: { number: euros, currency: "EUR" },
+        },
+        {
+          account: "Expenses:Food:Alcohol",
+          units: { number: other, currency },
+        },
+        { account: "Equity:Opening-Balances" },
+      ]);
+    },
+  );
+
+  it("keeps an explicitly chosen primary currency on a blank posting", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "EUR"],
+      ["Expenses:Food", "2", "USD"],
+      ["Equity:Opening", "", "GBP"],
+    ]);
+    fireEvent.change(currencies()[1]!, { target: { value: "USD" } });
+    fireEvent.change(currencies()[2]!, { target: { value: "USD" } });
+
+    expect(amounts()[2]).toHaveAttribute("placeholder", "-2");
+    expect(screen.queryByText("-10 EUR")).toBeNull();
+    await submit();
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+    expect(units()[2]).toEqual(["Equity:Opening", "-2", "USD"]);
+  });
+
+  it("follows a new residual after clearing an amount typed over auto", () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Cash", "10", "EUR"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+    fireEvent.change(amounts()[1]!, { target: { value: "-5" } });
+    expect(currencies()[1]!.value).toBe("EUR");
+
+    fireEvent.change(amounts()[1]!, { target: { value: "" } });
+    fireEvent.change(currencies()[0]!, { target: { value: "GBP" } });
+
+    expect(amounts()[1]).toHaveAttribute("placeholder", "-10");
+    expect(currencies()[1]!.value).toBe("GBP");
+  });
+
   it("names, marks and focuses each blank posting, then lets go once one is filled", async () => {
     render(<TransactionForm ledgerId="owner/ledger" />);
     fillPostings([

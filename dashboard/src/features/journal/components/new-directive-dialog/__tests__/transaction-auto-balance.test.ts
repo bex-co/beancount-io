@@ -192,12 +192,17 @@ describe("computeAutoBalance across currencies", () => {
     expect(result.balances.get(5)).toEqual({ amount: "-10", currency: "EUR" });
   });
 
-  it("keeps a blank posting in a currency that has amounts in it", () => {
+  it("keeps a chosen blank posting in a currency that has amounts in it", () => {
     const result = computeAutoBalance(
       [
         eur,
         { account: "Expenses:Food", amount: "3", currency: "USD" },
-        { account: "Equity:Opening", amount: "", currency: "USD" },
+        {
+          account: "Equity:Opening",
+          amount: "",
+          currency: "USD",
+          currencyChosen: true,
+        },
       ],
       "USD",
     );
@@ -205,6 +210,31 @@ describe("computeAutoBalance across currencies", () => {
     expect(result.balances.get(2)).toEqual({ amount: "-3", currency: "USD" });
     expect(result.missing).toEqual([]);
   });
+
+  it.each(["GBP", "USD"])(
+    "elides the lone default-currency blank to take EUR and %s",
+    (currency) => {
+      const result = computeAutoBalance(
+        [
+          eur,
+          { account: "Expenses:Food", amount: "2.50", currency },
+          { account: "Equity:Opening", amount: "", currency: "USD" },
+          { account: "", amount: "", currency: "USD" },
+        ],
+        "USD",
+      );
+
+      expect(result.missing).toEqual([]);
+      expect(result.balances.size).toBe(0);
+      expect(result.elided).toEqual({
+        index: 2,
+        residuals: [
+          { amount: "-10", currency: "EUR" },
+          { amount: "-2.50", currency },
+        ],
+      });
+    },
+  );
 
   it("leaves a currency the reader picked for a blank posting to them", () => {
     const result = computeAutoBalance(
@@ -219,10 +249,6 @@ describe("computeAutoBalance across currencies", () => {
   });
 
   it.each<[string, { account: string; amount: string; currency: string }[]]>([
-    [
-      "two currencies are left over",
-      [eur, { account: "Expenses:Fee", amount: "2", currency: "GBP" }],
-    ],
     [
       "nothing is left over",
       [eur, { account: "Expenses:Refund", amount: "-10", currency: "EUR" }],
