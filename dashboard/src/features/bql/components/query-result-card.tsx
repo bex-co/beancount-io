@@ -29,6 +29,11 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { isRetryableQueryError } from "@/common/lib/errors/error-message";
 import { getQueryErrorFeedback } from "../lib/query-error";
 import {
+  formatQueryDisplayDecimal,
+  formatQueryPosition,
+  queryColumnPrecisions,
+} from "../lib/query-result-precision";
+import {
   resultRowsForClipboard,
   selectedResultRows,
 } from "../lib/result-clipboard";
@@ -88,23 +93,36 @@ function queryCellText(cell: unknown, dtype: string | null | undefined) {
 function renderQueryCell(
   cell: unknown,
   dtype: string | null | undefined,
+  precisions: ReadonlyMap<string, number> | undefined,
 ): ReactNode {
-  const text = queryCellText(cell, dtype);
-  if (text === "") return text;
-  if (typeof cell === "object" && cell !== null) {
-    if (!isInventoryLikeDtype(dtype) || Array.isArray(cell)) return text;
+  if (
+    cell &&
+    typeof cell === "object" &&
+    !Array.isArray(cell) &&
+    isInventoryLikeDtype(dtype)
+  ) {
     const entries = formatInventoryEntries(cell);
-    if (entries.length <= 1) return <Amount>{text}</Amount>;
+    if (entries.length === 0) return "";
+    if (entries.length === 1) {
+      const [{ currency, amount }] = entries;
+      const displayed = formatQueryDisplayDecimal(amount, currency, precisions);
+      return <Amount>{`${displayed} ${currency}`}</Amount>;
+    }
+    const amounts = entries.map(({ currency, amount }) => (
+      <Amount key={currency}>
+        {formatQueryDisplayDecimal(amount, currency, precisions)} {currency}
+      </Amount>
+    ));
     // One element per unit, as Holdings renders the same data.
     return (
-      <span className="inline-flex flex-col leading-tight">
-        {entries.map(({ currency, amount }) => (
-          <Amount key={currency}>
-            {amount} {currency}
-          </Amount>
-        ))}
-      </span>
+      <span className="inline-flex flex-col leading-tight">{amounts}</span>
     );
+  }
+  const text = queryCellText(cell, dtype);
+  if (text === "" || (cell !== null && typeof cell === "object")) return text;
+  if (dtype === "Position") return formatQueryPosition(text, precisions);
+  if (dtype === "Decimal" && typeof cell === "string") {
+    return <Amount>{formatQueryDisplayDecimal(text, "", precisions)}</Amount>;
   }
   return dtype != null && NUMERIC_DTYPES.has(dtype) ? (
     <Amount>{text}</Amount>
@@ -117,7 +135,11 @@ type ResultTable = NonNullable<
   NonNullable<QueryShellQuery["queryShell"]>["table"]
 >;
 
-type ResultRowProps = { rows: ResultTable["rows"]; dtypes: string[] };
+type ResultRowProps = {
+  rows: ResultTable["rows"];
+  dtypes: string[];
+  columnPrecisions: ReturnType<typeof queryColumnPrecisions>;
+};
 
 /**
  * Module-level so react-window keeps one memoized row type: an inline
@@ -129,6 +151,7 @@ function ResultRow({
   style,
   rows,
   dtypes,
+  columnPrecisions,
 }: ResultRowProps & { index: number; style?: CSSProperties }) {
   return (
     <div
@@ -139,7 +162,11 @@ function ResultRow({
     >
       {rows[index].map((cell, cellIndex) => (
         <div key={cellIndex} role="cell" className={COLUMN_CLASS}>
-          {renderQueryCell(cell, dtypes[cellIndex])}
+          {renderQueryCell(
+            cell,
+            dtypes[cellIndex],
+            columnPrecisions[cellIndex],
+          )}
         </div>
       ))}
     </div>
@@ -181,7 +208,14 @@ function QueryResultTable({ table }: { table: ResultTable }) {
 
   // Stable identity: react-window rebuilds its cached row bounds whenever this
   // changes, which would otherwise happen on every measurement pass.
-  const rowProps = useMemo(() => ({ rows, dtypes }), [rows, dtypes]);
+  const rowProps = useMemo(
+    () => ({
+      rows,
+      dtypes,
+      columnPrecisions: queryColumnPrecisions(rows, dtypes),
+    }),
+    [rows, dtypes],
+  );
 
   // End jumps to the bottom of the extent the browser knows at that moment,
   // but the rows it brings into view are measured afterwards: multi-line

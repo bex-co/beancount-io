@@ -145,6 +145,83 @@ describe("QueryResultCard", () => {
     expect(screen.getByText("1000")).toBeInTheDocument();
   });
 
+  it("shows readable precision for derived amounts and exports the exact values", () => {
+    const unitCost = "33.33333333333333333333333333";
+    const price = "3.333333333333333333333333333";
+    const bookCost = "99.99999999999999999999999999";
+    const padded = "157211.0000000000000000000000";
+    const writtenQuote = "0.12345678";
+    const writtenPrecise = "0.1234567891011121314151617182";
+    const table = {
+      __typename: "QueryResultTable" as const,
+      t: null,
+      types: [
+        ["position", "Position"],
+        ["cost_number", "Decimal"],
+        ["price", "Amount"],
+        ["book", "Inventory"],
+        ["written", "Decimal"],
+        ["text", "str"],
+      ].map(([name, dtype]) => ({
+        __typename: "QueryColumn" as const,
+        name,
+        dtype,
+      })),
+      rows: [
+        [
+          `3 QAZWX {${unitCost} USD, 2026-09-04}`,
+          unitCost,
+          { USD: price, KWD: unitCost },
+          { USD: bookCost, ETH: "0.004" },
+          writtenQuote,
+          unitCost,
+        ],
+        [null, null, { KWD: 1.2345 }, { CNY: padded }, "2.5e-10", null],
+        [null, null, null, null, writtenPrecise, null],
+      ],
+    };
+    render(
+      <QueryResultCard
+        {...defaultProps}
+        result={{
+          __typename: "QueryResult",
+          resultType: "table",
+          table,
+          text: null,
+        }}
+        isInitiallyOpen
+      />,
+    );
+
+    for (const value of [
+      "3 QAZWX {33.33 USD, 2026-09-04}",
+      "33.33",
+      "3.33 USD",
+      "33.3333 KWD",
+      "1.2345 KWD",
+      "100.00 USD",
+      "157211.00 CNY",
+      "0.004 ETH",
+      writtenQuote,
+      writtenPrecise,
+      "2.5e-10",
+      unitCost,
+    ]) {
+      expect(screen.getByText(value)).toBeInTheDocument();
+    }
+    const csv = tableToCSV(table);
+    for (const exact of [
+      unitCost,
+      price,
+      bookCost,
+      padded,
+      writtenQuote,
+      writtenPrecise,
+    ]) {
+      expect(csv).toContain(exact);
+    }
+  });
+
   it("should render text results", () => {
     const textResult: QueryShellQuery["queryShell"] = {
       resultType: "text",

@@ -170,6 +170,10 @@ limits. Quote errors point to the character to edit. Correct the text and run
 the query again from the editor. The [BQL cookbook](../docs/skills/bql-cookbook.md)
 has examples you can run on a sample ledger.
 
+Query results shorten repeating calculation residues at the engine's decimal
+precision and trim excess zero padding for display. Download CSV for the exact
+returned figures.
+
 ## Personal access tokens
 
 Signed-in paid-plan users can create scoped API credentials from **Settings →
