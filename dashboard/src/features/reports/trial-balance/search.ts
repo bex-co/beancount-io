@@ -1,13 +1,13 @@
 import { createViewSearchSchema } from "@/common/lib/navigation/view-search";
 import { reportConversionSearchSchema } from "../lib/report-conversion";
 
-/** The report's chart tabs, in tab order. */
+/** The account type order used by the table and the chart tabs. */
 export const TRIAL_BALANCE_VIEWS = [
   "assets",
   "liabilities",
+  "equity",
   "income",
   "expenses",
-  "equity",
 ] as const;
 
 export type TrialBalanceViewsView = (typeof TRIAL_BALANCE_VIEWS)[number];

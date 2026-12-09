@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ConversionOption } from "@/common/types/chart";
@@ -8,6 +8,18 @@ import { TrialBalanceContent } from "../trial-balance-content";
 vi.mock("@tanstack/react-router", () => ({
   ClientOnly: ({ children }: { children: React.ReactNode }) => children,
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  useHydrated: () => true,
+}));
+
+vi.mock("@/common/hooks/use-ledger", () => ({
+  useLedger: () => ({
+    ledgerOwner: "demo",
+    ledgerName: "books",
+    ledgerData: { options: {} },
+  }),
+}));
+vi.mock("@/common/hooks/use-account-report-eligibility", () => ({
+  useAccountReportEligibility: () => () => false,
 }));
 
 vi.mock("@/common/hooks/use-cookie-storage-state", () => ({
@@ -22,36 +34,19 @@ vi.mock("../../balance-sheet/hierarchy-visualization-card", () => ({
     hierarchyTitle: string;
   }) => <div data-testid="active-chart">{hierarchyTitle}</div>,
 }));
-const hierarchyListMock = vi.fn(() => null);
-vi.mock("../../balance-sheet/hierarchy-list", () => ({
-  HierarchyList: (props: unknown) => hierarchyListMock(props),
-}));
+const hierarchyListMock = vi.fn<(props: unknown) => void>();
+vi.mock("../../balance-sheet/hierarchy-list", async (importOriginal) => {
+  const { HierarchyList } =
+    await importOriginal<typeof import("../../balance-sheet/hierarchy-list")>();
+  return {
+    HierarchyList: (props: React.ComponentProps<typeof HierarchyList>) => {
+      hierarchyListMock(props);
+      return <HierarchyList {...props} />;
+    },
+  };
+});
 vi.mock("@/common/components/related-links", () => ({
   RelatedLinks: () => null,
-}));
-
-// Stands in for the narrow-viewport view picker so the test can drive the same
-// setSelectedTab callback the real Radix select calls.
-vi.mock("@/common/components/responsive-tab-trigger-list", () => ({
-  ResponsiveTabTriggerList: ({
-    setSelectedTab,
-    tabOptions,
-  }: {
-    setSelectedTab: (value: string) => void;
-    tabOptions: { label: string; value: string }[];
-  }) => (
-    <div>
-      {tabOptions.map((tab) => (
-        <button
-          key={tab.value}
-          type="button"
-          onClick={() => setSelectedTab(tab.value)}
-        >
-          {`pick-${tab.value}`}
-        </button>
-      ))}
-    </div>
-  ),
 }));
 
 vi.mock("@/common/components/conversion-select", () => ({
@@ -148,6 +143,25 @@ function renderContent(onConversionChange = vi.fn()) {
 }
 
 describe("TrialBalanceContent", () => {
+  const rootOrder = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
+
+  it("lists roots in the account type order before the summary", () => {
+    renderContent();
+    const table = screen.getByRole("table", { name: "Trial Balance" });
+    expect(
+      within(table)
+        .getAllByRole("rowheader")
+        .map((cell) => cell.textContent),
+    ).toEqual([...rootOrder, "Reconciliation Difference"]);
+  });
+
+  it("lists chart tabs in the account type order", () => {
+    renderContent();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(
+      rootOrder,
+    );
+  });
+
   it.each([false, true])(
     "passes a reconciliation summary row to the hierarchy table (credits inverted=%s, w4/267)",
     (invert) => {
@@ -532,14 +546,20 @@ describe("TrialBalanceContent", () => {
   it("swaps the displayed chart when the narrow view picker changes", async () => {
     const user = userEvent.setup();
     renderContent();
+    const choose = async (name: string) => {
+      screen.getByRole("combobox", { name: "View" }).focus();
+      await user.keyboard("{Enter}");
+      (await screen.findByRole("option", { name })).focus();
+      await user.keyboard("{Enter}");
+    };
 
-    await user.click(screen.getByRole("button", { name: "pick-equity" }));
+    await choose("Equity");
 
     // Regression: the Tabs root used to be uncontrolled, so the narrow select
     // moved its own state while the assets panel stayed on screen.
     expect(screen.getByTestId("active-chart")).toHaveTextContent("Equity");
 
-    await user.click(screen.getByRole("button", { name: "pick-income" }));
+    await choose("Income");
 
     expect(screen.getByTestId("active-chart")).toHaveTextContent("Income");
   });

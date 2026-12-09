@@ -30,6 +30,7 @@ import {
   computeTrialBalanceReconciliation,
   hasTrialBalanceReconciliationDifference,
 } from "./lib/trial-balance-summary";
+import { TRIAL_BALANCE_VIEWS } from "./search";
 
 interface TrialBalanceContentProps {
   /**
@@ -97,13 +98,10 @@ export function TrialBalanceContent({
   collapsePatterns,
 }: TrialBalanceContentProps) {
   const { t } = useTranslations();
-  const tabOptions = [
-    { label: t("common.assets"), value: "assets" },
-    { label: t("common.liabilities"), value: "liabilities" },
-    { label: t("common.income"), value: "income" },
-    { label: t("common.expenses"), value: "expenses" },
-    { label: t("common.equity"), value: "equity" },
-  ];
+  const tabOptions = TRIAL_BALANCE_VIEWS.map((value) => ({
+    label: t(`common.${value}`),
+    value,
+  }));
   const { chartsVisible, toggleChartsVisible, chartsSectionId } =
     useChartsVisibility("trialBalance");
 
@@ -149,16 +147,13 @@ export function TrialBalanceContent({
 
   const hierarchyData = useMemo(
     () =>
-      hierarchies && [
-        { ...hierarchies.equity, inverted: invertIncomeLiabilitiesEquity },
-        {
-          ...hierarchies.liabilities,
-          inverted: invertIncomeLiabilitiesEquity,
-        },
-        { ...hierarchies.income, inverted: invertIncomeLiabilitiesEquity },
-        hierarchies.assets,
-        hierarchies.expenses,
-      ],
+      hierarchies &&
+      TRIAL_BALANCE_VIEWS.map((view) => {
+        const hierarchy = hierarchies[view];
+        return view === "assets" || view === "expenses"
+          ? hierarchy
+          : { ...hierarchy, inverted: invertIncomeLiabilitiesEquity };
+      }),
     [hierarchies, invertIncomeLiabilitiesEquity],
   );
 
@@ -323,6 +318,23 @@ export function TrialBalanceContent({
                   />
                 </TabsContent>
 
+                {/* Equity Tab */}
+                <TabsContent value="equity">
+                  <HierarchyVisualizationCard
+                    data={hierarchies.equity}
+                    title={t("page.trialBalance.equityHierarchy")}
+                    description={t(
+                      "page.trialBalance.equityHierarchyDescription",
+                      {
+                        ledgerName: ledgerDisplayName,
+                      },
+                    )}
+                    hierarchyTitle={t("common.equity")}
+                    inverse
+                    currency={primaryCurrency}
+                  />
+                </TabsContent>
+
                 {/* Income Tab */}
                 <TabsContent value="income">
                   <HierarchyVisualizationCard
@@ -352,23 +364,6 @@ export function TrialBalanceContent({
                       },
                     )}
                     hierarchyTitle={t("common.expenses")}
-                    currency={primaryCurrency}
-                  />
-                </TabsContent>
-
-                {/* Equity Tab */}
-                <TabsContent value="equity">
-                  <HierarchyVisualizationCard
-                    data={hierarchies.equity}
-                    title={t("page.trialBalance.equityHierarchy")}
-                    description={t(
-                      "page.trialBalance.equityHierarchyDescription",
-                      {
-                        ledgerName: ledgerDisplayName,
-                      },
-                    )}
-                    hierarchyTitle={t("common.equity")}
-                    inverse
                     currency={primaryCurrency}
                   />
                 </TabsContent>
