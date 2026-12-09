@@ -258,6 +258,7 @@ export function buildServiceLayer(input: {
       input.database.models,
       input.database.db,
       authorization,
+      input.clients.cacheHelper,
     ),
     pullRequest: new PullRequestService(
       input.clients.giteaClientFactory,

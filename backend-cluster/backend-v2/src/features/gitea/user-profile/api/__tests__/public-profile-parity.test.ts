@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { graphql } from "graphql";
@@ -13,6 +14,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import type { Identity } from "@/server/api/identity";
+import { createCacheHelper } from "@/shared/cache";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -139,6 +141,7 @@ async function fixture(
     } as never,
     {} as never,
     {} as never,
+    createCacheHelper(createCache()),
   );
   resolver = new UserProfileResolver(service);
   schemaPromise ??= buildSchema({

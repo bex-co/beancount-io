@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { USER_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import { assertNoNul } from "@/shared/assert-no-nul";
 import { assertUsernameSegment } from "@/shared/ledger-slug";
 import { publicAvatarUrl } from "@/shared/gitea-utils";
-import { assertHostPage } from "@/shared/host-page";
+import { assertHostPage, HOST_PAGE_MAX } from "@/shared/host-page";
+import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
@@ -33,6 +35,9 @@ import {
 } from "@/server/api/authorization";
 
 const FOLLOW_TIMEOUT_MS = 2_000;
+const FOLLOW_LIST_TIMEOUT_MS = 30_000;
+const socialLogger = logger.child({ module: "social-follow-list" });
+type FollowList = "followers" | "following";
 
 /** Gitea `users/{username}` returns 404 when the account does not exist. */
 export function isMissingUserLookupError(error: unknown): boolean {
@@ -78,6 +83,7 @@ export class UserProfileService implements IUserProfileService {
     private readonly models: Pick<IModels, "user">,
     private readonly db: DbExecutor,
     private readonly authorization: IAuthorizationService,
+    private readonly cache: Pick<CacheHelper, "get" | "getOrSet" | "set">,
   ) {}
 
   /**
@@ -261,6 +267,7 @@ export class UserProfileService implements IUserProfileService {
       await giteaClient.user.userCurrentPutFollow(username, {
         format: "json",
       });
+      await this.invalidateFollowLists(username, currentUser?.ledger_username);
 
       return {
         success: true,
@@ -309,6 +316,7 @@ export class UserProfileService implements IUserProfileService {
     }
 
     await giteaClient.user.userCurrentPutFollow(username, { signal });
+    await this.invalidateFollowLists(username, currentUser?.ledger_username);
   }
 
   /**
@@ -333,6 +341,10 @@ export class UserProfileService implements IUserProfileService {
       await giteaClient.user.userCurrentDeleteFollow(username, {
         format: "json",
       });
+      await this.invalidateFollowLists(
+        username,
+        await this.getCurrentGiteaUsername(identity.userId),
+      );
 
       return {
         success: true,
@@ -361,26 +373,7 @@ export class UserProfileService implements IUserProfileService {
     page = 1,
     limit = 20,
   ): Promise<UserListResponse> {
-    assertUsernameSegment(username, "username");
-    // Outside the try: a refusal is not an upstream failure (w23-routine/038).
-    assertHostPage(page, limit);
-    try {
-      const giteaClient = this.giteaClientFactory.getAdminApiClient();
-      const response = await giteaClient.users.userListFollowers(
-        username,
-        { page, limit },
-        { format: "json" },
-      );
-
-      const users = response.data || [];
-      return {
-        users: users.map((user) => this.transformUserListItem(user)),
-        total: users.length,
-      };
-    } catch (error) {
-      logger.error("Failed to fetch followers", { username, error });
-      return { users: [], total: 0 };
-    }
+    return this.getFollowPage("followers", username, page, limit);
   }
 
   /**
@@ -396,26 +389,99 @@ export class UserProfileService implements IUserProfileService {
     page = 1,
     limit = 20,
   ): Promise<UserListResponse> {
+    return this.getFollowPage("following", username, page, limit);
+  }
+
+  private async getFollowPage(
+    kind: FollowList,
+    username: string,
+    page: number,
+    limit: number,
+  ): Promise<UserListResponse> {
     assertUsernameSegment(username, "username");
     // Outside the try: a refusal is not an upstream failure (w23-routine/038).
     assertHostPage(page, limit);
     try {
-      const giteaClient = this.giteaClientFactory.getAdminApiClient();
-      const response = await giteaClient.users.userListFollowing(
-        username,
-        { page, limit },
-        { format: "json" },
+      const revision = await this.cache.get<string>(
+        CACHE_KEYS.social.followListRevision(kind, username),
       );
-
-      const users = response.data || [];
-      return {
-        users: users.map((user) => this.transformUserListItem(user)),
-        total: users.length,
-      };
+      const snapshot = await this.cache.getOrSet(
+        CACHE_KEYS.social.followList(kind, username, revision),
+        TTL.MIN_1,
+        () => this.readFollowList(kind, username),
+      );
+      const start = (page - 1) * limit;
+      const users = snapshot.slice(start, start + limit);
+      return { users, total: users.length };
     } catch (error) {
-      logger.error("Failed to fetch following", { username, error });
+      socialLogger.error("Failed to fetch social list", { kind, error });
       return { users: [], total: 0 };
     }
+  }
+
+  private async readFollowList(kind: FollowList, username: string) {
+    const client = this.giteaClientFactory.getAdminApiClient();
+    const fetchPage =
+      kind === "followers"
+        ? client.users.userListFollowers
+        : client.users.userListFollowing;
+    const signal = AbortSignal.timeout(FOLLOW_LIST_TIMEOUT_MS);
+    const users = new Map<string, UserListItem>();
+    let expected: number | undefined;
+    let rows = 0;
+
+    // Gitea's follow queries have no ORDER BY. Smaller windows can overlap
+    // as the database switches plans, so page the sorted list here (w5/1494).
+    for (let page = 1; ; page++) {
+      const response = await fetchPage(
+        username,
+        { page, limit: HOST_PAGE_MAX },
+        { format: "json", signal },
+      );
+      const batch = response.data ?? [];
+      const count = Number(response.headers?.get("X-Total-Count") ?? NaN);
+      if (Number.isSafeInteger(count) && count >= 0) expected = count;
+      for (const user of batch) {
+        const login = user.login?.toLowerCase();
+        if (login && !users.has(login)) {
+          users.set(login, this.transformUserListItem(user));
+        }
+      }
+      rows += batch.length;
+      if (
+        batch.length < HOST_PAGE_MAX ||
+        (expected !== undefined && rows >= expected)
+      ) {
+        break;
+      }
+    }
+
+    if (expected !== undefined && users.size < expected) {
+      socialLogger.warn(
+        "Gitea social list has fewer distinct users than reported",
+        {
+          kind,
+          expected,
+          distinct: users.size,
+        },
+      );
+    }
+    return [...users.keys()].sort().map((login) => users.get(login)!);
+  }
+
+  private async invalidateFollowLists(
+    followed: string,
+    follower: string | null | undefined,
+  ): Promise<void> {
+    // Rotate the revision so a read that started before the write cannot
+    // refill the current list. Revisions outlive the snapshots they replace.
+    const revision = randomUUID();
+    const keys = [CACHE_KEYS.social.followListRevision("followers", followed)];
+    if (follower)
+      keys.push(CACHE_KEYS.social.followListRevision("following", follower));
+    await Promise.all(
+      keys.map((key) => this.cache.set(key, revision, TTL.MIN_5)),
+    );
   }
 
   /**

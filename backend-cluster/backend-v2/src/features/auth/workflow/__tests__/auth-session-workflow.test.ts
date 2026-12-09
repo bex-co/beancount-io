@@ -1,4 +1,6 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
+import { createCacheHelper } from "@/shared/cache";
 import {
   fakeRedisCounter as mockFakeRedisCounter,
   fakeRedisCounterState,
@@ -138,6 +140,7 @@ function createFixture() {
       models as never,
       db as never,
       authorization,
+      createCacheHelper(createCache()),
     ),
     models as never,
     db as never,

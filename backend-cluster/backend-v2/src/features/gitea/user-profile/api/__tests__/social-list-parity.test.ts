@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { graphql } from "graphql";
@@ -12,6 +13,8 @@ import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
+import { createCacheHelper } from "@/shared/cache";
+import { HOST_PAGE_MAX } from "@/shared/host-page";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity = {
@@ -104,6 +107,7 @@ async function fixture(outage = false, upstreamUsers = users, asOwner = false) {
     {} as never,
     {} as never,
     {} as never,
+    createCacheHelper(createCache()),
   );
   resolver = new UserProfileResolver(service);
   schemaPromise ??= buildSchema({
@@ -234,14 +238,21 @@ describe("public social lists across real REST, GraphQL, and MCP adapters", () =
   it.each(SOCIAL_READS)(
     "$name preserves default and explicit pages",
     async (read) => {
-      const f = await fixture();
+      const f = await fixture(false, [...users].reverse());
       try {
-        expect(await f.compare(read)).toMatchObject({ total: 3 });
-        expect(f.fetchPage.mock.calls.map(([, , opts]) => opts)).toEqual([
-          { page: 1, limit: 20 },
-          { page: 1, limit: 20 },
-          { page: 1, limit: 20 },
-        ]);
+        const first = await f.compare(read);
+        expect(first).toMatchObject({ total: 3 });
+        const stars = read.path === "starred-repositories";
+        if (!stars) {
+          expect(
+            first.users.map((user: { username: string }) => user.username),
+          ).toEqual(["alice", "bob", "carol"]);
+        }
+        expect(f.fetchPage.mock.calls.map(([, , opts]) => opts)).toEqual(
+          stars
+            ? Array.from({ length: 3 }, () => ({ page: 1, limit: 20 }))
+            : [{ page: 1, limit: HOST_PAGE_MAX }],
+        );
         const page = await f.compare(read, 2, 1);
         expect(page).toMatchObject({ total: 1 });
         expect(
@@ -250,6 +261,7 @@ describe("public social lists across real REST, GraphQL, and MCP adapters", () =
             : page.users[0].username,
         ).toBe(read.path === "starred-repositories" ? "sample" : "bob");
         expect(await f.compare(read, 9, 1)).toMatchObject({ total: 0 });
+        if (!stars) expect(f.fetchPage).toHaveBeenCalledTimes(1);
       } finally {
         await f.close();
       }

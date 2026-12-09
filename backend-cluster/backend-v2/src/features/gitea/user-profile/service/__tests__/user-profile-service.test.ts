@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
 import {
   isMissingUserLookupError,
   UserProfileService,
@@ -18,6 +19,13 @@ import {
   createMockGiteaActivity,
 } from "./test-fixtures";
 import type { Repository } from "@/features/gitea/client/gitea-api";
+import { HOST_PAGE_MAX } from "@/shared/host-page";
+import { createCacheHelper } from "@/shared/cache";
+
+const FIRST_HOST_PAGE = { page: 1, limit: HOST_PAGE_MAX };
+const HOST_READ = { format: "json", signal: expect.any(AbortSignal) };
+type HostWindow = { page: number; limit: number };
+type HostListCall = [username: string, options: HostWindow];
 
 /** The profile's repository read: the owner's 50 most recently updated. */
 const PROFILE_REPO_SEARCH = {
@@ -73,6 +81,7 @@ describe("UserProfileService", () => {
       mockModels as never,
       {} as never,
       { authorizeOrThrow } as never,
+      createCacheHelper(createCache()),
     );
   });
 
@@ -98,8 +107,8 @@ describe("UserProfileService", () => {
           return (await service.getUserProfile("testuser")).profile;
         const result =
           kind === "followers"
-            ? await service.getUserFollowers("testuser", 2, 20)
-            : await service.getUserFollowing("testuser", 2, 20);
+            ? await service.getUserFollowers("testuser")
+            : await service.getUserFollowing("testuser");
         expect(result.total).toBe(1);
         expect(result.users[0]).toMatchObject({
           username: "testuser",
@@ -111,8 +120,8 @@ describe("UserProfileService", () => {
             : mockGiteaClient.users.userListFollowing;
         expect(fetchPage).toHaveBeenCalledWith(
           "testuser",
-          { page: 2, limit: 20 },
-          { format: "json" },
+          FIRST_HOST_PAGE,
+          HOST_READ,
         );
         return result.users[0];
       }
@@ -172,6 +181,166 @@ describe("UserProfileService", () => {
       expect(mockGiteaClient.users[upstream]).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["getUserFollowers", "userListFollowers"],
+    ["getUserFollowing", "userListFollowing"],
+  ] as const)(
+    "%s gives disjoint pages and caches one stable list regardless of the requested window",
+    async (method, upstream) => {
+      const names = Array.from(
+        { length: 63 },
+        (_, index) =>
+          `${index % 2 === 0 ? "Ada" : "bob"}-${String(index).padStart(2, "0")}`,
+      );
+      const supplied = [...names]
+        .reverse()
+        .map((login) => createMockGiteaUser({ login }));
+      const read = mockGiteaClient.users[upstream];
+      read.mockImplementation(
+        async (_username: string, { page, limit }: HostWindow) => {
+          // The host's smaller windows can repeat records instead of advancing.
+          const offset = limit === HOST_PAGE_MAX ? (page - 1) * limit : 0;
+          return {
+            data: supplied.slice(offset, offset + limit),
+            headers: new Headers({ "X-Total-Count": String(supplied.length) }),
+          };
+        },
+      );
+      const expected = [...names].sort((left, right) =>
+        left.toLowerCase().localeCompare(right.toLowerCase()),
+      );
+      for (const limit of [20, 50, 1]) {
+        const actual: string[] = [];
+        for (let page = 1; page <= Math.ceil(expected.length / limit); page++) {
+          const result = await service[method]("testuser", page, limit);
+          expect(result.total).toBe(result.users.length);
+          actual.push(...result.users.map((user) => user.username));
+        }
+        expect(actual).toEqual(expected);
+        expect(await service[method]("TESTUSER", 70, limit)).toEqual({
+          users: [],
+          total: 0,
+        });
+      }
+      expect(
+        read.mock.calls.map(([, options]: HostListCall) => options),
+      ).toEqual([
+        { page: 1, limit: HOST_PAGE_MAX },
+        { page: 2, limit: HOST_PAGE_MAX },
+      ]);
+    },
+  );
+
+  it("keeps a late pre-follow read out of the new snapshot and refreshes both directions", async () => {
+    const follower = createMockGiteaUser({ login: "CurrentUser" });
+    const followed = createMockGiteaUser({ login: "TargetUser" });
+    const followers = mockGiteaClient.users.userListFollowers;
+    const following = mockGiteaClient.users.userListFollowing;
+    let startRead!: () => void;
+    let finishRead!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startRead = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      finishRead = resolve;
+    });
+    followers.mockImplementationOnce(async () => {
+      startRead();
+      await release;
+      return { data: [] };
+    });
+    following.mockResolvedValue({ data: [] });
+    mockModels.user.getById.mockResolvedValue(
+      createMockUser({ ledger_username: follower.login }),
+    );
+    mockGetUserApiClient.mockResolvedValue(mockGiteaClient);
+    mockGiteaClient.user.userCurrentPutFollow.mockImplementation(async () => {
+      followers.mockResolvedValue({ data: [follower] });
+      following.mockResolvedValue({ data: [followed] });
+    });
+    mockGiteaClient.user.userCurrentDeleteFollow.mockImplementation(
+      async () => {
+        followers.mockResolvedValue({ data: [] });
+        following.mockResolvedValue({ data: [] });
+      },
+    );
+
+    const oldRead = service.getUserFollowers("TARGETUSER");
+    try {
+      await started;
+      expect((await service.getUserFollowing("currentuser")).total).toBe(0);
+      const identity = mockContext.getCurrentIdentity();
+      expect(await service.followUser("TargetUser", identity)).toMatchObject({
+        success: true,
+      });
+      expect(
+        (await service.getUserFollowers("targetuser")).users,
+      ).toMatchObject([{ username: follower.login }]);
+      expect(
+        (await service.getUserFollowing("currentuser")).users,
+      ).toMatchObject([{ username: followed.login }]);
+      finishRead();
+      expect((await oldRead).total).toBe(0);
+      expect((await service.getUserFollowers("TARGETUSER")).total).toBe(1);
+      expect(followers).toHaveBeenCalledTimes(2);
+      expect(await service.unfollowUser("TargetUser", identity)).toMatchObject({
+        success: true,
+      });
+      expect((await service.getUserFollowers("targetuser")).total).toBe(0);
+      expect((await service.getUserFollowing("currentuser")).total).toBe(0);
+    } finally {
+      finishRead();
+    }
+  });
+
+  it("deduplicates case variants even when two large host pages overlap", async () => {
+    const names = Array.from(
+      { length: HOST_PAGE_MAX },
+      (_, index) => `reader-${index}`,
+    );
+    const read = mockGiteaClient.users.userListFollowers;
+    const headers = new Headers({ "X-Total-Count": String(HOST_PAGE_MAX + 2) });
+    read.mockResolvedValueOnce({
+      data: names.map((login) => createMockGiteaUser({ login })),
+      headers,
+    });
+    read.mockResolvedValueOnce({
+      data: [
+        createMockGiteaUser({ login: names[0].toUpperCase() }),
+        createMockGiteaUser({ login: "zebra" }),
+      ],
+      headers,
+    });
+    const first = await service.getUserFollowers("testuser", 1, HOST_PAGE_MAX);
+    const last = await service.getUserFollowers("testuser", 2, HOST_PAGE_MAX);
+    expect(first.users.map((user) => user.username)).toEqual(names.sort());
+    expect(last.users).toMatchObject([{ username: "zebra" }]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a partially loaded list after a host failure and retries from the first page", async () => {
+    const read = mockGiteaClient.users.userListFollowing;
+    read.mockResolvedValueOnce({
+      data: Array.from({ length: HOST_PAGE_MAX }, (_, index) =>
+        createMockGiteaUser({ login: `reader-${index}` }),
+      ),
+    });
+    read.mockRejectedValueOnce(new Error("upstream page failed"));
+    read.mockResolvedValueOnce({
+      data: [createMockGiteaUser({ login: "recovered" })],
+    });
+    expect(await service.getUserFollowing("testuser")).toEqual({
+      users: [],
+      total: 0,
+    });
+    expect((await service.getUserFollowing("testuser")).users).toMatchObject([
+      { username: "recovered" },
+    ]);
+    expect(
+      read.mock.calls.map(([, options]: HostListCall) => options.page),
+    ).toEqual([1, 2, 1]);
+  });
 
   describe("getUserProfile", () => {
     it("refuses a NUL in the username as BAD_USER_INPUT before any upstream call", async () => {
@@ -1024,8 +1193,8 @@ describe("UserProfileService", () => {
 
       expect(mockGiteaClient.users.userListFollowers).toHaveBeenCalledWith(
         "testuser",
-        { page: 1, limit: 20 },
-        { format: "json" },
+        FIRST_HOST_PAGE,
+        HOST_READ,
       );
       expect(result.users).toHaveLength(2);
       expect(result.users[0]).toMatchObject({
@@ -1061,32 +1230,19 @@ describe("UserProfileService", () => {
       });
     });
 
-    it("should use default pagination parameters", async () => {
+    it("defaults to returning the first twenty from the host's larger window", async () => {
       mockGiteaClient.users.userListFollowers.mockResolvedValue({
-        data: [],
+        data: Array.from({ length: 25 }, (_, index) =>
+          createMockGiteaUser({ login: `follower-${index}` }),
+        ),
       } as any);
 
-      await service.getUserFollowers("testuser");
+      const first = await service.getUserFollowers("testuser");
+      const second = await service.getUserFollowers("testuser", 2);
 
-      expect(mockGiteaClient.users.userListFollowers).toHaveBeenCalledWith(
-        "testuser",
-        { page: 1, limit: 20 },
-        { format: "json" },
-      );
-    });
-
-    it("should use custom pagination parameters", async () => {
-      mockGiteaClient.users.userListFollowers.mockResolvedValue({
-        data: [],
-      } as any);
-
-      await service.getUserFollowers("testuser", 2, 50);
-
-      expect(mockGiteaClient.users.userListFollowers).toHaveBeenCalledWith(
-        "testuser",
-        { page: 2, limit: 50 },
-        { format: "json" },
-      );
+      expect(first.total).toBe(20);
+      expect(second.total).toBe(5);
+      expect(mockGiteaClient.users.userListFollowers).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1109,8 +1265,8 @@ describe("UserProfileService", () => {
 
       expect(mockGiteaClient.users.userListFollowing).toHaveBeenCalledWith(
         "testuser",
-        { page: 1, limit: 20 },
-        { format: "json" },
+        FIRST_HOST_PAGE,
+        HOST_READ,
       );
       expect(result.users).toHaveLength(2);
       expect(result.users[0]).toMatchObject({
@@ -1156,20 +1312,6 @@ describe("UserProfileService", () => {
 
       expect(mockGiteaClient.users.userListFollowing).toHaveBeenCalled();
       expect(result.users).toHaveLength(1);
-    });
-
-    it("should use custom pagination parameters", async () => {
-      mockGiteaClient.users.userListFollowing.mockResolvedValue({
-        data: [],
-      } as any);
-
-      await service.getUserFollowing("testuser", 3, 10);
-
-      expect(mockGiteaClient.users.userListFollowing).toHaveBeenCalledWith(
-        "testuser",
-        { page: 3, limit: 10 },
-        { format: "json" },
-      );
     });
   });
 

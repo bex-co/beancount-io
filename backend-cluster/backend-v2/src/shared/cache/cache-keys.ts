@@ -106,6 +106,13 @@ export const CACHE_KEYS = {
     giteaRepoListByUser: (userId: string) => `feed:gitea:repolist:${userId}`,
   },
 
+  social: {
+    followList: (kind: string, username: string, revision = "initial") =>
+      `social:follow_list:${kind}:${username.toLowerCase()}:${revision}`,
+    followListRevision: (kind: string, username: string) =>
+      `social:follow_list_revision:${kind}:${username.toLowerCase()}`,
+  },
+
   /**
    * Sitemap caches (growth feature).
    *
