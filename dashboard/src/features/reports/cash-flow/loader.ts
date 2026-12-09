@@ -11,7 +11,7 @@ import {
 import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
 import { cashActivityFilter } from "./lib/cash-eligibility";
 import { cashAccountMembership, toAccountMetaMap } from "./lib/model";
-import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
+import { loaderReportConversion } from "../lib/report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
 export const cashFlowLoader: RouteLoader<
@@ -46,7 +46,16 @@ export const cashFlowLoader: RouteLoader<
   );
   const directives = accounts?.data?.getLedgerAccountDirectives;
   if (!directives) return;
-  const options = ledger?.data?.getLedger?.options;
+  const ledgerData = ledger?.data?.getLedger;
+  const options = ledgerData?.options;
+  const conversion = await whileOnPage(signal, () =>
+    loaderReportConversion(
+      context.client,
+      ledgerId,
+      deps.conversion,
+      ledgerData ?? null,
+    ),
+  );
   // A reader who left while membership loaded gets no activity read (w3-routine/680).
   await whileOnPage(signal, () =>
     Promise.allSettled([
@@ -65,7 +74,7 @@ export const cashFlowLoader: RouteLoader<
           ),
           time: deps.time,
           interval,
-          conversion: storedReportConversion(ledgerId),
+          conversion,
           ...cashFlowRootVariables(options),
         },
       }),

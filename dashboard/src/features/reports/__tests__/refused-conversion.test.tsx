@@ -17,7 +17,7 @@ import BalanceSheetPage from "@/features/reports/balance-sheet";
 import CashFlowPage from "@/features/reports/cash-flow";
 import IncomeStatementPage from "@/features/reports/income-statement";
 import TrialBalancePage from "@/features/reports/trial-balance";
-import { reportConversionCookieKey } from "@/features/reports/components/use-report-conversion";
+import { reportConversionCookieKey } from "@/features/reports/lib/report-conversion";
 
 /**
  * w3-routine/688. The dashboard offers every currency a ledger's

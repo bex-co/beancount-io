@@ -15,7 +15,10 @@ export const Route = createFileRoute(
     </StatementBranchChoices>
   ),
   validateSearch: (search) => viewSearchSchema.parse(search),
-  loaderDeps: ({ search }) => ledgerFilterLoaderDeps(search),
+  loaderDeps: ({ search }) => ({
+    ...ledgerFilterLoaderDeps(search),
+    conversion: search.conversion,
+  }),
   loader: trialBalanceLoader,
   head: (args) => createLedgerHead(args, "ledgerTrialBalance"),
 });

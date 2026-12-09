@@ -59,6 +59,7 @@ export default function LedgerBalanceSheetPage() {
     "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
   );
   const [conversion, setConversion] = useReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
     ledgerId,
     conversionCurrencies,
   );

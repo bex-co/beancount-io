@@ -1,4 +1,5 @@
 import { createViewSearchSchema } from "@/common/lib/navigation/view-search";
+import { reportConversionSearchSchema } from "../lib/report-conversion";
 
 /** The report's chart tabs, in tab order. */
 export const CASH_FLOW_VIEWS = ["netCashFlow", "byActivity"] as const;
@@ -15,4 +16,4 @@ export const DEFAULT_VIEW: CashFlowViewsView = "netCashFlow";
  */
 export const viewSearchSchema = createViewSearchSchema(CASH_FLOW_VIEWS, {
   interval: true,
-});
+}).and(reportConversionSearchSchema);

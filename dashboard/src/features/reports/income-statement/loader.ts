@@ -7,7 +7,7 @@ import {
   GetLedgerIncomeStatementDocument,
   GetLedgerStatementAccountsDocument,
 } from "@/graphql/definitions";
-import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
+import { loaderReportConversion } from "../lib/report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
 export const incomeStatementLoader: RouteLoader<
@@ -16,8 +16,11 @@ export const incomeStatementLoader: RouteLoader<
   ReportLoaderDeps
 > = async ({ params, context, deps, abortController: { signal } }) => {
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
-  const interval = await whileOnPage(signal, () =>
-    loaderReportInterval(context.client, ledgerId, deps.interval),
+  const [interval, conversion] = await whileOnPage(signal, () =>
+    Promise.all([
+      loaderReportInterval(context.client, ledgerId, deps.interval),
+      loaderReportConversion(context.client, ledgerId, deps.conversion),
+    ]),
   );
   await whileOnPage(signal, () =>
     Promise.allSettled([
@@ -29,7 +32,7 @@ export const incomeStatementLoader: RouteLoader<
           filter: deps.filter,
           time: deps.time,
           interval,
-          conversion: storedReportConversion(ledgerId),
+          conversion,
         },
       }),
       context.client.query({

@@ -33,13 +33,23 @@ import { trialBalanceLoader } from "../../trial-balance/loader";
 import {
   reportConversionCookieKey,
   storedReportConversion,
-  useReportConversion,
-} from "../use-report-conversion";
+} from "../../lib/report-conversion";
+import { useReportConversion as useRouteReportConversion } from "../use-report-conversion";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
 const runtime = vi.hoisted(() => ({ side: "client" as "client" | "server" }));
+const router = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  navigate: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useSearch: () => router.search,
+  useNavigate: () => router.navigate,
+}));
 // Vitest does not run Start's isomorphic compiler. Dispatch only its two
 // implementations here; the cookie adapter, js-cookie, request context,
 // TanStack/H3 cookie parser, hook, and report loaders remain real.
@@ -59,6 +69,14 @@ const OTHER_LEDGER = "open_ledger/another-example";
 const roots: Root[] = [];
 const containers: HTMLElement[] = [];
 
+function useReportConversion(ledgerId: string, currencies: readonly string[]) {
+  return useRouteReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
+    ledgerId,
+    currencies,
+  );
+}
+
 afterEach(() => {
   cleanup();
   roots.splice(0).forEach((root) => act(() => root.unmount()));
@@ -67,6 +85,8 @@ afterEach(() => {
     Cookies.remove(key, { path: "/" }),
   );
   runtime.side = "client";
+  router.search = {};
+  router.navigate.mockClear();
   vi.restoreAllMocks();
 });
 
@@ -140,18 +160,35 @@ async function prefetchReports(
   header: string,
   ledgerId = LEDGER,
   expectCostReference = false,
+  conversion?: string,
+  currencies = ["USD"],
 ) {
   const query = vi.fn(
-    async (options: { query: unknown; variables?: Record<string, unknown> }) =>
-      options.query === GetLedgerCashFlowAccountsDocument
-        ? {
-            data: {
-              getLedgerAccountDirectives: [
-                { account: "Assets:US:BofA:Checking", meta: null },
-              ],
+    async (options: {
+      query: unknown;
+      variables?: Record<string, unknown>;
+    }) => {
+      if (options.query === GetLedgerDocument) {
+        return {
+          data: {
+            getLedger: {
+              options: { operatingCurrency: currencies },
+              favaOptions: { conversionCurrencies: [] },
             },
-          }
-        : { data: {} },
+          },
+        };
+      }
+      if (options.query === GetLedgerCashFlowAccountsDocument) {
+        return {
+          data: {
+            getLedgerAccountDirectives: [
+              { account: "Assets:US:BofA:Checking", meta: null },
+            ],
+          },
+        };
+      }
+      return { data: {} };
+    },
   );
   const [ledgerOwner, ledgerName] = ledgerId.split("/");
   const input: Parameters<typeof balanceSheetLoader>[0] = {
@@ -162,6 +199,7 @@ async function prefetchReports(
       filter: "currency:USD",
       time: "2017-09",
       interval: "monthly",
+      ...(conversion === undefined ? {} : { conversion }),
     },
     abortController: new AbortController(),
     preload: false,
@@ -208,6 +246,19 @@ async function prefetchReports(
 }
 
 describe("report conversion across the browser/server cookie boundary", () => {
+  it("prefetches the URL conversion ahead of the saved conversion", async () => {
+    const header = `${encodeURIComponent(reportConversionCookieKey(LEDGER))}=units`;
+    expect(await prefetchReports(header, LEDGER, true, "at_value")).toEqual([
+      "at_value",
+      "at_value",
+      "at_value",
+      "at_value",
+      "at_cost",
+    ]);
+    router.search = { conversion: "at_value" };
+    expect(await serverConversion(header)).toBe("at_value");
+  });
+
   it("hydrates a browser-written Units choice without replacing server markup and prefetches matching reports", async () => {
     const set = vi.spyOn(Cookies, "set");
     const page = renderHook(() => useReportConversion(LEDGER, ["USD"]));
@@ -343,7 +394,7 @@ describe("report conversion across the browser/server cookie boundary", () => {
     },
   );
 
-  it("validates the stored primary currency while retaining the loader's documented prefetch behavior", async () => {
+  it("validates the stored currency against the ledger in the loader and on the page", async () => {
     Cookies.set(reportConversionCookieKey(LEDGER), "EUR");
     expect(
       renderHook(() => useReportConversion(LEDGER, ["EUR"])).result.current[0],
@@ -357,15 +408,12 @@ describe("report conversion across the browser/server cookie boundary", () => {
     expect(await serverConversion(document.cookie, LEDGER, ["USD"])).toBe(
       "at_cost",
     );
-    // Loaders do not know the primary currency yet; safe currency names pass
-    // through for prefetch, and the mounted page validates the offered choice.
-    expect(await prefetchReports(document.cookie, LEDGER, true)).toEqual([
-      "EUR",
-      "EUR",
-      "EUR",
-      "EUR",
-      "at_cost",
-    ]);
+    expect(
+      await prefetchReports(document.cookie, LEDGER, true, undefined, ["EUR"]),
+    ).toEqual(["EUR", "EUR", "EUR", "EUR", "at_cost"]);
+    expect(
+      await prefetchReports(document.cookie, LEDGER, false, "BOGUS"),
+    ).toEqual(["at_cost", "at_cost", "at_cost", "at_cost"]);
   });
 
   it.each(["", "at_cost) { x }", "units; extra", "x".repeat(25)])(

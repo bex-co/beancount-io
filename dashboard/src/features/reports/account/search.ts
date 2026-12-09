@@ -5,6 +5,7 @@ import {
   isOneOfViews,
   parseIntervalSearch,
 } from "@/common/lib/navigation/view-search";
+import { reportConversionSearchSchema } from "../lib/report-conversion";
 
 /** Highest account-journal offset a URL may request (20-row pages). */
 export const ACCOUNT_JOURNAL_MAX_OFFSET = 1_000_000;
@@ -58,4 +59,5 @@ export const accountJournalSearchSchema = z
       ...(isOneOfViews(ACCOUNT_VIEWS, view) ? { view } : {}),
       ...(chosenInterval ? { interval: chosenInterval } : {}),
     };
-  });
+  })
+  .and(reportConversionSearchSchema);

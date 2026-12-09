@@ -27,7 +27,7 @@ import { createLocalization } from "@/i18n/init";
 import en from "@/i18n/locales/en";
 import de from "@/i18n/locales/de";
 import { LocalizationProvider } from "@/i18n/provider";
-import { reportConversionCookieKey } from "../../components/use-report-conversion";
+import { reportConversionCookieKey } from "../../lib/report-conversion";
 import {
   cashTransferPayload,
   convertedSalePayload,

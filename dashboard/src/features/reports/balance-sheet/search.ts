@@ -1,4 +1,5 @@
 import { createViewSearchSchema } from "@/common/lib/navigation/view-search";
+import { reportConversionSearchSchema } from "../lib/report-conversion";
 
 /** The report's chart tabs, in tab order. */
 export const BALANCE_SHEET_VIEWS = [
@@ -23,4 +24,4 @@ export const DEFAULT_VIEW: BalanceSheetViewsView = "netWorth";
  */
 export const viewSearchSchema = createViewSearchSchema(BALANCE_SHEET_VIEWS, {
   interval: true,
-});
+}).and(reportConversionSearchSchema);

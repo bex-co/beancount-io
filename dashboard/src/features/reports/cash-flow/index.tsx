@@ -83,6 +83,7 @@ export default function LedgerCashFlowPage() {
     "/ledger/$ledgerOwner/$ledgerName/cash-flow",
   );
   const [conversion, setConversion] = useReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/cash-flow",
     ledgerId,
     conversionCurrencies,
   );

@@ -65,6 +65,7 @@ export default function LedgerIncomeStatementPage() {
     "/ledger/$ledgerOwner/$ledgerName/income-statement",
   );
   const [conversion, setConversion] = useReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/income-statement",
     ledgerId,
     conversionCurrencies,
   );

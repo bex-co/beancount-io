@@ -46,6 +46,7 @@ export default function TrialBalancePage() {
     ledgerData,
   } = useLedger();
   const [conversion, setConversion] = useReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/trial-balance",
     ledgerId,
     conversionCurrencies,
   );

@@ -512,6 +512,7 @@ export default function AccountPage() {
   );
   const fiscalYearEnd = useFiscalYearEnd();
   const [conversion, setConversion] = useReportConversion(
+    "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
     ledgerId,
     conversionCurrencies,
   );

@@ -14,18 +14,20 @@ import { parseIntervalSearch } from "./view-search";
 
 export interface ReportLoaderDeps extends LedgerSearchParams {
   interval: ChartInterval;
+  conversion?: string;
 }
 
-/**
- * The shared filters plus the selected interval, so a report's server read
- * groups the same way as the page query it prefetches for (w4/m57).
- */
+/** Use the report URL's filters, interval and conversion when prefetching. */
 export function reportIntervalLoaderDeps(search: {
   interval?: unknown;
+  conversion?: string;
 }): ReportLoaderDeps {
   return {
     ...ledgerFilterLoaderDeps(search),
     interval: parseIntervalSearch(search.interval) ?? DEFAULT_CHART_INTERVAL,
+    ...(search.conversion === undefined
+      ? {}
+      : { conversion: search.conversion }),
   };
 }
 

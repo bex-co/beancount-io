@@ -4,6 +4,7 @@ import {
   isOneOfViews,
   parseIntervalSearch,
 } from "@/common/lib/navigation/view-search";
+import { reportConversionSearchSchema } from "../lib/report-conversion";
 
 /** The report's chart tabs, in tab order. */
 export const INCOME_STATEMENT_VIEWS = [
@@ -48,4 +49,5 @@ export const incomeStatementSearchSchema = z
       mode: isOneOfViews(CHART_MODES, mode) ? mode : undefined,
       interval: parseIntervalSearch(interval),
     }),
-  );
+  )
+  .and(reportConversionSearchSchema);
