@@ -66,6 +66,7 @@ function load(): () => Node {
     black80: "#444",
     black10: "#eee",
     controlFill: "#f5f5f5",
+    controlBorder: "#858777",
     controlPlaceholder: "#888",
   };
   const modules: Record<string, unknown> = {

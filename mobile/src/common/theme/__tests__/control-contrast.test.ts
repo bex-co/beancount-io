@@ -285,6 +285,8 @@ describe("the Switch's off track", () => {
 // w23-routine/311: five interactive controls drew their sole boundary with
 // hairline ramp tokens (`black20`/`black40`/`black60`, 1.18–1.78:1 in light,
 // and `black20` at 2.50:1 in dark) instead of `controlBorder`.
+// w23-routine/312: Browse ledgers (`LedgerSelectionScreen`) drew `styles.search`
+// with `controlFill` alone (1.10:1 light / 1.21:1 dark) and no border at all.
 type BorderCase = {
   name: string;
   file: string;
@@ -336,6 +338,12 @@ const CONTROL_BORDER_CASES: BorderCase[] = [
     styles: ["postingAutoTag", "postingAutoTagActive"],
     surface: "controlSelected",
   },
+  {
+    name: "LedgerSelectionScreen search field",
+    file: "screens/ledger-selection/index.tsx",
+    styles: ["search"],
+    surface: "white",
+  },
 ];
 
 const stub: unknown = new Proxy(function () {}, {
@@ -349,7 +357,7 @@ const stub: unknown = new Proxy(function () {}, {
 
 function loadGetStyles(
   relativeFile: string,
-): (theme: unknown) => Record<string, Record<string, string>> {
+): (theme: unknown) => Record<string, Record<string, string | number>> {
   const exports: Record<string, unknown> = {};
   const source = ts.transpileModule(
     fs.readFileSync(
@@ -379,7 +387,7 @@ function loadGetStyles(
   });
   return exports.__getStyles as (
     theme: unknown,
-  ) => Record<string, Record<string, string>>;
+  ) => Record<string, Record<string, string | number>>;
 }
 
 describe("interactive control borders", () => {
@@ -392,12 +400,19 @@ describe("interactive control borders", () => {
         const merged = Object.assign(
           {},
           ...testCase.styles.map((key) => allStyles[key]),
-        ) as Record<string, string>;
+        ) as Record<string, string | number>;
         const surface = theme[testCase.surface] as string;
+        expect(Number(merged.borderWidth) > 0).toBe(true);
         expect(merged.borderColor).toBe(theme.controlBorder);
-        expect(contrastRatio(merged.borderColor, surface) >= NON_TEXT_BAR).toBe(
-          true,
-        );
+        expect(
+          contrastRatio(String(merged.borderColor), surface) >= NON_TEXT_BAR,
+        ).toBe(true);
+        if (typeof merged.backgroundColor === "string") {
+          expect(
+            contrastRatio(String(merged.borderColor), merged.backgroundColor) >=
+              NON_TEXT_BAR,
+          ).toBe(true);
+        }
       });
     }
   }

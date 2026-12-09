@@ -74,6 +74,8 @@ const getStyles = (theme: ColorTheme) =>
       // Merchants keep this gap (w21/002). A row gap mirrors under RTL.
       gap: space.sm,
       borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.controlBorder,
       backgroundColor: theme.controlFill,
     },
     input: {
