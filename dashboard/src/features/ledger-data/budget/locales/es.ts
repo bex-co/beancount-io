@@ -82,32 +82,32 @@ const esBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "¿Eliminar la directiva de presupuesto {interval} de {amount} para {account} con efecto {date}? Esto elimina una sola entrada de presupuesto y no se puede deshacer.",
+      "¿Eliminar la directiva presupuestaria {interval} de {amount} para {account} con efecto {date}? Esto elimina una sola entrada de presupuesto y no se puede deshacer.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Diario",
+    message: "diaria",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Semanal",
+    message: "semanal",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Mensual",
+    message: "mensual",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Trimestral",
+    message: "trimestral",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Anual",
+    message: "anual",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

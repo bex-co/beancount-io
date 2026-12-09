@@ -87,27 +87,27 @@ const skBudget: Record<string, TranslationEntry> = {
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Denne",
+    message: "dennú",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Týždenne",
+    message: "týždennú",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Mesačne",
+    message: "mesačnú",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Štvrťročne",
+    message: "štvrťročnú",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Ročne",
+    message: "ročnú",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

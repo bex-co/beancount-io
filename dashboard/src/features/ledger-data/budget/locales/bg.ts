@@ -82,32 +82,32 @@ const bgBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "Изтриване на {interval} бюджетната директива от {amount} за {account}, влязла в сила на {date}? Това премахва един бюджетен запис и не може да бъде отменено.",
+      "Да се изтрие ли {interval} бюджетна директива на стойност {amount} по сметка {account}, влязла в сила на {date}? Това премахва един бюджетен запис и не може да бъде отменено.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Дневно",
+    message: "дневната",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Седмично",
+    message: "седмичната",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Месечно",
+    message: "месечната",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Тримесечно",
+    message: "тримесечната",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Годишно",
+    message: "годишната",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

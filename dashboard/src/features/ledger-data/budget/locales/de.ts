@@ -82,7 +82,7 @@ const deBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "Die {interval}-Budgetrichtlinie von {amount} für {account} mit Wirkung ab {date} löschen? Dies entfernt einen einzelnen Budgeteintrag und kann nicht rückgängig gemacht werden.",
+      "Die {interval} Budgetrichtlinie von {amount} für {account} mit Wirkung ab {date} löschen? Dies entfernt einen einzelnen Budgeteintrag und kann nicht rückgängig gemacht werden.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },

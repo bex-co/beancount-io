@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useApolloClient } from "@apollo/client/react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
+  BudgetInterval,
   GetLedgerEntryContextDocument,
   DeleteLedgerEntrySourceSliceDocument,
 } from "@/graphql/definitions";
@@ -23,6 +25,10 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import type { RefObject } from "react";
 import type { BudgetGroup } from "./types";
+import {
+  calendarBudgetInterval,
+  formatBudgetTargetAmount,
+} from "./budget-utils";
 
 interface DeleteBudgetDialogProps {
   target: BudgetGroup | null;
@@ -33,13 +39,13 @@ interface DeleteBudgetDialogProps {
   fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
-const DELETE_INTERVAL_KEYS: Record<string, string> = {
-  daily: "page.budget.budgetDeleteIntervalDaily",
-  weekly: "page.budget.budgetDeleteIntervalWeekly",
-  monthly: "page.budget.budgetDeleteIntervalMonthly",
-  quarterly: "page.budget.budgetDeleteIntervalQuarterly",
-  yearly: "page.budget.budgetDeleteIntervalYearly",
-};
+const DELETE_INTERVAL_KEYS = {
+  [BudgetInterval.Daily]: "page.budget.budgetDeleteIntervalDaily",
+  [BudgetInterval.Weekly]: "page.budget.budgetDeleteIntervalWeekly",
+  [BudgetInterval.Monthly]: "page.budget.budgetDeleteIntervalMonthly",
+  [BudgetInterval.Quarterly]: "page.budget.budgetDeleteIntervalQuarterly",
+  [BudgetInterval.Yearly]: "page.budget.budgetDeleteIntervalYearly",
+} as const;
 
 export function DeleteBudgetDialog({
   target,
@@ -58,9 +64,10 @@ export function DeleteBudgetDialog({
     message: string;
   } | null>(null);
   const { t } = useTranslations();
+  const formatNumber = useFormatLedgerNumber();
   const deleteIntervalLabel = (interval: string) => {
-    const key = DELETE_INTERVAL_KEYS[interval.toLowerCase()];
-    return key ? t(key) : interval;
+    const cadence = calendarBudgetInterval(interval);
+    return cadence ? t(DELETE_INTERVAL_KEYS[cadence]) : interval;
   };
   const formatError = useErrorMessage();
   const client = useApolloClient();
@@ -131,7 +138,7 @@ export function DeleteBudgetDialog({
                 // cadence phrase; the stored token stays a fallback for an
                 // unknown cadence (w4/1081).
                 interval: deleteIntervalLabel(target.interval),
-                amount: target.amount,
+                amount: formatBudgetTargetAmount(target.amount, formatNumber),
                 account: target.account,
                 date: target.date ?? "",
               })}

@@ -82,32 +82,32 @@ const frBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "Supprimer la directive de budget {interval} de {amount} pour {account} en vigueur le {date} ? Cela supprime une seule entrée de budget et ne peut pas être annulé.",
+      "Supprimer la directive budgétaire {interval} de {amount} pour {account} en vigueur le {date} ? Cela supprime une seule entrée de budget et ne peut pas être annulé.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Quotidien",
+    message: "quotidienne",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Hebdomadaire",
+    message: "hebdomadaire",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Mensuel",
+    message: "mensuelle",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Trimestriel",
+    message: "trimestrielle",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Annuel",
+    message: "annuelle",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

@@ -82,32 +82,32 @@ const ruBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "Удалить директиву бюджета {interval} на сумму {amount} для {account}, действующую с {date}? Это удалит одну запись бюджета и не может быть отменено.",
+      "Удалить {interval} директиву бюджета на сумму {amount} для {account}, действующую с {date}? Это удалит одну запись бюджета и не может быть отменено.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Ежедневно",
+    message: "ежедневную",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Еженедельно",
+    message: "еженедельную",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Ежемесячно",
+    message: "ежемесячную",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Ежеквартально",
+    message: "ежеквартальную",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Ежегодно",
+    message: "ежегодную",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

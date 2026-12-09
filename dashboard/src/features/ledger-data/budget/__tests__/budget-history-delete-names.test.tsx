@@ -74,14 +74,14 @@ describe("Budget history Delete buttons", () => {
         group={group([
           {
             date: "2026-08-27",
-            interval: "monthly",
-            amount: "122 USD",
+            interval: "month",
+            amount: "-1250.75 USD",
             entry_hash: "a",
           },
           {
             date: "2026-08-27",
             interval: "monthly",
-            amount: "122 USD",
+            amount: "1250.75 USD",
             entry_hash: "b",
           },
           {
@@ -97,9 +97,9 @@ describe("Budget history Delete buttons", () => {
     const names = deleteNames();
     expect(new Set(names).size).toBe(3);
     expect(names).toEqual([
-      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-09-01, 1500 USD, Yearly",
-      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-08-27, 122 USD, Monthly (entry 2)",
-      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-08-27, 122 USD, Monthly (entry 3)",
+      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-09-01, 1,500 USD, Yearly",
+      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-08-27, 1,250.75 USD, Monthly (entry 2)",
+      "Delete budget: Expenses:Health:Life:GroupTermLife, 2026-08-27, 1,250.75 USD, Monthly (entry 3)",
     ]);
   });
 });

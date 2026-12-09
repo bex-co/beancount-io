@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SupportedLanguage } from "@/i18n/config";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import { BudgetHistoryTable } from "../budget-history-table";
 import { DeleteBudgetDialog } from "../delete-budget-dialog";
 import type { BudgetGroup } from "../types";
 
@@ -20,43 +22,75 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
 vi.mock("@/common/lib/errors/error-message", () => ({
   useErrorMessage: () => (err: Error) => err.message,
 }));
+vi.mock("@/common/hooks/use-ledger-permission", () => ({
+  useLedgerPermission: () => ({ canWrite: true }),
+}));
 
 async function renderDialog(language: SupportedLanguage, interval: string) {
   const localization = createLocalization();
   await localization.changeLanguage(language);
-  const target = {
-    account: "Expenses:Food:Groceries",
-    interval,
-    currency: "USD",
-    amount: "100.00 USD",
-    entry_hash: `h-${interval}`,
+  const entry = {
     date: "2026-01-01",
-    budgetHistory: [],
-  } as unknown as BudgetGroup;
+    interval,
+    amount: "1250.75 USD",
+    entry_hash: `h-${interval}`,
+  };
+  const group: BudgetGroup = {
+    ...entry,
+    account: "Expenses:Food:Groceries",
+    currency: "USD",
+    budgetHistory: [entry],
+  };
+
+  function DeleteFlow() {
+    const [target, setTarget] = useState<BudgetGroup | null>(null);
+    return (
+      <>
+        <BudgetHistoryTable
+          group={group}
+          ariaLabelledBy="budget-history"
+          onDelete={setTarget}
+        />
+        <DeleteBudgetDialog
+          target={target}
+          ledgerId="qa/books"
+          onOpenChange={() => setTarget(null)}
+          onSuccess={vi.fn()}
+        />
+      </>
+    );
+  }
+
   render(
     <LocalizationProvider localization={localization}>
-      <DeleteBudgetDialog
-        target={target}
-        ledgerId="qa/books"
-        onOpenChange={vi.fn()}
-        onSuccess={vi.fn()}
-      />
+      <DeleteFlow />
     </LocalizationProvider>,
   );
-  return screen.getByText(/100\.00 USD/);
+  const row = within(screen.getAllByRole("row")[1]);
+  const amount = row.getAllByRole("cell")[2].textContent!;
+  const button = row.getByRole("button");
+  const deleteName = button.getAttribute("aria-label");
+  fireEvent.click(button);
+  const dialog = screen.getByRole("alertdialog");
+  const description = document.getElementById(
+    dialog.getAttribute("aria-describedby")!,
+  );
+  return { question: description?.textContent, amount, deleteName };
 }
 
 describe("DeleteBudgetDialog cadence language (w4/1081)", () => {
   it.each([
     ["Daily", "tägliche"],
     ["Weekly", "wöchentliche"],
-    ["Monthly", "monatliche"],
+    ["month", "monatliche"],
     ["Quarterly", "vierteljährliche"],
     ["Yearly", "jährliche"],
   ])("names the %s cadence in German", async (interval, phrase) => {
-    const description = await renderDialog("de", interval);
-    expect(description.textContent).toContain(phrase);
-    expect(description.textContent).not.toContain(interval.toLowerCase());
+    const { question, deleteName, amount } = await renderDialog("de", interval);
+    expect(question).toContain(
+      `Die ${phrase} Budgetrichtlinie von 1.250,75 USD`,
+    );
+    expect(deleteName).toContain(amount);
   });
 
   it.each([
@@ -66,13 +100,53 @@ describe("DeleteBudgetDialog cadence language (w4/1081)", () => {
     ["Quarterly", "فصلی"],
     ["Yearly", "سالانه"],
   ])("names the %s cadence in Persian", async (interval, phrase) => {
-    const description = await renderDialog("fa", interval);
-    expect(description.textContent).toContain(phrase);
-    expect(description.textContent).not.toContain(interval.toLowerCase());
+    const { question, deleteName, amount } = await renderDialog("fa", interval);
+    expect(question).toContain(phrase);
+    expect(question).not.toContain(interval.toLowerCase());
+    expect(question).toContain(amount);
+    expect(deleteName).toContain(amount);
   });
 
   it("keeps the English control wording", async () => {
-    const description = await renderDialog("en", "Monthly");
-    expect(description.textContent).toContain("monthly");
+    const { question, deleteName } = await renderDialog("en", "Monthly");
+    expect(question).toBe(
+      "Delete the monthly budget directive of 1,250.75 USD for Expenses:Food:Groceries effective 2026-01-01? This removes a single budget entry and cannot be undone.",
+    );
+    expect(deleteName).toContain("1,250.75 USD, Monthly");
   });
+
+  it.each([
+    ["bg", "месечната бюджетна директива"],
+    ["ca", "directiva pressupostària mensual"],
+    ["es", "directiva presupuestaria mensual"],
+    ["fr", "directive budgétaire mensuelle"],
+    ["nl", "maandelijkse budgetrichtlijn"],
+    ["pt", "diretiva orçamentária mensal"],
+    ["ru", "ежемесячную директиву бюджета"],
+    ["sk", "mesačnú rozpočtovú direktívu"],
+    ["uk", "щомісячну бюджетну директиву"],
+  ] as const)(
+    "uses natural %s wording and matches the amount in the row",
+    async (language, phrase) => {
+      const { question, deleteName, amount } = await renderDialog(
+        language,
+        "Monthly",
+      );
+      expect(question).toContain(phrase);
+      expect(question).toContain(amount);
+      expect(deleteName).toContain(amount);
+    },
+  );
+
+  it.each(["ja", "ko", "zh"] as const)(
+    "matches the amount in the %s history row",
+    async (language) => {
+      const { question, deleteName, amount } = await renderDialog(
+        language,
+        "Monthly",
+      );
+      expect(question).toContain(amount);
+      expect(deleteName).toContain(amount);
+    },
+  );
 });

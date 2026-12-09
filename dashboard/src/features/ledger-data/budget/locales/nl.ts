@@ -82,32 +82,32 @@ const nlBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "De {interval}-budgetrichtlijn van {amount} voor {account} met ingang {date} verwijderen? Hiermee wordt één budgetregel verwijderd en kan niet ongedaan worden gemaakt.",
+      "De {interval} budgetrichtlijn van {amount} voor {account} met ingang van {date} verwijderen? Hiermee wordt één budgetregel verwijderd. Dit kan niet ongedaan worden gemaakt.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Dagelijks",
+    message: "dagelijkse",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Wekelijks",
+    message: "wekelijkse",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Maandelijks",
+    message: "maandelijkse",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Kwartaal",
+    message: "driemaandelijkse",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Jaarlijks",
+    message: "jaarlijkse",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

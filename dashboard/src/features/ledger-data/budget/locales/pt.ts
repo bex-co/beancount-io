@@ -82,32 +82,32 @@ const ptBudget: Record<string, TranslationEntry> = {
   },
   "page.budget.budgetDeleteDescription": {
     message:
-      "Excluir a diretiva de orçamento {interval} de {amount} para {account} com efeito em {date}? Isso remove uma única entrada de orçamento e não pode ser desfeito.",
+      "Excluir a diretiva orçamentária {interval} de {amount} para {account} com efeito em {date}? Isso remove uma única entrada de orçamento e não pode ser desfeito.",
     description:
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Diário",
+    message: "diária",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Semanal",
+    message: "semanal",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Mensal",
+    message: "mensal",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Trimestral",
+    message: "trimestral",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Anual",
+    message: "anual",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },

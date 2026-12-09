@@ -14,6 +14,7 @@ import {
   startOfYear,
 } from "date-fns";
 import {
+  absDecimalNumber,
   type DecimalFraction,
   isPositiveDecimalNumber,
   negateDecimalNumber,
@@ -59,6 +60,24 @@ export function parseBudgetAmount(amount: string): ParsedBudgetAmount {
   const [number = "0", currency = ""] = amount.trim().split(/\s+/);
   const exact = parseDecimalNumber(number) ?? "0";
   return { exact, currency };
+}
+
+/** A dated target is shown as a magnitude, including for income budgets. */
+export function budgetTargetAmount(amount: string) {
+  const [number, currency] = amount.trim().split(/\s+/);
+  return number && currency
+    ? { number: absDecimalNumber(number), currency }
+    : null;
+}
+
+export function formatBudgetTargetAmount(
+  amount: string,
+  formatLedgerNumber: (value: string) => string,
+): string {
+  const target = budgetTargetAmount(amount);
+  return target
+    ? `${formatLedgerNumber(target.number)} ${target.currency}`
+    : amount;
 }
 
 /**

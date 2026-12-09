@@ -12,8 +12,8 @@ import {
 } from "@/common/components/ui/table";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { LedgerAmount } from "@/common/components/ledger-amount";
-import { absDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import {
   END_OF_YEAR,
   type FiscalYearEnd,
@@ -21,6 +21,8 @@ import {
 import {
   BUDGET_INTERVAL_LABEL_KEYS,
   budgetChartInterval,
+  budgetTargetAmount,
+  formatBudgetTargetAmount,
 } from "./budget-utils";
 import type { BudgetGroup } from "./types";
 
@@ -43,6 +45,7 @@ export function BudgetHistoryTable({
   fiscalYearEnd = END_OF_YEAR,
 }: BudgetHistoryTableProps) {
   const { t } = useTranslations();
+  const formatNumber = useFormatLedgerNumber();
   const { canWrite } = useLedgerPermission();
   const history = useMemo(
     () => [...group.budgetHistory].reverse(),
@@ -55,17 +58,19 @@ export function BudgetHistoryTable({
   // Each Delete names the directive it removes; rows that would read the same
   // (same date, amount and interval) also get their position, so no two
   // buttons share a name.
-  const describe = (entry: (typeof history)[number]) =>
-    [entry.date, entry.amount, entry.interval].join("\0");
-  const counts = new Map<string, number>();
-  for (const entry of history) {
-    counts.set(describe(entry), (counts.get(describe(entry)) ?? 0) + 1);
-  }
-  const deleteLabels = history.map((entry, index) => {
-    const account = group.account;
+  const labels = history.map((entry) => {
+    const { date } = entry;
+    const amount = formatBudgetTargetAmount(entry.amount, formatNumber);
     const interval = intervalLabel(entry.interval);
-    const { date, amount } = entry;
-    return (counts.get(describe(entry)) ?? 0) > 1
+    return { date, amount, interval, key: [date, amount, interval].join("\0") };
+  });
+  const counts = new Map<string, number>();
+  for (const { key } of labels) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const deleteLabels = labels.map(({ date, amount, interval, key }, index) => {
+    const account = group.account;
+    return (counts.get(key) ?? 0) > 1
       ? t("page.budget.budgetDeleteEntryNumbered", {
           account,
           date,
@@ -98,6 +103,7 @@ export function BudgetHistoryTable({
         </TableHeader>
         <TableBody>
           {history.map((entry, index) => {
+            const { interval } = labels[index];
             return (
               <TableRow
                 key={entry.entry_hash}
@@ -106,12 +112,12 @@ export function BudgetHistoryTable({
                 <TableCell className="text-base tabular-nums sm:text-sm">
                   <span className="whitespace-nowrap">{entry.date}</span>
                   <span className="block text-xs text-muted-foreground sm:hidden">
-                    {intervalLabel(entry.interval)}
+                    {interval}
                   </span>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">
                   <Badge variant="outline" className="text-xs">
-                    {intervalLabel(entry.interval)}
+                    {interval}
                   </Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-end text-base font-medium tabular-nums sm:text-sm">
@@ -155,7 +161,6 @@ export function BudgetHistoryTable({
 }
 
 function AmountText({ amount }: { amount: string }) {
-  const [number, currency] = amount.trim().split(/\s+/);
-  if (!number || !currency) return <>{amount}</>;
-  return <LedgerAmount number={absDecimalNumber(number)} currency={currency} />;
+  const target = budgetTargetAmount(amount);
+  return target ? <LedgerAmount {...target} /> : <>{amount}</>;
 }

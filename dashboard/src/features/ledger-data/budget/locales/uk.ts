@@ -87,27 +87,27 @@ const ukBudget: Record<string, TranslationEntry> = {
       "Confirmation message for deleting a budget. {interval}, {amount}, {account}, {date} are replaced with actual values.",
   },
   "page.budget.budgetDeleteIntervalDaily": {
-    message: "Щодня",
+    message: "щоденну",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalWeekly": {
-    message: "Щотижня",
+    message: "щотижневу",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalMonthly": {
-    message: "Щомісяця",
+    message: "щомісячну",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalQuarterly": {
-    message: "Щоквартально",
+    message: "щоквартальну",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
   "page.budget.budgetDeleteIntervalYearly": {
-    message: "Щорічно",
+    message: "щорічну",
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
