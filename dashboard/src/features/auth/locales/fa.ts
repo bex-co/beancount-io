@@ -44,6 +44,10 @@ const faAuth: Record<string, TranslationEntry> = {
     message: "رمز عبور خود را تأیید کنید",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "ادامه در زبانهٔ جدید",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "یک رمز عبور انتخاب کنید (حداقل ۸ کاراکتر)",
     description:

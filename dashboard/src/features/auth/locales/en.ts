@@ -36,6 +36,10 @@ const enAuth: Record<string, TranslationEntry> = {
     message: "Confirm your password",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Continue in a new tab",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Choose a password (min 8 characters)",
     description:

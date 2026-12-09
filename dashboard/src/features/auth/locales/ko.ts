@@ -33,6 +33,10 @@ const koAuth: Record<string, TranslationEntry> = {
     message: "비밀번호를 확인해 주세요",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "새 탭에서 계속하기",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "비밀번호를 정하세요 (최소 8자)",
     description:

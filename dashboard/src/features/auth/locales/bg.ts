@@ -44,6 +44,10 @@ const bgAuth: Record<string, TranslationEntry> = {
     message: "Потвърдете паролата си",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Продължете в нов раздел",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Изберете парола (мин. 8 символа)",
     description:

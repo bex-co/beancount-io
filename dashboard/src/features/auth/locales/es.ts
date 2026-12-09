@@ -44,6 +44,10 @@ const esAuth: Record<string, TranslationEntry> = {
     message: "Confirma tu contraseña",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Continuar en una pestaña nueva",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Elige una contraseña (mínimo 8 caracteres)",
     description:

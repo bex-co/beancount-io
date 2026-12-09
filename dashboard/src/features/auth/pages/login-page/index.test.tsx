@@ -1,4 +1,5 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from ".";
 
@@ -50,7 +51,7 @@ vi.mock("@/common/lib/utils/ledger-utils", () => ({
 vi.mock("@/features/auth/components/login-form", () => ({
   LoginForm: (props: unknown) => {
     mocks.loginForm(props);
-    return <div>login form</div>;
+    return <input type="password" aria-label="Password" />;
   },
 }));
 
@@ -78,6 +79,48 @@ describe("LoginPage redirect continuation", () => {
   });
 
   afterEach(() => window.history.replaceState(null, "", initialUrl));
+
+  it("opens the exact login URL in a new tab from an embed", () => {
+    const self = vi
+      .spyOn(window, "self", "get")
+      .mockReturnValue({} as typeof window);
+    const next = "/ledger/open_ledger/example?lang=en#section";
+    window.history.replaceState(
+      null,
+      "",
+      `/auth/login?next=${encodeURIComponent(next)}&lang=en`,
+    );
+    mocks.search = { next };
+
+    try {
+      render(<LoginPage />);
+
+      const link = screen.getByRole("link", {
+        name: "auth.continueInNewTab",
+      });
+      expect(link).toHaveAttribute("href", window.location.href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.getAttribute("rel")?.split(" ")).toContain("noopener");
+      expect(screen.queryByLabelText("Password")).toBeNull();
+    } finally {
+      self.mockRestore();
+    }
+  });
+
+  it("renders the password field in a first-party tab", () => {
+    render(<LoginPage />);
+
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "auth.continueInNewTab" }),
+    ).toBeNull();
+  });
+
+  it("withholds the password field until it can determine the frame context", () => {
+    const html = renderToString(<LoginPage />);
+    expect(html).not.toContain('type="password"');
+    expect(html).toContain("<noscript>");
+  });
 
   it("restores the inherited file fragment to the continuation", async () => {
     const next = "/x/commit/abc?lang=de";

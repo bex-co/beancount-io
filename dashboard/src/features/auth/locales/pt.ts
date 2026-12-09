@@ -44,6 +44,10 @@ const ptAuth: Record<string, TranslationEntry> = {
     message: "Confirme sua senha",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Continuar em uma nova aba",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Escolha uma senha (mín. 8 caracteres)",
     description:

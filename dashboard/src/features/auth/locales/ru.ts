@@ -44,6 +44,10 @@ const ruAuth: Record<string, TranslationEntry> = {
     message: "Подтвердите пароль",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Продолжить в новой вкладке",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Придумайте пароль (мин. 8 символов)",
     description:

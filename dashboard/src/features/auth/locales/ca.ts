@@ -44,6 +44,10 @@ const caAuth: Record<string, TranslationEntry> = {
     message: "Confirmeu la vostra contrasenya",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Continua en una pestanya nova",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Trieu una contrasenya (mínim 8 caràcters)",
     description:

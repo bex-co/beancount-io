@@ -44,6 +44,10 @@ const nlAuth: Record<string, TranslationEntry> = {
     message: "Bevestig je wachtwoord",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Doorgaan in een nieuw tabblad",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Kies een wachtwoord (min. 8 tekens)",
     description:

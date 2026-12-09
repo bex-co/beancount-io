@@ -13,6 +13,7 @@ import { useHydrated } from "@/common/hooks/use-hydrated";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { SignInRecovery } from "@/features/auth/components/sign-in-recovery";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
+import { AuthFrameBoundary } from "@/features/auth/components/auth-frame-boundary";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { postLegacyMobileAuthToken } from "@/common/providers/react-native-bridge-provider/legacy-auth-bridge";
 import type { Token } from "@/common/types/token";
@@ -81,63 +82,65 @@ export default function LoginPage() {
         noIndex={Boolean(search.recovery)}
       />
       {search.recovery ? <meta name="referrer" content="no-referrer" /> : null}
-      <AuthPageLayout>
-        <div className="space-y-8">
-          <div className="space-y-2">
-            <h1 className="text-3xl font-bold text-foreground">
-              {t(recovering ? "auth.recoveryTitle" : "auth.welcomeBack")}
-            </h1>
-            <p className="text-muted-foreground">
-              {t(
-                recovering
-                  ? "auth.recoveryDescription"
-                  : "auth.signInToAccount",
-              )}
-            </p>
+      <AuthFrameBoundary titleKey="auth.signIn">
+        <AuthPageLayout>
+          <div className="space-y-8">
+            <div className="space-y-2">
+              <h1 className="text-3xl font-bold text-foreground">
+                {t(recovering ? "auth.recoveryTitle" : "auth.welcomeBack")}
+              </h1>
+              <p className="text-muted-foreground">
+                {t(
+                  recovering
+                    ? "auth.recoveryDescription"
+                    : "auth.signInToAccount",
+                )}
+              </p>
+            </div>
+            {search.reason === "expired" && (
+              <Alert>
+                <AlertDescription>
+                  {t("auth.loginSessionExpiredMessage")}
+                </AlertDescription>
+              </Alert>
+            )}
+            {search.oidcError && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {t(oidcErrorKey(search.oidcError))}
+                </AlertDescription>
+              </Alert>
+            )}
+            {recovering ? (
+              <SignInRecovery
+                key={search.recovery ?? "request"}
+                challengeId={search.recovery}
+                initialEmail={recoveryEmail}
+                returnTo={safeNext}
+                onSuccess={onSuccess}
+                onBack={() => {
+                  setRecoveryEmail(undefined);
+                  if (search.recovery)
+                    void navigate({
+                      to: "/auth/login",
+                      search: { next: safeNext, reason: search.reason },
+                      replace: true,
+                    });
+                }}
+              />
+            ) : (
+              <LoginForm
+                onSubmit={onSubmit}
+                isLoading={isLoading}
+                serverError={serverError}
+                onRecoveryClick={isRateLimited ? setRecoveryEmail : undefined}
+                showSignUpLink={signUpOpen}
+                returnTo={safeNext}
+              />
+            )}
           </div>
-          {search.reason === "expired" && (
-            <Alert>
-              <AlertDescription>
-                {t("auth.loginSessionExpiredMessage")}
-              </AlertDescription>
-            </Alert>
-          )}
-          {search.oidcError && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {t(oidcErrorKey(search.oidcError))}
-              </AlertDescription>
-            </Alert>
-          )}
-          {recovering ? (
-            <SignInRecovery
-              key={search.recovery ?? "request"}
-              challengeId={search.recovery}
-              initialEmail={recoveryEmail}
-              returnTo={safeNext}
-              onSuccess={onSuccess}
-              onBack={() => {
-                setRecoveryEmail(undefined);
-                if (search.recovery)
-                  void navigate({
-                    to: "/auth/login",
-                    search: { next: safeNext, reason: search.reason },
-                    replace: true,
-                  });
-              }}
-            />
-          ) : (
-            <LoginForm
-              onSubmit={onSubmit}
-              isLoading={isLoading}
-              serverError={serverError}
-              onRecoveryClick={isRateLimited ? setRecoveryEmail : undefined}
-              showSignUpLink={signUpOpen}
-              returnTo={safeNext}
-            />
-          )}
-        </div>
-      </AuthPageLayout>
+        </AuthPageLayout>
+      </AuthFrameBoundary>
     </>
   );
 }

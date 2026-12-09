@@ -44,6 +44,10 @@ const ukAuth: Record<string, TranslationEntry> = {
     message: "Підтвердіть ваш пароль",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Продовжити в новій вкладці",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Придумайте пароль (мінімум 8 символів)",
     description:

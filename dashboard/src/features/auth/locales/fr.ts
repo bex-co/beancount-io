@@ -44,6 +44,10 @@ const frAuth: Record<string, TranslationEntry> = {
     message: "Confirmez votre mot de passe",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Continuer dans un nouvel onglet",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Choisissez un mot de passe (minimum 8 caractères)",
     description:

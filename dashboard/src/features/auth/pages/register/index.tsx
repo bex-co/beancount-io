@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import RegisterPage from "./register";
 import SignUpOtpPage from "./register-otp";
 import { finishSignUp } from "@/features/auth/lib/finish-sign-up";
+import { AuthFrameBoundary } from "@/features/auth/components/auth-frame-boundary";
 
 type RegistrationStep = "register" | "otp";
 
@@ -45,25 +46,25 @@ export default function RegisterFlow() {
     setRegistrationData(null);
   };
 
-  if (step === "otp" && registrationData) {
-    return (
-      <SignUpOtpPage
-        sessionId={registrationData.sessionId}
-        email={registrationData.email}
-        next={search.next}
-        onSuccess={handleOtpSuccess}
-        onBack={handleBackToRegister}
-      />
-    );
-  }
-
   return (
-    <RegisterPage
-      withDefaultLedger={search.withDefaultLedger ?? false}
-      inviteSrc={search.src}
-      inviteBy={search.by}
-      onSuccess={handleRegisterSuccess}
-      onSignedIn={handleSignedIn}
-    />
+    <AuthFrameBoundary titleKey="auth.createYourAccount">
+      {step === "otp" && registrationData ? (
+        <SignUpOtpPage
+          sessionId={registrationData.sessionId}
+          email={registrationData.email}
+          next={search.next}
+          onSuccess={handleOtpSuccess}
+          onBack={handleBackToRegister}
+        />
+      ) : (
+        <RegisterPage
+          withDefaultLedger={search.withDefaultLedger ?? false}
+          inviteSrc={search.src}
+          inviteBy={search.by}
+          onSuccess={handleRegisterSuccess}
+          onSignedIn={handleSignedIn}
+        />
+      )}
+    </AuthFrameBoundary>
   );
 }

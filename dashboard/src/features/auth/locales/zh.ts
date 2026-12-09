@@ -44,6 +44,10 @@ const zhAuth: Record<string, TranslationEntry> = {
     message: "确认你的密码",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "在新标签页中继续",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "设置你的密码（至少8个字符）",
     description:

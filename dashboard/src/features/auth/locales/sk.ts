@@ -44,6 +44,10 @@ const skAuth: Record<string, TranslationEntry> = {
     message: "Potvrďte heslo",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "Pokračovať na novej karte",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Zvoľte heslo (min 8 znakov)",
     description:

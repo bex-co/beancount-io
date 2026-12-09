@@ -33,6 +33,10 @@ const jaAuth: Record<string, TranslationEntry> = {
     message: "パスワードを確認してください",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "新しいタブで続ける",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "パスワードを設定してください（最低8文字）",
     description:

@@ -44,6 +44,10 @@ const deAuth: Record<string, TranslationEntry> = {
     message: "Bestätigen Sie Ihr Passwort",
     description: "Placeholder for password confirmation",
   },
+  "auth.continueInNewTab": {
+    message: "In einem neuen Tab fortfahren",
+    description: "Link on an embedded auth page that opens it in its own tab",
+  },
   "auth.chooseYourPassword": {
     message: "Wählen Sie ein Passwort (mind. 8 Zeichen)",
     description:
