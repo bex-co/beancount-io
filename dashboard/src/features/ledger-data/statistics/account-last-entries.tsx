@@ -7,7 +7,8 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { Skeleton } from "@/common/components/ui/skeleton";
-import { Activity } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { useState } from "react";
 import {
   GetLedgerAccountLastEntriesDocument,
   type GetLedgerAccountLastEntriesQuery,
@@ -28,6 +29,7 @@ import {
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 
 /**
  * A balance map as the reader sees it.
@@ -107,11 +109,31 @@ function AccountLastEntriesTable({
 }: {
   data: GetLedgerAccountLastEntriesQuery;
 }) {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
+  const hydrated = useHydrated();
+  const [dateOrder, setDateOrder] = useState<"ascending" | "descending">();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/statistics",
   });
-  const entries = data.getLedgerAccountLastEntries;
+  const collator = new Intl.Collator(i18n.language);
+  const entries = data.getLedgerAccountLastEntries
+    .map((entry) => ({ ...entry, date: formatDateISO(entry.date) }))
+    .sort((a, b) => {
+      if (dateOrder && a.date !== b.date) {
+        // Undated rows follow real dates in both directions.
+        if (!a.date || !b.date) return a.date ? -1 : 1;
+        return dateOrder === "ascending"
+          ? a.date.localeCompare(b.date)
+          : b.date.localeCompare(a.date);
+      }
+      return collator.compare(a.account, b.account);
+    });
+  const DateSortIcon =
+    dateOrder === "ascending"
+      ? ArrowUp
+      : dateOrder === "descending"
+        ? ArrowDown
+        : ArrowUpDown;
 
   return (
     <StatisticsSection
@@ -123,11 +145,29 @@ function AccountLastEntriesTable({
     >
       <TableHeader>
         <TableRow className="bg-muted/50">
-          <TableHead className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
+          <TableHead
+            aria-sort={dateOrder ? undefined : "ascending"}
+            className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm"
+          >
             {t("component.searchControls.account")}
           </TableHead>
-          <TableHead className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
-            {t("page.statistics.lastEntryDate")}
+          <TableHead
+            aria-sort={dateOrder}
+            className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm"
+          >
+            <button
+              type="button"
+              disabled={!hydrated}
+              onClick={() =>
+                setDateOrder((order) =>
+                  order === "ascending" ? "descending" : "ascending",
+                )
+              }
+              className="inline-flex min-h-6 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              {t("page.statistics.lastEntryDate")}
+              <DateSortIcon aria-hidden="true" className="size-3 shrink-0" />
+            </button>
           </TableHead>
           <TableHead className="text-end whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
             {t("journal.balance")}
@@ -136,7 +176,7 @@ function AccountLastEntriesTable({
       </TableHeader>
       <TableBody>
         {entries.map((entry) => {
-          const date = formatDateISO(entry.date);
+          const date = entry.date;
           return (
             <TableRow key={entry.account}>
               <TableCell className={ACCOUNT_CELL_CLASS}>

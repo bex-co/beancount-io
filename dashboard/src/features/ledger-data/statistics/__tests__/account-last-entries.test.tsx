@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import i18n from "@/i18n";
 import { AccountLastEntries } from "../account-last-entries";
 import * as apolloClient from "@apollo/client/react";
@@ -50,7 +51,7 @@ function mockUseQueryReturn(
 function createAccountEntriesMockData(
   entries: Array<{
     account: string;
-    date: string;
+    date: string | null;
     balance: Record<string, unknown>;
     entryHash?: string | null;
   }>,
@@ -71,6 +72,61 @@ function createAccountEntriesMockData(
 }
 
 describe("AccountLastEntries", () => {
+  it("opens in account order and sorts dates in both directions from the keyboard", async () => {
+    const recent = "Liabilities:US:Chase:Slate";
+    const intermediate = "Assets:US:BofA:Checking";
+    const oldest = "Assets:US:BofA";
+    const tied = "Assets:US:Vanguard";
+    const undated = "Assets:US:Undated";
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      createAccountEntriesMockData([
+        { account: recent, date: "2017-09-08", balance: { USD: "-2703.29" } },
+        { account: tied, date: "2015-01-01T23:00:00Z", balance: {} },
+        {
+          account: intermediate,
+          date: "2017-09-07",
+          balance: { USD: "2754.06" },
+        },
+        { account: undated, date: null, balance: {} },
+        { account: oldest, date: "2015-01-01", balance: {} },
+      ]),
+    );
+    const user = userEvent.setup();
+
+    render(<AccountLastEntries ledgerId="open_ledger/example" />);
+
+    const table = within(
+      screen.getByRole("table", { name: "Account Last Entries" }),
+    );
+    const accounts = () =>
+      table
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.firstElementChild?.textContent);
+    expect(accounts()).toEqual([oldest, intermediate, undated, tied, recent]);
+    const accountHeader = table.getByRole("columnheader", { name: "Account" });
+    const dateHeader = table.getByRole("columnheader", {
+      name: "Last Entry Date",
+    });
+    expect(accountHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(dateHeader).not.toHaveAttribute("aria-sort");
+
+    await user.tab();
+    const sort = within(dateHeader).getByRole("button", {
+      name: "Last Entry Date",
+    });
+    expect(sort).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(accounts()).toEqual([oldest, tied, intermediate, recent, undated]);
+    expect(dateHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(accountHeader).not.toHaveAttribute("aria-sort");
+
+    await user.keyboard(" ");
+    expect(accounts()).toEqual([recent, intermediate, oldest, tied, undated]);
+    expect(dateHeader).toHaveAttribute("aria-sort", "descending");
+    expect(sort).toHaveFocus();
+  });
+
   it("should render with responsive table structure when data is loaded", () => {
     // Mock successful data query
     vi.mocked(apolloClient.useQuery).mockReturnValue(
