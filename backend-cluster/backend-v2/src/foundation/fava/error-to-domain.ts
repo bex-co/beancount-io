@@ -100,7 +100,7 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
  * value runs to the last `": `, since the ledger's sentence after it has none.
  */
 const LEDGER_VALUE_ECHOES = [
-  /^(Failed to parse date: )(.*?)( — time takes .*)?$/s,
+  /^(Failed to parse date: )(.*?)( — (?:time takes [^—]*|the range ends before it begins\. Put the earlier period first, such as \d{4}-\d{2} - \d{4}-\d{2}|day is out of range for month|month must be in 1\.\.12|Invalid week: \d{1,2}))?$/s,
   /^()(.+?)( is not included by the ledger \(.*)$/s,
   /^(includeFrom )(.+?)( is not a file the ledger loads; .*)$/s,
   /^(Unsupported interval ")(.*)(": .*)$/s,

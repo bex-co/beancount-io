@@ -14,6 +14,8 @@ const CUT = `${WORDS.slice(0, ECHO_MAX)}…`;
 /** The ledger's `TimeFilterParseError` wording after the value. */
 const TIME_RULE =
   " — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, one relative to today such as month, month-1 or (month)-10, or a range such as 2016-01 - 2016-03";
+const REVERSED_TIME_RULE =
+  " — the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12";
 
 /** The ledger's `interval-series.ts` and `cost-valuation.ts` wording after the value. */
 const INTERVAL_RULE =
@@ -64,6 +66,26 @@ describe("a ledger refusal relayed with the caller's value unquoted", () => {
     expect(relayed(400, interval).message).toBe(interval);
     const other = `Validation failed: ${WORDS}`;
     expect(relayed(400, other).message).toBe(other);
+  });
+
+  it.each([
+    REVERSED_TIME_RULE,
+    " — day is out of range for month",
+    " — month must be in 1..12",
+    " — Invalid week: 53",
+  ])("keeps the Time diagnostic %s after bounding the value", (rule) => {
+    const paddedTime = `2016-12 ${" ".repeat(160)}- 2016-01`;
+    const bounded = `${paddedTime.slice(0, ECHO_MAX)}…`;
+    expect(
+      relayed(400, `Failed to parse date: ${paddedTime}${rule}`).message,
+    ).toBe(`Failed to parse date: ${bounded}${rule}`);
+  });
+
+  it("bounds echoed diagnostic wording as part of an unparseable Time value", () => {
+    const value = `${WORDS}${REVERSED_TIME_RULE}`;
+    expect(
+      relayed(400, `Failed to parse date: ${value}${TIME_RULE}`).message,
+    ).toBe(`Failed to parse date: ${CUT}${TIME_RULE}`);
   });
 
   it("bounds a quoted value in a 404 it keeps as worded", () => {
