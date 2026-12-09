@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import type { AmountValue, DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
 import { roundWithPythonDecimalContext } from "./decimal-context";
+import { firstAndLastDate } from "./interval-series";
 import { shiftIsoDate } from "./utc-date";
 
 /**
@@ -773,9 +774,6 @@ function describeBalance(positions: Position[]): string {
 /** `date - 1 day`, as an ISO `YYYY-MM-DD` string (UTC, no TZ drift). */
 const previousDay = (date: string): string => shiftIsoDate(date, -1);
 
-/** `date + 1 day`, as an ISO `YYYY-MM-DD` string (UTC, no TZ drift). */
-const nextDay = (date: string): string => shiftIsoDate(date, 1);
-
 // ── Tree.cap (public) ────────────────────────────────────────────────────────
 
 /**
@@ -787,7 +785,8 @@ const nextDay = (date: string): string => shiftIsoDate(date, 1);
  * not net to zero unless a time filter clamped it, and no path showed a gain
  * at value (w21/710).
  *
- * `end` is exclusive: the clamp's window end, or the day after the last entry.
+ * `end` is exclusive. Without a Time filter, use the end of the chart's
+ * transaction-and-price span.
  */
 export function balanceSheetCap(
   directives: DirectiveJson[],
@@ -795,9 +794,8 @@ export function balanceSheetCap(
   unrealizedAccount: string,
   end?: string,
 ): DirectiveJson[] {
-  const last = directives.at(-1);
-  if (last === undefined) return directives;
-  const until = end ?? nextDay(last.date);
+  const until = end ?? firstAndLastDate(directives)?.[1];
+  if (until === undefined) return directives;
   const converted = conversions(
     directives,
     accounts.accountCurrentConversions,

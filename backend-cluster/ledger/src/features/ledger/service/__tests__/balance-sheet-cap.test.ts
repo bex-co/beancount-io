@@ -154,6 +154,63 @@ describe("the balance sheet of a lot worth more than it cost", () => {
     },
   ];
 
+  const laterDirectives: DirectiveJson[] = [
+    {
+      type: "custom",
+      date: "2036-10-30",
+      custom_type: "budget",
+      values: [{ type: "string", value: "monthly" }],
+    },
+    {
+      type: "balance",
+      date: "2036-10-30",
+      account: "Assets:Cash",
+      amount: { number: "0", currency: "USD" },
+    },
+  ];
+
+  it.each(laterDirectives)(
+    "ends every Daily series at the last price with a later $type directive",
+    async (later) => {
+      configure([...lot(), later]);
+      const report = await finance().getBalanceSheet({
+        ...params,
+        interval: "day",
+        conversion: "at_value",
+      });
+      const dates = report.net_worth_data.map(({ date }) => date);
+      expect(dates).toHaveLength(31);
+      expect(dates[0]).toBe("2024-01-02");
+      expect(dates.at(-1)).toBe("2024-02-01");
+      for (const series of [
+        report.assets_data,
+        report.liabilities_data,
+        report.equity_data,
+      ]) {
+        expect(series.map(({ date }) => date)).toEqual(dates);
+      }
+      expect(report.equity_data.at(-1)?.balance).toEqual({ USD: "-3000" });
+      expect(report.equity_data.at(-1)?.balance).toEqual(
+        report.equity_hierarchy_data.balance_children,
+      );
+    },
+  );
+
+  it("still uses the explicit Time filter's endpoint", async () => {
+    const query = {
+      ...params,
+      time: "2024-01",
+      interval: "day",
+      conversion: "at_value",
+    };
+    configure(lot());
+    const expected = await finance().getBalanceSheet(query);
+    expect(expected.equity_data.at(-1)?.date).toBe("2024-01-31");
+
+    configure([...lot(), ...laterDirectives]);
+    expect(await finance().getBalanceSheet(query)).toEqual(expected);
+  });
+
   it.each([undefined, "2024"])(
     "includes unrealized gains in the Earnings subtotal at value (time %s)",
     async (time) => {

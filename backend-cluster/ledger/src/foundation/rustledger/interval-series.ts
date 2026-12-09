@@ -405,7 +405,7 @@ function rangesBetween(
  * Returns `[date_first, date_last]` where `date_last` is exclusive (the +1-day
  * offset), for `intervalRanges(..., complete=true)`.
  */
-function firstAndLastDate(
+export function firstAndLastDate(
   directives: DirectiveJson[],
   withPrices = true,
 ): [string, string] | null {
