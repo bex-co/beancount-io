@@ -284,9 +284,8 @@ it("treats an entry context with no entry as not-found", async () => {
       },
     },
   });
-  await expect(lookups[0].load(client, lookups[0].href)).rejects.toSatisfy(
-    isNotFound,
-  );
+  const entry = lookups.find((lookup) => lookup.kind === "entry")!;
+  await expect(entry.load(client, entry.href)).rejects.toSatisfy(isNotFound);
 });
 
 // w5/m15: a document the ledger's documents folder supplies has no source
