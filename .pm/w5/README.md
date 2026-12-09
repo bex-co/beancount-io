@@ -106,9 +106,9 @@
 
 - ~~**1444**~~ — Copying Query results into a spreadsheet stacks every value in one column — dropped 2026-12-07: promoted to [w4/m67](../w4/blocked/m67/README.md) (t004), with the full report kept as [source-w5-1444.md](../w4/blocked/m67/source-w5-1444.md); user routed it to w4 via `/pmx`.
 
-- ~~**1380**~~ — The dashboard drops the fix hint the ledger gives with an error — dropped 2026-12-08: promoted to [w0/m12](../w0/blocked/m12/README.md) (t002), with the full report kept as [source-w5-1380.md](../w0/blocked/m12/source-w5-1380.md); user routed it to w0 via `/pmx`.
+- ~~**1380**~~ — The dashboard drops the fix hint the ledger gives with an error — dropped 2026-12-08: promoted to [w0/m12](../w0/done/m12/README.md) (t002), with the full report kept as [source-w5-1380.md](../w0/done/m12/source-w5-1380.md); user routed it to w0 via `/pmx`.
 
-- ~~**1415**~~ — New Entry → Balance refuses a statement's closing balance under the statement's own date and never says why — dropped 2026-12-08: promoted to [w0/m12](../w0/blocked/m12/README.md) (t001), with the full report kept as [source-w5-1415.md](../w0/blocked/m12/source-w5-1415.md); user routed it to w0 via `/pmx`.
+- ~~**1415**~~ — New Entry → Balance refuses a statement's closing balance under the statement's own date and never says why — dropped 2026-12-08: promoted to [w0/m12](../w0/done/m12/README.md) (t001), with the full report kept as [source-w5-1415.md](../w0/done/m12/source-w5-1415.md); user routed it to w0 via `/pmx`.
 
 - ~~**1475**~~ — New Entry keeps the ledger's currency on a posting whose account the ledger opened for one other currency — dropped 2026-12-08: promoted to [w0/m13](../w0/blocked/m13/README.md) (t002), with the full report kept as [source-w5-1475.md](../w0/blocked/m13/source-w5-1475.md); user routed it to w0 via `/pmx`.
 

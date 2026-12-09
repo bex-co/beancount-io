@@ -1,6 +1,6 @@
 # w0 · m12 — Reconcile against a statement: a refused balance says why, and every ledger error shows its fix
 
-**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** blocked (t001, t002, t004–t006 done; t003 and t007 wait on the production deploy)
+**Worker:** worker1 **Goal:** someone reconciling an account against a bank statement learns, in the Balance form, that a balance is checked at the start of its date and how to date a statement's closing balance. Wherever the dashboard shows a ledger error, it also shows the fix hint the ledger sent with it. **Status:** done
 
 ## Tasks (in order)
 
@@ -8,13 +8,17 @@
 | --- | --- | --- | --- |
 | [t001](./done/t001.md) | The Balance form says a balance is checked at the start of its date, and offers the next day after a refusal (w5/1415) — **DONE** | 45m | — |
 | [t002](./done/t002.md) | Errors, the editor and the save warning show the ledger's fix hint (w5/1380) — **DONE** | 45m | — |
-| [t003](./t003.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002 |
+| [t003](./done/t003.md) | Production check after the dashboard deploy — **DONE** | 20m | t001, t002 |
 | [t004](./done/t004.md) | Adoption surface — **DONE** | 15m | t001, t002 |
 | [t005](./done/t005.md) | Simplify — **DONE** | 20m | t004 |
 | [t006](./done/t006.md) | Test coverage — **DONE** | 30m | t004 |
-| [t007](./t007.md) | Closeout — **blocked** | 15m | t003, t006 |
+| [t007](./done/t007.md) | Closeout — **DONE** | 15m | t003, t006 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the production deploy of 2026-12-09 serves the dashboard entry chunk `main-DsQ1_c9E.js`, built at `f29e9e737`, which contains `79502d99d` (this milestone's dashboard commit). The served entry chunk carries "A balance is checked at the start of its date". t003's production check then held at both widths and in all 15 locales, recorded in [t003](./done/t003.md), and t007 closed the milestone.
+
+History of the block:
 
 **Blocked 2026-12-08.** Every implementation and closing task that can run here is done. What is left is the production check, t003, and the Closeout, t007, which depends on it.
 
