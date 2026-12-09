@@ -9,11 +9,29 @@ export function strQuery(value: QueryValue): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export function intQuery(value: QueryValue): number | undefined {
+/**
+ * An integer query param (`page`, `limit`, `offset`, `uid`, …), refused —
+ * never coerced — when it is not one. The OpenAPI contract types every one
+ * of these as `integer`, and the retired Python service's FastAPI schema
+ * refused the rest with 422 before they reached a handler. `parseInt`
+ * truncates `2.5` to `2` and reads `10abc` as `10`, while `abc` becomes
+ * `NaN`: today's code answers the truncated page with a 200 for the first
+ * two and silently drops the filter (or applies the default) for the third,
+ * so the downstream `searchPage`/`journalPage` guards never see the fraction
+ * they exist to refuse. An empty value counts as omitted, as before.
+ */
+export function intQuery(
+  value: QueryValue,
+  name = "value",
+): number | undefined {
   const first = strQuery(value);
   if (first === undefined) return undefined;
-  const parsed = parseInt(first, 10);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  const text = first.trim();
+  if (text === "") return undefined;
+  if (!/^[+-]?\d+$/.test(text)) {
+    throw new BadUserInputError(`${name} must be an integer`, name);
+  }
+  return Number(text);
 }
 
 export function boolQuery(value: QueryValue): boolean | undefined {

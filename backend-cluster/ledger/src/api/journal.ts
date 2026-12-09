@@ -29,8 +29,8 @@ export function setJournalHandler(router: Router): void {
         account: strQuery(ctx.query.account),
         filter: strQuery(ctx.query.filter),
         time: strQuery(ctx.query.time),
-        offset: intQuery(ctx.query.offset),
-        limit: intQuery(ctx.query.limit),
+        offset: intQuery(ctx.query.offset, "offset"),
+        limit: intQuery(ctx.query.limit, "limit"),
         directiveTypes: listQuery(ctx.query.directive_types) as
           DirectiveType[] | undefined,
         transactionSubtypes: listQuery(ctx.query.transaction_subtypes) as
@@ -60,8 +60,8 @@ export function setJournalHandler(router: Router): void {
           account: strQuery(ctx.query.account),
           filter: strQuery(ctx.query.filter),
           time: strQuery(ctx.query.time),
-          limit: intQuery(ctx.query.limit),
-          offset: intQuery(ctx.query.offset),
+          limit: intQuery(ctx.query.limit, "limit"),
+          offset: intQuery(ctx.query.offset, "offset"),
         },
       }),
     );
@@ -79,8 +79,8 @@ export function setJournalHandler(router: Router): void {
           filter_account: strQuery(ctx.query.filter_account),
           filter: strQuery(ctx.query.filter),
           time: strQuery(ctx.query.time),
-          offset: intQuery(ctx.query.offset),
-          limit: intQuery(ctx.query.limit),
+          offset: intQuery(ctx.query.offset, "offset"),
+          limit: intQuery(ctx.query.limit, "limit"),
           with_children: boolQuery(ctx.query.with_children),
           conversion: strQuery(ctx.query.conversion),
           directiveTypes: listQuery(ctx.query.directive_types) as

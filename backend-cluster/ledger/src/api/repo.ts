@@ -40,8 +40,8 @@ export function setRepoHandler(router: Router): void {
         stat: boolQuery(q.stat),
         verification: boolQuery(q.verification),
         files: boolQuery(q.files),
-        page: intQuery(q.page),
-        limit: intQuery(q.limit),
+        page: intQuery(q.page, "page"),
+        limit: intQuery(q.limit, "limit"),
         not: strQuery(q.not),
       },
     );

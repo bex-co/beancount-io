@@ -21,8 +21,8 @@ export function setCollaboratorsHandler(router: Router): void {
     authMiddleware,
     async (ctx) => {
       const client = giteaClientForRequest(ctx);
-      const page = intQuery(ctx.query.page);
-      const limit = intQuery(ctx.query.limit);
+      const page = intQuery(ctx.query.page, "page");
+      const limit = intQuery(ctx.query.limit, "limit");
       const res = await client.repos.repoListCollaborators(
         ctx.params.owner,
         ctx.params.repo_name,
