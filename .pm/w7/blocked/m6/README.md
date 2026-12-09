@@ -25,6 +25,14 @@
 
 - **t010's browser check.** The definition of done asks for each billing source in a browser: Stripe, App Store, Google Play, Enterprise, and Free. Unit tests cover every state, but no environment has them all. Production can show Free, Enterprise, and Stripe once this dashboard is deployed, but it has no store rows until m3 and m4 record real sandbox purchases. The local docker-mac stack is shared and two days old, and it has no Stripe test keys. **Unblock:** either the dashboard is deployed and the owner or QA checks Free, Stripe, and Enterprise, with the store states checked once m3 or m4 writes a sandbox row; or a local stack with Stripe test keys is free to rebuild with seeded store rows.
 
+**Checked 2026-11-02:** production now serves this dashboard (its main bundle carries `GetBillingStatus`, `stripeStartsAt`, and `storeOverlap`), so the Free, Stripe, and Enterprise checks can run now. The App Store and Google Play states still wait on a sandbox row from m3 or m4.
+
+**Checked 2026-11-08, Stripe:** this was a read-only browser check on production, as the QA account, which a Stripe Growth yearly plan bills. Billing shows the plan card with "Renews on", the price and card, and "Stripe billing" as the source. The plan grid offers a downgrade "at your renewal" and an Organization upgrade, and the subscription list offers Manage Billing (the Customer Portal) and Cancel Subscription. That is D14's Stripe home. Nothing was clicked.
+
+**Checked 2026-11-08, Free:** with the owner's approval, a temporary Free account was registered on production and deleted after the check; signing in with it afterwards fails. Billing shows "Free Plan" with its limits and usage, and no billing source. Each paid tier has an Upgrade button, and Enterprise has "Contact us". Premium's Upgrade opens the price preview: "Due today $143.88", then yearly, with "Continue to checkout". It was not continued. That is D14's Free row on the Web.
+
+**Still unchecked:** Enterprise, for lack of a test account on that plan (the owner deferred it), and the App Store and Google Play states, which need m3 or m4 sandbox rows.
+
 Who can clear it: the owner.
 
 ## Definition of done

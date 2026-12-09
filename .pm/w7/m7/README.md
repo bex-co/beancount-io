@@ -1,6 +1,6 @@
 # w7 · m7 — The apps show the plan, its billing source, and limit refusals that say whose plan it is
 
-**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** blocked
+**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** in progress (t001, t002 done; t003 blocked)
 
 ## Tasks (in order)
 
@@ -18,13 +18,11 @@
 
 ## Blocked
 
-**Blocked 2026-11-01** — t001, t002 shipped (`6f2df16b6`, `a55549be2`), and t004's code shipped. Nothing here can finish without a deploy or earlier work.
+**Partly unblocked 2026-11-02** — production now serves the w7/m6/t006 dashboard (its main bundle reads the `beancount_app` marker into session storage) and the w7/m3/t001 backend (its published schema has `storeBillingIdentity`). That clears the deploy condition of 2026-11-01. t004 is `todo` again: its one open acceptance line is the simulator check of the commodities page opened from the valuation sheet, a read-only check. t001's plan screen can now be checked on a real account.
 
-- **t004's simulator check.** The code and its guard test are on `main`, but "the commodities page shows no billing on the simulator" needs the dashboard from w7/m6/t006 live, and production does not deploy from `main`. **Unblock:** the owner deploys it, then open the commodities page from the valuation sheet on the simulator.
-- **t001's screen on a real account.** The plan screen calls `subscriptionStatus` with the app's OAuth token, which production refuses until the backend from w7/m3/t001 is live. **Unblock:** the same deploy.
-- **t003 waits on m3/t004**, which waits on m3/t002. t005 follows t002 to t004, and the closing tasks follow it.
+- **t003 waits on m3/t004**, which waits on m3/t002 and the App Store products (m2/t002). t005 follows t002 to t004, and the closing tasks follow it. **Unblock:** m3/t004 is done. Who can clear it: the owner, through m2/t002.
 
-Who can clear it: the owner.
+History: blocked 2026-11-01 with t001 and t002 shipped (`6f2df16b6`, `a55549be2`) and t004's code shipped; t004's simulator check and t001's real-account screen waited on that deploy.
 
 ## Definition of done
 

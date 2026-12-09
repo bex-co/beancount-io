@@ -27,6 +27,8 @@
 **Blocked 2026-11-02** — the owner approved `expo-iap` on 2026-11-01, but no task here can be accepted yet.
 
 - **t001's acceptance is a product fetch.** A development build must load the six App Store products and the three Play subscriptions, and neither console has any yet (m2/t002, m2/t003). Installing the module alone also fails the lint gate, since nothing would use it. **Unblock:** the products exist in both consoles.
+  - *Checked 2026-11-08:* the App Store products now exist (m2/t002), five of them priced.
+  - Play cannot hold subscriptions until an uploaded build declares the billing permission, which `expo-iap` adds. So t001 has two stages. First, an Android build with `expo-iap` goes to the internal testing track, so that m2/t003 can create the subscriptions. Then the product fetch runs on both platforms.
 - **t002 has nothing to gate** until t003's purchase buttons exist, and t003 needs t001. The switch belongs in `readFeatureFlags`, with its response schema, and must not refuse `confirmStorePurchase`, so restores keep working.
 - t004 to t006, t008, and t009 need m3 or m4, and t010 to t013 follow them.
 

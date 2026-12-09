@@ -17,7 +17,7 @@
 
 ## Blocked
 
-**Blocked 2026-11-01** — t001 reconciles what m3/t003 and m4/t002 write, so nothing here has data yet. t005 also needs the retention decision in m2/t001.
+**Blocked 2026-11-01** — t001 reconciles what m3/t003 and m4/t002 write, so nothing here has data yet. t005 needed the retention decision in m2/t001; the owner set it on 2026-11-02: 90 days for notification payloads and billing-event records.
 
 **Unblock:** m3 and m4 clear. Who can clear it: the owner, through m2 and the dependency approvals.
 
