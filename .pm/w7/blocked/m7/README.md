@@ -1,6 +1,6 @@
 # w7 · m7 — The apps show the plan, its billing source, and limit refusals that say whose plan it is
 
-**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** in progress (t001, t002 done; t003 blocked)
+**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** blocked (t001, t002 done)
 
 ## Tasks (in order)
 
@@ -18,9 +18,10 @@
 
 ## Blocked
 
-**Partly unblocked 2026-11-02** — production now serves the w7/m6/t006 dashboard (its main bundle reads the `beancount_app` marker into session storage) and the w7/m3/t001 backend (its published schema has `storeBillingIdentity`). That clears the deploy condition of 2026-11-01. t004 is `todo` again: its one open acceptance line is the simulator check of the commodities page opened from the valuation sheet, a read-only check. t001's plan screen can now be checked on a real account.
+**Partly unblocked 2026-11-02** — production serves the dashboard that reads the `beancount_app` marker and the backend that exposes `storeBillingIdentity`. This cleared the deploy blocker.
 
 - **t003 waits on m3/t004**, which follows App Store purchase verification in m3/t002. t005 follows t002 to t004, and the closing tasks follow it. **Unblock:** the backend worker completes m3/t004.
+- **t004 needs an authenticated web session.** On 2026-12-09, the app-marker and valuation-sheet unit tests passed in a 2,039-test mobile run. On iPhone 17e the valuation sheet displayed “Update prices on the web,” and tapping it opened beancount.io in the in-app browser. The browser stopped at sign-in. **Unblock:** a QA tester signs in inside the simulator's in-app browser with access to the selected test ledger, opens Commodities from the valuation sheet, and confirms that the settled page offers no billing.
 
 History: blocked 2026-11-01 with t001 and t002 shipped (`6f2df16b6`, `a55549be2`) and t004's code shipped; t004's simulator check and t001's real-account screen waited on that deploy.
 
@@ -33,7 +34,7 @@ History: blocked 2026-11-01 with t001 and t002 shipped (`6f2df16b6`, `a55549be2`
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D10 (app warning), D13 (mobile documents), and D14 (apps).
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D10 (app warning), D13 (mobile documents), and D14 (apps).
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** app users see where their plan is managed and why a limit applies, and App Review no longer finds billing behind the app's own links.
 - **Why now:** it needs only m1 and m6's marker, and m8's purchase flow builds on the plan screen. It lands on `main` without a store release; the next release is m9's.
