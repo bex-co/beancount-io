@@ -33,4 +33,4 @@
 
 ## Scope and dedupe
 
-[w5/1476](../../../w5/1476.md) (full-width digits) stays separate. t002 changes one clause of w3-routine/m26's recorded rule by user decision (see t002); the empty-row half of that rule stays.
+[w5/1476](../../../w5/done/1476.md) (full-width digits) stays separate. t002 changes one clause of w3-routine/m26's recorded rule by user decision (see t002); the empty-row half of that rule stays.
