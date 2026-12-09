@@ -245,10 +245,11 @@ function balanceSheetFixture({
   assets = "425000",
   liabilities = "121000",
   equity = "304000",
+  unit = "USD",
 } = {}): StatementExportDocument {
   const base = fixture();
   const amount = (value: string, inverted = false) => ({
-    unit: "USD",
+    unit,
     rawAmount: inverted ? `-${value}` : value,
     displayAmount: value,
   });
@@ -259,6 +260,7 @@ function balanceSheetFixture({
     title: "Balance Sheet",
     context: {
       ...base.context,
+      conversion: unit,
       filters: { time: "2025", account: "", filter: "" },
       reportingPeriod: {
         startDate: null,
@@ -511,11 +513,33 @@ describe("statement Markdown", () => {
     const document = balanceSheetFixture({
       assets: "109529.33944",
       liabilities: "2703.29450",
-      equity: "106826.04493",
+      equity: "106826.04150",
     });
     const markdown = statementToMarkdown(document, { locale: "en-US", t });
     expect(markdown).toContain("Unaudited internal draft");
     expect(markdown).toContain("The accounting equation does not reconcile");
+  });
+
+  it("omits the draft warning for a residue from currency division", () => {
+    const document = balanceSheetFixture({
+      unit: "EUR",
+      assets: "56925.63636363636363636363637",
+      liabilities: "0",
+      equity: "56925.63636363636363636363636",
+    });
+    const markdown = statementToMarkdown(document, { locale: "en-US", t });
+
+    expect(markdown).toContain(
+      "| **Reconciliation Difference** | **EUR** | **0.00** |",
+    );
+    expect(markdown).not.toContain(
+      "The accounting equation does not reconcile",
+    );
+    expect(markdown).not.toContain("Unaudited internal draft");
+    expect(statementToCSV(document)).toContain("56925.63636363636363636363637");
+    expect(statementToCSV(document)).toContain(
+      "-56925.63636363636363636363636",
+    );
   });
 
   it("formats exact decimals consistently without losing extra precision", () => {

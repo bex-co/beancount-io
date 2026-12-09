@@ -181,6 +181,30 @@ function balanceSheetFixture(): StatementExportDocument {
   };
 }
 
+describe("Balance Sheet reconciliation precision", () => {
+  it.each([
+    ["EUR", "0.00000000000000000000000001", false],
+    ["at_value", "-0.000000000000999999", false],
+    ["EUR", "0.000000000001", true],
+    ["EUR", "0.00344", true],
+    ["EUR", "-0.01", true],
+    ["at_cost", "0.0000000000001", true],
+    ["units", "0.0000000000001", true],
+  ] as const)(
+    "checks %s with a difference of %s",
+    (conversion, residual, warns) => {
+      const document = balanceSheetFixture();
+      document.context.conversion = conversion;
+      document.sections = document.sections.slice(0, 1);
+      document.sections[0].rows[0].amounts = [
+        { unit: "EUR", rawAmount: residual, displayAmount: residual },
+      ];
+
+      expect(hasBalanceSheetReconciliationDifference(document)).toBe(warns);
+    },
+  );
+});
+
 describe("statement presentation", () => {
   it("builds a single-step summary and removes root totals from the appendix", () => {
     const document = fixture();

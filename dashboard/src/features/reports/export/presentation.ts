@@ -1,3 +1,5 @@
+import { absDecimalNumber } from "@/common/lib/beancount/decimal-number";
+import { DERIVED_FRACTION_DIGITS } from "@/common/lib/format/format-derived-decimal";
 import {
   getCustomStatementUnits,
   getStatementUnits,
@@ -175,15 +177,27 @@ export function isZeroStatementAmount(value: string): boolean {
   return /^[+-]?0+(?:\.0+)?$/.test(value.trim());
 }
 
+const CONVERSION_RESIDUE_PREFIX = `0.${"0".repeat(DERIVED_FRACTION_DIGITS)}`;
+
 export function hasBalanceSheetReconciliationDifference(
   document: StatementExportDocument,
 ): boolean {
   const reconciliation = getBalanceSheetSummaryItems(document).find(
     (item) => item.key === "reconciliation_difference",
   );
+  const { conversion } = document.context;
+  const valued = conversion !== "at_cost" && conversion !== "units";
+  // Valuation rounds division in the ledger's decimal context. The summary
+  // carries the exact difference as a plain decimal, so test the bound without
+  // rounding the amount or changing the accounting rows.
   return (
     reconciliation?.amounts.some(
-      (amount) => !isZeroStatementAmount(amount.displayAmount),
+      ({ displayAmount }) =>
+        !isZeroStatementAmount(displayAmount) &&
+        !(
+          valued &&
+          absDecimalNumber(displayAmount).startsWith(CONVERSION_RESIDUE_PREFIX)
+        ),
     ) ?? false
   );
 }

@@ -128,9 +128,10 @@ function balanceSheetFixture({
   assets = "425000",
   liabilities = "121000",
   equity = "304000",
+  unit = "USD",
 } = {}): StatementExportDocument {
   const amount = (value: string, inverted = false) => ({
-    unit: "USD",
+    unit,
     rawAmount: inverted ? `-${value}` : value,
     displayAmount: value,
   });
@@ -142,7 +143,7 @@ function balanceSheetFixture({
       reportingEntitySource: "ledger_title",
       ledgerName: "northstar-books",
       primaryCurrency: "USD",
-      conversion: "USD",
+      conversion: unit,
       interval: "monthly",
       filters: { time: "2025", account: "", filter: "" },
       reportingPeriod: {
@@ -447,4 +448,38 @@ describe("PrintableStatement", () => {
       screen.queryByText("reports.export.balanceSheetDoesNotReconcileNotice"),
     ).toBeNull();
   });
+
+  it.each([
+    [
+      "EUR",
+      "56925.63636363636363636363637",
+      "56925.63636363636363636363636",
+      false,
+    ],
+    ["USD", "109529.33944", "109529.33600", true],
+  ] as const)(
+    "checks the displayed-zero %s reconciliation difference",
+    (unit, assets, equity, warns) => {
+      render(
+        <PrintableStatement
+          document={balanceSheetFixture({
+            unit,
+            assets,
+            liabilities: "0",
+            equity,
+          })}
+        />,
+      );
+      const difference = screen
+        .getByRole("rowheader", {
+          name: "reports.export.reconciliationDifference",
+        })
+        .closest("tr")!;
+      expect(within(difference).getByText("0.00")).toBeVisible();
+      const warning = screen.queryByText(
+        "reports.export.balanceSheetDoesNotReconcileNotice",
+      );
+      expect(Boolean(warning)).toBe(warns);
+    },
+  );
 });
