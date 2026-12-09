@@ -300,6 +300,11 @@ describe("KeyCard", () => {
       expect(badge).toHaveTextContent("Used within 3 months");
       expect(badge).toHaveClass("whitespace-normal");
       expect(badge).not.toHaveClass("whitespace-nowrap");
+
+      const heading = screen.getByRole("heading", { name: "Test SSH Key" });
+      const row = heading.parentElement?.parentElement;
+      expect(row).toHaveClass("max-sm:flex-wrap");
+      expect(row?.lastElementChild).toHaveClass("max-sm:w-full");
     });
   });
 

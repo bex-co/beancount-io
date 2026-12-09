@@ -382,7 +382,7 @@ describe("Active Subscription Display", () => {
     );
   });
 
-  it("should show manage billing button", () => {
+  it("stacks the billing actions and wraps their labels on a phone", () => {
     setUserLimits("PREMIUM", {
       aiCfoTokensUsed: 50,
       aiCfoTokensMax: 100,
@@ -399,7 +399,17 @@ describe("Active Subscription Display", () => {
 
     render(<SubscriptionSection />);
 
-    expect(screen.getByText("userSettings.manageBilling")).toBeInTheDocument();
+    const manage = screen.getByRole("button", {
+      name: "userSettings.manageBilling",
+    });
+    const cancel = screen.getByRole("button", {
+      name: "userSettings.cancelSubscription",
+    });
+    const actions = manage.parentElement;
+    expect(actions?.parentElement).toHaveClass("max-sm:flex-col");
+    expect(actions).toHaveClass("max-sm:w-full");
+    expect(manage).toHaveClass("max-sm:whitespace-normal");
+    expect(cancel).toHaveClass("max-sm:whitespace-normal");
   });
 
   it("should show cancel subscription button", () => {

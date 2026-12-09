@@ -74,9 +74,12 @@ export function CurrentPlanBanner({
             />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1">
               <h3 className="text-sm font-semibold">{tierName}</h3>
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+              <Badge
+                variant="secondary"
+                className="text-[10px] px-1.5 py-0 max-sm:max-w-full max-sm:whitespace-normal"
+              >
                 {t("userSettings.currentPlan")}
               </Badge>
             </div>

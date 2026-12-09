@@ -72,7 +72,7 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
   return (
     <Card className="hover:shadow-md p-6 transition-shadow duration-200">
       <CardContent className="p-0">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-sm:flex-wrap">
           {/* Key Icon */}
           <div className="shrink-0">
             <div
@@ -116,7 +116,6 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
                   </span>
                 </>
               )}
-              {/* The status may wrap, so a narrow card keeps Delete on screen. */}
               <Badge
                 variant={lastUsedStatus.variant}
                 className="text-xs w-fit whitespace-normal"
@@ -127,7 +126,7 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
           </div>
 
           {/* Delete Button */}
-          <div className="shrink-0">
+          <div className="shrink-0 max-sm:flex max-sm:w-full max-sm:justify-end">
             <KeyDeleteDialog
               keyData={keyData}
               showFingerprint={showFingerprint}

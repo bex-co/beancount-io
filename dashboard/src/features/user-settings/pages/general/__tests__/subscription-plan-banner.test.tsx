@@ -555,6 +555,13 @@ describe("CurrentPlanBanner quota summary localization", () => {
     maxDirectives: 20_000,
   };
 
+  it("lets the current-plan badge wrap below the plan name on a phone", () => {
+    renderBanner(null);
+
+    const heading = screen.getByRole("heading", { name: "Premium" });
+    expect(heading.parentElement).toHaveClass("max-sm:flex-wrap");
+  });
+
   it("renders finite quotas through the translated keys", () => {
     renderBanner(quota);
 

@@ -32,7 +32,7 @@ export function AppearanceSection() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-2">
           <div className="space-y-1">
             <p className="text-sm font-medium">{t("userSettings.theme")}</p>
             <p className="text-sm text-muted-foreground">
@@ -45,7 +45,7 @@ export function AppearanceSection() {
           <>
             <Separator />
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-2">
               <div className="space-y-1">
                 <p className="text-sm font-medium">
                   {t("userSettings.currentLanguage")}

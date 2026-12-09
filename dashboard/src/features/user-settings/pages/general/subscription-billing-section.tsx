@@ -22,6 +22,9 @@ const STATUS_LABEL_KEYS: Record<string, string> = {
   paused: "userSettings.subscriptionStatus.paused",
 };
 
+const BILLING_ACTION_CLASS =
+  "max-sm:h-auto max-sm:min-h-8 max-sm:whitespace-normal max-sm:py-1 max-sm:text-center";
+
 export function BillingSection({
   subscriptions,
   t,
@@ -86,10 +89,10 @@ export function BillingSection({
 
         return (
           <div key={subscription.id} className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1 flex-1">
+            <div className="flex items-start justify-between gap-4 max-sm:flex-col">
+              <div className="space-y-1 flex-1 max-sm:w-full">
                 <p className="text-sm font-medium flex items-center gap-2">
-                  <Crown className="h-4 w-4 text-yellow-500" />
+                  <Crown className="h-4 w-4 shrink-0 text-yellow-500" />
                   {product}
                 </p>
                 <p className="text-sm text-muted-foreground">{amount}</p>
@@ -103,10 +106,11 @@ export function BillingSection({
                     : subscription.status}
                 </Badge>
               </div>
-              <div className="flex flex-col gap-2 shrink-0">
+              <div className="flex flex-col gap-2 shrink-0 max-sm:w-full">
                 <Button
                   variant="outline"
                   size="sm"
+                  className={BILLING_ACTION_CLASS}
                   onClick={() => onManageBilling(subscription.clientId)}
                   disabled={portalLoading}
                 >
@@ -118,7 +122,7 @@ export function BillingSection({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="text-destructive hover:text-destructive"
+                    className={`text-destructive hover:text-destructive ${BILLING_ACTION_CLASS}`}
                     onClick={(event) =>
                       onCancelClick(subscription, event.currentTarget)
                     }

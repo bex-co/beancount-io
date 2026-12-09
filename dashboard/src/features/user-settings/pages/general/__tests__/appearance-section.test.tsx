@@ -133,18 +133,15 @@ describe("AppearanceSection", () => {
   });
 
   describe("Layout", () => {
-    it("should have proper flex layout for settings", () => {
-      const { container } = render(<AppearanceSection />);
+    it("lets the theme and language controls wrap below their descriptions", () => {
+      render(<AppearanceSection />);
 
-      // Theme setting should have justify-between layout
-      const cardContent = container.querySelector(
-        '[data-testid="card-content"]',
-      );
-      expect(cardContent).toBeInTheDocument();
-
-      // Both theme and language sections should be present
-      expect(screen.getByText("Theme")).toBeInTheDocument();
-      expect(screen.getByText("Language")).toBeInTheDocument();
+      for (const control of ["theme-switch", "language-selector"]) {
+        expect(screen.getByTestId(control).parentElement).toHaveClass(
+          "max-sm:flex-wrap",
+          "max-sm:gap-y-2",
+        );
+      }
     });
 
     it("should display settings in vertical layout with spacing", () => {
