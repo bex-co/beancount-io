@@ -120,7 +120,7 @@ type ChartModel = {
     };
   };
   getComponent(
-    type: "yAxis",
+    type: "xAxis" | "yAxis",
     index: number,
   ): {
     axis: { scale: { getExtent(): number[]; getInterval(): number } };
@@ -180,6 +180,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   charts.length = 0;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -198,12 +199,15 @@ describe("Commodity chart point markers", () => {
       const date = "2026-08-01";
       renderPage([price], [date]);
       const instance = await chart();
-      expect(points(instance)).toHaveLength(1);
-      expect(points(instance)[0].every(Number.isFinite)).toBe(true);
-      expect(
-        model(instance).getSeriesByIndex(0).getData().getItemGraphicEl(0),
-      ).toBeDefined();
+      const plotted = points(instance);
+      expect(plotted).toHaveLength(2);
+      expect(plotted[0].every(Number.isFinite)).toBe(true);
+      expect(plotted[1][1]).toBeCloseTo(plotted[0][1]);
+      const data = model(instance).getSeriesByIndex(0).getData();
+      expect(data.getItemGraphicEl(0)).toBeDefined();
+      expect(data.getItemGraphicEl(1)).toBeUndefined();
       expect(tooltips(instance)(0)).toBe(`${date}<br/>QAMICRO/USD: ${price}`);
+      expect(tooltips(instance)(1)).toBe(`${date}<br/>QAMICRO/USD: ${price}`);
     },
   );
 
@@ -220,9 +224,10 @@ describe("Commodity chart point markers", () => {
     renderPage(["6", "7"]);
     const instance = await chart();
     const data = model(instance).getSeriesByIndex(0).getData();
-    expect(points(instance)).toHaveLength(2);
+    expect(points(instance)).toHaveLength(3);
     expect(data.getItemGraphicEl(0)).toBeUndefined();
     expect(data.getItemGraphicEl(1)).toBeUndefined();
+    expect(data.getItemGraphicEl(2)).toBeUndefined();
   });
 });
 
@@ -358,6 +363,58 @@ describe("Commodity chart over time (w5/1216)", () => {
     const labels = yAxisLabels(instance).map(Number);
     const steps = labels.slice(1).map((label, index) => label - labels[index]);
     for (const each of steps) expect(each).toBeCloseTo(step, 6);
+  });
+});
+
+describe("The newest commodity price (w5/1502)", () => {
+  it.each(["2026-09-19", "2026-09-20"])(
+    "gives the newest price a visible level when today is %s",
+    async (today) => {
+      vi.setSystemTime(new Date(`${today}T12:00:00`));
+      renderPage(["60.00", "55.00"], ["2026-09-10", "2026-09-20"]);
+      const instance = await chart();
+      const plotted = points(instance);
+      expect(plotted).toHaveLength(3);
+      const [first, newest, end] = plotted;
+      expect(end[1]).toBeCloseTo(newest[1]);
+      expect((end[0] - newest[0]) / (end[0] - first[0])).toBeGreaterThan(0.05);
+      const axis = model(instance).getComponent("xAxis", 0).axis;
+      const [, axisEnd] = axis.scale.getExtent();
+      expect(axisEnd).toBeGreaterThanOrEqual(Date.parse("2026-09-21"));
+      expect(instance.convertToPixel({ xAxisIndex: 0 }, axisEnd)).toBeCloseTo(
+        end[0],
+      );
+
+      const tooltip = tooltips(instance);
+      for (const fraction of [0.25, 0.75]) {
+        const x = newest[0] + (end[0] - newest[0]) * fraction;
+        expect(tooltip({ x, y: newest[1] })).toBe(
+          "2026-09-20<br/>QAMICRO/USD: 55",
+        );
+      }
+      expect(
+        screen.getByText("Price history with 2 data points"),
+      ).toBeDefined();
+    },
+  );
+
+  it("holds an earlier price through the reader's today", async () => {
+    vi.setSystemTime(new Date(2027, 0, 15, 12));
+    renderPage(
+      ["20.00", "99.00", "1000.00"],
+      ["2026-07-15", "2026-08-20", "2026-12-31"],
+    );
+    const instance = await chart();
+    const [, axisEnd] = model(instance)
+      .getComponent("xAxis", 0)
+      .axis.scale.getExtent();
+    expect(axisEnd).toBe(Date.parse("2027-01-15"));
+    const plotted = points(instance);
+    expect(plotted).toHaveLength(4);
+    expect(plotted[3][1]).toBeCloseTo(plotted[2][1]);
+    expect(instance.convertToPixel({ xAxisIndex: 0 }, axisEnd)).toBeCloseTo(
+      plotted[3][0],
+    );
   });
 });
 

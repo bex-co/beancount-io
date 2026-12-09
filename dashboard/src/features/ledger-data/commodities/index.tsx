@@ -18,7 +18,11 @@ import { GetLedgerCommoditiesDocument } from "@/graphql/definitions";
 import type { CommodityPairWithPrices } from "@/graphql/definitions";
 import { CHART_PALETTE, opacity } from "@/common/lib/chart/color";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
-import { calendarTimeAxis } from "@/common/lib/chart/calendar-time-axis";
+import {
+  calendarTimeAxis,
+  ledgerDateToUtcMs,
+} from "@/common/lib/chart/calendar-time-axis";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -36,6 +40,9 @@ import { ManagedPriceSources } from "./managed-price-sources";
 
 /** Room above and below a price line, as a share of its range. */
 const PRICE_AXIS_GAP = 0.1;
+
+/** Share of the padded plot occupied by a price dated today or later. */
+const MINIMUM_HELD_SHARE = 0.05;
 
 /**
  * The price axis ends that must be fixed, if any. ECharts pads the line by
@@ -77,25 +84,55 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
       language,
     );
 
+  const timeAxis = calendarTimeAxis();
+  let firstPriceIndex = -1;
+  let lastPriceIndex = -1;
+  chartData.forEach(([date, value], index) => {
+    if (!Number.isFinite(date) || !Number.isFinite(value)) return;
+    if (firstPriceIndex === -1) firstPriceIndex = index;
+    lastPriceIndex = index;
+  });
+  const firstPrice = chartData[firstPriceIndex];
+  const lastPrice = chartData[lastPriceIndex];
+  const today = ledgerDateToUtcMs(todayIsoDate());
+  let heldUntil: number | undefined;
+  if (firstPrice && lastPrice && today !== null) {
+    const spanDays = (lastPrice[0] - firstPrice[0]) / timeAxis.minInterval;
+    const paddingDays = Math.max(
+      1,
+      Math.ceil((spanDays * MINIMUM_HELD_SHARE) / (1 - MINIMUM_HELD_SHARE)),
+    );
+    heldUntil =
+      today > lastPrice[0]
+        ? today
+        : lastPrice[0] + paddingDays * timeAxis.minInterval;
+  }
+  const shownPrices =
+    lastPrice && heldUntil !== undefined
+      ? [
+          ...chartData.slice(0, lastPriceIndex + 1),
+          { value: [heldUntil, lastPrice[1]], symbol: "none" },
+        ]
+      : chartData;
+
   const tooltip: TooltipComponentOption = {
     ...CONFINED_TOOLTIP,
     trigger: "axis" as const,
     formatter: function (params) {
       const data = Array.isArray(params) ? params[0] : params;
-      // The hovered price's own date and quote, not the axis position's.
-      return data ? formatTooltip(data.dataIndex) : "";
+      // The held segment keeps the newest quote's source date and decimal.
+      return data
+        ? formatTooltip(Math.min(data.dataIndex, lastPriceIndex))
+        : "";
     },
   };
 
   // The resolved theme's brand color, so a theme switch redraws the line and
   // its fill in the new one (w5/1299).
   const primaryColor = CHART_PALETTE[isDark ? "dark" : "light"][0];
-  const timeAxis = calendarTimeAxis();
-  // A lone drawable price has no line segment, so give it its own marker.
+  // Keep the marker on the date of a lone recorded price.
   const singlePoint =
-    chartData.filter(
-      ([date, value]) => Number.isFinite(date) && Number.isFinite(value),
-    ).length === 1;
+    firstPriceIndex >= 0 && firstPriceIndex === lastPriceIndex;
 
   const option: EChartsOption = {
     // Ledger dates are plotted as UTC days (calendarTimeAxis).
@@ -108,7 +145,15 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
         formatter: { year: "{yyyy}", month: "{yyyy}-{MM}", day: "{MM}-{dd}" },
         hideOverlap: true,
       },
-      axisPointer: { ...timeAxis.axisPointer, snap: true },
+      axisPointer: {
+        snap: true,
+        label: {
+          formatter: ({ value }) =>
+            timeAxis.axisPointer.label.formatter({
+              value: value === heldUntil ? lastPrice?.[0] : value,
+            }),
+        },
+      },
     },
     yAxis: {
       type: "value" as const,
@@ -128,7 +173,7 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
       {
         name: `${commodity.base}/${commodity.quote}`,
         type: "line" as const,
-        data: chartData,
+        data: shownPrices,
         showSymbol: singlePoint,
         ...(singlePoint ? { symbol: "circle" as const, symbolSize: 8 } : {}),
         // A price holds from its date until the next one.
