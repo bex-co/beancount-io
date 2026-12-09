@@ -455,6 +455,8 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 ## Milestones
 
+- [ ] **m13** — [Help readers fix a refused BQL query](./m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6
+
 - [ ] **m12** — [Publish the hosted MCP connector on Muse and Gemini Apps](blocked/m12/README.md) (9 tasks; A3/A1/A2) ← explicit owner request2026-10-30. **Next:** independent t001 Muse intake and t003 Gemini Connected Console/domain/auth; actual accepted receipts, public availability and native accounting remain required. — **blocked:** Muse publisher authenticator; Google production publishing preview request accepted, awaiting selection; registered review/public/native and closing tasks defer.
 
 - [ ] **m11** — [Complete app-directory and remote-community distribution](blocked/m11/README.md) (10 tasks; A3/A1) ← existing submission scope plus actual annotation rejection2026-10-31. t008/t009/t010 are done: corrected source is deployed, stored hints/explanations verified and original app resubmission accepted2026-11-04. **Next:** t001 actual OpenAI review/public/native, t002 independent review and t003 remote-list review/merge. — **blocked:** OpenAI In review / Not published; independent vendor/maintainer reviews and closing gates retained. No user input now.
@@ -485,6 +487,8 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 - ~~**040**~~ — Recheck Hermes source-filtered ClawHub discovery — dropped 2026-10-26: owner-retired standalone online install/search route is superseded by the complete suite (m6.5/t011); current Hermes metadata/init admission remains under 039 and m6.5/t005. [Historical failure record](https://github.com/bex-co/beancount-io/blob/a8fc3a8ee42b9166957cd7bff7d60f57bdf8bf77/.pm/w6/blocked/040.md); this is retirement, not a claimed upstream fix.
 
 ## Inbox
+
+- [049](./049.md) — Show readable precision in BQL query results while keeping exports exact (A2; 45–60m) ← from w5/1483, user routed to w6 via /pmx.
 
 - [048](blocked/048.md) — Original PR18050 now carries the genuine claimed-source badge; external commit4085ade and upstream check pass on Nov18, with `has-glama`. **blocked:** supported real source evaluation/feedback, worker browser-control recovery where needed, then maintainer merge. Login/claim and missing-badge gates are cleared; no repeat owner login action is pending.
 
