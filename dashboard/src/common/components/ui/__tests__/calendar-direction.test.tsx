@@ -6,6 +6,9 @@
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { enUS } from "react-day-picker/locale/en-US";
+import { faIR } from "react-day-picker/locale/fa-IR";
+import type { Locale } from "react-day-picker";
 import { Calendar } from "../calendar";
 
 const app = vi.hoisted(() => ({ language: "fa" }));
@@ -23,7 +26,7 @@ const AUGUST_12 = new Date(2026, 7, 12);
 /** DayPicker's `data-day`: the date's `toLocaleDateString()`. */
 const dataDay = (day: number) => new Date(2026, 7, day).toLocaleDateString();
 
-function renderCalendar(props: { dir?: string } = {}) {
+function renderCalendar(props: { dir?: string; locale?: Locale } = {}) {
   const view = render(
     <Calendar
       mode="single"
@@ -116,4 +119,21 @@ describe("Calendar keyboard direction", () => {
       /rotate-180/,
     );
   });
+});
+
+describe("Calendar digits", () => {
+  it.each([
+    ["fa", faIR, "۱۲", "۲۰۲۶"],
+    ["en", enUS, "12", "2026"],
+  ])(
+    "uses %s numerals on the day and in its accessible name",
+    (language, locale, monthDay, year) => {
+      app.language = language;
+      const { day, getByRole } = renderCalendar({ locale });
+
+      expect(day(12)).toHaveTextContent(monthDay);
+      expect(day(12)).toHaveAccessibleName(new RegExp(`${monthDay}.*${year}`));
+      expect(getByRole("grid")).toHaveAccessibleName(new RegExp(year));
+    },
+  );
 });

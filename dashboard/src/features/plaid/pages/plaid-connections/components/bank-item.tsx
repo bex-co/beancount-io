@@ -9,7 +9,6 @@ import {
   PlugZap,
   SlidersHorizontal,
 } from "lucide-react";
-import { format } from "date-fns";
 import {
   Card,
   CardContent,
@@ -33,8 +32,8 @@ import {
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
-  useDateLocale,
   useFormatRelativeTime,
+  useHydratedTime,
 } from "@/common/hooks/use-date-locale";
 import {
   useUnlinkItem,
@@ -57,7 +56,7 @@ interface BankItemProps {
 
 export function BankItem({ item, ledgerId }: BankItemProps) {
   const { t } = useTranslations();
-  const dateLocale = useDateLocale();
+  const { exactTime } = useHydratedTime();
   const formatRelativeTime = useFormatRelativeTime();
   const { toast } = useToast();
   const { unlinkItem, loading: unlinking } = useUnlinkItem();
@@ -151,8 +150,8 @@ export function BankItem({ item, ledgerId }: BankItemProps) {
                   {t("plaid.bankAccount.linkedOn", {
                     // Localized: a fixed "MMM d, yyyy" read "Feb 13, 2026"
                     // in every language (w0/048).
-                    date: format(new Date(item.createdAt), "PP", {
-                      locale: dateLocale,
+                    date: exactTime(new Date(item.createdAt), {
+                      dateStyle: "medium",
                     }),
                   })}
                 </span>

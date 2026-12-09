@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
-import { formatIsoDate } from "@/common/components/ui/date-picker-utils";
 import { Button } from "@/common/components/ui/button";
 import { Card } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useDateLocale } from "@/common/hooks/use-date-locale";
+import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import type { ReviewFormData } from "../hooks/use-receipt-workflow";
 
 interface ReceiptSuccessCardProps {
@@ -20,8 +19,7 @@ export function ReceiptSuccessCard({
   ledgerName,
   onReset,
 }: ReceiptSuccessCardProps) {
-  const { t } = useTranslations();
-  const dateLocale = useDateLocale();
+  const { t, i18n } = useTranslations();
 
   return (
     <Card className="p-8">
@@ -53,7 +51,9 @@ export function ReceiptSuccessCard({
               {t("receipt.success.date")}
             </dt>
             <dd className="font-medium">
-              {formatIsoDate(formData.date, "PP", dateLocale)}
+              {formatLedgerDate(formData.date, i18n.language, {
+                dateStyle: "medium",
+              })}
             </dd>
           </div>
           <div className="flex justify-between gap-4">

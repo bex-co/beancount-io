@@ -1,28 +1,29 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Locale } from "date-fns";
-import { de, enUS, ru, zhCN } from "date-fns/locale";
-import { LocalizationContext } from "@/i18n/context";
-import type { Localization } from "@/i18n/init";
+import { createLocalization } from "@/i18n/init";
+import { LocalizationProvider } from "@/i18n/provider";
 import { ReceiptSuccessCard } from "../receipt-success-card";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
+vi.unmock("@/common/hooks/use-translations");
+vi.unmock("react-i18next");
 
 // The parsed receipt's date reads in the reader's language, not "Feb 13,
 // 2026" everywhere (w0/048). English keeps the format it had.
 describe("ReceiptSuccessCard date", () => {
   it.each([
-    ["de", de, "13. Feb. 2026"],
-    ["ru", ru, "13 фев. 2026 г."],
-    ["zh", zhCN, "2026-02-13"],
-    ["en", enUS, "Feb 13, 2026"],
-  ] as [string, Locale, string][])("reads %s", (_code, locale, expected) => {
+    ["de", "13.02.2026"],
+    ["ru", "13 февр. 2026 г."],
+    ["zh", "2026年2月13日"],
+    ["en", "Feb 13, 2026"],
+    ["fa", "۱۳ فوریه ۲۰۲۶"],
+  ])("reads the Gregorian ledger date in %s", async (language, expected) => {
+    const localization = createLocalization();
+    await localization.changeLanguage(language);
     render(
-      <LocalizationContext.Provider
-        value={{ getDateLocale: () => locale } as unknown as Localization}
-      >
+      <LocalizationProvider localization={localization}>
         <ReceiptSuccessCard
           formData={{
             date: "2026-02-13",
@@ -38,7 +39,7 @@ describe("ReceiptSuccessCard date", () => {
           ledgerName="l"
           onReset={() => {}}
         />
-      </LocalizationContext.Provider>,
+      </LocalizationProvider>,
     );
     expect(screen.getByText(expected)).toBeInTheDocument();
   });

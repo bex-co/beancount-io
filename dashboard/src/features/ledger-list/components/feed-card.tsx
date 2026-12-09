@@ -1,13 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, GitCommit, History } from "lucide-react";
-import { format, isValid } from "date-fns";
+import { isValid } from "date-fns";
 import { Button } from "@/common/components/ui/button";
 import { LedgerActivityText } from "@/common/components/ledger-activity";
 import { ledgerActivityFromTitle } from "@/common/lib/ledger-activity";
-import {
-  useDateLocale,
-  useFormatRelativeTime,
-} from "@/common/hooks/use-date-locale";
+import { useHydratedTime } from "@/common/hooks/use-date-locale";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { FeedSource, type GetFeedQuery } from "@/graphql/definitions";
 import { getLedgerDestination } from "../lib/feed-destination";
@@ -15,18 +12,18 @@ import { getLedgerDestination } from "../lib/feed-destination";
 type FeedItem = GetFeedQuery["getFeed"]["items"][number];
 
 function FeedTimestamp({ publishedAt }: { publishedAt: string }) {
-  const formatRelativeTime = useFormatRelativeTime();
-  const locale = useDateLocale();
+  const { exactTime, relativeTime } = useHydratedTime();
   const publishDate = new Date(publishedAt);
   const validDate = isValid(publishDate);
+  const style = { dateStyle: "medium", timeStyle: "long" } as const;
 
   return (
     <time
       dateTime={validDate ? publishDate.toISOString() : publishedAt}
-      title={validDate ? format(publishDate, "PPpp", { locale }) : undefined}
+      title={validDate ? exactTime(publishDate, style) : undefined}
       className="text-xs text-muted-foreground"
     >
-      {validDate ? formatRelativeTime(publishDate) : publishedAt}
+      {validDate ? relativeTime(publishDate, style) : publishedAt}
     </time>
   );
 }

@@ -33,11 +33,14 @@ function Calendar({
   // (w4/298). The month chevrons turn with the same direction.
   const { i18n } = useTranslations();
   const dir = dirProp ?? i18n.dir();
+  const numberingSystem = new Intl.NumberFormat(i18n.language).resolvedOptions()
+    .numberingSystem;
 
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
       locale={locale}
+      numerals={numberingSystem === "arabext" ? "arabext" : "latn"}
       dir={dir}
       className={cn(
         "bg-background group/calendar p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent",

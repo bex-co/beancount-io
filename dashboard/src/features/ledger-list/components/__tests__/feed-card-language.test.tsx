@@ -85,4 +85,24 @@ describe("FeedCard in the reader's language (w5/1223)", () => {
 
     expect(card.querySelector("p")).toHaveTextContent(/^Committed to fedex$/);
   });
+
+  it.each(["fa", "en", "de"])(
+    "uses the %s date, time and zone for the Activity tooltip",
+    async (language) => {
+      const item = feedItem("Committed to fedex", commitLink);
+      const card = await renderIn(language, item);
+      const time = card.querySelector("time")!;
+      const instant = new Date(item.publishedAt);
+
+      expect(time).toHaveAttribute("datetime", instant.toISOString());
+      expect(time).toHaveAttribute(
+        "title",
+        new Intl.DateTimeFormat(language, {
+          dateStyle: "medium",
+          timeStyle: "long",
+        }).format(instant),
+      );
+      if (language === "fa") expect(time.title).not.toMatch(/[0-9]/);
+    },
+  );
 });
