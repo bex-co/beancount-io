@@ -975,6 +975,12 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "Časový rozsah sa končí pred svojím začiatkom. Zadajte najprv skorší dátum, napríklad 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'Výraz filtra sa nedá prečítať. Skontrolujte úvodzovky a syntax, napríklad payee:"Coffee" alebo #trip.',

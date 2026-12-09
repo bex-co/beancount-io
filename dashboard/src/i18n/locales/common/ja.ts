@@ -961,6 +961,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "期間の終了が開始より前になっています。2026-01 - 2026-06 のように、早い日付を先に入力してください。",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'フィルター式を読み取れません。引用符と構文を確認してください（例：payee:"Coffee"、#trip）。',

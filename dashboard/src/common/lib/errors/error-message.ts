@@ -69,6 +69,7 @@ const limitKey = (owner: unknown) =>
  * match as Python's re does (w31-routine/278).
  */
 const TIME_FILTER_ERROR = /^Failed to parse date:/;
+const REVERSED_TIME_RANGE = / — the range ends before it begins\. [^—]*$/;
 /**
  * An Account filter that is neither an account name nor a pattern Python's
  * `re` compiles, such as `*Food*` (w31-routine/281), or one using a construct the
@@ -127,7 +128,9 @@ export function getErrorMessageKey(
     for (const gqlError of error.errors) {
       if (gqlError.extensions?.code !== "BAD_USER_INPUT") continue;
       if (TIME_FILTER_ERROR.test(gqlError.message)) {
-        return "common.errors.invalidTimeFilter";
+        return REVERSED_TIME_RANGE.test(gqlError.message)
+          ? "common.errors.reversedTimeFilter"
+          : "common.errors.invalidTimeFilter";
       }
       if (ACCOUNT_FILTER_ERROR.test(gqlError.message)) {
         return "common.errors.invalidAccountFilter";

@@ -975,6 +975,12 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "La période se termine avant de commencer. Saisissez d’abord la date la plus ancienne, par exemple 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'L\'expression du filtre est illisible. Vérifiez les guillemets et la syntaxe, par exemple payee:"Coffee" ou #trip.',

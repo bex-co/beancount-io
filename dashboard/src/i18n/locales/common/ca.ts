@@ -975,6 +975,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "L’interval de temps acaba abans que comenci. Poseu primer la data més antiga, per exemple 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'No es pot llegir l\'expressió del filtre. Reviseu les cometes i la sintaxi, per exemple payee:"Coffee" o #trip.',

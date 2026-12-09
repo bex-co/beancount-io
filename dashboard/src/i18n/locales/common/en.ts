@@ -976,6 +976,12 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "The Time range ends before it starts. Put the earlier date first, for example 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'The filter expression can\'t be read. Check its quotes and syntax, for example payee:"Coffee" or #trip.',

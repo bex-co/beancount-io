@@ -975,6 +975,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "Кінець періоду передує його початку. Спочатку введіть ранішу дату, наприклад 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'Не вдається прочитати вираз фільтра. Перевірте лапки та синтаксис, наприклад payee:"Coffee" або #trip.',

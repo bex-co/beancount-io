@@ -970,6 +970,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "De periode eindigt vóór het begin. Voer eerst de vroegste datum in, bijvoorbeeld 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'De filterexpressie kan niet worden gelezen. Controleer de aanhalingstekens en syntaxis, bijvoorbeeld payee:"Coffee" of #trip.',

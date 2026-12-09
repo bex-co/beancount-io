@@ -146,6 +146,28 @@ describe("header filter diagnostics (w0/020)", () => {
     ).toBe("common.errors.invalidTimeFilter");
   });
 
+  it("offers to put the earlier date first when a Time range is reversed", () => {
+    expect(
+      getErrorMessageKey(
+        badInput(
+          "Failed to parse date: 2016-12 - 2016-01 — the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12",
+        ),
+      ),
+    ).toBe("common.errors.reversedTimeFilter");
+    expect(
+      getErrorMessageKey(
+        badInput("Failed to parse date: 2016-13 — month must be in 1..12"),
+      ),
+    ).toBe("common.errors.invalidTimeFilter");
+    expect(
+      getErrorMessageKey(
+        badInput(
+          "Failed to parse date: — the range ends before it begins. Hi — time takes a year",
+        ),
+      ),
+    ).toBe("common.errors.invalidTimeFilter");
+  });
+
   it("names the filter expression for its parser errors", () => {
     for (const message of [
       'Illegal character """',

@@ -967,6 +967,12 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "تاریخ پایان بازهٔ زمانی پیش از تاریخ شروع آن است. ابتدا تاریخ زودتر را وارد کنید، مثلاً \u20662026-01 - 2026-06\u2069.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'عبارت فیلتر قابل خواندن نیست. نقل‌قول‌ها و نحو آن را بررسی کنید، مثلاً payee:"Coffee" یا #trip.',

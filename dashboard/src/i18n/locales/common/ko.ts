@@ -960,6 +960,12 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "시간 범위의 종료일이 시작일보다 앞섭니다. 2026-01 - 2026-06처럼 더 이른 날짜를 먼저 입력하세요.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       '필터 식을 읽을 수 없습니다. 따옴표와 구문을 확인하세요(예: payee:"Coffee", #trip).',

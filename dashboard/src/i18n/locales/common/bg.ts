@@ -969,6 +969,12 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "Краят на времевия диапазон е преди началото му. Въведете първо по-ранната дата, например 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'Изразът на филтъра не може да бъде прочетен. Проверете кавичките и синтаксиса, например payee:"Coffee" или #trip.',

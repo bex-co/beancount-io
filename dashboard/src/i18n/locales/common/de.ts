@@ -971,6 +971,12 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "Der Zeitraum endet vor seinem Beginn. Geben Sie das frühere Datum zuerst ein, zum Beispiel 2026-01 - 2026-06.",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       'Der Filterausdruck kann nicht gelesen werden. Prüfen Sie Anführungszeichen und Syntax, zum Beispiel payee:"Coffee" oder #trip.',

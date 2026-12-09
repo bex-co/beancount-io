@@ -944,6 +944,12 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header Time filter cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.reversedTimeFilter": {
+    message:
+      "时间范围的结束日期早于开始日期。请先输入较早的日期，例如 2026-01 - 2026-06。",
+    description:
+      "Error when the header Time range ends before it begins. The example is literal filter syntax",
+  },
   "common.errors.invalidFilterExpression": {
     message:
       '无法读取筛选表达式。请检查引号和语法，例如 payee:"Coffee" 或 #trip。',
