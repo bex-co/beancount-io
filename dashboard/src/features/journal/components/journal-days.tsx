@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { AccountName } from "@/common/components/account-name";
 import { ArrowRight } from "lucide-react";
 import {
@@ -278,6 +279,7 @@ function DayEntryRows({
   register?: JournalRegister;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const directive = item.directive;
   const transaction = isJournalTransaction(directive) ? directive : null;
   const entryLabel = useJournalEntryLabel(directive, balanceStatus);
@@ -329,15 +331,16 @@ function DayEntryRows({
   const [firstAccount, secondAccount] = flow?.accounts ?? [];
   const formatCount = useFormatCount();
   const balance = isJournalBalance(directive) ? directive : null;
-  const rowProps = onEntryClick
-    ? getClickableRowProps<HTMLTableRowElement>(
-        (event) => onEntryClick(directive, event.currentTarget),
-        {
-          className: "transition-colors",
-          preserveTableSemantics: true,
-        },
-      )
-    : { className: "" };
+  const rowProps =
+    hydrated && onEntryClick
+      ? getClickableRowProps<HTMLTableRowElement>(
+          (event) => onEntryClick(directive, event.currentTarget),
+          {
+            className: "transition-colors",
+            preserveTableSemantics: true,
+          },
+        )
+      : { className: "" };
 
   return (
     <>
@@ -362,6 +365,7 @@ function DayEntryRows({
                     // The entry's own name opens it; the whole row does too.
                     <button
                       type="button"
+                      disabled={!hydrated}
                       aria-label={t("journal.openEntryWithContext", {
                         entry: entryLabel,
                         position,
@@ -543,6 +547,7 @@ function DayEntryRows({
                 directive={transaction}
                 entry={entryLabel}
                 position={position}
+                disabled={!hydrated}
                 controls={hasVisiblePostings ? postingsRegionId : undefined}
                 onClick={() => {
                   if (!showPostings) setExpanded((open) => !open);

@@ -1,5 +1,5 @@
 import { useState, KeyboardEvent } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useHydrated, useNavigate, useParams } from "@tanstack/react-router";
 import { Input } from "@/common/components/ui/input";
 import { Button } from "@/common/components/ui/button";
 import { MessageCircle, Sparkles } from "lucide-react";
@@ -8,6 +8,7 @@ import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 
 export function QuickAskInput() {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/",
   });
@@ -43,6 +44,7 @@ export function QuickAskInput() {
         </div>
         <Input
           value={question}
+          disabled={!hydrated}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={t("aiAgent.quickAskPlaceholder")}
@@ -50,7 +52,7 @@ export function QuickAskInput() {
         />
         <Button
           onClick={handleSubmit}
-          disabled={!question.trim()}
+          disabled={!hydrated || !question.trim()}
           size="sm"
           variant="secondary"
           className="hidden shrink-0 rounded-lg sm:flex"

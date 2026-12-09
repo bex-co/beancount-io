@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
@@ -210,6 +211,42 @@ describe("the month summary", () => {
     await user.click(screen.getByRole("button", { name: "Previous" }));
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(summary()).toBe("July 2026");
+  });
+
+  it("takes the first month step after the server-rendered arrows hydrate", async () => {
+    const user = userEvent.setup();
+    const localization = createLocalization();
+    await localization.changeLanguage("en");
+    const ui = (
+      <LocalizationProvider localization={localization}>
+        <Summary
+          income={income}
+          expenses={expenses}
+          dataThrough="2026-09-30"
+          today="2026-10-02"
+        />
+      </LocalizationProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const stepper = within(
+      within(container).getByRole("group", { name: "Month shown" }),
+    );
+    const previous = stepper.getByRole("button", { name: "Previous" });
+    const next = stepper.getByRole("button", { name: "Next" });
+    expect(previous).toBeDisabled();
+    expect(next).toBeDisabled();
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    render(ui, { container, hydrate: true, onRecoverableError });
+    expect(previous).toBeEnabled();
+    expect(next).toBeEnabled();
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    await user.click(previous);
+    expect(summary()).toBe("August 2026");
+    expect(next).not.toHaveAttribute("aria-disabled");
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("points the month stepper outward in both directions", async () => {

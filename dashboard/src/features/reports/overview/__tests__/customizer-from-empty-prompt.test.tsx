@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerFileDocument } from "@/graphql/definitions";
@@ -168,6 +169,25 @@ describe("Overview customization from the all-hidden prompt", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     access.canWrite = true;
+  });
+
+  it("opens Customize on the first click after its server-rendered trigger hydrates", async () => {
+    const user = userEvent.setup();
+    const ui = <LedgerOverviewPage />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const trigger = within(container).getByRole("button", {
+      name: "Customize",
+    });
+    expect(trigger).toBeDisabled();
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    render(ui, { container, hydrate: true, onRecoverableError });
+    expect(trigger).toBeEnabled();
+    await user.click(trigger);
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("omits absent notes and moves across their saved position without shifting it", async () => {

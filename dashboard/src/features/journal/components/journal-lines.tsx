@@ -1,4 +1,5 @@
 import { Fragment, useId, useMemo, useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { AccountName, AccountPath } from "@/common/components/account-name";
 import { ArrowRight } from "lucide-react";
 import {
@@ -94,6 +95,7 @@ function LineRows({
   register?: JournalRegister;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const formatCount = useFormatCount();
   const directive = item.directive;
   const transaction = isJournalTransaction(directive) ? directive : null;
@@ -164,12 +166,13 @@ function LineRows({
         ...(transaction.links ?? []).map((link) => `^${link}`),
       ]
     : [];
-  const rowProps = onEntryClick
-    ? getClickableRowProps<HTMLTableRowElement>(
-        (event) => onEntryClick(directive, event.currentTarget),
-        { className: "transition-colors", preserveTableSemantics: true },
-      )
-    : { className: "" };
+  const rowProps =
+    hydrated && onEntryClick
+      ? getClickableRowProps<HTMLTableRowElement>(
+          (event) => onEntryClick(directive, event.currentTarget),
+          { className: "transition-colors", preserveTableSemantics: true },
+        )
+      : { className: "" };
   const statusLabel = transaction
     ? transaction.flag === "*"
       ? t("journal.clearedStatus")
@@ -249,6 +252,7 @@ function LineRows({
             {onEntryClick ? (
               <button
                 type="button"
+                disabled={!hydrated}
                 aria-label={t("journal.openEntryWithContext", {
                   entry: entryLabel,
                   position,
@@ -554,6 +558,7 @@ function LineRows({
                     directive={transaction}
                     entry={entryLabel}
                     position={position}
+                    disabled={!hydrated}
                     controls={hasVisiblePostings ? postingsRegionId : undefined}
                     onClick={() => {
                       if (!showPostings) setExpanded((open) => !open);

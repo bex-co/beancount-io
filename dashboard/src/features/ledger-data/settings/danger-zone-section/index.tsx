@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useMutation, useApolloClient } from "@apollo/client/react";
 import {
   Card,
@@ -48,6 +48,7 @@ export function DangerZoneSection({
   ledgerId: string;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const formatError = useErrorMessage();
   const navigate = useNavigate();
   const apolloClient = useApolloClient();
@@ -120,7 +121,11 @@ export function DangerZoneSection({
 
           <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
             <DialogTrigger asChild>
-              <Button variant="destructive" className="w-full sm:w-auto">
+              <Button
+                variant="destructive"
+                className="w-full sm:w-auto"
+                disabled={!hydrated}
+              >
                 <Trash2 className="mr-2 h-4 w-4" />
                 {t("page.dashboard.deleteLedger")}
               </Button>

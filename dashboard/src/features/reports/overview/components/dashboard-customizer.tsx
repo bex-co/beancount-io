@@ -1,4 +1,5 @@
 import type { ComponentProps, RefObject } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, RotateCcw, Settings2 } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Label } from "@/common/components/ui/label";
@@ -34,9 +35,11 @@ function useWidgetLabels(): Record<DashboardWidgetId, string> {
  */
 export function CustomizeButton({
   iconOnly = false,
+  disabled,
   ...props
 }: ComponentProps<typeof Button> & { iconOnly?: boolean }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   if (iconOnly) {
     return (
       <Button
@@ -45,6 +48,7 @@ export function CustomizeButton({
         className="size-8 rounded-full"
         aria-label={t("page.overview.customize")}
         title={t("page.overview.customize")}
+        disabled={!hydrated || disabled}
         {...props}
       >
         <Settings2 className="size-4" />
@@ -52,7 +56,13 @@ export function CustomizeButton({
     );
   }
   return (
-    <Button variant="outline" size="sm" className="rounded-full" {...props}>
+    <Button
+      variant="outline"
+      size="sm"
+      className="rounded-full"
+      disabled={!hydrated || disabled}
+      {...props}
+    >
       <Settings2 className="size-4" />
       {t("page.overview.customize")}
     </Button>

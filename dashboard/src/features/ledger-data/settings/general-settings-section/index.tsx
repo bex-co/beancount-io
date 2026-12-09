@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
@@ -58,6 +58,7 @@ export function GeneralSettingsSection({
   // Only admins can save, so only admins get editable fields — anyone else
   // would be typing into a form with no way to submit it.
   const { isAdmin } = useLedgerPermission();
+  const hydrated = useHydrated();
   const [ledgerName, setLedgerName] = useState(ledger.name || "");
   const [ledgerDescription, setLedgerDescription] = useState(
     ledger.description || "",
@@ -216,6 +217,7 @@ export function GeneralSettingsSection({
             value={ledgerName}
             onChange={(e) => setLedgerName(e.target.value)}
             readOnly={!isAdmin}
+            disabled={isAdmin && !hydrated}
             placeholder={
               isAdmin ? t("page.dashboard.enterLedgerName") : undefined
             }
@@ -254,6 +256,7 @@ export function GeneralSettingsSection({
             value={ledgerDescription}
             onChange={(e) => setLedgerDescription(e.target.value)}
             readOnly={!isAdmin}
+            disabled={isAdmin && !hydrated}
             maxLength={LEDGER_DESCRIPTION_MAX}
             rows={3}
             className="resize-none"

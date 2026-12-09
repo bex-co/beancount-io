@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useHydrated, useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import {
   GetLedgerDocument,
@@ -75,6 +75,7 @@ export function LedgerSettingsContent({
   ledgerId: string;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/settings",
   });
@@ -106,10 +107,10 @@ export function LedgerSettingsContent({
         <div className="space-y-4">
           <Tabs defaultValue="beancount" className="w-full space-y-4">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="beancount">
+              <TabsTrigger value="beancount" disabled={!hydrated}>
                 {t("page.settings.beancountOptions")}
               </TabsTrigger>
-              <TabsTrigger value="fava">
+              <TabsTrigger value="fava" disabled={!hydrated}>
                 {t("page.settings.favaOptions")}
               </TabsTrigger>
             </TabsList>

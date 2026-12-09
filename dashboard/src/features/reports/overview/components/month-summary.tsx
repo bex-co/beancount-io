@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, History } from "lucide-react";
+import { useHydrated } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -53,6 +54,7 @@ export function MonthSummary({
   showChart?: boolean;
 }) {
   const { t, i18n } = useTranslations();
+  const hydrated = useHydrated();
   const language = i18n.language;
   const monthStart = `${selectedDate.slice(0, 8)}01`;
   // Only a month the data reaches into but does not finish says so; one
@@ -96,6 +98,7 @@ export function MonthSummary({
               size="icon"
               className="size-10 rounded-full text-muted-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:size-8 pointer-coarse:size-11"
               aria-disabled={!canGoPrevious || undefined}
+              disabled={!hydrated}
               onClick={() => {
                 if (canGoPrevious) onSelectDate(dates[index - 1]);
               }}
@@ -120,6 +123,7 @@ export function MonthSummary({
               size="icon"
               className="size-10 rounded-full text-muted-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:size-8 pointer-coarse:size-11"
               aria-disabled={!canGoNext || undefined}
+              disabled={!hydrated}
               onClick={() => {
                 if (canGoNext) onSelectDate(dates[index + 1]);
               }}

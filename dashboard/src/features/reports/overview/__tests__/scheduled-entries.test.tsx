@@ -11,7 +11,6 @@ const search = vi.hoisted(() => ({ month: undefined as string | undefined }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
-  useHydrated: () => false,
   useSearch: () => search,
   useNavigate:
     () =>

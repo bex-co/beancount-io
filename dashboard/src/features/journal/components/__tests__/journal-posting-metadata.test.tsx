@@ -18,7 +18,8 @@ import { JournalTable } from "../journal-table";
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("@/i18n");
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
 

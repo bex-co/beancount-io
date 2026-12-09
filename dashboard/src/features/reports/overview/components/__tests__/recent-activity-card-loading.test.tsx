@@ -9,7 +9,8 @@ import {
 import { recentTransactionsVariables } from "../../lib/recent-transactions";
 import { RecentActivityCard } from "../recent-activity-card";
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   Link: ({ children }: { children: React.ReactNode }) => (
     <a href="#">{children}</a>
   ),

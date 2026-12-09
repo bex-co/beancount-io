@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 import {
@@ -100,6 +101,51 @@ const entries = [
     2,
   ),
 ];
+
+it.each(LAYOUTS)(
+  "takes the first open and expand actions after the %s row hydrates",
+  async (layout) => {
+    const user = userEvent.setup();
+    const localization = createLocalization();
+    await localization.changeLanguage("en");
+    const onEntryClick = vi.fn();
+    const directive = entries[1];
+    const ui = (
+      <LocalizationProvider localization={localization}>
+        <LedgerProviderContext.Provider value={ledger}>
+          <JournalTable
+            layout={layout}
+            money={money}
+            data={[{ directive }]}
+            showMetadata={false}
+            showPostings={false}
+            onEntryClick={onEntryClick}
+          />
+        </LedgerProviderContext.Provider>
+      </LocalizationProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const view = within(container);
+    const opener = view.getByRole("button", { name: /^Open entry / });
+    const postings = view.getByRole("button", { name: /^Show 2 postings / });
+    expect(opener).toBeDisabled();
+    expect(postings).toBeDisabled();
+    expect(postings).toHaveAttribute("aria-expanded", "false");
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    render(ui, { container, hydrate: true, onRecoverableError });
+    expect(opener).toBeEnabled();
+    expect(postings).toBeEnabled();
+    await user.click(postings);
+    expect(postings).toHaveAttribute("aria-expanded", "true");
+    expect(onEntryClick).not.toHaveBeenCalled();
+    await user.click(opener);
+    expect(onEntryClick).toHaveBeenCalledExactlyOnceWith(directive, opener);
+    expect(onRecoverableError).not.toHaveBeenCalled();
+  },
+);
 
 // w5/1238: the attachment is a link, so ⌘/Ctrl-click and middle-click open the
 // file in a new tab and leave the Journal and its filters where they were.

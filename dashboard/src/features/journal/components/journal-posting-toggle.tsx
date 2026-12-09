@@ -12,6 +12,7 @@ interface JournalPostingToggleProps {
   directive: JournalDirectiveType;
   entry: string;
   position: number;
+  disabled: boolean;
   controls?: string;
   onClick?: () => void;
   expanded: boolean;
@@ -25,6 +26,7 @@ export function JournalPostingToggle({
   directive,
   entry,
   position,
+  disabled,
   controls,
   onClick,
   expanded,
@@ -74,6 +76,7 @@ export function JournalPostingToggle({
         className,
       )}
       onClick={onClick}
+      disabled={disabled}
       aria-label={t(
         expanded ? "journal.hideEntryPostings" : "journal.showEntryPostings",
         { count: amount, entry, position },

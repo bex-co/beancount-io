@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import {
   clearDraftSignInRequirement,
   notifySignedOutDraft,
@@ -8,7 +10,8 @@ import { QuickAskInput } from "../quick-ask-input";
 
 const mockNavigate = vi.fn();
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => mockNavigate,
   useParams: () => ({ ledgerOwner: "user1", ledgerName: "main" }),
 }));
@@ -33,6 +36,28 @@ describe("QuickAskInput", () => {
   it("ask button is disabled when input is empty", () => {
     render(<QuickAskInput />);
     expect(screen.getByRole("button")).toBeDisabled();
+  });
+
+  it("takes the first question once the server-rendered input hydrates", async () => {
+    const user = userEvent.setup();
+    const ui = <QuickAskInput />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(ui);
+    const view = within(container);
+    const field = view.getByPlaceholderText("aiAgent.quickAskPlaceholder");
+    const ask = view.getByRole("button", { name: "aiAgent.ask" });
+    expect(field).toBeDisabled();
+    expect(ask).toBeDisabled();
+
+    const onRecoverableError = vi.fn();
+    document.body.appendChild(container);
+    render(ui, { container, hydrate: true, onRecoverableError });
+    expect(field).toBeEnabled();
+    expect(ask).toBeDisabled();
+    await user.type(field, "What did I spend?");
+    expect(field).toHaveValue("What did I spend?");
+    expect(ask).toBeEnabled();
+    expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
   it("ask button is enabled when input has value", () => {

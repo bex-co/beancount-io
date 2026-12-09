@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   ListLedgerCollaboratorsDocument,
@@ -27,13 +28,13 @@ const fixture = vi.hoisted(() => ({
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
   useNavigate: () => fixture.navigate,
   useRouter: () => ({ clearCache: fixture.clearRouteCache }),
-  useHydrated: () => true,
   Link: ({ children, to }: { children: ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
@@ -96,7 +97,7 @@ vi.mock("@apollo/client/react", () => {
   };
 });
 
-async function mountSettings({
+async function settings({
   isAdmin,
   withCollaborator = false,
   privateLedger = isAdmin,
@@ -117,6 +118,7 @@ async function mountSettings({
     id: "alice/books",
     name: "books",
     fullName: "alice/books",
+    description: "Sample books",
     private: privateLedger,
     permissions: { admin: isAdmin, push: canWrite, pull: true },
     options: { title: "Books", operatingCurrency: ["USD"] },
@@ -124,13 +126,17 @@ async function mountSettings({
   } as NonNullable<GetLedgerQuery["getLedger"]>;
   const localization = createLocalization();
   await localization.changeLanguage("en");
-  const view = render(
+  return (
     <LocalizationProvider localization={localization}>
       <LedgerSettingsContent ledger={ledger} ledgerId={ledger.id} />
-    </LocalizationProvider>,
+    </LocalizationProvider>
   );
-  if (isAdmin) {
-    if (withCollaborator) {
+}
+
+async function mountSettings(options: Parameters<typeof settings>[0]) {
+  const view = render(await settings(options));
+  if (options.isAdmin) {
+    if (options.withCollaborator) {
       await screen.findByRole("table", { name: "Collaborators" });
     } else {
       await screen.findByRole("heading", { name: "No Collaborators" });
@@ -138,6 +144,56 @@ async function mountSettings({
   }
   return view;
 }
+
+it("takes edits and activations when the server-rendered settings hydrate", async () => {
+  const user = userEvent.setup();
+  const ui = await settings({ isAdmin: true });
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(ui);
+  const view = within(container);
+  const name = view.getByLabelText("Ledger Name");
+  const description = view.getByLabelText("Description");
+  const visibility = view.getByRole("switch", { name: "Private Ledger" });
+  const deleteLedger = view.getByRole("button", { name: "Delete Ledger" });
+  const beancount = view.getByRole("tab", { name: "Beancount Options" });
+  const fava = view.getByRole("tab", { name: "Fava Options" });
+  const controls = [
+    name,
+    description,
+    visibility,
+    deleteLedger,
+    beancount,
+    fava,
+  ];
+  for (const control of controls) expect.soft(control).toBeDisabled();
+  expect(visibility).toBeChecked();
+  expect(beancount).toHaveAttribute("aria-selected", "true");
+
+  const onRecoverableError = vi.fn();
+  document.body.appendChild(container);
+  render(ui, { container, hydrate: true, onRecoverableError });
+  await screen.findByRole("heading", { name: "No Collaborators" });
+  for (const control of controls) expect(control).toBeEnabled();
+
+  await user.type(name, "-changed");
+  await user.type(description, " for testing");
+  expect(name).toHaveValue("books-changed");
+  expect(description).toHaveValue("Sample books for testing");
+  expect(view.getByRole("button", { name: /^Save/ })).toBeEnabled();
+  await user.click(fava);
+  expect(fava).toHaveAttribute("aria-selected", "true");
+  await user.click(beancount);
+  expect(beancount).toHaveAttribute("aria-selected", "true");
+  await user.click(visibility);
+  expect(
+    screen.getByRole("alertdialog", { name: "Make this ledger public?" }),
+  ).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(visibility).toBeChecked();
+  await user.click(deleteLedger);
+  expect(screen.getByRole("dialog", { name: "Delete Ledger" })).toBeVisible();
+  expect(onRecoverableError).not.toHaveBeenCalled();
+});
 
 function headingOutline() {
   return screen

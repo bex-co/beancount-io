@@ -94,28 +94,6 @@ const STILL_OPEN: {
   },
   { page: "shell", control: 'button "Help and support"', item: "w5/1438" },
   { page: "shell", control: 'button "User menu"', item: "w5/1438" },
-  // Overview.
-  { page: "overview", control: 'button "Customize"', item: "w5/1437" },
-  { page: "overview", control: 'button "Previous"', item: "w5/1437" },
-  { page: "overview", control: 'button "Next"', item: "w5/1437" },
-  {
-    page: "overview",
-    control: 'textbox "Ask me anything about this ledger..."',
-    item: "w5/1437",
-  },
-  { page: "overview", control: /^button "Open entry /, item: "w5/1437" },
-  {
-    page: "overview",
-    control: /^button "Show \d+ postings? for /,
-    item: "w5/1437",
-  },
-  // Ledger Settings.
-  { page: "settings", control: 'textbox "Ledger Name"', item: "w5/1437" },
-  { page: "settings", control: 'textbox "Description"', item: "w5/1437" },
-  { page: "settings", control: 'switch "Private Ledger"', item: "w5/1437" },
-  { page: "settings", control: 'button "Delete Ledger"', item: "w5/1437" },
-  { page: "settings", control: 'tab "Beancount Options"', item: "w5/1437" },
-  { page: "settings", control: 'tab "Fava Options"', item: "w5/1437" },
   // Files toolbar.
   { page: "files", control: 'button "Create File"', item: "w5/1439" },
   { page: "files", control: 'button "Upload Files"', item: "w5/1439" },
