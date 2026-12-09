@@ -76,7 +76,7 @@ function unitsToCurrencyMap(units: AmountValue[]): CurrencyMap {
     out[currency] =
       numbers.length === 1
         ? numbers[0]
-        : decimalTextWithPythonContext(
+        : formatShellDecimal(
             total.toFixed(Math.max(...numbers.map(writtenScale))),
           );
   });
@@ -278,8 +278,15 @@ function dtypeFromColumnName(name: string): string {
   return "str";
 }
 
+function formatShellDecimal(text: string): string {
+  // The engine can give an exact zero a minus sign (w5/1516).
+  // Strip the sign without losing the scale.
+  if (/^-(?:0+(?:\.0*)?|\.0+)$/u.test(text)) return text.slice(1);
+  return decimalTextWithPythonContext(text);
+}
+
 function amountWithPythonContext(amount: AmountValue): AmountValue {
-  return { ...amount, number: decimalTextWithPythonContext(amount.number) };
+  return { ...amount, number: formatShellDecimal(amount.number) };
 }
 
 function positionWithPythonContext<
@@ -291,7 +298,7 @@ function positionWithPythonContext<
     ...(position.cost && {
       cost: {
         ...position.cost,
-        number: decimalTextWithPythonContext(position.cost.number),
+        number: formatShellDecimal(position.cost.number),
       },
     }),
   };
@@ -313,7 +320,7 @@ function withPythonDecimalContext(
   dtype: string | undefined,
 ): CellValue {
   if (typeof cell === "string") {
-    return dtype === "Decimal" ? decimalTextWithPythonContext(cell) : cell;
+    return dtype === "Decimal" ? formatShellDecimal(cell) : cell;
   }
   if (isInventoryCell(cell)) {
     return {

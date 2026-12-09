@@ -36,7 +36,6 @@ const FITTING = [
   "0.3333333333333333333333333333", // the scale caps a quotient below 1
   "-8.571428571428571428571428571", // a mantissa past 96 bits stops at 28
   "1000.00",
-  "-0.00000000000000000000000000",
   "0",
 ];
 
@@ -63,6 +62,27 @@ describe("BQL arithmetic under Python's Decimal context (w31-routine/117)", () =
     expect(structured(["x"], rows)).toEqual(rows);
     expect(textRows(["x"], rows)).toEqual(FITTING);
   });
+
+  it.each([
+    ["-0", "0"],
+    ["-0.00", "0.00"],
+    ["-0.00000000000000000000000000", "0.00000000000000000000000000"],
+    ["-0.0005", "-0.0005"],
+  ])(
+    "renders %s as %s in numeric cells and keeps the literal text",
+    (raw, expected) => {
+      const columns = ["number", "amount", "payee"];
+      const rows = [[raw, { number: raw, currency: "USD" }, raw]];
+      expect(structured(columns, rows)).toEqual([
+        [expected, { USD: expected }, raw],
+      ]);
+      expect(textRows(columns, rows)[0].split(/ {2,}/u)).toEqual([
+        expected,
+        `${expected} USD`,
+        raw,
+      ]);
+    },
+  );
 
   it("keeps 28 digits when the engine's extra digit is a trailing zero", () => {
     // `10000.00 + 0.0000000000000000000000000001` and

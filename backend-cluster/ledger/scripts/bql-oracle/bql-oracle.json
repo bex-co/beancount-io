@@ -15745,6 +15745,85 @@
       ],
       "source": "w5/1247"
     },
+    "zero-amount-neg": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "zero-amounts.bean",
+      "query": "SELECT date, account, neg(units(position)) AS amount, -number AS n WHERE currency = 'IRAUSD' ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-15",
+          "Assets:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          "0.00"
+        ],
+        [
+          "2026-01-15",
+          "Expenses:Taxes:PreTax401k",
+          [
+            "0.00",
+            "IRAUSD"
+          ],
+          "0.00"
+        ],
+        [
+          "2026-01-31",
+          "Assets:PreTax401k",
+          [
+            "50.00",
+            "IRAUSD"
+          ],
+          "50.00"
+        ],
+        [
+          "2026-01-31",
+          "Expenses:Taxes:PreTax401k",
+          [
+            "-50.00",
+            "IRAUSD"
+          ],
+          "-50.00"
+        ],
+        [
+          "2026-03-02",
+          "Assets:PreTax401k",
+          [
+            "-50.00",
+            "IRAUSD"
+          ],
+          "-50.00"
+        ],
+        [
+          "2026-03-02",
+          "Expenses:Taxes:PreTax401k",
+          [
+            "50.00",
+            "IRAUSD"
+          ],
+          "50.00"
+        ]
+      ],
+      "source": "w5/1516"
+    },
     "zero-amount-postings": {
       "columns": [
         {
@@ -16069,5 +16148,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "dcd5410392b1b07b1678f67f92775d6979edf766d7c5e38bad42229a53c3b8c8"
+  "sourceHash": "4a5a2749ebfcdb393cc7809c6492175fa3980158d2cb1b40365a5aea8c064c27"
 }

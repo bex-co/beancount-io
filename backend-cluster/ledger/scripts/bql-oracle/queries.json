@@ -2535,5 +2535,11 @@
     "ledger": "zero-amounts.bean",
     "source": "w5/1247",
     "query": "SELECT date, account, balance WHERE account ~ 'PreTax401k'"
+  },
+  {
+    "id": "zero-amount-neg",
+    "ledger": "zero-amounts.bean",
+    "source": "w5/1516",
+    "query": "SELECT date, account, neg(units(position)) AS amount, -number AS n WHERE currency = 'IRAUSD' ORDER BY date, account"
   }
 ]
