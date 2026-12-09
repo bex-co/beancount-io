@@ -41,9 +41,12 @@ import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder
 import { useHasUnsavedFiles } from "@/features/ledger-editor/shared/hooks/use-file-drafts";
 import { formatFileSize } from "@/common/lib/format/format-file-size";
 import {
+  filePathIssue,
+  filePathIssueMessage,
+  filePathRefusalMessage,
+} from "../shared/lib/file-path-issue";
+import {
   existingNameFor,
-  isPortablePath,
-  pathRefusalOf,
   portableTwinOf,
 } from "../shared/lib/portable-path-key";
 
@@ -116,6 +119,7 @@ const UploadFilesPage = () => {
   const uploadSizeLimitId = useId();
   const uploadClashId = useId();
   const uploadPortableId = useId();
+  const uploadUnsafePathId = useId();
   const folderCheckId = useId();
   /** Where the last upload stopped, and what it had already written. */
   const [uploadFailure, setUploadFailure] = useState<{
@@ -158,11 +162,12 @@ const UploadFilesPage = () => {
   const hasExistingFiles = selectedFiles.some(
     (file) => clashes.get(file) != null,
   );
-  // A name a Windows checkout cannot store is refused by the server (w2/127).
-  const isPortableName = (file: File) =>
-    isPortablePath(dirPath ? `${dirPath}/${file.name}` : file.name);
-  const hasNonPortableFiles = selectedFiles.some(
-    (file) => !isPortableName(file),
+  const pathIssues = selectedFiles.map((file) =>
+    filePathIssue(dirPath ? `${dirPath}/${file.name}` : file.name),
+  );
+  const hasNonPortableFiles = pathIssues.includes("portable");
+  const hasUnsafePaths = pathIssues.some(
+    (issue) => issue !== null && issue !== "portable",
   );
   // Until the folder's names arrive, any chosen file might clash.
   const awaitsFolderCheck = selectedFiles.length > 0 && folder.names === null;
@@ -176,6 +181,7 @@ const UploadFilesPage = () => {
     hasOversizedFiles ||
     hasExistingFiles ||
     hasNonPortableFiles ||
+    hasUnsafePaths ||
     awaitsFolderCheck;
 
   const treeDestination = {
@@ -243,21 +249,13 @@ const UploadFilesPage = () => {
         }
       } catch (error) {
         const twin = portableTwinOf(error);
-        const refusal = pathRefusalOf(error);
         const failure = {
           fileName: file.name,
           reason: reading
             ? t("ledgerEditor.uploadFileUnreadable")
             : twin
               ? t("ledgerEditor.fileExistsAs", { name: twin })
-              : refusal?.kind === "fileAsFolder"
-                ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
-                : refusal?.kind === "portable"
-                  ? t("ledgerEditor.portableFileName", {
-                      con: "con",
-                      nul: "nul",
-                    })
-                  : formatError(error),
+              : (filePathRefusalMessage(error, t) ?? formatError(error)),
           uploaded,
         };
         // An ended session keeps the files still to send, and the notice
@@ -418,6 +416,7 @@ const UploadFilesPage = () => {
           hasOversizedFiles && uploadSizeLimitId,
           hasExistingFiles && uploadClashId,
           hasNonPortableFiles && uploadPortableId,
+          hasUnsafePaths && uploadUnsafePathId,
           folderCheckShown && folderCheckId,
         ]
           .filter(Boolean)
@@ -556,13 +555,13 @@ const UploadFilesPage = () => {
                     const isOversized = file.size > MAX_FILE_SIZE;
                     const existing = clashes.get(file) ?? null;
                     const exists = existing !== null;
-                    const nonPortable = !isPortableName(file);
+                    const pathIssue = pathIssues[index];
                     return (
                       <div
                         key={file.name}
                         className={cn(
                           "flex items-center justify-between gap-2 py-2 ps-3 pe-1.5",
-                          isOversized || exists || nonPortable
+                          isOversized || exists || pathIssue
                             ? "bg-destructive/5"
                             : "hover:bg-muted/50",
                         )}
@@ -593,14 +592,14 @@ const UploadFilesPage = () => {
                               </span>
                             </div>
                           )}
-                          {nonPortable && (
+                          {pathIssue && (
                             <div className="flex items-center gap-1 text-destructive">
-                              <AlertCircle className="h-4 w-4" />
+                              <AlertCircle
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0"
+                              />
                               <span className="text-sm font-medium">
-                                {t("ledgerEditor.portableFileName", {
-                                  con: "con",
-                                  nul: "nul",
-                                })}
+                                {filePathIssueMessage(pathIssue, t)}
                               </span>
                             </div>
                           )}
@@ -660,6 +659,14 @@ const UploadFilesPage = () => {
                   className="text-base text-destructive md:text-sm"
                 >
                   {t("ledgerEditor.removeNonPortableFiles")}
+                </p>
+              )}
+              {hasUnsafePaths && (
+                <p
+                  id={uploadUnsafePathId}
+                  className="text-base text-destructive md:text-sm"
+                >
+                  {t("ledgerEditor.removeUnsafePathFiles")}
                 </p>
               )}
               {uploadFailure && (

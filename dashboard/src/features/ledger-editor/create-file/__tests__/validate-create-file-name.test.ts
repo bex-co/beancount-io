@@ -1,12 +1,10 @@
-import {
-  createFileNameIssue,
-  isSafeCreateFilePath,
-} from "../validate-create-file-name";
+import { unsafeFilePathIssue } from "../../shared/lib/file-path-issue";
+import { createFileNameIssue } from "../validate-create-file-name";
 
-describe("isSafeCreateFilePath", () => {
+describe("unsafeFilePathIssue", () => {
   it("accepts ordinary and nested filenames", () => {
-    expect(isSafeCreateFilePath("notes.bean")).toBe(true);
-    expect(isSafeCreateFilePath("a/b/c.bean")).toBe(true);
+    expect(unsafeFilePathIssue("notes.bean")).toBeNull();
+    expect(unsafeFilePathIssue("a/b/c.bean")).toBeNull();
   });
 
   it.each([
@@ -15,7 +13,7 @@ describe("isSafeCreateFilePath", () => {
     "folder/.git/hooks/pre-commit",
     "folder/.GiT/config",
   ])("rejects reserved repository metadata segment in %s", (path) => {
-    expect(isSafeCreateFilePath(path)).toBe(false);
+    expect(unsafeFilePathIssue(path)).toBe("git");
   });
 
   it("preserves ordinary dotfiles and legitimate spaces in path segments", () => {
@@ -26,17 +24,17 @@ describe("isSafeCreateFilePath", () => {
       "bank exports/monthly report.bean",
       "帳簿/給与 明細.bean",
     ]) {
-      expect(isSafeCreateFilePath(path)).toBe(true);
+      expect(unsafeFilePathIssue(path)).toBeNull();
     }
   });
 
   it("rejects empty, traversal, and backslash paths", () => {
-    expect(isSafeCreateFilePath("")).toBe(false);
-    expect(isSafeCreateFilePath("../evil.bean")).toBe(false);
-    expect(isSafeCreateFilePath("/etc/passwd")).toBe(false);
-    expect(isSafeCreateFilePath("a\\b.bean")).toBe(false);
-    expect(isSafeCreateFilePath("a/./b.bean")).toBe(false);
-    expect(isSafeCreateFilePath("a/../b.bean")).toBe(false);
+    expect(unsafeFilePathIssue("")).toBe("unsafe");
+    expect(unsafeFilePathIssue("../evil.bean")).toBe("unsafe");
+    expect(unsafeFilePathIssue("/etc/passwd")).toBe("emptySegment");
+    expect(unsafeFilePathIssue("a\\b.bean")).toBe("backslash");
+    expect(unsafeFilePathIssue("a/./b.bean")).toBe("unsafe");
+    expect(unsafeFilePathIssue("a/../b.bean")).toBe("unsafe");
   });
 });
 
@@ -88,7 +86,7 @@ describe("createFileNameIssue", () => {
       "unsafe",
     );
     expect(createFileNameIssue("notes.bean", [], "reports\\nested")).toBe(
-      "unsafe",
+      "backslash",
     );
     expect(createFileNameIssue("notes.bean", [], "reports\0nested")).toBe(
       "unsafe",

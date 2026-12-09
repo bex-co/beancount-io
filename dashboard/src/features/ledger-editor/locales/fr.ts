@@ -39,6 +39,18 @@ const frLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "Remplacez les barres obliques inverses (\\) entre les dossiers par des barres obliques (/).",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message:
+        "Retirez les fichiers dont le chemin est invalide pour lancer l’envoi",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message:
         "{name} est un fichier : il ne peut pas contenir d’autres fichiers",

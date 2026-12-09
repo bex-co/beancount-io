@@ -39,6 +39,16 @@ const koLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message: "폴더 사이의 역슬래시(\\)를 슬래시(/)로 바꾸세요.",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message: "업로드하려면 경로가 올바르지 않은 파일을 목록에서 제거하세요",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name}은(는) 파일이므로 다른 파일을 담을 수 없습니다",
       description:

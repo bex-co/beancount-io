@@ -39,6 +39,18 @@ const deLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "Ersetzen Sie umgekehrte Schrägstriche (\\) zwischen Ordnern durch Schrägstriche (/).",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message:
+        "Entfernen Sie Dateien mit ungültigen Pfaden, um die übrigen Dateien hochzuladen",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} ist eine Datei und kann keine anderen Dateien enthalten",
       description:

@@ -38,6 +38,16 @@ const ukLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message: "Замініть зворотні скісні риски (\\) між папками на прямі (/).",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message: "Вилучіть файли з неприпустимими шляхами, щоб завантажити решту",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} — файл, тому в ньому не може бути інших файлів",
       description:

@@ -39,6 +39,18 @@ const jaLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "フォルダーを区切るバックスラッシュ（\\）はスラッシュ（/）に置き換えてください。",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message:
+        "アップロードするには、パスが無効なファイルを選択から外してください",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} はファイルのため、ほかのファイルを入れられません",
       description:

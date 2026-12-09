@@ -39,6 +39,17 @@ const faLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "برای جدا کردن پوشه‌ها، ممیزهای وارونه (\\) را با ممیز (/) جایگزین کنید.",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message: "برای بارگذاری، فایل‌هایی را که مسیر نامعتبر دارند حذف کنید",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message:
         "{name} یک فایل است و نمی‌تواند فایل‌های دیگری را در خود نگه دارد",

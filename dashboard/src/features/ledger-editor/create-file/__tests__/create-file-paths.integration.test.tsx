@@ -689,6 +689,16 @@ describe("Create File normalized targets through the real form and mutation", ()
       );
       confirm();
       refused();
+      fireEvent.change(filename(), {
+        target: { value: "receipts\\2026-03.bean" },
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        language === "de"
+          ? "Ersetzen Sie umgekehrte Schrägstriche (\\) zwischen Ordnern durch Schrägstriche (/)."
+          : "Replace backslashes (\\) with slashes (/) between folders.",
+      );
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );

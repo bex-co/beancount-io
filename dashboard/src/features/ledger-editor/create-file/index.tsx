@@ -66,8 +66,11 @@ import {
   includeNewFile,
 } from "./include-new-file";
 import {
+  filePathIssueMessage,
+  filePathRefusalMessage,
+} from "../shared/lib/file-path-issue";
+import {
   existingNameFor,
-  pathRefusalOf,
   portableTwinOf,
 } from "../shared/lib/portable-path-key";
 
@@ -175,24 +178,23 @@ const CreateFilePage = () => {
     folder.names,
     dirPath,
   );
-  const filenameError =
-    nameIssue === "unsafe"
-      ? t("ledgerEditor.invalidFilePath")
-      : nameIssue === "emptySegment"
-        ? t("ledgerEditor.emptyFilePathSegment")
-        : nameIssue === "git"
-          ? t("ledgerEditor.gitFilePathNotAllowed")
-          : nameIssue === "exists"
-            ? t("ledgerEditor.fileAlreadyExists")
-            : nameIssue === "twin"
-              ? t("ledgerEditor.fileExistsAs", {
-                  name:
-                    existingNameFor(normalizedFilename, folder.names ?? []) ??
-                    "",
-                })
-              : nameIssue === "portable"
-                ? t("ledgerEditor.portableFileName", { con: "con", nul: "nul" })
-                : null;
+  let filenameError: string | null = null;
+  switch (nameIssue) {
+    case "exists":
+      filenameError = t("ledgerEditor.fileAlreadyExists");
+      break;
+    case "twin":
+      filenameError = t("ledgerEditor.fileExistsAs", {
+        name: existingNameFor(normalizedFilename, folder.names ?? []) ?? "",
+      });
+      break;
+    case "empty":
+    case "unchecked":
+    case null:
+      break;
+    default:
+      filenameError = filePathIssueMessage(nameIssue, t);
+  }
 
   const nameCheckShown = Boolean(folder.failure) || nameIssue === "unchecked";
 
@@ -307,14 +309,9 @@ const CreateFilePage = () => {
       // A twin the folder listing did not show yet (a nested path, or a
       // write since): refreshing cannot fix it, so say what it collides with.
       const twin = portableTwinOf(error);
-      const refusal = pathRefusalOf(error);
       const reason = twin
         ? t("ledgerEditor.fileExistsAs", { name: twin })
-        : refusal?.kind === "fileAsFolder"
-          ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
-          : refusal?.kind === "portable"
-            ? t("ledgerEditor.portableFileName", { con: "con", nul: "nul" })
-            : formatError(error);
+        : (filePathRefusalMessage(error, t) ?? formatError(error));
       // Said beside Create File, and kept there; a toast, only once this
       // page is closed.
       if (journey === journeyRef.current) {

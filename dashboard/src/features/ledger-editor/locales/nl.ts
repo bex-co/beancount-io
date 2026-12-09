@@ -39,6 +39,17 @@ const nlLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "Vervang backslashes (\\) tussen mappen door schuine strepen (/).",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message: "Verwijder bestanden met een ongeldig pad voordat je uploadt",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} is een bestand en kan geen andere bestanden bevatten",
       description:

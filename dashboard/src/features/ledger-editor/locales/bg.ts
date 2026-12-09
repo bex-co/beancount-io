@@ -39,6 +39,18 @@ const bgLedgerEditor: Record<string, { message: string; description: string }> =
       description:
         "A new file name the server refuses because a Windows checkout cannot store it (w23-routine/054)",
     },
+    "ledgerEditor.backslashFilePath": {
+      message:
+        "Заменете обратните наклонени черти (\\) между папките с наклонени черти (/).",
+      description:
+        "Validation error for a backslash in a new file or upload path",
+    },
+    "ledgerEditor.removeUnsafePathFiles": {
+      message:
+        "Премахнете файловете с невалидни пътища, за да качите останалите",
+      description:
+        "Explains why Upload Files is disabled while staged files have invalid paths",
+    },
     "ledgerEditor.fileIsNotFolder": {
       message: "{name} е файл, затова не може да съдържа други файлове",
       description:

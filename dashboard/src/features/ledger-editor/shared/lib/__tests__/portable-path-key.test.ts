@@ -136,6 +136,20 @@ describe("pathRefusalOf", () => {
     });
   });
 
+  it.each([
+    [
+      'File path "receipts/a\\\\b.txt" uses "\\": separate folders with "/"',
+      "backslash",
+    ],
+    [
+      'File path "receipts/.GiT" is inside .git, which can\'t be read or written',
+      "git",
+    ],
+  ])("reads the path refusal %s", (message, kind) => {
+    expect(pathRefusalOf(refusal(message, "BAD_USER_INPUT"))).toEqual({ kind });
+    expect(pathRefusalOf(refusal(message, "CONFLICT"))).toBeNull();
+  });
+
   it("leaves other refusals to the generic message", () => {
     expect(
       pathRefusalOf(refusal("Invalid file path", "BAD_USER_INPUT")),

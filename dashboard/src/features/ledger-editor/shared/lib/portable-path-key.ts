@@ -76,6 +76,8 @@ export function isPortablePath(path: string): boolean {
 /** The server's refusal of a name `isPortablePath` rejects (w23-routine/054). */
 const PORTABLE_REFUSAL =
   /^File path .* (?:contains a control character|contains a bidirectional text control|contains one of <>:"\|\?\*|has a part ending in a dot or a space|uses the Windows device name|has a part longer than 255 bytes)/s;
+const BACKSLASH_REFUSAL = ' uses "\\": separate folders with "/"';
+const RESERVED_GIT_REFUSAL = " is inside .git, which can't be read or written";
 
 /** `a.bean/b.bean cannot be created: a.bean is a file, not a folder`. */
 const FILE_AS_FOLDER =
@@ -87,12 +89,18 @@ const FILE_AS_FOLDER =
  */
 export function pathRefusalOf(
   error: unknown,
-): { kind: "portable" } | { kind: "fileAsFolder"; name: string } | null {
+):
+  | { kind: "portable" | "backslash" | "git" }
+  | { kind: "fileAsFolder"; name: string }
+  | null {
   if (!CombinedGraphQLErrors.is(error)) return null;
   for (const item of error.errors) {
     const code = item.extensions?.code;
-    if (code === "BAD_USER_INPUT" && PORTABLE_REFUSAL.test(item.message)) {
-      return { kind: "portable" };
+    if (code === "BAD_USER_INPUT" && item.message.startsWith("File path ")) {
+      if (item.message.endsWith(BACKSLASH_REFUSAL))
+        return { kind: "backslash" };
+      if (item.message.endsWith(RESERVED_GIT_REFUSAL)) return { kind: "git" };
+      if (PORTABLE_REFUSAL.test(item.message)) return { kind: "portable" };
     }
     const folder =
       code === "CONFLICT" ? FILE_AS_FOLDER.exec(item.message) : null;

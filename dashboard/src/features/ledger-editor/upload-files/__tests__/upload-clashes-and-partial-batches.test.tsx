@@ -218,6 +218,54 @@ describe("Upload Files names the server cannot store (w2/127)", () => {
   });
 });
 
+describe("Upload Files unsafe source paths", () => {
+  it.each([
+    ["a\\b.txt", "ledgerEditor.backslashFilePath"],
+    [".GiT", "ledgerEditor.gitFilePathNotAllowed"],
+  ])(
+    "explains why %j cannot be uploaded before reading it",
+    (name, message) => {
+      render(<UploadFilesPage />);
+      choose([file(name, "synthetic"), file("fine.txt", "synthetic")]);
+
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(upload()).toBeDisabled();
+      fireEvent.click(upload());
+      expect(mutate).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `ledgerEditor.removeSelectedFile ${name}`,
+        }),
+      );
+      expect(upload()).toBeEnabled();
+    },
+  );
+
+  it("keeps a refused upload staged with the localized reason", async () => {
+    mutate.mockRejectedValueOnce(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message:
+              'File path "transactions/fine.txt" is inside .git, which can\'t be read or written',
+            extensions: { code: "BAD_USER_INPUT", field: "path" },
+          },
+        ],
+      }),
+    );
+    render(<UploadFilesPage />);
+    choose([file("fine.txt", "synthetic")]);
+    fireEvent.click(upload());
+
+    expect(
+      await screen.findByText(
+        /ledgerEditor\.uploadStoppedAt fine\.txt ledgerEditor\.gitFilePathNotAllowed/,
+      ),
+    ).toBeInTheDocument();
+    expect(stagedNames()).toEqual(["fine.txt"]);
+  });
+});
+
 describe("Upload Files clashes, duplicates and partial batches (w3-routine/563)", () => {
   it("keeps each unloaded path visible after a successful batch", async () => {
     mutate.mockResolvedValueOnce({
