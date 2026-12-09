@@ -1,6 +1,6 @@
 # w7 · m3 — App Store purchases verify and stay current on the backend
 
-**Worker:** worker1 **Goal:** the backend accepts a StoreKit 2 purchase from the iOS app, keeps it current from Apple's notifications, and grants or removes the plan accordingly **Status:** blocked
+**Worker:** worker1 **Goal:** the backend accepts a StoreKit 2 purchase from the iOS app, keeps it current from Apple's notifications, and grants or removes the plan accordingly **Status:** in progress (t001 done)
 
 ## Tasks (in order)
 
@@ -14,13 +14,11 @@
 | t006 | Test coverage | 1h | t003, t004 |
 | t007 | Closeout | 15m | t005, t006 |
 
-## Blocked
+## Unblocked
 
-**Blocked 2026-11-01** — t001 shipped in `9bbc79a1b`. t002 cannot start, and t003 to t007 all follow it.
+**Unblocked 2026-12-09** — [w7/m2/t002](../m2/done/t002.md) is complete. The App Store products are in place, and the owner confirmed the credential variables are present and non-empty in the production backend container. Start t002 with a priced sandbox product. Organization yearly pricing is tracked in [w7/008](../blocked/008.md).
 
-- **t002 needs sandbox products.** The owner approved Apple's App Store Server Library on 2026-11-01 (`@apple/app-store-server-library`). Recording the sandbox fixtures its contract tests need requires the m2/t002 products. **Unblock:** m2/t002 is done.
-
-Who can clear it: the owner. m4 and m5 follow this: m4/t001 needs t002 and m2/t003, and m5/t001 needs t003 and m4/t002.
+History: blocked 2026-11-01 while t002 waited for the App Store sandbox products. The owner approved Apple's App Store Server Library (`@apple/app-store-server-library`) that day, and t001 shipped in `9bbc79a1b`.
 
 **Carried forward:** `Mutation.confirmStorePurchase` takes `APP_BILLING_CREDENTIAL`, as `user.billing.store_identity.read` does (ADR 001 D13), or the app cannot call it.
 

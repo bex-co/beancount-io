@@ -20,7 +20,7 @@
 
 **Partly unblocked 2026-11-02** — production now serves the w7/m6/t006 dashboard (its main bundle reads the `beancount_app` marker into session storage) and the w7/m3/t001 backend (its published schema has `storeBillingIdentity`). That clears the deploy condition of 2026-11-01. t004 is `todo` again: its one open acceptance line is the simulator check of the commodities page opened from the valuation sheet, a read-only check. t001's plan screen can now be checked on a real account.
 
-- **t003 waits on m3/t004**, which waits on m3/t002 and the App Store products (m2/t002). t005 follows t002 to t004, and the closing tasks follow it. **Unblock:** m3/t004 is done. Who can clear it: the owner, through m2/t002.
+- **t003 waits on m3/t004**, which follows App Store purchase verification in m3/t002. t005 follows t002 to t004, and the closing tasks follow it. **Unblock:** the backend worker completes m3/t004.
 
 History: blocked 2026-11-01 with t001 and t002 shipped (`6f2df16b6`, `a55549be2`) and t004's code shipped; t004's simulator check and t001's real-account screen waited on that deploy.
 

@@ -1,13 +1,13 @@
 # w7 · m2 — Store products, notifications, and release-gate decisions are in place
 
-**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** in progress (t004 done; t002, t003 blocked)
+**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** in progress (t002, t004 done; t003 blocked)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
 | t001 | Record the release-gate decisions in ADR 001 | 30m | — |
-| t002 | App Store Connect: subscription group and six products | 1h | — |
+| t002 | App Store Connect: subscription group and six products — **DONE** | 1h | — |
 | t003 | Play Console: three subscriptions with monthly and yearly base plans | 1h | — |
 | t004 | Stripe: the restricted Customer Portal configuration — **DONE** | 30m | — |
 | t005 | Store catalog matches the consoles | 30m | t002, t003, w7/m1/t001 |
@@ -17,7 +17,7 @@
 
 ## Blocked
 
-**Partly unblocked 2026-11-02** — the owner decided every remaining release gate through `/unblock w7`, so t001 is `todo`: move each answer below from ADR 001's Open Questions into the decision it changes. t002 and t003 still need the owner, and t005 to t008 follow them.
+**Partly unblocked 2026-11-02** — the owner decided every remaining release gate through `/unblock w7`, so t001 is `todo`: move each answer below from ADR 001's Open Questions into the decision it changes. t005 to t008 still depend on the Play Console setup in t003.
 
 **t001's decisions, confirmed by the owner:**
 
@@ -30,9 +30,9 @@
 - *2026-11-02, US web-purchase link.* Not in v1, on any storefront (D14); the owner reassesses it in March 2027.
 - *2026-11-08, Organization yearly and refunds.* Apple's default ceiling of $1,000 is below the Web's $4,799.88, so the owner chose to request Apple's higher price points rather than leave the plan out of the app (D1). Apple grants them only to apps that offer refund requests in the app. So the iOS plan sheet also offers StoreKit's refund request sheet (D14, w7/m8/t003). Apple decides each refund either way. Tracked in [008](../blocked/008.md).
 
-**Still blocked:**
+**App Store Connect setup completed 2026-12-09:**
 
-- **t002, App Store Connect.** *Done in the console on 2026-11-08, with the owner signed in:*
+- **t002, App Store Connect.** *Checked in the console on 2026-11-08, with the owner signed in:*
   - The tax form and bank account were already active. The owner accepted the updated Developer Program License Agreement and the new Paid Apps agreement, both active from 2026-11-08.
   - Group "Beancount Plans" holds the six D1 products at the D6 levels (Organization yearly first, Premium monthly last), with Family Sharing off, no offers, and en-US names.
   - Five products have US prices at the price point nearest the Web, equalized across all 175 storefronts: Premium $14.99 and $143.99, Growth $99.99 and $959.99, Organization $499.99 monthly. Apple has no .88 points, so each yearly price is the nearest .99.
@@ -40,16 +40,17 @@
   - Both notification URLs are `https://beancount.io/api-gateway/store-billing/app-store/notifications`, so m3/t003 must serve that path.
   - The In-App Purchase key is generated and saved, outside the repository, on the owner's machine.
 
-  **Still open:**
-  - The key is not yet in the backend's production secrets, which only the owner can do. The names, which m3/t002 adds to `.env.example`, are:
+  On 2026-12-09 the owner confirmed these three variables are present and non-empty in the running production backend container. m3/t002 adds the names to `.env.example`:
     - `APP_STORE_PRIVATE_KEY`: the `.p8` file's contents on one line, with each newline written as `\n`. The backend turns them back into newlines.
     - `APP_STORE_KEY_ID`.
     - `APP_STORE_ISSUER_ID`: the issuer shown on the In-App Purchase keys page.
-    - The production deployment passes each variable to the backend container by name. On 2026-11-14 its configuration, outside this repository, was prepared to pass these three names and `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY`, as unquoted one-line values. It takes effect with the next deploy.
+
+  **Release follow-ups:**
   - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../blocked/008.md).
   - Review screenshots wait on the purchase sheet (m8).
 
-  **Unblock:** the key is in the backend's secrets store. The acceptance criteria then hold.
+**Still blocked:**
+
 - **t003, Play Console.** *Done on 2026-11-08, with the owner signed in:*
   - The payments profile exists.
   - Subscription pause is off (read back after reload).
@@ -60,15 +61,16 @@
   - Service account `play-billing-backend` has app-level View financial data and Manage orders and subscriptions, and no release or listing rights. Its key is saved on the owner's machine, outside the repository.
   - License testers are set (the account's auto-generated list), responding normally.
 
+  On 2026-12-09 the owner confirmed `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` is present and non-empty in the running production backend container. m4/t001 adds the name to `.env.example`.
+
   **Still open:**
   - **No subscription can be created yet.** Play Console offers "Upload a new APK" instead, because no uploaded build declares the billing permission. m8/t001's `expo-iap` adds it, so a build from m8/t001 must reach the internal testing track first. The three subscriptions, both base plans each, and the 30-day grace period follow, and so does m8/t001's product fetch.
   - Play's price ceiling must be checked when the subscriptions are created. Its default is lower than Apple's, and a raised ceiling must be requested in the Play Console (see [008](../blocked/008.md)).
-  - The owner puts the service account's key in the backend's production secrets, as `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` (the JSON file's contents, compacted onto one line). m4/t001 adds the name to `.env.example`.
   - The owner added the payout bank account on 2026-11-08. It awaits Google's verification by test deposit, which the owner confirms on the payments profile page.
 
-  **Unblock:** an internal-track build with the billing permission exists, and the key is in the secrets store.
+  **Unblock:** upload a build with billing permission to Play's internal testing track. The owner can then create the three subscriptions, their base plans, and the 30-day grace period.
 
-Who can clear it: the owner. m3/t002 and later tasks that need real sandbox purchases wait on t002 and t003.
+Who can clear it: the mobile worker uploads the internal test build, then the owner completes the Play Console setup. m4/t001 still depends on t003.
 
 History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage.
 
