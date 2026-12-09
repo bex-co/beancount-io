@@ -12,11 +12,14 @@ import { beforeAll, describe, expect, it } from "vitest";
  * including the inset variant the full-width rows use. Pixels under real
  * forced-colors rendering were not measured in this environment.
  */
+const OVERVIEW_SOURCES = [
+  "src/features/reports/overview/components/account-balances-card.tsx",
+  "src/features/reports/overview/components/money-movement-section.tsx",
+];
 const SOURCES = [
   "src/features/journal/components/journal-lines.tsx",
   "src/features/journal/components/journal-days.tsx",
-  "src/features/reports/overview/components/account-balances-card.tsx",
-  "src/features/reports/overview/components/money-movement-section.tsx",
+  ...OVERVIEW_SOURCES,
   "src/features/ledger-editor/directory-browse/components/ledger-directory-view.tsx",
 ];
 const CLASSES = [
@@ -25,6 +28,11 @@ const CLASSES = [
   "forced-colors:focus-visible:outline-offset-2",
   "forced-colors:focus-visible:-outline-offset-2",
   "forced-colors:focus-visible:outline-[CanvasText]",
+];
+const RING_CLASSES = [
+  "focus-visible:ring-2",
+  "focus-visible:ring-ring",
+  "focus-visible:ring-inset",
 ];
 let css = "";
 
@@ -39,7 +47,25 @@ beforeAll(async () => {
       return { path, base, content: readFileSync(path, "utf8") };
     },
   });
-  css = compiler.build(CLASSES);
+  css = compiler.build([...CLASSES, ...RING_CLASSES]);
+});
+
+describe("Overview account row focus in ordinary colors", () => {
+  it("emits an inset two-pixel focus-visible box shadow", () => {
+    expect(css).toMatch(/--tw-ring-shadow:[^;]*calc\(2px \+/);
+    expect(css).toMatch(/--tw-ring-inset:\s*inset/);
+    expect(css).toMatch(/box-shadow:[^;]*var\(--tw-ring-shadow\)/);
+  });
+
+  it.each(OVERVIEW_SOURCES)("%s carries the focus ring", (path) => {
+    const source = readFileSync(path, "utf8");
+    const rowClasses = source.match(
+      /"[^"\n]*focus-visible:outline-none[^"\n]*"/u,
+    )?.[0];
+    expect(rowClasses?.split(/\s+/u)).toEqual(
+      expect.arrayContaining(RING_CLASSES),
+    );
+  });
 });
 
 describe("custom row focus under forced colors", () => {
