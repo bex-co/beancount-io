@@ -27,7 +27,9 @@ import { isProfileNotFound } from "../lib/profile-not-found";
 
 export default function UserProfilePage() {
   const followDescriptionId = useId();
-  const { username } = useParams({ from: "/ledger/$username" });
+  const { username: requestedUsername } = useParams({
+    from: "/ledger/$username",
+  });
   const search = useSearch({ from: "/ledger/$username" });
   const {
     profile,
@@ -37,10 +39,12 @@ export default function UserProfilePage() {
     isInitialLoading,
     error,
     refetch,
-  } = useUserProfile(username);
+  } = useUserProfile(requestedUsername);
   const { t, i18n } = useTranslations();
   const { userProfile: currentUser } = useRootContext();
-  const isOwnProfile = currentUser?.username === username;
+  const username = profile?.username ?? requestedUsername;
+  const isOwnProfile =
+    currentUser?.username?.toLowerCase() === username.toLowerCase();
   const isOpenLedger = username === "open_ledger";
   const example = isOpenLedger
     ? repositories.find((repo) => repo.name === "example" && !repo.isPrivate)

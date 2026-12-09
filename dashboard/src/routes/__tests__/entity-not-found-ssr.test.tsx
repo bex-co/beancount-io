@@ -412,6 +412,18 @@ describe("directory routes through the actual SSR boundary", () => {
 });
 
 describe("matched entity routes through the actual SSR boundary", () => {
+  it("sends a permanent profile case redirect with the original query", async () => {
+    const search = "?tab=followers&q=books%20%2B%20cash&lang=de&other=keep";
+    const { response } = await serve(`/ledger/Alice${search}`);
+
+    expect(response.status).toBe(301);
+    const location = new URL(response.headers.get("location")!, origin);
+    expect(location.pathname).toBe("/ledger/alice");
+    expect([...location.searchParams]).toEqual([
+      ...new URLSearchParams(search),
+    ]);
+  });
+
   it.each([
     ["?tab=starred", ""],
     ["?lang=de&tab=starred&show=24&q=stocks", "?lang=de"],

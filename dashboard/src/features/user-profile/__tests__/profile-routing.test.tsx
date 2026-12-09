@@ -129,6 +129,24 @@ describe("profile route lookup", () => {
     ).toEqual(profileResult.data);
   });
 
+  it("permanently redirects a case variant with the original query and fragment", async () => {
+    const { client, requests } = api();
+    const input = loaderInput(client);
+    const suffix =
+      "?tab=followers&q=books%20%2B%20cash&lang=de&other=keep#people";
+    const error = await userProfileLoader({
+      ...input,
+      params: { username: "ALICE" },
+      location: { ...input.location, href: `/ledger/ALICE${suffix}` },
+    }).catch((error) => error);
+    expect(isRedirect(error)).toBe(true);
+    expect(error.options).toMatchObject({
+      href: `/ledger/alice${suffix}`,
+      statusCode: 301,
+    });
+    expect(requests).toHaveBeenCalledExactlyOnceWith({ username: "ALICE" });
+  });
+
   it("rejects an absent profile even without GraphQL errors", async () => {
     const { client } = api({ data: { getUserProfile: null } });
     const error = await userProfileLoader(loaderInput(client)).catch(

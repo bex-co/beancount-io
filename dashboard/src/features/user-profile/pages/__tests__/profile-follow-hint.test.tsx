@@ -90,7 +90,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function setup(language: "en" | "de" = "en", viewer = "viewer") {
+async function setup(
+  language: "en" | "de" = "en",
+  viewer = "viewer",
+  username = "alice",
+) {
   const requests: Request[] = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -132,7 +136,7 @@ async function setup(language: "en" | "de" = "en", viewer = "viewer") {
   });
   const router = createRouter({
     routeTree: root.addChildren([profile]),
-    history: createMemoryHistory({ initialEntries: ["/ledger/alice"] }),
+    history: createMemoryHistory({ initialEntries: [`/ledger/${username}`] }),
     context: { userProfile: { username: viewer } },
   });
   await router.load();
@@ -140,12 +144,21 @@ async function setup(language: "en" | "de" = "en", viewer = "viewer") {
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({
     name: "GetUserProfile",
-    variables: { username: "alice" },
+    variables: { username },
   });
   return { requests };
 }
 
 describe("profile follow hint matches the real follow control", () => {
+  it("hides Follow on the viewer's own profile with a case variant in the address", async () => {
+    const { requests } = await setup("en", "alice", "ALICE");
+    await act(async () => requests[0].respond({ data: profileResult(false) }));
+
+    expect(screen.getByRole("heading", { name: "Alice" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Follow" })).toBeNull();
+    expect(screen.queryByText(messages.en.add)).toBeNull();
+  });
+
   it.each([
     { language: "en", initialFollowing: false },
     { language: "en", initialFollowing: true },
