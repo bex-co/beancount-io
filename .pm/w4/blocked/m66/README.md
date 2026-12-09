@@ -55,4 +55,4 @@
 
 ## Scope and dedupe
 
-w5/1230 and w5/1248 were part of the brainstorm candidate and are already done in w5. [w5/1414](../../../w5/1414.md) (Refresh drops focus) stays in w5.
+w5/1230 and w5/1248 were part of the brainstorm candidate and are already done in w5. [w5/1414](../../../w5/done/1414.md) (Refresh drops focus) stays in w5.
