@@ -7,7 +7,8 @@ import path from "path";
  * makes EntryRow (and its loading skeleton) restack above the shared
  * `prefersStackedLayout` threshold instead of cutting the payee to "Q2…" beside
  * a 19-character amount. The threshold itself is covered by
- * `dynamic-type.test.ts`.
+ * `dynamic-type.test.ts`; the per-row stack for an amount too wide at any size
+ * by `entry-row/__tests__/entry-row-amount-layout.test.ts`.
  */
 
 const SRC_ROOT = path.join(__dirname, "..");
@@ -24,20 +25,22 @@ const count = (source: string, needle: string) =>
 
 describe("EntryRow at enlarged text sizes", () => {
   it("decides the layout from the shared Dynamic Type threshold", () => {
-    expect(ENTRY_ROW.includes("prefersStackedLayout(fontScale)")).toBe(true);
+    expect(
+      ENTRY_ROW.includes("const largeText = prefersStackedLayout(fontScale)"),
+    ).toBe(true);
     expect(count(ENTRY_ROW, "stacked && styles.rowStacked")).toBe(2);
   });
 
-  it("lets the payee wrap once the row is stacked", () => {
-    expect(ENTRY_ROW.includes("numberOfLines={stacked ? undefined : 1}")).toBe(
-      true,
+  it("lets the payee wrap at accessibility sizes", () => {
+    expect(count(ENTRY_ROW, "numberOfLines={largeText ? undefined : 1}")).toBe(
+      2,
     );
     expect(
       ENTRY_ROW.includes("<Text style={styles.name} numberOfLines={1}>"),
     ).toBe(false);
   });
 
-  it("moves the amount under the name without truncating it", () => {
+  it("moves the amount under the name without truncating or splitting it", () => {
     const start = ENTRY_ROW.indexOf("const content = (");
     const amountBlock = ENTRY_ROW.slice(
       start,
@@ -45,6 +48,9 @@ describe("EntryRow at enlarged text sizes", () => {
     );
     expect(start === -1).toBe(false);
     expect(count(amountBlock, "stacked && styles.amountStacked")).toBe(2);
+    // `HERO_AMOUNT_FIT` is one line that shrinks to fit (w23-routine/328);
+    // a bare `numberOfLines` would cut the figure to "…".
+    expect(amountBlock.includes("{...HERO_AMOUNT_FIT}")).toBe(true);
     expect(amountBlock.includes("numberOfLines")).toBe(false);
     expect(amountBlock.includes("ellipsizeMode")).toBe(false);
   });

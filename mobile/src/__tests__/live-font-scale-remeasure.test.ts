@@ -4316,6 +4316,7 @@ describe("EntryRow live font-scale remeasurement", () => {
       useOperatingCurrency: () => "USD",
     },
     "@/common/theme": {
+      amountOverflows: dynamicType.amountOverflows,
       fontSizes: { xs: 11, sm: 13, md: 15, lg: 16 },
       fontWeights: { medium: "500" },
       gutter: 16,

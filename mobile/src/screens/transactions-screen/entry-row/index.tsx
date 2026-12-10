@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import {
+  LayoutChangeEvent,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,6 +13,7 @@ import type { RootNames } from "@/common/account-root";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
 import {
+  amountOverflows,
   fontSizes,
   fontWeights,
   gutter,
@@ -22,6 +24,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { AccountTypeIcon } from "@/components/account-type-icon";
 import { ColorTheme } from "@/types/theme-props";
 import {
@@ -38,6 +41,13 @@ import { entryRowDateLine, entryRowUpcomingLine } from "./entry-row-date";
 import { entryFlagBadge } from "./entry-row-flag";
 import { entryRowAccessibilityLabel } from "./entry-row-accessibility-label";
 
+/**
+ * Share of the row, inside its gutters, the amount may take beside the icon
+ * and name. A wider amount moves to its own line, so it cannot squeeze the
+ * payee and date to "q." over "S." (w23-routine/328).
+ */
+const AMOUNT_SHARE = 0.5;
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     row: {
@@ -51,9 +61,11 @@ const getStyles = (theme: ColorTheme) =>
       // screen (theme.white) in the transactions and journal lists. Hardcoding theme.white
       // made rows punch a page-colored hole through the cards in both themes.
     },
-    // Accessibility text sizes (see `prefersStackedLayout`): the amount moves
-    // under the icon and name instead of taking the width the name needs, so a
-    // payee beside a 19-character amount is no longer cut to "Q2…".
+    // Accessibility text sizes (see `prefersStackedLayout`), or an amount
+    // wider than its share of the row (`amountOverflows`) at any size: the
+    // amount moves under the icon and name instead of taking the width the
+    // name needs, so a payee beside a 19-character amount at AX1, or beside an
+    // 18-decimal ETH quantity at the default size, is no longer cut to "Q2…".
     rowStacked: {
       flexDirection: "column",
       alignItems: "stretch",
@@ -203,7 +215,13 @@ export const EntryRow: React.FC<EntryRowProps> = ({
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { fontScale } = useWindowDimensions();
-  const stacked = prefersStackedLayout(fontScale);
+  // Accessibility text sizes stack every row and let its name wrap.
+  const largeText = prefersStackedLayout(fontScale);
+  const [rowWidth, setRowWidth] = useState(0);
+  const onRowLayout = useCallback(
+    (event: LayoutChangeEvent) => setRowWidth(event.nativeEvent.layout.width),
+    [],
+  );
 
   const { t, locale } = useTranslations();
   const operatingCurrency = useOperatingCurrency();
@@ -216,6 +234,16 @@ export const EntryRow: React.FC<EntryRowProps> = ({
     roots,
     accountFilter,
   );
+  // A row whose amount is wider than its share stacks at any size; until the
+  // row is measured it keeps the side-by-side geometry.
+  const stacked =
+    largeText ||
+    amountOverflows(
+      amountStr,
+      fontSizes.md,
+      fontScale,
+      (rowWidth - 2 * gutter) * AMOUNT_SHARE,
+    );
   const narration = isJournalTransaction(entry)
     ? entryRowSecondaryText(entry)
     : null;
@@ -269,7 +297,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
           <Text
             key={`name-${fontScale}`}
             style={styles.name}
-            numberOfLines={stacked ? undefined : 1}
+            numberOfLines={largeText ? undefined : 1}
           >
             {name}
           </Text>
@@ -277,7 +305,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
             <Text
               key={`secondary-${fontScale}`}
               style={styles.secondary}
-              numberOfLines={stacked ? undefined : 1}
+              numberOfLines={largeText ? undefined : 1}
             >
               {secondary}
             </Text>
@@ -305,8 +333,12 @@ export const EntryRow: React.FC<EntryRowProps> = ({
     <>
       {stacked ? <View style={styles.stackedMain}>{leading}</View> : leading}
       {amountStr ? (
+        // One line: its sign, symbol and digits never split. Only an amount
+        // wider than the whole row on its own line shrinks; it never
+        // ellipsizes.
         <AmountText
           mono="medium"
+          {...HERO_AMOUNT_FIT}
           style={[
             styles.amount,
             stacked && styles.amountStacked,
@@ -336,6 +368,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
     return (
       <TouchableOpacity
         style={[styles.row, stacked && styles.rowStacked]}
+        onLayout={onRowLayout}
         onPress={onPress}
         activeOpacity={0.7}
         accessibilityRole="button"
@@ -352,6 +385,11 @@ export const EntryRow: React.FC<EntryRowProps> = ({
   }
 
   return (
-    <View style={[styles.row, stacked && styles.rowStacked]}>{content}</View>
+    <View
+      style={[styles.row, stacked && styles.rowStacked]}
+      onLayout={onRowLayout}
+    >
+      {content}
+    </View>
   );
 };
