@@ -1,6 +1,7 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { oauthAdapterStorage } from "../oauth-adapter-model/schema";
+import { PostgresAdapter } from "../oauth-adapter-model/postgres-impl";
 import type { IOauthGrantModel } from "./types";
 
 /**
@@ -24,5 +25,11 @@ export class OauthGrantPostgresModel implements IOauthGrantModel {
     await db
       .delete(oauthAdapterStorage)
       .where(or(ownedByUser, inArray(oauthAdapterStorage.grantId, grants)));
+  }
+
+  // The provider's own read of a Grant row, so "live" cannot mean something
+  // here that it does not mean at the token endpoint.
+  public async isLive(db: DbExecutor, grantId: string): Promise<boolean> {
+    return Boolean(await new PostgresAdapter(db, "Grant").find(grantId));
   }
 }

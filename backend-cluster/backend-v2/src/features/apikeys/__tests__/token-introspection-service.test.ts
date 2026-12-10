@@ -26,6 +26,9 @@ import { ForbiddenError } from "@/shared/errors";
 
 const ISSUER = "https://beancount.io";
 const AUDIENCE = `${ISSUER}/v1`;
+/** The audience every DCR and CIMD host's token carries. */
+const MCP_AUDIENCE = `${ISSUER}/api-gateway/mcp`;
+const LIVE_GRANT = "grant_live";
 const KEY_PLAINTEXT = "bcio_7wXzK9mNpQrSt2VxYaBcDeF3gH4jK5mN";
 const SESSION_TOKEN = "session-token-for-usr_1";
 
@@ -88,6 +91,8 @@ function fixture(
     authorizeThrows?: Error;
     /** The key's account was deleted (w21/156). */
     ownerDeleted?: boolean;
+    /** OAuth grants that were revoked; every other grant id is live. */
+    revokedGrants?: readonly string[];
   } = {},
 ): Fixture {
   const {
@@ -129,6 +134,12 @@ function fixture(
           options.ownerDeleted ? null : { id },
         ),
       },
+      oauthGrant: {
+        isLive: jest.fn(
+          async (_db: unknown, grantId: string) =>
+            !options.revokedGrants?.includes(grantId),
+        ),
+      },
     } as unknown as DatabaseLayer["models"],
   } satisfies DatabaseLayer;
 
@@ -152,11 +163,16 @@ function fixture(
 
 async function mintOAuthToken(
   claims: Record<string, unknown> = {},
+  { audience = AUDIENCE, issuer = ISSUER } = {},
 ): Promise<string> {
-  return new SignJWT({ scope: "ledger.read ledger.write", ...claims })
+  return new SignJWT({
+    scope: "ledger.read ledger.write",
+    grant_id: LIVE_GRANT,
+    ...claims,
+  })
     .setProtectedHeader({ alg: "ES256", kid: "test-key" })
-    .setIssuer(ISSUER)
-    .setAudience(AUDIENCE)
+    .setIssuer(issuer)
+    .setAudience(audience)
     .setSubject("usr_1")
     .setJti("tok_1")
     .setIssuedAt(1_700_000_000)
@@ -191,12 +207,42 @@ describe("introspecting a live credential", () => {
       active: true,
       sub: "usr_1",
       client_id: "cli_1",
+      aud: AUDIENCE,
       jti: "tok_1",
       bio_credential_kind: "oauth",
       bio_assurance: "delegated",
       iat: 1_700_000_000,
       exp: 1_800_000_000,
     });
+  });
+
+  // w31-routine/445: only the API audience was tried, so every token a DCR or
+  // CIMD host holds — accepted by /api-gateway/mcp — read as garbage.
+  it("describes an MCP host's access token, naming the MCP audience", async () => {
+    const { service } = fixture();
+    const token = await mintOAuthToken(
+      { client_id: "mcp_host", ledger_id: "alice/main" },
+      { audience: MCP_AUDIENCE },
+    );
+
+    await expect(service.introspect(CALLER, { token })).resolves.toMatchObject({
+      active: true,
+      sub: "usr_1",
+      client_id: "mcp_host",
+      aud: MCP_AUDIENCE,
+      bio_credential_kind: "oauth",
+      bio_ledger_scope: "alice/main",
+    });
+  });
+
+  it("names no audience for an API key or a session", async () => {
+    const { service } = fixture();
+
+    for (const token of [KEY_PLAINTEXT, SESSION_TOKEN]) {
+      const result = await service.introspect(CALLER, { token });
+      expect(result.active).toBe(true);
+      expect(result).not.toHaveProperty("aud");
+    }
   });
 
   it("describes a session token", async () => {
@@ -324,6 +370,46 @@ describe("a credential that is not usable", () => {
       service.introspect(CALLER, { token: forged }),
     ).resolves.toEqual(INACTIVE);
   });
+
+  it("refuses an OAuth token for another audience or from another issuer", async () => {
+    const { service } = fixture();
+    const tokens = await Promise.all([
+      mintOAuthToken({}, { audience: "https://other.example/api" }),
+      mintOAuthToken({}, { audience: `${ISSUER}/api-gateway/v1` }),
+      mintOAuthToken({}, { audience: MCP_AUDIENCE, issuer: "https://evil" }),
+    ]);
+
+    for (const token of tokens) {
+      await expect(service.introspect(CALLER, { token })).resolves.toEqual(
+        INACTIVE,
+      );
+    }
+  });
+
+  // w31-routine/445, RFC 7662 §4: a revoked grant's access token read active
+  // until it expired, because the APIs themselves still admitted it.
+  it.each([
+    ["an API", AUDIENCE],
+    ["an MCP", MCP_AUDIENCE],
+  ])(
+    "reports %s token inactive once its grant is revoked",
+    async (_surface, audience) => {
+      const token = await mintOAuthToken(
+        { grant_id: "grant_revoked" },
+        { audience },
+      );
+
+      await expect(
+        fixture().service.introspect(CALLER, { token }),
+      ).resolves.toMatchObject({ active: true, aud: audience });
+      await expect(
+        fixture({ revokedGrants: ["grant_revoked"] }).service.introspect(
+          CALLER,
+          { token },
+        ),
+      ).resolves.toEqual(INACTIVE);
+    },
+  );
 });
 
 describe("you may introspect your own credentials, and only your own", () => {

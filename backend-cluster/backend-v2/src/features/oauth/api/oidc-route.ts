@@ -373,11 +373,20 @@ export function setOidcRoutes(
 
     // accountId is "userId:ledgerId" for MCP grants — split into a clean ledger_id
     // claim; identity grants have no ledger suffix, so this resolves to undefined.
-    extraTokenClaims: (_ctx, token) =>
-      ledgerPinClaims(
+    //
+    // `grant_id` names the grant the token was issued under. A JWT access token
+    // is never stored, so revoking its grant deleted nothing it depended on and
+    // the token kept working until it expired; every surface now refuses a
+    // token whose grant is gone (`resolveIdentity`, w31-routine/445).
+    extraTokenClaims: async (_ctx, token) => ({
+      ...(await ledgerPinClaims(
         "accountId" in token ? (token.accountId ?? "") : "",
         resolveLedgerPin,
-      ),
+      )),
+      ...("grantId" in token && token.grantId
+        ? { grant_id: token.grantId }
+        : {}),
+    }),
 
     // Not extra metadata: listing `redirect_uris` runs the validator over it
     // for every client — DCR registrations, CIMD documents and stored clients.

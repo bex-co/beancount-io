@@ -9,7 +9,7 @@ import type { AppConfig } from "@/config/config";
 import { SignJWT, decodeJwt, exportJWK, generateKeyPair } from "jose";
 import { getJwks } from "@/config/jwks";
 import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
-import type { Identity } from "@/server/api/identity";
+import { resolveIdentity, type Identity } from "@/server/api/identity";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -1110,6 +1110,94 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect((await afterRevoke.json()) as object).toMatchObject({
       error: "invalid_grant",
     });
+  });
+
+  // w31-routine/445: a JWT access token is never stored, so revoking its grant
+  // left it working on REST, GraphQL and MCP until it expired, and introspection
+  // said so. Each token names its grant, and the resource side reads the grant
+  // the provider keeps on every request.
+  it.each([
+    ["the native app's API token", "api"],
+    ["an MCP host's token", "mcp"],
+  ] as const)("revoking the grant stops %s at once", async (_kind, surface) => {
+    const grants = new MemoryAdapter("Grant");
+    const database = {
+      db: {} as never,
+      models: {
+        user: { getById: async () => TEST_USER },
+        jwt: { verify: async () => null },
+        oauthGrant: {
+          isLive: async (_db: unknown, grantId: string) =>
+            Boolean(await grants.find(grantId)),
+        },
+      } as never,
+    };
+    const verificationConfig = {
+      env: "test",
+      oauth: { issuer: ISSUER, jwks: getJwks("test" as AppConfig["env"]) },
+    } as AppConfig;
+    const client =
+      surface === "api"
+        ? {
+            clientId: MOBILE_CLIENT_ID,
+            redirectUri: MOBILE_REDIRECT_URIS[0],
+            resource: `${ISSUER}/v1`,
+            loginBody: {} as Record<string, string>,
+          }
+        : {
+            ...(await registerMcpClient()),
+            resource: `${ISSUER}/api-gateway/mcp`,
+            loginBody: { ledgerId: "ada/personal" },
+          };
+    const { code, verifier } = await driveAuthorizationCode({
+      clientId: client.clientId,
+      clientAuth: "",
+      scope: "openid offline_access ledger.read",
+      redirectUri: client.redirectUri,
+      loginBody: client.loginBody,
+      prompt: "consent",
+      resource: client.resource,
+    });
+    const tokens = await exchangeToken({
+      code,
+      verifier,
+      clientId: client.clientId,
+      redirectUri: client.redirectUri,
+      resource: client.resource,
+    });
+    const accessToken = tokens.access_token as string;
+    const grantId = (
+      await new MemoryAdapter("RefreshToken").find(
+        tokens.refresh_token as string,
+      )
+    )?.grantId;
+    expect(grantId).toEqual(expect.any(String));
+    expect(decodeJwt(accessToken).grant_id).toBe(grantId);
+
+    const resolve = () =>
+      resolveIdentity(
+        { headers: { authorization: `Bearer ${accessToken}` } },
+        database,
+        verificationConfig,
+        { oauthResource: surface },
+      );
+    await expect(resolve()).resolves.toMatchObject({
+      userId: TEST_USER.id,
+      method: "oauth",
+    });
+
+    const revokeRes = await fetch(`${ISSUER}/api-gateway/oauth/revoke`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        token: tokens.refresh_token as string,
+        token_type_hint: "refresh_token",
+        client_id: client.clientId,
+      }),
+    });
+    expect(revokeRes.status).toBe(200);
+
+    await expect(resolve()).resolves.toBeUndefined();
   });
 
   // ADR 019 D5: the app's refresh response can be lost after the server

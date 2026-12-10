@@ -108,10 +108,12 @@ def sync_detailed(
 ) -> Response[Introspection | V1Error]:
     """Check whether a credential is live
 
-     Reports whether a token is currently usable, for OAuth access tokens, `bcio_` API keys, and session
-    tokens alike — including whether it has been revoked, which offline signature checking cannot tell
-    you. You may introspect your own credentials; a token belonging to anyone else reads as inactive,
-    exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.
+     Reports whether a token is currently usable, for OAuth access tokens (application API and MCP
+    alike), `bcio_` API keys, and session tokens — including whether it has been revoked, which offline
+    signature checking cannot tell you: an OAuth access token reads inactive as soon as its grant is
+    revoked, exactly when the APIs stop accepting it. You may introspect your own credentials; a token
+    belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own
+    credential: this endpoint is never anonymous.
 
     Args:
         body (IntrospectionRequest | Unset): The credential whose status you want
@@ -142,10 +144,12 @@ def sync(
 ) -> Introspection | V1Error | None:
     """Check whether a credential is live
 
-     Reports whether a token is currently usable, for OAuth access tokens, `bcio_` API keys, and session
-    tokens alike — including whether it has been revoked, which offline signature checking cannot tell
-    you. You may introspect your own credentials; a token belonging to anyone else reads as inactive,
-    exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.
+     Reports whether a token is currently usable, for OAuth access tokens (application API and MCP
+    alike), `bcio_` API keys, and session tokens — including whether it has been revoked, which offline
+    signature checking cannot tell you: an OAuth access token reads inactive as soon as its grant is
+    revoked, exactly when the APIs stop accepting it. You may introspect your own credentials; a token
+    belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own
+    credential: this endpoint is never anonymous.
 
     Args:
         body (IntrospectionRequest | Unset): The credential whose status you want
@@ -171,10 +175,12 @@ async def asyncio_detailed(
 ) -> Response[Introspection | V1Error]:
     """Check whether a credential is live
 
-     Reports whether a token is currently usable, for OAuth access tokens, `bcio_` API keys, and session
-    tokens alike — including whether it has been revoked, which offline signature checking cannot tell
-    you. You may introspect your own credentials; a token belonging to anyone else reads as inactive,
-    exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.
+     Reports whether a token is currently usable, for OAuth access tokens (application API and MCP
+    alike), `bcio_` API keys, and session tokens — including whether it has been revoked, which offline
+    signature checking cannot tell you: an OAuth access token reads inactive as soon as its grant is
+    revoked, exactly when the APIs stop accepting it. You may introspect your own credentials; a token
+    belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own
+    credential: this endpoint is never anonymous.
 
     Args:
         body (IntrospectionRequest | Unset): The credential whose status you want
@@ -203,10 +209,12 @@ async def asyncio(
 ) -> Introspection | V1Error | None:
     """Check whether a credential is live
 
-     Reports whether a token is currently usable, for OAuth access tokens, `bcio_` API keys, and session
-    tokens alike — including whether it has been revoked, which offline signature checking cannot tell
-    you. You may introspect your own credentials; a token belonging to anyone else reads as inactive,
-    exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.
+     Reports whether a token is currently usable, for OAuth access tokens (application API and MCP
+    alike), `bcio_` API keys, and session tokens — including whether it has been revoked, which offline
+    signature checking cannot tell you: an OAuth access token reads inactive as soon as its grant is
+    revoked, exactly when the APIs stop accepting it. You may introspect your own credentials; a token
+    belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own
+    credential: this endpoint is never anonymous.
 
     Args:
         body (IntrospectionRequest | Unset): The credential whose status you want

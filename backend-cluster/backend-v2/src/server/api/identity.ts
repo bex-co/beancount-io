@@ -410,6 +410,7 @@ export async function resolveIdentity(
   const identity =
     (await resolveOAuthIdentity(
       token,
+      database,
       config,
       options.oauthResource ?? OAUTH_CONFIG.resourceBindings.applicationApi,
     )) ??
@@ -609,14 +610,26 @@ export async function resolveSessionIdentity(
 /**
  * The OAuth path: verify against the provider's JWKS and project the grant onto
  * an Identity. A `ledger_id` claim confines the credential to that one ledger.
+ *
+ * The signature only proves the token was issued. Its grant must also still
+ * stand: revoking the connection, a refresh-token replay, a password reset and
+ * account deletion all delete the grant, and a token issued under it stops
+ * here on its next request instead of running out its hour (w31-routine/445).
+ * A token that names no grant is refused, since nothing could revoke it.
  */
 async function resolveOAuthIdentity(
   token: string,
+  database: Pick<DatabaseLayer, "db"> & {
+    models: Pick<DatabaseLayer["models"], "oauthGrant">;
+  },
   config: AppConfig,
   resource: OAuthResource,
 ): Promise<Identity | undefined> {
   const oidc = await resolveOidcIdentity(token, config, resource);
-  if (!oidc) {
+  if (
+    !oidc?.grantId ||
+    !(await database.models.oauthGrant.isLive(database.db, oidc.grantId))
+  ) {
     return undefined;
   }
   // The pin follows its repository, not the name the grant was approved with.

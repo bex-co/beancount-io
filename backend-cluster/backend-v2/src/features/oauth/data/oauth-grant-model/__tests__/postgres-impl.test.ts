@@ -6,16 +6,45 @@ import { OauthGrantPostgresModel } from "../postgres-impl";
 // with grants, refresh tokens, codes, sessions, clients and interactions for
 // two users whose ids share a prefix; only the target user's rows went.
 
-function capturingDb() {
+function capturingDb(rows: unknown[][] = []) {
   const queries: { text: string; values: unknown[] }[] = [];
   const client = {
     query: async (config: { text: string }, values?: unknown[]) => {
       queries.push({ text: config.text, values: values ?? [] });
-      return { rows: [], rowCount: 0 };
+      return { rows, rowCount: rows.length };
     },
   };
   return { db: drizzle({ client: client as never }), queries };
 }
+
+// w31-routine/445: every OAuth request asks this, so it must read the row the
+// provider wrote, and treat an expired row as gone, exactly as the provider does.
+describe("OauthGrantPostgresModel.isLive", () => {
+  it("reads one unexpired Grant row by its id", async () => {
+    const { db, queries } = capturingDb();
+
+    await expect(
+      new OauthGrantPostgresModel().isLive(db, "grant_1"),
+    ).resolves.toBe(false);
+
+    expect(queries).toHaveLength(1);
+    const [{ text, values }] = queries;
+    expect(text).toMatch(/^select .* from "oauth_adapter_storage"/);
+    expect(text).toMatch(
+      /"oauth_adapter_storage"\."model" = \$1 and "oauth_adapter_storage"\."id" = \$2 and \("oauth_adapter_storage"\."expires_at" is null or "oauth_adapter_storage"\."expires_at" > \$3\)/,
+    );
+    expect(values.slice(0, 2)).toEqual(["Grant", "grant_1"]);
+    expect(text).toMatch(/limit \$4$/);
+  });
+
+  it("is live when the row is there", async () => {
+    const { db } = capturingDb([[{ accountId: "usr_alice" }]]);
+
+    await expect(
+      new OauthGrantPostgresModel().isLive(db, "grant_1"),
+    ).resolves.toBe(true);
+  });
+});
 
 describe("OauthGrantPostgresModel.revokeAllForUser", () => {
   it("deletes the user's rows and every row issued under their grants in one statement", async () => {

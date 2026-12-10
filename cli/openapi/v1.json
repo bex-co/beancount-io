@@ -1669,6 +1669,11 @@
             "type": "string",
             "description": "The OAuth client the token was issued to, if it was one"
           },
+          "aud": {
+            "type": "string",
+            "description": "For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint, which is what MCP hosts hold. Absent for API keys and session tokens.",
+            "example": "https://beancount.io/api-gateway/mcp"
+          },
           "jti": {
             "type": "string",
             "description": "The credential's stable id, for audit and revocation"
@@ -25679,7 +25684,7 @@
       "post": {
         "operationId": "introspectToken",
         "summary": "Check whether a credential is live",
-        "description": "Reports whether a token is currently usable, for OAuth access tokens, `bcio_` API keys, and session tokens alike — including whether it has been revoked, which offline signature checking cannot tell you. You may introspect your own credentials; a token belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.",
+        "description": "Reports whether a token is currently usable, for OAuth access tokens (application API and MCP alike), `bcio_` API keys, and session tokens — including whether it has been revoked, which offline signature checking cannot tell you: an OAuth access token reads inactive as soon as its grant is revoked, exactly when the APIs stop accepting it. You may introspect your own credentials; a token belonging to anyone else reads as inactive, exactly as an invalid one does. Requires its own credential: this endpoint is never anonymous.",
         "tags": [
           "Ledger v1"
         ],

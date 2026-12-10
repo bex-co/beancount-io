@@ -12,7 +12,7 @@ Beancount.io issues three request credentials, and `resolveIdentity` (`src/serve
 
 | Kind | Shape | Externally verifiable? | Revoked by |
 | --- | --- | --- | --- |
-| OAuth access token | ES256 JWT with `iss`, `aud`, `kid` | **Yes** — public keys at `/api-gateway/oauth/jwks`, discoverable per RFC 8414 | the revocation endpoint |
+| OAuth access token | ES256 JWT with `iss`, `aud`, `kid` | **Yes** — public keys at `/api-gateway/oauth/jwks`, discoverable per RFC 8414 | revoking its grant (the revocation endpoint, refresh reuse, password reset, account deletion), which `resolveIdentity` reads on every request (see Amendments) |
 | Session JWT | HS256 off `AUTH_SECRET` | No — the key that verifies it is the key that mints it | deleting the `jwts` row (logout) |
 | API key | opaque `bcio_` string, stored as a digest | No — it is not a JWT and has no signature | `isApiKeyLive` (revoked or expired) |
 
@@ -133,6 +133,14 @@ The end state would still not tell a validator whether a credential was revoked,
 - A validator now needs a credential and a network call. That is the cost of a live answer, and it is stated plainly in the backend README next to the offline JWKS path so integrators pick deliberately.
 - The endpoint is a read against the credential stores on every call. It is rate-limited per caller and buckets with the other `admin`-class credential operations.
 - `Identity` gained `issuedAt`/`expiresAt`, which every resolver now projects. Nothing else reads them yet; they exist because a response that cannot say when a credential expires is not worth calling twice.
+
+## Amendments
+
+### 2026-12-10 — Every audience, and a revoked grant (w31-routine/445)
+
+Introspection resolved OAuth tokens for the application API audience (`{issuer}/v1`) only, so every token a DCR or CIMD host holds (`{issuer}/api-gateway/mcp`), live and accepted by the MCP endpoint, read `{"active": false}`. And an OAuth access token is a JWT the provider never stores: revoking its grant left it verifying, so the APIs accepted it and introspection reported it active until `exp`, against the Context table above and RFC 7662 §4 ("the authorization server MUST determine whether or not such a revocation has taken place").
+
+**Decision.** Each access token carries the grant it was issued under (`grant_id`), and `resolveIdentity` refuses an OAuth token whose grant is gone, or which names none, on every surface. That is one primary-key read per OAuth request, beside the account read the same path already makes. Introspection still resolves through `resolveIdentity` (D8), once per audience this server issues (the application API, then MCP), and reports the audience that admitted the token as RFC 7662's `aud`. So `active` stays exactly what the API surfaces would accept.
 
 ## See also
 

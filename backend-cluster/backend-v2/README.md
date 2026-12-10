@@ -362,6 +362,11 @@ Three things to know before you build against it:
 - **`scope` is effective capability, not the raw grant.** A session token is
   not scope-constrained and reports all three ledger scopes. Do not read an
   empty-looking grant as "no permissions".
+- **An OAuth access token is active exactly while the API would accept it.**
+  `aud` names the one resource that does: `{issuer}/v1` for REST and GraphQL,
+  or `{issuer}/api-gateway/mcp` for the token an MCP host holds, which REST and
+  GraphQL refuse. Once its grant is revoked, the token reads inactive at the
+  same moment every surface starts refusing it.
 
 Fields prefixed `bio_` are ours rather than RFC 7662; everything else is the
 standard document. The same operation is on GraphQL as `Query.introspectToken`.
@@ -506,11 +511,15 @@ deploy, then verify `/api-gateway/oauth/jwks` exposes the new public `kid` only.
 Tokens signed by a removed key stop authenticating immediately. Never place the
 private JWK or a token in logs, commands captured by CI, or committed files.
 
-Refresh-token revocation prevents another refresh but does not maintain a
-per-request denylist for already-issued self-contained access tokens. Their
-maximum lifetime is one hour (`ttl.AccessToken`); clients must clear their local
-copy immediately on logout and operators should use signing-key rotation only
-for incident response where immediate global invalidation is required.
+Revoking a grant ends every token issued under it at once. Access tokens are
+self-contained JWTs that live at most one hour (`ttl.AccessToken`), but each
+names its grant (`grant_id`), and `resolveIdentity` reads that grant on every
+OAuth request, one primary-key read beside the account check it already makes.
+Revocation, a refresh-token replay, a password reset and account deletion all
+delete the grant, so an access token issued under it is refused on its next
+request rather than running out its hour. Clients must still clear their local
+copy on logout. Operators should use signing-key rotation only for incident
+response where every token must stop at once.
 
 #### Session lifetimes
 
@@ -537,7 +546,7 @@ refresh grants are bound to that exact audience.
 
 | Credential                   | Lifetime               | Notes                                               |
 | ---------------------------- | ---------------------- | --------------------------------------------------- |
-| Access token (all clients)   | 1 hour                 | Self-contained; revocation cannot cut it short.     |
+| Access token (all clients)   | 1 hour                 | Ends at once when its grant is revoked.             |
 | Refresh token (native app)   | 365 days               | Re-issued in full on every refresh.                 |
 | Refresh token (MCP hosts)    | 45 days                | Rotated on every refresh for public clients.        |
 | Refresh token (Discourse)    | 30 days                | oidc-provider's default rotation policy.            |
@@ -585,7 +594,7 @@ password change it deletes every dashboard and CLI session (`jwts` rows) and,
 for every client, every OAuth grant, refresh token and authorization-server
 session the user holds (`oauthGrant.revokeAllForUser`). A reset that cannot
 revoke them fails and leaves the old password in place. Access tokens already
-issued run out within their hour, and nothing can refresh them. Personal API
+issued are refused on their next request, since the grant each names is gone. Personal API
 keys (`bcio_`) and SSH keys are not revoked: they are long-lived credentials the
 user created on purpose, and each is listed and revocable in the dashboard
 under Settings → Personal access tokens and Settings → SSH Keys.

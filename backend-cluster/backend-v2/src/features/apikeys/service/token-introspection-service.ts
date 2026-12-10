@@ -11,6 +11,22 @@ import {
   type IAuthorizationService,
   userResource,
 } from "@/server/api/authorization";
+import {
+  OAUTH_CONFIG,
+  type OAuthResource,
+  oauthResource,
+} from "@/features/oauth/data/config";
+
+/**
+ * Every audience this server issues OAuth access tokens for, in the order they
+ * are tried: the application API (REST and GraphQL), then the MCP endpoint.
+ * A token is live if the surface it was issued for would admit it, and every
+ * DCR and CIMD host holds an MCP token (w31-routine/445).
+ */
+const OAUTH_AUDIENCES: readonly OAuthResource[] = [
+  OAUTH_CONFIG.resourceBindings.applicationApi,
+  OAUTH_CONFIG.resourceBindings.mcp,
+];
 
 /**
  * RFC 7662 token introspection over all three of our credential kinds
@@ -29,6 +45,11 @@ export interface IntrospectionResult {
   /** Effective operation classes, in the API scope vocabulary. See D3. */
   scope?: string;
   client_id?: string;
+  /**
+   * RFC 7662 §2.2. For an OAuth access token, the one resource that admits it:
+   * `{issuer}/v1` (REST and GraphQL) or `{issuer}/api-gateway/mcp` (MCP).
+   */
+  aud?: string;
   jti?: string;
   iat?: number;
   exp?: number;
@@ -87,15 +108,9 @@ export class TokenIntrospectionService implements ITokenIntrospectionService {
       resource: userResource(identity.userId),
     });
 
-    const subject = await resolveIdentity(
-      { headers: { authorization: `Bearer ${input.token}` } },
-      this.deps.database,
-      this.deps.config,
-      // Asking about a key is not that key doing work (ADR 0017 D8).
-      { recordUsage: false },
-    );
-
-    if (!subject) return INACTIVE;
+    const resolved = await this.resolveSubject(input.token);
+    if (!resolved) return INACTIVE;
+    const { subject, audience } = resolved;
 
     // You may introspect your own credentials, and only your own (D2). Without
     // this, any caller could probe whether a captured token is live and learn
@@ -108,6 +123,7 @@ export class TokenIntrospectionService implements ITokenIntrospectionService {
       sub: subject.userId,
       scope: identityCapabilityScopes(subject).join(" "),
       ...(subject.oauthClientId ? { client_id: subject.oauthClientId } : {}),
+      ...(audience ? { aud: audience } : {}),
       ...(subject.tokenId ? { jti: subject.tokenId } : {}),
       ...(subject.issuedAt !== undefined ? { iat: subject.issuedAt } : {}),
       ...(subject.expiresAt !== undefined ? { exp: subject.expiresAt } : {}),
@@ -115,5 +131,32 @@ export class TokenIntrospectionService implements ITokenIntrospectionService {
       bio_assurance: identityAssurance(subject).type,
       ...(subject.ledgerScope ? { bio_ledger_scope: subject.ledgerScope } : {}),
     };
+  }
+
+  /**
+   * The identity the token resolves to on the surface it was issued for, and
+   * for an OAuth token that surface's audience. API keys and sessions resolve
+   * on the first pass; only an OAuth token's audience decides which pass.
+   */
+  private async resolveSubject(
+    token: string,
+  ): Promise<{ subject: Identity; audience?: string } | undefined> {
+    for (const resource of OAUTH_AUDIENCES) {
+      const subject = await resolveIdentity(
+        { headers: { authorization: `Bearer ${token}` } },
+        this.deps.database,
+        this.deps.config,
+        // Asking about a key is not that key doing work (ADR 0017 D8).
+        { recordUsage: false, oauthResource: resource },
+      );
+      if (!subject) continue;
+      return subject.method === "oauth"
+        ? {
+            subject,
+            audience: oauthResource(this.deps.config.oauth.issuer, resource),
+          }
+        : { subject };
+    }
+    return undefined;
   }
 }

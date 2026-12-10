@@ -102,6 +102,11 @@ export const introspectionSchema = z
     client_id: z.string().optional().openapi({
       description: "The OAuth client the token was issued to, if it was one",
     }),
+    aud: z.string().optional().openapi({
+      description:
+        "For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint, which is what MCP hosts hold. Absent for API keys and session tokens.",
+      example: "https://beancount.io/api-gateway/mcp",
+    }),
     jti: z.string().optional().openapi({
       description: "The credential's stable id, for audit and revocation",
     }),

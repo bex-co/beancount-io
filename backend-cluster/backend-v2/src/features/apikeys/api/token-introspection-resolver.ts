@@ -36,6 +36,13 @@ export class IntrospectionType {
   @Field(() => String, { nullable: true })
   client_id?: string;
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint. Absent for API keys and session tokens.",
+  })
+  aud?: string;
+
   @Field(() => String, { nullable: true })
   jti?: string;
 

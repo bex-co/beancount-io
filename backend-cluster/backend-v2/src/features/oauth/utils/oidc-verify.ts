@@ -96,6 +96,12 @@ export interface OidcIdentity {
   /** The token's `jti`, for audit and revocation. Never its secret material. */
   tokenId?: string;
   /**
+   * The grant the token was issued under (`grant_id`). A signature cannot say
+   * whether that grant was since revoked; `resolveIdentity` asks the grant
+   * store, and refuses a token that names none.
+   */
+  grantId?: string;
+  /**
    * The token's own `iat`/`exp`, in seconds since the Unix epoch. Kept
    * separately from `authenticatedAt` (`auth_time`), which says when the person
    * signed in rather than when this token was minted from that session.
@@ -180,6 +186,10 @@ export async function resolveOidcIdentity(
           : undefined,
       scopes: typeof payload.scope === "string" ? payload.scope.split(" ") : [],
       tokenId: typeof payload.jti === "string" ? payload.jti : undefined,
+      grantId:
+        typeof payload["grant_id"] === "string" && payload["grant_id"]
+          ? payload["grant_id"]
+          : undefined,
       issuedAt: typeof payload.iat === "number" ? payload.iat : undefined,
       expiresAt: typeof payload.exp === "number" ? payload.exp : undefined,
       authenticatedAt:

@@ -25,6 +25,9 @@ class Introspection:
             effective capability, not the raw grant: a session token is not scope-constrained and reports all three.
             Example: ledger.read ledger.write ledger.admin.
         client_id (str | Unset): The OAuth client the token was issued to, if it was one
+        aud (str | Unset): For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and
+            GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint, which is what MCP hosts hold. Absent for API keys
+            and session tokens. Example: https://beancount.io/api-gateway/mcp.
         jti (str | Unset): The credential's stable id, for audit and revocation
         iat (float | Unset): When the credential was issued (seconds since the epoch)
         exp (float | Unset): When the credential stops working (seconds since the epoch). Absent for an API key minted
@@ -40,6 +43,7 @@ class Introspection:
     sub: str | Unset = UNSET
     scope: str | Unset = UNSET
     client_id: str | Unset = UNSET
+    aud: str | Unset = UNSET
     jti: str | Unset = UNSET
     iat: float | Unset = UNSET
     exp: float | Unset = UNSET
@@ -56,6 +60,8 @@ class Introspection:
         scope = self.scope
 
         client_id = self.client_id
+
+        aud = self.aud
 
         jti = self.jti
 
@@ -86,6 +92,8 @@ class Introspection:
             field_dict["scope"] = scope
         if client_id is not UNSET:
             field_dict["client_id"] = client_id
+        if aud is not UNSET:
+            field_dict["aud"] = aud
         if jti is not UNSET:
             field_dict["jti"] = jti
         if iat is not UNSET:
@@ -111,6 +119,8 @@ class Introspection:
         scope = d.pop("scope", UNSET)
 
         client_id = d.pop("client_id", UNSET)
+
+        aud = d.pop("aud", UNSET)
 
         jti = d.pop("jti", UNSET)
 
@@ -139,6 +149,7 @@ class Introspection:
             sub=sub,
             scope=scope,
             client_id=client_id,
+            aud=aud,
             jti=jti,
             iat=iat,
             exp=exp,

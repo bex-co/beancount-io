@@ -71,6 +71,9 @@ const database = {
   db: {},
   models: partial({
     jwt: { verify: async () => null },
+    oauthGrant: {
+      isLive: async (_db: unknown, grantId: string) => grantId === "grant_qa",
+    },
     user: {
       getById: async (_db: unknown, id: string) =>
         id === "usr_qa" ? { id, isBlocked: false } : null,
@@ -111,7 +114,7 @@ beforeAll(async () => {
     api: { ...baseConfig.api, scopeEnforcement: "enforce" },
     oauth: { ...baseConfig.oauth, issuer: ISSUER, jwks: { keys: [jwk] } },
   } as AppConfig;
-  mcpToken = await new SignJWT({ scope: "ledger.read" })
+  mcpToken = await new SignJWT({ scope: "ledger.read", grant_id: "grant_qa" })
     .setProtectedHeader({ alg: "ES256", kid: "test-key" })
     .setIssuer(ISSUER)
     .setSubject("usr_qa")

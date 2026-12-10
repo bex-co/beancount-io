@@ -107,8 +107,9 @@ refresh token lasts 45 days and is replaced on every refresh, so a client that
 refreshes at least every 45 days — a monthly close is enough — stays connected
 without asking you again. A connection is re-approved once a year: one year
 after you consented, the client sends you back to `/oauth/consent`. Unused for
-45 days, it does the same sooner. Revoking the connection stops it refreshing
-at once; an access token already issued still runs out its hour.
+45 days, it does the same sooner. Revoking the connection ends it at once: it
+cannot refresh, and an access token already issued is refused on its next
+request.
 The full lifetime table is in the backend
 [README](../README.md#session-lifetimes).
 
@@ -272,8 +273,10 @@ The registry lists all tools regardless of the caller's permissions; discovery
 is not proof that a call is authorized. Identity is resolved for each HTTP
 request, and protected services authorize each operation. Revoked API keys and
 removed ledger access are checked on subsequent requests. OAuth access tokens
-are validated as signed JWTs; revoking a refresh token does not immediately
-invalidate an already issued access token. Access tokens normally last one hour.
+are validated as signed JWTs, and the grant each one names is read on every
+request: revoking the grant, or the refresh token that carries it, refuses an
+access token already issued under it on its next request. Access tokens last
+one hour.
 
 ## How a request reaches the ledger
 

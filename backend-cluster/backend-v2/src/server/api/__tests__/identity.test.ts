@@ -70,15 +70,31 @@ let config: AppConfig;
 const SESSION_ISSUED_AT = 1_700_000_000;
 const SESSION_EXPIRES_AT = 1_800_000_000;
 
-/** A database layer whose JWT model accepts exactly one session token. */
+/** The grant `mintOAuth` names unless a test says otherwise. */
+const LIVE_GRANT = "grant-live";
+
+/**
+ * A database layer whose JWT model accepts exactly one session token, and
+ * whose grant store holds every grant except the revoked ones.
+ */
 function databaseAccepting(
   validSessionToken: string | null,
   userId = "user-session",
-  accounts: { blocked?: readonly string[]; gone?: readonly string[] } = {},
+  accounts: {
+    blocked?: readonly string[];
+    gone?: readonly string[];
+    revokedGrants?: readonly string[];
+  } = {},
 ): DatabaseLayer {
   return {
     db: {} as DatabaseLayer["db"],
     models: {
+      oauthGrant: {
+        isLive: jest.fn(
+          async (_db: unknown, grantId: string) =>
+            !accounts.revokedGrants?.includes(grantId),
+        ),
+      },
       user: {
         getById: jest.fn(async (_db: unknown, id: string) =>
           accounts.gone?.includes(id)
@@ -120,7 +136,7 @@ async function mintOAuth(
     subject?: string;
   } = {},
 ): Promise<string> {
-  const signer = new SignJWT(claims)
+  const signer = new SignJWT({ grant_id: LIVE_GRANT, ...claims })
     .setProtectedHeader({ alg: "ES256", kid: "test-key" })
     .setIssuer(issuer)
     .setSubject(subject)
@@ -602,5 +618,62 @@ describe("resolveIdentity — the account behind the credential", () => {
     await expect(
       resolveIdentity(req, databaseAccepting(null), config),
     ).resolves.toMatchObject({ userId: "user-oauth", method: "oauth" });
+  });
+});
+
+/**
+ * w31-routine/445: an OAuth access token is a JWT nobody stores, so revoking
+ * its grant used to leave it working until `exp`. The grant is read on every
+ * request instead, on every surface's audience.
+ */
+describe("resolveIdentity — the grant behind an OAuth token", () => {
+  it.each([
+    ["an API", `${ISSUER}/v1`, undefined],
+    ["an MCP", `${ISSUER}/api-gateway/mcp`, "mcp"],
+  ] as const)(
+    "refuses a %s token once its grant is revoked",
+    async (_surface, audience, oauthResource) => {
+      const token = await mintOAuth(
+        { scope: "ledger.read", grant_id: "grant-revoked" },
+        { audience },
+      );
+      const req = request({ authorization: `Bearer ${token}` });
+      const live = databaseAccepting(null);
+      await expect(
+        resolveIdentity(req, live, config, { oauthResource }),
+      ).resolves.toMatchObject({ method: "oauth" });
+      expect(live.models.oauthGrant.isLive).toHaveBeenCalledWith(
+        live.db,
+        "grant-revoked",
+      );
+
+      await expect(
+        resolveIdentity(
+          req,
+          databaseAccepting(null, "user-session", {
+            revokedGrants: ["grant-revoked"],
+          }),
+          config,
+          { oauthResource },
+        ),
+      ).resolves.toBeUndefined();
+    },
+  );
+
+  it("refuses a token that names no grant, since nothing could revoke it", async () => {
+    const database = databaseAccepting(null);
+    const token = await mintOAuth({
+      scope: "ledger.read",
+      grant_id: undefined,
+    });
+
+    await expect(
+      resolveIdentity(
+        request({ authorization: `Bearer ${token}` }),
+        database,
+        config,
+      ),
+    ).resolves.toBeUndefined();
+    expect(database.models.oauthGrant.isLive).not.toHaveBeenCalled();
   });
 });
