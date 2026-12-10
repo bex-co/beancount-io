@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { LedgerActivityText } from "@/common/components/ledger-activity";
+import { TimestampTooltip } from "@/common/components/timestamp-tooltip";
 import { ledgerActivityFromType } from "@/common/lib/ledger-activity";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
 import { Link, useHydrated } from "@tanstack/react-router";
@@ -124,16 +125,16 @@ export function ProfileActivity({
                       )}
                     </p>
                     {!Number.isNaN(date.getTime()) && (
-                      <time
+                      <TimestampTooltip
                         dateTime={date.toISOString()}
-                        title={exactTime(date, {
+                        exactTime={exactTime(date, {
                           dateStyle: "medium",
                           timeStyle: "long",
                         })}
-                        className="mt-1 block text-xs text-muted-foreground"
+                        className="mt-1 block w-fit text-xs text-muted-foreground"
                       >
                         {relativeTime(date, { dateStyle: "medium" })}
-                      </time>
+                      </TimestampTooltip>
                     )}
                   </div>
                 </li>

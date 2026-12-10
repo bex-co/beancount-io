@@ -73,7 +73,7 @@ async function serverThenHydrate(
   const activityLink = container.querySelector<HTMLAnchorElement>("ol a")!;
   activityLink.focus();
   expect(showAll).toBeDisabled();
-  const serverTitles = times.map((time) => time.title);
+  const serverLabels = times.map((time) => time.getAttribute("aria-label"));
 
   process.env.TZ = zone;
   vi.setSystemTime(new Date(clientNow));
@@ -82,10 +82,10 @@ async function serverThenHydrate(
     hydrateRoot(container, view(), { onRecoverableError: recoverable });
   });
   expect(showAll).toBeEnabled();
-  return { container, times, showAll, activityLink, serverTitles, recoverable };
+  return { container, times, showAll, activityLink, serverLabels, recoverable };
 }
 
-const browserTitle = (iso: string) =>
+const browserLabel = (iso: string) =>
   new Date(iso).toLocaleString("en", {
     dateStyle: "medium",
     timeStyle: "long",
@@ -120,17 +120,19 @@ describe("ProfileActivity hydration", () => {
     },
   );
 
-  it("titles initial and expanded rows in the browser zone", async () => {
+  it("labels initial and expanded timestamps in the browser zone", async () => {
     const h = await serverThenHydrate(
       "2026-07-28T00:00:00Z",
       "2026-07-28T00:00:01Z",
       "Pacific/Kiritimati",
     );
 
-    expect(h.serverTitles[0]).toContain("Jul 27, 2026");
-    await waitFor(() => expect(h.times[0]!.title).toContain("Jul 28, 2026"));
+    expect(h.serverLabels[0]).toContain("Jul 27, 2026");
+    await waitFor(() =>
+      expect(h.times[0]!.getAttribute("aria-label")).toContain("Jul 28, 2026"),
+    );
     h.times.forEach((time, i) => {
-      expect(time.title).toBe(browserTitle(activities[i]!.createdAt));
+      expect(time).toHaveAccessibleName(browserLabel(activities[i]!.createdAt));
     });
 
     fireEvent.click(h.showAll);
@@ -138,7 +140,7 @@ describe("ProfileActivity hydration", () => {
     expect(all).toHaveLength(6);
     h.times.forEach((time, i) => expect(all[i]).toBe(time));
     all.forEach((time, i) => {
-      expect(time.title).toBe(browserTitle(activities[i]!.createdAt));
+      expect(time).toHaveAccessibleName(browserLabel(activities[i]!.createdAt));
       expect(time.getAttribute("datetime")).toBe(activities[i]!.createdAt);
     });
     expect(h.recoverable).not.toHaveBeenCalled();

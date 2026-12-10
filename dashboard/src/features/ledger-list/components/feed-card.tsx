@@ -3,6 +3,7 @@ import { ArrowRight, GitCommit, History } from "lucide-react";
 import { isValid } from "date-fns";
 import { Button } from "@/common/components/ui/button";
 import { LedgerActivityText } from "@/common/components/ledger-activity";
+import { TimestampTooltip } from "@/common/components/timestamp-tooltip";
 import { ledgerActivityFromTitle } from "@/common/lib/ledger-activity";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -14,17 +15,24 @@ type FeedItem = GetFeedQuery["getFeed"]["items"][number];
 function FeedTimestamp({ publishedAt }: { publishedAt: string }) {
   const { exactTime, relativeTime } = useHydratedTime();
   const publishDate = new Date(publishedAt);
-  const validDate = isValid(publishDate);
   const style = { dateStyle: "medium", timeStyle: "long" } as const;
 
+  if (!isValid(publishDate)) {
+    return (
+      <time dateTime={publishedAt} className="text-xs text-muted-foreground">
+        {publishedAt}
+      </time>
+    );
+  }
+
   return (
-    <time
-      dateTime={validDate ? publishDate.toISOString() : publishedAt}
-      title={validDate ? exactTime(publishDate, style) : undefined}
+    <TimestampTooltip
+      dateTime={publishDate.toISOString()}
+      exactTime={exactTime(publishDate, style)}
       className="text-xs text-muted-foreground"
     >
-      {validDate ? relativeTime(publishDate, style) : publishedAt}
-    </time>
+      {relativeTime(publishDate, style)}
+    </TimestampTooltip>
   );
 }
 

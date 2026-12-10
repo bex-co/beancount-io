@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
@@ -95,14 +96,29 @@ describe("FeedCard in the reader's language (w5/1223)", () => {
       const instant = new Date(item.publishedAt);
 
       expect(time).toHaveAttribute("datetime", instant.toISOString());
-      expect(time).toHaveAttribute(
-        "title",
-        new Intl.DateTimeFormat(language, {
-          dateStyle: "medium",
-          timeStyle: "long",
-        }).format(instant),
-      );
-      if (language === "fa") expect(time.title).not.toMatch(/[0-9]/);
+      const exact = new Intl.DateTimeFormat(language, {
+        dateStyle: "medium",
+        timeStyle: "long",
+      }).format(instant);
+      expect(time).toHaveAccessibleName(exact);
+      if (language === "fa") expect(exact).not.toMatch(/[0-9]/);
     },
   );
+
+  it("reveals the exact Activity time after a touch tap", async () => {
+    const user = userEvent.setup();
+    const item = feedItem("Committed to fedex", commitLink);
+    const card = await renderIn("en", item);
+    const time = card.querySelector("time")!;
+    const exact = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "long",
+    }).format(new Date(item.publishedAt));
+
+    await user.pointer({ keys: "[TouchA]", target: time });
+
+    const tooltip = document.querySelector('[data-slot="tooltip-content"]');
+    expect(tooltip).toBeVisible();
+    expect(tooltip).toHaveTextContent(exact);
+  });
 });

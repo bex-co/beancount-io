@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
@@ -74,5 +75,21 @@ describe("ProfileActivity in the reader's language (w5/1223)", () => {
 
     expect(commit).toHaveTextContent(/^Committed to fedex$/);
     expect(created).toHaveTextContent(/^Created ledger rocket-lab$/);
+  });
+
+  it("reveals the exact Recent Activity time after a touch tap", async () => {
+    const user = userEvent.setup();
+    await renderIn("en");
+    const time = screen.getAllByRole("listitem")[0]!.querySelector("time")!;
+    const exact = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "long",
+    }).format(new Date(activities[0]!.createdAt));
+
+    await user.pointer({ keys: "[TouchA]", target: time });
+
+    const tooltip = document.querySelector('[data-slot="tooltip-content"]');
+    expect(tooltip).toBeVisible();
+    expect(tooltip).toHaveTextContent(exact);
   });
 });
