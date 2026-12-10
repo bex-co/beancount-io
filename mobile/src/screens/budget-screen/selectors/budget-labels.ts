@@ -17,6 +17,7 @@ import { formatTimeFilter } from "../../transactions-screen/filters/select-filte
 import {
   formatFiscalPeriod,
   isFiscalInterval,
+  writableFiscalIntervals,
   type FiscalYearEnd,
 } from "../../../common/fiscal-year";
 import {
@@ -135,44 +136,62 @@ export function intervalAdjectiveKey(interval: string): string {
     : "budgetIntervalAdjMonthly";
 }
 
-/** Cadences offered by the add form, in chronological order. */
-export const BUDGET_INTERVALS = [
-  "DAILY",
-  "WEEKLY",
-  "MONTHLY",
-  "QUARTERLY",
-  "YEARLY",
-] as const;
+type CalendarBudgetInterval =
+  "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
 
-type WritableBudgetInterval = (typeof BUDGET_INTERVALS)[number];
+/** A cadence as the schema's `BudgetInterval` names it, e.g. "FISCAL_YEAR". */
+export type WritableBudgetInterval =
+  CalendarBudgetInterval | "FISCAL_QUARTER" | "FISCAL_YEAR";
+
+/**
+ * The cadences Add and Update offer, in chronological order with each fiscal
+ * one after its calendar twin, as the dashboard lists them (`7626f0053`). A
+ * fiscal one only when the ledger's `fiscal-year-end` permits it, by the
+ * server's rule, so the form never offers one the API refuses. A calendar-year
+ * ledger, a year end not read (yet), and a server older than fiscal writes get
+ * the five calendar cadences (w23-routine/335).
+ */
+export function budgetIntervalOptions(
+  fiscalYearEnd: FiscalYearEnd | null | undefined,
+): WritableBudgetInterval[] {
+  const fiscal = writableFiscalIntervals(fiscalYearEnd);
+  return [
+    "DAILY",
+    "WEEKLY",
+    "MONTHLY",
+    "QUARTERLY",
+    ...(fiscal.includes("fiscal_quarter") ? ["FISCAL_QUARTER" as const] : []),
+    "YEARLY",
+    ...(fiscal.includes("fiscal_year") ? ["FISCAL_YEAR" as const] : []),
+  ];
+}
 
 /**
  * The schema's `BudgetInterval` an Update writes a directive's cadence as:
- * `year` → YEARLY. Null for a fiscal cadence, which `BudgetInterval` cannot
- * name: sent upper-cased, `FISCAL_YEAR` was refused and the form said the
- * server "didn't confirm the save" (w23-routine/314). One Fava does not know
- * labels and prorates as Monthly, so it is written as that.
+ * `year` → YEARLY, `fiscal_year` → FISCAL_YEAR. Changing only the amount of a
+ * fiscal budget used to force a calendar cadence in its place (w23-routine/314,
+ * w23-routine/335). One Fava does not know labels and prorates as Monthly, so
+ * it is written as that.
  */
 export function writableBudgetInterval(
   interval: string,
-): WritableBudgetInterval | null {
-  const cadence = budgetCadence(interval);
-  if (isFiscalInterval(cadence)) return null;
-  return (cadence?.toUpperCase() ?? "MONTHLY") as WritableBudgetInterval;
+): WritableBudgetInterval {
+  return (budgetCadence(interval)?.toUpperCase() ??
+    "MONTHLY") as WritableBudgetInterval;
 }
 
 /**
  * The calendar cadence nearest a fiscal one, where the Interval picker opens
- * when the card's own cadence cannot be written: a fiscal year's twin is a
- * year, not the first option, Daily.
+ * when the card's own cadence is not offered: a fiscal year's twin is a year,
+ * not the first option, Daily.
  */
 export function nearestWritableInterval(
   interval: string,
-): WritableBudgetInterval {
+): CalendarBudgetInterval {
   const cadence = budgetCadence(interval);
   if (cadence === "fiscal_year") return "YEARLY";
   if (cadence === "fiscal_quarter") return "QUARTERLY";
-  return writableBudgetInterval(interval) ?? "MONTHLY";
+  return writableBudgetInterval(interval) as CalendarBudgetInterval;
 }
 
 /** Exhaustive, so a new variance status is a compile error rather than "On target". */

@@ -9,9 +9,13 @@ import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
 import { i18n } from "@/translations";
 import type { AddEntryInput } from "@/generated-graphql/types";
 
-/** Outcome of a single-entry write. Callers report failure one shape. */
+/**
+ * Outcome of a single-entry write. Callers report failure one shape; a thrown
+ * one also carries what was thrown, for a caller that reads its own refusal
+ * there (a server older than fiscal budget cadences, w23-routine/335).
+ */
 export type SingleEntryWriteResult =
-  { ok: true } | { ok: false; message: string | null };
+  { ok: true } | { ok: false; message: string | null; error?: unknown };
 
 /**
  * One `bulkEntries` write of a single built entry (a budget save, an account
@@ -74,6 +78,7 @@ export function useSingleEntryWrite<TInput>(
           return {
             ok: false,
             message: ledgerWriteFailureMessage(caught, i18n),
+            error: caught,
           };
         }
       })) ?? null,

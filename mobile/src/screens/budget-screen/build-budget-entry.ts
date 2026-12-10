@@ -12,7 +12,7 @@ import type {
 
 export type BudgetEntryInput = {
   account: string;
-  /** Uppercase schema cadence, e.g. "MONTHLY". */
+  /** Uppercase schema cadence, e.g. "MONTHLY" or "FISCAL_YEAR". */
   interval: string;
   /**
    * Amount as typed. Kept a string all the way to the server so the ledger
@@ -50,6 +50,36 @@ function parseBudgetAmount(text: string, minorUnits?: number): string | null {
   return parseExactAmount(
     asciiAmountSigns(text).trim().replace(/^\+/u, ""),
     minorUnits,
+  );
+}
+
+/** GraphQL's refusal of a `BudgetInterval` value the server's schema lacks. */
+const UNKNOWN_BUDGET_INTERVAL = /does not exist in "BudgetInterval" enum/;
+
+/**
+ * Whether a budget write was refused because the server's `BudgetInterval`
+ * has no such value. A server older than fiscal budget writes (`8d2eff2dc`)
+ * answers `FISCAL_YEAR` with a 400 before running anything: `Value
+ * "FISCAL_YEAR" does not exist in "BudgetInterval" enum.` Apollo carries that
+ * body on the network error, not in `graphQLErrors` (w23-routine/335).
+ */
+export function refusesBudgetInterval(error: unknown): boolean {
+  const failure = error as {
+    message?: unknown;
+    graphQLErrors?: unknown;
+    networkError?: { result?: { errors?: unknown } | null } | null;
+  } | null;
+  const listed = (errors: unknown): unknown[] =>
+    Array.isArray(errors)
+      ? errors.map((entry) => (entry as { message?: unknown } | null)?.message)
+      : [];
+  return [
+    failure?.message,
+    ...listed(failure?.graphQLErrors),
+    ...listed(failure?.networkError?.result?.errors),
+  ].some(
+    (message) =>
+      typeof message === "string" && UNKNOWN_BUDGET_INTERVAL.test(message),
   );
 }
 

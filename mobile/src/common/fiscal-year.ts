@@ -47,6 +47,25 @@ function fiscalYearStart(fye: FiscalYearEnd): { month: number; day: number } {
   return { month: start.getUTCMonth() + 1, day: start.getUTCDate() };
 }
 
+/**
+ * The fiscal cadences a budget can be written with under this year end, by
+ * the server's rule (`ledger-entry-service.ts`, `8d2eff2dc`): none for a
+ * calendar year, where Fava ignores such a budget; `fiscal_year` for any other
+ * end; and `fiscal_quarter` too when the fiscal year starts on the first of a
+ * month (Fava's `has_quarters`). None when the year end is not known.
+ */
+export function writableFiscalIntervals(
+  fye: FiscalYearEnd | null | undefined,
+): FiscalInterval[] {
+  if (!fye) return [];
+  if (fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day) {
+    return [];
+  }
+  return fiscalYearStart(fye).day === 1
+    ? ["fiscal_year", "fiscal_quarter"]
+    : ["fiscal_year"];
+}
+
 /** Whether a cadence is one of the two fiscal groupings. */
 export function isFiscalInterval(
   interval: string | undefined,

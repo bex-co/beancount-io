@@ -2340,7 +2340,7 @@
       {
         "kind": "ENUM",
         "name": "BudgetInterval",
-        "description": "Budget recurrence interval",
+        "description": "Budget recurrence uses daily, weekly, monthly, quarterly or yearly. A fiscal-year-end other than 12-31 also permits fiscal_year, and fiscal_quarter when the fiscal year starts on the first of a month.",
         "isOneOf": null,
         "fields": null,
         "inputFields": null,
@@ -2348,6 +2348,18 @@
         "enumValues": [
           {
             "name": "DAILY",
+            "description": null,
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "FISCAL_QUARTER",
+            "description": null,
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "FISCAL_YEAR",
             "description": null,
             "isDeprecated": false,
             "deprecationReason": null

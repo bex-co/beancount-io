@@ -45,7 +45,9 @@ const rent = [entry("2026-01-01", "fiscal_year", "21600.00 USD")];
 
 describe("budget cadences", () => {
   // [as written, cadence, label key, adjective key, written by Update]
-  const table: [string, string | undefined, string, string, string | null][] = [
+  // A fiscal cadence is written as itself since the API took it
+  // (w23-routine/335); the ledger's year end decides whether it is offered.
+  const table: [string, string | undefined, string, string, string][] = [
     ["daily", "daily", "Daily", "Daily", "DAILY"],
     ["day", "daily", "Daily", "Daily", "DAILY"],
     ["WEEK", "weekly", "Weekly", "Weekly", "WEEKLY"],
@@ -53,13 +55,13 @@ describe("budget cadences", () => {
     ["Quarter", "quarterly", "Quarterly", "Quarterly", "QUARTERLY"],
     ["year", "yearly", "Yearly", "Yearly", "YEARLY"],
     ["YEARLY", "yearly", "Yearly", "Yearly", "YEARLY"],
-    ["fiscal_year", "fiscal_year", "FiscalYear", "FiscalYear", null],
+    ["fiscal_year", "fiscal_year", "FiscalYear", "FiscalYear", "FISCAL_YEAR"],
     [
       "FISCAL_QUARTER",
       "fiscal_quarter",
       "FiscalQuarter",
       "FiscalQuarter",
-      null,
+      "FISCAL_QUARTER",
     ],
     // Unknown to Fava: labelled, prorated and written as Monthly.
     ["fortnightly", undefined, "Monthly", "Monthly", "MONTHLY"],

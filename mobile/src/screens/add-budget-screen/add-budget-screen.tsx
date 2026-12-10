@@ -63,11 +63,15 @@ import {
   isBudgetAmount,
 } from "@/screens/budget-screen/build-budget-entry";
 import {
-  BUDGET_INTERVALS,
   intervalLabelKey,
-  nearestWritableInterval,
-  writableBudgetInterval,
+  type WritableBudgetInterval,
 } from "@/screens/budget-screen/selectors/budget-labels";
+import { useLedgerFiscalYearEndQuery } from "@/generated-graphql/graphql";
+import {
+  budgetIntervalChoice,
+  initialBudgetInterval,
+  olderServerRefusedFiscal,
+} from "./interval-choice";
 import { getFormatDate } from "@/common/format-util";
 import {
   LEADING_TEXT_ALIGN,
@@ -253,14 +257,24 @@ function AddBudgetScreenImpl(): JSX.Element {
   const isUpdate = Boolean(lockedAccount);
 
   const [account, setAccount] = useState(lockedAccount ?? "");
-  // An Update keeps the card's cadence, written as the schema names it: `year`
-  // is YEARLY. A fiscal one has no name there, so nothing is chosen until one
-  // is, and the form says why before Done; sent as FISCAL_YEAR it was refused
-  // and read as a save the server "didn't confirm" (w23-routine/314).
-  const cardInterval = params.interval ?? "";
-  const [interval, setInterval] = useState<string | null>(() =>
-    cardInterval ? writableBudgetInterval(cardInterval) : "MONTHLY",
+  // An Update keeps the card's cadence, a fiscal one included, when the
+  // ledger's `fiscal-year-end` permits it; Add offers the fiscal cadences the
+  // same way. One the ledger or an older server cannot take is named, explained
+  // before Done and never sent (w23-routine/314, w23-routine/335).
+  const [interval, setInterval] = useState<WritableBudgetInterval>(() =>
+    initialBudgetInterval(params.interval),
   );
+  const fiscalYearEnd = useLedgerFiscalYearEndQuery({
+    variables: { ledgerId },
+    skip: !ledgerId,
+  });
+  const [fiscalRefused, setFiscalRefused] = useState(false);
+  const intervalChoice = budgetIntervalChoice(interval, {
+    yearEnd: fiscalYearEnd.data?.getLedger.favaOptions.fiscalYearEnd,
+    settled:
+      fiscalYearEnd.data !== undefined || fiscalYearEnd.error !== undefined,
+    refused: fiscalRefused,
+  });
   const [amount, setAmount] = useState("");
   const [pickedCurrency, setPickedCurrency] = useState(params.currency ?? "");
   // An Update starts no earlier than the entry it replaces (w21/623).
@@ -343,7 +357,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   const canSubmit =
     closedAt === undefined &&
     opensLater === undefined &&
-    interval !== null &&
+    intervalChoice.sendable &&
     account.trim().length > 0 &&
     amountOk &&
     currency.trim().length > 0 &&
@@ -365,7 +379,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   };
 
   const handleSubmit = async () => {
-    if (!canSubmit || interval === null) {
+    if (!canSubmit) {
       return;
     }
     setSubmitError(null);
@@ -406,10 +420,17 @@ function AddBudgetScreenImpl(): JSX.Element {
     }
 
     haptics.error();
+    // A server older than fiscal budget writes refused the cadence before
+    // running anything: from here the form offers only the calendar ones, and
+    // the Interval row's explanation, not a failed save, says why.
+    if (olderServerRefusedFiscal(interval, result.error)) {
+      setFiscalRefused(true);
+      return;
+    }
     setSubmitError(result.message || t("budgetSaveFailed"));
   };
 
-  const intervalItems = BUDGET_INTERVALS.map((value) => ({
+  const intervalItems = intervalChoice.options.map((value) => ({
     value: value as string,
     label: t(intervalLabelKey(value)),
   }));
@@ -483,7 +504,7 @@ function AddBudgetScreenImpl(): JSX.Element {
 
           <FormRow
             label={t("budgetInterval")}
-            value={t(intervalLabelKey(interval ?? cardInterval))}
+            value={t(intervalLabelKey(interval))}
             onPress={() => setPicker("interval")}
           />
 
@@ -525,7 +546,7 @@ function AddBudgetScreenImpl(): JSX.Element {
           />
         </View>
 
-        {interval === null ? (
+        {intervalChoice.notWritable ? (
           <InlineError
             style={styles.error}
             message={t("budgetIntervalNotWritable")}
@@ -601,14 +622,12 @@ function AddBudgetScreenImpl(): JSX.Element {
           picker === "interval" ? t("budgetSelectInterval") : t("currency")
         }
         selectedValue={
-          picker === "interval"
-            ? (interval ?? nearestWritableInterval(cardInterval))
-            : currency
+          picker === "interval" ? intervalChoice.pickerValue : currency
         }
         items={picker === "interval" ? intervalItems : currencyItems}
         onSelect={(item) => {
           if (picker === "interval") {
-            setInterval(item.value);
+            setInterval(item.value as WritableBudgetInterval);
           } else if (item.value === OTHER_CURRENCY) {
             setPicker(null);
             setOtherCurrencyVisible(true);

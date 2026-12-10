@@ -180,12 +180,15 @@ describe("a save stays single through its refresh", () => {
     expect(refreshes).toBe(0);
   });
 
-  it("reports a thrown write as refused", async () => {
-    behavior = { kind: "throw", error: new Error("boom") };
+  it("reports a thrown write as refused, with what was thrown", async () => {
+    const thrown = new Error("boom");
+    behavior = { kind: "throw", error: thrown };
     const { writeEntry } = useSingleEntryWrite("alice/books", () => ({}));
-    expect(JSON.stringify(await writeEntry({}))).toBe(
-      JSON.stringify({ ok: false, message: "refused" }),
-    );
+    const result = await writeEntry({});
+    expect([result.ok, result.message]).toEqual([false, "refused"]);
+    // Budget reads an older server's refusal of a fiscal cadence from it
+    // (w23-routine/335).
+    expect(result.error === thrown).toBe(true);
     expect(hapticCalls).toEqual([]);
   });
 });
