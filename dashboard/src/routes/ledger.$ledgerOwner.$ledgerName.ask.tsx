@@ -1,16 +1,16 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { searchString } from "@/common/lib/search-params/tolerant";
-import { SUPPORTED_LANGUAGES } from "@/i18n/config";
+import { globalPreferencesSearchSchema } from "@/common/lib/search-params/global-preferences";
 
 const searchSchema = z.object({
   q: searchString(),
-  lang: z.enum(SUPPORTED_LANGUAGES).optional().catch(undefined),
+  ...globalPreferencesSearchSchema.shape,
 });
 
 /**
  * `/ask` is an old address for Ask AI, still used by the quick-ask box and
- * by `?q=` deep links. It lands on `/agent` with the question and language.
+ * by `?q=` deep links. It lands on `/agent` with the question and preferences.
  */
 export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName/ask")({
   beforeLoad: ({ params, search }) => {
@@ -20,6 +20,7 @@ export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName/ask")({
       search: {
         ...(search.q && { q: search.q }),
         ...(search.lang && { lang: search.lang }),
+        ...(search.theme && { theme: search.theme }),
       },
       replace: true,
     });

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { searchString } from "@/common/lib/search-params/tolerant";
+import { legacyFilesRedirectHref } from "@/common/lib/router/files-workspace-path";
 
 /**
  * Backward compatibility route for old query-based create file URLs
@@ -12,25 +13,27 @@ import { searchString } from "@/common/lib/search-params/tolerant";
 
 // Define search schema for backward compatibility
 const searchSchema = z.object({
-  dirPath: searchString().transform((dirPath) => dirPath ?? ""),
+  dirPath: searchString(),
 });
 
 export const Route = createFileRoute(
   "/ledger/$ledgerOwner/$ledgerName/files/create",
 )({
   validateSearch: searchSchema,
-  beforeLoad: ({ params, search }) => {
+  beforeLoad: ({ params, search, location, buildLocation }) => {
     const { ledgerOwner, ledgerName } = params;
-    const dirPath = search.dirPath || "";
-
-    throw redirect({
+    const target = buildLocation({
       to: "/ledger/$ledgerOwner/$ledgerName/files/new/$branch/$",
       params: {
         ledgerOwner,
         ledgerName,
         branch: "main",
-        _splat: dirPath,
+        _splat: search.dirPath ?? "",
       },
+      search: {},
+    });
+    throw redirect({
+      href: legacyFilesRedirectHref(target.publicHref, location.searchStr),
     });
   },
 });

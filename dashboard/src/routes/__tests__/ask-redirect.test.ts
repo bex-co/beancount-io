@@ -53,6 +53,16 @@ describe("/ask lands on /agent", () => {
     });
   });
 
+  it("keeps the selected theme with the question and language", () => {
+    expect(
+      destination({ q: "Rent?", lang: "ru", theme: "system" }).search,
+    ).toEqual({
+      q: "Rent?",
+      lang: "ru",
+      theme: "system",
+    });
+  });
+
   it("drops an unsupported language", () => {
     expect(destination({ lang: "zz" }).search).toEqual({});
   });

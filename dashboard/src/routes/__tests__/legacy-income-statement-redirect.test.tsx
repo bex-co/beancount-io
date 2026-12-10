@@ -149,6 +149,26 @@ async function setup({
 }
 
 describe("legacy income statement redirect", () => {
+  it.each([
+    { noLedgers: false, heading: "Ledger Overview" },
+    { noLedgers: true, heading: "Ledger list" },
+  ])(
+    "keeps language and theme when the destination is $heading",
+    async ({ noLedgers, heading }) => {
+      const { router } = await setup({
+        ...(noLedgers && { owned: [], available: [] }),
+        initialPath: `${legacyPath}?lang=de&theme=dark`,
+      });
+      expect(
+        await screen.findByRole("heading", { name: heading }),
+      ).toBeVisible();
+      expect(router.state.location.search).toMatchObject({
+        lang: "de",
+        theme: "dark",
+      });
+    },
+  );
+
   it("replaces the legacy entry with the first owned ledger's Overview", async () => {
     const { router, history, requests } = await setup();
     await userEvent.click(

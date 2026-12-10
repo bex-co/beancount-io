@@ -1,5 +1,7 @@
+import type { GlobalPreferencesSearch } from "@/common/lib/search-params/global-preferences";
+
 /** The search a legacy `/files/content` link carries, after validation. */
-interface FilesContentSearch {
+interface FilesContentSearch extends GlobalPreferencesSearch {
   type: "file" | "dir";
   path: string;
   editMode?: boolean;
@@ -25,7 +27,12 @@ export function fileHandoff(
       branch: "main",
       _splat: filePath,
     },
-    search: { editMode: search.editMode, lineNumber: search.lineNumber },
+    search: {
+      editMode: search.editMode,
+      lineNumber: search.lineNumber,
+      lang: search.lang,
+      theme: search.theme,
+    },
     replace: true,
   } as const;
 }

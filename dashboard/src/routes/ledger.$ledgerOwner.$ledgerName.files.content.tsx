@@ -12,10 +12,12 @@ import {
   searchString,
 } from "@/common/lib/search-params/tolerant";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
+import { globalPreferencesSearchSchema } from "@/common/lib/search-params/global-preferences";
 import FilesContentPage from "@/features/ledger-editor/files-content";
 import { fileHandoff } from "@/features/ledger-editor/files-content/file-handoff";
 
 const filesSchema = z.object({
+  ...globalPreferencesSearchSchema.shape,
   type: searchEnum(["file", "dir"]).transform((type) => type ?? "dir"),
   path: searchString().transform((path) => path ?? ""),
   editMode: searchBoolean(),

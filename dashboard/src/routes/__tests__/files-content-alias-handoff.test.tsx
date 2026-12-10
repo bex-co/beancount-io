@@ -87,7 +87,7 @@ afterEach(() => {
 describe("legacy file alias handoff (w4/1094)", () => {
   it("resolves the alias first, then opens the file after mount", async () => {
     const { router, history, initialRoute } = await mountAt(
-      "/ledger/open_ledger/example/files/content?type=file&path=%2Fmain.bean&editMode=false&lineNumber=42",
+      "/ledger/open_ledger/example/files/content?type=file&path=%2Fmain.bean&editMode=false&lineNumber=42&lang=fa&theme=dark",
     );
     // The initial route is the one the server answered for.
     expect(initialRoute).toBe("/ledger/$ledgerOwner/$ledgerName/files/content");
@@ -100,6 +100,10 @@ describe("legacy file alias handoff (w4/1094)", () => {
     expect(router.state.location.pathname).toBe(
       "/ledger/open_ledger/example/files/blob/main/main.bean",
     );
+    expect(router.state.location.search).toMatchObject({
+      lang: "fa",
+      theme: "dark",
+    });
     // No directory read for a file target.
     expect(directoryPage).not.toHaveBeenCalled();
     // Replaced: Back leaves the Files browser instead of bouncing.
