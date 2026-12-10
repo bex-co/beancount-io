@@ -2213,6 +2213,25 @@ def _write_transactions(
     return found
 
 
+def _posts_to(entry: Any | None, *, account: str, commodity: str) -> bool:
+    """Whether `entry` has a leg on `account` in `commodity`."""
+    return entry is not None and any(
+        leg.account == account and getattr(leg.units, "currency", None) == commodity for leg in entry.postings
+    )
+
+
+def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path]) -> str:
+    """A transaction a write adds or rewrites, as a hint names it: a pad's padding, or its location and title."""
+    from beancount.core.flags import FLAG_PADDING
+
+    if entry.flag == FLAG_PADDING:
+        pad = entry.postings
+        return f"the proposed pad of {pad[0].account} from {pad[1].account} dated {entry.date}"
+    title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+    kind = "the proposed transaction" if appended else f"the transaction rewritten at {_location(entry, filenames)}"
+    return f"{kind}{title} dated {entry.date}"
+
+
 def _broken_assertion_hint(
     balance: Any, location: str, changes: list[tuple[Any, bool, Any]], filenames: dict[Path, Path]
 ) -> str | None:
@@ -2279,12 +2298,7 @@ def _broken_assertion_hint(
         )
 
     def described(entry: Any, appended: bool) -> str:
-        if entry.flag == FLAG_PADDING:
-            pad = entry.postings
-            return f"the proposed pad of {pad[0].account} from {pad[1].account} dated {entry.date}"
-        title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
-        kind = "the proposed transaction" if appended else f"the transaction rewritten at {_location(entry, filenames)}"
-        return f"{kind}{title} dated {entry.date}"
+        return _described_change(entry, appended, filenames)
 
     many = len(moves) > 1
     if not many:
@@ -4148,22 +4162,17 @@ def validate_candidate(
                         lot_postings.setdefault((posting.account, posting.units.currency), []).append((prior, posting))
         return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
 
-    def _held_lots(entry: Any, posting: Any, currency: str | None) -> tuple[Any, list[Any], list[str]]:
-        # The sale's account's booking method, the lots of its commodity it
-        # holds at cost before `entry`, oldest first, and the cost currencies
-        # of the lots it holds besides. A sale priced in `currency` reduces
-        # only a lot costed in it: Beancount refuses a cost and a price in
-        # different currencies, and books `{}` at a price as a cost in the
-        # price's currency (w1/458). `entry` may be the write's own
-        # transaction as written, which stands where its booked copy loaded.
+    def _holding(entry: Any, account: str, commodity: str) -> Any:
+        # What `account` holds of `commodity` at cost before `entry`, as an
+        # inventory. `entry` may be a transaction as written, which stands
+        # where its booked copy loaded.
         from beancount.core.inventory import Inventory
         from beancount.core.position import Cost
 
         _held_at_cost(entry)  # builds lot_postings and bookings
-        booking = bookings.get(posting.account) or options.get("booking_method")
         inventory = Inventory()
         place = (entry.meta.get("filename"), entry.meta.get("lineno"))
-        for prior, held in lot_postings.get((posting.account, posting.units.currency), ()):
+        for prior, held in lot_postings.get((account, commodity), ()):
             if (
                 prior is entry
                 or prior.date > entry.date
@@ -4172,6 +4181,18 @@ def validate_candidate(
                 break
             if isinstance(held.cost, Cost):
                 inventory.add_amount(held.units, held.cost)
+        return inventory
+
+    def _held_lots(entry: Any, posting: Any, currency: str | None) -> tuple[Any, list[Any], list[str]]:
+        # The sale's account's booking method, the lots of its commodity it
+        # holds at cost before `entry`, oldest first, and the cost currencies
+        # of the lots it holds besides. A sale priced in `currency` reduces
+        # only a lot costed in it: Beancount refuses a cost and a price in
+        # different currencies, and books `{}` at a price as a cost in the
+        # price's currency (w1/458). `entry` may be the write's own
+        # transaction as written, which stands where its booked copy loaded.
+        inventory = _holding(entry, posting.account, posting.units.currency)
+        booking = bookings.get(posting.account) or options.get("booking_method")
         lots = [lot for lot in inventory if lot.cost is not None and lot.units.number > 0]
         others = sorted({lot.cost.currency for lot in lots if currency and lot.cost.currency != currency})
         lots = [lot for lot in lots if lot.cost.currency not in others]
@@ -4430,15 +4451,13 @@ def validate_candidate(
             and number < 0
         )
 
-    def _empty_cost_sale(entry: Any, posting: Any, gains: str | None = None) -> list[str]:
-        # A `{}` sale booking cannot place: the lot that covers it, or one leg
-        # per lot until it is covered, at the sale's own price (w1/441). STRICT
-        # finds it ambiguous among several lots; NONE never fills it from a
-        # lot at all (w1/472). A sale larger than the holding gets nothing,
-        # since no lot it could name would book. `gains` is a gains leg the
-        # sale states an amount for, which the form leaves without one.
-        from beancount.core.data import Booking
-
+    def _sale_terms(entry: Any, posting: Any, gains: str | None = None) -> _SaleTerms:
+        # A `{}` sale's price as written, the currency its proceeds are told
+        # in, the one its lot must be costed in, and the legs it leaves
+        # without an amount. Upstream matches `{}` only to lots costed in the
+        # price's currency, or with no price the proceeds' (w1/458). `gains`
+        # is a gains leg the sale states an amount for, which the form leaves
+        # without one.
         income = options.get("name_income", "Income")
         unfilled = [
             other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
@@ -4448,27 +4467,45 @@ def validate_candidate(
         if posting.price is not None:
             sign, total, currency = _written_price(posting)
             prices = [f"{sign} {format(total, 'f')} {currency}"]
-        # Upstream matches `{}` only to lots costed in the price's
-        # currency, or with no price the proceeds' (w1/458).
-        costed_in = currency if prices else _sale_proceeds(entry, [posting], income, currency)[0]
+        return _SaleTerms(
+            income=income,
+            prices=prices,
+            currency=currency,
+            costed_in=currency if prices else _sale_proceeds(entry, [posting], income, currency)[0],
+            gains=next((account for account in unfilled if account.split(":", 1)[0] == income), gains),
+            cash=next((account for account in unfilled if account.split(":", 1)[0] != income), None),
+        )
+
+    def _sale_form(entry: Any, posting: Any, terms: _SaleTerms) -> str:
+        # The sale form that reduces what `posting`'s account holds (w1/398).
+        return _sale_hint(
+            entry,
+            [posting],
+            partial(_sale_lots, entry),
+            income=terms.income,
+            currency=terms.currency,
+            gains=terms.gains,
+            cash=terms.cash,
+            prices=terms.prices,
+        )
+
+    def _empty_cost_sale(entry: Any, posting: Any, gains: str | None = None) -> list[str]:
+        # A `{}` sale booking cannot place: the lot that covers it, or one leg
+        # per lot until it is covered, at the sale's own price (w1/441). STRICT
+        # finds it ambiguous among several lots; NONE never fills it from a
+        # lot at all (w1/472). A sale larger than the holding gets nothing,
+        # since no lot it could name would book.
+        from beancount.core.data import Booking
+
+        terms = _sale_terms(entry, posting, gains)
+        costed_in = terms.costed_in
         booking, lots, others = _held_lots(entry, posting, costed_in)
         if sum(lot.units.number for lot in lots) < -posting.units.number:
             return []
         legs = _sale_lots(entry, posting, costed_in)[0]
         if all(lot == "{}" for _, lot in legs):
             return []
-        gains = next((account for account in unfilled if account.split(":", 1)[0] == income), gains)
-        cash = next((account for account in unfilled if account.split(":", 1)[0] != income), None)
-        sale = _sale_hint(
-            entry,
-            [posting],
-            partial(_sale_lots, entry),
-            income=income,
-            currency=currency,
-            gains=gains,
-            cash=cash,
-            prices=prices,
-        )
+        sale = _sale_form(entry, posting, terms)
         held = f"{len(lots)} {posting.units.currency} lot{'' if len(lots) == 1 else 's'}"
         if others:
             held += f" at a cost in {costed_in}"
@@ -4526,11 +4563,12 @@ def validate_candidate(
 
     def _unfilled_sale(metadata: Mapping[str, Any]) -> list[str]:
         # An appended transaction whose currency group had too many numbers
-        # to fill, where a `{}` sale on an account under NONE booking left its
-        # cost one of them: NONE books every posting at cost as a new lot, so
-        # `{}` never takes the cost of one held (w1/472). Booking drops the
-        # group, and upstream names the posting, not the entry, so the
-        # transaction is read as written.
+        # to fill, where a `{}` sale left its cost one of them: on an account
+        # under NONE booking, which books every posting at cost as a new lot,
+        # so `{}` never takes the cost of one held (w1/472), or on one holding
+        # none of the commodity (w1/550). Booking drops the group, and
+        # upstream names the posting, not the entry, so the transaction is
+        # read as written.
         from beancount.core.data import Booking
 
         name = str(metadata.get("filename", ""))
@@ -4550,6 +4588,152 @@ def validate_candidate(
                 and (advice := _empty_cost_sale(entry, posting))
             ):
                 return advice
+        for posting in entry.postings:
+            if _empty_cost(posting) and (advice := _no_lot_sale(entry, posting)):
+                return advice
+        return []
+
+    def _no_lot_sale(entry: Any, posting: Any) -> list[str]:
+        # A `{}` sale from an account that holds none of its commodity, under
+        # any booking: with nothing to reduce, booking reads it as opening a
+        # short, whose cost and gains leg are both left to fill, and upstream
+        # says only "Too many missing numbers" (w1/550). Names the accounts
+        # that hold the commodity in a lot the sale's price could reduce, and
+        # both ways on: sell from one of them, or state the short's cost.
+        commodity = posting.units.currency
+        if not _holding(entry, posting.account, commodity).is_empty():
+            return []
+        terms = _sale_terms(entry, posting)
+        sold = -posting.units.number
+        quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
+        hints = [f'{posting.account} holds no {commodity} on {entry.date}, so "{quoted}" has no lot to sell.']
+        holders: dict[str, list[Any]] = {}
+        for account, held in sorted(lot_postings):
+            if held == commodity and account != posting.account:
+                if lots := _held_lots(entry, posting._replace(account=account), terms.costed_in)[1]:
+                    holders[account] = lots
+        costed = f"at a cost in {terms.costed_in}" if terms.costed_in else "at cost"
+        if holders:
+            where = "; ".join(f"{account}: {', '.join(map(str, lots))}" for account, lots in holders.items())
+            hints.append(f"{commodity} is held {costed} in {where}.")
+            # One account whose lots cover the sale gets its sale form; any
+            # other form would oversell or pick an account for the user.
+            holder, lots = next(iter(holders.items()))
+            if len(holders) == 1 and sum(lot.units.number for lot in lots) >= sold:
+                moved = posting._replace(account=holder)
+                hints.append(f"To sell from {holder}, name it in the leg. {_sale_form(entry, moved, terms)}")
+            else:
+                hints.append("To sell from one of them, name that account in the leg.")
+        else:
+            hints.append(f"No account holds {commodity} {costed} on {entry.date}.")
+        # A short is opened at the price it sells for: its cost is that
+        # price, or the proceeds per unit, and it books no gain.
+        cost = f"COST {terms.costed_in or 'CURRENCY'}"
+        if terms.prices:
+            sign, number, currency = terms.prices[0].split()
+            cost = f"{{{number} {currency}}}" if sign == "@@" else f"{number} {currency}"
+        elif terms.costed_in:
+            stated = _sale_proceeds(entry, [posting], terms.income, terms.costed_in)[1]
+            per_unit = None if stated is None else _exact_quotient(stated, sold)
+            if per_unit is not None:
+                cost = f"{format(per_unit, 'f')} {terms.costed_in}"
+        leg = " ".join([posting.account, format(posting.units.number, "f"), commodity, f"{{{cost}}}", *terms.prices])
+        dropped = f" and leave out {terms.gains}, since opening a short books no gain" if terms.gains else ""
+        hints.append(f"To open a short in {posting.account} on purpose, state its cost{dropped}: {shlex.quote(leg)}.")
+        return [" ".join(hints)]
+
+    # Each file's transactions as the write leaves it, by their first line,
+    # parsed on first use.
+    parsed_files: dict[Path, dict[int, Any]] = {}
+
+    def _written_at(metadata: Mapping[str, Any]) -> Any:
+        # The transaction holding an error's line as the write leaves its
+        # file, or None. Booking drops the postings of a group it cannot
+        # fill, so only the text still has them.
+        from beancount.parser import parser
+
+        name = str(metadata.get("filename", ""))
+        lineno = metadata.get("lineno")
+        if not isinstance(lineno, int):
+            return None
+        path = filenames.get(Path(name), Path(name)).resolve()
+        if path not in parsed_files:
+            parsed_files[path] = {}
+            lines = _located_lines().get(path)
+            if lines is not None:
+                for parsed in parser.parse_string(b"\n".join(lines).decode("utf-8", errors="replace"))[0]:
+                    if isinstance(parsed, Transaction):
+                        meta = {**parsed.meta, "filename": name}
+                        parsed_files[path][parsed.meta["lineno"]] = parsed._replace(
+                            meta=meta,
+                            postings=[p._replace(meta={**(p.meta or {}), "filename": name}) for p in parsed.postings],
+                        )
+        written = parsed_files[path]
+        start = max((at for at in written if at <= lineno), default=None)
+        if start is None or all((leg.meta or {}).get("lineno") != lineno for leg in written[start].postings):
+            return None
+        return written[start]
+
+    def _lost_lot(metadata: Mapping[str, Any]) -> list[str]:
+        # A `{}` sale already in the ledger whose account this write leaves
+        # holding none of its commodity: an update that retargets the
+        # purchase, or a sale added ahead of it, takes its lot. Upstream
+        # blames the sale's line, which the write never touched, so the hint
+        # names the change that did it (w1/550). A sale that held nothing
+        # before the write keeps upstream's words.
+        nonlocal changed_transactions
+        sale = _written_at(metadata)
+        if sale is None:
+            return []
+        for posting in sale.postings:
+            if not _empty_cost(posting):
+                continue
+            account, commodity = posting.account, posting.units.currency
+            if not _holding(sale, account, commodity).is_empty():
+                continue
+            if changed_transactions is None:
+                _before_errors()  # loads before_entries
+                changed_transactions = _write_transactions(
+                    entries, before_entries, filenames, original_lines, _written_lines()
+                )
+            place = (sale.meta.get("filename"), sale.meta.get("lineno"))
+            touches = partial(_posts_to, account=account, commodity=commodity)
+            causes = [
+                (entry, appended, replaced)
+                for entry, appended, replaced in changed_transactions
+                if (entry.meta.get("filename"), entry.meta.get("lineno")) != place
+                and entry.date <= sale.date
+                and (touches(entry) or touches(replaced))
+            ]
+            if not causes:
+                continue
+            # Where a rewrite took the lot: the accounts its new legs hold the commodity at cost in.
+            moved_to = sorted(
+                {
+                    leg.account
+                    for entry, appended, replaced in causes
+                    if not appended and touches(replaced)
+                    for leg in entry.postings
+                    if leg.cost is not None and leg.units.currency == commodity and leg.account != account
+                }
+            )
+
+            shown = "; ".join(_described_change(entry, appended, filenames) for entry, appended, _ in causes[:3])
+            title = "".join(f' "{text}"' for text in (sale.payee, sale.narration) if text)
+            quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
+            cause = (
+                f"This write takes the lot out from under the sale at {_location(sale, filenames)}{title} dated "
+                f'{sale.date}, which sells "{quoted}" from {account}: with {shown}, {account} holds no '
+                f"{commodity} on {sale.date}, so that sale has no lot to sell."
+            )
+            if len(moved_to) == 1 and all(not appended and touches(replaced) for _, appended, replaced in causes):
+                remedy = (
+                    f"Retarget that sale to {moved_to[0]} in the same bea update transactions batch, one row "
+                    f"each, or leave the rewritten transaction's leg in {account}."
+                )
+            else:
+                remedy = "Leave this change out, or change that sale to match."
+            return [f"{cause} {remedy}"]
         return []
 
     if appended_costs:
@@ -4831,8 +5015,8 @@ def validate_candidate(
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
         if appended and "Ambiguous matches for " in message:
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
-        if appended and "Too many missing numbers for currency group " in message:
-            hints.extend(_unfilled_sale(metadata))
+        if "Too many missing numbers for currency group " in message:
+            hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
             if lifecycles is None:
@@ -6204,6 +6388,19 @@ def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
 # whether the legs split a sale one lot holds, since a spec with no label
 # names that lot only with the labeled lots at its cost and date (w1/463).
 SaleLots = tuple[list[tuple[Decimal, str]], list[str], bool]
+
+
+@dataclass(frozen=True)
+class _SaleTerms:
+    """A `{}` sale as written: its income root and price, the currency its proceeds are told in and its
+    lot must be costed in, and the gains and cash legs it leaves without an amount."""
+
+    income: str
+    prices: list[str]
+    currency: str | None
+    costed_in: str | None
+    gains: str | None
+    cash: str | None
 
 
 def _sale_proceeds(

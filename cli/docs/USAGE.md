@@ -2526,7 +2526,21 @@ and dates it the sale's day, so it opens a short beside the lots instead of
 reducing one: it is refused (exit **2**, nothing written) with the same lots
 named, unless that cost and date key a lot bought the same day, which it then
 reduces. A `{}` sale larger than the whole holding, or from an account holding
-no lots, is written as before. A price-only leg in a commodity the
+no lots, is written as before. A `{}` sale the write adds, under any booking,
+from an account that holds none of the commodity on its date, beside a gains
+leg with no amount, leaves both the lot's cost and the gains to fill
+(`Too many missing numbers`). It is refused (exit **1**, nothing written) with
+`<account> holds no <commodity> on <date>, so "<units> {}" has no lot to sell`,
+then the accounts that hold the commodity in a lot costed in the sale's
+currency, with their lots, and both ways on: the sale from that account, or
+the cost stated (`{130.00 USD}`) with no gains leg, to open a short on
+purpose. Bulk input says it under `Row N`. An `update transaction` that leaves an
+existing `{}` sale's account holding none of it, such as one retargeting the
+purchase the sale reduces, is refused at the sale's line as before, and the
+refusal names the sale's location, the account it sells from and the
+transaction the change rewrites, so the sale moves with it in one
+`bea update transactions` batch or the purchase stays. An added sale that
+takes the lot from a later one is told the same way. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
 deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is

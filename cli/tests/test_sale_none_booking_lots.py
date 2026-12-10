@@ -266,7 +266,10 @@ def test_an_empty_cost_sale_larger_than_the_holding_keeps_upstreams_refusal(tmp_
     assert ledger.read_text() == ACCOUNT
 
 
-def test_an_empty_cost_sale_from_an_account_holding_no_lots_keeps_upstreams_refusal(tmp_path: Path) -> None:
+def test_an_empty_cost_sale_from_an_account_holding_no_lots_names_the_account_that_holds_them(
+    tmp_path: Path,
+) -> None:
+    # It kept upstream's bare refusal until w1/550, which names where the lots are.
     content = ACCOUNT.replace(
         'open Assets:Broker HOOL "NONE"', 'open Assets:Broker HOOL "NONE"\n2026-01-01 open Assets:Other "NONE"'
     )
@@ -276,7 +279,10 @@ def test_an_empty_cost_sale_from_an_account_holding_no_lots_keeps_upstreams_refu
 
     assert code == 1, text
     assert "Too many missing numbers for currency group 'USD'" in text
-    assert "For a sale" not in text
+    assert 'Assets:Other holds no HOOL on 2026-03-01, so "-2 HOOL {}" has no lot to sell.' in text
+    assert "Assets:Broker: 10 HOOL {100 USD, 2026-01-02}, 5 HOOL {110 USD, 2026-01-03}" in text
+    # NONE never fills `{}`, so the sale from the holder names its lot.
+    assert _legs(text) == ["Assets:Broker -2 HOOL {100 USD, 2026-01-02} @ 130 USD"]
     assert ledger.read_text() == content
 
 
