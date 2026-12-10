@@ -25,6 +25,7 @@ import {
   apiKeyResource,
   AUTHORIZATION_ACTIONS,
   type IAuthorizationService,
+  ledgerResource,
   userResource,
 } from "@/server/api/authorization";
 
@@ -159,6 +160,9 @@ export const isApiKeyLive = (key: ApiKey, now: Date): boolean =>
  * 3. **A ledger pin is a ceiling too.** A credential confined to one ledger at
  *    consent time mints keys confined to that same ledger — it may restate the
  *    pin or inherit it, never name a different ledger or drop it.
+ * 4. **A pin names only a ledger its minter can read.** Any other ledger,
+ *    private to someone else or missing, refuses as reads do ("Ledger not
+ *    found"), so minting never tells the two apart.
  */
 export class ApiKeyService implements IApiKeyService {
   constructor(private readonly deps: ApiKeyServiceDeps) {}
@@ -214,6 +218,18 @@ export class ApiKeyService implements IApiKeyService {
       );
     }
     const ledgerScope = requestedLedgerScope ?? identity.ledgerScope;
+    if (ledgerScope !== undefined) {
+      // A key is pinned only to a ledger its minter can see. The lookup below
+      // reads through the ledger service's admin client, which sees every
+      // repository, so another user's private ledger minted where a missing
+      // name was refused: the mint confirmed it existed (w31-routine/444). A
+      // ledger the caller cannot see now refuses as its reads do.
+      await this.deps.authorization.authorizeOrThrow({
+        principal: identity,
+        action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+        resource: ledgerResource(ledgerScope),
+      });
+    }
     // The pin identifies a repository; the name is how it is addressed today.
     let ledgerScopeRepoId =
       ledgerScope !== undefined && ledgerScope === identity.ledgerScope
@@ -272,14 +288,23 @@ export class ApiKeyService implements IApiKeyService {
       this.deps.db,
       userId,
     );
-    // A pin shows the name its ledger has today, not the one it had at mint.
+    // A pin shows the name its ledger has today, not the one it had at mint,
+    // but only to a caller who can still read that ledger. Anyone else keeps
+    // the name stored at mint, so a key pinned to a ledger its owner cannot
+    // see stops tracking its renames (w31-routine/444).
     const pins = this.deps.pins;
     if (!pins) return keys;
     return Promise.all(
       keys.map(async (key) => {
         if (key.ledgerScopeRepoId === undefined) return key;
         const current = await pins.nameOf(key.ledgerScopeRepoId);
-        return current === undefined ? key : { ...key, ledgerScope: current };
+        if (current === undefined || current === key.ledgerScope) return key;
+        const readable = await this.deps.authorization.authorize({
+          principal: identity,
+          action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+          resource: ledgerResource(current),
+        });
+        return readable.allowed ? { ...key, ledgerScope: current } : key;
       }),
     );
   }

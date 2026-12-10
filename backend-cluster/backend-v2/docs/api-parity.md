@@ -29,8 +29,11 @@ old exemption prose or the operation's rate-limit class. In particular:
   ceremonies retain their existing credential exclusions, apart from the app's
   billing reads under [Plan limits and store billing](#plan-limits-and-store-billing-adr-001).
 - API-key minting requires admin capability, a paid plan, and scope and
-  ledger-pin narrowing. An API key cannot mint a successor. API-key management
-  is not on MCP at all (exception 9).
+  ledger-pin narrowing. An API key cannot mint a successor. A key is pinned
+  only to a ledger its minter can read: a ledger that does not exist and one
+  private to others both refuse with the concealed `NOT_FOUND` "Ledger not
+  found" that reads give, so minting never confirms a ledger exists
+  (w31-routine/444). API-key management is not on MCP at all (exception 9).
 - Ledger and bank calls select a target, then the protected service checks current
   relationships and the credential pin. Target selection never grants authority.
 
@@ -151,7 +154,8 @@ A pin identifies its ledger by repository ID, not by the name it was granted
 with. Each request resolves the ID to the ledger's current `owner/name`, so
 renaming `personal` to `personal-2025` keeps a pinned API key or OAuth token
 working under the new name on every surface, and the pin's listings and refusals
-show that name. A new ledger that takes the old name does not inherit the pin,
+show that name. The key list follows a rename only while the caller can still
+read the ledger; otherwise it shows the name the key was minted with. A new ledger that takes the old name does not inherit the pin,
 and a pin whose repository was deleted is refused. A pin created before IDs were
 recorded (a key without `ledger_scope_repo_id`, a token without `ledger_repo_id`)
 binds to the repository its name resolves to the first time it is used.

@@ -98,7 +98,11 @@ function makeService(
     deleteByUserId: jest.fn(async () => undefined),
   };
   const authorization = {
-    authorize: jest.fn(),
+    authorize: jest.fn(async (input) => ({
+      allowed: true as const,
+      action: input.action,
+      resource: input.resource,
+    })),
     authorizeOrThrow: jest.fn(async (input) => ({
       allowed: true as const,
       action: input.action,
@@ -300,7 +304,33 @@ describe("minting", () => {
       ]);
     });
 
-    it("refuses to confine a key to a ledger that does not exist", async () => {
+    it("keeps the name stored at mint when the caller cannot read the renamed ledger", async () => {
+      const { service, model, authorization } = makeService({
+        pins: {
+          repoIdOf: async () => 42,
+          nameOf: async () => "bob/renamed-private",
+        } as never,
+      });
+      authorization.authorize.mockResolvedValueOnce({
+        allowed: false,
+        action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+        resource: "ledger:bob/renamed-private",
+        reason: "relationship_denied",
+        message: "Authorization denied",
+      });
+      model.listByUserId.mockResolvedValue([
+        storedKey({ ledgerScope: "bob/secret", ledgerScopeRepoId: 42 }),
+      ]);
+      const keys = await service.list(session);
+      expect(keys.map((key) => key.ledgerScope)).toEqual(["bob/secret"]);
+      expect(authorization.authorize).toHaveBeenCalledWith({
+        principal: session,
+        action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+        resource: "ledger:bob/renamed-private",
+      });
+    });
+
+    it("refuses a ledger the PDP admitted but the lookup no longer finds", async () => {
       const { service, model } = makeService({ pins });
       await expect(
         service.mint(adminOAuthGrant, {
@@ -362,14 +392,42 @@ describe("minting", () => {
     expect(created[0].ledgerScope).toBeUndefined();
   });
 
-  it("lets an unconfined session pin a key to any ledger", async () => {
-    const { service, created } = makeService();
+  it("lets an unconfined session pin a key to any ledger it can read", async () => {
+    const { service, created, authorization } = makeService();
     await service.mint(session, {
       name: "CI",
       scopes: ["ledger.read"],
       ledgerScope: "bob/side-ledger",
     });
     expect(created[0].ledgerScope).toBe("bob/side-ledger");
+    expect(authorization.authorizeOrThrow).toHaveBeenCalledWith({
+      principal: session,
+      action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+      resource: "ledger:bob/side-ledger",
+    });
+  });
+
+  it("looks up nothing and mints nothing for a ledger the minter cannot read", async () => {
+    const repoIdOf = jest.fn(async () => 77);
+    const { service, model, authorization } = makeService({
+      pins: { repoIdOf },
+    });
+    authorization.authorizeOrThrow
+      .mockResolvedValueOnce({
+        allowed: true,
+        action: AUTHORIZATION_ACTIONS.USER_CREDENTIALS_CREATE,
+        resource: "user:usr_1",
+      })
+      .mockRejectedValueOnce(new NotFoundError("Ledger", "bob/private"));
+    await expect(
+      service.mint(session, {
+        name: "CI",
+        scopes: ["ledger.read"],
+        ledgerScope: "bob/private",
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(repoIdOf).not.toHaveBeenCalled();
+    expect(model.create).not.toHaveBeenCalled();
   });
 
   it.each(["alice", "/main", "alice/"])(
