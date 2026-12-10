@@ -89,7 +89,8 @@ const indent = (depth: number) => ({ paddingInlineStart: 6 + depth * 16 });
  * The ledger's files as a tree beside the editor (WAI-ARIA navigation
  * treeview): files are links, folders open in place and load their entries
  * when first opened. One row takes Tab; the arrow keys move between rows,
- * Right and Left open and close folders, Home and End jump to the ends.
+ * Horizontal arrows open and close folders in reading direction, and Home
+ * and End jump to the ends.
  * A file that holds ledger errors shows how many, and a closed folder sums
  * the errors inside it, so the way to a problem is visible before it is open.
  */
@@ -100,7 +101,7 @@ export function FileTree({
   onNavigate,
   newFile,
 }: FileTreeProps) {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const treeRef = useRef<HTMLUListElement>(null);
   const { open, revealed, setOpen, reveal } = useFileTreeState(ledgerId);
 
@@ -161,6 +162,7 @@ export function FileTree({
       .closest('[role="group"]')
       ?.closest("li")
       ?.querySelector<HTMLElement>(':scope > [role="treeitem"]');
+    const rtl = i18n.dir() === "rtl";
     switch (event.key) {
       case "ArrowDown":
         moveFocus(all[index + 1]);
@@ -174,12 +176,12 @@ export function FileTree({
       case "End":
         moveFocus(all.at(-1));
         break;
-      case "ArrowRight":
+      case rtl ? "ArrowLeft" : "ArrowRight":
         if (folder === undefined) return;
         if (!expanded) setOpen(folder, true);
         else moveFocus(all[index + 1]);
         break;
-      case "ArrowLeft":
+      case rtl ? "ArrowRight" : "ArrowLeft":
         if (folder !== undefined && expanded) setOpen(folder, false);
         else moveFocus(parent ?? undefined);
         break;

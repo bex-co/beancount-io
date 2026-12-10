@@ -23,6 +23,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { FileTree, type NewFileState } from "../file-tree";
 
 const entry = (path: string, type = "file") => ({
@@ -51,9 +52,10 @@ const clients: ApolloClient[] = [];
 // The open folders are kept per ledger for the tab's life; a ledger per test
 // keeps tests apart.
 let ledgerCount = 0;
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   clients.splice(0).forEach((client) => client.stop());
+  await i18n.changeLanguage("en");
 });
 
 async function setup(
@@ -199,28 +201,37 @@ describe("FileTree", () => {
     expect(year).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("moves with the arrow keys and opens and closes folders", async () => {
-    const user = userEvent.setup();
-    const { tree } = await setup("main.bean", "file");
-    const main = row(tree, /^main\.bean/);
-    main.focus();
-    await user.keyboard("{Home}");
-    const first = row(tree, /^2025/);
-    expect(first).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(first).toHaveAttribute("aria-expanded", "true"));
-    await within(tree).findByRole("treeitem", { name: /^bank\.bean/ });
-    await user.keyboard("{ArrowRight}");
-    expect(row(tree, /^bank\.bean/)).toHaveFocus();
-    await user.keyboard("{ArrowLeft}");
-    expect(first).toHaveFocus();
-    await user.keyboard("{ArrowLeft}");
-    expect(first).toHaveAttribute("aria-expanded", "false");
-    await user.keyboard("{End}");
-    expect(row(tree, /^main\.bean/)).toHaveFocus();
-    await user.keyboard("{ArrowUp}");
-    expect(row(tree, /^2026/)).toHaveFocus();
-  });
+  it.each([
+    ["en", "{ArrowRight}", "{ArrowLeft}"],
+    ["fa", "{ArrowLeft}", "{ArrowRight}"],
+  ])(
+    "opens, enters, and closes folders in %s reading direction",
+    async (language, enterFolder, leaveFolder) => {
+      await i18n.changeLanguage(language);
+      const user = userEvent.setup();
+      const { tree } = await setup("main.bean", "file");
+      row(tree, /^main\.bean/).focus();
+      await user.keyboard("{Home}");
+      const first = row(tree, /^2025/);
+      expect(first).toHaveFocus();
+      await user.keyboard(enterFolder);
+      expect(first).toHaveAttribute("aria-expanded", "true");
+      expect(first).toHaveFocus();
+      const child = await within(tree).findByRole("treeitem", {
+        name: /^bank\.bean/,
+      });
+      await user.keyboard(enterFolder);
+      expect(child).toHaveFocus();
+      await user.keyboard(leaveFolder);
+      expect(first).toHaveFocus();
+      await user.keyboard(leaveFolder);
+      expect(first).toHaveAttribute("aria-expanded", "false");
+      await user.keyboard("{End}");
+      expect(row(tree, /^main\.bean/)).toHaveFocus();
+      await user.keyboard("{ArrowUp}");
+      expect(row(tree, /^2026/)).toHaveFocus();
+    },
+  );
 
   describe("creating a file, as in VS Code", () => {
     const naming = (dir: string, overrides: Partial<NewFileState> = {}) => ({
