@@ -12,7 +12,6 @@ at a wrapper over the beangulp overlay, skipping when it cannot build.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -35,29 +34,6 @@ option "operating_currency" "USD"
 """
 
 BEANGULP_HINT = "Engine feature 'beangulp' is not enabled. Run: bea engine enable beangulp"
-
-
-@pytest.fixture(scope="module")
-def beangulp_engine(tmp_path_factory: pytest.TempPathFactory) -> str:
-    """A `BEA_ENGINE_PYTHON` wrapper with the real beangulp, skipping offline."""
-    if sys.platform == "win32":
-        pytest.skip("the overlay wrapper is a POSIX shell script")
-    wrapper = tmp_path_factory.mktemp("ofx-engine") / "ofx-python"
-    wrapper.write_text(
-        f'#!/bin/sh\nexec uv run --quiet --project "{CLI_ROOT}" --with beangulp==0.2.0 --no-sync python "$@"\n'
-    )
-    wrapper.chmod(0o755)
-    probe = subprocess.run(
-        [str(wrapper), "-c", "import examples.importers.ofx"],
-        capture_output=True,
-        text=True,
-        timeout=300,
-        cwd=CLI_ROOT,
-        check=False,
-    )
-    if probe.returncode != 0:
-        pytest.skip(f"beangulp overlay unavailable: {(probe.stderr or probe.stdout)[-500:]}")
-    return str(wrapper)
 
 
 @pytest.fixture

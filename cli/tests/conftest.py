@@ -101,6 +101,33 @@ def use_optional_engine(monkeypatch: pytest.MonkeyPatch, optional_engine_python:
     return optional_engine_python
 
 
+@pytest.fixture(scope="session")
+def beangulp_engine(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """A `BEA_ENGINE_PYTHON` wrapper over the project environment plus the real beangulp, skipping offline.
+
+    Lighter than `optional_engine_python`: a `uv run --with` overlay rather
+    than a fresh venv, for the OFX import tests.
+    """
+    if sys.platform == "win32":
+        pytest.skip("the overlay wrapper is a POSIX shell script")
+    wrapper = tmp_path_factory.mktemp("ofx-engine") / "ofx-python"
+    wrapper.write_text(
+        f'#!/bin/sh\nexec uv run --quiet --project "{CLI_ROOT}" --with beangulp==0.2.0 --no-sync python "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    probe = subprocess.run(
+        [str(wrapper), "-c", "import examples.importers.ofx"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        cwd=CLI_ROOT,
+        check=False,
+    )
+    if probe.returncode != 0:
+        pytest.skip(f"beangulp overlay unavailable: {(probe.stderr or probe.stdout)[-500:]}")
+    return str(wrapper)
+
+
 @pytest.fixture(autouse=True)
 def event_loop() -> Iterator[None]:
     loop = asyncio.new_event_loop()

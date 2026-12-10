@@ -19,7 +19,7 @@ import shlex
 import sys
 import unicodedata
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal
@@ -225,7 +225,7 @@ def answer(
         parse_mapping,
     )
     from bea_engine.ledger.reader import entry_generated, forget_source_lines, shared_locations
-    from bea_engine.ofx_importer import OfxImporter
+    from bea_engine.ofx_importer import PURCHASE_DATE_META, OfxImporter
 
     if duplicates not in {"review", "skip", "include"}:
         raise UsageError(f"--duplicates must be review, skip, or include; got {duplicates!r}.")
@@ -751,6 +751,26 @@ def answer(
                     f"to {account}; this row may be its other side, worded by this bank.",
                     counterpart,
                 )
+            elif (purchased := entry.meta.get(PURCHASE_DATE_META)) is not None and (
+                twin := _possible_twin(
+                    fingerprints,
+                    entry._replace(date=purchased),
+                    account,
+                    fingerprint,
+                    owners,
+                    index,
+                    skip=batch_rows,
+                )
+            ) is not None:
+                # An OFX row is booked on its DTPOSTED day, but the card's CSV
+                # or a receipt dates the purchase by DTUSER (w1/545). Only the
+                # ledger's entries count: another row of the statement is
+                # another transaction the bank listed.
+                status, reason, match = (
+                    "possible_duplicate",
+                    _twin_reason(entry, twin, None, keys=keys, purchased=True),
+                    twin,
+                )
             tails = ((p.account, managed_load.self_rate_tail(p)) for p in entry.postings)
             self_rate = next((f"{name} {tail}" for name, tail in tails if tail is not None), None)
             if self_rate is not None and status in {"new", "possible_duplicate"}:
@@ -765,6 +785,8 @@ def answer(
                 batch_rows[id(entry)] = index + 1
         rule = entry.meta.pop("_csv_rule", None) if isinstance(entry, Transaction) else None
         currency_column = entry.meta.pop("_csv_currency_column", None) if isinstance(entry, Transaction) else None
+        if isinstance(entry, Transaction):
+            entry.meta.pop(PURCHASE_DATE_META, None)
         text = format_entry(entry) if isinstance(entry, Transaction) else _directive_text(entry)
         if isinstance(entry, Price):
             # One quote per commodity and day, by value, as `add price` keeps
@@ -1369,6 +1391,8 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     from beancount.core.data import ALL_DIRECTIVES, Transaction
     from beancount.core.number import MISSING
 
+    from bea_engine.ofx_importer import PURCHASE_DATE_META
+
     if not isinstance(entry, ALL_DIRECTIVES):
         raise _with_output(
             LedgerError(
@@ -1422,10 +1446,12 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     if _invalid_name(entry) is not None:
         # Blocked with `add`'s own words for the name, and never written (w5/637).
         return entry
-    if isinstance(entry, Transaction) and ("_csv_rule" in entry.meta or "_csv_currency_column" in entry.meta):
+    notes = {"_csv_rule", "_csv_currency_column", PURCHASE_DATE_META}
+    if isinstance(entry, Transaction) and not notes.isdisjoint(entry.meta):
         # The column mapper's notes of the rule it applied and the column that
-        # named the commodity, taken off before the row is written.
-        meta = {k: v for k, v in entry.meta.items() if k not in {"_csv_rule", "_csv_currency_column"}}
+        # named the commodity, and an OFX row's purchase date, taken off
+        # before the row is written.
+        meta = {k: v for k, v in entry.meta.items() if k not in notes}
         text = format_entry(entry._replace(meta=meta))
     problem = ledger_write.one_entry_problem(text)
     if problem is not None:
@@ -2225,13 +2251,15 @@ def _timed_duplicate(
     return (same, stored(same), True) if same is not None else (match, stored(match), False)
 
 
-def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str]) -> str:
+def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str], purchased: bool = False) -> str:
     """Why a row may repeat `twin`, naming only the bank IDs that exist.
 
     Two same-day charges with no ID column read "different bank IDs do not
     rule out a duplicate", about IDs neither row had (w5/615). Both rows are
     judged alike: an importer's own generated `csv:sha256:` id is no bank ID
-    on either side (w5/832).
+    on either side (w5/832). `purchased` says the twin met the row on its OFX
+    purchase date rather than the date it is booked on, so both are named
+    (w1/545).
     """
     ours, theirs = _carries_bank_id(entry.meta or {}, keys), _carries_bank_id(twin.meta or {}, keys)
     if ours and theirs:
@@ -2240,7 +2268,10 @@ def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str])
         ids = "only one of them carries a bank ID"
     else:
         ids = "neither row has a bank ID" if earlier is not None else "neither has a bank ID"
-    where = f" row {earlier} of this import" if earlier is not None else ""
+    if purchased:
+        where = f" the entry dated {twin.date}, this row's purchase date (DTUSER; it posted {entry.date})"
+    else:
+        where = f" row {earlier} of this import" if earlier is not None else ""
     # The fields that met on both sides: a row with a payee meets a
     # payee-less entry on their narrations, and a narration-only row meets
     # an entry on its payee, so the row alone cannot name them (w5/824).
@@ -3773,6 +3804,8 @@ def _possible_twin(
     fingerprint: tuple[Any, ...],
     owners: dict[int, int],
     index: int,
+    *,
+    skip: Collection[int] = (),
 ) -> Any:
     """The latest entry sharing the row's candidate key whose lots agree with it, if any.
 
@@ -3780,7 +3813,8 @@ def _possible_twin(
     narration: an entry keyed by its payee never met a one-description row
     of the same text, so a bank export of rows beancount-migrate had written
     as payee + statement text was booked again (w5/602). An entry another
-    row of this import owns by its id is that row's, not this one's twin.
+    row of this import owns by its id is that row's, not this one's twin, and
+    one whose `id()` is in `skip` is no twin either.
     """
     by_narration = [
         found
@@ -3789,7 +3823,11 @@ def _possible_twin(
     ]
     candidates = [*reversed(fingerprints.get(_candidate_key(entry, account), [])), *reversed(by_narration)]
     return next(
-        (found for found in candidates if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])),
+        (
+            found
+            for found in candidates
+            if id(found) not in skip and _legs_agree(fingerprint[3], _fingerprint(found, account)[3])
+        ),
         None,
     )
 

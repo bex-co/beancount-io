@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [545](./545.md) — A card purchase imported from both the card's CSV and its QFX is booked twice with exit 0: OFX rows are dated by `DTPOSTED`, the stated `DTUSER` purchase date is discarded, and possible-duplicate matching needs the same date (A2; routine cli-qa, 2026-12-10)
 - [546](./546.md) — An impossible lot date in `--posting` or a bulk `amount` (`{100.00 USD, 2025-02-30}`) is refused with Beancount's raw `ValueError: day is out of range for month`, naming no date; the bulk refusal adds `'NUMBER CURRENCY'` advice (A1; routine cli-qa, 2026-12-10)
 - [547](./547.md) — `bea cloud ledger list` prints CREATED as the unlabeled UTC day, so a ledger created on a US evening reads as created the next day (A1; routine cli-qa, 2026-12-10)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note

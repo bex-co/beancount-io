@@ -554,6 +554,16 @@ importer built on Beangulp's OFX example does not do this: it reads amounts
 with Beancount's `D`, which drops commas and books `-42,50` as `-4250`, so
 such an importer must rewrite the comma itself. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
 one gets an `ofx:sha256:` content-hash import-id and a preview note saying so.
+A card row often also states `DTUSER`, the day of the purchase, days before
+it posted. `DTUSER` is read for duplicate matching only: when it falls on
+another day than `DTPOSTED`, an entry already in the ledger on the `DTUSER`
+day with the row's payee or narration and source amount is a possible
+duplicate, as it would be on the `DTPOSTED` day, and the reason names both
+dates. So a purchase already booked from the card's CSV export (dated by its
+purchase-date column) or from a receipt is not booked again from the card's
+QFX: `--apply` exits **4** until `--duplicates skip` or `include` decides.
+Another row of the same statement never counts this way, and the written
+entry keeps the `DTPOSTED` date with no `DTUSER` on it.
 A file mixing several account ids is refused — import one account per run, or
 use `--config` with one importer per account — as is a file holding no bank
 or credit-card transactions. A file holding an investment statement
@@ -828,7 +838,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   old position. One-description ids that an earlier release numbered behind
   payee-bearing rows are matched the same way.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
-  duplicate even when bank IDs or narration differ. A row with no payee (the
+  duplicate even when bank IDs or narration differ. An OFX row whose `DTUSER`
+  purchase date differs from its `DTPOSTED` is also compared on the purchase
+  date against the ledger's entries
+  ([OFX without an importer](#ofx-without-an-importer---ofx)). A row with no payee (the
   one-description mapping) is compared by its normalized narration instead, so
   two different same-day purchases of one amount are both new. When either the
   row or an entry already in the ledger has no payee, the two meet on their

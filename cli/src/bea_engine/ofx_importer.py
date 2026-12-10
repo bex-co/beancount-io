@@ -36,6 +36,11 @@ from bea_engine.protocol import UsageError
 
 OFX_SUFFIXES = (".ofx", ".qfx")
 
+#: The row note carrying a `DTUSER` purchase date that differs from the
+#: `DTPOSTED` the row is booked on. Duplicate matching reads it; the import
+#: takes it off before the row is written (w1/545).
+PURCHASE_DATE_META = "_ofx_dtuser"
+
 #: Upstream `find_acctids`' `<ACCTID>` pattern plus the `<BANKID>` and
 #: account-aggregate tags around it, case-insensitive: the multi-account
 #: refusal must see the same statements the lowercasing soup parser will.
@@ -189,6 +194,21 @@ def _tag_text(stmttrn: Any, name: str) -> str | None:
     if not isinstance(text, str):
         return None
     return text.strip()
+
+
+def _purchase_date(upstream: Any, stmttrn: Any) -> Any:
+    """The row's `DTUSER` day, read as upstream reads `DTPOSTED`, or None.
+
+    It only widens duplicate matching, so one that is absent or unreadable
+    leaves the row as it was rather than refusing it.
+    """
+    text = _tag_text(stmttrn, "dtuser")
+    if not text:
+        return None
+    try:
+        return upstream.parse_ofx_time(text).date()
+    except ValueError:
+        return None
 
 
 def _drop_empty_tags(stmttrn: Any) -> None:
@@ -399,6 +419,14 @@ class OfxImporter:
                 lineno += 1
                 if fitid:
                     meta["fitid"] = fitid
+                # A card row is booked on the day it posted, often days after
+                # the purchase its DTUSER states. An entry already on the
+                # purchase day, from the card's CSV or a receipt, was never
+                # its possible duplicate, and the purchase was booked twice
+                # (w1/545).
+                purchased = _purchase_date(upstream, stmttrn)
+                if purchased is not None and purchased != base.date:
+                    meta[PURCHASE_DATE_META] = purchased
                 # The preview loop's rule column pops this key, as it does for
                 # CSV rows; the name is historical, the channel is no-code.
                 meta["_csv_rule"] = matched.pattern if matched is not None else "unmatched"
