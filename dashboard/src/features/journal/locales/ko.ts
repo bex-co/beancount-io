@@ -296,6 +296,15 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "항목 컨텍스트",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "{ledgerName}에서 항목을 찾을 수 없습니다",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "항목이 수정되거나 삭제되었을 수 있습니다. 항목을 수정하면 링크가 변경됩니다.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "{entry}의 소스와 파일 위치.",
     description:

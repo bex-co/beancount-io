@@ -339,6 +339,15 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Contexto do lançamento",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Lançamento não encontrado em {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "O lançamento pode ter sido editado ou excluído. Ao editar um lançamento, o link dele muda.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Origem e localização no arquivo de {entry}.",
     description:

@@ -339,6 +339,15 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "Contexte de l'écriture",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Écriture introuvable dans {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "L’écriture a peut-être été modifiée ou supprimée. Modifier une écriture change son lien.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Source et emplacement dans le fichier pour {entry}.",
     description:

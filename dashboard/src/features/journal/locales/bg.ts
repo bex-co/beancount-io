@@ -319,6 +319,15 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Контекст на запис",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Записът не е намерен в {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Записът може да е бил редактиран или изтрит. При редактиране на запис връзката към него се променя.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Източник и местоположение във файла за {entry}.",
     description:

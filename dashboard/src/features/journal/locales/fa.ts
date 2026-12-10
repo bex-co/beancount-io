@@ -322,6 +322,15 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "متن ثبت",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "ثبت در {ledgerName} پیدا نشد",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "ممکن است ثبت ویرایش یا حذف شده باشد. ویرایش ثبت پیوند آن را تغییر می‌دهد.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "منبع و محل فایل برای {entry}.",
     description:

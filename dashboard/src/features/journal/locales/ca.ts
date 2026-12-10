@@ -339,6 +339,15 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "Context de l'entrada",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "No s'ha trobat l'entrada a {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "És possible que s'hagi editat o suprimit l'entrada. Quan s'edita una entrada, en canvia l'enllaç.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Font i ubicació al fitxer de {entry}.",
     description:

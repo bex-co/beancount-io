@@ -296,6 +296,14 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "条目上下文",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "在 {ledgerName} 中找不到条目",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message: "该条目可能已被编辑或删除。编辑条目会更改其链接。",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "{entry} 的源文本和文件位置。",
     description:

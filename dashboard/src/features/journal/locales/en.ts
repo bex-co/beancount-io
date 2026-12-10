@@ -319,6 +319,15 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Entry Context",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Entry not found in {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "The entry may have been edited or deleted. Editing an entry changes its link.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Source and file location for {entry}.",
     description:

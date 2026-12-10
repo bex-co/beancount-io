@@ -25,6 +25,7 @@ import { LocalizationProvider } from "@/i18n/provider";
 import NotFoundPage from "@/common/root-route/not-found-page";
 import ErrorPage from "@/common/root-route/error-page";
 import { Route as RootRoute } from "@/routes/__root";
+import { Route as LedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName";
 import { Route as AccountRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.account.$accountName";
 import { Route as EntryRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.entry.$entryHash";
 import { Route as CommitRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.commit.$commitSha";
@@ -40,6 +41,9 @@ vi.mock("@/common/root-route/shell-component", () => ({
 }));
 vi.mock("@/common/root-route/root-component", () => ({
   RootComponent: () => null,
+}));
+vi.mock("@/common/components/ledger-layout", () => ({
+  LedgerLayout: () => null,
 }));
 vi.mock("@/common/server-fn", () => ({
   fetchUserProfile: vi.fn(async () => ({ status: "signed-out" as const })),
@@ -113,6 +117,8 @@ const entities = [
 
 function responseData(operation: string, missing: boolean) {
   switch (operation) {
+    case "GetLedger":
+      return { getLedger: { fullName: "alice/books" } };
     case "GetLedgerAccounts":
       return {
         getLedgerAccounts: missing ? [] : ["Assets:Cash", "Assets:Closed"],
@@ -222,6 +228,7 @@ async function serve(
     code?: string;
     codeOperation?: string;
     networkError?: boolean;
+    withLedgerLoader?: boolean;
   } = {},
 ) {
   const requests: Array<{ name: string; variables: Record<string, unknown> }> =
@@ -265,6 +272,7 @@ async function serve(
     ),
   });
   const localization = createLocalization();
+  const context: RouterContext = { client, localization, userProfile: null };
   const root = createRootRouteWithContext<RouterContext>()({
     head: RootRoute.options.head,
     notFoundComponent: NotFoundPage,
@@ -280,9 +288,15 @@ async function serve(
     component: Outlet,
   });
   const ledgerRoute = createRoute({
+    ...(options.withLedgerLoader ? LedgerRoute.options : {}),
     getParentRoute: () => root,
     path: "/ledger/$ledgerOwner/$ledgerName",
-    component: Outlet,
+    component: () => (
+      <>
+        <nav aria-label="Books ledger">Books ledger navigation</nav>
+        <Outlet />
+      </>
+    ),
   });
   function clone(source: AnyRoute, parent: AnyRoute, routePath: string) {
     return createRoute({
@@ -304,7 +318,7 @@ async function serve(
       routes,
       clone(ProfileRoute, root, "/ledger/$username"),
     ]),
-    context: { client, localization, userProfile: null },
+    context,
     isServer: true,
     Wrap: ({ children }) => (
       <LocalizationProvider localization={localization}>
@@ -312,6 +326,7 @@ async function serve(
       </LocalizationProvider>
     ),
   });
+  context.getRouteMatch = router.getMatch;
   try {
     const response = await createRequestHandler({
       request: new Request(new URL(path, origin)),
@@ -412,6 +427,46 @@ describe("directory routes through the actual SSR boundary", () => {
 });
 
 describe("matched entity routes through the actual SSR boundary", () => {
+  const ledgerLinks = [
+    ["entry/known-entry", "Entry not found in books", "journal", "Journal"],
+    ["commit/known-commit", "Commit not found", "commits", "Version History"],
+    ["pull/7", "Pull request not found", "commits", "Version History"],
+  ];
+
+  it.each(ledgerLinks)(
+    "keeps missing %s inside the ledger with a recovery link",
+    async (path, heading, destination, label) => {
+      const result = await serve(`${ledger}/${path}`, {
+        withLedgerLoader: true,
+        missing: true,
+      });
+      expectNotFound(result);
+      expect(result.html).toContain('aria-label="Books ledger"');
+      expect(result.html).toMatch(new RegExp(`<h1[^>]*>${heading}</h1>`));
+      expect(result.html).toMatch(
+        new RegExp(
+          `<a\\b[^>]*href="${ledger}/${destination}"[^>]*>${label}</a>`,
+        ),
+      );
+    },
+  );
+
+  it.each(ledgerLinks)(
+    "keeps %s outside the ledger when the ledger itself denies access",
+    async (path, heading, destination) => {
+      const result = await serve(`${ledger}/${path}`, {
+        withLedgerLoader: true,
+        missing: true,
+        code: "FORBIDDEN",
+        codeOperation: "GetLedger",
+      });
+      expectNotFound(result);
+      expect(result.html).not.toContain('aria-label="Books ledger"');
+      expect(result.html).not.toContain(heading);
+      expect(result.html).not.toContain(`href="${ledger}/${destination}"`);
+    },
+  );
+
   it("sends a permanent profile case redirect with the original query", async () => {
     const search = "?tab=followers&q=books%20%2B%20cash&lang=de&other=keep";
     const { response } = await serve(`/ledger/Alice${search}`);

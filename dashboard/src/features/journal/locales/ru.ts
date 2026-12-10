@@ -359,6 +359,15 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Контекст записи",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Запись не найдена в книге {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Возможно, запись изменили или удалили. При редактировании записи ссылка на неё меняется.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Исходный текст и расположение в файле для {entry}.",
     description:

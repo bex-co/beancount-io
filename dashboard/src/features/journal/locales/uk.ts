@@ -359,6 +359,15 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Контекст запису",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Запис не знайдено в книзі {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Можливо, запис відредагували або видалили. Після редагування запису посилання на нього змінюється.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Джерело та розташування у файлі для {entry}.",
     description:

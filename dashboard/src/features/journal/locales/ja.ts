@@ -296,6 +296,15 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "エントリコンテキスト",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "{ledgerName} にエントリが見つかりません",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "エントリは編集または削除された可能性があります。エントリを編集すると、そのリンクが変わります。",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "{entry} のソースとファイル内の位置。",
     description:

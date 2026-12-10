@@ -320,6 +320,15 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Context van boeking",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Boeking niet gevonden in {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "De boeking is mogelijk gewijzigd of verwijderd. Bij het wijzigen van een boeking verandert de link ernaartoe.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Bron en bestandslocatie voor {entry}.",
     description:

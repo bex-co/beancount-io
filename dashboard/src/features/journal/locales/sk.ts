@@ -359,6 +359,15 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Kontext záznamu",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Záznam sa v účtovnej knihe {ledgerName} nenašiel",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Záznam mohol byť upravený alebo odstránený. Pri úprave záznamu sa jeho odkaz zmení.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Zdroj a umiestnenie v súbore pre {entry}.",
     description:

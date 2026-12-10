@@ -320,6 +320,15 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Eintragskontext",
     description: "Dialog title for entry context",
   },
+  "journal.entryNotFound": {
+    message: "Eintrag in {ledgerName} nicht gefunden",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Der Eintrag wurde möglicherweise bearbeitet oder gelöscht. Beim Bearbeiten ändert sich der Link zum Eintrag.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
   "journal.entryContextDescription": {
     message: "Quelle und Dateiposition für {entry}.",
     description:
