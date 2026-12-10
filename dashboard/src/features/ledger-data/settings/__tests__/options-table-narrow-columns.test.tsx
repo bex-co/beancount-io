@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { compileAppCss, edgeFadeSides, parseRules } from "@/test/tailwind";
 import { OptionsTableSection } from "../options-table-section";
@@ -21,6 +21,11 @@ function widthRule(body: string) {
   const value = /width:\s*([^;]+);/.exec(body)?.[1]?.trim() ?? null;
   return { media, value };
 }
+
+const optionTableScroller = () =>
+  screen.getByRole("table", { name: "Beancount Options" }).parentElement!;
+const edgeFade = (container: HTMLElement) =>
+  container.querySelector('[aria-hidden="true"].sm\\:hidden');
 
 describe("Settings options table columns", () => {
   it("shares a narrow screen between names and values, keeping 300px names from sm up", async () => {
@@ -73,11 +78,50 @@ describe("Settings options table columns", () => {
         entries={[{ name: "name_assets", value: "Assets" }]}
       />,
     );
-    const fade = container.querySelector('[aria-hidden="true"].sm\\:hidden')!;
+    const scroller = optionTableScroller();
+    Object.defineProperty(scroller, "scrollWidth", { value: 448 });
+    fireEvent.scroll(scroller);
+    const fade = edgeFade(container)!;
     expect(fade).not.toBeNull();
     expect(await edgeFadeSides(fade)).toEqual({
       ltr: { edge: "right", solid: "right" },
       rtl: { edge: "left", solid: "left" },
     });
   });
+
+  it.each(["ltr", "rtl"])(
+    "only fades option values beyond the scroll edge (%s, w5/1540)",
+    (direction) => {
+      const { container } = render(
+        <div dir={direction}>
+          <OptionsTableSection
+            title="Beancount Options"
+            description="Options"
+            docUrl="https://beancount.github.io/docs/"
+            entries={[{ name: "name_assets", value: "Assets" }]}
+          />
+        </div>,
+      );
+      const scroller = optionTableScroller();
+      let width = 448;
+      Object.defineProperties(scroller, {
+        scrollWidth: { value: 448 },
+        clientWidth: { get: () => width },
+      });
+      fireEvent.scroll(scroller);
+      expect(edgeFade(container)).toBeNull();
+
+      width = 340;
+      fireEvent.scroll(scroller);
+      expect(edgeFade(container)).not.toBeNull();
+
+      const sign = direction === "rtl" ? -1 : 1;
+      scroller.scrollLeft = sign * 108;
+      fireEvent.scroll(scroller);
+      expect(edgeFade(container)).toBeNull();
+      scroller.scrollLeft = sign * 54;
+      fireEvent.scroll(scroller);
+      expect(edgeFade(container)).not.toBeNull();
+    },
+  );
 });

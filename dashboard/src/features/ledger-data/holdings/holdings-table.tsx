@@ -25,6 +25,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "@/common/lib/utils/utils";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 import { toast } from "sonner";
 import { ReportErrorState } from "@/common/components/state-components";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
@@ -123,45 +124,17 @@ function ScrollableTableFrame({
 }) {
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const nextRef = React.useRef<HTMLButtonElement>(null);
-  const [canScrollNext, setCanScrollNext] = React.useState(false);
 
-  const updateScrollCue = React.useCallback(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    // scrollLeft runs from 0 toward the hidden columns: up left-to-right,
-    // down right-to-left.
-    const more =
-      scroller.scrollWidth -
-        scroller.clientWidth -
-        Math.abs(scroller.scrollLeft) >
-      2;
+  const focusScroller = React.useCallback((scroller: HTMLDivElement) => {
     // Next goes away at the last column. If it has focus then, the table's
     // box takes it, so the arrow keys scroll on from there instead of focus
     // dropping to the page.
     const next = nextRef.current;
-    if (!more && next && next === document.activeElement) {
+    if (next && next === document.activeElement) {
       scroller.focus({ preventScroll: true });
     }
-    setCanScrollNext(more);
   }, []);
-
-  React.useEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    updateScrollCue();
-    scroller.addEventListener("scroll", updateScrollCue, { passive: true });
-    const table = scroller.querySelector("table");
-    let ro: ResizeObserver | undefined;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(updateScrollCue);
-      ro.observe(scroller);
-      if (table) ro.observe(table);
-    }
-    return () => {
-      scroller.removeEventListener("scroll", updateScrollCue);
-      ro?.disconnect();
-    };
-  }, [updateScrollCue, children]);
+  const canScrollNext = useHasMoreInline(scrollerRef, { onEnd: focusScroller });
 
   const scrollNext = () => {
     const scroller = scrollerRef.current;

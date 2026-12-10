@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HierarchyList } from "../hierarchy-list";
 import { HierarchyListCard } from "../hierarchy-list-card";
@@ -1501,6 +1501,8 @@ describe("HierarchyList scroll region (w0/014)", () => {
       />,
     );
     const region = screen.getByRole("region", { name: "Net Profit" });
+    Object.defineProperty(region, "scrollWidth", { value: 350 });
+    fireEvent.scroll(region);
     const fade = region.nextElementSibling!;
     expect(fade).toHaveAttribute("aria-hidden", "true");
     expect(await edgeFadeSides(fade)).toEqual({
@@ -1508,6 +1510,77 @@ describe("HierarchyList scroll region (w0/014)", () => {
       rtl: { edge: "left", solid: "left" },
     });
   });
+
+  it.each(["ltr", "rtl"])(
+    "only fades remaining columns after scroll or table resize (%s, w5/1540)",
+    (direction) => {
+      const callbacks = new Map<Element, () => void>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly measure: () => void) {}
+          observe(element: Element) {
+            callbacks.set(element, this.measure);
+          }
+          disconnect() {
+            callbacks.clear();
+          }
+        },
+      );
+
+      try {
+        render(
+          <div dir={direction}>
+            <HierarchyList
+              data={[]}
+              ariaLabel="Net Profit"
+              summaryRows={[{ label: "Net Profit", balance: { USD: -100 } }]}
+            />
+          </div>,
+        );
+        const region = screen.getByRole("region", { name: "Net Profit" });
+        const table = screen.getByRole("table", { name: "Net Profit" });
+        let width = 320;
+        Object.defineProperties(region, {
+          clientWidth: { value: 320 },
+          scrollWidth: { get: () => width },
+        });
+        expect(region.nextElementSibling).toBeNull();
+
+        // Expanding a row can change the table width while the box stays put.
+        width = 410;
+        act(() => callbacks.get(table)?.());
+        expect(region.nextElementSibling).toHaveAttribute(
+          "aria-hidden",
+          "true",
+        );
+
+        const sign = direction === "rtl" ? -1 : 1;
+        region.scrollLeft = sign * 87;
+        fireEvent.scroll(region);
+        expect(region.nextElementSibling).toHaveAttribute(
+          "aria-hidden",
+          "true",
+        );
+        region.scrollLeft = sign * 88;
+        fireEvent.scroll(region);
+        expect(region.nextElementSibling).toBeNull();
+        region.scrollLeft = sign * 40;
+        fireEvent.scroll(region);
+        expect(region.nextElementSibling).toHaveAttribute(
+          "aria-hidden",
+          "true",
+        );
+
+        width = 320;
+        region.scrollLeft = 0;
+        act(() => callbacks.get(table)?.());
+        expect(region.nextElementSibling).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 });
 
 describe("HierarchyListCard landmarks (w5/1240)", () => {

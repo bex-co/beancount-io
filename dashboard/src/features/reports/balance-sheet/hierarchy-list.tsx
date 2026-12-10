@@ -3,6 +3,7 @@ import {
   useState,
   useContext,
   useMemo,
+  useRef,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -11,6 +12,7 @@ import { Link, useHydrated } from "@tanstack/react-router";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 import { useAccountReportEligibility } from "@/common/hooks/use-account-report-eligibility";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import type { ConversionOption } from "@/common/types/chart";
@@ -529,7 +531,11 @@ export function HierarchyList({
     }
   };
 
-  if (data.length === 0 && summaryRows.length === 0) {
+  const hasRows = data.length > 0 || summaryRows.length > 0;
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const hasMoreColumns = useHasMoreInline(scrollerRef, { enabled: hasRows });
+
+  if (!hasRows) {
     return (
       <div
         className={`text-center text-muted-foreground py-8 ${className || ""}`}
@@ -574,6 +580,7 @@ export function HierarchyList({
           landmark navigation meets each card once (w5/1240). */}
       <div className="relative">
         <div
+          ref={scrollerRef}
           role={withinNamedSection ? "group" : "region"}
           tabIndex={0}
           aria-label={tableLabel}
@@ -641,10 +648,12 @@ export function HierarchyList({
             </tbody>
           </table>
         </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
-        />
+        {hasMoreColumns && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 end-0 w-6 bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
+          />
+        )}
       </div>
     </>
   );

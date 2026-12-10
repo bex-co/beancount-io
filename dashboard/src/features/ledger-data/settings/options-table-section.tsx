@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { DocLink } from "@/common/components/doc-link";
 import {
   Card,
@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 
 export interface OptionEntry {
   name: string;
@@ -59,6 +60,8 @@ export function OptionsTableSection({
 }) {
   const { t } = useTranslations();
   const titleId = useId();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const hasMoreColumns = useHasMoreInline(scrollerRef);
 
   return (
     <Card>
@@ -76,6 +79,7 @@ export function OptionsTableSection({
             <Table
               aria-labelledby={titleId}
               className="min-w-[28rem] sm:min-w-full"
+              containerProps={{ ref: scrollerRef }}
             >
               <TableHeader>
                 <TableRow>
@@ -104,10 +108,12 @@ export function OptionsTableSection({
               </TableBody>
             </Table>
           </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px end-px w-6 rounded-e-md bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
-          />
+          {hasMoreColumns && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-px end-px w-6 rounded-e-md bg-gradient-to-l rtl:bg-gradient-to-r from-card to-transparent sm:hidden"
+            />
+          )}
         </div>
       </CardContent>
     </Card>
