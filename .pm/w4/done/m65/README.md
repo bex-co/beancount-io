@@ -1,6 +1,6 @@
 # w4 · m65 — Smart Import takes the bank CSV you actually have
 
-**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production deploy)
+**Worker:** worker1 **Goal:** a newcomer's bank export imports on the free CSV path whatever its date spelling or extra columns, and a file Smart Import can't read is refused at once with a reason. **Status:** done
 
 **Severity:** minor each, but together they close the free path to most bank exports at a newcomer's first import. **Estimate:** ~2½h of implementation, ~1½h of closing tasks. Dashboard only, client only; no API change.
 
@@ -11,11 +11,11 @@
 | [t001](./done/t001.md) | Smart Import reads the common bank date spellings and takes day or month order from the column (w5/1481) — **DONE** | 60m | — |
 | [t002](./done/t002.md) | A recognized header with extra columns, or a trailing `,` or `;`, imports on the free path (w5/1446) — **DONE** | 45m | — |
 | [t003](./done/t003.md) | Unreadable image types are refused when picked, and a refused file can be chosen again once fixed (w5/1480, w5/1313) — **DONE** | 50m | — |
-| [t004](./t004.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003 |
+| [t004](./done/t004.md) | Production check after the dashboard deploy — **DONE** | 20m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 40m | t005 |
-| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
+| [t008](./done/t008.md) | Closeout — **DONE** | 15m | t004, t007 |
 
 ## Definition of done
 
@@ -24,7 +24,11 @@
 - HEIC, TIFF and SVG are refused in the page before any upload; a server refusal of the format doesn't say "try again"; a file refused as too large can be chosen again once fixed, on Smart Import and Upload Receipt.
 - Tests fail on the pre-fix code, dashboard gates pass, and the fixtures behave this way on production.
 
-## Blocked
+## Unblocked
+
+Production served the newer dashboard build during the verification below.
+
+History of the block:
 
 **Blocked 2026-12-07.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
 
@@ -51,3 +55,12 @@
 ## Scope and dedupe
 
 w5/1277 (accounts not open on a row's date) was part of the brainstorm candidate and is already done in w5 (`e98c891cf`). Smart Import's other open w5 notes stay in w5.
+
+## Verification
+
+Verified on 2026-12-09 Pacific in signed-in Chromium against production `main-Bjor81eP.js`. All 34 cases passed at 1440×1000 or 390×844 (17 per width).
+
+- Month-first, day-first, dotted and year-first CSVs reached free Preview with canonical dates and the expected amounts. Switching the order changed the ambiguous date in Preview, and a mixed-order file was refused with both dates named.
+- An extra Balance column and trailing commas or semicolons reached Preview with two valid rows. Currency and unsigned DEBIT/CREDIT were refused with the affected field shown. A signed amount with a redundant matching DEBIT/CREDIT column reached Preview, consistent with the separately shipped CSV behavior.
+- HEIC, TIFF and SVG were refused before a temporary upload was requested. After an oversized file was refused, choosing the corrected file at exactly the same path worked on Smart Import and Upload Receipt. Chromium's file chooser supplied both versions. Smart Import reached Preview and Upload Receipt requested a temporary URL, which the harness stopped before any upload.
+- The production run exercised the browser through Preview and blocked mutations and AI calls. It made no ledger writes. The server-format refusal and failure copy are covered by the rendered test recorded in t003.
