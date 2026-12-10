@@ -194,9 +194,13 @@ export default function LedgerEventsPage() {
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline">
                         <Filter className="h-4 w-4 mr-2" />
-                        {selectedEventType === null
-                          ? t("page.accounts.allTypes")
-                          : typeLabel(selectedEventType)}
+                        {selectedEventType === null ? (
+                          t("page.accounts.allTypes")
+                        ) : (
+                          <span dir={selectedEventType ? "auto" : undefined}>
+                            {typeLabel(selectedEventType)}
+                          </span>
+                        )}
                         <ChevronDown className="h-4 w-4 ml-2" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -212,7 +216,9 @@ export default function LedgerEventsPage() {
                           key={`type:${type}`}
                           onClick={() => setSelectedEventType(type)}
                         >
-                          {typeLabel(type)}
+                          <span dir={type ? "auto" : undefined}>
+                            {typeLabel(type)}
+                          </span>
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
@@ -265,6 +271,7 @@ export default function LedgerEventsPage() {
                             </TableCell>
                             <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2">
                               <Badge
+                                dir={event.type ? "auto" : undefined}
                                 variant="outline"
                                 className="max-w-20 whitespace-normal [overflow-wrap:anywhere] sm:max-w-full"
                               >
@@ -272,7 +279,7 @@ export default function LedgerEventsPage() {
                               </Badge>
                             </TableCell>
                             <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2">
-                              {event.description}
+                              <span dir="auto">{event.description}</span>
                             </TableCell>
                           </TableRow>
                         ))}

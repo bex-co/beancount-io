@@ -13,8 +13,14 @@ export function EventDescription({
   return (
     <DescriptionParts
       compact={compact}
-      primary={<span className="text-sm font-medium">{directive.type}</span>}
-      detail={directive.description && <span>{directive.description}</span>}
+      primary={
+        <span dir="auto" className="text-sm font-medium">
+          {directive.type}
+        </span>
+      }
+      detail={
+        directive.description && <span dir="auto">{directive.description}</span>
+      }
     />
   );
 }

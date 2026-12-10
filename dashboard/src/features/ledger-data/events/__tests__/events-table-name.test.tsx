@@ -154,6 +154,47 @@ async function resolve(request: ReadRequest, data = events) {
 }
 
 describe("Events table identity", () => {
+  it("sets the direction of authored text without changing cell or filter alignment", async () => {
+    const { requests, user } = await setup("en");
+    const authored = [
+      { ...events[0], type: "Home (July).", description: "Rent (July)." },
+      { ...events[1], type: "خانه (تیر).", description: "اجاره (تیر)." },
+    ];
+    await resolve(requests[0], [...authored, { ...events[2], type: "" }]);
+    const table = await screen.findByRole("table", { name: "Events" });
+
+    for (const { type, description } of authored) {
+      for (const value of [type, description]) {
+        const text = within(table).getByText(value);
+        expect(text).toHaveAttribute("dir", "auto");
+        expect(text.closest("td")).not.toHaveAttribute("dir");
+      }
+    }
+
+    const emptyType = en["page.events.emptyType"].message;
+    expect(within(table).getByText(emptyType)).not.toHaveAttribute("dir");
+    await user.click(screen.getByRole("button", { name: "All Types" }));
+    for (const { type } of authored) {
+      const item = screen.getByRole("menuitem", { name: type });
+      expect(item.querySelector('[dir="auto"]')).toHaveTextContent(type);
+      expect(item).not.toHaveAttribute("dir");
+    }
+
+    const selectedType = authored[1].type;
+    await user.click(screen.getByRole("menuitem", { name: selectedType }));
+    const trigger = screen.getByRole("button", { name: selectedType });
+    expect(trigger.querySelector('[dir="auto"]')).toHaveTextContent(
+      selectedType,
+    );
+    expect(trigger).not.toHaveAttribute("dir");
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: emptyType }));
+    expect(
+      screen.getByRole("button", { name: emptyType }).querySelector("[dir]"),
+    ).toBeNull();
+  });
+
   it.each([
     ["en", en, "fa", fa],
     ["fa", fa, "en", en],
