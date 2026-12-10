@@ -14,7 +14,9 @@ export type AgentToolInputs = {
       {
         path: string;
         start_line?: number;
+        startLine?: number;
         end_line?: number;
+        endLine?: number;
       }
     >;
   };
@@ -22,10 +24,13 @@ export type AgentToolInputs = {
     dir_path?: string;
   };
   parseReceipt: {
-    objectKey: string;
+    objectKey?: string;
+    s3ObjectKey?: string;
+    receiptObjectKey?: string;
   };
   editLedgerFiles: {
-    description: string;
+    description?: string;
+    message?: string;
     files: Array<
       | {
         operation: "create";
@@ -42,16 +47,19 @@ export type AgentToolInputs = {
         operation: "replace";
         path: string;
         content: string;
+        sha?: string;
       }
       | {
         operation: "delete";
         path: string;
+        sha?: string;
       }
     >;
-    dry_run: boolean;
   };
   insertReceiptTransaction: {
-    receiptObjectKey: string;
+    receiptObjectKey?: string;
+    objectKey?: string;
+    s3ObjectKey?: string;
     date: | string
     | null;
     payee: string;
@@ -75,6 +83,13 @@ export type AgentToolOutputs = {
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
   readLedgerFiles: | {
     ok: true;
@@ -85,25 +100,50 @@ export type AgentToolOutputs = {
         endLine: number;
         totalLines: number;
         content: string;
+        sha: string;
+        lossy?: true;
       }
     >;
   }
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
   listLedgerFiles: | {
     ok: true;
     result: Array<
       {
         path: string;
+        name: string;
         type: "file" | "dir";
+        size: number;
+        sha: string;
+        lastCommitSha: | string
+        | null;
+        lastCommitterDate: | string
+        | null;
+        lastAuthorDate: | string
+        | null;
       }
     >;
   }
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
   parseReceipt: | {
     ok: true;
@@ -120,6 +160,13 @@ export type AgentToolOutputs = {
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
   editLedgerFiles: | {
     ok: true;
@@ -139,6 +186,8 @@ export type AgentToolOutputs = {
           diff: string;
         }
       >;
+      notLoaded?: string[];
+      commit?: string;
       wrote: Array<
         {
           path: string;
@@ -153,14 +202,25 @@ export type AgentToolOutputs = {
           {
             message: string;
             source?: string;
+            code?: string;
           }
         >;
+        valid: boolean;
+        checked?: false;
+        checkError?: string;
       };
     };
   }
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
   insertReceiptTransaction: | {
     ok: true;
@@ -171,6 +231,13 @@ export type AgentToolOutputs = {
   | {
     ok: false;
     error: string;
+    errorCode?: string;
+    errorHint?: string;
+    retryAfter?: number;
+    newLedgerErrors?: string;
+    limitOwner?: string;
+    reasonCode?: string;
+    requestInProgress?: boolean;
   };
 };
 
