@@ -164,7 +164,13 @@ it has no header row and gives the `header=none` line with the positions it
 could read off that line. A `--csv` that names its columns by that line's
 cells (`date=01/15/2025,…`) is refused too, naming the line and the
 positional form, because read as the header that transaction would never be
-imported. A data row that
+imported. The reverse is refused too, with or without `--date-format`: under
+`header=none`, a first line that holds no date and names its columns (the
+cell at the mapped date position is a date column's name such as `Date` or
+`Posted Date`, or the line reads as a full header) is the file's header row,
+and the refusal names that line with both ways to read the file: the columns
+named by that header, or the same positions with the `skip=` that passes it.
+A data row that
 repeats the header exactly — a page break in a paged export — is skipped with
 a note, while a row whose date cell no known format reads is refused as not a
 data row. Header cells are stripped before

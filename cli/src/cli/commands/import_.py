@@ -31,7 +31,7 @@ from cli.utils import IntoPath, NonEmptyPath, atomic_write, exclusive_lock, iner
 
 if TYPE_CHECKING:
     # Imported where used at run time: the CSV mapper is not loaded for other imports.
-    from cli.csv_mapper import CsvMapping, FirstTransaction
+    from cli.csv_mapper import CsvMapping, FirstTransaction, HeaderRow
 
 
 class Duplicates(StrEnum):
@@ -308,6 +308,31 @@ def _refuse_value_named(
         "a transaction, not as a header row: read as the header, it would never be imported. Map the columns by "
         f"position instead: --csv {_shell_spec(positional)} "
         f"--account {shlex.quote(account) if account else 'ACCOUNT'}. Nothing was written."
+    )
+
+
+def _refuse_header_row(source: Path, spec: str, header: HeaderRow, account: str) -> None:
+    """Refuse `header=none` on a file whose first line is its header row (w1/554), the mirror of the refusal above.
+
+    Read as a transaction, the header's `Date` was refused with advice to
+    pass --date-format, and the format given was refused in turn. Both ways
+    that read the file are given: the columns named by the header, and the
+    positions kept with the header skipped.
+    """
+    from cli.csv_mapper import shown_header
+
+    shown = ", ".join(shown_header(cell) for cell in header.cells)
+    account_flag = f"--account {shlex.quote(account)}"
+    skipped = f"--csv {_shell_spec(_strip_spec_keys(spec, {'skip'}) + f',skip={header.skip}')} {account_flag}"
+    ways = (
+        f"Keep the positions and skip that line: {skipped}."
+        if header.named is None
+        else f"Name the columns by it: --csv {_shell_spec(header.named)} {account_flag}, or keep the positions "
+        f"and skip that line: {skipped}."
+    )
+    raise UsageError(
+        f"{source.name} has a header row: line {header.line} ({shown}) names its columns, but --csv header=none "
+        f"reads it as the first transaction. {ways} Nothing was written."
     )
 
 
@@ -1239,6 +1264,7 @@ def import_entries(
         date_order,
         detect_delimiter,
         first_transaction,
+        header_row,
         infer_date_format,
         inspect_date_column,
         matches_known_date,
@@ -1845,7 +1871,17 @@ def import_entries(
         if mapping.encoding is not None:
             csv_encoding = mapping.encoding
         csv_headerless = mapping.headerless
-        if not csv_headerless:
+        if csv_headerless:
+            # Before the date column is judged, here or by the engine under
+            # --date-format: either way the header's `Date` was refused as a
+            # malformed date (w1/554).
+            header = header_row(
+                source, csv_request, mapping, delimiter=csv_delimiter, encoding=csv_encoding, skip=csv_skip or 0
+            )
+            if header is not None:
+                with preserve_settings_notes():
+                    _refuse_header_row(source, csv_request, header, csv_run_account)
+        else:
             transaction = first_transaction(source, delimiter=csv_delimiter, encoding=csv_encoding, skip=csv_skip or 0)
             if transaction is not None:
                 with preserve_settings_notes():

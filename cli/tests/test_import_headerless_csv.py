@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from cli.csv_mapper import first_transaction, parse_mapping
+from cli.csv_mapper import first_transaction, header_row, parse_mapping
 from cli.errors import UsageError
 from cli.main import app
 
@@ -290,3 +290,123 @@ def test_a_title_line_with_a_date_and_an_amount_above_the_header_keeps_the_skip_
         assert code == 2, message
         assert "line 2 looks like the header row. Pass --csv skip=1 to start there." in message.replace("Line", "line")
         assert "no header row" not in message
+
+
+# w1/554: the reverse mistake. `header=none` on a file that has a header row
+# read the header as the first transaction, and its `Date` was refused with
+# advice to pass --date-format, which no format could satisfy.
+HEADED = {
+    "Date,Amount,Description": (
+        "01/15/2025,-5.25,STARBUCKS\n01/16/2025,-7.00,SHELL\n",
+        "header=none,date=1,amount=2,narration=3",
+        "date=Date,amount=Amount,narration=Description",
+    ),
+    "Posted Date,Reference Number,Payee,Address,Amount": (
+        "01/15/2025,24492155,STARBUCKS,SEATTLE WA,-5.25\n01/16/2025,24492156,SHELL,TACOMA WA,-7.00\n",
+        "header=none,date=1,amount=5,narration=3",
+        "'date=Posted Date,amount=Amount,narration=Payee'",
+    ),
+}
+
+
+@pytest.mark.parametrize("date_format", [(), ("--date-format", "%m/%d/%Y")], ids=["inferred", "date-format"])
+@pytest.mark.parametrize("header", list(HEADED))
+def test_header_none_on_a_headed_file_names_the_header_row_and_both_ways_to_read_it(
+    ledger: Path, header: str, date_format: tuple[str, ...]
+) -> None:
+    rows, positional, named = HEADED[header]
+    (ledger.parent / "headed.csv").write_text(f"{header}\n{rows}")
+    before = ledger.read_bytes()
+
+    code, payload, message = _import(
+        ledger, "headed.csv", "--account", "Assets:Checking", "--csv", positional, *date_format, "--apply"
+    )
+
+    assert code == 2, message
+    assert payload["error"]["category"] == "usage"
+    assert f"headed.csv has a header row: line 1 ({', '.join(header.split(','))}) names its columns" in message
+    assert f"Name the columns by it: --csv {named} --account Assets:Checking" in message
+    assert f"skip that line: --csv {positional},skip=1 --account Assets:Checking. Nothing was written." in message
+    assert "date-format" not in message
+    assert ledger.read_bytes() == before
+
+
+@pytest.mark.parametrize("header", list(HEADED))
+def test_both_ways_the_header_row_refusal_gives_read_every_row(ledger: Path, header: str) -> None:
+    rows, positional, named = HEADED[header]
+    (ledger.parent / "headed.csv").write_text(f"{header}\n{rows}")
+
+    for spec in (named.strip("'"), f"{positional},skip=1"):
+        code, payload, message = _import(ledger, "headed.csv", "--account", "Assets:Checking", "--csv", spec)
+
+        assert code == 0, message
+        assert [(row["date"], row["amount"]) for row in payload["data"]["rows"]] == [
+            ("2025-01-15", "-5.25 USD"),
+            ("2025-01-16", "-7.00 USD"),
+        ]
+
+
+def test_a_headerless_file_whose_first_date_is_malformed_keeps_the_date_format_advice(ledger: Path) -> None:
+    (ledger.parent / "typo.csv").write_text("15-Jxn-2025,-5.25,STARBUCKS\n01/16/2025,-7.00,SHELL\n")
+
+    code, _payload, message = _import(
+        ledger, "typo.csv", "--account", "Assets:Checking", "--csv", "header=none,date=1,amount=2,narration=3"
+    )
+
+    assert code == 2, message
+    assert "cannot parse date '15-Jxn-2025' in column '1'" in message
+    assert "pass --date-format" in message
+    assert "header row" not in message
+
+
+def test_the_header_row_skip_counts_blank_lines_and_keeps_constants(tmp_path: Path) -> None:
+    source = tmp_path / "headed.csv"
+    source.write_text('Exported 2025\n\nDate,Amount,"Memo, long"\n01/15/2025,-5.25,TEA\n')
+    spec = "header=none,date=1,amount=2,narration=3,currency=EUR,skip=1"
+
+    found = header_row(source, spec, parse_mapping(spec), delimiter=None, encoding="utf-8", skip=1)
+
+    assert found is not None
+    assert (found.line, found.skip) == (3, 3)
+    assert found.named == 'date=Date,amount=Amount,narration="Memo, long",currency=EUR,skip=1'
+
+
+@pytest.mark.parametrize(
+    ("first", "spec", "named"),
+    [
+        # A position past the header's width has no name: only the skip reads the file.
+        ("Date,Amount,Description", "header=none,date=1,amount=2,narration=7", None),
+        # A complete header read off the record, though the date position misses it.
+        (
+            "Amount,Date,Description",
+            "header=none,date=1,amount=2,narration=3",
+            "date=Amount,amount=Date,narration=Description",
+        ),
+    ],
+)
+def test_a_header_row_is_found_by_its_date_name_or_by_its_mapping(
+    tmp_path: Path, first: str, spec: str, named: str | None
+) -> None:
+    source = tmp_path / "headed.csv"
+    source.write_text(f"{first}\n-5.25,01/15/2025,TEA\n")
+
+    found = header_row(source, spec, parse_mapping(spec), delimiter=None, encoding="utf-8")
+
+    assert found is not None
+    assert found.named == named
+
+
+@pytest.mark.parametrize(
+    ("first", "spec"),
+    [
+        # A transaction, though the cell at its mapped date position says Date: a header row holds no date.
+        ("01/15/2025,-5.25,Date", "header=none,date=3,amount=2,narration=1"),
+        # A title line names no date column and reads no mapping.
+        ("Opening balance,2025,Total", "header=none,date=1,amount=2,narration=3"),
+    ],
+)
+def test_a_transaction_or_title_line_is_no_header_row(tmp_path: Path, first: str, spec: str) -> None:
+    source = tmp_path / "head.csv"
+    source.write_text(f"{first}\n")
+
+    assert header_row(source, spec, parse_mapping(spec), delimiter=",", encoding="utf-8") is None

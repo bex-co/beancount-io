@@ -1574,6 +1574,79 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
     return FirstTransaction(line=line, cells=cells, example=found[0], narration=found[1])
 
 
+@dataclass(frozen=True)
+class HeaderRow:
+    """A file's first record when it is a header row, though `--csv header=none` says there is none (w1/554).
+
+    ``skip`` is the `--csv skip=` value that starts past it: every record
+    before it, blank lines included, and the header itself. ``named`` is the
+    typed spec with each position named by the header's cell there, and
+    without `header=none`; None when a position holds no name of its own.
+    """
+
+    line: int
+    cells: list[str]
+    skip: int
+    named: str | None
+
+
+def _named_by(spec: str, mapping: CsvMapping, cells: list[str]) -> str | None:
+    """A `header=none` spec with its positions named by the header row's cells, its other parts kept."""
+    parts: list[str] = []
+    for part in split_spec(spec):
+        role = part.partition("=")[0].strip()
+        if role == "header":
+            continue
+        column = mapping.columns.get(role)
+        if column is None or not column.isdigit():
+            # Not a column (`sign=`, `skip=`), or a constant `currency=EUR`.
+            # Spaces only: a literal tab is a delimiter's value (w5/621).
+            parts.append(part.strip(" "))
+            continue
+        cell = cells[int(column) - 1] if int(column) <= len(cells) else ""
+        if not cell or cells.count(cell) > 1:
+            return None
+        parts.append(f"{role}={_spec_column(cell)}")
+    return ",".join(parts)
+
+
+def header_row(
+    source: Path, spec: str, mapping: CsvMapping, *, delimiter: str | None, encoding: str, skip: int = 0
+) -> HeaderRow | None:
+    """The first record after `skip`, as the `header=none` mapping reads it, when it is a header row.
+
+    Read as the first transaction, its `Date` was refused as a malformed date
+    with `--date-format` advice no format could follow (w1/554). A header
+    row holds no date (w1/553), and it names its columns: the cell at the
+    mapped date position is a date header (`Posted Date`), or the header
+    inference reads a full mapping off it. Anything unreadable is None: the
+    import refuses it on its own terms.
+    """
+    try:
+        delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
+        with open(source, encoding=_read_codec(encoding), newline="") as stream:
+            reader = csv.reader(stream, delimiter=delim, strict=True)
+            # `open_records`' reading: `skip` records, then any blank lines.
+            consumed, start = 0, 1
+            record = next(reader, None)
+            while record is not None and (consumed < skip or not any(cell.strip() for cell in record)):
+                consumed, start = consumed + 1, reader.line_num + 1
+                record = next(reader, None)
+    except (OSError, UnicodeDecodeError, csv.Error, UsageError):
+        return None
+    if record is None:
+        return None
+    cells = [_normalize_header(cell) for cell in record]
+    if any(_reads_as_date(cell) for cell in cells):
+        return None
+    position = int(mapping.columns["date"]) - 1
+    names_date = position < len(cells) and cells[position].casefold() in _HEADER_SYNONYMS["date"]
+    inferred = infer_mapping(cells)
+    if not names_date and (inferred is None or inferred.spec is None):
+        return None
+    return HeaderRow(line=start, cells=cells, skip=consumed + 1, named=_named_by(spec, mapping, cells))
+
+
 def header_signature(headers: list[str] | None) -> str | None:
     """Identify a CSV source by its header row without storing file contents."""
     if not headers:
