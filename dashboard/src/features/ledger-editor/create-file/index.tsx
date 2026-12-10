@@ -403,6 +403,7 @@ const CreateFilePage = () => {
     phase,
     name: phase === "naming" ? filename : normalizedFilename,
     readOnly: isSaving || !hydrated,
+    hydrationPending: !hydrated,
     invalid: Boolean(filenameError),
     canConfirm: nameIssue === null && !isSaving && hydrated,
     message: filenameError ? (

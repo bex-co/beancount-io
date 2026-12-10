@@ -57,6 +57,7 @@ export interface NewFileState {
   /** Whether the name can be used, so the draft can begin. */
   canConfirm?: boolean;
   readOnly?: boolean;
+  hydrationPending?: boolean;
 }
 
 interface FileTreeProps {
@@ -488,11 +489,12 @@ export function NewFileRow({
             }}
             placeholder={t("ledgerEditor.nameYourFile")}
             aria-label={t("ledgerEditor.nameYourFile")}
+            aria-busy={newFile.hydrationPending || undefined}
             aria-invalid={newFile.invalid || undefined}
             aria-describedby={newFile.message ? messageId : undefined}
             autoComplete="off"
             spellCheck={false}
-            className="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:h-9 pointer-coarse:text-base aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/30"
+            className="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:h-9 pointer-coarse:text-base aria-busy:cursor-wait aria-busy:opacity-50 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/30"
           />
           {/* Enter's visible twin. Touch has it in words under the field,
               which keeps the row's width for the name. */}

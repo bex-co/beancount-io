@@ -710,7 +710,8 @@ const UploadFilesPage = () => {
                 value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)}
                 readOnly={isUploading || !hydrated}
-                className="pointer-coarse:h-11"
+                aria-busy={!hydrated || undefined}
+                className="pointer-coarse:h-11 aria-busy:cursor-wait aria-busy:opacity-50"
               />
             </div>
           </div>

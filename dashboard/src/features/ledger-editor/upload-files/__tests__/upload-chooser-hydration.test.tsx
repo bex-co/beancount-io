@@ -101,6 +101,11 @@ describe("Files upload chooser before and after hydration", () => {
     expect(button).toBeDisabled();
     expect(input).toBeDisabled();
     expect(comment).toHaveAttribute("readonly");
+    expect(comment).toHaveAttribute("aria-busy", "true");
+    expect(comment).toHaveClass(
+      "aria-busy:opacity-50",
+      "aria-busy:cursor-wait",
+    );
     comment.focus();
     expect(comment).toHaveFocus();
     expect(container).toHaveTextContent("ledgerEditor.dragFilesHere");
@@ -114,6 +119,7 @@ describe("Files upload chooser before and after hydration", () => {
     await waitFor(() => expect(button).toBeEnabled());
     expect(input).toBeEnabled();
     expect(comment).not.toHaveAttribute("readonly");
+    expect(comment).not.toHaveAttribute("aria-busy");
     await userEvent.setup().type(comment, "First upload comment");
     expect(comment).toHaveValue("First upload comment");
 

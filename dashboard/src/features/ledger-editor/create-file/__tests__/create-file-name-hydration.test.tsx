@@ -120,6 +120,9 @@ describe("Create File name before and after hydration", () => {
     expect(name).not.toBeNull();
     expect(name).toHaveAttribute("readonly");
     expect(name).toHaveAttribute("autofocus");
+    expect(name).not.toBeDisabled();
+    expect(name).toHaveAttribute("aria-busy", "true");
+    expect(name).toHaveClass("aria-busy:opacity-50", "aria-busy:cursor-wait");
 
     const recoverable = vi.fn();
     await act(async () => {
@@ -128,6 +131,7 @@ describe("Create File name before and after hydration", () => {
       });
     });
     await waitFor(() => expect(name).not.toHaveAttribute("readonly"));
+    expect(name).not.toHaveAttribute("aria-busy");
 
     fireEvent.change(name, { target: { value: "first.bean" } });
     expect(name).toHaveValue("first.bean");
