@@ -36,10 +36,11 @@ from bea_engine.protocol import UsageError
 
 OFX_SUFFIXES = (".ofx", ".qfx")
 
-#: The row note carrying a `DTUSER` purchase date that differs from the
-#: `DTPOSTED` the row is booked on. Duplicate matching reads it; the import
-#: takes it off before the row is written (w1/545).
-PURCHASE_DATE_META = "_ofx_dtuser"
+#: The metadata key carrying a `DTUSER` purchase date that differs from the
+#: `DTPOSTED` the row is booked on. Duplicate matching reads it on the row
+#: (w1/545) and, once written, on the ledger's entry, so the card's CSV
+#: imported afterwards meets the purchase on its own day (w1/548).
+PURCHASE_DATE_META = "dtuser"
 
 #: Upstream `find_acctids`' `<ACCTID>` pattern plus the `<BANKID>` and
 #: account-aggregate tags around it, case-insensitive: the multi-account
@@ -199,8 +200,8 @@ def _tag_text(stmttrn: Any, name: str) -> str | None:
 def _purchase_date(upstream: Any, stmttrn: Any) -> Any:
     """The row's `DTUSER` day, read as upstream reads `DTPOSTED`, or None.
 
-    It only widens duplicate matching, so one that is absent or unreadable
-    leaves the row as it was rather than refusing it.
+    It only records the purchase day for duplicate matching, so one that is
+    absent or unreadable leaves the row as it was rather than refusing it.
     """
     text = _tag_text(stmttrn, "dtuser")
     if not text:
@@ -423,7 +424,8 @@ class OfxImporter:
                 # the purchase its DTUSER states. An entry already on the
                 # purchase day, from the card's CSV or a receipt, was never
                 # its possible duplicate, and the purchase was booked twice
-                # (w1/545).
+                # (w1/545). The entry keeps the day, so the card's CSV
+                # imported afterwards meets it there too (w1/548).
                 purchased = _purchase_date(upstream, stmttrn)
                 if purchased is not None and purchased != base.date:
                     meta[PURCHASE_DATE_META] = purchased

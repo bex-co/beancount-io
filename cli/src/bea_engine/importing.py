@@ -24,7 +24,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.prices import quote_refusal, reciprocal_agrees
@@ -225,7 +225,7 @@ def answer(
         parse_mapping,
     )
     from bea_engine.ledger.reader import entry_generated, forget_source_lines, shared_locations
-    from bea_engine.ofx_importer import PURCHASE_DATE_META, OfxImporter
+    from bea_engine.ofx_importer import OfxImporter
 
     if duplicates not in {"review", "skip", "include"}:
         raise UsageError(f"--duplicates must be review, skip, or include; got {duplicates!r}.")
@@ -455,6 +455,9 @@ def answer(
     _note_held_signs(existing, entries, Transaction)
     identities: dict[tuple[str, str, str], Any] = {}
     fingerprints: dict[tuple[Any, ...], list[Any]] = {}
+    # The ledger's entries that record a purchase day apart from their date
+    # (an OFX row's DTUSER), filed under that day (w1/548).
+    purchases: dict[tuple[Any, ...], list[Any]] = {}
     open_currencies = _open_currencies(existing, Open)
     windows = _active_windows(existing)
     # Only what the ledger writes can be a duplicate: a forecast plugin's
@@ -507,6 +510,8 @@ def answer(
                     dated.setdefault(identity, []).append(entry)
             if id(loaded) in declared:
                 _index_twin(fingerprints, entry, account, ledger=True)
+                if (purchased := _purchase_day(entry)) is not None:
+                    _index_twin(purchases, entry, account, ledger=True, day=purchased)
     if source.read_bytes() != source_bytes:
         raise ConflictError("The export changed during extraction; nothing was written. Retry.")
     source_hash = hashlib.sha256(source_bytes).hexdigest()
@@ -751,7 +756,7 @@ def answer(
                     f"to {account}; this row may be its other side, worded by this bank.",
                     counterpart,
                 )
-            elif (purchased := entry.meta.get(PURCHASE_DATE_META)) is not None and (
+            elif (purchased := _purchase_day(entry)) is not None and (
                 twin := _possible_twin(
                     fingerprints,
                     entry._replace(date=purchased),
@@ -768,7 +773,16 @@ def answer(
                 # another transaction the bank listed.
                 status, reason, match = (
                     "possible_duplicate",
-                    _twin_reason(entry, twin, None, keys=keys, purchased=True),
+                    _twin_reason(entry, twin, None, purchase_day="row", keys=keys),
+                    twin,
+                )
+            elif (twin := _possible_twin(purchases, entry, account, fingerprint, owners, index)) is not None:
+                # The other order: the card's QFX entry is already in the
+                # ledger on its DTPOSTED day with the DTUSER day noted, and
+                # the card's CSV dates this purchase by that day (w1/548).
+                status, reason, match = (
+                    "possible_duplicate",
+                    _twin_reason(entry, twin, None, purchase_day="entry", keys=keys),
                     twin,
                 )
             tails = ((p.account, managed_load.self_rate_tail(p)) for p in entry.postings)
@@ -785,8 +799,6 @@ def answer(
                 batch_rows[id(entry)] = index + 1
         rule = entry.meta.pop("_csv_rule", None) if isinstance(entry, Transaction) else None
         currency_column = entry.meta.pop("_csv_currency_column", None) if isinstance(entry, Transaction) else None
-        if isinstance(entry, Transaction):
-            entry.meta.pop(PURCHASE_DATE_META, None)
         text = format_entry(entry) if isinstance(entry, Transaction) else _directive_text(entry)
         if isinstance(entry, Price):
             # One quote per commodity and day, by value, as `add price` keeps
@@ -1391,8 +1403,6 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     from beancount.core.data import ALL_DIRECTIVES, Transaction
     from beancount.core.number import MISSING
 
-    from bea_engine.ofx_importer import PURCHASE_DATE_META
-
     if not isinstance(entry, ALL_DIRECTIVES):
         raise _with_output(
             LedgerError(
@@ -1446,11 +1456,10 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     if _invalid_name(entry) is not None:
         # Blocked with `add`'s own words for the name, and never written (w5/637).
         return entry
-    notes = {"_csv_rule", "_csv_currency_column", PURCHASE_DATE_META}
+    notes = {"_csv_rule", "_csv_currency_column"}
     if isinstance(entry, Transaction) and not notes.isdisjoint(entry.meta):
         # The column mapper's notes of the rule it applied and the column that
-        # named the commodity, and an OFX row's purchase date, taken off
-        # before the row is written.
+        # named the commodity, taken off before the row is written.
         meta = {k: v for k, v in entry.meta.items() if k not in notes}
         text = format_entry(entry._replace(meta=meta))
     problem = ledger_write.one_entry_problem(text)
@@ -2251,15 +2260,17 @@ def _timed_duplicate(
     return (same, stored(same), True) if same is not None else (match, stored(match), False)
 
 
-def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str], purchased: bool = False) -> str:
+def _twin_reason(
+    entry: Any, twin: Any, earlier: int | None, *, keys: list[str], purchase_day: Literal["row", "entry"] | None = None
+) -> str:
     """Why a row may repeat `twin`, naming only the bank IDs that exist.
 
     Two same-day charges with no ID column read "different bank IDs do not
     rule out a duplicate", about IDs neither row had (w5/615). Both rows are
     judged alike: an importer's own generated `csv:sha256:` id is no bank ID
-    on either side (w5/832). `purchased` says the twin met the row on its OFX
-    purchase date rather than the date it is booked on, so both are named
-    (w1/545).
+    on either side (w5/832). `purchase_day` says the two met on an OFX
+    purchase date rather than the dates they are booked on: the row's own
+    (w1/545) or the ledger entry's (w1/548), so both dates are named.
     """
     ours, theirs = _carries_bank_id(entry.meta or {}, keys), _carries_bank_id(twin.meta or {}, keys)
     if ours and theirs:
@@ -2268,8 +2279,10 @@ def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str],
         ids = "only one of them carries a bank ID"
     else:
         ids = "neither row has a bank ID" if earlier is not None else "neither has a bank ID"
-    if purchased:
+    if purchase_day == "row":
         where = f" the entry dated {twin.date}, this row's purchase date (DTUSER; it posted {entry.date})"
+    elif purchase_day == "entry":
+        where = f" the entry dated {twin.date}, whose purchase date (DTUSER) is this row's {entry.date}"
     else:
         where = f" row {earlier} of this import" if earlier is not None else ""
     # The fields that met on both sides: a row with a payee meets a
@@ -3786,15 +3799,35 @@ def _narration_key(entry: Any, account: str) -> tuple[Any, ...]:
     return "narration", fingerprint[0], fingerprint[2], _amounts_key(fingerprint)
 
 
-def _index_twin(fingerprints: dict[tuple[Any, ...], list[Any]], entry: Any, account: str, *, ledger: bool) -> None:
+def _index_twin(
+    fingerprints: dict[tuple[Any, ...], list[Any]],
+    entry: Any,
+    account: str,
+    *,
+    ledger: bool,
+    day: datetime.date | None = None,
+) -> None:
     """File an entry under who was paid, and a ledger entry also under its narration.
 
     Rows of one export that differ in whether they name a payee are rows the
     bank listed apart (w5/140), so only the ledger's entries meet across it.
+    `day` files the entry under that date instead of its own, still as itself.
     """
-    fingerprints.setdefault(_candidate_key(entry, account), []).append(entry)
+    keyed = entry if day is None else entry._replace(date=day)
+    fingerprints.setdefault(_candidate_key(keyed, account), []).append(entry)
     if ledger:
-        fingerprints.setdefault(_narration_key(entry, account), []).append(entry)
+        fingerprints.setdefault(_narration_key(keyed, account), []).append(entry)
+
+
+def _purchase_day(entry: Any) -> datetime.date | None:
+    """The OFX `DTUSER` purchase day an entry or row records apart from its date, if any.
+
+    Only a date counts: another importer's `dtuser` text is not one to match on.
+    """
+    from bea_engine.ofx_importer import PURCHASE_DATE_META
+
+    day = (entry.meta or {}).get(PURCHASE_DATE_META)
+    return day if type(day) is datetime.date and day != entry.date else None
 
 
 def _possible_twin(
