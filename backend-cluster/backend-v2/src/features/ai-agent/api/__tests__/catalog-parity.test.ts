@@ -911,4 +911,184 @@ describe("pinned catalog disclosure", () => {
       }
     },
   );
+
+  // w31-routine/448: the owned list and search read the caller's upstream page
+  // and then dropped every ledger but the pin. Page 1 came back empty with
+  // `hasMore: false` while the pin sat on a later page, and the page that held
+  // it told the credential how many of the owner's ledgers sort before it.
+  describe("over more than one upstream page", () => {
+    const catalog = Array.from({ length: 120 }, (_, i) => {
+      const name = `book-${String(i + 1).padStart(3, "0")}`;
+      return { ...ledger, full_name: `alice/${name}`, name };
+    });
+    type Query = { q?: string; page?: number | null; limit?: number | null };
+    // The ledger service relays Gitea: at most 50 per page, 30 when `limit` is omitted.
+    const pageOf = (rows: typeof catalog, { page, limit }: Query = {}) => {
+      const size = Math.min(limit && limit > 0 ? limit : 30, 50);
+      const start = ((page && page > 0 ? page : 1) - 1) * size;
+      return rows.slice(start, start + size);
+    };
+    const namesOf = (rows: unknown) =>
+      (rows as { fullName: string }[]).map((row) => row.fullName);
+    const surfaces = {
+      owned: {
+        path: "owned",
+        uri: "beancount://catalog/ledgers/owned",
+        field: "listUserOwnedLedgers",
+      },
+      search: {
+        path: "search",
+        uri: "beancount://catalog/ledgers/search",
+        field: "searchLedgers",
+      },
+    };
+    type Kind = keyof typeof surfaces;
+
+    async function pinnedFixture(pin: string) {
+      const f = await fixture({ ...pinnedReadToken, ledgerScope: pin });
+      f.ledgers.listUserLedgers.mockImplementation(
+        (_owner: string, query?: Query) =>
+          Promise.resolve(envelope(pageOf(catalog, query))),
+      );
+      // Every ledger whose name holds `q` matches.
+      f.ledgers.searchLedgers.mockImplementation((query: Query = {}) =>
+        Promise.resolve(
+          envelope({
+            data: pageOf(
+              catalog.filter((entry) =>
+                entry.full_name.includes(query.q ?? ""),
+              ),
+              query,
+            ),
+          }),
+        ),
+      );
+      return f;
+    }
+
+    /** One read on REST, the MCP resource and GraphQL, which must agree. */
+    async function read(
+      f: Awaited<ReturnType<typeof fixture>>,
+      kind: Kind,
+      query: string,
+      gqlArgs: string,
+    ) {
+      const { path, uri, field } = surfaces[kind];
+      const suffix = query ? `?${query}` : "";
+      const response = await f.rest(`${path}${suffix}`);
+      expect(response.status).toBe(200);
+      const rest = await response.json();
+      const [content] = (
+        await f.client.readResource({ uri: `${uri}${suffix}` })
+      ).contents;
+      expect(JSON.parse((content as { text: string }).text)).toEqual(rest);
+      const page = (content._meta as { page: { hasMore: boolean } }).page;
+      expect(response.headers.get("x-has-more")).toBe(String(page.hasMore));
+      const gql = await f.gqlPage(gqlArgs ? `${field}(${gqlArgs})` : field);
+      expect(namesOf(gql.rows)).toEqual(namesOf(rest));
+      expect(gql.page).toEqual(page);
+      return { rows: namesOf(rest), page };
+    }
+
+    // An unpaged owned read already reads the whole catalog (w2/m34).
+    const firstPages: [Kind, string, string][] = [
+      ["owned", "page=1", "page: 1"],
+      ["owned", "page=1&limit=10", "page: 1, limit: 10"],
+      ["search", "", ""],
+      ["search", "q=book", 'q: "book"'],
+      ["search", "page=1", "page: 1"],
+      ["search", "page=1&limit=10", "page: 1, limit: 10"],
+    ];
+    it.each(firstPages)(
+      "returns the pin with nothing more on the %s read ?%s on every surface",
+      async (kind, query, gqlArgs) => {
+        const f = await pinnedFixture("alice/book-045");
+        try {
+          const { rows, page } = await read(f, kind, query, gqlArgs);
+          expect(rows).toEqual(["alice/book-045"]);
+          expect(page.hasMore).toBe(false);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    // Each of these pages of the whole catalog holds the 45th ledger.
+    const laterPages: [Kind, string, string][] = [
+      ["owned", "page=2", "page: 2"],
+      ["owned", "page=3&limit=20", "page: 3, limit: 20"],
+      ["owned", "page=5&limit=10", "page: 5, limit: 10"],
+      ["search", "page=2", "page: 2"],
+      ["search", "q=book&page=3&limit=20", 'q: "book", page: 3, limit: 20'],
+    ];
+    it.each(laterPages)(
+      "returns an empty last page for the %s read ?%s on every surface",
+      async (kind, query, gqlArgs) => {
+        const f = await pinnedFixture("alice/book-045");
+        try {
+          const { rows, page } = await read(f, kind, query, gqlArgs);
+          expect(rows).toEqual([]);
+          expect(page.hasMore).toBe(false);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each(["owned", "search"] as const)(
+      "answers %s pages of one the same whether the pin sorts 1st or 45th",
+      async (kind) => {
+        const answers = async (pin: string) => {
+          const f = await pinnedFixture(pin);
+          try {
+            const seen = [];
+            for (const k of [1, 2, 44, 45, 46]) {
+              const { rows, page } = await read(
+                f,
+                kind,
+                `page=${k}&limit=1`,
+                `page: ${k}, limit: 1`,
+              );
+              seen.push({ rows: rows.map((row) => row === pin), page });
+            }
+            return seen;
+          } finally {
+            await f.close();
+          }
+        };
+        const first = await answers("alice/book-001");
+        expect(await answers("alice/book-045")).toEqual(first);
+        expect(first.map(({ rows }) => rows)).toEqual([[true], [], [], [], []]);
+      },
+    );
+
+    it("lets the caller's search filter decide whether the pin qualifies", async () => {
+      const f = await pinnedFixture("alice/book-045");
+      try {
+        // `book-0` matches 99 ledgers, the pin 45th among them; `book-1`
+        // matches 21 and `nothing` none, neither including the pin.
+        for (const [q, pinned] of [
+          ["book-0", ["alice/book-045"]],
+          ["book-1", []],
+          ["nothing", []],
+        ] as const) {
+          for (const page of [1, 2]) {
+            const result = await read(
+              f,
+              "search",
+              `q=${q}&page=${page}&limit=10`,
+              `q: "${q}", page: ${page}, limit: 10`,
+            );
+            expect(result.rows).toEqual(page === 1 ? pinned : []);
+            expect(result.page.hasMore).toBe(false);
+          }
+        }
+        // The caller's filter reaches the ledger service on every read.
+        for (const [query] of f.ledgers.searchLedgers.mock.calls)
+          expect(["book-0", "book-1", "nothing"]).toContain(query.q);
+      } finally {
+        await f.close();
+      }
+    });
+  });
 });

@@ -1878,8 +1878,11 @@ Account discovery resources need no ledger target:
   GraphQL take the same two parameters with the same meaning.
 
 A pinned credential receives only its ledger from accessible listing (page one;
-subsequent pages are empty). Owned/search results omit other ledgers from the
-returned upstream page. Unpinned credentials use the caller's account catalog.
+subsequent pages are empty). Owned listing and search return at most its
+ledger, also on page one only: owned when the caller owns it, search when the
+query and filters match it, wherever it sorts among other ledgers. Neither the
+rows nor the page signal says how many other ledgers exist (w31-routine/448).
+Unpinned credentials use the caller's account catalog.
 
 The legacy `ledgerMeta` shape is available at
 `GET /api-gateway/v1/legacy/ledger-meta`. Its optional `userId` is a compatibility

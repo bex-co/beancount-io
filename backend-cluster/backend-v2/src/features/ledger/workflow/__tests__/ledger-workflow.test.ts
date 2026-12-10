@@ -1742,6 +1742,35 @@ describe("LedgerWorkflow", () => {
         workflow.searchLedgers({ identity: IDENTITY, args: { q: "test" } }),
       ).rejects.toThrow(InternalServerError);
     });
+
+    // w31-routine/448
+    it("reads a pinned search with the caller's filters only until its ledger turns up", async () => {
+      const serve = giteaPaged(catalogFixture(120));
+      mockFavaApiClient.ledgers.searchLedgers.mockImplementation(
+        (query: PageQuery) =>
+          serve(query).then(({ data }) => ({
+            data: { ...data, data: { data: data.data } },
+          })),
+      );
+      const identity = { ...IDENTITY, ledgerScope: "testuser/ledger-082" };
+
+      const result = await workflow.searchLedgers({
+        identity,
+        args: { q: "ledger", page: 1, limit: 10 },
+      });
+
+      expect(ids(result)).toEqual(["testuser/ledger-082"]);
+      expect(mockFavaApiClient.ledgers.searchLedgers.mock.calls).toEqual([
+        [{ q: "ledger", page: 1, limit: 50 }],
+        [{ q: "ledger", page: 2, limit: 50 }],
+      ]);
+      expect(
+        await workflow.searchLedgers({
+          identity,
+          args: { q: "ledger", page: 2, limit: 10 },
+        }),
+      ).toEqual([]);
+    });
   });
 
   describe("getLedger", () => {

@@ -482,14 +482,23 @@ export interface ILedgerWorkflow {
   }): Promise<boolean | undefined>;
 }
 
-/** The credential-pin disclosure ceiling: a pinned credential sees only its ledger. */
-const restrictToPin = <L extends { fullName: string }>(
+/** Whether this is the one ledger a pinned credential may see. */
+const isPin = (identity: Identity, ledger: { fullName: string }): boolean =>
+  ledger.fullName === identity.ledgerScope;
+
+/**
+ * The credential-pin disclosure ceiling for a catalog read: a pinned
+ * credential's catalog is the pin alone. `ledgers` must hold every match that
+ * could be the pin; page 1 holds it when present and every later page is
+ * empty, so no answer, page signal included, depends on how many other
+ * ledgers there are or where the pin sorts among them (w31-routine/448).
+ */
+const pinnedCatalogPage = <L extends { fullName: string }>(
   identity: Identity,
-  ledgers: L[],
+  { page }: ListLedgersParams,
+  ledgers: readonly L[],
 ): L[] =>
-  identity.ledgerScope
-    ? ledgers.filter((ledger) => ledger.fullName === identity.ledgerScope)
-    : ledgers;
+  (page ?? 1) > 1 ? [] : ledgers.filter((ledger) => isPin(identity, ledger));
 
 /** One ledger-service catalog call. */
 type CatalogPageReader = (query: ListLedgersParams) => Promise<LedgerData[]>;
@@ -2317,13 +2326,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const userId = identity.userId;
     const { favaApiClient, favaUser } =
       await this.favaClientFactory.getApiContext(userId);
+    // A pinned credential reads the whole owned catalog, so its ledger is
+    // found wherever it sorts; only then is the one-ledger result paged.
     const ledgers = await this.listUserOwnedLedgersCatalog(
       favaApiClient,
       favaUser.username,
-      args,
+      identity.ledgerScope ? {} : args,
       effectiveCapabilities(identity),
     );
-    return restrictToPin(identity, ledgers);
+    return identity.ledgerScope
+      ? pinnedCatalogPage(identity, args, ledgers)
+      : ledgers;
   }
 
   private listUserOwnedLedgersCatalog(
@@ -2440,35 +2453,42 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const { favaApiClient } =
       await this.favaClientFactory.getApiContext(userId);
     const capabilities = effectiveCapabilities(identity);
+    const readPage: CatalogPageReader = async ({ page, limit }) => {
+      const results = await unwrapFavaResponse(
+        favaApiClient.ledgers.searchLedgers({
+          ...query,
+          ...filterNullish({ page, limit }),
+        }),
+        "search ledgers",
+      );
+      return (results.data ?? []).map((ledger) =>
+        mapToLedger(
+          ledger as FavaLedgerPublic,
+          this.config.gitea,
+          capabilities,
+        ),
+      );
+    };
+
+    // A pinned credential reads the matches until its ledger turns up or they
+    // run out, so the caller's filters keep their meaning wherever the pin
+    // sorts; only then is the one-ledger result paged.
+    if (identity.ledgerScope) {
+      const matches = await readGiteaPages(readPage, {
+        enough: (read) => read.some((ledger) => isPin(identity, ledger)),
+      });
+      return pinnedCatalogPage(identity, args, matches);
+    }
 
     // Search never returns every match: without a `limit` it reads one page
     // of the default size, which its page signal compares against, instead
     // of the host's own default (20 or 30, by query) reading as the whole
     // result. A `limit` above the host's page size reads through the same
     // window as the other catalog lists (w31-routine/012).
-    const ledgers = await readCatalog(
-      async ({ page, limit }) => {
-        const results = await unwrapFavaResponse(
-          favaApiClient.ledgers.searchLedgers({
-            ...query,
-            ...filterNullish({ page, limit }),
-          }),
-          "search ledgers",
-        );
-        return (results.data ?? []).map((ledger) =>
-          mapToLedger(
-            ledger as FavaLedgerPublic,
-            this.config.gitea,
-            capabilities,
-          ),
-        );
-      },
-      {
-        page: args.page ?? undefined,
-        limit: args.limit ?? HOST_DEFAULT_LIMIT,
-      },
-    );
-    return restrictToPin(identity, ledgers);
+    return readCatalog(readPage, {
+      page: args.page ?? undefined,
+      limit: args.limit ?? HOST_DEFAULT_LIMIT,
+    });
   }
 
   async getLedger({

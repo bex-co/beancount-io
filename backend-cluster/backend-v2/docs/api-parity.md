@@ -547,11 +547,14 @@ substitutes for its remaining workflow, authorization, and deployment checks.
 Metadata and accessible/owned/search catalog operations now have MCP resource
 bindings; owned listing and search also have REST bindings. Pinned accessible
 listing is implemented in `LedgerWorkflow`, so REST, GraphQL, and MCP all return
-only the pinned ledger on page one, with later pages empty. Owned and search
-operations preserve upstream page/filter/sort inputs and omit other ledger IDs
-from the returned page when pinned. Unpinned callers retain the existing catalog
-workflow. Legacy `ledgerMeta` now delegates to the same workflow from all
-three adapters. Its compatibility `userId` argument does not select the caller;
+only the pinned ledger on page one, with later pages empty. Pinned owned and
+search operations return the same one-ledger catalog: page one holds the pin
+when the caller owns it (owned) or the upstream filters match it (search),
+wherever it sorts among other ledgers, and later pages are empty, so neither
+the rows nor the page signal depends on other ledgers (w31-routine/448).
+Unpinned callers retain the existing catalog workflow. Legacy `ledgerMeta` now
+delegates to the same workflow from all three adapters. Its compatibility
+`userId` argument does not select the caller;
 only the authenticated identity does. The named legacy operation preserves its
 historical explicit-target → credential-pin → first-ledger resolution order.
 This legacy default must remain visible in the final contract audit; it is not
