@@ -177,6 +177,7 @@ export const de: Translations = {
   planEndsOn: "Endet am {{date}}",
   planChangesOn: "Ändert sich am {{date}}",
   planChangesToOn: "Wechselt am {{date}} zu {{plan}}",
+  planPaymentFailed: "Verlängerungszahlung fehlgeschlagen",
   planBilledByStripe: "Abrechnung über Stripe",
   planBilledByAppStore: "Abrechnung über den App Store",
   planBilledByGooglePlay: "Abrechnung über Google Play",

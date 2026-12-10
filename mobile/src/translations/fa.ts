@@ -174,6 +174,7 @@ export const fa: Translations = {
   planEndsOn: "پایان در {{date}}",
   planChangesOn: "در {{date}} تغییر می‌کند",
   planChangesToOn: "در {{date}} به {{plan}} تغییر می‌کند",
+  planPaymentFailed: "پرداخت تمدید ناموفق بود",
   planBilledByStripe: "پرداخت از طریق Stripe",
   planBilledByAppStore: "پرداخت از طریق App Store",
   planBilledByGooglePlay: "پرداخت از طریق Google Play",

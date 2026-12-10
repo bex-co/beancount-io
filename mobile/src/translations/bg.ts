@@ -174,6 +174,7 @@ export const bg: Translations = {
   planEndsOn: "Приключва на {{date}}",
   planChangesOn: "Променя се на {{date}}",
   planChangesToOn: "Променя се на {{plan}} на {{date}}",
+  planPaymentFailed: "Плащането за подновяване не бе успешно",
   planBilledByStripe: "Таксува се чрез Stripe",
   planBilledByAppStore: "Таксува се чрез App Store",
   planBilledByGooglePlay: "Таксува се чрез Google Play",

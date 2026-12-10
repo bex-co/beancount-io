@@ -21,7 +21,10 @@ export type PlanPlatform = "ios" | "android";
 
 export interface PlanCardStatus {
   key: string;
-  /** As the API sends it; the screen formats it for the locale. */
+  /**
+   * As the API sends it; the screen formats it for the locale. Null for a
+   * line that names no date.
+   */
   date: unknown;
   /** The plan a scheduled change moves to, as a translation key. */
   planKey?: string;
@@ -82,6 +85,12 @@ function storeStatus(store: StorePlan): PlanCardStatus | null {
 }
 
 function stripeStatus(plan: StripePlan): PlanCardStatus | null {
+  // Stripe is retrying a failed renewal, so no renewal or end date holds yet.
+  // The Web's failed-renewal banner says where to fix it; the apps only state
+  // it (ADR 001 D15).
+  if (plan.status === "past_due") {
+    return { key: "planPaymentFailed", date: null };
+  }
   if (plan.cancelAt) return { key: "planEndsOn", date: plan.cancelAt };
   if (plan.cancelAtPeriodEnd) {
     return { key: "planEndsOn", date: plan.currentPeriodEnd };

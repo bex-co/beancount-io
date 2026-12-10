@@ -168,6 +168,7 @@ export const en = {
   planEndsOn: "Ends on {{date}}",
   planChangesOn: "Changes on {{date}}",
   planChangesToOn: "Changes to {{plan}} on {{date}}",
+  planPaymentFailed: "Renewal payment failed",
   planBilledByStripe: "Billed through Stripe",
   planBilledByAppStore: "Billed through the App Store",
   planBilledByGooglePlay: "Billed through Google Play",

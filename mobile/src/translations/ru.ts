@@ -179,6 +179,7 @@ export const ru: Translations = {
   planEndsOn: "Заканчивается {{date}}",
   planChangesOn: "Изменится {{date}}",
   planChangesToOn: "Сменится на {{plan}} {{date}}",
+  planPaymentFailed: "Не удалось оплатить продление",
   planBilledByStripe: "Оплата через Stripe",
   planBilledByAppStore: "Оплата через App Store",
   planBilledByGooglePlay: "Оплата через Google Play",

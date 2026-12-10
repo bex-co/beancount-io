@@ -179,6 +179,7 @@ export const ca: Translations = {
   planEndsOn: "Acaba el {{date}}",
   planChangesOn: "Canvia el {{date}}",
   planChangesToOn: "Canvia a {{plan}} el {{date}}",
+  planPaymentFailed: "El pagament de la renovació ha fallat",
   planBilledByStripe: "Facturat a través de Stripe",
   planBilledByAppStore: "Facturat a través de l’App Store",
   planBilledByGooglePlay: "Facturat a través de Google Play",

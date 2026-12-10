@@ -162,9 +162,55 @@ describe("planCard (ADR 001 D14)", () => {
       currentPeriodEnd: "2027-01-01",
     });
     const pastDue = stripe({ status: "past_due" });
+    const card = planCard(
+      "GROWTH",
+      status(Stripe, null, [newer, pastDue]),
+      "ios",
+    );
+
+    expect(card.cycleKey).toBe("planMonthly");
+    expect(card.status).toEqual({ key: "planPaymentFailed", date: null });
+  });
+
+  it("claims no renewal while Stripe retries a failed one (w23-routine/325)", () => {
+    expect(
+      planCard(
+        "PREMIUM",
+        status(Stripe, null, [stripe({ status: "past_due" })]),
+        "ios",
+      ),
+    ).toEqual({
+      planKey: "planPremium",
+      cycleKey: "planMonthly",
+      status: { key: "planPaymentFailed", date: null },
+      sourceKey: "planBilledByStripe",
+      managedOnKey: null,
+    });
+  });
+
+  const pending = [
+    ["an end at the period's end", { cancelAtPeriodEnd: true }],
+    ["an end on a date", { cancelAt: "2026-11-15T00:00:00Z" }],
+    [
+      "a plan change",
+      { scheduledChange: { effectiveAt: END, tier: "PREMIUM" } },
+    ],
+  ] as const;
+  for (const [label, overrides] of pending) {
+    it(`says a renewal failed before ${label} it may not reach`, () => {
+      const pastDue = stripe({ status: "past_due", ...overrides });
+
+      expect(
+        planCard("GROWTH", status(Stripe, null, [pastDue]), "ios").status,
+      ).toEqual({ key: "planPaymentFailed", date: null });
+    });
+  }
+
+  it("reads a store plan from the store beside a past-due Stripe one", () => {
+    const pastDue = stripe({ status: "past_due" });
 
     expect(
-      planCard("GROWTH", status(Stripe, null, [newer, pastDue]), "ios").status,
+      planCard("GROWTH", status(AppStore, store(), [pastDue]), "ios").status,
     ).toEqual({ key: "planRenewsOn", date: END });
   });
 
