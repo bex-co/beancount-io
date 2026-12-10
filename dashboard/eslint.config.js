@@ -49,6 +49,26 @@ export default tseslint.config([
     },
   },
   {
+    // dashboard/AGENTS.md: shared Radix-based primitives live in
+    // src/common/components/ui/; features and routes compose those.
+    files: ["src/features/**/*.{ts,tsx}", "src/routes/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/__tests__/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@radix-ui/*"],
+              message:
+                "Features and routes compose the shared primitives in src/common/components/ui/ (dashboard/AGENTS.md): add or reuse one there instead of importing @radix-ui/* directly.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.test.{ts,tsx}", "**/__tests__/**/*.{ts,tsx}"],
     languageOptions: {
       parserOptions: {
