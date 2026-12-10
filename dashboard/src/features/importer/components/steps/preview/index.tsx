@@ -35,11 +35,16 @@ export function PreviewStep({
           onResultChange={onResultChange}
         />
       )}
-      <div className="flex justify-between">
+      {/* German and French labels don't fit one row at 390 px (w0/058). */}
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={onBack}>
           {t("importer.preview.uploadDifferentFile")}
         </Button>
-        <Button onClick={onContinue} disabled={parseResult.validCount === 0}>
+        <Button
+          className="ms-auto"
+          onClick={onContinue}
+          disabled={parseResult.validCount === 0}
+        >
           {t("importer.preview.continueToConfig")}
         </Button>
       </div>

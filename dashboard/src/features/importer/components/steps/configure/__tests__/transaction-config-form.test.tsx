@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { TransactionConfigForm } from "../transaction-config-form";
 import type { ParsedRow } from "../../../../types";
 import type { ImportConfigDraft } from "../../../../lib/import-config-draft";
@@ -401,5 +402,42 @@ describe("TransactionConfigForm draft persistence", () => {
         screen.queryByText("importer.configure.sourceAccountRequired"),
       ).toBeNull(),
     );
+  });
+});
+
+/**
+ * A four-digit count ran Import past a 390 px screen in German, Russian,
+ * Bulgarian and Japanese, touching Back (w0/058). jsdom has no layout, so this
+ * checks the CSS the row emits; a real browser measured the geometry.
+ */
+describe("TransactionConfigForm action row", () => {
+  it("wraps Back and Import with a gap, Import on the trailing edge", async () => {
+    render(
+      <TransactionConfigForm
+        rows={rows}
+        ledgerId="open_ledger/freelancer-invoicing"
+        configDraft={null}
+        onConfigDraftChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+    const back = screen.getByRole("button", {
+      name: "importer.configure.back",
+    });
+    const submit = screen.getByRole("button", {
+      name: "importer.configure.importButton:2",
+    });
+    const row = back.parentElement!;
+    expect(submit.parentElement).toBe(row);
+
+    const rules = parseRules(
+      await compileAppCss([...row.classList, ...submit.classList]),
+    );
+    const css = (element: Element) =>
+      [...element.classList].map((name) => rules.get(name)).join("\n");
+    expect(css(row)).toMatch(/flex-wrap:\s*wrap/);
+    expect(css(row)).toMatch(/gap:\s*calc\(var\(--spacing\) \* 2\)/);
+    expect(css(submit)).toMatch(/margin-inline-start:\s*auto/);
   });
 });

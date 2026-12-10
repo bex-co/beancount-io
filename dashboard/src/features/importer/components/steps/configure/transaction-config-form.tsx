@@ -640,7 +640,8 @@ export function TransactionConfigForm({
               </Alert>
             )}
 
-            <div className="flex justify-between">
+            {/* A four-digit count doesn't fit one row at 390 px (w0/058). */}
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -650,6 +651,7 @@ export function TransactionConfigForm({
                 {t("importer.configure.back")}
               </Button>
               <Button
+                className="ms-auto"
                 type="submit"
                 disabled={
                   selectedCount === 0 ||
