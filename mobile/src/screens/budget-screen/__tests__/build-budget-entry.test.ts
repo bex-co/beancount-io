@@ -236,3 +236,33 @@ describe("a budget amount typed with other keyboards' digits", () => {
     expect(entry("۵۰۰", "Income:Salary")).toBe("-500");
   });
 });
+
+// w23-routine/334: Add Budget refused a fullwidth minus (U+FF0D) or plus
+// (U+FF0B), though it reads "５００" and an ASCII "-500" or "+500".
+describe("a budget amount typed with a fullwidth sign", () => {
+  it("is accepted as an amount", () => {
+    for (const text of ["－５００", "＋５００", "－500", "＋500"]) {
+      expect(isBudgetAmount(text)).toBe(true);
+    }
+    expect(isBudgetAmount("－")).toBe(false);
+    expect(isBudgetAmount("＋")).toBe(false);
+  });
+
+  it("is written under the sign rules for spending caps and income targets", () => {
+    const entry = (number: string, account: string, incomeRoot?: string) =>
+      buildBudgetEntry({
+        account,
+        interval: "monthly",
+        number,
+        currency: "usd",
+        date: new Date(2026, 11, 10),
+        incomeRoot,
+      }).budget?.amount.number;
+    expect(entry("－５００", "Expenses:Food", "Income")).toBe("500");
+    expect(entry("＋５００", "Expenses:Food", "Income")).toBe("500");
+    expect(entry("－５００", "Income:Salary", "Income")).toBe("-500");
+    expect(entry("＋５００", "Income:Salary", "Income")).toBe("-500");
+    expect(entry("－５００", "Expenses:Food")).toBe("-500");
+    expect(entry("＋５００", "Expenses:Food")).toBe("500");
+  });
+});

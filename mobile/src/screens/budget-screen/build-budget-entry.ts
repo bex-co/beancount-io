@@ -1,6 +1,9 @@
 import { getFormatDate } from "../../common/format-util";
 import { currencyMinorUnits } from "../../common/currency-util";
-import { parseExactAmount } from "../multi-postings-transaction/postings-utils";
+import {
+  asciiAmountSigns,
+  parseExactAmount,
+} from "../multi-postings-transaction/postings-utils";
 import type {
   AddEntryInput,
   BudgetInterval,
@@ -40,10 +43,14 @@ export type BudgetEntryInput = {
  * unambiguous ("1,234.56", "1.234,56"), all written as `49.99`-style ASCII
  * (w21/514). The text is otherwise written verbatim, so `12..3`, `abc` or
  * `1e3` used to commit an unparsable `custom "budget"` line (w0/038): those
- * stay refused, as does a lone sign or more than 28 digits.
+ * stay refused, as does a lone sign or more than 28 digits. A sign is read as
+ * New Transaction reads it, a fullwidth `－` or `＋` included (w23-routine/334).
  */
 function parseBudgetAmount(text: string, minorUnits?: number): string | null {
-  return parseExactAmount(text.trim().replace(/^\+/u, ""), minorUnits);
+  return parseExactAmount(
+    asciiAmountSigns(text).trim().replace(/^\+/u, ""),
+    minorUnits,
+  );
 }
 
 /** Whether typed text is an amount the ledger can parse. */

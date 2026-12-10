@@ -45,19 +45,30 @@ type Scaled = { coeff: bigint; scale: number };
  * numeric prefix the way parseFloat does.
  */
 /**
+ * An amount's signs as ASCII `-` and `+`, without the direction marks a
+ * right-to-left locale's formatting puts around them: the typographic minus
+ * (U+2212) such formatting uses (w21/463), and the fullwidth minus and plus
+ * (U+FF0D, U+FF0B) of a Japanese statement or a fullwidth input mode
+ * (w23-routine/334). Every reader of an amount's sign goes through this, so a
+ * sign one of them reads is read by all.
+ */
+export function asciiAmountSigns(input: string): string {
+  return input
+    .replace(/[\u200e\u200f\u061c]/g, "")
+    .replace(/[\u2212\uff0d]/g, "-")
+    .replace(/\uff0b/g, "+");
+}
+
+/**
  * An amount's typed text split into its sign and the rest, reading the sign as
- * `parseExactAmount` does: past direction marks, and with the typographic minus
- * (U+2212) as `-`. The row's badge and its toggle use this, so what shows
- * negative is what saves negative (w21/232, w21/666).
+ * `parseExactAmount` does (`asciiAmountSigns`). The row's badge and its toggle
+ * use this, so what shows negative is what saves negative (w21/232, w21/666).
  */
 export function splitAmountSign(input: string): {
   negative: boolean;
   absolute: string;
 } {
-  const typed = input
-    .replace(/[\u200e\u200f\u061c]/g, "")
-    .replace(/\u2212/g, "-")
-    .trim();
+  const typed = asciiAmountSigns(input).trim();
   const negative = typed.startsWith("-");
   return { negative, absolute: negative ? typed.slice(1) : typed };
 }
@@ -103,11 +114,7 @@ export function emptyRowStartsNegative(index: number): boolean {
 const MAX_AMOUNT_DIGITS = 28;
 
 export function parseExactAmount(input: string, minorUnits = 2): string | null {
-  let trimmed = toAsciiNumerals(input)
-    // Direction marks a right-to-left locale's formatting puts around a sign,
-    // and the typographic minus it uses (w21/463).
-    .replace(/[\u200e\u200f\u061c]/g, "")
-    .replace(/\u2212/g, "-")
+  let trimmed = asciiAmountSigns(toAsciiNumerals(input))
     // Grouping by a space, no-break or narrow no-break space, between digits
     // and a group of three: "1 234,56" (French, Russian, …).
     .replace(/(\d)[ \u00a0\u2009\u202f](?=\d{3}(?!\d))/g, "$1")

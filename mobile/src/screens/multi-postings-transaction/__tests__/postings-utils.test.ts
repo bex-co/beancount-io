@@ -1376,3 +1376,46 @@ describe("the first row's empty amount field", () => {
     expect(typedAmountInput("+4.50", emptyRowStartsNegative(0))).toBe("4.50");
   });
 });
+
+// w23-routine/334: a fullwidth minus (U+FF0D) or plus (U+FF0B), pasted from a
+// Japanese statement or typed in a fullwidth input mode, was neither a sign nor
+// a digit. The row put its own sign in front of it and the amount was refused
+// ("Use digits and one decimal point"), though "１２．５０" read as 12.50.
+describe("a fullwidth sign", () => {
+  it("is read as the sign it is", () => {
+    expect(splitAmountSign("－１２．５０")).toEqual({
+      negative: true,
+      absolute: "１２．５０",
+    });
+    expect(parseExactAmount("－１２．５０")).toBe("-12.50");
+    expect(parseExactAmount("－12.50")).toBe("-12.50");
+    expect(parseExactAmount("－")).toBe(null);
+  });
+
+  it("takes over the row's sign, as an ASCII sign does", () => {
+    for (const rowNegative of [true, false]) {
+      expect(typedAmountInput("－１２．５０", rowNegative)).toBe("-１２．５０");
+      expect(typedAmountInput("＋１２．５０", rowNegative)).toBe("１２．５０");
+    }
+  });
+
+  it("balances New Transaction's first row like the ASCII sign", () => {
+    const start = createInitialPostings(
+      "Assets:Bank:Checking",
+      "Expenses:Food:Groceries",
+    );
+    const paste = (text: string) =>
+      updatePostingAmount(
+        start,
+        0,
+        typedAmountInput(text, emptyRowStartsNegative(0)),
+      );
+    const [bank, groceries] = paste("－１２．５０");
+    expect(hasUnparsedAmount(bank)).toBe(false);
+    expect(bank.amount).toBe("-12.50");
+    expect(groceries.amount).toBe("12.50");
+    expect(isZeroExact(remainder([bank, groceries]))).toBe(true);
+    const [refund] = paste("＋１２．５０");
+    expect(refund.amount).toBe("12.50");
+  });
+});
