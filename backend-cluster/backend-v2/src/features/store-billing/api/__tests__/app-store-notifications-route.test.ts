@@ -95,6 +95,12 @@ describe(`POST ${APP_STORE_NOTIFICATIONS_PATH} (ADR 001 D7)`, () => {
       const response = await post(body);
 
       expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: {
+          code: "BAD_USER_INPUT",
+          message: "An App Store notification needs its signedPayload.",
+        },
+      });
     }
     expect(store.events).toEqual([]);
   });

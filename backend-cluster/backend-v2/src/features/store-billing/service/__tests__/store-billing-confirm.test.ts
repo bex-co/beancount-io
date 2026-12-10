@@ -175,6 +175,57 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
     expect(store.rows[0].userId).toBe("usr_alice");
   });
 
+  it("writes nothing to another account's purchase, even newer state", async () => {
+    const { store, confirm } = setup();
+    const untokened = aTransaction({ appAccountToken: undefined });
+    await confirm(alice, untokened);
+    const before = structuredClone(store.rows);
+
+    await expect(
+      confirm(bob, {
+        ...untokened,
+        expiresDate: untokened.expiresDate + 24 * 60 * 60 * 1000,
+        signedDate: untokened.signedDate + 60_000,
+      }),
+    ).rejects.toMatchObject({ category: ErrorCategory.CONFLICT });
+    expect(store.rows).toEqual(before);
+  });
+
+  it("refuses when another account took the purchase between the check and the write", async () => {
+    const { store, confirm } = setup();
+    const untokened = aTransaction({ appAccountToken: undefined });
+    await confirm(alice, untokened);
+    // Bob's read ran before Alice's write landed.
+    jest
+      .spyOn(store.models.storeSubscription, "find")
+      .mockResolvedValueOnce(null);
+
+    await expect(confirm(bob, untokened)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+      metadata: { ownerEmail: "a***@e***.com" },
+    });
+    expect(store.rows[0].userId).toBe("usr_alice");
+  });
+
+  it("ends a refunded purchase's access at the refund (ADR 001 D11)", async () => {
+    const { store, confirm } = setup();
+    store.identify("usr_alice", TOKEN);
+    const refundedAt = aTransaction().purchaseDate + 60 * 60 * 1000;
+
+    const confirmed = await confirm(
+      alice,
+      aTransaction({ revocationDate: refundedAt, revocationReason: 0 }),
+    );
+
+    expect(confirmed).toMatchObject({
+      status: StoreSubscriptionStatus.REVOKED,
+      accessEndsAt: new Date(refundedAt),
+      willRenew: false,
+      grantsPlan: false,
+    });
+    expect(store.rows[0].revokedAt).toEqual(new Date(refundedAt));
+  });
+
   it("gives a purchase with no known token to the account that presents it", async () => {
     const { store, confirm } = setup();
 

@@ -1,6 +1,6 @@
 # w7 · m3 — App Store purchases verify and stay current on the backend
 
-**Worker:** worker1 **Goal:** the backend accepts a StoreKit 2 purchase from the iOS app, keeps it current from Apple's notifications, and grants or removes the plan accordingly **Status:** todo (t001–t005 done)
+**Worker:** worker1 **Goal:** the backend accepts a StoreKit 2 purchase from the iOS app, keeps it current from Apple's notifications, and grants or removes the plan accordingly **Status:** todo (t001–t006 done)
 
 ## Tasks (in order)
 
@@ -11,7 +11,7 @@
 | t003 | App Store Server Notifications V2 endpoint — **DONE** | 1h30m | t002 |
 | t004 | Account deletion with an App Store subscription — **DONE** | 45m | t002 |
 | t005 | Simplify — **DONE** | 30m | t003, t004 |
-| t006 | Test coverage | 1h | t003, t004 |
+| t006 | Test coverage — **DONE** | 1h | t003, t004 |
 | t007 | Closeout | 15m | t005, t006 |
 
 ## History
