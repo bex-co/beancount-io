@@ -49,7 +49,7 @@ A subscriber has one Beancount plan whichever of Stripe, the App Store, or Googl
 
 ## Decision
 
-### D1. Catalog: the six self-serve plan variants in both stores
+### D1. Catalog: the six self-serve plan variants, five of them on Google Play
 
 | Canonical plan       | Stripe (existing)             | App Store product                   | Google Play subscription / base plan |
 | -------------------- | ----------------------------- | ----------------------------------- | ------------------------------------ |
@@ -58,10 +58,11 @@ A subscriber has one Beancount plan whichever of Stripe, the App Store, or Googl
 | Growth monthly       | Growth monthly Price ID       | `io.beancount.growth.monthly`       | `growth` / `monthly`                 |
 | Growth yearly        | Growth yearly Price ID        | `io.beancount.growth.yearly`        | `growth` / `yearly`                  |
 | Organization monthly | Organization monthly Price ID | `io.beancount.organization.monthly` | `organization` / `monthly`           |
-| Organization yearly  | Organization yearly Price ID  | `io.beancount.organization.yearly`  | `organization` / `yearly`            |
+| Organization yearly  | Organization yearly Price ID  | `io.beancount.organization.yearly`  | Not sold on Google Play (see below)  |
 
 - **Prices.** Each US price uses the store price point nearest the Web USD price. Beancount absorbs the stores' commission, and other storefronts follow each store's currency conversion and equalized prices.
 - **Organization yearly on iOS.** The Account Holder will request Apple's higher price points to match the Web plan. Submit the request after the app supports refund requests and subscription management, and the backend handles refund and cancellation notifications. Track approval and pricing in [w7/008](../../.pm/w7/blocked/008.md).
+- **Organization yearly on Android: not sold.** Google Play caps a base plan at $999.99 or its local equivalent, far below the Web's $4,799.88, and Play Console offered no higher ceiling. On 2026-12-10 the owner decided that the Android app does not sell Organization yearly and keeps selling the other five plans, Organization monthly included ([w7/008](../../.pm/w7/blocked/008.md)). So `organization` has only its `monthly` base plan, and a Google Play `organization` / `yearly` purchase maps to no plan. An organization that wants yearly billing subscribes on the Web, and the plan applies in the app.
 - **Configuration.** The mapping from a store product to tier and cycle is version-controlled backend configuration, next to the Stripe `SUBSCRIPTION_CONFIG`. Store credentials stay in environment secrets.
 - **Enterprise** is not sold in the apps (3.1.3(c)). Free needs no product.
 - **No offers at launch.** There are no trials or introductory offers, matching PRFAQ005's scope.
@@ -163,7 +164,7 @@ PRFAQ005's rule is that gains apply immediately and losses apply at the end of t
 
   Apple applies a move up the order immediately and refunds the unused part of the old plan prorated. It applies a move down at the next renewal. This reproduces PRFAQ005, including monthly to yearly as a gain. This behavior must be confirmed in the App Store sandbox before launch. The billing grace period is 28 days for all renewals in sandbox and production.
 
-- **Google Play.** Each tier is one subscription with `monthly` and `yearly` base plans. The app changes plans through Play Billing replacement, passing the current purchase token:
+- **Google Play.** Each tier is one subscription with `monthly` and `yearly` base plans, except Organization, which has only `monthly` (D1). The app changes plans through Play Billing replacement, passing the current purchase token:
   - gains apply immediately: `charge-prorated-price` when the billing period stays the same, otherwise `with-time-proration`;
   - losses use `deferred`.
 
@@ -345,7 +346,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 1. **Backend, with no visible change.** Add the D4 tables, store verification and notification endpoints (sandbox first), the merged `getUserTier`, the `BILLED_BY_STORE` guard, the extended `subscriptionStatus`, the limit errors' plan owner, and the new verbs with authz and parity entries. With no store rows, every user's tier is unchanged.
 2. **Store setup.**
    - App Store Connect: the Paid Apps agreement and tax and banking details; one subscription group with the six products at the D6 levels, plus review screenshots and notes; notification URLs for production and sandbox.
-   - Play Console: the payments profile; three subscriptions with two base plans each; the RTDN Pub/Sub topic; service-account permission to view financial data and manage orders and subscriptions; license testers.
+   - Play Console: the payments profile; three subscriptions with two base plans each, except Organization's one (D1); the RTDN Pub/Sub topic; service-account permission to view financial data and manage orders and subscriptions; license testers.
 3. **Web.** Add the plan card and limit prompts for store subscribers, the duplicate-billing banner, and the app marker that hides pricing and billing on beancount.io pages opened from the app (D14). The marker ships before the first store submission.
 4. **Mobile.** Add `expo-iap`, the plan screen, card, and sheet, restore, management, and the deletion warning. Run sandbox and license-tester end-to-end tests against a staging backend.
 5. **Launch, in one app release on both platforms.** Remove the D2 exemptions and turn on purchase. Submit the six in-app purchases with the app version. Replace "no in-app purchases" in the App Store descriptions in all 14 locales and in the Play copy. Include a demo account in review notes. Use a staged rollout on Play.
@@ -413,7 +414,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 
 ## Open Questions and Release Gates
 
-The owner confirmed the release decisions in [w7/m2](../../.pm/w7/blocked/m2/README.md). Production release requires end-to-end tests for ownership, duplicate billing, refunds and revocations, sandbox purchases, and reconciliation. Organization yearly on the App Store also requires the higher price approval described in D1.
+The owner confirmed the release decisions in [w7/m2](../../.pm/w7/m2/README.md). Production release requires end-to-end tests for ownership, duplicate billing, refunds and revocations, sandbox purchases, and reconciliation. Organization yearly on the App Store also requires the higher price approval described in D1.
 
 ## References
 

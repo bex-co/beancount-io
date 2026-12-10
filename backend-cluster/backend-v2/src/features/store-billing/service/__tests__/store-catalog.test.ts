@@ -28,7 +28,6 @@ describe("storePlan (ADR 001 D1)", () => {
     ["growth", "monthly", GROWTH, "month"],
     ["growth", "yearly", GROWTH, "year"],
     ["organization", "monthly", ORGANIZATION, "month"],
-    ["organization", "yearly", ORGANIZATION, "year"],
   ])(
     "maps Google Play %s / %s to %s billed per %s",
     (product, basePlan, tier, interval) => {
@@ -63,6 +62,12 @@ describe("storePlan (ADR 001 D1)", () => {
       StoreProvider.GOOGLE_PLAY,
       "enterprise",
       "monthly",
+    ],
+    [
+      "Organization yearly on Google Play, which the Android app does not sell",
+      StoreProvider.GOOGLE_PLAY,
+      "organization",
+      "yearly",
     ],
     [
       "an unknown Google Play base plan",

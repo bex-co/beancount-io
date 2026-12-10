@@ -1,6 +1,6 @@
 # w7 · m2 — Store products, notifications, and release-gate decisions are in place
 
-**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001 to t004 done; t005 waits on the owner's Android decision for Organization yearly)
+**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** todo (t001 to t005 done)
 
 ## Tasks (in order)
 
@@ -10,22 +10,20 @@
 | t002 | App Store Connect: subscription group and six products — **DONE** | 1h | — |
 | t003 | Play Console: three subscriptions with monthly and yearly base plans — **DONE** | 1h | — |
 | t004 | Stripe: the restricted Customer Portal configuration — **DONE** | 30m | — |
-| t005 | Store catalog matches the consoles | 30m | t002, t003, w7/m1/t001 |
+| t005 | Store catalog matches the consoles — **DONE** | 30m | t002, t003, w7/m1/t001 |
 | t006 | Simplify | 30m | t001, t004, t005 |
 | t007 | Test coverage | 30m | t001, t004, t005 |
 | t008 | Closeout | 15m | t006, t007 |
 
-## Blocked
+## History
 
-**Blocked 2026-12-10, t005** (store catalog matches the consoles). The catalog check found one pair whose fix depends on an owner decision that has not been made. t006 to t008 depend on t005.
+**Unblocked 2026-12-10** — the unblock condition held: the owner decided that the Android app does not sell Organization yearly, and Organization monthly stays on sale ([008](../blocked/008.md), `712333426`). t005 records the choice in ADR 001 D1 and takes `organization` / `yearly` out of the Google Play side of `store-catalog.ts`.
 
-**Decided 2026-12-10 by the owner:** the Android app does not sell Organization yearly; Organization monthly stays on sale (recorded in [008](../008.md)). The unblock condition below now holds for the "left out" branch: the next worker starts with `/pm unblock w7/m2`, records the choice in ADR 001 D1, and removes `organization` / `yearly` from the Google Play side of `store-catalog.ts`.
+**Blocked 2026-12-10, t005** (store catalog matches the consoles). The catalog check found one pair whose fix depended on an owner decision. t006 to t008 depend on t005.
 
-- *App Store, read through the App Store Connect API on 2026-12-10:* the group "Beancount Plans" holds exactly the six App Store product IDs in `store-catalog.ts`. Each product's period matches its catalog cycle, and the group levels follow D6, from Organization yearly at 1 to Premium monthly at 6. Organization yearly still has no price ([008](../008.md)), which does not change the catalog. No drift.
-- *Google Play, as t003 recorded it on 2026-12-10* (Play Console cannot be read from here): subscriptions `premium`, `growth` and `organization`, each with `monthly` and `yearly` base plans, except `organization` / `yearly`. Five of the catalog's six Play pairs exist. The catalog still maps `organization` / `yearly` to Organization yearly, so that pair is in the catalog but not in the console.
-- *Which side changes is the owner's Android choice in [008](../008.md):* leave Organization yearly out of the Android app, sell it at Play's $999.99 ceiling, or ask Google Play support for a higher limit. If it is left out, the pair comes out of the catalog. If it is sold either way, the catalog stays as it is and the base plan is added to the console. Until then the extra pair does nothing: Play cannot sell a base plan that does not exist, so no purchase can reach it.
-
-**Unblock:** the owner records the Android choice in 008 and in ADR 001 D1. If Organization yearly is left out of the Android app, the t005 worker removes `organization` / `yearly` from the Google Play side of `store-catalog.ts`. If it is sold, the owner first creates the `yearly` base plan under `organization` in Play Console and records it here. The worker then confirms that the catalog matches. Who can clear it: the owner, then the next w7 worker with `/pm unblock w7/m2`.
+- *App Store, read through the App Store Connect API on 2026-12-10:* the group "Beancount Plans" holds exactly the six App Store product IDs in `store-catalog.ts`. Each product's period matches its catalog cycle, and the group levels follow D6, from Organization yearly at 1 to Premium monthly at 6. Organization yearly still has no price ([008](../blocked/008.md)), which does not change the catalog. No drift.
+- *Google Play, as t003 recorded it on 2026-12-10* (Play Console cannot be read from here): subscriptions `premium`, `growth` and `organization`, each with `monthly` and `yearly` base plans, except `organization` / `yearly`. Five of the catalog's six Play pairs existed. The catalog still mapped `organization` / `yearly` to Organization yearly, so that pair was in the catalog but not in the console.
+- *Which side changed was the owner's Android choice in [008](../blocked/008.md):* leave Organization yearly out of the Android app, sell it at Play's $999.99 ceiling, or ask Google Play support for a higher limit. Left out, the pair comes out of the catalog. Until then the extra pair did nothing: Play cannot sell a base plan that does not exist, so no purchase could reach it.
 
 **Earlier block, cleared 2026-12-10.** The milestone was blocked on 2026-12-09. t001 had recorded the owner's release decisions in ADR 001, but the Play Console setup in t003 still needed an Android internal test build with billing permission. t003 was done on 2026-12-10 (`84945eb96`), which cleared that block. The milestone was unblocked for t005 and blocked again the same day on t005's blocker above.
 
@@ -38,7 +36,7 @@
 - *2026-11-02, retention.* Notification payloads, with personal data removed, and billing-event records are kept 90 days, matching the audit-event retention (`audit-retention-job.ts`). The normalized store rows are kept, and the stores hold the full history. m5/t005 builds the pruning.
 - *2026-11-02, support.* The owner answers store-billing support at support@beancount.io within two business days.
 - *2026-11-02, US web-purchase link.* Not in v1, on any storefront (D14); the owner reassesses it in March 2027.
-- *2026-11-08, Organization yearly and refunds.* Apple's default ceiling of $1,000 is below the Web's $4,799.88, so the owner chose to request Apple's higher price points rather than leave the plan out of the app (D1). Apple grants them only to apps that offer refund requests in the app. So the iOS plan sheet also offers StoreKit's refund request sheet (D14, w7/m8/t003). Apple decides each refund either way. Tracked in [008](../008.md).
+- *2026-11-08, Organization yearly and refunds.* Apple's default ceiling of $1,000 is below the Web's $4,799.88, so the owner chose to request Apple's higher price points rather than leave the plan out of the app (D1). Apple grants them only to apps that offer refund requests in the app. So the iOS plan sheet also offers StoreKit's refund request sheet (D14, w7/m8/t003). Apple decides each refund either way. Tracked in [008](../blocked/008.md).
 
 **App Store Connect setup completed 2026-12-09:**
 
@@ -56,7 +54,7 @@
     - `APP_STORE_ISSUER_ID`: the issuer shown on the In-App Purchase keys page.
 
   **Release follow-ups:**
-  - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../008.md).
+  - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../blocked/008.md).
   - Review screenshots wait on the purchase sheet (m8).
 
 **Play Console setup (t003):**
@@ -77,13 +75,13 @@
   - Subscriptions `premium`, `growth` and `organization`. Each base plan is auto-renewing, has a 30-day grace period (account hold calculated automatically) and is offered in 175 countries and regions, priced from the US price with Play's conversion.
   - Active base plans, US prices: `premium` monthly $14.99 and yearly $144.99, `growth` monthly $99.99 and yearly $949.99, `organization` monthly $499.99. Play sets a USD price on its .99 price points, so the yearly plans could not be exactly $143.88 and $959.88.
   - Play's ceiling is $999.99 or its local equivalent (€940, £810). Growth yearly's converted price was above it in 72 countries and regions, which are set to their highest allowed price. Organization monthly was above it only in South Korea (₩600,000).
-  - **Organization yearly does not exist on Google Play.** $4,799.88 is far above the ceiling, and Play does not save a base plan with a price out of range. Tracked in [008](../008.md).
+  - **Organization yearly does not exist on Google Play.** $4,799.88 is far above the ceiling, and Play does not save a base plan with a price out of range. Tracked in [008](../blocked/008.md).
 
   **Still open, not blocking t005:** the payout bank account added on 2026-11-08 awaits Google's verification by test deposit; Play Console still flagged a payments-account issue on 2026-12-10. The owner confirms it on the payments profile page.
 
 m4/t001 no longer waits on t003, only on m3/t002.
 
-History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work. *Updated 2026-12-10:* t003 done; five of six base plans active, Organization yearly in 008. *Updated 2026-12-10:* unblocked for t005, then blocked again on t005's Android decision.
+History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work. *Updated 2026-12-10:* t003 done; five of six base plans active, Organization yearly in 008. *Updated 2026-12-10:* unblocked for t005, then blocked again on t005's Android decision. *Updated 2026-12-10:* unblocked again after the owner's Android decision ([008](../blocked/008.md)).
 
 ## Definition of done
 
@@ -94,7 +92,7 @@ History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers Rollout step 2 and the Open Questions and Release Gates section.
+- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers Rollout step 2 and the Open Questions and Release Gates section.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** sandbox purchases become possible, so m3 and m4 can record real fixtures and m9 can run end to end.
 - **Why now:** console setup, banking, and the owner's decisions take calendar time outside the repository, so they start alongside m1 rather than after it.

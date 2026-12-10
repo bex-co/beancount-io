@@ -63,17 +63,25 @@ const APP_STORE_PRODUCTS: Readonly<Record<string, StorePlan>> = {
   },
 };
 
-/** Google Play sells one subscription per tier... */
-const GOOGLE_PLAY_SUBSCRIPTIONS: Readonly<Record<string, SubscriptionTier>> = {
-  premium: SubscriptionTier.PREMIUM,
-  growth: SubscriptionTier.GROWTH,
-  organization: SubscriptionTier.ORGANIZATION,
-};
-
-/** ...with a base plan per billing cycle. */
-const GOOGLE_PLAY_BASE_PLANS: Readonly<Record<string, BillingInterval>> = {
-  monthly: "month",
-  yearly: "year",
+/**
+ * Google Play sells one subscription per tier, with a base plan per billing
+ * cycle. Organization has no `yearly` base plan: its Web price is above Play's
+ * $999.99 ceiling, so the Android app does not sell it (D1).
+ */
+const GOOGLE_PLAY_BASE_PLANS: Readonly<
+  Record<string, Readonly<Record<string, StorePlan>>>
+> = {
+  premium: {
+    monthly: { tier: SubscriptionTier.PREMIUM, interval: "month" },
+    yearly: { tier: SubscriptionTier.PREMIUM, interval: "year" },
+  },
+  growth: {
+    monthly: { tier: SubscriptionTier.GROWTH, interval: "month" },
+    yearly: { tier: SubscriptionTier.GROWTH, interval: "year" },
+  },
+  organization: {
+    monthly: { tier: SubscriptionTier.ORGANIZATION, interval: "month" },
+  },
 };
 
 function lookup<T>(table: Readonly<Record<string, T>>, key: string | null) {
@@ -93,7 +101,6 @@ export function storePlan(
     // App Store products carry their cycle; a base plan never applies.
     return basePlanId === null ? lookup(APP_STORE_PRODUCTS, productId) : null;
   }
-  const tier = lookup(GOOGLE_PLAY_SUBSCRIPTIONS, productId);
-  const interval = lookup(GOOGLE_PLAY_BASE_PLANS, basePlanId);
-  return tier && interval ? { tier, interval } : null;
+  const basePlans = lookup(GOOGLE_PLAY_BASE_PLANS, productId);
+  return basePlans && lookup(basePlans, basePlanId);
 }
