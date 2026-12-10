@@ -856,13 +856,15 @@ ${added}`}
 
     const list = screen.getByTestId("virtualized-diff");
     expect(screen.getAllByText("gaps.bean", { exact: true })).toHaveLength(1);
-    expect(within(list).getByText("@@ -8,2 +12,3 @@")).toBeInTheDocument();
+    for (const title of ["@@ -8,2 +12,3 @@", "@@ -75,2 +80,521 @@"]) {
+      const header = within(list).getByTitle(title);
+      expect(getComputedStyle(header.parentElement!).userSelect).toBe("none");
+    }
     const hunkHeader = within(list).getByText("@@ -75,2 +80,521 @@");
-    expect(
-      within(list).getByText(
-        "Diff hunk starts at old line 75 and new line 80.",
-      ),
-    ).toBeInTheDocument();
+    const announcement = within(list).getByText(
+      "Diff hunk starts at old line 75 and new line 80.",
+    );
+    expect(announcement.closest('[aria-hidden="true"]')).toBeNull();
     expect(
       hunkHeader.compareDocumentPosition(
         within(list).getByText("next block after gap"),

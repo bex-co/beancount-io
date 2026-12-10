@@ -574,7 +574,7 @@ export function DiffViewer({
                   <div
                     {...ariaAttributes}
                     style={style}
-                    className={`flex items-center font-mono ${HUNK_HEADER_CLASS}`}
+                    className={`diff-hunk-header flex items-center font-mono ${HUNK_HEADER_CLASS}`}
                   >
                     {renderHunkHeader(row.data)}
                   </div>

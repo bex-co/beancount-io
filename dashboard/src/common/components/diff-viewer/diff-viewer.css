@@ -63,6 +63,7 @@
   grid-template-columns: minmax(0, 1fr) 2ch;
 }
 
+.diff-hunk-header,
 .diff-line-marker,
 .diff-line-number {
   user-select: none;
