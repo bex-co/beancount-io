@@ -100,6 +100,34 @@ def parse_iso_date(text: str) -> datetime.date:
     raise ValueError(f"date {text!r} must be a calendar date in YYYY-MM-DD form, such as '2026-02-01'.")
 
 
+#: Characters that must never reach a copy-pasteable command raw (w5/887).
+#: Twin of `cli.utils._ANY_CONTROL`: the two execution environments cannot
+#: import each other, so the constant is repeated, not shared.
+_ANY_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def _quoted(path: str) -> str:
+    """One shell word for `path`; a control byte is rebuilt by `printf` from its octal escape.
+
+    Twin of `cli.utils._quoted`, which this side may not import: the hint is
+    replayed from a pipe, where Click strips ANSI sequences from what it
+    prints, and on a terminal a raw control would repaint the screen (w5/887).
+    `shlex.quote` alone keeps the byte, so the line named another path or
+    acted on the terminal. The spelling is plain ASCII.
+    """
+    import shlex
+
+    if not _ANY_CONTROL.search(path):
+        return shlex.quote(path)
+    spelled = "".join(
+        "".join(f"\\{byte:03o}" for byte in char.encode())
+        if _ANY_CONTROL.fullmatch(char)
+        else {"\\": "\\\\", "%": "%%"}.get(char, char)
+        for char in path
+    )
+    return f'"$(printf {shlex.quote(spelled)})"'
+
+
 def bea_command(file: Path | str) -> str:
     """`bea`, with the `--file` it takes to reach `file` from the working directory.
 
@@ -107,9 +135,11 @@ def bea_command(file: Path | str) -> str:
     `bea add open …` went through cwd discovery instead, and was refused, or
     opened the account in another `main.bean` while the import stayed blocked
     (w5/303). The bare form stays when discovery already finds this ledger.
+    The frontend keeps its own copy (`cli.utils.bea_command`): neither side
+    may import the other, and a pasted remedy must quote the ledger the same
+    way on both.
     """
     import os
-    import shlex
 
     target = Path(file)
     try:
@@ -118,7 +148,7 @@ def bea_command(file: Path | str) -> str:
         # A removed working directory: `Path.cwd()` raised, and the refusal
         # this remedy belongs to was lost behind a bare FileNotFoundError
         # (w5/837). The ledger's own path reaches it from anywhere.
-        return f"bea --file {shlex.quote(str(target))}"
+        return f"bea --file {_quoted(str(target))}"
     if not os.environ.get("BEA_FILE"):
         for name in ("main.bean", "main.beancount"):
             if os.path.lexists(cwd / name):
@@ -126,7 +156,7 @@ def bea_command(file: Path | str) -> str:
                     return "bea"
                 break
     shown = os.path.relpath(target, cwd) if target.resolve().is_relative_to(cwd.resolve()) else str(target)
-    return f"bea --file {shlex.quote(shown)}"
+    return f"bea --file {_quoted(shown)}"
 
 
 def outside_ledger_tree(path: Path, root: Path) -> bool:
