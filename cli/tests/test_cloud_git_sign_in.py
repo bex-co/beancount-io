@@ -27,6 +27,7 @@ import pytest
 from pytest_httpx import HTTPXMock
 from typer.testing import CliRunner
 
+from cli import output
 from cli.auth.credentials import save_credentials
 from cli.commands.cloud.git import helper
 from cli.main import app
@@ -1459,6 +1460,7 @@ def test_erase_keeps_a_token_another_helper_stored_after_it_read_the_record(monk
     assert read() == replacement
 
 
+#: Holds Git's sign-in until told to let go: a line on its stdin, or the end of it.
 _HOLD = """
 import sys
 from cli.commands.cloud.git import helper
@@ -1466,7 +1468,7 @@ from cli.utils import exclusive_lock
 
 with exclusive_lock(helper.lock_path()):
     print("held", flush=True)
-    sys.stdin.read()
+    sys.stdin.readline()
 """
 
 
@@ -1596,17 +1598,6 @@ def test_a_json_change_waiting_on_another_bea_keeps_stderr_to_its_one_error_obje
     assert (error["category"], error["message"]) == ("conflict", _timed_out())
 
 
-_HOLD_AWHILE = """
-import sys, time
-from cli.commands.cloud.git import helper
-from cli.utils import exclusive_lock
-
-with exclusive_lock(helper.lock_path()):
-    print("held", flush=True)
-    time.sleep(float(sys.argv[1]))
-"""
-
-
 def test_a_change_that_waited_on_another_bea_goes_on_once_it_has_finished(
     bea_config_dir: Path, httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1617,8 +1608,19 @@ def test_a_change_that_waited_on_another_bea_goes_on_once_it_has_finished(
     httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/logout", json={"success": True})
     bea_config_dir.mkdir(parents=True, exist_ok=True)
     holder = subprocess.Popen(
-        [sys.executable, "-c", _HOLD_AWHILE, "0.6"], env=_child_env(), stdout=subprocess.PIPE, text=True
+        [sys.executable, "-c", _HOLD], env=_child_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     )
+    note = output.note
+
+    def let_go_once_it_waits(message: str) -> None:
+        # The other bea finishes only after logout has said it waits: a timed hold could end
+        # before a loaded machine got logout to the lock, and then nothing waited (w1/570).
+        note(message)
+        if message.startswith("Waiting up to") and holder.stdin is not None:
+            holder.stdin.write("done\n")
+            holder.stdin.flush()
+
+    monkeypatch.setattr(output, "note", let_go_once_it_waits)
     try:
         assert holder.stdout is not None and holder.stdout.readline() == "held\n"
         result = CliRunner().invoke(app, ["cloud", "logout"])
