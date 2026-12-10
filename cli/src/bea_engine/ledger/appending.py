@@ -53,6 +53,10 @@ def answer(
         # `{}` that booking costs in the units' own commodity, refused as a typed `{USD}` is above (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"Write rejected: {first.account} {first.tail}") from None
+    except ledger_write.LateLotRejected as refused:
+        # A lot dated after the purchase that opens it reports a negative holding period (w1/549).
+        late = refused.late[0]
+        raise protocol.UsageError(f"Write rejected: {late.account} {late.tail} {late.hint}") from None
     except ledger_write.UncostedLegRejected as refused:
         # A sale priced without its lot books a new short beside the lot (w1/437),
         # and a purchase priced without its cost units with no cost basis (w1/440).

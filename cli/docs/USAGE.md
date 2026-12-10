@@ -2118,7 +2118,15 @@ charge, booking fills it in as the units' own currency, so
 a dollar lot that `report holdings` would list. A sale that names its lot
 (`Assets:Broker -5 AAPL {}`) still writes. `add transactions` refuses such a row,
 `bea ask` refuses such a proposal, and `bea import` marks such an importer row
-`invalid`. Other directive types keep their explicit dates. Only `add transaction`
+`invalid`. A lot's date is the day its units were acquired, so a posting that
+opens or adds to a lot dated after its own transaction
+(`Assets:Broker 2 HOOL {100.00 USD, 2026-06-01}` on a 2025-06-01 purchase) is
+refused the same way, naming both dates: drop the lot's date so booking dates
+it the transaction's day, or date the transaction on the lot's day.
+`add transactions` names such a row at `postings.<i>.cost.date`. A lot dated
+before its entry, such as a transfer-in that keeps the original purchase date,
+still writes, as does a sale that selects a lot by its date, whatever that
+date is. Other directive types keep their explicit dates. Only `add transaction`
 defaults the date to today; the other types require it. The transaction flag
 defaults to `*`; `!` marks an entry for review.
 
@@ -2953,7 +2961,14 @@ price, the gain the transaction booked. Its acquired date and label are those of
 held lot at the same cost number (and label, when named); with none, as for
 an average cost such as `{125 USD}`, or several, `acquired` is empty and the gain
 totals under holding unknown. Name the lot's date (`{100 USD, 2025-01-10}`)
-to keep the acquisition date. A reduction without a price states no
+to keep the acquisition date. A sale of a lot dated after the sale, which only
+a hand edit writes (`bea add` refuses one), has no holding period rather than a
+negative one: its HELD reads `unknown`, `held_days` and `long_held` are `null`,
+CSV's `term` is `unknown`, its gain totals under holding unknown, and the text
+ends with `1 sale reduces a lot dated after it, so its holding period is
+unknown: main.bean:15 (correct the lot's date where the lot was acquired).`
+`--json` lists each such sale under `lots_dated_after_sale` (date, `file`,
+`line`, account, commodity, acquired and label). A reduction without a price states no
 proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
 same transaction takes the commodity back in, so they stay out. Any other
 one, such as a sale to cash written without `@ PRICE`, still booked its gain,

@@ -1046,7 +1046,28 @@ def capital_gains(
     typer.echo(f"  {'More than one year:':<20} {_amounts(totals['more_than_one_year'], conversion, precision)}")
     if data["totals"]["holding_unknown"]:
         typer.echo(f"  {'Holding unknown:':<20} {_amounts(totals['holding_unknown'], conversion, precision)}")
+    _dated_after_note(data.get("lots_dated_after_sale") or [])
     _unpriced_note(unpriced)
+
+
+def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
+    """Name each sale of a lot dated after it, whose holding period is unknown rather than negative (w1/549)."""
+    if not dated_after:
+        return
+    # A sale booked across several lots is one entry: name its line once.
+    sales = list(dict.fromkeys(f"{item['file']}:{item['line']}" for item in dated_after))
+    if len(sales) == 1:
+        note = (
+            f"1 sale reduces a lot dated after it, so its holding period is unknown: {sales[0]} "
+            "(correct the lot's date where the lot was acquired)."
+        )
+    else:
+        note = (
+            f"{len(sales)} sales reduce lots dated after them, so their holding periods are unknown: "
+            f"{', '.join(sales)} (correct each lot's date where the lot was acquired)."
+        )
+    typer.echo("")
+    typer.echo(note)
 
 
 def _unpriced_note(unpriced: list[dict[str, Any]]) -> None:

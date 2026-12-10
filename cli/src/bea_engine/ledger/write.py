@@ -2575,6 +2575,126 @@ def _booked_self_costs(entries: list[Any], filenames: dict[Path, Path], target: 
 
 
 @dataclass(frozen=True)
+class LateLot:
+    """A new posting that opens or adds to a lot dated after its own transaction (w1/549)."""
+
+    account: str
+    number: int  # 1-based, in the transaction's posting order
+    lot: datetime.date
+    date: datetime.date
+    adds: bool
+    source: Path
+    lineno: int
+
+    @property
+    def tail(self) -> str:
+        """What the posting does wrong, worded to follow the posting's name."""
+        return (
+            f"{'adds to' if self.adds else 'opens'} a lot dated {self.lot}, after its transaction's date "
+            f"{self.date}. A lot's date is the day its units were acquired, so a sale before {self.lot} "
+            "would report a negative holding period."
+        )
+
+    @property
+    def hint(self) -> str:
+        """Both ways to write it: the lot without its date, or the transaction on the lot's day."""
+        return f"Drop the lot's date so booking dates it {self.date}, or date the transaction {self.lot}."
+
+
+class LateLotRejected(CandidateRejected):
+    """New postings that open or add to a lot dated after their own transaction, which a write refuses (w1/549).
+
+    A lot dated before its entry is a transfer-in that keeps the original
+    purchase date; one dated after the entry that buys it cannot happen, so
+    it is almost always a mistyped year. Beancount accepts it, and a sale
+    before that date then reported a negative holding period, filed under
+    "One year or less". The locations place each posting for a batch writer.
+    """
+
+    def __init__(self, late: list[LateLot]) -> None:
+        records = [
+            _ErrorRecord(
+                "lot dated after its transaction",
+                f"Proposed append (not written): {item.account} {item.tail}",
+                item.lineno,
+                [item.hint],
+                item.source,
+            )
+            for item in late
+        ]
+        super().__init__(
+            "A new lot would be dated after the transaction that acquires it; nothing was written.",
+            details=_collapse_repeats(records),
+            locations=[(item.source, item.lineno) for item in late],
+            records=records,
+        )
+        self.late = late
+
+
+def late_lots(entries: list[Any], filenames: Mapping[Path, Path], target: Path, lines: int) -> list[LateLot]:
+    """The postings appended past `target`'s first `lines` lines that open or add to a lot dated after their entry.
+
+    Booking keeps an augmenting posting's own lot date, so one later than
+    the entry's is the date as typed. A reduction takes the date of the lot
+    it selects, whatever that is, and stays: as Beancount's booking does, a
+    posting reduces when its account holds that commodity with the opposite
+    sign before it, the transaction's earlier postings included.
+    """
+    from beancount.core.data import Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    def own(entry: Any) -> bool:
+        line = entry.meta.get("lineno")
+        if not isinstance(entry, Transaction) or not isinstance(line, int) or line <= lines:
+            return False
+        path = Path(entry.meta.get("filename", ""))
+        return filenames.get(path, path).resolve() == target
+
+    def lot_date(entry: Any, posting: Any) -> datetime.date | None:
+        # The lot date booking kept, when it is later than the entry's own.
+        cost = posting.cost
+        if isinstance(cost, Cost) and isinstance(cost.date, datetime.date) and cost.date > entry.date:
+            return cost.date
+        return None
+
+    watched = {
+        (posting.account, posting.units.currency)
+        for entry in entries
+        if own(entry)
+        for posting in entry.postings
+        if lot_date(entry, posting) is not None
+    }
+    if not watched:
+        return []
+    held: dict[tuple[str, str], Inventory] = {}
+    late: list[LateLot] = []
+    for entry in entries:
+        if not isinstance(entry, Transaction):
+            continue
+        mine = own(entry)
+        postings: list[Any] = entry.postings
+        # Booking may regroup the postings by currency; their lines keep the order they were written in.
+        order = sorted({at for posting in postings if isinstance(at := (posting.meta or {}).get("lineno"), int)})
+        for posting in postings:
+            units = posting.units
+            key = (posting.account, getattr(units, "currency", None))
+            if key not in watched or not isinstance(units.number, Decimal):
+                continue
+            lots = held.setdefault(key, Inventory())
+            at = (posting.meta or {}).get("lineno")
+            lot = lot_date(entry, posting) if mine else None
+            if lot is not None and isinstance(at, int) and not lots.is_reduced_by(units):  # type: ignore[no-untyped-call]
+                path = Path(entry.meta.get("filename", ""))
+                adds = lots.get((units.currency, posting.cost)) is not None
+                late.append(
+                    LateLot(posting.account, order.index(at) + 1, lot, entry.date, adds, filenames.get(path, path), at)
+                )
+            lots.add_position(posting)
+    return late
+
+
+@dataclass(frozen=True)
 class EarlySale:
     """A new sale that books ahead of a same-day purchase of its lot, where it finds too little to sell (w1/402)."""
 
@@ -3768,9 +3888,10 @@ def validate_candidate(
     `appended_costs` says the candidate is `file` with text added at its end
     that holds a cost, so every transaction past its original lines is the
     write's own, and one of those whose posting booked at a cost in its own
-    commodity is refused (`SelfCostRejected`, w1/355), as is one with a `{}`
-    sale on an account under NONE booking that booked as a new short beside
-    the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
+    commodity is refused (`SelfCostRejected`, w1/355), as is one opening or
+    adding to a lot dated after itself (`LateLotRejected`, w1/549), and one
+    with a `{}` sale on an account under NONE booking that booked as a new
+    short beside the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
     existing entries past those lines and keeps it off; an append with no
     `{` cannot book a cost and pays for no walk of the entries.
     `appended_prices` says the same of an append holding an `@`: one of its
@@ -3872,6 +3993,8 @@ def validate_candidate(
     if appended_costs:
         if refused := _booked_self_costs(entries, filenames, target, existing_lines):
             raise SelfCostRejected(refused)
+        if late := late_lots(entries, filenames, target, existing_lines):
+            raise LateLotRejected(late)
         # Judged before the load's errors are read: a sale booked ahead of its
         # purchase broke the purchase, or failed to infer its own cost, and
         # upstream's words for that blamed the wrong line (w1/402).

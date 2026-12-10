@@ -2253,6 +2253,14 @@ def _transaction(
         # the posting the typed `{USD}` above is refused for (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"--posting {first.number} {first.tail} Nothing was written.") from None
+    except write.LateLotRejected as refused:
+        # `{100 USD, 2026-06-01}` on a 2025 purchase: a sale before that day
+        # reported a negative holding period (w1/549).
+        late = refused.late[0]
+        typed = postings[late.number - 1] if late.number <= len(postings) else late.account
+        raise protocol.UsageError(
+            f"--posting {late.number} {typed!r} {late.tail} {late.hint} Nothing was written."
+        ) from None
     except write.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
     return {
@@ -3455,7 +3463,8 @@ def _misbooked_rows(
     A leg sold for a price alone, where its account holds lots of its
     commodity, books as a new short beside them and is told the sale form
     (w1/437); one bought that way books with no cost basis beside them and
-    is told the purchase form (w1/440). The batch is loaded once, as it
+    is told the purchase form (w1/440). A purchase whose lot is dated after
+    the row is named at its `cost.date` (w1/549). The batch is loaded once, as it
     would stand, and only when a row has one of those shapes; each marked
     posting is read back from its own line. One that does not book (the
     batch is refused for that) stands aside; ledger validation reports it.
@@ -3482,7 +3491,7 @@ def _misbooked_rows(
         lines = [int((posting.meta or {}).get("lineno") or 0) for posting in parsed[0].postings]
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
-    if not marked and not any(_may_cost_in_itself(d) or _priced_without_cost(d) for _, d in rows):
+    if not marked and not any(_may_cost_in_itself(d) or _priced_without_cost(d) or _lot_after_row(d) for _, d in rows):
         return {}
     target = write.destination(file, into)
     try:
@@ -3491,8 +3500,13 @@ def _misbooked_rows(
     except (OSError, UnicodeDecodeError):
         return {}  # The batch validation names what is wrong with the file.
     booked: dict[int, Any] = {}
+    late: list[write.LateLot] = []
 
     def collect(entries: list[Any], staged: dict[Path, Path]) -> None:
+        # Read from the load itself, so a row the ledger refuses for another
+        # reason first still has its lot date named (w1/549).
+        if spans:
+            late.extend(write.late_lots(entries, staged, target.resolve(), spans[0][0] - 1))
         for entry in entries:
             if not isinstance(entry, Transaction):
                 continue
@@ -3521,6 +3535,13 @@ def _misbooked_rows(
             index = rows[placed][0]
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{item.number - 1}: the posting {item.tail}"
+            )
+    for lot in late:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= lot.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(
+                f"Row {index + 1}, postings.{lot.number - 1}.cost.date: the posting {lot.tail} {lot.hint}"
             )
     for position, n, line in marked:
         index, directive = rows[position]
@@ -3580,6 +3601,14 @@ def _priced_without_cost(directive: Any) -> list[Any]:
 def _row_sells_for_price(directive: Any) -> bool:
     """Whether a bulk row takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
     return any(posting.units.number < 0 for posting in _priced_without_cost(directive))
+
+
+def _lot_after_row(directive: Any) -> bool:
+    """Whether a bulk row dates a lot after itself, which only a purchase is refused for (w1/549)."""
+    return any(
+        posting.cost is not None and posting.cost.date is not None and posting.cost.date > directive.date
+        for posting in directive.postings
+    )
 
 
 def _may_cost_in_itself(directive: Any) -> bool:

@@ -1637,6 +1637,11 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     to cash written without `@` — still booked its gain, so it is listed in
     `unpriced_reductions` rather than dropped: the report says what it left
     out instead of totalling short (w1/308).
+
+    A lot dated after the sale that reduces it, which only a hand edit
+    writes, has no holding period: a negative count filed the gain under one
+    year or less (w1/549). Its row is held for an unknown time, as an
+    undated lot's is, and `lots_dated_after_sale` names where the sale is.
     """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
@@ -1646,6 +1651,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     start, end = bounds
     rows: list[dict[str, Any]] = []
     unpriced: list[dict[str, Any]] = []
+    dated_after: list[dict[str, Any]] = []
     # A reduction is a posting that shrinks a lot the account already holds,
     # in either direction: a sale out of a long lot, or a cover (a payment
     # settling a costed payable) into a short one. Reading only negative
@@ -1732,14 +1738,27 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             else:
                 proceeds = {"number": quantity * cost.number, "currency": cost.currency}
                 basis = {"number": at_price, "currency": price.currency}
-            held = (entry.date - acquired).days if acquired is not None else None
+            if acquired is not None and acquired > entry.date:
+                dated_after.append(
+                    {
+                        "date": entry.date,
+                        "file": entry.meta.get("filename"),
+                        "line": entry.meta.get("lineno"),
+                        "account": posting.account,
+                        "commodity": units.currency,
+                        "acquired": acquired,
+                        "label": label,
+                    }
+                )
+            known = acquired if acquired is not None and acquired <= entry.date else None
+            held = (entry.date - known).days if known is not None else None
             # "More than one year" is by calendar date, not `held > 365`: a
             # year spanning 29 February has 366 days, so a lot held exactly
             # one year passed the day count (w1/249). Comparing (year, month,
             # day) treats 29 February plus a year as 28 February.
             long_held = (
-                (entry.date.year, entry.date.month, entry.date.day) > (acquired.year + 1, acquired.month, acquired.day)
-                if acquired is not None
+                (entry.date.year, entry.date.month, entry.date.day) > (known.year + 1, known.month, known.day)
+                if known is not None
                 else None
             )
             gain = {"number": proceeds["number"] - basis["number"], "currency": cost.currency}
@@ -1786,6 +1805,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
         "rows": rows,
         "totals": totals,
         "unpriced_reductions": unpriced,
+        "lots_dated_after_sale": dated_after,
     }
 
 
